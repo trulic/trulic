@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -50,6 +51,18 @@ public static class HostInstantFormats
     /// The zoned shapes with the designator removed. A match here separates
     /// "the zone is the missing part" from "this is not a date at all", so the
     /// refusal names the part the author or the host has to supply.
+    /// <para>
+    /// Every entry gives a date AND a time of day, so the remedy the refusal
+    /// advises — add <c>Z</c> or an offset — actually lands in
+    /// <see cref="Zoned"/>. A BARE DATE is deliberately absent: <c>2026-06-11Z</c>
+    /// matches no zoned format (measured), so calling a bare date "missing only
+    /// its zone" would advise a fix that fails and hand the author a second
+    /// refusal. It is also not an instant text by the rule this series already
+    /// applied to <c>2026-06-11+02:00</c> — an offset with no time of day names
+    /// a day, not a moment, and accepting it would invent a <c>00:00</c> the
+    /// text never stated. A bare date lacks the time AND the zone, so it is
+    /// further from an instant, not closer.
+    /// </para>
     /// </summary>
     public static readonly string[] Zoneless =
     {
@@ -57,7 +70,6 @@ public static class HostInstantFormats
         "yyyy-MM-dd HH:mm:ss.FFFFFFF",
         "yyyy-MM-dd'T'HH:mm",
         "yyyy-MM-dd HH:mm",
-        "yyyy-MM-dd",
     };
 
     /// <summary>
@@ -76,7 +88,12 @@ public static class HostInstantFormats
         /// <summary>The text carries its own offset. It names one instant.</summary>
         Zoned,
 
-        /// <summary>A date and a time of day, and no zone. It names no instant.</summary>
+        /// <summary>
+        /// A date and a time of day, and no zone — so the zone is the ONE part
+        /// the text does not supply, and adding it produces an accepted text.
+        /// That is what earns the dedicated code: the refusal names a remedy
+        /// that works.
+        /// </summary>
         ZoneMissing,
 
         /// <summary>Outside both closed sets. Not an instant text at all.</summary>
@@ -98,6 +115,27 @@ public static class HostInstantFormats
             return Verdict.ZoneMissing;
         return Verdict.NotAnInstant;
     }
+
+    /// <summary>
+    /// <see cref="Styles"/> rendered as a C# expression, DERIVED from the
+    /// constant itself rather than spelled out again.
+    /// <para>
+    /// Every emitter that parses an instant renders its styles from here. The
+    /// two that used to write the flags by hand had already drifted —
+    /// <c>ExpressionEmitter</c>'s copy omitted <c>AllowWhiteSpaces</c> — which
+    /// is the evidence that a hand-restated fact is the wrong shape, not that
+    /// the copies needed more care. A drift is now unspellable: both sides read
+    /// this constant.
+    /// </para>
+    /// </summary>
+    public static string RenderCSharpStyles() =>
+        string.Join(
+            " | ",
+            Styles.ToString()
+                .Split(FlagSeparator, StringSplitOptions.RemoveEmptyEntries)
+                .Select(flag => "System.Globalization.DateTimeStyles." + flag));
+
+    private static readonly string[] FlagSeparator = { ", " };
 
     /// <summary>
     /// The set rendered as the body of a C# array initializer, indented to sit

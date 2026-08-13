@@ -680,6 +680,14 @@ by inspecting the text instead would mean classifying a format space the compile
 does not define, where a misreading returns a wrong instant rather than a
 refusal.
 
+`MissingTimeZone` is reserved for a text whose zone is the **only** missing
+part, so the remedy it names always works: every such text is an accepted one
+with the zone removed, and putting the zone back is enough. A text with no time
+of day — `2026-06-11`, or `2026-06-11+02:00` — is `InvalidFormat` instead. It
+names a day rather than a moment, and accepting it would invent a `00:00` the
+text never stated; calling it a missing zone would advise adding `Z`, which no
+accepted format matches.
+
 A `Date` or a `Time` field is not an instant, so this rule condemns no value
 there: a `System.DateTime` is accepted under every `Kind`, because reading its
 date or time part applies no offset. A `System.DateTimeOffset` gives its **UTC**

@@ -1791,8 +1791,13 @@ public sealed partial class TypeChecker
         if (verdict == HostInstantFormats.Verdict.Zoned)
             return;
 
+        // The ZoneMissing branch advises a remedy that must LAND: every zoneless
+        // format is a zoned one with the designator removed, so appending 'Z'
+        // produces an accepted text. A bare date is deliberately not classified
+        // here — `2026-06-11Z` matches no zoned format, so this advice would
+        // fail and earn the author a second refusal.
         var explanation = verdict == HostInstantFormats.Verdict.ZoneMissing
-            ? "it gives a date and a time but no zone, so it names no instant — add 'Z' " +
+            ? "it gives a date and a time, and the zone is the only part missing — add 'Z' " +
               "for UTC, or an offset such as '+02:00'"
             : "it is outside the accepted ISO 8601 instant formats — write a date, a time, " +
               "and a zone, as in '2026-01-01T00:00:00Z'";

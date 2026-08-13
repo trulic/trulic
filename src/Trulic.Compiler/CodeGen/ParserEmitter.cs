@@ -1081,9 +1081,7 @@ public static class ParserEmitter
             }
 
             private const System.Globalization.DateTimeStyles InstantStyles =
-                System.Globalization.DateTimeStyles.AssumeUniversal
-                | System.Globalization.DateTimeStyles.AdjustToUniversal
-                | System.Globalization.DateTimeStyles.AllowWhiteSpaces;
+                {{Analysis.HostInstantFormats.RenderCSharpStyles()}};
 
             // A text names an instant only when it gives a date, a time of day,
             // and a zone. Every format here demands all three, so no zone-less

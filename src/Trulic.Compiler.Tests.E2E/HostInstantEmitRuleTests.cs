@@ -98,8 +98,11 @@ public class HostInstantEmitRuleTests
         { "2026-06-11T09:30:00", "no zone" },
         { "2026-06-11T09:30", "no zone" },
         { "2026-06-11 09:30:00", "no zone" },
-        { "2026-06-11", "no zone" },
         { "2026-06-11T09:30:00.1234567", "no zone" },
+        // A bare date is NOT "missing only its zone": `2026-06-11Z` matches no
+        // zoned format, so that advice would fail. It lacks the time of day as
+        // well, which is the same reason `2026-06-11+02:00` is refused.
+        { "2026-06-11", "not an instant" },
         { "2026-06-11T09:30:00.123456789Z", "not an instant" },
         { "Thu, 11 Jun 2026 09:30:00 -0500", "not an instant" },
         { "06/11/2026 09:30:00 +02:00", "not an instant" },
@@ -145,9 +148,43 @@ public class HostInstantEmitRuleTests
                 $"location not populated: {d.Location.Line}:{d.Location.Column}");
         });
         Assert.All(refusals, d => Assert.Contains(
-            reason == "no zone" ? "no zone" : "outside the accepted",
+            reason == "no zone" ? "the zone is the only part missing" : "outside the accepted",
             d.Message,
             StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The "zone is the only part missing" message's PROMISE, asserted rather
+    /// than described: every literal it fires on compiles once the zone is
+    /// added. A diagnostic whose remedy fails is worse than a blunt one, and a
+    /// bare date was in that set until this was pinned — `2026-06-11Z` matches
+    /// no accepted format.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RefusedLiterals))]
+    public void AddingTheZone_ToAZoneMissingLiteral_Compiles(string text, string reason)
+    {
+        if (reason != "no zone")
+            return;
+
+        foreach (var zoned in new[] { text + "Z", text + "+02:00" })
+        {
+            var refusals = Analyze($$"""
+                module Test.Remedy
+
+                pure Fixed(): DateTime
+                  verify "fixed" {
+                    () == "{{zoned}}"
+                  }
+                {
+                  return "{{zoned}}";
+                }
+                """).Where(d => d.Code == DiagnosticCodes.InstantLiteralWithoutOffset).ToList();
+
+            Assert.True(refusals.Count == 0,
+                $"'{zoned}' is the remedy the diagnostic advises, and it is still refused: "
+                + string.Join("; ", refusals.Select(d => d.Message)));
+        }
     }
 
     /// <summary>

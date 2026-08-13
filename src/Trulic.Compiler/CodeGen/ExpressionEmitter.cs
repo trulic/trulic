@@ -988,9 +988,7 @@ public static class ExpressionEmitter
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
         const string Invariant = "System.Globalization.CultureInfo.InvariantCulture";
-        const string InstantStyles =
-            "System.Globalization.DateTimeStyles.AssumeUniversal "
-            + "| System.Globalization.DateTimeStyles.AdjustToUniversal";
+        var instantStyles = Analysis.HostInstantFormats.RenderCSharpStyles();
         // Applied without typing the VALUE, which this method cannot do — and
         // it does not need to. Every hop's conversion is emitted in both
         // directions (`Flag`→`Bit` and `Bit`→`Flag`), so writing the hops out
@@ -1020,8 +1018,14 @@ public static class ExpressionEmitter
                 // value at offset zero, which is where every generated ingress
                 // puts one — so a `+02:00` literal and its `Z` spelling are the
                 // same stored value, not merely the same instant.
+                //
+                // This is non-exact `Parse`, so it accepts MORE text than
+                // `HostInstantFormats.Classify` does. That asymmetry is safe
+                // only because analysis is the gate: no literal reaches here
+                // without matching the zoned set. It must not be read as the
+                // accepted-format rule.
                 case "DateTime":
-                    return $"DateTimeOffset.Parse({EmitLiteral(strLit)}, {Invariant}, {InstantStyles})";
+                    return $"DateTimeOffset.Parse({EmitLiteral(strLit)}, {Invariant}, {instantStyles})";
                 case "Date": return $"DateOnly.Parse({EmitLiteral(strLit)}, {Invariant})";
                 case "Time": return $"TimeOnly.Parse({EmitLiteral(strLit)}, {Invariant})";
             }

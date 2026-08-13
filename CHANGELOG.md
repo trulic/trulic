@@ -44,6 +44,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reads back the same instant at offset zero. Two limits are stated in §3.1: a
   `Kind.Unspecified` host `System.DateTime` is the analyzer's to refuse, and an
   instant reached only through a type parameter is not normalized.
+  A text with a date and **no time of day** — `2026-06-11` — now reports
+  `InvalidFormat` rather than `MissingTimeZone`, at the boundary and in a
+  literal alike. `MissingTimeZone` promises a remedy that works, and this one
+  did not: `2026-06-11Z` matches no accepted format, so a host adding the zone
+  the code asked for met a second refusal. It is also the rule already applied
+  to `2026-06-11+02:00` — a text with no time of day names a day rather than a
+  moment. Both directions are pinned, including that supplying the zone to any
+  `MissingTimeZone` text is accepted.
   Both refusals are soundness floors: no `trulic.json` key lowers either,
   because a severity knob would change the instant a verified rule computes.
   `docs/parse-codes.md` and `ParserEmitter.StandardCodes` were kept in step by
