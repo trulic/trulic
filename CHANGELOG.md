@@ -58,12 +58,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   derives its sites: the receiving symbol is declared in Trulic generator
   output. One rule with no per-construct case therefore covers a `pure` or
   `contextual` function parameter, a `Moment` capability argument, a shape and
-  an entity record constructor, a union variant factory and its variant record,
-  a constrained alias factory, constructor and validator, and any generated
-  record property reached through an object initializer or a `with` expression.
-  A gate reads every public generated member that takes a `DateTimeOffset` back
-  out of the emitted assembly and fails if the rule cannot see one, so a new
-  emitter is covered without an edit here.
+  an entity record constructor, a transition entry and its capability
+  parameters, a union variant factory and its variant record, a constrained
+  alias factory, constructor and validator, and any generated record property
+  reached through an object initializer or a `with` expression. The value is
+  also followed through the expressions that only choose between values, so a
+  conditional or a switch expression in an argument does not hide it.
+  A gate drives the shipped corpus — `examples/`, `stdlib/` and the codegen
+  snapshot modules — through the generator, reads every public member that takes
+  a `DateTimeOffset` back out of the emitted assembly, and fails if the rule
+  cannot see one. A new emitter enters the gate as soon as the corpus exercises
+  it, with no edit here.
   A host that consumes checked-in `compile emit` output references no analyzer
   and gets no compile-time cover; the boundary parser's acceptance rule is the
   only protection there.

@@ -32,13 +32,42 @@ internal static class GeneratedCallSite
     /// construction, a property or field for an initializer or a <c>with</c>
     /// expression. Any other parent shape returns <see langword="null"/> — the
     /// destination cannot be determined positively, so the caller must decline.
+    /// <para>
+    /// The walk first steps out of the expressions that only choose between
+    /// values. A conditional, a switch expression and a null-coalescing
+    /// expression are all target-typed, so the conversion sits BELOW them and
+    /// the destination is the one the whole expression feeds.
+    /// </para>
     /// </summary>
-    internal static ISymbol? ReceiverOf(IOperation? parent) => parent switch
+    internal static ISymbol? ReceiverOf(IOperation? parent, ITypeSymbol carried)
     {
-        IArgumentOperation argument => argument.Parameter,
-        ISimpleAssignmentOperation { Target: IPropertyReferenceOperation property } => property.Property,
-        ISimpleAssignmentOperation { Target: IFieldReferenceOperation field } => field.Field,
-        _ => null,
+        var destination = parent;
+        while (IsTransparent(destination, carried))
+            destination = destination!.Parent;
+
+        return destination switch
+        {
+            IArgumentOperation argument => argument.Parameter,
+            ISimpleAssignmentOperation { Target: IPropertyReferenceOperation property } => property.Property,
+            ISimpleAssignmentOperation { Target: IFieldReferenceOperation field } => field.Field,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// True for an expression that passes one of its operands through unchanged.
+    /// <paramref name="carried"/> bounds the walk: an <c>if</c> STATEMENT is also
+    /// a conditional operation and carries no type, and an enclosing expression
+    /// that no longer yields the instant is no longer carrying this value. A
+    /// switch arm holds the value for the switch expression above it, which is
+    /// where the type is checked.
+    /// </summary>
+    private static bool IsTransparent(IOperation? operation, ITypeSymbol carried) => operation switch
+    {
+        ISwitchExpressionArmOperation => true,
+        IConditionalOperation or ISwitchExpressionOperation or ICoalesceOperation =>
+            SymbolEqualityComparer.Default.Equals(operation.Type, carried),
+        _ => false,
     };
 
     /// <summary>

@@ -23,4 +23,13 @@
     <ProjectReference Include="..\Trulic.SourceGenerator\Trulic.SourceGenerator.csproj"
                       ReferenceOutputAssembly="true" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The shipped corpus is the ingress gate's axis (GeneratedIngressTests):
+         whatever these modules make the emitters produce is what the rule must
+         be able to see. Copied to the output so the gate needs no repo-root
+         discovery. -->
+    <Content Include="..\..\examples\**\*.trulic" LinkBase="corpus\examples" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\stdlib\**\*.trulic" LinkBase="corpus\stdlib" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Trulic.Compiler.Tests\CodeGen\Snapshots\*.trulic" LinkBase="corpus\snapshots" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

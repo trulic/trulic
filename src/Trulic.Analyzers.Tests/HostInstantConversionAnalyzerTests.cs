@@ -6,10 +6,13 @@ namespace Trulic.Analyzers.Tests;
 /// The rule fires: an implicit <c>System.DateTime</c> → <c>System.DateTimeOffset</c>
 /// conversion at a generated call site is an error (#724, ADR "Host instants must carry their own offset").
 /// <para>
-/// One test for each class of generated site the derivation reaches — a
-/// <c>pure</c> function parameter, a capability parameter, a shape constructor
-/// parameter, and a shape property. The silence corpus that bounds the rule is
-/// in <see cref="HostInstantConversionSilenceTests"/>.
+/// One test for each emitter family the derivation reaches, and one for each
+/// expression shape a host value can travel through to get there.
+/// <see cref="GeneratedIngressTests"/> is the derived gate over the shipped
+/// corpus; these tests are what pins an individual family, so a family losing
+/// its ingress fails here rather than passing an "every" assertion quietly. The
+/// silence corpus that bounds the rule is in
+/// <see cref="HostInstantConversionSilenceTests"/>.
 /// </para>
 /// </summary>
 public class HostInstantConversionAnalyzerTests
@@ -110,7 +113,7 @@ public class HostInstantConversionAnalyzerTests
             public static class HostCode
             {
                 public static Reservation Run(DateTime heldUntil)
-                    => new Reservation("r-1", heldUntil);
+                    => new Reservation("r-1", heldUntil, Slot.Held);
             }
             """);
 
@@ -207,6 +210,125 @@ public class HostInstantConversionAnalyzerTests
 
         var diagnostic = Assert.Single(diagnostics);
         DiagnosticAssert.Fired(diagnostic, text: "placedAt", line: 7, column: 51);
+        DiagnosticAssert.Names(diagnostic, "PlacedAt", "Host.Domain.Booking");
+    }
+
+    /// <summary>
+    /// A transition entry is emitted onto its declaring type with the entry's own
+    /// parameters and then the capability parameters
+    /// (<c>TransitionEmitter.cs:170</c>), so one call carries both an ordinary
+    /// instant parameter and a <c>Moment</c>.
+    /// </summary>
+    [Fact]
+    public void TransitionParameterAndItsCapability_Fire()
+    {
+        var diagnostics = HostCompilation.Analyze("""
+            using System;
+            using Host.Domain;
+
+            public static class HostCode
+            {
+                public static void Run(Reservation self, DateTime until, DateTime clock)
+                    => ReservationTransitions.Extend(self, until, clock);
+            }
+            """);
+
+        Assert.Equal(2, diagnostics.Length);
+
+        DiagnosticAssert.Fired(diagnostics[0], text: "until", line: 7, column: 48);
+        DiagnosticAssert.Names(diagnostics[0], "until", "Host.Domain.ReservationTransitions.Extend");
+
+        DiagnosticAssert.Fired(diagnostics[1], text: "clock", line: 7, column: 55);
+        DiagnosticAssert.Names(diagnostics[1], "moment", "Host.Domain.ReservationTransitions.Extend");
+    }
+
+    /// <summary>
+    /// A conditional expression only chooses between values, so the conversion
+    /// sits below it and the generated parameter is still the destination. An
+    /// under-fire here is the exact mistake the rule exists to catch, arriving
+    /// quietly.
+    /// </summary>
+    [Fact]
+    public void ConditionalExpressionInAnArgument_Fires()
+    {
+        var diagnostics = HostCompilation.Analyze("""
+            using System;
+            using Host.Domain;
+
+            public static class HostCode
+            {
+                public static bool Run(bool flag, DateTime at, DateTimeOffset known)
+                    => DomainFunctions.Elapsed(flag ? at : known, known);
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        DiagnosticAssert.Fired(diagnostic, text: "at", line: 7, column: 43);
+        DiagnosticAssert.Names(diagnostic, "at", "Host.Domain.DomainFunctions.Elapsed");
+    }
+
+    [Fact]
+    public void SwitchExpressionInAnArgument_Fires()
+    {
+        var diagnostics = HostCompilation.Analyze("""
+            using System;
+            using Host.Domain;
+
+            public static class HostCode
+            {
+                public static bool Run(int k, DateTime at, DateTimeOffset known)
+                    => DomainFunctions.Elapsed(k switch { 0 => at, _ => known }, known);
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        DiagnosticAssert.Fired(diagnostic, text: "at", line: 7, column: 52);
+        DiagnosticAssert.Names(diagnostic, "at", "Host.Domain.DomainFunctions.Elapsed");
+    }
+
+    /// <summary>
+    /// The two carriers nest, so the walk out of them has to be a loop, not one
+    /// step.
+    /// </summary>
+    [Fact]
+    public void NestedConditionalAndSwitchInAnArgument_Fires()
+    {
+        var diagnostics = HostCompilation.Analyze("""
+            using System;
+            using Host.Domain;
+
+            public static class HostCode
+            {
+                public static bool Run(bool flag, int k, DateTime at, DateTimeOffset known)
+                    => DomainFunctions.Elapsed(flag ? (k switch { 0 => at, _ => known }) : known, known);
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        DiagnosticAssert.Fired(diagnostic, text: "at", line: 7, column: 60);
+        DiagnosticAssert.Names(diagnostic, "at", "Host.Domain.DomainFunctions.Elapsed");
+    }
+
+    /// <summary>
+    /// The same carriers reach a generated record property through a
+    /// <c>with</c> expression.
+    /// </summary>
+    [Fact]
+    public void ConditionalIntoAGeneratedProperty_Fires()
+    {
+        var diagnostics = HostCompilation.Analyze("""
+            using System;
+            using Host.Domain;
+
+            public static class HostCode
+            {
+                public static Booking Run(Booking booking, bool flag, DateTime at, DateTimeOffset known)
+                    => booking with { PlacedAt = flag ? at : known };
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        DiagnosticAssert.Fired(diagnostic, text: "at", line: 7, column: 45);
         DiagnosticAssert.Names(diagnostic, "PlacedAt", "Host.Domain.Booking");
     }
 

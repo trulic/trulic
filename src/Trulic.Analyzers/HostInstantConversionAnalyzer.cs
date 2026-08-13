@@ -78,7 +78,7 @@ public sealed class HostInstantConversionAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var receiver = GeneratedCallSite.ReceiverOf(conversion.Parent);
+        var receiver = GeneratedCallSite.ReceiverOf(conversion.Parent, dateTimeOffset);
         if (receiver is null || !GeneratedCallSite.IsGenerated(receiver))
             return;
 

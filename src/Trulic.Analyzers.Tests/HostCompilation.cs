@@ -19,14 +19,16 @@ internal static class HostCompilation
     internal const string HostFilePath = "/host/HostCode.cs";
 
     /// <summary>
-    /// The domain every host snippet is written against. It declares an instant
-    /// through every construct that lowers one, so the emitters — not a list in
-    /// this file — decide which generated members take a
-    /// <c>System.DateTimeOffset</c>:
+    /// The small domain the fire and silence snippets are written against. It
+    /// declares an instant through every emitter family that lowers one —
     /// <c>ShapeEmitter</c>, <c>EntityEmitter</c>, <c>UnionEmitter</c>,
-    /// <c>TypeEmitter</c>, and <c>CommonEmitter</c>'s capability parameter.
-    /// <c>GeneratedIngressTests</c> reads that set back out of the generated
-    /// assembly and holds the rule to it.
+    /// <c>TypeEmitter</c>, <c>TransitionEmitter</c>, and <c>CommonEmitter</c>'s
+    /// capability parameter — so each has a named fire test.
+    /// <para>
+    /// This is a fixture, not the gate's axis. <see cref="GeneratedIngressTests"/>
+    /// derives its axis from the shipped corpus, because a fixture written here
+    /// can only cover the constructs whoever wrote it thought of.
+    /// </para>
     /// </summary>
     internal const string DomainModule = """
         module Host.Domain
@@ -39,6 +41,32 @@ internal static class HostCompilation
         entity Reservation(Id) {
           Id: String
           HeldUntil: DateTime
+          Status: Slot
+
+          transitions on Status {
+            using [Moment]
+
+            Extend(until: DateTime) {
+              Held => Held
+                with { HeldUntil: until }
+            }
+
+            verify "extends a hold" {
+              Extend(Reservation.Holding, "2026-02-01T00:00:00Z", moment: "2026-01-01T00:00:00Z")
+                is { Status: Slot.Held }
+            }
+          }
+
+          example Holding {
+            Id: "r-1"
+            HeldUntil: "2026-01-01T00:00:00Z"
+            Status: Slot.Held
+          }
+        }
+
+        union Slot {
+          Held
+          Released
         }
 
         union Event {
@@ -70,6 +98,19 @@ internal static class HostCompilation
 
     /// <summary>The generated domain alone, for tests that read the emitters' own output.</summary>
     internal static Compilation GeneratedDomain() => Generate(hostSource: "");
+
+    /// <summary>
+    /// The same, for arbitrary Trulic modules. <see cref="GeneratedIngressTests"/>
+    /// drives the shipped corpus through this so the emitters, not a list in a
+    /// test, decide which generated members take an instant.
+    /// </summary>
+    internal static Compilation GeneratedFrom(IReadOnlyList<string> modulePaths)
+    {
+        var modules = modulePaths
+            .Select(path => (AdditionalText)new InMemoryAdditionalText(path, File.ReadAllText(path)))
+            .ToArray();
+        return Generate(hostSource: "", modules);
+    }
 
     private static ImmutableArray<Diagnostic> Run(Compilation compilation)
     {
@@ -132,7 +173,7 @@ internal static class HostCompilation
         return Run(compilation);
     }
 
-    private static CSharpCompilation Generate(string hostSource)
+    private static CSharpCompilation Generate(string hostSource, AdditionalText[]? modules = null)
     {
         var compilation = CSharpCompilation.Create(
             assemblyName: "Trulic.AnalyzerHost",
@@ -142,7 +183,7 @@ internal static class HostCompilation
 
         var driver = CSharpGeneratorDriver.Create(
             generators: [new TrulicGenerator().AsSourceGenerator()],
-            additionalTexts: [new InMemoryAdditionalText("/domain/Domain.trulic", DomainModule)],
+            additionalTexts: modules ?? [new InMemoryAdditionalText("/domain/Domain.trulic", DomainModule)],
             parseOptions: new CSharpParseOptions(LanguageVersion.Latest));
 
         driver.RunGeneratorsAndUpdateCompilation(compilation, out var updated, out var generatorDiagnostics);

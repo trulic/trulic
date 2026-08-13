@@ -86,7 +86,7 @@ public class HostInstantConversionSilenceTests
             {
                 var booking = new Booking("b-1", at) { PlacedAt = at };
                 var updated = booking with { PlacedAt = at };
-                var reservation = new Reservation("r-1", at);
+                var reservation = new Reservation("r-1", at, Slot.Held);
                 var created = Event.Created(at);
                 var variant = new Event.Variants.Created(at);
                 var deadline = Deadline.Create(at);
@@ -153,6 +153,43 @@ public class HostInstantConversionSilenceTests
                 DateTimeOffset when = at;
                 return when;
             }
+        }
+        """);
+
+    /// <summary>
+    /// The walk out of a conditional or a switch expression must stop where the
+    /// value stops being a generated call site. Both land in a host local here.
+    /// </summary>
+    [Fact]
+    public void ConditionalAndSwitchIntoAHostLocal_IsSilent() => AssertSilent("""
+        using System;
+
+        public static class HostCode
+        {
+            public static DateTimeOffset Run(bool flag, int k, DateTime at, DateTimeOffset known)
+            {
+                DateTimeOffset chosen = flag ? at : known;
+                DateTimeOffset matched = k switch { 0 => at, _ => known };
+                return flag ? chosen : matched;
+            }
+        }
+        """);
+
+    /// <summary>
+    /// A conditional carrying the instant into the host's own method stays legal
+    /// — the walk widens which expressions the rule looks through, never which
+    /// destinations it accepts.
+    /// </summary>
+    [Fact]
+    public void ConditionalAtANonGeneratedCallSite_IsSilent() => AssertSilent("""
+        using System;
+
+        public static class HostCode
+        {
+            public static void Audit(DateTimeOffset when) => GC.KeepAlive(when);
+
+            public static void Run(bool flag, DateTime at, DateTimeOffset known)
+                => Audit(flag ? at : known);
         }
         """);
 
