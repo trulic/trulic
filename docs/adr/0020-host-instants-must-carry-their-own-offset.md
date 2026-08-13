@@ -22,7 +22,8 @@ that will carry it.
 **The offset comes from the value. Never from the machine.**
 
 One rule governs every site where a host value or a text becomes a Trulic
-instant:
+instant. It fixes where the offset comes from. It does not fix how an instant
+projects onto a `Date` or a `Time`, which the next section states separately.
 
 | Site | Input | Result |
 | :--- | :--- | :--- |
@@ -34,7 +35,24 @@ instant:
 | Boundary parser | text without an offset | refuse |
 | Trulic source | literal with `Z` or an offset | compiles |
 | Trulic source | literal without an offset | compile error |
-| `Date` / `Time` | from a `DateTimeOffset` | read the UTC component |
+
+### The projection rule is separate
+
+`Date` and `Time` taken from a `DateTimeOffset` read the **UTC** component.
+
+This does **not** follow from the rule above, and the ADR must not claim that it
+does. Both the civil component and the UTC component come from the value, so
+neither reads the machine. The rule above cannot choose between them. For
+`2026-01-01T01:00+14:00` the civil date is `2026-01-01` and the UTC date is
+`2025-12-31`.
+
+It is a separate policy choice, made for a separate reason. An author who
+declares a `Date` field and supplies an instant has asked for a projection. UTC
+is the only zone the domain knows, because the domain models no other. Any
+other choice would need a zone the language does not carry.
+
+This changes behaviour. The parser reads the civil component today
+(`ParserEmitter.cs:1041` and `:1051`).
 
 A boundary refusal reports the parse code `MissingTimeZone`. That code is new.
 The implementation adds it to `docs/parse-codes.md`, to the `Code` pattern in
@@ -96,8 +114,25 @@ Every literal in `examples/`, `probes/`, `stdlib/`, and `docs/` already carries
   alone. The rule condemns no value here, and strictness would over-fire.
 
 - **A non-zero offset is legal input.** `+02:00` names an exact instant, and the
-  value carries it. Normalization to UTC loses nothing and makes "the stored
-  offset is `Zero`" a real invariant.
+  value carries it. The boundary parser normalizes it to UTC, which loses
+  nothing.
+
+- **The zero-offset invariant is not global, and this ADR does not claim it is.**
+  Only a value the boundary parser produced carries offset `Zero`. Three paths
+  bypass the parser. Each keeps the offset the caller supplied. They are a
+  direct call to a generated function, a `Moment` capability argument, and a
+  source literal that spells an offset.
+
+  The rule still holds on all three, because each takes the offset from the
+  value and not from the machine. The **instant** is therefore correct and
+  machine-independent everywhere, which is what the rule promises.
+
+  The residual offset is invisible to domain logic. Trulic exposes no
+  wall-clock accessor on `DateTime`. `.length` is the only built-in scalar
+  projection. A module can therefore compare instants and add a `Duration`, and
+  nothing else. Both operations are offset-invariant. `DateTimeOffset` equality
+  and hashing compare the UTC instant. The residual reaches rendering, and any
+  host that reads `.Offset`. It never reaches a domain answer.
 
 ## Consequences
 
