@@ -3097,16 +3097,12 @@ internal static class UfcsRewriter
     /// </summary>
     internal static HashSet<string> ModuleQualifiers(ModuleDecl module)
     {
+        // The import spellings come from the ONE owner. The module's OWN name is
+        // this consumer's addition, not an import spelling, so it is added here
+        // rather than folded into the owner.
         var qualifiers = new HashSet<string>(StringComparer.Ordinal) { module.Name };
         foreach (var import in module.Imports)
-        {
-            qualifiers.Add(import.ModulePath);
-            if (!string.IsNullOrEmpty(import.Alias))
-                qualifiers.Add(import.Alias!);
-            var lastDot = import.ModulePath.LastIndexOf('.');
-            if (lastDot >= 0 && lastDot + 1 < import.ModulePath.Length)
-                qualifiers.Add(import.ModulePath.Substring(lastDot + 1));
-        }
+            qualifiers.UnionWith(ImportBindings.QualifiersOf(import));
         return qualifiers;
     }
 

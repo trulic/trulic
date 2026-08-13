@@ -169,7 +169,7 @@ public class SymbolTableTests
         sourceTable.Register(MakeModule("Source", shape));
 
         var targetTable = new SymbolTable("Target");
-        targetTable.AddImportedTypes("Source", ["Product"], sourceTable);
+        targetTable.AddImportedTypes(["Source"], ["Product"], sourceTable);
 
         var entry = targetTable.ResolveType("Product");
         Assert.NotNull(entry);
@@ -183,7 +183,7 @@ public class SymbolTableTests
         sourceTable.Register(MakeModule("Source", MakeShape("Product"), MakeShape("Order")));
 
         var targetTable = new SymbolTable("Target");
-        targetTable.AddImportedTypes("Source", Array.Empty<string>(), sourceTable);
+        targetTable.AddImportedTypes(["Source"], Array.Empty<string>(), sourceTable);
 
         Assert.NotNull(targetTable.ResolveType("Product"));
         Assert.NotNull(targetTable.ResolveType("Order"));
@@ -195,7 +195,7 @@ public class SymbolTableTests
         var sourceTable = new SymbolTable("Source");
         var targetTable = new SymbolTable("Target");
 
-        targetTable.AddImportedTypes("Source", ["Ghost"], sourceTable);
+        targetTable.AddImportedTypes(["Source"], ["Ghost"], sourceTable);
 
         Assert.Contains(targetTable.Diagnostics, d => d.Code == DiagnosticCodes.UnresolvedImport);
     }
@@ -208,7 +208,7 @@ public class SymbolTableTests
         sourceTable.Register(MakeModule("Shared", shape));
 
         var targetTable = new SymbolTable("Target");
-        targetTable.AddImportedTypes("Shared", ["Money"], sourceTable);
+        targetTable.AddImportedTypes(["Shared"], ["Money"], sourceTable);
 
         // Unqualified access still works
         var entry = targetTable.ResolveType("Money");
@@ -235,8 +235,8 @@ public class SymbolTableTests
         sourceB.Register(MakeModule("ModuleB", MakeShape("Money")));
 
         var targetTable = new SymbolTable("Target");
-        targetTable.AddImportedTypes("A", ["Money"], sourceA);
-        targetTable.AddImportedTypes("B", ["Money"], sourceB);
+        targetTable.AddImportedTypes(["A"], ["Money"], sourceA);
+        targetTable.AddImportedTypes(["B"], ["Money"], sourceB);
 
         var diag = Assert.Single(targetTable.Diagnostics,
             d => d.Code == DiagnosticCodes.CrossImportCollision);
@@ -258,8 +258,8 @@ public class SymbolTableTests
         sourceB.Register(MakeModule("ModuleB", MakeFunction("Clamp")));
 
         var targetTable = new SymbolTable("Target");
-        targetTable.AddImportedFunctions("A", ["Clamp"], sourceA);
-        targetTable.AddImportedFunctions("B", ["Clamp"], sourceB);
+        targetTable.AddImportedFunctions(["A"], ["Clamp"], sourceA);
+        targetTable.AddImportedFunctions(["B"], ["Clamp"], sourceB);
 
         var diag = Assert.Single(targetTable.Diagnostics,
             d => d.Code == DiagnosticCodes.CrossImportCollision);
@@ -279,7 +279,7 @@ public class SymbolTableTests
         var targetTable = new SymbolTable("Target");
         targetTable.Register(MakeModule("Target", MakeShape("Item")));
 
-        targetTable.AddImportedTypes("Source", ["Item"], sourceTable);
+        targetTable.AddImportedTypes(["Source"], ["Item"], sourceTable);
 
         Assert.Contains(targetTable.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
     }
@@ -296,7 +296,7 @@ public class SymbolTableTests
         sourceTable.Register(MakeModule("Source", func));
 
         var targetTable = new SymbolTable("Target");
-        targetTable.AddImportedFunctions("Source", ["Compute"], sourceTable);
+        targetTable.AddImportedFunctions(["Source"], ["Compute"], sourceTable);
 
         var entry = targetTable.ResolveFunction("Compute");
         Assert.NotNull(entry);
@@ -311,7 +311,7 @@ public class SymbolTableTests
         sourceTable.Register(MakeModule("Source", MakeFunction("Foo"), MakeFunction("Bar")));
 
         var targetTable = new SymbolTable("Target");
-        targetTable.AddImportedFunctions("Source", Array.Empty<string>(), sourceTable);
+        targetTable.AddImportedFunctions(["Source"], Array.Empty<string>(), sourceTable);
 
         Assert.NotNull(targetTable.ResolveFunction("Foo"));
         Assert.NotNull(targetTable.ResolveFunction("Bar"));
@@ -325,7 +325,7 @@ public class SymbolTableTests
         sourceTable.Register(MakeModule("Helpers", func));
 
         var targetTable = new SymbolTable("Target");
-        targetTable.AddImportedFunctions("Helpers", ["FormatDate"], sourceTable);
+        targetTable.AddImportedFunctions(["Helpers"], ["FormatDate"], sourceTable);
 
         // Unqualified access still works
         var entry = targetTable.ResolveFunction("FormatDate");
@@ -343,7 +343,7 @@ public class SymbolTableTests
         var sourceTable = new SymbolTable("Source");
         var targetTable = new SymbolTable("Target");
 
-        targetTable.AddImportedFunctions("Source", ["GhostFn"], sourceTable);
+        targetTable.AddImportedFunctions(["Source"], ["GhostFn"], sourceTable);
 
         Assert.Contains(targetTable.Diagnostics, d => d.Code == DiagnosticCodes.UnresolvedImport);
     }
@@ -357,7 +357,7 @@ public class SymbolTableTests
         var targetTable = new SymbolTable("Target");
         targetTable.Register(MakeModule("Target", MakeFunction("Process")));
 
-        targetTable.AddImportedFunctions("Source", ["Process"], sourceTable);
+        targetTable.AddImportedFunctions(["Source"], ["Process"], sourceTable);
 
         Assert.Contains(targetTable.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
     }

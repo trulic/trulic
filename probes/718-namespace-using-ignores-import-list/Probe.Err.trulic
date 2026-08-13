@@ -1,0 +1,6 @@
+module Probe.Err
+
+/// The failure both sides speak.
+error E {
+  Bad(Why: String)
+}

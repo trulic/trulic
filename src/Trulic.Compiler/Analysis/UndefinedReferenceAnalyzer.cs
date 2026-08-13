@@ -288,14 +288,26 @@ public static class UndefinedReferenceAnalyzer
                     return null;
                 });
 
+            // The spellings that name an import come from the ONE owner, so this
+            // admission set cannot drift from what the symbol table binds.
+            // Projected to HEADS, because a dotted name resolves on its first
+            // segment: the full-path spelling `Probe.Lib.Ev.Tick.Beat` roots at
+            // `Probe`, and `QualifiedHeadResolutionTests.ImportSpellingHead_IsSilent`
+            // pins all three as legal.
+            //
+            // A head is DELIBERATELY over-approximate, and this is the residual:
+            // admitting `Probe` for `import Probe.Lib.Ev` also admits
+            // `Probe.Ev.Started`, a truncated path that names nothing. That
+            // reference passes `compile check` and fails the host compiler with
+            // CS0234 — measured, identically before and after #714. Narrowing it
+            // needs the whole prefix validated as a PAIR, not the head alone;
+            // dropping the head instead turns the legal full-path spelling into
+            // a false, non-overridable TRULIC2002 (measured: the silence test
+            // above goes red), which is the worse direction for a set whose
+            // widening only ever DECLINES a diagnostic.
             foreach (var import in module.Imports)
-            {
-                if (import.Alias is not null)
-                    heads.Add(import.Alias);
-                var segments = import.ModulePath.Split('.');
-                heads.Add(segments[segments.Length - 1]);
-                heads.Add(segments[0]);
-            }
+                foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                    heads.Add(qualifier.Split('.')[0]);
 
             heads.Add(module.Name.Split('.')[0]);
 

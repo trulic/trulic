@@ -119,35 +119,72 @@ public class QualifiedRejectingCallE2ETests
         _ => throw new ArgumentOutOfRangeException(nameof(host), host, "unknown host"),
     };
 
+    private const string CalleeModulePath = "Rq.Lib";
+
     /// <summary>
-    /// The call spellings, with the module layout each one needs. A same-module
-    /// callee has no qualified spelling to write — its qualifier appears only
-    /// after the lowering rewrites it — so that axis value carries the bare
-    /// call alone.
+    /// The QUALIFIERS that name one import, from the rule in
+    /// <c>docs/language-reference.md</c> §"Qualified names": the <c>as</c> alias
+    /// when one is written, the module path's last segment, and the full dotted
+    /// path. An alias ADDS a spelling. It does not replace the other two.
+    /// <para>
+    /// Derived from that rule rather than from a hand list of cells, so the
+    /// grid states the documented contract and the pipeline is measured against
+    /// it. Writing an alias used to switch the other two spellings off in both
+    /// the analyzer and the emitter (#714 review): `compile check` passed and
+    /// the emitted C# named a class that is not emitted anywhere.
+    /// </para>
     /// </summary>
-    private static readonly (string Axis, bool Imported, string Call)[] Spellings =
+    private static IEnumerable<string> Qualifiers(string modulePath, string? alias)
+    {
+        if (alias is not null)
+            yield return alias;
+        yield return modulePath.Split('.')[^1];
+        yield return modulePath;
+    }
+
+    /// <summary>The import forms, each with the alias it writes (null for
+    /// none).</summary>
+    private static readonly (string Axis, string? Alias)[] ImportForms =
     [
-        ("same-module-bare", false, "Risky"),
-        ("imported-bare", true, "Risky"),
-        ("imported-short-qualified", true, "Lib.Risky"),
-        ("imported-path-qualified", true, "Rq.Lib.Risky"),
+        ("plain-import", null),
+        ("aliased-import", "Vendor"),
     ];
 
     private static readonly string[] Hosts = ["function-body", "projection-handler"];
 
+    /// <summary>
+    /// The call spellings each layout admits. A same-module callee has no
+    /// qualified spelling to write — its qualifier appears only after the
+    /// lowering rewrites it — so that layout carries the bare call alone. An
+    /// imported callee carries the bare call plus every qualifier that names its
+    /// import, so a new import form crosses every host and both callee kinds
+    /// with no cell added by hand.
+    /// </summary>
+    private static IEnumerable<(string Layout, string Spelling, string Call)> Layouts()
+    {
+        yield return ("same-module", "bare", "Risky");
+        foreach (var (axis, alias) in ImportForms)
+        {
+            yield return (axis, "bare", "Risky");
+            foreach (var qualifier in Qualifiers(CalleeModulePath, alias))
+                yield return (axis, qualifier, $"{qualifier}.Risky");
+        }
+    }
+
     public static IEnumerable<object[]> Cells()
     {
         foreach (var rejects in new[] { true, false })
-            foreach (var (axis, _, _) in Spellings)
+            foreach (var (layout, spelling, _) in Layouts())
                 foreach (var host in Hosts)
-                    yield return [rejects ? "rejecting-callee" : "total-callee", axis, host];
+                    yield return
+                        [rejects ? "rejecting-callee" : "total-callee", layout, spelling, host];
     }
 
     private static (IReadOnlyList<ModuleDecl> Modules, IReadOnlyList<string> Paths) Program(
-        bool rejects, string spelling, string host)
+        bool rejects, string layout, string spelling, string host)
     {
-        var (_, imported, call) = Spellings.Single(s => s.Axis == spelling);
-        if (!imported)
+        var call = Layouts().Single(l => l.Layout == layout && l.Spelling == spelling).Call;
+        if (layout == "same-module")
         {
             var single = $"""
                 module Rq.App
@@ -161,8 +198,9 @@ public class QualifiedRejectingCallE2ETests
             return ([TrulicParser.Parse(single)], ["App.trulic"]);
         }
 
+        var alias = ImportForms.Single(f => f.Axis == layout).Alias;
         var lib = $"""
-            module Rq.Lib
+            module {CalleeModulePath}
 
             {ErrorDecl}
 
@@ -171,7 +209,7 @@ public class QualifiedRejectingCallE2ETests
         var app = $"""
             module Rq.App
 
-            import Rq.Lib
+            import {CalleeModulePath}{(alias is null ? "" : " as " + alias)}
 
             {Host(host, call)}
             """;
@@ -180,10 +218,11 @@ public class QualifiedRejectingCallE2ETests
 
     [Theory]
     [MemberData(nameof(Cells))]
-    public void EveryCallSpelling_EmitsCompilableCSharp(string callee, string spelling, string host)
+    public void EveryCallSpelling_EmitsCompilableCSharp(
+        string callee, string layout, string spelling, string host)
     {
-        var (modules, paths) = Program(callee == "rejecting-callee", spelling, host);
-        Compile(modules, paths, $"{callee}/{spelling}/{host}");
+        var (modules, paths) = Program(callee == "rejecting-callee", layout, spelling, host);
+        Compile(modules, paths, $"{callee}/{layout}/{spelling}/{host}");
     }
 
     // -----------------------------------------------------------------
@@ -502,14 +541,25 @@ public class QualifiedRejectingCallE2ETests
     // WHICH error declaration — the channel-identity grid.
     //
     // The emitted C# spells an error type unqualified, so the name alone is not
-    // an identity: two modules may each declare `error E`, and handing one's
-    // value into the other's channel is CS1503 on a program `compile check`
-    // accepts. What decides it is the DECLARING MODULE of the type each side
-    // names, resolved in that side's own scope.
+    // an identity. Two modules may each declare `error E`. Handing one's value
+    // into the other's channel is CS1503. What decides it is the DECLARING
+    // MODULE of the type each side names, resolved in that side's own scope.
     //
-    // Both directions are cells here, and they are one `import` line apart.
-    // A name-collision test cannot separate them: the first three cells all
-    // have two visible domains called `E` and all three must propagate.
+    // Both the ANALYSIS and the EMIT answer are cells here, and the two must
+    // agree. A foreign channel has no compiling form in either direction. So
+    // `compile check` refuses it (#714) and the emitter declines the
+    // propagation. The grid used to assert a clean analysis as a PREMISE, which
+    // pinned the missing refusal. It now asserts the refusal itself.
+    //
+    // The two directions are one `import` line apart. A name-collision test
+    // cannot separate them. The first three cells all have two visible domains
+    // called `E`, and all three must propagate.
+    //
+    // The axis is the ROUTE each side takes to its declaration: declared here,
+    // selectively imported, imported unfiltered, imported under an alias, or
+    // imported by a third module. It is crossed with the HOST — a function body
+    // or a projection handler — which is where the type checker asks the
+    // question twice.
     // -----------------------------------------------------------------
 
     /// <summary>The error neither the caller nor the callee declares: both
@@ -520,6 +570,31 @@ public class QualifiedRejectingCallE2ETests
         /// The failure both sides speak.
         error E {
           Bad(Why: String)
+        }
+        """;
+
+    /// <summary>The library that owns its channel: a <c>Cx.Lib.E</c> nothing
+    /// outside Cx.Lib can name.</summary>
+    private const string LibWithItsOwnError = """
+        module Cx.Lib
+
+        /// A failure.
+        error E {
+          Bad(Why: String)
+        }
+
+        /// Refuses negatives.
+        pure Risky(n: Integer): Integer
+          rejects E
+          verify "doubles a non-negative number" {
+            (2) == 4
+            (-1) rejects E.Bad
+          }
+        {
+          if (n < 0) {
+            reject E.Bad("negative");
+          }
+          return n * 2;
         }
         """;
 
@@ -606,30 +681,145 @@ public class QualifiedRejectingCallE2ETests
         }
         """;
 
+    /// <summary>
+    /// One channel-identity cell. <paramref name="Analysis"/> is the diagnostic
+    /// codes <c>compile check</c> reports, EMPTY by default: a cell whose two
+    /// sides name one declaration is a legal program. A foreign channel is
+    /// ill-typed and no emit of it compiles in either direction, so analysis
+    /// refuses it (#714) — and the emit expectations stay beside the refusal
+    /// rather than being replaced by it, because the emitter must still decline
+    /// the propagation for a caller that reaches codegen another way.
+    /// </summary>
     public sealed record ChannelCell(
         string Id,
         IReadOnlyList<string> Sources,
         IReadOnlyList<string> Paths,
         bool Propagates,
+        IReadOnlyList<string> Analysis,
         IReadOnlyList<string> Roslyn,
         string Why);
+
+    /// <summary>
+    /// The pair that reaches Cx.Err's one declaration by the import spelling
+    /// each side is given. The ROUTE is the axis: a selective list, an
+    /// unfiltered import and an aliased import all bind the same declaration,
+    /// and the answer must not move with the spelling.
+    /// <para>
+    /// Trulic has no re-export to cross here — an import resolves against the
+    /// source module's OWN declarations only (#469) — so "the callee imports its
+    /// error" below is the whole of the indirection this axis can carry.
+    /// </para>
+    /// </summary>
+    private static string[] SharedErrorPair(string libImport, string appImport) =>
+        [SharedErrorSource, $$"""
+            module Cx.Lib
+
+            {{libImport}}
+
+            /// Refuses negatives.
+            pure Risky(n: Integer): Integer
+              rejects E
+              verify "doubles a non-negative number" {
+                (2) == 4
+                (-1) rejects E.Bad
+              }
+            {
+              if (n < 0) {
+                reject E.Bad("negative");
+              }
+              return n * 2;
+            }
+            """, $$"""
+            module Cx.App
+
+            {{appImport}}
+            import Cx.Lib { Risky }
+
+            /// Adds one to a doubled number.
+            pure Bump(n: Integer): Integer
+              rejects E
+              verify "bumps a non-negative number" {
+                (2) == 5
+              }
+            {
+              let safe = Lib.Risky(n);
+              return safe + 1;
+            }
+            """];
 
     private static IEnumerable<ChannelCell> ChannelCells()
     {
         yield return new ChannelCell("same-channel/no-other-module",
-            [LocalChannelApp("")], ["App.trulic"], true, [],
+            [LocalChannelApp("")], ["App.trulic"], true, [], [],
             "one module, one E: the caller and the callee name the same declaration");
 
         yield return new ChannelCell("same-channel/an-import-declares-the-name",
             [NoiseSource, LocalChannelApp("\nimport Cx.Noise { Marker }\n")],
-            ["Noise.trulic", "App.trulic"], true, [],
+            ["Noise.trulic", "App.trulic"], true, [], [],
             "the import selects Marker only, so Cx.Noise.E is not even nameable here — "
             + "and the call is between two declarations that ARE the same either way");
 
         yield return new ChannelCell("same-channel/an-import-declares-a-union-of-the-name",
             [NoiseUnionSource, LocalChannelApp("\nimport Cx.Noise { Marker }\n")],
-            ["Noise.trulic", "App.trulic"], true, [],
+            ["Noise.trulic", "App.trulic"], true, [], [],
             "a union can never be an error channel, so its name cannot bear on this at all");
+
+        // The cell that makes the caller's index ORDER observable. Every other
+        // same-channel cell has the caller DECLARE its channel, and a module's
+        // own declarations come first, so first-wins hides which imports
+        // contribute at all. Here the caller's channel is IMPORTED, and an
+        // earlier import declares a namesake its type list HIDES — so the
+        // selective filter is the only thing keeping Cx.Noise.E out of the
+        // index. Drop it and the caller's `E` resolves to the namesake, one
+        // import too early, and a legal program takes a false TRULIC2028.
+        //
+        // Measured: with `honorSelectiveImports: false` in TypeChecker.DomainsOf
+        // — a one-argument slip — every other cell in this grid and both full
+        // suites stay green, and only this cell fails (PR #718 review).
+        yield return new ChannelCell("same-channel/an-earlier-import-hides-a-namesake",
+            [SharedErrorSource, NoiseSource, """
+                module Cx.Lib
+
+                import Cx.Err { E }
+
+                /// Refuses negatives.
+                pure Risky(n: Integer): Integer
+                  rejects E
+                  verify "doubles a non-negative number" {
+                    (2) == 4
+                    (-1) rejects E.Bad
+                  }
+                {
+                  if (n < 0) {
+                    reject E.Bad("negative");
+                  }
+                  return n * 2;
+                }
+                """, """
+                module Cx.App
+
+                import Cx.Noise { Marker }
+                import Cx.Err { E }
+                import Cx.Lib { Risky }
+
+                /// Adds one to a doubled number.
+                pure Bump(n: Integer): Integer
+                  rejects E
+                  verify "bumps a non-negative number" {
+                    (2) == 5
+                  }
+                {
+                  let safe = Lib.Risky(n);
+                  return safe + 1;
+                }
+                """],
+            ["Err.trulic", "Noise.trulic", "Lib.trulic", "App.trulic"], true, [],
+            ["CS0104", "CS0104", "CS0104", "CS1503"],
+            "the import list hides Cx.Noise.E, so both sides still resolve E to Cx.Err.E — "
+            + "the caller's channel is imported, so nothing of its own shadows the namesake. "
+            + "The Roslyn ids are #719: the emitted file carries a `using` per imported "
+            + "NAMESPACE and no selective list, so a namesake Trulic hides is still ambiguous "
+            + "in C#. Probe 718-namespace-using-ignores-import-list holds that classification");
 
         // The channel neither side declares. Both name Cx.Err.E, so the
         // declaring module is a THIRD one — the shape round 5's under-fire
@@ -670,7 +860,7 @@ public class QualifiedRejectingCallE2ETests
                   return safe + 1;
                 }
                 """],
-            ["Err.trulic", "Lib.trulic", "App.trulic"], true, [],
+            ["Err.trulic", "Lib.trulic", "App.trulic"], true, [], [],
             "one declaration in a third module: neither side owns the channel, and both resolve "
             + "to Cx.Err.E");
 
@@ -730,33 +920,12 @@ public class QualifiedRejectingCallE2ETests
                   return safe + 1;
                 }
                 """],
-            ["Err.trulic", "Mid.trulic", "Lib.trulic", "App.trulic"], true, [],
+            ["Err.trulic", "Mid.trulic", "Lib.trulic", "App.trulic"], true, [], [],
             "every hop resolves E in its own scope and reaches the same declaration, so the "
             + "propagation composes along the chain");
 
         yield return new ChannelCell("foreign-channel/two-modules-declare-the-name",
-            ["""
-                module Cx.Lib
-
-                /// A failure.
-                error E {
-                  Bad(Why: String)
-                }
-
-                /// Refuses negatives.
-                pure Risky(n: Integer): Integer
-                  rejects E
-                  verify "doubles a non-negative number" {
-                    (2) == 4
-                    (-1) rejects E.Bad
-                  }
-                {
-                  if (n < 0) {
-                    reject E.Bad("negative");
-                  }
-                  return n * 2;
-                }
-                """, """
+            [LibWithItsOwnError, """
                 module Cx.App
 
                 import Cx.Lib { Risky }
@@ -777,7 +946,7 @@ public class QualifiedRejectingCallE2ETests
                   return safe + 1;
                 }
                 """],
-            ["Lib.trulic", "App.trulic"], false, ["CS0019"],
+            ["Lib.trulic", "App.trulic"], false, ["TRULIC2028"], ["CS0019"],
             "Cx.Lib.E cannot travel a Cx.App.E channel; no propagation is correct, so the "
             + "declined shape (`safe` meets `+ 1` as a Result) is what the program keeps");
 
@@ -828,9 +997,127 @@ public class QualifiedRejectingCallE2ETests
                   return safe + 1;
                 }
                 """],
-            ["Mid.trulic", "Lib.trulic", "App.trulic"], false, ["CS0019"],
+            ["Mid.trulic", "Lib.trulic", "App.trulic"], false, ["TRULIC2028"], ["CS0019"],
             "the callee's channel is Cx.Mid.E, which the caller's scope never sees — imports "
             + "are not transitive, so only the CALLEE's scope can name what it rejects with");
+
+        yield return new ChannelCell("same-channel/an-unfiltered-import-brings-the-error",
+            SharedErrorPair("import Cx.Err", "import Cx.Err"),
+            ["Err.trulic", "Lib.trulic", "App.trulic"], true, [], [],
+            "an import with no type list binds the same declaration a selective one does");
+
+        yield return new ChannelCell("same-channel/each-side-imports-the-error-differently",
+            SharedErrorPair("import Cx.Err { E }", "import Cx.Err as Fault"),
+            ["Err.trulic", "Lib.trulic", "App.trulic"], true, [], [],
+            "a selective import on one side and an aliased one on the other: two routes, one "
+            + "declaration, so the channel is shared and the propagation stands");
+
+        // The mirror of `the-callee-imports-its-error`: this time the CALLER's
+        // channel is the imported one. A rule that resolves only the callee in
+        // its own scope, and the caller wherever it stands, passes one of these
+        // two and fails the other.
+        yield return new ChannelCell("foreign-channel/the-caller-imports-a-third-modules-error",
+            [SharedErrorSource, LibWithItsOwnError, """
+                module Cx.App
+
+                import Cx.Err { E }
+                import Cx.Lib { Risky }
+
+                /// Adds one to a doubled number.
+                pure Bump(n: Integer): Integer
+                  rejects E
+                  verify "bumps a non-negative number" {
+                    (2) == 5
+                  }
+                {
+                  let safe = Lib.Risky(n);
+                  return safe + 1;
+                }
+                """],
+            ["Err.trulic", "Lib.trulic", "App.trulic"], false,
+            ["TRULIC2028"], ["CS0019", "CS0104", "CS0104"],
+            "the caller's channel is Cx.Err.E and the callee's is Cx.Lib.E; the shared spelling "
+            + "is all the two have in common. The emitted C# imports both namespaces, so the "
+            + "name is ambiguous there too — pinned as measured, and unreachable in production "
+            + "now that analysis refuses the program");
+
+        // The other host. A projection handler folds through the same emitter
+        // and takes the same refusal, and it is the host where the type checker
+        // asks the question in a second place.
+        yield return new ChannelCell("foreign-channel/a-projection-handler-calls-a-namesake",
+            [LibWithItsOwnError, """
+                module Cx.App
+
+                import Cx.Lib { Risky }
+
+                /// A different failure that shares the name.
+                error E {
+                  Bad(Why: String)
+                }
+
+                /// Events the ledger folds.
+                union Ev {
+                  Tick(N: Integer)
+                }
+
+                /// The folded total.
+                shape Ledger {
+                  Total: Integer
+                }
+
+                projection Ledger handles Ev rejects E {
+                  init {
+                    Total: 0,
+                  }
+
+                  when Tick(evt) {
+                    let d = Lib.Risky(evt.N);
+                    return state with { Total: state.Total + d };
+                  }
+
+                  verify "adds a doubled tick" {
+                    [
+                      Ev.Tick { N: 2 },
+                    ] is { Total: 4 }
+                  }
+                }
+                """],
+            ["Lib.trulic", "App.trulic"], false, ["TRULIC2028"], ["CS0019"],
+            "a handler's channel is the projection's, and Cx.Lib.E is not it");
+
+        // The REMEDY the refusal names, and the reason TRULIC2028 is a
+        // diagnostic rather than a dead end. `docs/language-reference.md` §4.2
+        // tells an author to handle the rejection with `match` instead of
+        // propagating it; this cell is what says that advice compiles. A
+        // handled call raises no compatibility obligation at all, so the two
+        // channels may differ freely.
+        yield return new ChannelCell("foreign-channel/handled-by-match-is-legal",
+            [LibWithItsOwnError, """
+                module Cx.App
+
+                import Cx.Lib { Risky }
+
+                /// A different failure that shares the name.
+                error E {
+                  Bad(Why: String)
+                }
+
+                /// Adds one to a number, handling the library's failure.
+                pure Bump(n: Integer): Integer
+                  rejects E
+                  verify "bumps a non-negative number" {
+                    (2) == 1
+                  }
+                {
+                  let safe = match Lib.Risky(n) {
+                    _ => 0
+                  };
+                  return safe + 1;
+                }
+                """],
+            ["Lib.trulic", "App.trulic"], false, [], [],
+            "the call is handled, so no channel comparison happens and the program is legal — "
+            + "the remedy TRULIC2028's message names");
     }
 
     public static IEnumerable<object[]> ChannelCellIds() =>
@@ -846,9 +1133,13 @@ public class QualifiedRejectingCallE2ETests
         var analysis = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
             .ToList();
-        Assert.True(analysis.Count == 0,
-            $"{id}: the premise is that `compile check` accepts this program; analysis reported:\n"
-            + string.Join(Environment.NewLine, analysis.Select(d => $"  {d.Code}: {d.Message}")));
+        // A same-channel cell is a legal program, so its expectation is empty.
+        // A foreign-channel cell is ill-typed and `compile check` says so (#714)
+        // — asserted as the EXACT code list, so a refusal that arrives for a
+        // second, unrelated reason cannot pass for this one.
+        Assert.Equal(
+            cell.Analysis.OrderBy(code => code, StringComparer.Ordinal).ToList(),
+            analysis.Select(d => d.Code).OrderBy(code => code, StringComparer.Ordinal).ToList());
 
         var emitted = CodeGenPipeline.EmitProject(modules, cell.Paths, config: null).ToList();
         var propagated = emitted.Any(e => e.SourceText.Contains("__trulic_r", StringComparison.Ordinal));
@@ -868,8 +1159,16 @@ public class QualifiedRejectingCallE2ETests
 
         // Both directions. A declining cell has no compiling form — a caller
         // cannot carry a foreign error type — so its ids are pinned rather than
-        // endorsed; a Trulic-level refusal would trip the analysis premise above
-        // first, and this line second.
+        // endorsed. They stay pinned BESIDE the analysis refusal: the refusal is
+        // what the author sees, and this line is what the emitter must keep
+        // doing for a caller that reaches codegen without it.
+        //
+        // ONE cell pairs Roslyn ids with a CLEAN analysis rather than a refusal:
+        // `same-channel/an-earlier-import-hides-a-namesake` is a legal program
+        // whose emit does not compile. That is #719 — a namespace-wide `using`
+        // ignoring the import list — a distinct cause from anything this grid
+        // tests, filed with a probe of its own, and reachable in production
+        // until it is fixed.
         Assert.Equal(cell.Roslyn.OrderBy(code => code, StringComparer.Ordinal).ToList(), roslyn);
     }
 
@@ -1163,7 +1462,7 @@ public class QualifiedRejectingCallE2ETests
     [Fact]
     public void TheImportQualifiedRejection_FlowsOutOfAFunctionBody()
     {
-        var (modules, paths) = Program(rejects: true, "imported-path-qualified", "function-body");
+        var (modules, paths) = Program(rejects: true, "plain-import", "Rq.Lib", "function-body");
         var assembly = Load(modules, paths, "rejection out of a function body");
 
         var bump = Function(assembly, "Rq.App", "AppFunctions", "Bump");
@@ -1179,7 +1478,7 @@ public class QualifiedRejectingCallE2ETests
     [Fact]
     public void TheImportQualifiedRejection_FlowsOutOfAProjectionHandler()
     {
-        var (modules, paths) = Program(rejects: true, "imported-path-qualified", "projection-handler");
+        var (modules, paths) = Program(rejects: true, "plain-import", "Rq.Lib", "projection-handler");
         var assembly = Load(modules, paths, "rejection out of a projection handler");
 
         var projection = Type(assembly, "Rq.App.CounterProjection");
@@ -1205,7 +1504,7 @@ public class QualifiedRejectingCallE2ETests
     [Fact]
     public void AQualifiedCallToATotalCallee_KeepsItsValueUnwrapped()
     {
-        var (modules, paths) = Program(rejects: false, "imported-path-qualified", "function-body");
+        var (modules, paths) = Program(rejects: false, "plain-import", "Rq.Lib", "function-body");
         var assembly = Load(modules, paths, "qualified call to a total callee");
 
         var bump = Function(assembly, "Rq.App", "AppFunctions", "Bump");

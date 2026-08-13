@@ -24,6 +24,8 @@ public sealed partial class TypeChecker
     private readonly IReadOnlyDictionary<string, SymbolTable>? _symbolTables;
     private readonly List<Diagnostic> _diagnostics = new();
     private readonly HashSet<string> _typeParamsInScope = new();
+    private readonly Dictionary<string, VariantDomainIndex> _domainsByModule = new(StringComparer.Ordinal);
+    private IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
 
     public TypeChecker(SymbolTable symbols)
         : this(symbols, allModules: null)
@@ -866,7 +868,7 @@ public sealed partial class TypeChecker
                 // Unresolved call target (e.g. a typo, or a variant
                 // constructor) — leave it to undefined-symbol diagnostics
                 // rather than crashing on a null callee.
-                var callee = ResolveCallee(site.Qualifier, site.Name, functionsByName);
+                var callee = ResolveCallee(site.Qualifier, site.Name, functionsByName, out var calleeModule);
                 if (callee is null)
                     continue;
 
@@ -884,11 +886,11 @@ public sealed partial class TypeChecker
                         DiagnosticSeverity.Error,
                         func.Location));
                 }
-                else if (func.Rejects.Name != calleeRejects.Name)
+                else if (IncompatibleChannel(func.Rejects, calleeRejects, calleeModule) is { } channels)
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IncompatibleRejection,
-                        $"Function '{func.Name}' rejects '{func.Rejects.Name}' but calls '{written}' which rejects '{calleeRejects.Name}'; use match to handle the rejection",
+                        $"Function '{func.Name}' rejects '{channels.Caller}' but calls '{written}' which rejects '{channels.Callee}'; use match to handle the rejection",
                         DiagnosticSeverity.Error,
                         func.Location));
                 }
@@ -907,6 +909,93 @@ public sealed partial class TypeChecker
     /// </summary>
     private FunctionDecl? ResolveCallee(string? qualifier, string name, Dictionary<string, FunctionDecl> functionsByName) =>
         RejectionSites.ResolveCallee(qualifier, name, _symbols, functionsByName);
+
+    /// <summary>
+    /// The same resolution, additionally reporting the module that DECLARED the
+    /// callee — the only scope that can say what its <c>rejects</c> clause
+    /// names.
+    /// </summary>
+    private FunctionDecl? ResolveCallee(
+        string? qualifier, string name, Dictionary<string, FunctionDecl> functionsByName,
+        out string? declaringModule) =>
+        RejectionSites.ResolveCallee(qualifier, name, _symbols, functionsByName, out declaringModule);
+
+    // -----------------------------------------------------------------------
+    // Rejection channel identity (#714)
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// How to report the two channels when the callee's rejection cannot travel
+    /// the caller's, or null when it can.
+    /// <para>
+    /// A NAME IS NOT AN IDENTITY. Two modules may each declare <c>error E</c>.
+    /// Those are different types, and neither can carry the other's values.
+    /// Comparing the written names equates them, so <c>compile check</c>
+    /// accepts a program no emit of which compiles. Propagation gives one
+    /// module's error to the other's channel. A decline leaves a
+    /// <c>Result</c> where the value belongs.
+    /// </para>
+    /// <para>
+    /// So each side's channel resolves in ITS OWN module's domain index. The
+    /// comparison is by declaring module (<see cref="VariantDomain.SameAs"/>).
+    /// That is the identity the emitter adopted for the same question one layer
+    /// down (#634).
+    /// </para>
+    /// <para>
+    /// The callee's scope is the only one that can answer for the callee.
+    /// Imports are not transitive. A library rejecting with a type it imported
+    /// names something the caller never sees.
+    /// </para>
+    /// <para>
+    /// A side that resolves to no domain falls back to the name answer, which
+    /// EQUATES and so declines the refusal. Declining is the conservative
+    /// direction. A refusal of a SHARED channel would reject a program that
+    /// compiles and runs today. A missed refusal only leaves the earlier hole.
+    /// </para>
+    /// <para>
+    /// Two cases reach that fallback: no module set, and a name the scope does
+    /// not declare. An ALIAS over an error does not. The clause must name an
+    /// error declaration, so an alias there is TRULIC2004 before this runs
+    /// (<c>RejectionChannelIdentityTests.AnAliasNamedChannel_IsRefused_BeforeAnyChannelComparison</c>).
+    /// </para>
+    /// </summary>
+    private (string Caller, string Callee)? IncompatibleChannel(
+        TypeRef callerRejects, TypeRef calleeRejects, string? calleeModule)
+    {
+        if (!string.Equals(callerRejects.Name, calleeRejects.Name, StringComparison.Ordinal))
+            return (callerRejects.Name, calleeRejects.Name);
+
+        var caller = DomainsOf(_symbols.ModuleName)?.DomainOf(callerRejects.Name);
+        var callee = DomainsOf(calleeModule)?.DomainOf(calleeRejects.Name);
+        if (caller is null || callee is null || caller.SameAs(callee))
+            return null;
+
+        // Same spelling, different declarations: the bare name would report a
+        // type against itself, so each side is written with its owner.
+        return ($"{caller.DeclaringModule}.{caller.Name}", $"{callee.DeclaringModule}.{callee.Name}");
+    }
+
+    /// <summary>
+    /// The variant domains <paramref name="moduleName"/> can name, built from
+    /// its own scope — its declarations first, then its direct imports with
+    /// their selective lists honoured. Null when there is no module set to build
+    /// from, or when the set does not carry the module.
+    /// </summary>
+    private VariantDomainIndex? DomainsOf(string? moduleName)
+    {
+        if (moduleName is null || _allModules is null)
+            return null;
+        if (_domainsByModule.TryGetValue(moduleName, out var cached))
+            return cached;
+
+        _moduleLookup ??= UfcsRewriter.BuildModuleLookup(_allModules);
+        if (!_moduleLookup.TryGetValue(moduleName, out var owner))
+            return null;
+
+        var index = VariantDomains.BuildIndex(owner, _allModules, _moduleLookup);
+        _domainsByModule[moduleName] = index;
+        return index;
+    }
 
     // -----------------------------------------------------------------------
     // Projections (#370) — the declared error channel
@@ -1002,7 +1091,8 @@ public sealed partial class TypeChecker
             if (handled.Contains(callSite.Call))
                 continue;
 
-            var callee = ResolveCallee(callSite.Qualifier, callSite.Name, functionsByName);
+            var callee = ResolveCallee(
+                callSite.Qualifier, callSite.Name, functionsByName, out var calleeModule);
             if (callee is null)
                 continue;
 
@@ -1020,12 +1110,12 @@ public sealed partial class TypeChecker
                     $"calls '{written}' which rejects '{calleeRejects.Name}'",
                     calleeRejects.Name, callSite.Call.Location, site is null));
             }
-            else if (!string.Equals(contract.Name, calleeRejects.Name, StringComparison.Ordinal))
+            else if (IncompatibleChannel(contract, calleeRejects, calleeModule) is { } channels)
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.IncompatibleRejection,
-                    $"Projection '{projection.Name}' rejects '{contract.Name}' but {where} calls "
-                    + $"'{written}' which rejects '{calleeRejects.Name}'; use match to handle the rejection",
+                    $"Projection '{projection.Name}' rejects '{channels.Caller}' but {where} calls "
+                    + $"'{written}' which rejects '{channels.Callee}'; use match to handle the rejection",
                     DiagnosticSeverity.Error,
                     callSite.Call.Location));
             }

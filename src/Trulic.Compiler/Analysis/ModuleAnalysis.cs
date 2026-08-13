@@ -829,7 +829,6 @@ internal sealed class ModuleAnalysis
                 continue;
             }
             var sourceEmits = IntentInferrer.InferEmits(source, allModules, byName);
-            var lastSegment = import.ModulePath.Split('.').Last();
             // A selective import list is a visibility filter for FUNCTIONS
             // exactly as for types (`SymbolTable.ImportFrom` partitions the
             // list; `UfcsRewriter` applies the same filter). A function the
@@ -845,10 +844,11 @@ internal sealed class ModuleAnalysis
                 if (selected is not null && !selected.Contains(fn.Name))
                     continue;
                 Offer(fn.Name, fn, sourceEmits, source);
-                Offer(import.ModulePath + "." + fn.Name, fn, sourceEmits, source);
-                Offer(lastSegment + "." + fn.Name, fn, sourceEmits, source);
-                if (import.Alias is { } alias)
-                    Offer(alias + "." + fn.Name, fn, sourceEmits, source);
+                // The qualified spellings come from the ONE owner, so this map
+                // and the symbol table cannot answer differently about what
+                // names an import.
+                foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                    Offer(qualifier + "." + fn.Name, fn, sourceEmits, source);
             }
         }
 

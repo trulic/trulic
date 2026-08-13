@@ -526,14 +526,18 @@ public static class CSharpEmitter
             if (!moduleByName.TryGetValue(import.ModulePath, out var source))
                 continue;
 
-            var shortName = import.ModulePath.Split('.')[^1];
             // Qualified with the imported module's resolved emit namespace so
             // the reference is unambiguous even when two imported modules
             // share a last path segment (and therefore emit a
             // `<ShortName>Functions` class of the same simple name) — and
             // still correct when a namespace prefix moves the module (#306).
             var functionsClass = $"{EmitNamespaceResolver.Resolve(source, config)}.{EmittedTypeNames.FunctionsClass(import.ModulePath)}";
-            var alias = import.Alias ?? shortName;
+            // The same spellings the symbol table binds, from the same owner.
+            // A qualifier the analyzer resolves and the emitter does not is a
+            // program `compile check` accepts and no C# compiler does (#714
+            // review): `Lib.Risky(n)` under `import Rq.Lib as Vendor` reached
+            // emit as written and named a namespace, not the functions class.
+            var qualifiers = Analysis.ImportBindings.QualifiersOf(import);
 
             // An import with an explicit `{ ... }` list only brings in the
             // listed names; an empty list imports everything.
@@ -546,13 +550,10 @@ public static class CSharpEmitter
                 if (selected is not null && !selected.Contains(fn.Name))
                     continue;
 
-                // The alias-qualified form names the module explicitly, so it
-                // is registered even when a local function shadows the name.
-                // Both spellings the author may write: the short name (or the
-                // explicit alias) and the FULL module path, which is a legal
-                // qualifier and previously reached emit unqualified (#650).
-                aliasQualifiedFunctionClasses[(alias, fn.Name)] = functionsClass;
-                aliasQualifiedFunctionClasses[(import.ModulePath, fn.Name)] = functionsClass;
+                // A qualified form names the module explicitly, so it is
+                // registered even when a local function shadows the name.
+                foreach (var qualifier in qualifiers)
+                    aliasQualifiedFunctionClasses[(qualifier, fn.Name)] = functionsClass;
 
                 if (!localFunctions.Contains(fn.Name))
                     importedFunctionClasses[fn.Name] = functionsClass;
