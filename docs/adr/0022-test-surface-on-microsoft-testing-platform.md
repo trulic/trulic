@@ -81,6 +81,15 @@ Supporting decisions:
   A zero-test run then looks like a passing run. `DiscoverEntries` therefore
   returns load problems alongside entries, the framework reports each as an
   `Error` node, and a session that finds no manifest-bearing assembly fails.
+- **The framework must hide the assemblies it brings itself, or the rule above
+  cannot fire.** `Trulic.Verification.Execution` carries its own dogfooded
+  manifest — the verify rows of `VerificationPolicy.trulic` — and the framework
+  depends on it, so it lands in every adopter's output. Two things follow. An
+  adopter's Test Explorer would fill with Trulic's own policy rows. And the
+  "no manifest-bearing assembly" condition could never hold, because one is
+  always present. The framework therefore excludes its own dependencies from
+  the probe, identifying them from types it already references rather than
+  from a name list that could drift.
 - **This repository cannot dogfood through `dotnet test`.** MTP mode needs a
   `test` section in `global.json`, and this repository pins `xunit` 2.9.3 and
   `Microsoft.NET.Test.Sdk` 17.12, which are VSTest. An MTP test application is
