@@ -204,7 +204,10 @@ When a PR opens:
   fetched, and a stale one silently reintroduces every already-merged fix as a
   "difference this PR caused". That produced a confident, well-evidenced,
   entirely false high-severity finding on this pattern's own run. Name the base
-  SHA in the brief and require the reviewer to state which SHA it built.
+  SHA in the brief, and require the reviewer to report **the base SHA it
+  actually compared against** — not just the head it built. A review can name
+  the right head and still have measured against a stale base, which is exactly
+  the failure this rule exists to catch.
 - **Triage every finding.** For each review comment, verify against the *actual
   code* — don't reflexively forward a bot's output, and don't reflexively
   dismiss it either:
