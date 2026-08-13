@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>Trulic.Testing.Tests</RootNamespace>
+    <!-- This suite runs on xUnit and VSTest like the rest of the repository.
+         Microsoft.Testing.Platform.MSBuild arrives through the framework's
+         project reference and would otherwise generate a second entry point. -->
+    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
+    <!-- TPEXP: the platform marks the ExecuteRequestContext constructor and the
+         completion notifier as experimental, because only the platform builds
+         them. MtpHarness builds them anyway, so the tests drive the same
+         ITestFramework contract the platform drives. -->
+    <NoWarn>$(NoWarn);TPEXP</NoWarn>
+    <!-- The adopter fixture under Adopter/ is a project the tests BUILD, not
+         source this project compiles. Its own bin/obj land inside this
+         directory, so the default globs must skip the whole subtree. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Adopter\**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Trulic.Testing\Trulic.Testing.csproj" />
+    <ProjectReference Include="..\Trulic.Verification.Execution\Trulic.Verification.Execution.csproj" />
+    <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- TestingOutputTests reads the framework package's OWN build output, not
+         the copy this test bin collects, so it sees what an adopter restores. -->
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TrulicTestingOutputDirectory</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)..\Trulic.Testing\bin\$(Configuration)\$(TargetFramework)</_Parameter2>
+    </AssemblyAttribute>
+    <!-- AdopterProjectTests builds the fixture adopter project in place, and
+         PackageLayoutTests packs the framework. Both build in the configuration
+         this suite was built in, so neither drags a second configuration of the
+         whole toolchain through CI. -->
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TrulicAdopterFixtureDirectory</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)Adopter</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TrulicTestingProject</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)..\Trulic.Testing\Trulic.Testing.csproj</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TrulicBuildConfiguration</_Parameter1>
+      <_Parameter2>$(Configuration)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>
