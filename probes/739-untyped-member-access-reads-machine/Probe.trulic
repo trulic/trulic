@@ -1,0 +1,17 @@
+module Probe
+
+shape Ev {
+  At: DateTime
+
+  example Basic {
+    At: "2026-01-01T00:00:00Z"
+  }
+}
+
+pure HourOf(e: Ev): Integer
+  verify "hour" {
+    (Ev.Basic) == 0
+  }
+{
+  return e.At.LocalDateTime.Hour;
+}

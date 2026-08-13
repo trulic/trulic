@@ -30,10 +30,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.ParseSeverityToken("error");
                     var __actual = __result;
                     var __expected = SeverityParse.Recognized(ConfigSeverity.Error);
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -60,10 +60,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.ParseSeverityToken("warning");
                     var __actual = __result;
                     var __expected = SeverityParse.Recognized(ConfigSeverity.Warning);
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -90,10 +90,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.ParseSeverityToken("info");
                     var __actual = __result;
                     var __expected = SeverityParse.Recognized(ConfigSeverity.Info);
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -120,10 +120,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.ParseSeverityToken("none");
                     var __actual = __result;
                     var __expected = SeverityParse.Recognized(ConfigSeverity.Suppressed);
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -150,10 +150,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.ParseSeverityToken("silent");
                     var __actual = __result;
                     var __expected = SeverityParse.Unrecognized;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -180,10 +180,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.RenderSeverity(ConfigSeverity.Error);
                     var __actual = __result;
                     var __expected = RenderedSeverity.Error;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -210,10 +210,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.RenderSeverity(ConfigSeverity.Warning);
                     var __actual = __result;
                     var __expected = RenderedSeverity.Warning;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -240,10 +240,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.RenderSeverity(ConfigSeverity.Info);
                     var __actual = __result;
                     var __expected = RenderedSeverity.Info;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -270,10 +270,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.RenderSeverity(ConfigSeverity.Suppressed);
                     var __actual = __result;
                     var __expected = RenderedSeverity.Info;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -300,10 +300,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.ApplyOverride(ConfigSeverity.Suppressed);
                     var __actual = __result;
                     var __expected = OverrideEffect.Dropped;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -330,10 +330,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.ApplyOverride(ConfigSeverity.Error);
                     var __actual = __result;
                     var __expected = OverrideEffect.Adjusted(RenderedSeverity.Error);
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -360,10 +360,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.ApplyOverride(ConfigSeverity.Warning);
                     var __actual = __result;
                     var __expected = OverrideEffect.Adjusted(RenderedSeverity.Warning);
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -390,10 +390,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.ApplyOverride(ConfigSeverity.Info);
                     var __actual = __result;
                     var __expected = OverrideEffect.Adjusted(RenderedSeverity.Info);
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -420,10 +420,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(1, "TRULIC1001");
                     var __actual = __result;
                     var __expected = false;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -450,10 +450,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2030");
                     var __actual = __result;
                     var __expected = true;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -480,10 +480,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2051");
                     var __actual = __result;
                     var __expected = true;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -510,10 +510,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2086");
                     var __actual = __result;
                     var __expected = true;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -540,10 +540,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2102");
                     var __actual = __result;
                     var __expected = true;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -570,10 +570,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2038");
                     var __actual = __result;
                     var __expected = false;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -600,10 +600,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2101");
                     var __actual = __result;
                     var __expected = false;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -630,10 +630,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3011");
                     var __actual = __result;
                     var __expected = false;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -660,10 +660,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3005");
                     var __actual = __result;
                     var __expected = true;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -690,10 +690,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(9, "TRULIC9001");
                     var __actual = __result;
                     var __expected = true;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {

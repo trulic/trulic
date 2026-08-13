@@ -641,13 +641,49 @@ Example C# mapping:
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
 | `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.length` counts code points; all comparison is ordinal (§3.1.2). **Cannot be null.** |
-| `Bytes`     | `byte[]`               | Immutable binary data (the array is never mutated after construction). No literal spelling — `0xDEADBEEF` is a hexadecimal *integer* (§3.1.1). |
+| `Bytes`     | `byte[]`               | Immutable binary data (the array is never mutated after construction). Equality is by CONTENT wherever a `Bytes` sits inside a declared type (§3.7.5); a bare `Bytes == Bytes` is the one open exception (#723). No literal spelling — `0xDEADBEEF` is a hexadecimal *integer* (§3.1.1). |
 | `Date`      | `DateOnly`             | No time component.                                 |
 | `Time`      | `TimeOnly`             | Time of day only.                                  |
-| `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time.                          |
+| `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time. A host value must carry its own offset — see the acceptance rule below. |
 | `ZonedDate` | `DateTimeOffset`       | Date+Time+Zone (for user scheduling).              |
 | `Duration`  | `TimeSpan`             | Precise time span.                                 |
 | `Uuid`      | `Guid`                 | Canonical RFC 4122.                                |
+
+**Host instants: the offset comes from the value, never from the machine.** A
+`DateTime` is one exact instant, so a boundary parser accepts a host value only
+when that value carries its own offset. The rule is one line, and
+the ADR "Host instants must carry their own offset" records why it
+refuses instead of repairing.
+
+| Boundary input | Result |
+| :------------- | :----- |
+| `System.DateTimeOffset`, any offset | accepted, normalized to UTC |
+| `System.DateTime` with `Kind.Utc` | accepted |
+| `System.DateTime` with `Kind.Unspecified` or `Kind.Local` | refused, parse code `MissingTimeZone` |
+| ISO 8601 text with `Z` or an offset | accepted, normalized to UTC |
+| ISO 8601 text with a date and a time but no zone | refused, parse code `MissingTimeZone` |
+| any other text | refused, parse code `InvalidFormat` |
+
+`Kind.Unspecified` is what EF Core, Dapper, and `System.Text.Json` hand back. A
+host seam that reads a UTC column into a `System.DateTime` must say so, with one
+call to `DateTime.SpecifyKind(value, DateTimeKind.Utc)`. The refusal is a
+soundness floor: no `trulic.json` key lowers it, because the key would change the
+instant a verified rule computes. The parse codes are listed in
+[`docs/parse-codes.md`](parse-codes.md).
+
+Text is matched against a closed set of ISO 8601 formats: a `yyyy-MM-dd` date, a
+`T` or a space, a `HH:mm` or `HH:mm:ss` time with up to seven fractional digits,
+and a zone written as `Z`, `+HH:MM`, `+HHMM`, or `+HH`. A text outside that set
+is refused even when a lenient parser could read it — an RFC 1123 date and a
+sub-tick fraction are the two a host is most likely to meet. Deciding the zone
+by inspecting the text instead would mean classifying a format space the compiler
+does not define, where a misreading returns a wrong instant rather than a
+refusal.
+
+A `Date` or a `Time` field is not an instant, so this rule condemns no value
+there: a `System.DateTime` is accepted under every `Kind`, because reading its
+date or time part applies no offset. A `System.DateTimeOffset` gives its **UTC**
+date and time, which is the same instant the `DateTime` row denotes.
 
 There is no `float` / `double`. `Decimal` is the only fractional type, because
 IEEE 754 cannot be soundly encoded against the narrow SMT tier — admitting it
@@ -1246,10 +1282,11 @@ Convention matching is **case-sensitive and exact**: only `Id` and `{EntityName}
 
 Every type has a **declared equality**: structural for shapes, identity for
 entities, value-based for `Decimal` (§3.1.3), ordinal for `String` (§3.1.2),
-underlying-value for constrained aliases. Composition follows one recursion
-rule with no exceptions: **a composite compares each field or element by that
-field's declared equality**. Equality never changes depending on where a value
-sits.
+content-based for `Bytes`, underlying-value for constrained aliases.
+Composition follows one recursion rule: **a composite compares each field or
+element by that field's declared equality**. Equality never changes depending
+on where a value sits inside a declared type. One position is outside that
+rule today — two bare `Bytes` operands, stated below and tracked as #723.
 
 - **Entity inside a shape.** A shape's structural equality compares an
   entity-typed field by the entity's identity. Given
@@ -1279,6 +1316,17 @@ sits.
   its declared equality — `Paid(x) == Paid(y)` exactly when `x` equals `y`
   under the payload's declared equality, so an entity payload compares by
   identity. Values of different variants are never equal.
+- **Binary content.** Every composite carrying a `Bytes` compares it by
+  content — a shape field, a payload of a union variant, an element of a
+  `List`, the value of a `Map`, the contents of an `Option`, and an alias over
+  `Bytes` however deep the chain. The host type a `Bytes` lowers to has no
+  value equality of its own, so this is the one place the language supplies an
+  equality the host does not.
+  **One exception is open (#723):** comparing two BARE `Bytes` operands
+  (`a == b` where both are typed `Bytes`) still compares them by reference and
+  answers `false` for equal content. The comparison reaches no declared type,
+  and so no emitted equality. Comparing the values inside a shape, or through
+  an alias over `Bytes`, gives the content answer today.
 - **One `==` everywhere.** Verify-row expectations (§6.1), `check`
   predicates, and `match` value comparisons all apply declared equality
   through the same recursion — a verify row expecting an `Order` passes for

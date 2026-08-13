@@ -31,10 +31,10 @@ internal static class __TrulicVerificationManifest
                     var __result = EmitOutcomesFunctions.Double(21);
                     var __actual = __result;
                     var __expected = 42;
-                    if (System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -63,9 +63,9 @@ internal static class __TrulicVerificationManifest
                     var __events = new System.Collections.Generic.List<Trulic.Runtime.IDomainEvent>(
                         __outcome.Events);
                     var __expected = "ORD-1";
-                    if (!System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (!global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                     {
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                         return;
                     }
                     if (__events.Count != 1)
@@ -78,14 +78,14 @@ internal static class __TrulicVerificationManifest
                         ctx.Fail(__events[0].GetType().Name, "OrderEvent.Variants.Submitted");
                         return;
                     }
-                    if (!System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__evt0.OrderId), (string)("ORD-1")))
+                    if (!global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__evt0.OrderId), (string)("ORD-1")))
                     {
-                        ctx.Fail(((object?)__evt0.OrderId)?.ToString() ?? "null", ((object?)("ORD-1"))?.ToString() ?? "null", "events[0].OrderId");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__evt0.OrderId) ?? "null", global::Trulic.Runtime.TrulicRender.Describe("ORD-1") ?? "null", "events[0].OrderId");
                         return;
                     }
-                    if (!System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__evt0.Total), (decimal)(10)))
+                    if (!global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__evt0.Total), (decimal)(10)))
                     {
-                        ctx.Fail(((object?)__evt0.Total)?.ToString() ?? "null", ((object?)(10))?.ToString() ?? "null", "events[0].Total");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__evt0.Total) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(10) ?? "null", "events[0].Total");
                         return;
                     }
                     ctx.Pass();
@@ -115,10 +115,10 @@ internal static class __TrulicVerificationManifest
                     var __result = EmitOutcomesFunctions.Submit("ORD-2", 5);
                     var __actual = __result.Result;
                     var __expected = "ORD-2";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -145,9 +145,9 @@ internal static class __TrulicVerificationManifest
                     var __result = EmitOutcomesFunctions.BuildReceipt("ORD-3", 7);
                     var __value = __result.Result;
                     var __mismatch = (string?)null;
-                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__value.OrderId), (string)("ORD-3")))
+                    if (__mismatch is null && !global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__value.OrderId), (string)("ORD-3")))
                         __mismatch = "OrderId";
-                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__value.Total), (decimal)(7)))
+                    if (__mismatch is null && !global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__value.Total), (decimal)(7)))
                         __mismatch = "Total";
                     if (__mismatch is null) ctx.Pass();
                     else ctx.Fail($"mismatch at {__mismatch}", "<pattern>");
@@ -184,9 +184,9 @@ internal static class __TrulicVerificationManifest
                     var __events = new System.Collections.Generic.List<Trulic.Runtime.IDomainEvent>(
                         __outcome.Value.Events);
                     var __expected = "ORD-4";
-                    if (!System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (!global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                     {
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                         return;
                     }
                     if (__events.Count != 1)
@@ -199,14 +199,14 @@ internal static class __TrulicVerificationManifest
                         ctx.Fail(__events[0].GetType().Name, "OrderEvent.Variants.Submitted");
                         return;
                     }
-                    if (!System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__evt0.OrderId), (string)("ORD-4")))
+                    if (!global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__evt0.OrderId), (string)("ORD-4")))
                     {
-                        ctx.Fail(((object?)__evt0.OrderId)?.ToString() ?? "null", ((object?)("ORD-4"))?.ToString() ?? "null", "events[0].OrderId");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__evt0.OrderId) ?? "null", global::Trulic.Runtime.TrulicRender.Describe("ORD-4") ?? "null", "events[0].OrderId");
                         return;
                     }
-                    if (!System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__evt0.Total), (decimal)(0)))
+                    if (!global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__evt0.Total), (decimal)(0)))
                     {
-                        ctx.Fail(((object?)__evt0.Total)?.ToString() ?? "null", ((object?)(0))?.ToString() ?? "null", "events[0].Total");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__evt0.Total) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(0) ?? "null", "events[0].Total");
                         return;
                     }
                     ctx.Pass();
@@ -241,10 +241,10 @@ internal static class __TrulicVerificationManifest
                     }
                     var __actual = __result.Value.Result;
                     var __expected = "ORD-6";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -304,10 +304,10 @@ internal static class __TrulicVerificationManifest
                     var __result = EmitOutcomesFunctions.Reserve("ORD-7", 3);
                     var __actual = __result.Result;
                     var __expected = "ORD-7";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {

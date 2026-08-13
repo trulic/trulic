@@ -43,6 +43,10 @@ public readonly record struct Money(
         return new Money(value);
     }
 
+    public bool Equals(Money other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
+
     public int CompareTo(Money other) => 
         Comparer<decimal>.Default.Compare(Value, other.Value);
 
@@ -51,7 +55,7 @@ public readonly record struct Money(
     public static bool operator >=(Money left, Money right) => left.CompareTo(right) >= 0;
     public static bool operator <=(Money left, Money right) => left.CompareTo(right) <= 0;
 
-    public override string ToString() => Value.ToString();
+    public override string ToString() => global::Trulic.Runtime.TrulicRender.Describe(this.Value) ?? "";
 
     public static ParseResult<Money> Parse(object? input) => ParseAt(input, "", false);
     public static ParseResult<Money> ParseDraft(object? input) => ParseAt(input, "", true);
@@ -191,12 +195,23 @@ public sealed record Order(
     public bool Equals(Order? other)
     {
         if (other is null) return false;
-        if (ReferenceEquals(this, other)) return true;
-        return EqualityComparer<Guid>.Default.Equals(Id, other.Id);
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.Id, other.Id);
     }
+
     public override int GetHashCode()
     {
-        return EqualityComparer<Guid>.Default.GetHashCode(Id!);
+        var hash = 17;
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Id));
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Id = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Id));
+        builder.Append(", Status = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Status));
+        builder.Append(", Total = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Total));
+        return true;
     }
 
     /// <summary>Example: Draft</summary>
@@ -481,15 +496,83 @@ internal static class __TrulicParseSupport
         value = default; return false;
     }
 
-    internal static bool TryDateTimeOffset(object? raw, out System.DateTimeOffset value)
+    // The offset comes from the value, never from the machine (#724).
+    // A value that carries no zone denotes no instant, so it is refused
+    // as MissingTimeZone rather than stamped with the local offset.
+    internal static bool TryDateTimeOffset(object? raw, out System.DateTimeOffset value, out string code)
     {
         raw = Unwrap(raw);
-        if (raw is System.DateTimeOffset d) { value = d; return true; }
-        // JSON deserializers and DB drivers commonly hand back DateTime.
-        if (raw is System.DateTime dt) { value = dt; return true; }
-        if (raw is string s && System.DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
+        code = "InvalidFormat";
+        if (raw is System.DateTimeOffset d) { value = d.ToUniversalTime(); return true; }
+        // JSON deserializers and DB drivers commonly hand back a DateTime
+        // with Kind.Unspecified, which names no instant. TimeSpan.Zero is
+        // explicit because the one-argument constructor, like the implicit
+        // conversion, takes the offset from the machine.
+        if (raw is System.DateTime dt)
+        {
+            if (dt.Kind == System.DateTimeKind.Utc) { value = new System.DateTimeOffset(dt, System.TimeSpan.Zero); return true; }
+            value = default; code = "MissingTimeZone"; return false;
+        }
+        if (raw is string s)
+        {
+            // Both questions are answered by matching closed format sets.
+            // A zoned format carries a designator, so a match proves the
+            // text supplied its own offset; AssumeUniversal |
+            // AdjustToUniversal then reads that offset from the text and
+            // never from the machine.
+            if (System.DateTimeOffset.TryParseExact(s, ZonedInstantFormats, System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out var p)) { value = p; return true; }
+            // The same shapes without a designator. A match here says the
+            // zone is the one part the text is missing, which is the case
+            // a host can act on.
+            if (System.DateTimeOffset.TryParseExact(s, ZonelessInstantFormats, System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out _)) code = "MissingTimeZone";
+            value = default; return false;
+        }
         value = default; return false;
     }
+
+    private const System.Globalization.DateTimeStyles InstantStyles =
+        System.Globalization.DateTimeStyles.AssumeUniversal
+        | System.Globalization.DateTimeStyles.AdjustToUniversal
+        | System.Globalization.DateTimeStyles.AllowWhiteSpaces;
+
+    // A text names an instant only when it gives a date, a time of day,
+    // and a zone. Every format here demands all three, so no zone-less
+    // text can match one. The set is closed and published (ISO 8601), and
+    // a text outside it is refused. That loses input — a sub-tick
+    // fraction and an RFC 1123 date among it. Reading the zone off the
+    // text instead would classify a format space this code does not own,
+    // and a misread there returns a wrong instant rather than a refusal.
+    private static readonly string[] ZonedInstantFormats =
+    {
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'z'",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzz",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFF'Z'",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFF'z'",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFFzzz",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFFzz",
+        "yyyy-MM-dd'T'HH:mm'Z'",
+        "yyyy-MM-dd'T'HH:mm'z'",
+        "yyyy-MM-dd'T'HH:mmzzz",
+        "yyyy-MM-dd'T'HH:mmzz",
+        "yyyy-MM-dd HH:mm'Z'",
+        "yyyy-MM-dd HH:mm'z'",
+        "yyyy-MM-dd HH:mmzzz",
+        "yyyy-MM-dd HH:mmzz",
+    };
+
+    // The zoned shapes above with the designator removed. These separate
+    // "the zone is missing" from "this is not a date at all", so the code
+    // a host branches on names the part it has to supply.
+    private static readonly string[] ZonelessInstantFormats =
+    {
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFF",
+        "yyyy-MM-dd'T'HH:mm",
+        "yyyy-MM-dd HH:mm",
+        "yyyy-MM-dd",
+    };
     internal static bool TryBytes(object? raw, out byte[] value)
     {
         raw = Unwrap(raw);

@@ -119,40 +119,15 @@ public class EntityEmitterTests
             }
             """);
 
-        // HashCode.Combine hashes its inputs internally (null-safe), so we
-        // pass identity fields directly rather than pre-hashing them.
-        Assert.Contains("HashCode.Combine(StudentId, CourseId)", code);
-        // Equals still uses EqualityComparer for null-safe structural equality.
-        // (Uuid resolves to Guid in emitted C#.)
-        Assert.Contains("EqualityComparer<Guid>.Default.Equals(StudentId, other.StudentId)", code);
-        Assert.Contains("EqualityComparer<Guid>.Default.Equals(CourseId, other.CourseId)", code);
-    }
-
-    [Fact]
-    public void Entity_CompositeKey_DoesNotDoubleHash()
-    {
-        // Regression: previously wrapped each field in
-        // EqualityComparer<T>.Default.GetHashCode(f!) before passing to
-        // HashCode.Combine/Add, which double-hashes because HashCode already
-        // applies value?.GetHashCode() ?? 0 internally.
-        var code = EmitEntity("""
-            module Test.E
-            entity BigKey(F1, F2, F3, F4, F5, F6, F7, F8, F9) {
-              F1: Integer
-              F2: Integer
-              F3: Integer
-              F4: Integer
-              F5: Integer
-              F6: Integer
-              F7: Integer
-              F8: Integer
-              F9: Integer
-            }
-            """);
-
-        Assert.DoesNotContain("GetHashCode(F1!)", code);
-        Assert.Contains("hash.Add(F1);", code);
-        Assert.Contains("hash.Add(F9);", code);
+        // Every identity field decides equality and the hash; a non-identity
+        // field decides neither. Both sides route through TrulicEquality, which
+        // is what makes a Bytes identity field compare by content (ADR-0020).
+        Assert.Contains("TrulicEquality.AreEqual(this.StudentId, other.StudentId)", code);
+        Assert.Contains("TrulicEquality.AreEqual(this.CourseId, other.CourseId)", code);
+        Assert.Contains("TrulicEquality.HashOf(this.StudentId)", code);
+        Assert.Contains("TrulicEquality.HashOf(this.CourseId)", code);
+        Assert.DoesNotContain("TrulicEquality.AreEqual(this.Grade, other.Grade)", code);
+        Assert.DoesNotContain("TrulicEquality.HashOf(this.Grade)", code);
     }
 
     [Fact]
@@ -230,7 +205,7 @@ public class EntityEmitterTests
     }
 
     [Fact]
-    public void Entity_CompositeKeyOverEightFields_UsesHashAccumulator()
+    public void Entity_CompositeKeyOfAnySize_HashesEveryIdentityFieldOnce()
     {
         var code = EmitEntity("""
             module Test.E
@@ -247,11 +222,27 @@ public class EntityEmitterTests
             }
             """);
 
-        // HashCode.Combine has overloads only up to 8 arguments, so
-        // composite keys with more than 8 identity fields must fall back
-        // to a HashCode accumulator.
-        Assert.Contains("var hash = new HashCode();", code);
-        Assert.Contains("hash.ToHashCode()", code);
+        // A composite key of any size hashes EVERY identity field, once each.
+        // The previous emission combined through HashCode, whose overloads stop
+        // at eight arguments and needed a second spelling past that; the fold
+        // has no arity limit, so the ninth field is not a special case.
+        foreach (var field in Enumerable.Range(1, 9).Select(i => $"F{i}"))
+        {
+            var hashOf = $"TrulicEquality.HashOf(this.{field})";
+            Assert.Equal(1, CountOccurrences(code, hashOf));
+        }
+    }
+
+    private static int CountOccurrences(string haystack, string needle)
+    {
+        var count = 0;
+        for (var i = haystack.IndexOf(needle, StringComparison.Ordinal);
+             i >= 0;
+             i = haystack.IndexOf(needle, i + needle.Length, StringComparison.Ordinal))
+        {
+            count++;
+        }
+        return count;
     }
 
     [Fact]

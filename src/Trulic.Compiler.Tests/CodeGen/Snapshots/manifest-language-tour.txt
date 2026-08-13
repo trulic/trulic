@@ -31,10 +31,10 @@ internal static class __TrulicVerificationManifest
                     var __result = FullCoverageFunctions.CanCancel(OrderStatus.Draft);
                     var __actual = __result;
                     var __expected = true;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -61,10 +61,10 @@ internal static class __TrulicVerificationManifest
                     var __result = FullCoverageFunctions.CanCancel(OrderStatus.Paid);
                     var __actual = __result;
                     var __expected = false;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -91,10 +91,10 @@ internal static class __TrulicVerificationManifest
                     var __result = FullCoverageFunctions.AnonymizeEmail("alice@example.com");
                     var __actual = __result;
                     var __expected = "REDACTED";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -121,7 +121,7 @@ internal static class __TrulicVerificationManifest
                     var __state = OrderCountProjection.Initial;
                     __state = OrderCountProjection.Apply(__state, OrderEvent.OrderPlaced(new Guid("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")));
                     var __mismatch = (string?)null;
-                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__state.Total), (decimal)(1)))
+                    if (__mismatch is null && !global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__state.Total), (decimal)(1)))
                         __mismatch = "Total";
                     if (__mismatch is null) ctx.Pass();
                     else ctx.Fail($"mismatch at {__mismatch}", "<pattern>");

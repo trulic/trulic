@@ -238,6 +238,8 @@ _Avoid_: live indicator, inline marker, verify status icon.
 
 **"Validation"** — overloaded between (a) the in-language `check` predicate (rejects on first failure), and (b) the host-side boundary parser (which may accumulate errors). The first lives inside the domain core; the second never does.
 
+**"DateTime"** — overloaded between three types. (a) The Trulic type `DateTime`, a strict UTC point in time. (b) The host type `System.DateTime`, which carries a `Kind` and no offset. (c) The host type `System.DateTimeOffset`, which the Trulic type maps to. The three are not interchangeable. ADR-0022 decides that a host `System.DateTime` is refused at the boundary unless its `Kind` is `Utc`. Qualify as *Trulic `DateTime`* or *host `System.DateTime`* when a sentence names both worlds. The capability **Moment** is a frozen instant, never a synonym for either. Prefer *instant* for the concept when no type is meant.
+
 ## Example dialogue
 
 > **Maintainer A:** The new `Refund` transition on `Order` rejects with `RefundError.AlreadyShipped`, but I don't see that variant declared on the function. Build is going to fail.

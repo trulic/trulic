@@ -128,6 +128,11 @@ static Trulic.Runtime.TrulicString.Nfc(string! value) -> string!
 static Trulic.Runtime.TrulicString.TryNfc(string! value, out string! normalized) -> bool
 Trulic.Runtime.TrulicSort
 static Trulic.Runtime.TrulicSort.TrulicSortBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> System.Collections.Generic.IEnumerable<TSource>!
+Trulic.Runtime.TrulicEquality
+static Trulic.Runtime.TrulicEquality.AreEqual<T>(T? left, T? right) -> bool
+static Trulic.Runtime.TrulicEquality.HashOf<T>(T? value) -> int
+Trulic.Runtime.TrulicRender
+static Trulic.Runtime.TrulicRender.Describe(object? value) -> string?
 Trulic.Runtime.Verification.CanonicalCapabilityDefaults
 static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.CauseId -> System.Guid
 static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.Moment -> System.DateTimeOffset
