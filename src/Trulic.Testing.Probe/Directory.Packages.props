@@ -1,0 +1,9 @@
+<Project>
+  <!-- NuGet walks up for the nearest Directory.Packages.props independently of
+       Directory.Build.props, so this file is what stops the probe inheriting
+       src/Directory.Packages.props. An adopter is not obliged to use central
+       package management, and the probe restores the way an adopter does. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>
