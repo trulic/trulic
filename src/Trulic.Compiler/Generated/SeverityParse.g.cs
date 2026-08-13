@@ -36,21 +36,21 @@ public abstract record SeverityParse
             public bool Equals(Recognized? other)
             {
                 if (other is null) return false;
-                if (ReferenceEquals(this, other)) return true;
+                if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && TrulicEquality.AreEqual(this.Value, other.Value);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
             }
 
             public override int GetHashCode()
             {
                 var hash = base.GetHashCode();
-                hash = hash * 31 + TrulicEquality.HashOf(this.Value);
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Value));
                 return hash;
             }
 
             protected override bool PrintMembers(System.Text.StringBuilder builder)
             {
-                builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
+                builder.Append("Value = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Value));
                 return true;
             }
 

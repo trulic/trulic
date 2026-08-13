@@ -35,21 +35,21 @@ public abstract record LedgerEvent
             public bool Equals(Deposited? other)
             {
                 if (other is null) return false;
-                if (ReferenceEquals(this, other)) return true;
+                if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && TrulicEquality.AreEqual(this.Amount, other.Amount);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Amount, other.Amount);
             }
 
             public override int GetHashCode()
             {
                 var hash = base.GetHashCode();
-                hash = hash * 31 + TrulicEquality.HashOf(this.Amount);
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Amount));
                 return hash;
             }
 
             protected override bool PrintMembers(System.Text.StringBuilder builder)
             {
-                builder.Append("Amount = ").Append(TrulicRender.Describe(this.Amount));
+                builder.Append("Amount = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Amount));
                 return true;
             }
 
@@ -59,21 +59,21 @@ public abstract record LedgerEvent
             public bool Equals(Withdrawn? other)
             {
                 if (other is null) return false;
-                if (ReferenceEquals(this, other)) return true;
+                if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && TrulicEquality.AreEqual(this.Amount, other.Amount);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Amount, other.Amount);
             }
 
             public override int GetHashCode()
             {
                 var hash = base.GetHashCode();
-                hash = hash * 31 + TrulicEquality.HashOf(this.Amount);
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Amount));
                 return hash;
             }
 
             protected override bool PrintMembers(System.Text.StringBuilder builder)
             {
-                builder.Append("Amount = ").Append(TrulicRender.Describe(this.Amount));
+                builder.Append("Amount = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Amount));
                 return true;
             }
 
@@ -163,21 +163,21 @@ public abstract record LedgerError
             public bool Equals(Overdrawn? other)
             {
                 if (other is null) return false;
-                if (ReferenceEquals(this, other)) return true;
+                if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && TrulicEquality.AreEqual(this.Attempted, other.Attempted);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Attempted, other.Attempted);
             }
 
             public override int GetHashCode()
             {
                 var hash = base.GetHashCode();
-                hash = hash * 31 + TrulicEquality.HashOf(this.Attempted);
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Attempted));
                 return hash;
             }
 
             protected override bool PrintMembers(System.Text.StringBuilder builder)
             {
-                builder.Append("Attempted = ").Append(TrulicRender.Describe(this.Attempted));
+                builder.Append("Attempted = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Attempted));
                 return true;
             }
 
@@ -207,20 +207,20 @@ public sealed record Ledger(
     public bool Equals(Ledger? other)
     {
         if (other is null) return false;
-        if (ReferenceEquals(this, other)) return true;
-        return TrulicEquality.AreEqual(this.Balance, other.Balance);
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.Balance, other.Balance);
     }
 
     public override int GetHashCode()
     {
         var hash = 17;
-        hash = hash * 31 + TrulicEquality.HashOf(this.Balance);
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Balance));
         return hash;
     }
 
     private bool PrintMembers(System.Text.StringBuilder builder)
     {
-        builder.Append("Balance = ").Append(TrulicRender.Describe(this.Balance));
+        builder.Append("Balance = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Balance));
         return true;
     }
 

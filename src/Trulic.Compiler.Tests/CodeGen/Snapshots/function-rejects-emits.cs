@@ -34,21 +34,21 @@ public abstract record OrderEvent : IDomainEvent
             public bool Equals(OrderConfirmed? other)
             {
                 if (other is null) return false;
-                if (ReferenceEquals(this, other)) return true;
+                if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && TrulicEquality.AreEqual(this.OrderId, other.OrderId);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.OrderId, other.OrderId);
             }
 
             public override int GetHashCode()
             {
                 var hash = base.GetHashCode();
-                hash = hash * 31 + TrulicEquality.HashOf(this.OrderId);
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.OrderId));
                 return hash;
             }
 
             protected override bool PrintMembers(System.Text.StringBuilder builder)
             {
-                builder.Append("OrderId = ").Append(TrulicRender.Describe(this.OrderId));
+                builder.Append("OrderId = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.OrderId));
                 return true;
             }
 

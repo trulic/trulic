@@ -37,21 +37,21 @@ public abstract record OverrideEffect
             public bool Equals(Adjusted? other)
             {
                 if (other is null) return false;
-                if (ReferenceEquals(this, other)) return true;
+                if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && TrulicEquality.AreEqual(this.Severity, other.Severity);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Severity, other.Severity);
             }
 
             public override int GetHashCode()
             {
                 var hash = base.GetHashCode();
-                hash = hash * 31 + TrulicEquality.HashOf(this.Severity);
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Severity));
                 return hash;
             }
 
             protected override bool PrintMembers(System.Text.StringBuilder builder)
             {
-                builder.Append("Severity = ").Append(TrulicRender.Describe(this.Severity));
+                builder.Append("Severity = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Severity));
                 return true;
             }
 

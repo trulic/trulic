@@ -269,6 +269,18 @@ public class EqualityCompositionTests
     }
 
     [Fact]
+    public void EmittedAliasOverBytes_RendersItsContent()
+    {
+        // An alias emits a record struct with an explicit ToString, which wins
+        // over the record's PrintMembers — so the wrapper rendered as its
+        // underlying type name while the shape holding one rendered hex.
+        var rendered = NewFingerprint([0x00, 0xff]).ToString()!;
+
+        Assert.Contains("00ff", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("System.Byte[]", rendered, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EmittedShape_WithABytesField_RendersItsContent()
     {
         // A comparison that can fail must render a failure a reader can act on.

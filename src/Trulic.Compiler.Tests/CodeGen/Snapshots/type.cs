@@ -28,15 +28,9 @@ public readonly record struct Currency(
     public static implicit operator string(Currency self) => self.Value;
     public static implicit operator Currency(string value) => new Currency(value);
 
-    public bool Equals(Currency other) => TrulicEquality.AreEqual(this.Value, other.Value);
+    public bool Equals(Currency other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 
-    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
-
-    private bool PrintMembers(System.Text.StringBuilder builder)
-    {
-        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
-        return true;
-    }
+    public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
 
     public int CompareTo(Currency other) => 
         string.CompareOrdinal(Value, other.Value);
@@ -46,7 +40,7 @@ public readonly record struct Currency(
     public static bool operator >=(Currency left, Currency right) => left.CompareTo(right) >= 0;
     public static bool operator <=(Currency left, Currency right) => left.CompareTo(right) <= 0;
 
-    public override string ToString() => Value.ToString();
+    public override string ToString() => global::Trulic.Runtime.TrulicRender.Describe(this.Value) ?? "";
 
     public static ParseResult<Currency> Parse(object? input) => ParseAt(input, "", false);
     public static ParseResult<Currency> ParseDraft(object? input) => ParseAt(input, "", true);
@@ -105,15 +99,9 @@ public readonly record struct Money(
         return new Money(value);
     }
 
-    public bool Equals(Money other) => TrulicEquality.AreEqual(this.Value, other.Value);
+    public bool Equals(Money other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 
-    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
-
-    private bool PrintMembers(System.Text.StringBuilder builder)
-    {
-        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
-        return true;
-    }
+    public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
 
     public int CompareTo(Money other) => 
         Comparer<decimal>.Default.Compare(Value, other.Value);
@@ -123,7 +111,7 @@ public readonly record struct Money(
     public static bool operator >=(Money left, Money right) => left.CompareTo(right) >= 0;
     public static bool operator <=(Money left, Money right) => left.CompareTo(right) <= 0;
 
-    public override string ToString() => Value.ToString();
+    public override string ToString() => global::Trulic.Runtime.TrulicRender.Describe(this.Value) ?? "";
 
     public static ParseResult<Money> Parse(object? input) => ParseAt(input, "", false);
     public static ParseResult<Money> ParseDraft(object? input) => ParseAt(input, "", true);

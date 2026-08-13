@@ -34,21 +34,21 @@ public abstract record DivisionError
             public bool Equals(DivideByZero? other)
             {
                 if (other is null) return false;
-                if (ReferenceEquals(this, other)) return true;
+                if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && TrulicEquality.AreEqual(this.Attempted, other.Attempted);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Attempted, other.Attempted);
             }
 
             public override int GetHashCode()
             {
                 var hash = base.GetHashCode();
-                hash = hash * 31 + TrulicEquality.HashOf(this.Attempted);
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Attempted));
                 return hash;
             }
 
             protected override bool PrintMembers(System.Text.StringBuilder builder)
             {
-                builder.Append("Attempted = ").Append(TrulicRender.Describe(this.Attempted));
+                builder.Append("Attempted = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Attempted));
                 return true;
             }
 

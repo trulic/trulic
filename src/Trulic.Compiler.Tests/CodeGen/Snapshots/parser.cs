@@ -43,15 +43,9 @@ public readonly record struct Code(
         return new Code(value);
     }
 
-    public bool Equals(Code other) => TrulicEquality.AreEqual(this.Value, other.Value);
+    public bool Equals(Code other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 
-    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
-
-    private bool PrintMembers(System.Text.StringBuilder builder)
-    {
-        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
-        return true;
-    }
+    public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
 
     public int CompareTo(Code other) => 
         string.CompareOrdinal(Value, other.Value);
@@ -61,7 +55,7 @@ public readonly record struct Code(
     public static bool operator >=(Code left, Code right) => left.CompareTo(right) >= 0;
     public static bool operator <=(Code left, Code right) => left.CompareTo(right) <= 0;
 
-    public override string ToString() => Value.ToString();
+    public override string ToString() => global::Trulic.Runtime.TrulicRender.Describe(this.Value) ?? "";
 
     public static ParseResult<Code> Parse(object? input) => ParseAt(input, "", false);
     public static ParseResult<Code> ParseDraft(object? input) => ParseAt(input, "", true);
@@ -114,21 +108,21 @@ public abstract record Method
             public bool Equals(Card? other)
             {
                 if (other is null) return false;
-                if (ReferenceEquals(this, other)) return true;
+                if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && TrulicEquality.AreEqual(this.Last4, other.Last4);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Last4, other.Last4);
             }
 
             public override int GetHashCode()
             {
                 var hash = base.GetHashCode();
-                hash = hash * 31 + TrulicEquality.HashOf(this.Last4);
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Last4));
                 return hash;
             }
 
             protected override bool PrintMembers(System.Text.StringBuilder builder)
             {
-                builder.Append("Last4 = ").Append(TrulicRender.Describe(this.Last4));
+                builder.Append("Last4 = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Last4));
                 return true;
             }
 
@@ -194,23 +188,23 @@ public sealed record Line(
     public bool Equals(Line? other)
     {
         if (other is null) return false;
-        if (ReferenceEquals(this, other)) return true;
-        return TrulicEquality.AreEqual(this.Code, other.Code)
-            && TrulicEquality.AreEqual(this.Qty, other.Qty);
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.Code, other.Code)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Qty, other.Qty);
     }
 
     public override int GetHashCode()
     {
         var hash = 17;
-        hash = hash * 31 + TrulicEquality.HashOf(this.Code);
-        hash = hash * 31 + TrulicEquality.HashOf(this.Qty);
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Code));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Qty));
         return hash;
     }
 
     private bool PrintMembers(System.Text.StringBuilder builder)
     {
-        builder.Append("Code = ").Append(TrulicRender.Describe(this.Code));
-        builder.Append(", Qty = ").Append(TrulicRender.Describe(this.Qty));
+        builder.Append("Code = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Code));
+        builder.Append(", Qty = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Qty));
         return true;
     }
 
@@ -282,38 +276,38 @@ public sealed record Basket(
     public bool Equals(Basket? other)
     {
         if (other is null) return false;
-        if (ReferenceEquals(this, other)) return true;
-        return TrulicEquality.AreEqual(this.Owner, other.Owner)
-            && TrulicEquality.AreEqual(this.Lines, other.Lines)
-            && TrulicEquality.AreEqual(this.Labels, other.Labels)
-            && TrulicEquality.AreEqual(this.Note, other.Note)
-            && TrulicEquality.AreEqual(this.Pay, other.Pay)
-            && TrulicEquality.AreEqual(this.Count, other.Count)
-            && TrulicEquality.AreEqual(this.Capacity, other.Capacity);
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.Owner, other.Owner)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Lines, other.Lines)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Labels, other.Labels)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Note, other.Note)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Pay, other.Pay)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Count, other.Count)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Capacity, other.Capacity);
     }
 
     public override int GetHashCode()
     {
         var hash = 17;
-        hash = hash * 31 + TrulicEquality.HashOf(this.Owner);
-        hash = hash * 31 + TrulicEquality.HashOf(this.Lines);
-        hash = hash * 31 + TrulicEquality.HashOf(this.Labels);
-        hash = hash * 31 + TrulicEquality.HashOf(this.Note);
-        hash = hash * 31 + TrulicEquality.HashOf(this.Pay);
-        hash = hash * 31 + TrulicEquality.HashOf(this.Count);
-        hash = hash * 31 + TrulicEquality.HashOf(this.Capacity);
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Owner));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Lines));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Labels));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Note));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Pay));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Count));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Capacity));
         return hash;
     }
 
     private bool PrintMembers(System.Text.StringBuilder builder)
     {
-        builder.Append("Owner = ").Append(TrulicRender.Describe(this.Owner));
-        builder.Append(", Lines = ").Append(TrulicRender.Describe(this.Lines));
-        builder.Append(", Labels = ").Append(TrulicRender.Describe(this.Labels));
-        builder.Append(", Note = ").Append(TrulicRender.Describe(this.Note));
-        builder.Append(", Pay = ").Append(TrulicRender.Describe(this.Pay));
-        builder.Append(", Count = ").Append(TrulicRender.Describe(this.Count));
-        builder.Append(", Capacity = ").Append(TrulicRender.Describe(this.Capacity));
+        builder.Append("Owner = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Owner));
+        builder.Append(", Lines = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Lines));
+        builder.Append(", Labels = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Labels));
+        builder.Append(", Note = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Note));
+        builder.Append(", Pay = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Pay));
+        builder.Append(", Count = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Count));
+        builder.Append(", Capacity = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Capacity));
         return true;
     }
 

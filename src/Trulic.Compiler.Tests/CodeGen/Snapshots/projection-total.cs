@@ -35,21 +35,21 @@ public abstract record CounterEvent
             public bool Equals(Incremented? other)
             {
                 if (other is null) return false;
-                if (ReferenceEquals(this, other)) return true;
+                if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && TrulicEquality.AreEqual(this.By, other.By);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.By, other.By);
             }
 
             public override int GetHashCode()
             {
                 var hash = base.GetHashCode();
-                hash = hash * 31 + TrulicEquality.HashOf(this.By);
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.By));
                 return hash;
             }
 
             protected override bool PrintMembers(System.Text.StringBuilder builder)
             {
-                builder.Append("By = ").Append(TrulicRender.Describe(this.By));
+                builder.Append("By = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.By));
                 return true;
             }
 
@@ -115,20 +115,20 @@ public sealed record Counter(
     public bool Equals(Counter? other)
     {
         if (other is null) return false;
-        if (ReferenceEquals(this, other)) return true;
-        return TrulicEquality.AreEqual(this.Total, other.Total);
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.Total, other.Total);
     }
 
     public override int GetHashCode()
     {
         var hash = 17;
-        hash = hash * 31 + TrulicEquality.HashOf(this.Total);
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Total));
         return hash;
     }
 
     private bool PrintMembers(System.Text.StringBuilder builder)
     {
-        builder.Append("Total = ").Append(TrulicRender.Describe(this.Total));
+        builder.Append("Total = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Total));
         return true;
     }
 

@@ -39,21 +39,21 @@ public abstract record TraceObligation
             public bool Equals(InsufficientTraces? other)
             {
                 if (other is null) return false;
-                if (ReferenceEquals(this, other)) return true;
+                if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && TrulicEquality.AreEqual(this.Required, other.Required);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Required, other.Required);
             }
 
             public override int GetHashCode()
             {
                 var hash = base.GetHashCode();
-                hash = hash * 31 + TrulicEquality.HashOf(this.Required);
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Required));
                 return hash;
             }
 
             protected override bool PrintMembers(System.Text.StringBuilder builder)
             {
-                builder.Append("Required = ").Append(TrulicRender.Describe(this.Required));
+                builder.Append("Required = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Required));
                 return true;
             }
 

@@ -227,20 +227,27 @@ public static class ManifestEmitter
         // so an alias-typed extern return always resolves through an import).
         // Pre-resolve every visible alias chain to its base type name once.
         var aliasBases = BuildAliasBaseMap(module, importedModules);
+        // The scope a BARE `rejects Wrong` is placed in: this module and its
+        // DIRECT imports. `importedModules` is every module in the project when
+        // EmitProject calls in, so resolving over it would let a module nobody
+        // imported make a name ambiguous and refuse a valid row. Built once per
+        // module — per row this is project-wide work in a per-item path, which
+        // ProjectWideWorkPlacementTests refuses.
+        var visibleVariants = VariantDomains.BuildIndex(module, rewriteScope, importLookup);
 
         foreach (var func in functions)
         {
-            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, aliasBases, inferredEmits, siblingCalls);
+            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, aliasBases, inferredEmits, siblingCalls, visibleVariants);
         }
 
         foreach (var (declName, transitions) in transitionsWithVerify)
         {
-            EmitTransitionEntries(sb, declName, transitions, module, importedModules, sourceFile, targetHashes, siblingCalls);
+            EmitTransitionEntries(sb, declName, transitions, module, importedModules, sourceFile, targetHashes, siblingCalls, visibleVariants);
         }
 
         foreach (var projection in projectionsWithVerify)
         {
-            EmitProjectionEntries(sb, projection, module, importedModules, sourceFile, targetHashes, siblingCalls);
+            EmitProjectionEntries(sb, projection, module, importedModules, sourceFile, targetHashes, siblingCalls, visibleVariants);
         }
 
         sb.AppendLine("    };");
@@ -329,7 +336,8 @@ public static class ManifestEmitter
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
         IReadOnlyDictionary<string, string> aliasBases,
         IReadOnlyDictionary<string, string> inferredEmits,
-        SiblingCallQualifier.Context siblingCalls)
+        SiblingCallQualifier.Context siblingCalls,
+        VariantDomainIndex visibleVariants)
     {
         var targetFunction = $"{module.Name}.{func.Name}";
         var logicHash = HashFor(targetHashes, targetFunction);
@@ -363,7 +371,7 @@ public static class ManifestEmitter
                     // same in different modules don't collide.
                     targetFunction,
                     logicHash,
-                    () => EmitFunctionRunBody(sb, func, assertion, module, importedModules, functionsClass, aliasBases, emits));
+                    () => EmitFunctionRunBody(sb, func, assertion, module, importedModules, functionsClass, aliasBases, emits, visibleVariants));
             }
         }
     }
@@ -372,7 +380,8 @@ public static class ManifestEmitter
         StringBuilder sb, string declName, TransitionsBlock transitions, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
-        SiblingCallQualifier.Context siblingCalls)
+        SiblingCallQualifier.Context siblingCalls,
+        VariantDomainIndex visibleVariants)
     {
         var targetFunction = $"{module.Name}.{declName}";
         var logicHash = HashFor(targetHashes, targetFunction);
@@ -393,7 +402,7 @@ public static class ManifestEmitter
                     // Transition verifies group under the declaring shape/entity.
                     targetFunction,
                     logicHash,
-                    () => EmitTransitionRunBody(sb, declName, transitions, assertion, module, importedModules));
+                    () => EmitTransitionRunBody(sb, declName, transitions, assertion, module, importedModules, visibleVariants));
             }
         }
     }
@@ -438,7 +447,8 @@ public static class ManifestEmitter
     private static void EmitFunctionRunBody(
         StringBuilder sb, FunctionDecl func, VerifyAssertion assertion,
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
-        IReadOnlyDictionary<string, string> aliasBases, bool emits)
+        IReadOnlyDictionary<string, string> aliasBases, bool emits,
+        VariantDomainIndex visibleVariants)
     {
         var call = BuildFunctionCall(assertion, func, functionsClass);
         var (returnsResult, successType) = ResolveResultShape(func);
@@ -449,7 +459,7 @@ public static class ManifestEmitter
             // The DomainOutcome wrapping lives inside the Result's success arm
             // (Result<DomainOutcome<T>, E>), so the error channel a rejects row
             // inspects is unchanged whether or not the function emits.
-            EmitRejectsCheck(sb, call, expected.RejectsValue, module, importedModules);
+            EmitRejectsCheck(sb, call, expected.RejectsValue, module, visibleVariants);
         }
         else if (expected.EmitsValues is not null)
         {
@@ -554,7 +564,7 @@ public static class ManifestEmitter
             sb.AppendLine($"                    var __expected = {expectedCode};");
             sb.AppendLine($"                    if (!TrulicEquality.AreEqual<{castType ?? "object?"}>({actualCast}, {expectedCast}))");
             sb.AppendLine("                    {");
-            sb.AppendLine("                        ctx.Fail(((object?)__actual)?.ToString() ?? \"null\", ((object?)__expected)?.ToString() ?? \"null\");");
+            sb.AppendLine("                        ctx.Fail(TrulicRender.Describe(__actual) ?? \"null\", TrulicRender.Describe(__expected) ?? \"null\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
         }
@@ -631,7 +641,7 @@ public static class ManifestEmitter
                     // renders through the same (object?)?.ToString() path as actual.
                     sb.AppendLine($"                    if (!TrulicEquality.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
                     sb.AppendLine("                    {");
-                    sb.AppendLine($"                        ctx.Fail(((object?){fieldAccess})?.ToString() ?? \"null\", ((object?)({expectedFieldCode}))?.ToString() ?? \"null\", \"{Escape($"events[{i}].{fieldLabel}")}\");");
+                    sb.AppendLine($"                        ctx.Fail(TrulicRender.Describe({fieldAccess}) ?? \"null\", TrulicRender.Describe({expectedFieldCode}) ?? \"null\", \"{Escape($"events[{i}].{fieldLabel}")}\");");
                     sb.AppendLine("                        return;");
                     sb.AppendLine("                    }");
                 }
@@ -658,7 +668,8 @@ public static class ManifestEmitter
 
     private static void EmitTransitionRunBody(
         StringBuilder sb, string declName, TransitionsBlock transitions,
-        VerifyAssertion assertion, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+        VerifyAssertion assertion, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
+        VariantDomainIndex visibleVariants)
     {
         // A transition verify case is a call to {Decl}Transitions.{Name}(args)
         // returning Result<{Decl}, errorType>. Mirrors the (deleted) XUnit
@@ -707,7 +718,7 @@ public static class ManifestEmitter
         var expected = assertion.Expected;
         if (expected.RejectsValue is not null)
         {
-            EmitRejectsCheck(sb, callExpr, expected.RejectsValue, module, importedModules);
+            EmitRejectsCheck(sb, callExpr, expected.RejectsValue, module, visibleVariants);
         }
         else if (expected.PatternItems is not null)
         {
@@ -983,13 +994,13 @@ public static class ManifestEmitter
             _    => throw new InvalidOperationException($"unsupported comparison operator `{comparisonOp}`"),
         };
         var failExpected = comparisonOp == "=="
-            ? $"((object?){expectedVar})?.ToString() ?? \"null\""
-            : $"$\"{{\"{comparisonOp}\"}} {{((object?){expectedVar})?.ToString() ?? \"null\"}}\"";
+            ? $"TrulicRender.Describe({expectedVar}) ?? \"null\""
+            : $"$\"{{\"{comparisonOp}\"}} {{TrulicRender.Describe({expectedVar}) ?? \"null\"}}\"";
 
         sb.AppendLine($"                    if ({condition})");
         sb.AppendLine("                        ctx.Pass();");
         sb.AppendLine("                    else");
-        sb.AppendLine($"                        ctx.Fail(((object?){actualVar})?.ToString() ?? \"null\", {failExpected});");
+        sb.AppendLine($"                        ctx.Fail(TrulicRender.Describe({actualVar}) ?? \"null\", {failExpected});");
     }
 
     /// <summary>
@@ -1041,7 +1052,7 @@ public static class ManifestEmitter
     /// </summary>
     private static void EmitRejectsCheck(
         StringBuilder sb, string callExpr, AstNode rejectsValue, ModuleDecl module,
-        IReadOnlyList<ModuleDecl> importedModules)
+        VariantDomainIndex visibleVariants)
     {
         sb.AppendLine($"                    var __result = {callExpr};");
         sb.AppendLine("                    if (!__result.IsError)");
@@ -1075,7 +1086,7 @@ public static class ManifestEmitter
         }
 
         var variantTypeName = ExtractVariantTypeName(rejectsValue)
-            ?? ResolveBareVariantType(rejectsValue, module, importedModules);
+            ?? ResolveBareVariantType(rejectsValue, visibleVariants);
         if (variantTypeName is null)
         {
             // The row names a variant this emitter cannot place — an ambiguous
@@ -1111,7 +1122,11 @@ public static class ManifestEmitter
         // variant construction — it is a function producing a rejection, and
         // `rejects MakeError()` asked for the value that call returns.
         CallExpr => true,
-        ConstructExpr => true,
+        // A braced form with no assignments supplies nothing to compare, and a
+        // zero-field variant emits as a static MEMBER rather than a factory
+        // method — constructing it emits C# that does not compile. It falls
+        // through to the variant type test, which is what that spelling asserts.
+        ConstructExpr construct => construct.Assignments.Count > 0,
         _ => false,
     };
 
@@ -1482,6 +1497,15 @@ public static class ManifestEmitter
             case CallExpr { Target: QualifiedIdentifierExpr cqid } when cqid.Parts.Count >= 2:
                 return CommonEmitter.VariantBackingType(
                     string.Join(".", ExpressionEmitter.StripImportQualifier(cqid.Parts)));
+            // The braced form names a variant too. Without this case it reached
+            // the default and the row asserted nothing at all — neither the
+            // payload nor the variant. The qualifier strip is the same one the
+            // emits path applies (#593): the leading segment names a Trulic
+            // module and has no C# counterpart.
+            case ConstructExpr construct:
+                return CommonEmitter.VariantBackingType(
+                    ExpressionEmitter.StripImportQualifier(
+                        CommonEmitter.ResolveType(construct.Type)));
             default:
                 return null;
         }
@@ -1584,7 +1608,8 @@ public static class ManifestEmitter
         StringBuilder sb, ProjectionDecl projection, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules, string sourceFile,
         IReadOnlyDictionary<string, ulong> targetHashes,
-        SiblingCallQualifier.Context siblingCalls)
+        SiblingCallQualifier.Context siblingCalls,
+        VariantDomainIndex visibleVariants)
     {
         var targetFunction = $"{module.Name}.{projection.Name}";
         var logicHash = HashFor(targetHashes, targetFunction);
@@ -1605,14 +1630,15 @@ public static class ManifestEmitter
                     // Projections aggregate per-projection.
                     targetFunction,
                     logicHash,
-                    () => EmitProjectionRunBody(sb, projection, assertion, module, importedModules));
+                    () => EmitProjectionRunBody(sb, projection, assertion, module, importedModules, visibleVariants));
             }
         }
     }
 
     private static void EmitProjectionRunBody(
         StringBuilder sb, ProjectionDecl projection, VerifyAssertion assertion,
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
+        VariantDomainIndex visibleVariants)
     {
         var events = ((ListExpr)assertion.Inputs[0]).Elements;
         var reducer = EmittedTypeNames.ForProjection(projection.Name);
@@ -1629,7 +1655,7 @@ public static class ManifestEmitter
             var replay = $"{reducer}.Replay(new {eventType}[] {{ {string.Join(", ", emittedEvents)} }})";
             if (assertion.Expected.RejectsValue is not null)
             {
-                EmitRejectsCheck(sb, replay, assertion.Expected.RejectsValue, module, importedModules);
+                EmitRejectsCheck(sb, replay, assertion.Expected.RejectsValue, module, visibleVariants);
                 return;
             }
 
@@ -1707,7 +1733,7 @@ public static class ManifestEmitter
     /// write — so it declines and the caller says so.</para>
     /// </summary>
     private static string? ResolveBareVariantType(
-        AstNode rejectsValue, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+        AstNode rejectsValue, VariantDomainIndex visibleVariants)
     {
         var name = rejectsValue switch
         {
@@ -1717,7 +1743,7 @@ public static class ManifestEmitter
         };
         if (name is null) return null;
 
-        var owners = VariantDomains.BuildIndex([module, .. importedModules]).Domains
+        var owners = visibleVariants.Domains
             .Where(domain => domain.Variant(name) is not null)
             .Select(domain => domain.Name)
             .Distinct(StringComparer.Ordinal)

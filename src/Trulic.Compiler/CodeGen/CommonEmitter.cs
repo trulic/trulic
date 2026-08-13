@@ -169,6 +169,17 @@ public static class CommonEmitter
     };
 
     /// <summary>
+    /// The runtime helpers emitted members name, spelled with <c>global::</c>.
+    /// A record's own member wins over a type name in that position, so a field
+    /// called <c>TrulicEquality</c> bound the helper call to that field and
+    /// legal Trulic emitted C# that does not compile.
+    /// </summary>
+    private const string RuntimeEquality = "global::Trulic.Runtime.TrulicEquality";
+
+    /// <inheritdoc cref="RuntimeEquality"/>
+    private const string RuntimeRender = "global::Trulic.Runtime.TrulicRender";
+
+    /// <summary>
     /// Emits <c>Equals</c> and <c>GetHashCode</c> comparing <paramref name="members"/>
     /// by VALUE, for a record type named <paramref name="fullName"/>.
     ///
@@ -201,8 +212,8 @@ public static class CommonEmitter
         sb.AppendLine($"{indent}public bool Equals({fullName}? other)");
         sb.AppendLine($"{indent}{{");
         sb.AppendLine($"{body}if (other is null) return false;");
-        sb.AppendLine($"{body}if (ReferenceEquals(this, other)) return true;");
-        var conditions = members.Select(m => $"TrulicEquality.AreEqual(this.{m}, other.{m})").ToList();
+        sb.AppendLine($"{body}if (object.ReferenceEquals(this, other)) return true;");
+        var conditions = members.Select(m => $"{RuntimeEquality}.AreEqual(this.{m}, other.{m})").ToList();
         if (derived) conditions.Insert(0, "base.Equals(other)");
         sb.AppendLine(conditions.Count > 0
             ? $"{body}return {string.Join($"\n{body}    && ", conditions)};"
@@ -214,7 +225,7 @@ public static class CommonEmitter
         sb.AppendLine($"{indent}{{");
         sb.AppendLine(derived ? $"{body}var hash = base.GetHashCode();" : $"{body}var hash = 17;");
         foreach (var member in members)
-            sb.AppendLine($"{body}hash = hash * 31 + TrulicEquality.HashOf(this.{member});");
+            sb.AppendLine($"{body}hash = unchecked((hash * 31) + {RuntimeEquality}.HashOf(this.{member}));");
         sb.AppendLine($"{body}return hash;");
         sb.AppendLine($"{indent}}}");
         sb.AppendLine();
@@ -246,7 +257,7 @@ public static class CommonEmitter
             var separator = i == 0 ? "" : ", ";
             sb.AppendLine(
                 $"{body}builder.Append(\"{separator}{members[i]} = \")"
-                + $".Append(TrulicRender.Describe(this.{members[i]}));");
+                + $".Append({RuntimeRender}.Describe(this.{members[i]}));");
         }
         sb.AppendLine($"{body}return true;");
         sb.AppendLine($"{indent}}}");

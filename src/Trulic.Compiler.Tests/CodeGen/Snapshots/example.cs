@@ -25,23 +25,23 @@ public sealed record LineItem(
     public bool Equals(LineItem? other)
     {
         if (other is null) return false;
-        if (ReferenceEquals(this, other)) return true;
-        return TrulicEquality.AreEqual(this.Sku, other.Sku)
-            && TrulicEquality.AreEqual(this.Quantity, other.Quantity);
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.Sku, other.Sku)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Quantity, other.Quantity);
     }
 
     public override int GetHashCode()
     {
         var hash = 17;
-        hash = hash * 31 + TrulicEquality.HashOf(this.Sku);
-        hash = hash * 31 + TrulicEquality.HashOf(this.Quantity);
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Sku));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Quantity));
         return hash;
     }
 
     private bool PrintMembers(System.Text.StringBuilder builder)
     {
-        builder.Append("Sku = ").Append(TrulicRender.Describe(this.Sku));
-        builder.Append(", Quantity = ").Append(TrulicRender.Describe(this.Quantity));
+        builder.Append("Sku = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Sku));
+        builder.Append(", Quantity = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Quantity));
         return true;
     }
 

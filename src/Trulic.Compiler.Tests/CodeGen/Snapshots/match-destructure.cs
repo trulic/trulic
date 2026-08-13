@@ -45,21 +45,21 @@ public abstract record Shape
             public bool Equals(Circle? other)
             {
                 if (other is null) return false;
-                if (ReferenceEquals(this, other)) return true;
+                if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && TrulicEquality.AreEqual(this.Radius, other.Radius);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Radius, other.Radius);
             }
 
             public override int GetHashCode()
             {
                 var hash = base.GetHashCode();
-                hash = hash * 31 + TrulicEquality.HashOf(this.Radius);
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Radius));
                 return hash;
             }
 
             protected override bool PrintMembers(System.Text.StringBuilder builder)
             {
-                builder.Append("Radius = ").Append(TrulicRender.Describe(this.Radius));
+                builder.Append("Radius = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Radius));
                 return true;
             }
 
@@ -72,24 +72,24 @@ public abstract record Shape
             public bool Equals(Rect? other)
             {
                 if (other is null) return false;
-                if (ReferenceEquals(this, other)) return true;
+                if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && TrulicEquality.AreEqual(this.Width, other.Width)
-                    && TrulicEquality.AreEqual(this.Height, other.Height);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Width, other.Width)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Height, other.Height);
             }
 
             public override int GetHashCode()
             {
                 var hash = base.GetHashCode();
-                hash = hash * 31 + TrulicEquality.HashOf(this.Width);
-                hash = hash * 31 + TrulicEquality.HashOf(this.Height);
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Width));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Height));
                 return hash;
             }
 
             protected override bool PrintMembers(System.Text.StringBuilder builder)
             {
-                builder.Append("Width = ").Append(TrulicRender.Describe(this.Width));
-                builder.Append(", Height = ").Append(TrulicRender.Describe(this.Height));
+                builder.Append("Width = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Width));
+                builder.Append(", Height = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Height));
                 return true;
             }
 
@@ -207,21 +207,21 @@ public abstract record Blob
             public bool Equals(Circle? other)
             {
                 if (other is null) return false;
-                if (ReferenceEquals(this, other)) return true;
+                if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && TrulicEquality.AreEqual(this.Radius, other.Radius);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Radius, other.Radius);
             }
 
             public override int GetHashCode()
             {
                 var hash = base.GetHashCode();
-                hash = hash * 31 + TrulicEquality.HashOf(this.Radius);
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Radius));
                 return hash;
             }
 
             protected override bool PrintMembers(System.Text.StringBuilder builder)
             {
-                builder.Append("Radius = ").Append(TrulicRender.Describe(this.Radius));
+                builder.Append("Radius = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Radius));
                 return true;
             }
 
@@ -293,20 +293,20 @@ public sealed record Box(
     public bool Equals(Box? other)
     {
         if (other is null) return false;
-        if (ReferenceEquals(this, other)) return true;
-        return TrulicEquality.AreEqual(this.Content, other.Content);
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.Content, other.Content);
     }
 
     public override int GetHashCode()
     {
         var hash = 17;
-        hash = hash * 31 + TrulicEquality.HashOf(this.Content);
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Content));
         return hash;
     }
 
     private bool PrintMembers(System.Text.StringBuilder builder)
     {
-        builder.Append("Content = ").Append(TrulicRender.Describe(this.Content));
+        builder.Append("Content = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Content));
         return true;
     }
 

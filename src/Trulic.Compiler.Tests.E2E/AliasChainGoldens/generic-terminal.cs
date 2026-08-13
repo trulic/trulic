@@ -29,15 +29,9 @@ public readonly record struct Mid(
     public static implicit operator TrulicList<Foo>(Mid self) => self.Value;
     public static implicit operator Mid(TrulicList<Foo> value) => new Mid(value);
 
-    public bool Equals(Mid other) => TrulicEquality.AreEqual(this.Value, other.Value);
+    public bool Equals(Mid other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 
-    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
-
-    private bool PrintMembers(System.Text.StringBuilder builder)
-    {
-        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
-        return true;
-    }
+    public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
 
     public int CompareTo(Mid other) => 
         Comparer<TrulicList<Foo>>.Default.Compare(Value, other.Value);
@@ -47,7 +41,7 @@ public readonly record struct Mid(
     public static bool operator >=(Mid left, Mid right) => left.CompareTo(right) >= 0;
     public static bool operator <=(Mid left, Mid right) => left.CompareTo(right) <= 0;
 
-    public override string ToString() => Value.ToString();
+    public override string ToString() => global::Trulic.Runtime.TrulicRender.Describe(this.Value) ?? "";
 
     public static ParseResult<Mid> Parse(object? input) => ParseAt(input, "", false);
     public static ParseResult<Mid> ParseDraft(object? input) => ParseAt(input, "", true);
@@ -333,20 +327,20 @@ public sealed record Foo(
     public bool Equals(Foo? other)
     {
         if (other is null) return false;
-        if (ReferenceEquals(this, other)) return true;
-        return TrulicEquality.AreEqual(this.N, other.N);
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.N, other.N);
     }
 
     public override int GetHashCode()
     {
         var hash = 17;
-        hash = hash * 31 + TrulicEquality.HashOf(this.N);
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.N));
         return hash;
     }
 
     private bool PrintMembers(System.Text.StringBuilder builder)
     {
-        builder.Append("N = ").Append(TrulicRender.Describe(this.N));
+        builder.Append("N = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.N));
         return true;
     }
 
@@ -634,15 +628,9 @@ public readonly record struct Public(
     public static implicit operator Public(Mid value) => new Public(value);
     public static implicit operator Public(TrulicList<global::P.Gen.B.Foo> value) => (Public)(Mid)value;
 
-    public bool Equals(Public other) => TrulicEquality.AreEqual(this.Value, other.Value);
+    public bool Equals(Public other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 
-    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
-
-    private bool PrintMembers(System.Text.StringBuilder builder)
-    {
-        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
-        return true;
-    }
+    public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
 
     public int CompareTo(Public other) => 
         Comparer<Mid>.Default.Compare(Value, other.Value);
@@ -652,7 +640,7 @@ public readonly record struct Public(
     public static bool operator >=(Public left, Public right) => left.CompareTo(right) >= 0;
     public static bool operator <=(Public left, Public right) => left.CompareTo(right) <= 0;
 
-    public override string ToString() => Value.ToString();
+    public override string ToString() => global::Trulic.Runtime.TrulicRender.Describe(this.Value) ?? "";
 
     public static ParseResult<Public> Parse(object? input) => ParseAt(input, "", false);
     public static ParseResult<Public> ParseDraft(object? input) => ParseAt(input, "", true);

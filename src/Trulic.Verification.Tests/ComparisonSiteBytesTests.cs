@@ -199,6 +199,102 @@ public class ComparisonSiteBytesTests : IDisposable
         Assert.Contains("0100", row.Expected ?? "", StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AFailingEmitsRow_RendersItsBytesFieldAsContent()
+    {
+        // The comparison moved to content, so these rows can now FAIL — and a
+        // failure a reader cannot act on is not a fix. A raw `Bytes` field
+        // reaches ctx.Fail without passing through any emitted record, so it
+        // rendered as its type name on both sides.
+        WriteSource("emitsrender.trulic", """
+            module Test.EmitsRender
+
+            union Ev {
+              Hashed(H: Bytes)
+            }
+
+            pure Hash(n: Integer): Integer
+              verify "an event payload the code never emits" {
+                (1) == 1 emits [
+                  Ev.Hashed { H: Bytes.FromHex("0100") },
+                ]
+              }
+            {
+              emit Ev.Hashed(Bytes.FromHex("00ff"));
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        AssertAnalysisClean(run);
+        var row = Row(run, "never emits");
+        Assert.Equal(VerificationState.Failed, row.State);
+        Assert.Contains("00ff", row.Actual ?? "", StringComparison.Ordinal);
+        Assert.Contains("0100", row.Expected ?? "", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFailingPatternRow_NamesTheFieldThatMismatched()
+    {
+        // A pattern row reports WHICH field mismatched rather than the two
+        // values — its contract for every type, unchanged here. Pinned so the
+        // rendering fixes above cannot silently narrow it to a bare
+        // "<pattern>" that names nothing.
+        WriteSource("patternrender.trulic", """
+            module Test.PatternRender
+
+            shape Blob {
+              Content: Bytes
+            }
+
+            pure Wrap(n: Integer): Blob
+              verify "a field the code did not produce" {
+                (1) is { Content: Bytes.FromHex("0100") }
+              }
+            {
+              return Blob { Content: Bytes.FromHex("00ff") };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        AssertAnalysisClean(run);
+        var row = Row(run, "did not produce");
+        Assert.Equal(VerificationState.Failed, row.State);
+        Assert.Contains("Content", row.Actual ?? "", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFieldNamedLikeARuntimeHelper_StillEmitsCompilingCode()
+    {
+        // The emitted equality and rendering name runtime types, and a record's
+        // own member wins over a type name in that position — so a field called
+        // `TrulicEquality` bound the helper call to a string. Legal Trulic
+        // emitting invalid C# is the invariant this repository is built around.
+        WriteSource("shadow.trulic", """
+            module Test.HelperShadow
+
+            shape Odd {
+              TrulicEquality: String
+              TrulicRender: String
+            }
+
+            pure Make(n: Integer): Odd
+              verify "builds the shape the code returns" {
+                (1) == Odd { TrulicEquality: "a", TrulicRender: "b" }
+              }
+            {
+              return Odd { TrulicEquality: "a", TrulicRender: "b" };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        AssertAnalysisClean(run);
+        Assert.Equal(VerificationState.Verified, Row(run, "the shape the code returns").State);
+    }
+
     private static void AssertAnalysisClean(VerifyRun run)
     {
         var errors = run.Diagnostics

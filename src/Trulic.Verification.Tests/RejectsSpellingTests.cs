@@ -143,6 +143,54 @@ public class RejectsSpellingTests : IDisposable
     }
 
     [Fact]
+    public void AnUnqualifiedVariantName_IgnoresAModuleNobodyImported()
+    {
+        // The bare name is placed in the row's VISIBLE scope. A module the
+        // consumer never imported cannot make a name ambiguous — resolving over
+        // the whole project would refuse a row that has exactly one owner in
+        // scope, which is the same wrong-scope relation this PR removed from the
+        // payload comparison.
+        WriteSource("lib.trulic", """
+            module Test.Lib
+
+            error E {
+              Bad(Why: String)
+              Wrong
+            }
+            """);
+        WriteSource("unrelated.trulic", """
+            module Test.Unrelated
+
+            error Other {
+              Wrong
+            }
+            """);
+        WriteSource("app.trulic", """
+            module Test.App
+
+            import Test.Lib
+
+            pure F(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Bad("negative")
+              verify "the happy path" {
+                (5) == 5
+              }
+              verify "a variant the code never produces" {
+                (-1) rejects Wrong
+              }
+            {
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        AssertAnalysisClean(run);
+        Assert.Equal(VerificationState.Failed, Row(run, "never produces").State);
+    }
+
+    [Fact]
     public void AnUnplaceableSpelling_RefusesRatherThanPasses()
     {
         // The residual, and the whole reason a decline exists: two visible
@@ -181,6 +229,107 @@ public class RejectsSpellingTests : IDisposable
         var row = Row(run, "an ambiguous bare name");
         Assert.Equal(VerificationState.Refused, row.State);
         Assert.Contains("qualify it", row.Message ?? "", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AZeroFieldVariantInBracedForm_IsCheckedAsAVariantTest()
+    {
+        // `E.Other { }` supplies no payload — there is nothing to compare — so
+        // it asserts the VARIANT. It must not be treated as a value to
+        // construct: a zero-field variant emits as a static member, not a
+        // factory method, so constructing it emits C# that does not compile.
+        WriteSource("zerofield.trulic", """
+            module Test.ZeroFieldBraced
+
+            error E {
+              Bad(Why: String)
+              Other
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Other
+              verify "the happy path" {
+                (5) == 5
+              }
+              verify "the variant the code produces" {
+                (-1) rejects E.Other { }
+              }
+              verify "a variant the code does not produce" {
+                (-1) rejects E.Bad { Why: "negative" }
+              }
+            {
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        AssertAnalysisClean(run);
+        Assert.Equal(VerificationState.Verified, Row(run, "the variant the code produces").State);
+        Assert.Equal(VerificationState.Failed, Row(run, "does not produce").State);
+    }
+
+    [Fact]
+    public void AnImportedBracedVariant_BindsToItsOwnerNotALocalSameName()
+    {
+        // Settles a review question rather than a defect: with a LOCAL error
+        // that also owns `Bad`, the imported braced row must still compare
+        // against the imported variant. Binding to the local one would report
+        // Failed on a correct row, so the pin is the correct row verifying AND
+        // the wrong payload failing — one alone cannot tell the two apart.
+        WriteSource("lib.trulic", """
+            module Test.Lib
+
+            error E {
+              Bad(Why: String)
+            }
+            """);
+        WriteSource("app.trulic", """
+            module Test.App
+
+            import Test.Lib
+
+            error Local {
+              Bad(Why: String)
+            }
+
+            pure G(n: Integer): Integer
+              rejects Local
+              check n >= 1 rejects Local.Bad("local")
+              verify "the local happy path" {
+                (5) == 5
+              }
+              verify "the local rejection" {
+                (0) rejects Local.Bad { Why: "local" }
+              }
+            {
+              return n;
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Bad("negative")
+              verify "the happy path" {
+                (5) == 5
+              }
+              verify "the imported payload the code produces" {
+                (-1) rejects E.Bad { Why: "negative" }
+              }
+              verify "an imported payload the code never produces" {
+                (-1) rejects E.Bad { Why: "WRONG" }
+              }
+            {
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        AssertAnalysisClean(run);
+        Assert.Equal(VerificationState.Verified, Row(run, "the local rejection").State);
+        Assert.Equal(VerificationState.Verified, Row(run, "the imported payload the code produces").State);
+        Assert.Equal(VerificationState.Failed, Row(run, "never produces").State);
     }
 
     private static void AssertAnalysisClean(VerifyRun run)

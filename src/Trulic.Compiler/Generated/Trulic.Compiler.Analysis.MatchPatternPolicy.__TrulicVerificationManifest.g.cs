@@ -33,7 +33,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -63,7 +63,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -93,7 +93,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -123,7 +123,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -153,7 +153,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -183,7 +183,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -213,7 +213,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -243,7 +243,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -273,7 +273,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -303,7 +303,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -333,7 +333,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -363,7 +363,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -393,7 +393,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -423,7 +423,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -453,7 +453,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -483,7 +483,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -513,7 +513,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -543,7 +543,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -573,7 +573,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -603,7 +603,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -633,7 +633,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -663,7 +663,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -693,7 +693,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -723,7 +723,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -753,7 +753,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -783,7 +783,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -813,7 +813,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -843,7 +843,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -873,7 +873,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -903,7 +903,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -933,7 +933,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -963,7 +963,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -993,7 +993,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1023,7 +1023,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1053,7 +1053,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1083,7 +1083,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1113,7 +1113,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1143,7 +1143,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1173,7 +1173,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1203,7 +1203,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1233,7 +1233,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1263,7 +1263,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1293,7 +1293,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1323,7 +1323,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1353,7 +1353,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1383,7 +1383,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1413,7 +1413,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1443,7 +1443,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1473,7 +1473,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1503,7 +1503,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1533,7 +1533,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1563,7 +1563,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1593,7 +1593,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1623,7 +1623,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1653,7 +1653,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1683,7 +1683,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1713,7 +1713,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1743,7 +1743,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1773,7 +1773,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1803,7 +1803,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1833,7 +1833,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1863,7 +1863,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1893,7 +1893,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1923,7 +1923,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1953,7 +1953,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -1983,7 +1983,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -2013,7 +2013,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -2043,7 +2043,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -2073,7 +2073,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -2103,7 +2103,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -2133,7 +2133,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -2163,7 +2163,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -2193,7 +2193,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -2223,7 +2223,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -2253,7 +2253,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -2283,7 +2283,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -2313,7 +2313,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -2343,7 +2343,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -2373,7 +2373,7 @@ internal static class __TrulicVerificationManifest
                     if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
