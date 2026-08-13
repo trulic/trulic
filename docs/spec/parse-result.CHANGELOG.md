@@ -17,7 +17,36 @@ When the contract changes:
 3. Update `docs/parse-codes.md` if the error-code vocabulary changes.
 4. Add an entry below describing what changed and why.
 
-## 0.2 — 2026-07 (current)
+## 0.3 — 2026-08 (current)
+
+### 2026-08 — `MissingTimeZone`; a host instant must carry its own offset (#724)
+
+Adds one structural code to the vocabulary and narrows what a `DateTime`
+coercion accepts. **Breaking for hosts.** The ADR "Host instants must carry
+their own offset" records the rule and why it refuses instead of repairing.
+
+- **`MissingTimeZone`** — a new **structural** code. The parser reports it when a
+  `DateTime` input is a well-formed temporal value that carries no zone. A value
+  that is not temporal at all stays `InvalidFormat`, so a host can tell the two
+  refusals apart.
+- **Acceptance rule** — the offset comes from the value, never from the machine.
+  A `System.DateTimeOffset` is accepted at any offset and normalized to UTC. A
+  `System.DateTime` is accepted only with `Kind.Utc`; `Kind.Unspecified` and
+  `Kind.Local` are refused. A text is accepted only when it carries `Z` or an
+  offset, and is normalized to UTC.
+- **What changed for a host** — the parser used to supply the missing offset from
+  the machine's local zone, so one input produced a different instant on a
+  different machine, and `default(DateTime)` threw out of `ParseResult` where the
+  offset was positive. A host reading a UTC column into a `System.DateTime`
+  (EF Core, Dapper, `System.Text.Json`) now needs one call to
+  `DateTime.SpecifyKind(value, DateTimeKind.Utc)` at that seam.
+- **`Date` and `Time` are unchanged in what they accept**, and corrected in what
+  they read: a `System.DateTime` is still accepted under every `Kind`, and a
+  `System.DateTimeOffset` now yields its **UTC** date or time rather than its
+  unnormalized local-to-the-offset one.
+- **The refusal is a soundness floor.** No `trulic.json` key lowers it.
+
+## 0.2 — 2026-07
 
 ### 2026-07 — Draft-mode null-vs-absent tightening; null≡absent≡None affirmed (#379)
 

@@ -644,10 +644,36 @@ Example C# mapping:
 | `Bytes`     | `byte[]`               | Immutable binary data (the array is never mutated after construction). Equality is by CONTENT wherever a `Bytes` sits inside a declared type (§3.7.5); a bare `Bytes == Bytes` is the one open exception (#723). No literal spelling — `0xDEADBEEF` is a hexadecimal *integer* (§3.1.1). |
 | `Date`      | `DateOnly`             | No time component.                                 |
 | `Time`      | `TimeOnly`             | Time of day only.                                  |
-| `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time.                          |
+| `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time. A host value must carry its own offset — see the acceptance rule below. |
 | `ZonedDate` | `DateTimeOffset`       | Date+Time+Zone (for user scheduling).              |
 | `Duration`  | `TimeSpan`             | Precise time span.                                 |
 | `Uuid`      | `Guid`                 | Canonical RFC 4122.                                |
+
+**Host instants: the offset comes from the value, never from the machine.** A
+`DateTime` is one exact instant, so a boundary parser accepts a host value only
+when that value carries its own offset. The rule is one line, and
+the ADR "Host instants must carry their own offset" records why it
+refuses instead of repairing.
+
+| Boundary input | Result |
+| :------------- | :----- |
+| `System.DateTimeOffset`, any offset | accepted, normalized to UTC |
+| `System.DateTime` with `Kind.Utc` | accepted |
+| `System.DateTime` with `Kind.Unspecified` or `Kind.Local` | refused, parse code `MissingTimeZone` |
+| text carrying `Z` or an offset | accepted, normalized to UTC |
+| text carrying neither | refused, parse code `MissingTimeZone` |
+
+`Kind.Unspecified` is what EF Core, Dapper, and `System.Text.Json` hand back. A
+host seam that reads a UTC column into a `System.DateTime` must say so, with one
+call to `DateTime.SpecifyKind(value, DateTimeKind.Utc)`. The refusal is a
+soundness floor: no `trulic.json` key lowers it, because the key would change the
+instant a verified rule computes. The parse codes are listed in
+[`docs/parse-codes.md`](parse-codes.md).
+
+A `Date` or a `Time` field is not an instant, so this rule condemns no value
+there: a `System.DateTime` is accepted under every `Kind`, because reading its
+date or time part applies no offset. A `System.DateTimeOffset` gives its **UTC**
+date and time, which is the same instant the `DateTime` row denotes.
 
 There is no `float` / `double`. `Decimal` is the only fractional type, because
 IEEE 754 cannot be soundly encoded against the narrow SMT tier — admitting it

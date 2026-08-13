@@ -32,8 +32,16 @@ public static class ParserEmitter
     private static readonly HashSet<string> StandardCodes = new(StringComparer.Ordinal)
     {
         "MissingRequired", "InvalidFormat", "OutOfRange", "InvalidLength",
-        "EmptyList", "UnknownUnionTag",
+        "EmptyList", "UnknownUnionTag", "MissingTimeZone",
     };
+
+    /// <summary>
+    /// The one coercion that reports two structural codes: a value carrying no
+    /// zone is <c>MissingTimeZone</c>, not <c>InvalidFormat</c> (#724). Its
+    /// emitted signature therefore carries the code out, and every call site
+    /// reads the code from the helper instead of hard-coding it.
+    /// </summary>
+    private const string InstantTryMethod = "TryDateTimeOffset";
 
     /// <summary>
     /// Classifies the declared top-level types across the visible modules so a
@@ -105,7 +113,7 @@ public static class ParserEmitter
         sb.AppendLine($"        if (input is null) {{ errors.Add(new ParseError(path, \"MissingRequired\")); return ParseResult.Failure<{name}>(errors); }}");
 
         EmitScalarCoercion(sb, "        ", "input", "value", decl.BaseType, registry, name,
-            onFail: $"errors.Add(new ParseError(path, \"InvalidFormat\")); return ParseResult.Failure<{name}>(errors);");
+            onFail: code => $"errors.Add(new ParseError(path, {code})); return ParseResult.Failure<{name}>(errors);");
 
         foreach (var check in decl.Checks)
         {
@@ -333,6 +341,12 @@ public static class ParserEmitter
             var failMeta = redact
                 ? ""  // PII: never carry the offending value into the error.
                 : $", null, {EmittedTypeNames.ParseSupportClass}.MetaActual({rawExpr})";
+            if (tryMethod == InstantTryMethod)
+            {
+                sb.AppendLine($"{ind}if ({EmittedTypeNames.ParseSupportClass}.{tryMethod}({rawExpr}, out var __v{t}, out var __code{t})) {{ {assignTo} = __v{t}; {okFlag} = true; }}");
+                sb.AppendLine($"{ind}else errors.Add(new ParseError({pathExpr}, __code{t}{failMeta}));");
+                return;
+            }
             sb.AppendLine($"{ind}if ({EmittedTypeNames.ParseSupportClass}.{tryMethod}({rawExpr}, out var __v{t})) {{ {assignTo} = __v{t}; {okFlag} = true; }}");
             sb.AppendLine($"{ind}else errors.Add(new ParseError({pathExpr}, \"InvalidFormat\"{failMeta}));");
             return;
@@ -459,8 +473,11 @@ public static class ParserEmitter
         }
         if (TryScalarSupport(arg.Name, out var tryMethod, out _))
         {
-            expr = $"(__o, __p, __d) => {EmittedTypeNames.ParseSupportClass}.{tryMethod}(__o, out var __sv) "
-                + $"? ParseResult.Success<{cs}>(__sv) : ParseResult.Failure<{cs}>(new ParseError(__p, \"InvalidFormat\"))";
+            expr = tryMethod == InstantTryMethod
+                ? $"(__o, __p, __d) => {EmittedTypeNames.ParseSupportClass}.{tryMethod}(__o, out var __sv, out var __sc) "
+                    + $"? ParseResult.Success<{cs}>(__sv) : ParseResult.Failure<{cs}>(new ParseError(__p, __sc))"
+                : $"(__o, __p, __d) => {EmittedTypeNames.ParseSupportClass}.{tryMethod}(__o, out var __sv) "
+                    + $"? ParseResult.Success<{cs}>(__sv) : ParseResult.Failure<{cs}>(new ParseError(__p, \"InvalidFormat\"))";
             return true;
         }
         expr = "";
@@ -727,9 +744,14 @@ public static class ParserEmitter
             ? lit.RawValue
             : null;
 
+    /// <summary>
+    /// Coerces an alias's boundary input to its base type. <paramref name="onFail"/>
+    /// takes the C# expression for the failure code, because a coercion chooses
+    /// its own code (#724) rather than always reporting <c>InvalidFormat</c>.
+    /// </summary>
     private static void EmitScalarCoercion(
         StringBuilder sb, string ind, string rawExpr, string assignTo, TypeRef baseType,
-        Registry registry, string resultTypeName, string onFail)
+        Registry registry, string resultTypeName, Func<string, string> onFail)
     {
         if (registry.IsParseable(baseType.Name))
         {
@@ -744,7 +766,7 @@ public static class ParserEmitter
                 if (!TryBuildElementParsers(baseType, registry, out elemArgs))
                 {
                     sb.AppendLine($"#error Trulic: cannot generate a parser for generic alias base '{baseType.Name}' with an unsupported type argument");
-                    sb.AppendLine($"{ind}{onFail}");
+                    sb.AppendLine($"{ind}{onFail(Quote("InvalidFormat"))}");
                     return;
                 }
                 callTarget = CommonEmitter.ResolveType(baseType);
@@ -756,7 +778,12 @@ public static class ParserEmitter
         }
         if (TryScalarSupport(baseType.Name, out var tryMethod, out _))
         {
-            sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.{tryMethod}({rawExpr}, out var {assignTo})) {{ {onFail} }}");
+            if (tryMethod == InstantTryMethod)
+            {
+                sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.{tryMethod}({rawExpr}, out var {assignTo}, out var __code)) {{ {onFail("__code")} }}");
+                return;
+            }
+            sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.{tryMethod}({rawExpr}, out var {assignTo})) {{ {onFail(Quote("InvalidFormat"))} }}");
             return;
         }
         // Container base type (e.g. `type NonEmptyItems: List<Item>`): coerce the
@@ -775,7 +802,7 @@ public static class ParserEmitter
             return;
         }
         var ct = CommonEmitter.ResolveType(baseType);
-        sb.AppendLine($"{ind}if ({rawExpr} is not {ct} {assignTo}) {{ {onFail} }}");
+        sb.AppendLine($"{ind}if ({rawExpr} is not {ct} {assignTo}) {{ {onFail(Quote("InvalidFormat"))} }}");
     }
 
     private static bool TryScalarSupport(string trulicType, out string tryMethod, out string csType)
@@ -1016,14 +1043,50 @@ public static class ParserEmitter
                 value = default; return false;
             }
 
-            internal static bool TryDateTimeOffset(object? raw, out System.DateTimeOffset value)
+            // The offset comes from the value, never from the machine (#724).
+            // A value that carries no zone denotes no instant, so it is refused
+            // as MissingTimeZone rather than stamped with the local offset.
+            internal static bool TryDateTimeOffset(object? raw, out System.DateTimeOffset value, out string code)
             {
                 raw = Unwrap(raw);
-                if (raw is System.DateTimeOffset d) { value = d; return true; }
-                // JSON deserializers and DB drivers commonly hand back DateTime.
-                if (raw is System.DateTime dt) { value = dt; return true; }
-                if (raw is string s && System.DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
+                code = "InvalidFormat";
+                if (raw is System.DateTimeOffset d) { value = d.ToUniversalTime(); return true; }
+                // JSON deserializers and DB drivers commonly hand back a DateTime
+                // with Kind.Unspecified, which names no instant. TimeSpan.Zero is
+                // explicit because the one-argument constructor, like the implicit
+                // conversion, takes the offset from the machine.
+                if (raw is System.DateTime dt)
+                {
+                    if (dt.Kind == System.DateTimeKind.Utc) { value = new System.DateTimeOffset(dt, System.TimeSpan.Zero); return true; }
+                    value = default; code = "MissingTimeZone"; return false;
+                }
+                if (raw is string s)
+                {
+                    // AssumeUniversal | AdjustToUniversal never consults the machine
+                    // zone, unlike None. It does admit zone-less text, so CarriesZone
+                    // refuses that text on its own.
+                    if (!System.DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var p)) { value = default; return false; }
+                    if (!CarriesZone(s)) { value = default; code = "MissingTimeZone"; return false; }
+                    value = p; return true;
+                }
                 value = default; return false;
+            }
+
+            // A text carries its own zone when it ends in Z, or when a signed
+            // offset follows the time. A text that names a zone in words is
+            // refused: refusal is always safe, a guessed offset is not.
+            internal static bool CarriesZone(string text)
+            {
+                var t = text.Trim();
+                if (t.Length == 0) return false;
+                if (t[t.Length - 1] == 'Z' || t[t.Length - 1] == 'z') return true;
+                // The scan starts at the time, so the date's own separators are
+                // never mistaken for an offset sign.
+                var time = t.IndexOf(':');
+                if (time < 0) return false;
+                for (var i = time; i < t.Length; i++)
+                    if (t[i] == '+' || t[i] == '-') return true;
+                return false;
             }
 
         """;
@@ -1038,7 +1101,7 @@ public static class ParserEmitter
                 raw = Unwrap(raw);
                 if (raw is System.DateOnly d) { value = d; return true; }
                 if (raw is System.DateTime dt) { value = System.DateOnly.FromDateTime(dt); return true; }
-                if (raw is System.DateTimeOffset dto) { value = System.DateOnly.FromDateTime(dto.DateTime); return true; }
+                if (raw is System.DateTimeOffset dto) { value = System.DateOnly.FromDateTime(dto.UtcDateTime); return true; }
                 if (raw is string s && System.DateOnly.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
                 value = default; return false;
             }
@@ -1048,7 +1111,7 @@ public static class ParserEmitter
                 raw = Unwrap(raw);
                 if (raw is System.TimeOnly t) { value = t; return true; }
                 if (raw is System.DateTime dt) { value = System.TimeOnly.FromDateTime(dt); return true; }
-                if (raw is System.DateTimeOffset dto) { value = System.TimeOnly.FromDateTime(dto.DateTime); return true; }
+                if (raw is System.DateTimeOffset dto) { value = System.TimeOnly.FromDateTime(dto.UtcDateTime); return true; }
                 if (raw is string s && System.TimeOnly.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
                 value = default; return false;
             }

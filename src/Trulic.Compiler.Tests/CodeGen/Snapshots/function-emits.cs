@@ -344,14 +344,50 @@ internal static class __TrulicParseSupport
         value = default; return false;
     }
 
-    internal static bool TryDateTimeOffset(object? raw, out System.DateTimeOffset value)
+    // The offset comes from the value, never from the machine (#724).
+    // A value that carries no zone denotes no instant, so it is refused
+    // as MissingTimeZone rather than stamped with the local offset.
+    internal static bool TryDateTimeOffset(object? raw, out System.DateTimeOffset value, out string code)
     {
         raw = Unwrap(raw);
-        if (raw is System.DateTimeOffset d) { value = d; return true; }
-        // JSON deserializers and DB drivers commonly hand back DateTime.
-        if (raw is System.DateTime dt) { value = dt; return true; }
-        if (raw is string s && System.DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
+        code = "InvalidFormat";
+        if (raw is System.DateTimeOffset d) { value = d.ToUniversalTime(); return true; }
+        // JSON deserializers and DB drivers commonly hand back a DateTime
+        // with Kind.Unspecified, which names no instant. TimeSpan.Zero is
+        // explicit because the one-argument constructor, like the implicit
+        // conversion, takes the offset from the machine.
+        if (raw is System.DateTime dt)
+        {
+            if (dt.Kind == System.DateTimeKind.Utc) { value = new System.DateTimeOffset(dt, System.TimeSpan.Zero); return true; }
+            value = default; code = "MissingTimeZone"; return false;
+        }
+        if (raw is string s)
+        {
+            // AssumeUniversal | AdjustToUniversal never consults the machine
+            // zone, unlike None. It does admit zone-less text, so CarriesZone
+            // refuses that text on its own.
+            if (!System.DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var p)) { value = default; return false; }
+            if (!CarriesZone(s)) { value = default; code = "MissingTimeZone"; return false; }
+            value = p; return true;
+        }
         value = default; return false;
+    }
+
+    // A text carries its own zone when it ends in Z, or when a signed
+    // offset follows the time. A text that names a zone in words is
+    // refused: refusal is always safe, a guessed offset is not.
+    internal static bool CarriesZone(string text)
+    {
+        var t = text.Trim();
+        if (t.Length == 0) return false;
+        if (t[t.Length - 1] == 'Z' || t[t.Length - 1] == 'z') return true;
+        // The scan starts at the time, so the date's own separators are
+        // never mistaken for an offset sign.
+        var time = t.IndexOf(':');
+        if (time < 0) return false;
+        for (var i = time; i < t.Length; i++)
+            if (t[i] == '+' || t[i] == '-') return true;
+        return false;
     }
     internal static bool TryBytes(object? raw, out byte[] value)
     {
