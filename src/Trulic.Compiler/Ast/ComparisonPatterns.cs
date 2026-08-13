@@ -135,38 +135,70 @@ public static class ComparisonPatterns
     /// <c>ParseNestedFieldExpectation</c> prefixes every entry with the block's
     /// path and folds them with <c>&amp;&amp;</c> to the LEFT, keeping nothing
     /// that says where the block was. The path is therefore read back as the
-    /// longest prefix every entry shares. The fold is ambiguous — two entries
-    /// on one field and one chain of two comparisons build the same tree — so
-    /// this answers a spelling of the tree, not the author's own.
+    /// longest prefix EVERY entry shares. Reading it off the first entry alone
+    /// would be wrong: <c>ParseNestedEntry</c> reads an entry name with
+    /// <c>ParseDottedNamePath</c>, so <c>Line: { Sub.Qty: 1, Other: 2 }</c>
+    /// gives a first entry that reaches deeper than the block does.
+    /// </para>
+    /// <para>
+    /// The fold is ambiguous — two entries on one field and one chain of two
+    /// comparisons build the same tree — so this answers a spelling of the
+    /// tree, not the author's own.
     /// </para>
     /// </summary>
     public static NestedExpectation? AsNestedExpectation(AstNode predicate)
     {
-        // The block's own path is the first entry's, less the segment that
-        // entry keeps. The fold prefixes every entry with it, so the leftmost
-        // comparison carries it.
         if (BoundPathOf(predicate) is not { Count: > 1 } first)
             return null;
-        var block = first.Take(first.Count - 1).ToList();
+
+        // An entry may carry a sub-path of its own, so the first entry's path
+        // says nothing about where the block ends. Split on the SHORTEST path
+        // the block can bind, which is the finest split the fold allows, and
+        // read the block's own path off every entry the split found.
+        var probe = first.Take(1).ToList();
 
         var conjuncts = new List<AstNode>();
-        Flatten(predicate, block, conjuncts);
+        Flatten(predicate, probe, conjuncts);
 
-        var entries = new List<NestedEntry>();
+        var found = new List<(IReadOnlyList<string> Path, IReadOnlyList<FieldExpectationEntry> Expectation)>();
         foreach (var conjunct in conjuncts)
         {
             if (BoundPathOf(conjunct) is not { } path
-                || !StartsWith(path, block)
-                || path.Count == block.Count)
+                || !StartsWith(path, probe)
+                || path.Count == probe.Count)
             {
                 return null;
             }
             if (FieldExpectationEntries(conjunct, path) is not { } expectation)
                 return null;
-            entries.Add(new NestedEntry(path.Skip(block.Count).ToList(), expectation));
+            found.Add((path, expectation));
         }
 
-        return entries.Count > 0 ? new NestedExpectation(block, entries) : null;
+        if (found.Count == 0)
+            return null;
+
+        // Every entry keeps at least one segment of its own, so the block stops
+        // one segment short of the shortest entry.
+        var block = CommonPrefix(found.Select(e => e.Path).ToList(), found.Min(e => e.Path.Count) - 1);
+        if (block.Count == 0)
+            return null;
+
+        return new NestedExpectation(
+            block,
+            found.Select(e => new NestedEntry(e.Path.Skip(block.Count).ToList(), e.Expectation)).ToList());
+    }
+
+    private static List<string> CommonPrefix(List<IReadOnlyList<string>> paths, int longest)
+    {
+        var prefix = new List<string>();
+        for (var i = 0; i < longest; i++)
+        {
+            var segment = paths[0][i];
+            if (paths.Any(p => !string.Equals(p[i], segment, System.StringComparison.Ordinal)))
+                break;
+            prefix.Add(segment);
+        }
+        return prefix;
     }
 
     /// <summary>

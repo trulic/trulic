@@ -155,16 +155,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Line.Qty > 0`, which is the colon-less form TRULIC2068 refuses — so
     `compile format` turned a file that passed `compile check` into one that
     fails it. The parser records no path for a nested block, so the inverse
-    reads the block's path back out of the paths its entries share.
+    reads the block's path back out of the paths its entries share. An entry
+    may carry a sub-path of its own (`Line: { Detail.Qty: 2, Price: 3 }`), so
+    the block's path is the longest prefix EVERY entry shares; the first
+    entry's path alone would leave each sibling outside the block.
   `ComparisonPatterns` now owns all three inverses and hands a printer the
   decomposition rather than the tree, so a printer cannot reach the leading
   form without the operand that belongs to it.
   `FormatterComparisonInverseGridTests` derives its axes from the parser — the
   positions from the IL of the productions that synthesize a left operand, the
   operators and the chain connectors by probing each position — and asserts
-  every cell re-parses to the same tree. Idempotence cannot state that
-  property: both of its sides come from the printer, so a dropped term is
-  dropped identically twice and the check passes.
+  every cell re-parses to the same tree. A nested block crosses the SHAPE of
+  each entry's path with the COUNT of entries, because reading the block's path
+  back depends on both. Idempotence cannot state that property: both of its
+  sides come from the printer, so a dropped term is dropped identically twice
+  and the check passes.
 
 - **`compile format` keeps every parenthesis the grammar needs** (#440). The
   formatter rewrote legal files into illegal ones, or into different programs.

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using Trulic.Compiler.Ast;
@@ -57,26 +58,91 @@ public partial class FormatterComparisonInverseGridTests
     /// holds the whole table to the parser. <c>BoundPath</c> is the field a
     /// colon-bound expectation factors out, and null at a pattern position.
     /// </summary>
-    private sealed record Position(string Name, string Template, string[] Productions, string? BoundPath);
+    /// <summary>One source shape of a position. <c>BoundPath</c> is the field
+    /// the hole's expectation factors out, and null at a pattern position.</summary>
+    private sealed record Variant(string Name, string Template, string? BoundPath);
+
+    private sealed record Position(string Name, IReadOnlyList<Variant> Variants, string[] Productions);
 
     private static readonly Position[] Positions =
     [
         new("match arm pattern",
-            "BODY:{ let r = match s { " + Hole + " => 1, _ => 0 }; return o; }",
-            ["ParseMatchArm"], null),
+            [new("", "BODY:{ let r = match s { " + Hole + " => 1, _ => 0 }; return o; }", null)],
+            ["ParseMatchArm"]),
         new("table row pattern",
-            "BODY:{ let r = table (p) { (" + Hole + ") => 1, (_) => 0 }; return o; }",
-            ["ParseTableRow"], null),
+            [new("", "BODY:{ let r = table (p) { (" + Hole + ") => 1, (_) => 0 }; return o; }", null)],
+            ["ParseTableRow"]),
         new("bare is item",
-            "VERIFY:(o) is { " + Hole + " }",
-            ["ParseIsExpectation"], null),
+            [new("", "VERIFY:(o) is { " + Hole + " }", null)],
+            ["ParseIsExpectation"]),
         new("colon-bound item",
-            "VERIFY:(o) is { Total: " + Hole + " }",
-            ["ParseVerifyPatternItem"], "Total"),
+            [new("", "VERIFY:(o) is { Total: " + Hole + " }", "Total")],
+            ["ParseVerifyPatternItem"]),
         new("nested entry",
-            "VERIFY:(o) is { Line: { Qty: " + Hole + " } }",
-            ["ParseNestedFieldExpectation", "ParseNestedEntry"], "Line.Qty"),
+            NestedVariants(),
+            ["ParseNestedFieldExpectation", "ParseNestedEntry"]),
     ];
+
+    /// <summary>
+    /// The LAYOUT axis of a nested structural block. <c>ParseNestedEntry</c>
+    /// reads an entry name with <c>ParseDottedNamePath</c>, so an entry may
+    /// carry a sub-path of its own, and the block fold keeps no record of where
+    /// the block was. Reading the block's path back therefore depends on two
+    /// things, and both are dimensions here:
+    /// <list type="bullet">
+    ///   <item>the SHAPE of each entry's own path — no sub-path, or one of two
+    ///   distinct sub-path segments. Two entries under the SAME sub-path share
+    ///   more than the block does, and two under DIFFERENT ones share only the
+    ///   block. A boolean could not tell those apart.</item>
+    ///   <item>the COUNT of entries — one, two or three. Three is where a
+    ///   middle entry can be the one that does not factor.</item>
+    /// </list>
+    /// The hole moves through every entry, because an entry that keeps both
+    /// operands may only be the last one.
+    /// </summary>
+    private static List<Variant> NestedVariants()
+    {
+        string[] shapes = ["", "A.", "B."];
+        var variants = new List<Variant>();
+
+        for (var count = 1; count <= 3; count++)
+        {
+            foreach (var layout in Layouts(count, shapes.Length))
+            {
+                for (var hole = 0; hole < count; hole++)
+                {
+                    var entries = Enumerable.Range(0, count).Select(i =>
+                        shapes[layout[i]] + "F" + i + ": "
+                        + (i == hole ? Hole : (i + 1).ToString(CultureInfo.InvariantCulture)));
+
+                    variants.Add(new Variant(
+                        $"n={count} shape={string.Concat(layout)} hole={hole}",
+                        "VERIFY:(o) is { Line: { " + string.Join(", ", entries) + " } }",
+                        "Line." + shapes[layout[hole]] + "F" + hole));
+                }
+            }
+        }
+
+        return variants;
+    }
+
+    /// <summary>Every assignment of <paramref name="shapes"/> to
+    /// <paramref name="count"/> entries.</summary>
+    private static IEnumerable<int[]> Layouts(int count, int shapes)
+    {
+        var total = (int)Math.Pow(shapes, count);
+        for (var n = 0; n < total; n++)
+        {
+            var layout = new int[count];
+            var rest = n;
+            for (var i = 0; i < count; i++)
+            {
+                layout[i] = rest % shapes;
+                rest /= shapes;
+            }
+            yield return layout;
+        }
+    }
 
     /// <summary>
     /// A parser method that reaches a synthesized left operand and yet names no
@@ -187,7 +253,7 @@ public partial class FormatterComparisonInverseGridTests
         new(() => Positions.ToDictionary(
             p => p.Name,
             p => (IReadOnlyList<string>)SpellingProbe.Value
-                .Where(op => SynthesizesALeftOperand(p, op + " 9", op))
+                .Where(op => SynthesizesALeftOperand(p.Variants[0].Template, op + " 9", op))
                 .OrderBy(op => op, StringComparer.Ordinal)
                 .ToList(),
             StringComparer.Ordinal).AsReadOnly());
@@ -214,8 +280,8 @@ public partial class FormatterComparisonInverseGridTests
         return SpellingProbe.Value.Where(op =>
         {
             var filled = $"{head} 9 {op} {head} 3";
-            return SynthesizesALeftOperand(p, filled, head)
-                && Parse(Fill(p, filled).Source) is { } module
+            return SynthesizesALeftOperand(p.Variants[0].Template, filled, head)
+                && Parse(Fill(p.Variants[0].Template, filled).Source) is { } module
                 && FormatterCorpus.Walk(module).OfType<BinaryExpr>()
                     .Any(b => string.Equals(b.Operator, op, StringComparison.Ordinal));
         }).OrderBy(op => op, StringComparer.Ordinal).ToList();
@@ -228,9 +294,9 @@ public partial class FormatterComparisonInverseGridTests
     /// synthesized that side. The criterion reads spans only, so it does not
     /// ask the class this grid measures.
     /// </summary>
-    private static bool SynthesizesALeftOperand(Position position, string filled, string op)
+    private static bool SynthesizesALeftOperand(string template, string filled, string op)
     {
-        var (source, line, column) = Fill(position, filled);
+        var (source, line, column) = Fill(template, filled);
         if (Parse(source) is not { } module) return false;
 
         return FormatterCorpus.Walk(module).OfType<BinaryExpr>().Any(b =>
@@ -313,7 +379,8 @@ public partial class FormatterComparisonInverseGridTests
     public void EveryTailSpelling_IsTheCrossItClaims()
     {
         var position = Positions.Single(p => p.Name == "colon-bound item");
-        var path = position.BoundPath!;
+        var variant = position.Variants[0];
+        var path = variant.BoundPath!;
 
         var wrong = new List<string>();
         foreach (var tail in Tails(path))
@@ -322,7 +389,7 @@ public partial class FormatterComparisonInverseGridTests
             // gives a tail that opens with a comparison operator the bound
             // path as its left operand, and a tail read on its own could never
             // show that.
-            var node = ChainTail(position, $"> 9 && {tail.Spelling}");
+            var node = ChainTail(variant.Template, $"> 9 && {tail.Spelling}");
             if (node is null)
             {
                 wrong.Add($"{tail.Name}: `{tail.Spelling}` builds no chain tail");
@@ -360,9 +427,9 @@ public partial class FormatterComparisonInverseGridTests
 
     /// <summary>The node the chain's last connector holds on its right — the
     /// one entry a printer must decide about.</summary>
-    private static AstNode? ChainTail(Position position, string filled)
+    private static AstNode? ChainTail(string template, string filled)
     {
-        var (source, _, _) = Fill(position, filled);
+        var (source, _, _) = Fill(template, filled);
         if (Parse(source) is not { } module) return null;
 
         return FormatterCorpus.Walk(module)
@@ -393,11 +460,11 @@ public partial class FormatterComparisonInverseGridTests
 
     /// <summary>The module text, and the 1-based line/column the hole's first
     /// character lands on.</summary>
-    private static (string Source, int Line, int Column) Fill(Position position, string filled)
+    private static (string Source, int Line, int Column) Fill(string template, string filled)
     {
-        var body = position.Template.StartsWith("VERIFY:", StringComparison.Ordinal)
-            ? "  verify \"v\" {\n    " + position.Template["VERIFY:".Length..] + "\n  }\n{ return o; }\n"
-            : position.Template["BODY:".Length..] + "\n";
+        var body = template.StartsWith("VERIFY:", StringComparison.Ordinal)
+            ? "  verify \"v\" {\n    " + template["VERIFY:".Length..] + "\n  }\n{ return o; }\n"
+            : template["BODY:".Length..] + "\n";
 
         var source = Head + body;
         var at = source.IndexOf(Hole, StringComparison.Ordinal);
@@ -419,33 +486,54 @@ public partial class FormatterComparisonInverseGridTests
     /// tail axis, because that is where the field factors out. A pattern
     /// position crosses its composing operators with the two operand slots,
     /// because a comparison pattern is an atom and has no chain.
+    /// <para>
+    /// The nested position carries a LAYOUT axis as well. Every layout crosses
+    /// every leading operator, and every layout crosses every connector and
+    /// tail at the first operator the parser offers. LOGGED, so the gap is not
+    /// silent: the corner where an unusual operator meets an unusual tail AND
+    /// an unusual layout is not crossed. The block path a layout measures never
+    /// reads the operator, and the entry chain a tail measures never reads the
+    /// layout.
+    /// </para>
     /// </summary>
-    private static IEnumerable<(string Group, Position Position, string Filled)> Cells()
+    private static IEnumerable<(string Group, Variant Variant, string Filled)> Cells()
     {
         foreach (var position in Positions)
         {
-            foreach (var op in LeadingOperators(position))
-            {
-                yield return ($"{position.Name} / {op}", position, $"{op} 9");
+            var operators = LeadingOperators(position);
+            var compositions = Compositions(position);
+            var chainOperators = position.Variants.Count == 1 ? operators : operators.Take(1).ToList();
 
-                foreach (var composition in Compositions(position))
+            foreach (var variant in position.Variants)
+            {
+                var where = variant.Name.Length == 0
+                    ? position.Name
+                    : $"{position.Name} / {variant.Name}";
+
+                foreach (var op in operators)
+                    yield return ($"{where} / {op}", variant, $"{op} 9");
+
+                foreach (var op in chainOperators)
                 {
-                    if (position.BoundPath is { } path)
+                    foreach (var composition in compositions)
                     {
-                        foreach (var tail in Tails(path))
+                        if (variant.BoundPath is { } path)
                         {
-                            yield return (
-                                $"{position.Name} / {op} {composition} {tail.Name}",
-                                position,
-                                $"{op} 9 {composition} {tail.Spelling}");
+                            foreach (var tail in Tails(path))
+                            {
+                                yield return (
+                                    $"{where} / {op} {composition} {tail.Name}",
+                                    variant,
+                                    $"{op} 9 {composition} {tail.Spelling}");
+                            }
                         }
-                    }
-                    else
-                    {
-                        yield return ($"{position.Name} / {op} on the left of {composition}",
-                            position, $"{op} 9 {composition} q");
-                        yield return ($"{position.Name} / {op} on the right of {composition}",
-                            position, $"q {composition} {op} 9");
+                        else
+                        {
+                            yield return ($"{where} / {op} on the left of {composition}",
+                                variant, $"{op} 9 {composition} q");
+                            yield return ($"{where} / {op} on the right of {composition}",
+                                variant, $"q {composition} {op} 9");
+                        }
                     }
                 }
             }
@@ -470,9 +558,9 @@ public partial class FormatterComparisonInverseGridTests
         var rewritten = new List<string>();
         var unparsed = new List<string>();
 
-        foreach (var (group, position, filled) in cells)
+        foreach (var (group, variant, filled) in cells)
         {
-            var (source, _, _) = Fill(position, filled);
+            var (source, _, _) = Fill(variant.Template, filled);
             var before = Parse(source);
             if (before is null)
             {

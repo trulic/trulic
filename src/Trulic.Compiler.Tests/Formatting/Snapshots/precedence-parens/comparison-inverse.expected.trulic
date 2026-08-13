@@ -29,6 +29,12 @@ pure F(o: Order, x: Integer, y: Integer, a: Boolean, b: Boolean, c: Boolean, fla
         (o) is { Line: { Qty: > 0, Price: > 0.00 } }
         (o) is { Line: { Qty: > 0 && x + y } }
     }
+    verify "an entry sub-path does not decide where the block ends" {
+        (o) is { Line: { Detail.Qty: 2, Price: > 0.00 } }
+        (o) is { Line: { Detail.Qty: 2, Price: > 0.00, Flag: true } }
+        (o) is { Line: { Detail.Qty: > 0, Other.Qty: > 0, Other.Price: > 0.00 } }
+        (o) is { Line.Detail: { Qty: > 0, Price: > 0.00 } }
+    }
 {
     return o;
 }

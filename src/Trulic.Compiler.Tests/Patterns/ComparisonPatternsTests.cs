@@ -138,6 +138,30 @@ public class ComparisonPatternsTests
         Assert.Equal(2, entry.Expectation.Count);
     }
 
+    /// <summary>
+    /// An entry may carry a sub-path of its own, so the FIRST entry's path does
+    /// not say where the block ends. Reading the block off it alone left every
+    /// sibling outside the block, and the whole expectation then printed as a
+    /// bare conjunction that TRULIC2068 refuses.
+    /// </summary>
+    [Theory]
+    // The block ends where the entries stop agreeing.
+    [InlineData("{ Detail.Qty: 2, Price: 3 }", "Line", "Detail.Qty|Price")]
+    [InlineData("{ Detail.Qty: 2, Price: 3, Other: 4 }", "Line", "Detail.Qty|Price|Other")]
+    [InlineData("{ Sub.Qty: > 0, Other.Qty: > 0, Other.Price: > 0 }", "Line", "Sub.Qty|Other.Qty|Other.Price")]
+    // Siblings that share a sub-path share it with the block too.
+    [InlineData("{ Detail.Qty: > 0, Detail.Price: > 0 }", "Line.Detail", "Qty|Price")]
+    [InlineData("{ Qty: > 0, Price: > 0 }", "Line", "Qty|Price")]
+    public void AsNestedExpectation_ReadsTheBlockPathOffEveryEntry(
+        string block, string path, string entries)
+    {
+        var nested = ComparisonPatterns.AsNestedExpectation(PredicateOf("Line", block));
+
+        Assert.NotNull(nested);
+        Assert.Equal(path, string.Join(".", nested!.Path));
+        Assert.Equal(entries, string.Join("|", nested.Entries.Select(e => string.Join(".", e.Path))));
+    }
+
     /// <summary>The predicate a colon-bound <c>is { }</c> item carries.</summary>
     private static AstNode PredicateOf(string path, string expectation)
     {
