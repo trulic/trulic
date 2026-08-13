@@ -87,6 +87,9 @@ a top summary. Update at every state change.
 
 ```
 # <plan name> — driving to merged
+RUN STARTED: <ISO timestamp> — the boundary the tracker query uses. Without it
+the coordinator has to reconstruct "what this run opened" from the ledger, and
+an audit whose question comes from the record it audits is not independent.
 Base: main@<SHA>. Parallelism cap: <N> agents (user-set). Gate: open→subscribe
 +Copilot+@codex → all findings addressed + all CI green + mergeable-clean →
 squash-merge. Flake <SIG> = re-trigger. Queue (beyond cap): #<...>.
@@ -96,12 +99,14 @@ LEDGER (totals are DERIVED from the lines below — never kept separately):
 Filed must not overtake closed. When it does, stop sweeping for new defects and
 re-group what is open by cause. A count with no line under it is a count nobody
 can check, which is the failure this ledger exists to catch.
+CAUSE LIST (unlinked findings — they live here or they are lost to compaction):
+  <finding> — from PR #<P> review round <R>; no link to that diff; cause <group>
 
 ## <TIER / GROUP>
 - #<N> <title> → <status: BUILDING | PR #<P> OPEN | REVIEWING | MERGED | CLOSED | BLOCKED | FAILED>
     agent <id>, branch <branch>, head <SHA>. Closes #<N>.
     review: round <R> (~10 with real high-prio left = thrashing → split/re-scope/redo)
-      <bot> <thread-id> <finding> → <delegated | replied+resolved | fixed>
+      <bot> <thread-id> <finding> → <delegated | replied+resolved | fixed | cause-listed>
     next: <the single next action>
     notes: <sequencing (held behind #X), conflicts, disposition, residuals>
 
@@ -122,10 +127,12 @@ Reconcile <plan name>, per <tracking-file path> — READ IT FIRST; it is the
 only source of state (phase, open PRs, agents, holds, base).
 Process: (0) FIRST, before anything that can change the counts or start work:
 re-derive the LEDGER from its own lines, then check those lines against the
-TRACKER — list the issues this run opened and confirm each one has a `filed:`
-line. The ledger cannot audit itself: an omitted line re-derives to a safe
-count, so the only thing that catches a missed filing is a source the
-coordinator does not write. If filings have overtaken closures, stop SWEEPING
+TRACKER, in BOTH directions, using RUN STARTED as the query boundary: every
+issue opened since then has a `filed:` line, and every issue closed since then
+has a `closed:` line. The ledger cannot audit itself — an omitted line
+re-derives to a safe count — so the only thing that catches a missed entry is a
+source the coordinator does not write. Check closures too: a missing `closed:`
+line invents a breach and stops sweeps that should have run. If filings have overtaken closures, stop SWEEPING
 for new defects and re-group the open issues by cause — but keep launching the
 regrouped cause-level fixes, because that work is what produces the next
 closure. A stop that blocks it too cannot clear itself: every later fire re-runs
