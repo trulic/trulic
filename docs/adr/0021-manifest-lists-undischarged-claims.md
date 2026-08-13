@@ -55,8 +55,18 @@ deliberately rather than working around it.
   names `trulic compile verify`. This applies the "Refuse Rather Than Pretend"
   principle to discovery: a claim the consumer cannot discharge appears as a
   stated refusal, never as an absence.
-- The source generator, the doc emitters, and
-  `docs/spec/doc-artifact.schema.json` all learn the new descriptor.
+- The source generator learns the new descriptor. The doc emitters and
+  `docs/spec/doc-artifact.schema.json` do **not**: they already describe
+  `proof` and `conjecture` blocks from source, and the doc artifact describes
+  Trulic source rather than the emitted C# ABI. It does not describe
+  `VerifyEntries` either, so `ClaimDescriptors` does not belong there.
+- A module whose only obligations are claims now emits a manifest. The
+  emission gate asked whether a module had verify rows, so a claim-only module
+  emitted no manifest at all — this ADR's failure mode in its strongest form.
+- One convention names a claim, and it is not the one that names a verify row:
+  a claim maps every non-alphanumeric character to `_`, a verify row drops
+  punctuation. The descriptor's `Name` must equal what the verifier reports, so
+  the convention has a single owner and the two sanitisers are pinned apart.
 - The aggregate analyzers stay out of scope. `TRULIC3005` aggregates across
   sibling rows at run time inside `TraceCoverageChecker`, which depends on
   `Trulic.Compiler`. The verification obligation is a build-time analyzer, so
