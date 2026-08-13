@@ -706,4 +706,8 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
     };
+
+    public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]
+    {
+    };
 }

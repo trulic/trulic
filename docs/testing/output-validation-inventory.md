@@ -33,6 +33,7 @@ beyond the one fragment named — treat it as unpinned.
 | Branch/guard trace instrumentation (emitted `RecordBranch` / `RecordGuard` ids and outcomes) | `ExpressionEmitter` | Golden snapshot + round-trip (recorded fingerprints of executed verifies) | `CodegenSnapshotTests` (`branch-instrumentation.cs`, `match-guard.cs`), `GuardTraceCoverageTests` |
 | Generated parser (`ParserEmitter`) | `ParserEmitter` | Golden snapshot + round-trip | `CodegenSnapshotTests` (`parser.cs`), `BoundaryParser*Tests` |
 | Manifest (`compile`-discoverable surface) | `ManifestEmitter` | Golden snapshot | `ManifestEmitterGoldenTests` (`Snapshots/manifest-language-tour.txt`) |
+| Manifest `ClaimDescriptors` (the undischargeable `proof` / `conjecture` tier, ADR-0021) | `ManifestEmitter` | Whole-field emitted-text pin + round-trip (compile, load, read the records back) + name agreement against the verifier's own entry names | `ManifestClaimDescriptorTests`, `ManifestClaimDescriptorE2ETests`, `ClaimEntryNamingTests` |
 | Markdown documentation | `DocumentationMarkdownEmitter` | Golden snapshot | `DocumentationMarkdownEmitterTests`, `CodegenSnapshotTests` (doc forms) |
 | Doc JSON artifact | `DocumentationJsonEmitter` | Schema + semantic + golden | `DocArtifactSchemaTests`, `DocArtifactGoldenTests` |
 | Mermaid diagrams | `MermaidEmitter` | Golden snapshot | `MermaidEmitterTests` |

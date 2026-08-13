@@ -1,5 +1,6 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Runtime.Verification;
 using Trulic.Verification;
 
 namespace Trulic.Lsp.Verification;
@@ -75,10 +76,12 @@ public static class VerifyCodeLensProvider
                     sourceFile, VerifyEntryNaming.EntryName(fn.Name, v.Name, i, v.Assertions.Count))))
             .ToList();
         var proofResults = fn.ProofBlocks
-            .Select(p => store.TryGet(sourceFile, $"proof_{fn.Name}_{SanitiseBlockName(p.Name)}"))
+            .Select(p => store.TryGet(
+                sourceFile, VerifyEntryNaming.ClaimEntryName(ClaimKind.Proof, fn.Name, p.Name)))
             .ToList();
         var conjectureResults = fn.ConjectureBlocks
-            .Select(c => store.TryGet(sourceFile, $"conjecture_{fn.Name}_{SanitiseBlockName(c.Name)}"))
+            .Select(c => store.TryGet(
+                sourceFile, VerifyEntryNaming.ClaimEntryName(ClaimKind.Conjecture, fn.Name, c.Name)))
             .ToList();
 
         var all = verifyResults.Concat(proofResults).Concat(conjectureResults).ToList();
@@ -108,16 +111,5 @@ public static class VerifyCodeLensProvider
         if (verified > 0)
             return "verified";
         return "running…";
-    }
-
-    private static string SanitiseBlockName(string raw)
-    {
-        var sb = new System.Text.StringBuilder(raw.Length);
-        foreach (var ch in raw)
-        {
-            if (char.IsLetterOrDigit(ch) || ch == '_') sb.Append(ch);
-            else sb.Append('_');
-        }
-        return sb.ToString();
     }
 }

@@ -3,6 +3,7 @@ using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
+using Trulic.Runtime.Verification;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -33,17 +34,37 @@ public static class ManifestEmitter
 
     /// <summary>
     /// True when <paramref name="module"/> has any verify-bearing function,
-    /// transition, or projection — i.e. <see cref="Emit"/> will produce a
-    /// manifest rather than yielding nothing (the early-out below). Lets a
-    /// whole-project caller (<see cref="CodeGenPipeline.EmitProject"/>) skip the
-    /// O(declarations²) transitive Logic Hash computation entirely when no
-    /// module in the project emits a manifest — e.g. a domain-types-only project
-    /// with no <c>verify</c> blocks, which paid nothing before that hoist.
+    /// transition, or projection — i.e. <see cref="Emit"/> will emit at least
+    /// one <c>VerifyEntry</c>, which is the only thing that reads the Logic
+    /// Hash map. Lets a whole-project caller
+    /// (<see cref="CodeGenPipeline.EmitProject"/>) skip the O(declarations²)
+    /// transitive Logic Hash computation entirely when no module in the project
+    /// has a verify row — e.g. a domain-types-only project with no
+    /// <c>verify</c> blocks, which paid nothing before that hoist.
+    /// <para>
+    /// Deliberately NOT the same question as "will <see cref="Emit"/> produce a
+    /// manifest": a claim-only module emits one with an empty
+    /// <c>VerifyEntries</c>, and a
+    /// <see cref="Trulic.Runtime.Verification.ClaimDescriptor"/> carries no
+    /// Logic Hash, so hashing such a project would be work nothing reads. The
+    /// emission gate is the early-out inside <see cref="Emit"/>, which is
+    /// wider.
+    /// </para>
     /// </summary>
-    internal static bool HasVerifiableContent(ModuleDecl module) =>
+    internal static bool HasVerifyRows(ModuleDecl module) =>
         module.Declarations.OfType<FunctionDecl>().Any(f => f.VerifyBlocks.Count > 0)
         || TransitionDeclsWithVerify(module).Any()
         || module.Declarations.OfType<ProjectionDecl>().Any(p => p.VerifyBlocks.Count > 0);
+
+    /// <summary>
+    /// The functions carrying a <c>proof</c> or <c>conjecture</c> claim, in
+    /// declaration order. Claims hang off function declarations only — a
+    /// transition or projection cannot declare one — so this is the whole
+    /// descriptor source.
+    /// </summary>
+    private static IEnumerable<FunctionDecl> ClaimBearingFunctions(ModuleDecl module) =>
+        module.Declarations.OfType<FunctionDecl>()
+            .Where(f => f.ProofBlocks.Count > 0 || f.ConjectureBlocks.Count > 0);
 
     /// <summary>
     /// Emits the per-module manifest. <paramref name="sourceFile"/> is
@@ -194,7 +215,15 @@ public static class ManifestEmitter
         var projectionsWithVerify = module.Declarations.OfType<ProjectionDecl>()
             .Where(p => p.VerifyBlocks.Count > 0).ToList();
 
-        if (functions.Count == 0 && transitionsWithVerify.Count == 0 && projectionsWithVerify.Count == 0)
+        // ADR-0021: the claims the manifest DESCRIBES but cannot run. They gate
+        // emission alongside the verify rows — a module whose only obligations
+        // are proofs emitted no manifest at all before this, so a consumer
+        // reading the manifest saw an assembly with no verification surface
+        // instead of one whose proof tier it must decline.
+        var claimBearingFunctions = ClaimBearingFunctions(module).ToList();
+
+        if (functions.Count == 0 && transitionsWithVerify.Count == 0
+            && projectionsWithVerify.Count == 0 && claimBearingFunctions.Count == 0)
             yield break;
 
         var sb = new StringBuilder();
@@ -243,6 +272,23 @@ public static class ManifestEmitter
             EmitProjectionEntries(sb, projection, module, importedModules, sourceFile, targetHashes, siblingCalls);
         }
 
+        sb.AppendLine("    };");
+
+        // The second public static field of the versioned manifest ABI
+        // (ADR-0021). Additive: `VerifyEntries` above keeps its exact shape and
+        // name, so a consumer built against the old manifest — ManifestLoader
+        // reads `VerifyEntries` by name and knows nothing of this field — still
+        // yields its verify rows unchanged.
+        //
+        // The list is emitted unconditionally, empty included: an absent field
+        // and an empty one are the same to a reader who never looks, but a
+        // consumer that DOES look must be able to tell "this module declares no
+        // undischargeable claims" from "this manifest predates the field".
+        sb.AppendLine();
+        sb.AppendLine("    public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]");
+        sb.AppendLine("    {");
+        foreach (var func in claimBearingFunctions)
+            EmitClaimDescriptors(sb, func, module, sourceFile);
         sb.AppendLine("    };");
         sb.AppendLine("}");
 
@@ -432,6 +478,67 @@ public static class ManifestEmitter
         sb.AppendLine("                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);");
         sb.AppendLine("                }");
         sb.AppendLine("            },");
+        sb.AppendLine($"            TargetFunction: \"{Escape(targetFunction)}\"),");
+    }
+
+    /// <summary>
+    /// Emits one <see cref="Trulic.Runtime.Verification.ClaimDescriptor"/> per
+    /// <c>proof</c> then per <c>conjecture</c> block on <paramref name="func"/>
+    /// — the order <c>ProofConjectureDispatcher</c> walks them, so the
+    /// descriptor list and the verifier's result list line up.
+    /// <para>
+    /// One descriptor per BLOCK, not per assertion: the discharge engine
+    /// reports a claim block as a single row however many assertions it
+    /// carries, and a descriptor naming a row the verifier never produces
+    /// could not be reconciled with it.
+    /// </para>
+    /// </summary>
+    private static void EmitClaimDescriptors(
+        StringBuilder sb, FunctionDecl func, ModuleDecl module, string sourceFile)
+    {
+        // Same fully-qualified grouping key the verify rows use, so a consumer
+        // can group a declined claim with the rows it ran for that function.
+        var targetFunction = $"{module.Name}.{func.Name}";
+
+        foreach (var proof in func.ProofBlocks)
+        {
+            EmitClaimDescriptor(
+                sb, ClaimKind.Proof, func.Name, proof.Name, proof.Location, sourceFile, targetFunction);
+        }
+
+        foreach (var conjecture in func.ConjectureBlocks)
+        {
+            EmitClaimDescriptor(
+                sb, ClaimKind.Conjecture, func.Name, conjecture.Name, conjecture.Location,
+                sourceFile, targetFunction);
+        }
+    }
+
+    /// <summary>
+    /// One descriptor row. It carries no <c>Run</c> delegate — that absence is
+    /// the point: the descriptor states a claim the manifest cannot discharge,
+    /// which a consumer reports as an explicit skipped row naming
+    /// <c>trulic compile verify</c> (ADR-0021).
+    /// </summary>
+    private static void EmitClaimDescriptor(
+        StringBuilder sb,
+        ClaimKind kind,
+        string ownerName,
+        string blockTitle,
+        SourceLocation location,
+        string sourceFile,
+        string targetFunction)
+    {
+        // The claim block's own location — the `proof` / `conjecture` keyword —
+        // so an IDE can navigate straight to the declared claim, matching the
+        // location the verifier stamps on the result for the same claim.
+        sb.AppendLine("        new ClaimDescriptor(");
+        sb.AppendLine($"            Name: \"{Escape(VerifyEntryNaming.ClaimEntryName(kind, ownerName, blockTitle))}\",");
+        sb.AppendLine($"            SourceFile: \"{Escape(sourceFile)}\",");
+        sb.AppendLine($"            Line: {location.Line},");
+        sb.AppendLine($"            Column: {location.Column},");
+        sb.AppendLine($"            Block: \"{Escape(blockTitle)}\",");
+        sb.AppendLine($"            Kind: ClaimKind.{kind},");
         sb.AppendLine($"            TargetFunction: \"{Escape(targetFunction)}\"),");
     }
 

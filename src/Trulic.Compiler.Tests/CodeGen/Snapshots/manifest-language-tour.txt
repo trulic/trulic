@@ -137,4 +137,8 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Test.FullCoverage.OrderCount"),
     };
+
+    public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]
+    {
+    };
 }
