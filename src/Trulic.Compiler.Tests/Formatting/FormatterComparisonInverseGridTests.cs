@@ -1,7 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.IO;
-using System.Text;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
@@ -18,6 +16,11 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// state this property: both of its sides come from the printer, so a printer
 /// that drops a term drops it identically twice and the check passes. The input
 /// tree is the independent side here, and the printer is the subject.
+/// </para>
+/// <para>
+/// A tree comparison is blind to layout, so every cell also goes through
+/// <see cref="FormatterLayoutInvariants"/>, which reads the text. Both sides
+/// are DERIVED, so this grid stores no expected output.
 /// </para>
 /// <para>
 /// The axes are DERIVED.
@@ -46,10 +49,20 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// </summary>
 public partial class FormatterComparisonInverseGridTests
 {
-    private static string GoldenPath => Path.Combine(
-        GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Formatting", "Goldens", "comparison-inverse-grid.txt");
-
     private const string Hole = "$C$";
+
+    /// <summary>
+    /// The options every cell is rendered under. The second one is narrow, so
+    /// the nested block this grid measures actually breaks. At the default
+    /// width the whole expectation prints on one line, and the layout rules
+    /// then see nothing of it. The indent unit differs as well, because the
+    /// width decides against it.
+    /// </summary>
+    private static readonly FormattingOptions[] Renderings =
+    [
+        FormattingOptions.Default,
+        new(40, IndentStyle.Spaces2),
+    ];
 
     /// <summary>
     /// A place a leading-operator comparison can be written. <c>Productions</c>
@@ -321,9 +334,9 @@ public partial class FormatterComparisonInverseGridTests
 
     /// <summary>
     /// The operator axis, pinned per position. A relational operator that stops
-    /// reaching a position, or an operator that starts reaching one, fails here
-    /// and the failure says to regenerate the golden. Without this the axis
-    /// could silently shrink to nothing and every cell below would still pass.
+    /// reaching a position, or an operator that starts reaching one, fails
+    /// here. Without this the axis could silently shrink to nothing and every
+    /// cell below would still pass.
     /// </summary>
     [Fact]
     public void TheOperatorAxis_ComesFromTheParser()
@@ -371,12 +384,38 @@ public partial class FormatterComparisonInverseGridTests
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// One entry of a colon-bound chain, and the three answers that decide
-    /// whether the bound field factors out of it.
-    /// <see cref="EveryTailSpelling_IsTheCrossItClaims"/> asserts each spelling
-    /// really parses to the cross it names, so no cell is a fiction.
+    /// Where a tail's own chain roots, against the path an enclosing nested
+    /// block binds. <c>ComparisonPatterns.Flatten</c> splits that block's fold
+    /// on exactly two questions — does the tail start with the block path, and
+    /// does it reach past it — so both answers of both are a cell of this axis.
     /// </summary>
-    private sealed record Tail(string Name, string Spelling, bool Binary, bool ComparisonOperator, bool LeftSpellsPath);
+    private enum TailRoot
+    {
+        /// <summary>The tail opens with no comparison, so it roots nowhere.</summary>
+        None,
+
+        /// <summary>Under the block and deeper: the fold starts a new entry.</summary>
+        Under,
+
+        /// <summary>The block's own path, which reaches no deeper than it.</summary>
+        AtTheBlock,
+
+        /// <summary>Away from the block, and no deeper than it.</summary>
+        Away,
+
+        /// <summary>Away from the block, and deeper than it. Only this answer
+        /// separates the segments from the segment COUNT.</summary>
+        AwayAndDeeper,
+    }
+
+    /// <summary>
+    /// One entry of a colon-bound chain, and the four answers that decide
+    /// whether the bound field factors out of it and whether an enclosing block
+    /// keeps it. <see cref="EveryTailSpelling_IsTheCrossItClaims"/> asserts each
+    /// spelling really parses to the cross it names, so no cell is a fiction.
+    /// </summary>
+    private sealed record Tail(
+        string Name, string Spelling, bool Binary, bool ComparisonOperator, bool LeftSpellsPath, TailRoot Root);
 
     private static Tail[] Tails(string path)
     {
@@ -384,25 +423,22 @@ public partial class FormatterComparisonInverseGridTests
 
         Tail[] tails =
         [
-            new("leading", "< 9", true, true, true),
-            new("same field", $"{path} < 9", true, true, true),
-            new("other subject", "x < 9", true, true, false),
-            // A tail whose ROOT is not the enclosing block's. A block splits its
-            // fold on the segments an entry shares with it, and a one-segment
-            // subject like `x` can never reach past that test on length alone.
-            new("other root", "Other.Z < 9", true, true, false),
-            new("arithmetic", "x + y", true, false, false),
-            new("field arithmetic", $"{path} + y", true, false, true),
-            new("atom", "flag", false, false, false),
-            new("nested logical", "(a || b) && c", true, false, false),
+            new("leading", "< 9", true, true, true, TailRoot.Under),
+            new("same field", $"{path} < 9", true, true, true, TailRoot.Under),
+            new("other subject", "x < 9", true, true, false, TailRoot.Away),
+            new("other root", "Other.Z < 9", true, true, false, TailRoot.AwayAndDeeper),
+            new("arithmetic", "x + y", true, false, false, TailRoot.None),
+            new("field arithmetic", $"{path} + y", true, false, true, TailRoot.None),
+            new("atom", "flag", false, false, false, TailRoot.None),
+            new("nested logical", "(a || b) && c", true, false, false, TailRoot.None),
         ];
 
-        // A tail rooted at the block's OWN path — neither under it nor away from
-        // it. It exists only where the bound path has more than one segment; at
-        // a one-segment position it would spell the same text as "same field".
+        // A tail rooted at the block's OWN path. It exists only where the bound
+        // path has more than one segment; at a one-segment position it would
+        // spell the same text as "same field".
         return string.Equals(root, path, StringComparison.Ordinal)
             ? tails
-            : [.. tails, new("block root", $"{root} < 9", true, true, false)];
+            : [.. tails, new("block root", $"{root} < 9", true, true, false, TailRoot.AtTheBlock)];
     }
 
     [Fact]
@@ -412,14 +448,28 @@ public partial class FormatterComparisonInverseGridTests
         // the "block root" tail exists only where the bound path has more than
         // one segment, and only the nested position has one.
         Check(Positions.Single(p => p.Name == "colon-bound item"), v => true);
-        Check(Positions.Single(p => p.Name == "nested entry"),
+        var nested = Check(Positions.Single(p => p.Name == "nested entry"),
             v => v.Name.StartsWith("n=1 ", StringComparison.Ordinal));
+
+        // The block axis is complete. A tail deleted here leaves an answer of
+        // the block fold with no cell, and the check above holds the same tails
+        // to what they really parse to, so a stale claim cannot fill the gap.
+        // Only the nested position has a block, so only it crosses this axis.
+        Assert.Equal(
+            Enum.GetValues<TailRoot>().ToHashSet(),
+            nested);
     }
 
-    private static void Check(Position position, Func<Variant, bool> pick)
+    /// <summary>The block a bound path sits in: every segment above the field
+    /// itself, and empty where no block encloses the entry.</summary>
+    private static string[] BlockOf(string path) => path.Split('.')[..^1];
+
+    private static HashSet<TailRoot> Check(Position position, Func<Variant, bool> pick)
     {
         var variant = position.Variants.First(pick);
         var path = variant.BoundPath!;
+        var block = BlockOf(path);
+        var roots = new HashSet<TailRoot>();
 
         var wrong = new List<string>();
         foreach (var tail in Tails(path))
@@ -434,6 +484,17 @@ public partial class FormatterComparisonInverseGridTests
                 wrong.Add($"{tail.Name}: `{tail.Spelling}` builds no chain tail");
                 continue;
             }
+
+            // A block is the only thing the root axis can be measured against,
+            // so a position with none contributes no cell to it.
+            if (block.Length > 0)
+            {
+                var parsed = RootOf(node, block);
+                roots.Add(parsed);
+                if (tail.Root != parsed)
+                    wrong.Add($"{tail.Name}: claims Root={tail.Root}, roots {parsed}");
+            }
+
             var binary = node as BinaryExpr;
 
             if (tail.Binary != (binary is not null))
@@ -462,7 +523,47 @@ public partial class FormatterComparisonInverseGridTests
             .Select(t => (t.ComparisonOperator, t.LeftSpellsPath))
             .ToHashSet();
         Assert.Equal(4, crossed.Count);
+
+        return roots;
     }
+
+    /// <summary>
+    /// Where a tail's chain roots, read off the parse. The chain root is the
+    /// leftmost comparison's left operand, which every entry of that chain
+    /// shares.
+    /// </summary>
+    private static TailRoot RootOf(AstNode tail, string[] block)
+    {
+        var node = tail;
+        while (node is BinaryExpr { Operator: "&&" or "||" } chain)
+            node = chain.Left;
+
+        if (node is not BinaryExpr b
+            || !ComparisonPatterns.IsFieldComparisonOperator(b.Operator)
+            || Segments(b.Left) is not { } segments)
+        {
+            return TailRoot.None;
+        }
+
+        var under = segments.Length >= block.Length
+            && segments.Take(block.Length).SequenceEqual(block, StringComparer.Ordinal);
+        var deeper = segments.Length > block.Length;
+
+        return (under, deeper) switch
+        {
+            (true, true) => TailRoot.Under,
+            (true, false) => TailRoot.AtTheBlock,
+            (false, true) => TailRoot.AwayAndDeeper,
+            _ => TailRoot.Away,
+        };
+    }
+
+    private static string[]? Segments(AstNode node) => node switch
+    {
+        IdentifierExpr id => [id.Name],
+        QualifiedIdentifierExpr q => [.. q.Parts],
+        _ => null,
+    };
 
     /// <summary>The node the chain's last connector holds on its right — the
     /// one entry a printer must decide about.</summary>
@@ -580,32 +681,26 @@ public partial class FormatterComparisonInverseGridTests
     }
 
     /// <summary>
-    /// The gate. Each cell is formatted, re-parsed, and compared tree to tree.
-    /// The input tree is the independent side.
+    /// The gate. Each cell is formatted under each layout, re-parsed, and
+    /// compared tree to tree. The input tree is the independent side.
     /// <para>
     /// The two halves answer two different questions, and each is blind to the
     /// other's. The tree comparison ignores layout by construction, so it
-    /// cannot see a blank line or an indent move. The golden pins every
-    /// character of every cell's output, so it can — and it is the only side
-    /// that can. It must therefore normalise NOTHING: a golden that trimmed
-    /// blank lines and trailing spaces left a layout regression invisible to
-    /// both halves at once.
-    /// </para>
-    /// <para>
-    /// The golden alone would not be enough either: a person can regenerate a
-    /// golden, and <c>&gt; 30.00 &amp;&amp; x + y</c> and
-    /// <c>&gt; 30.00 &amp;&amp; + y</c> stay different programs. Regenerate with
-    /// <c>UPDATE_GOLDENS=1</c> and read the diff.
+    /// cannot see a blank line or an indent move. The layout rules read only
+    /// the text, so they cannot see a dropped term:
+    /// <c>&gt; 30.00 &amp;&amp; x + y</c> and <c>&gt; 30.00 &amp;&amp; + y</c>
+    /// lay out the same and stay different programs.
     /// </para>
     /// </summary>
     [Fact]
-    public void ComparisonInverseGrid_MatchesGolden_AndEveryCellReParsesToTheSameTree()
+    public void EveryCell_ReParsesToTheSameTree_AndHoldsTheLayoutRules()
     {
         var cells = Cells().ToList();
         Assert.NotEmpty(cells);
 
-        var sb = new StringBuilder();
-        var rewritten = new List<string>();
+        var rewritten = new List<(string Cell, string Detail)>();
+        var mislaid = new List<(string Cell, string Detail)>();
+        var threw = new List<(string Cell, string Detail)>();
         var unparsed = new List<string>();
 
         foreach (var (group, variant, filled) in cells)
@@ -620,49 +715,59 @@ public partial class FormatterComparisonInverseGridTests
                 continue;
             }
 
-            var rendered = Formatter.FormatOrThrow(source);
-            sb.Append("# ").Append(group).Append('\n');
-            sb.Append(filled).Append('\n');
-            foreach (var line in Verbatim(rendered))
-                sb.Append(line).Append('\n');
-
-            var after = Parse(rendered);
-            if (after is null)
+            foreach (var options in Renderings)
             {
-                rewritten.Add($"{group}: `{filled}` prints text no parse reads back:\n{rendered}");
-                continue;
-            }
+                var at = $"`{filled}` at width {options.LineWidth}";
+                string rendered;
+                try
+                {
+                    rendered = Formatter.FormatOrThrow(source, options);
+                }
+                catch (Exception error) when (error is not Xunit.Sdk.XunitException)
+                {
+                    // Every cell is measured, so one throw does not hide the
+                    // rest. A count is the evidence a single stack trace is not.
+                    threw.Add((group, $"{at}: {error.GetType().Name}: {error.Message}"));
+                    continue;
+                }
 
-            if (!string.Equals(Dump(before), Dump(after), StringComparison.Ordinal))
-                rewritten.Add($"{group}: `{filled}` prints a DIFFERENT program:\n{rendered}");
+                var after = Parse(rendered);
+                if (after is null)
+                {
+                    rewritten.Add((group, $"{at} prints text no parse reads back:\n{rendered}"));
+                    continue;
+                }
+
+                if (!string.Equals(Dump(before), Dump(after), StringComparison.Ordinal))
+                    rewritten.Add((group, $"{at} prints a DIFFERENT program:\n{rendered}"));
+
+                try
+                {
+                    foreach (var fault in FormatterLayoutInvariants.Faults(source, rendered, options))
+                        mislaid.Add((group, $"{at}: {fault}"));
+                }
+                catch (Exception error) when (error is not Xunit.Sdk.XunitException)
+                {
+                    threw.Add((group, $"{at}: {error.GetType().Name}: {error.Message}"));
+                }
+            }
         }
 
         Assert.True(unparsed.Count == 0, string.Join("\n", unparsed));
-
-        Assert.True(rewritten.Count == 0,
-            "The formatter changed the program in " + rewritten.Count + " of " + cells.Count
-            + " cell(s):\n" + string.Join("\n", rewritten));
-
-        GoldenFile.AssertMatches(GoldenPath, sb.ToString(),
-            "Comparison-inverse grid drift: a leading-operator comparison prints differently.");
+        Report("threw", threw, cells.Count);
+        Report("changed the program", rewritten, cells.Count);
+        Report("broke a layout rule", mislaid, cells.Count);
     }
 
-    /// <summary>
-    /// A cell's complete output, character for character. Nothing is dropped
-    /// and nothing is trimmed: the tree comparison ignores layout by design, so
-    /// this golden is the ONLY side that can see a layout change, and anything
-    /// it normalises away is a regression neither side would report.
-    /// <para>
-    /// Each line is wrapped as <c>&gt; …|</c>. The wrapper is an encoding, not
-    /// a normalisation — it preserves every character while keeping a trailing
-    /// space off the END of a golden line, which <c>.editorconfig</c>'s
-    /// repo-wide <c>trim_trailing_whitespace</c> would otherwise delete. A
-    /// blank line reads as <c>&gt; |</c>, and a trailing space is visible
-    /// before the bar.
-    /// </para>
-    /// </summary>
-    private static IEnumerable<string> Verbatim(string rendered) =>
-        rendered.Split('\n').Select(line => "  > " + line + "|");
+    /// <summary>The failing CELLS, not the failing renders: a cell is measured
+    /// under every one of <see cref="Renderings"/>.</summary>
+    private static void Report(string what, List<(string Cell, string Detail)> faults, int cells)
+    {
+        var failing = faults.Select(f => f.Cell).Distinct(StringComparer.Ordinal).Count();
+        Assert.True(faults.Count == 0,
+            $"The formatter {what} in {failing} of {cells} cell(s):\n"
+            + string.Join("\n", faults.Select(f => $"{f.Cell}: {f.Detail}")));
+    }
 
     /// <summary>
     /// A tree, without the trailing-comma flags. Those record whether the

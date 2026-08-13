@@ -171,17 +171,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sides come from the printer, so a dropped term is dropped identically twice
   and the check passes.
   The grid's two halves answer two questions, and each is blind to the other's.
-  The tree comparison ignores layout by construction, so its golden pins every
-  character of every cell and normalises nothing — a golden that trimmed blank
-  lines and trailing spaces would leave a layout regression invisible to both
-  halves at once.
+  The tree comparison ignores layout by construction, so every cell also holds
+  DERIVED layout rules over the text: a width bound read off the printer's own
+  narrowest render, indent depth against the delimiters the output carries, no
+  trailing whitespace, exactly one trailing newline, blank lines as separators
+  only, and idempotence at one width. Each cell is rendered wide and narrow,
+  because the nested block prints on one line at the default width.
   Reading the block's path back is bounded by the SHORTEST entry, not the
   first, so the entry shapes cross a two-segment sub-path and a bare entry whose
   path is a strict PREFIX of another's — the arrangement that puts a short entry
   after a long one. The tail axis crosses where a chain tail is ROOTED as well:
-  under the block, at the block's own path exactly, or at a different field
-  entirely. Those three dimensions are what tell the block's real bound from
-  three narrower ones that agree on every simpler shape.
+  under the block, at the block's own path, away from it, or away and deeper
+  than it. Those dimensions are what tell the block's real bound from narrower
+  ones that agree on every simpler shape.
 
 - **`compile format` keeps every parenthesis the grammar needs** (#440). The
   formatter rewrote legal files into illegal ones, or into different programs.
