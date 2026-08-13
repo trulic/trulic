@@ -203,7 +203,8 @@ When a PR opens:
   chain from the change to the defect. Scoping the *brief* is not enough on its
   own, because "fix what you find" will then absorb whatever comes back: a
   finding that cannot name its link is a pre-existing defect the PR is about to
-  adopt, and it belongs in the cause list instead.
+  adopt: it goes to the cause list by default, and the PR takes it only as the
+  stated scope decision described under "fix what you find" below.
 - **Pin the review's base by SHA, never by a ref name.** A reviewer that
   compares against a local `main` is comparing against whatever that ref last
   fetched, and a stale one silently reintroduces every already-merged fix as a
