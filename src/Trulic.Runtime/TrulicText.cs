@@ -34,9 +34,34 @@ public static class TrulicText
     /// <summary>
     /// <paramref name="value"/> as its canonical Trulic text.
     /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="value"/> is null. A Trulic value never is, so this is a
+    /// DEFECT at the host seam rather than a rejection (§3.11) — see the note
+    /// on the null arm below for why it is not empty text.
+    /// </exception>
     public static string Of(object? value) => value switch
     {
-        null => string.Empty,
+        // NOT `string.Empty`. A null here is reachable — `Bytes` lowers to
+        // `byte[]`, and §3.1 does not declare it non-null the way it does
+        // `String`, so a host that defeats the generated constructor's nullable
+        // annotations can put one where a value belongs (measured, and pinned
+        // by `TextProjection_OnANullValue_IsADefect`).
+        //
+        // Rendering it as "" would PRETEND the value existed and happened to
+        // render as nothing (design-philosophy §6). That is the exact shape of
+        // the defect this whole rule removes: no diagnostic, no parse error, a
+        // wrong answer that looks fine — a row comparing against "" would even
+        // pass. A defect is the language's answer for a programmer error, and
+        // it is what `Option.Value` already throws when asked for a value that
+        // is not there.
+        //
+        // `TrulicRender.Describe` deliberately answers differently: it renders
+        // a FAILING ROW, so it must never throw while reporting a failure. The
+        // two have different remits, and this is the domain one.
+        null => throw new InvalidOperationException(
+            "Cannot render a null as text: a Trulic value is never null. This is a defect at "
+            + "the host boundary — a value reached generated code through a constructor or a "
+            + "conversion that bypassed its non-null contract."),
 
         // Trulic spells the boolean literals lowercase (§3.1.1); C#'s
         // `ToString` gives "True". `.text` uses the language's spelling, so the

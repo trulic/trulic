@@ -27,7 +27,7 @@ public static class HostInstantFormats
     /// offset, so a list written with it would accept exactly the zone-less
     /// text the list exists to refuse.
     /// </summary>
-    public static readonly string[] Zoned =
+    private static readonly string[] Zoned =
     {
         "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
         "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'z'",
@@ -64,7 +64,7 @@ public static class HostInstantFormats
     /// further from an instant, not closer.
     /// </para>
     /// </summary>
-    public static readonly string[] Zoneless =
+    private static readonly string[] Zoneless =
     {
         "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF",
         "yyyy-MM-dd HH:mm:ss.FFFFFFF",
@@ -77,7 +77,7 @@ public static class HostInstantFormats
     /// the machine: it applies only where the text supplied no offset, and a
     /// <see cref="Zoned"/> match proves the text supplied one.
     /// </summary>
-    public const DateTimeStyles Styles =
+    private const DateTimeStyles Styles =
         DateTimeStyles.AssumeUniversal
         | DateTimeStyles.AdjustToUniversal
         | DateTimeStyles.AllowWhiteSpaces;
@@ -138,14 +138,30 @@ public static class HostInstantFormats
     private static readonly string[] FlagSeparator = { ", " };
 
     /// <summary>
-    /// The set rendered as the body of a C# array initializer, indented to sit
-    /// inside the emitted support class. The emitted arrays are built from this
-    /// method so the run-time set and the compile-time set are one table.
+    /// The accepted sets rendered as the body of a C# array initializer,
+    /// indented to sit inside the emitted support class. The emitted arrays are
+    /// built from THIS table, so the run-time set and the compile-time set stay
+    /// one table by construction.
+    /// <para>
+    /// The tables themselves are private, and these methods are why they can be.
+    /// A <c>public static readonly string[]</c> freezes the REFERENCE and not
+    /// the contents: any caller could write <c>Zoned[0] = "…"</c> and silently
+    /// change both the compile-time classification and the arrays emitted into
+    /// host code. An owner whose data a caller can rewrite is not the single
+    /// owner this rule claims. Narrowing beats wrapping —
+    /// <c>TryParseExact</c> takes a <c>string[]</c>, so an immutable collection
+    /// would buy a fresh copy at every call and still not say who may write.
+    /// </para>
     /// </summary>
-    public static string RenderCSharpArrayBody(string[] formats, string indent)
-    {
-        if (formats is null) throw new ArgumentNullException(nameof(formats));
+    public static string RenderCSharpZonedFormats(string indent) =>
+        RenderArrayBody(Zoned, indent);
 
+    /// <inheritdoc cref="RenderCSharpZonedFormats"/>
+    public static string RenderCSharpZonelessFormats(string indent) =>
+        RenderArrayBody(Zoneless, indent);
+
+    private static string RenderArrayBody(string[] formats, string indent)
+    {
         var sb = new System.Text.StringBuilder();
         foreach (var format in formats)
             sb.Append(indent).Append('"').Append(format.Replace("\"", "\\\"")).Append("\",\n");

@@ -1092,7 +1092,7 @@ public static class ParserEmitter
             // and a misread there returns a wrong instant rather than a refusal.
             private static readonly string[] ZonedInstantFormats =
             {
-        {{Analysis.HostInstantFormats.RenderCSharpArrayBody(Analysis.HostInstantFormats.Zoned, "        ")}}
+        {{Analysis.HostInstantFormats.RenderCSharpZonedFormats("        ")}}
             };
 
             // The zoned shapes above with the designator removed. These separate
@@ -1100,7 +1100,7 @@ public static class ParserEmitter
             // a host branches on names the part it has to supply.
             private static readonly string[] ZonelessInstantFormats =
             {
-        {{Analysis.HostInstantFormats.RenderCSharpArrayBody(Analysis.HostInstantFormats.Zoneless, "        ")}}
+        {{Analysis.HostInstantFormats.RenderCSharpZonelessFormats("        ")}}
             };
 
         """;
