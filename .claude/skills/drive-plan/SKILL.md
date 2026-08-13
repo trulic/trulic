@@ -198,7 +198,12 @@ When a PR opens:
   review at the diff, and say in the brief that **"no findings" is an expected,
   good outcome**, so the reviewer has no incentive to manufacture one. Widening
   the question from "is this change correct" to "what else is wrong here" is
-  what turns a gate into a defect generator.
+  what turns a gate into a defect generator. And make every accepted finding
+  **state its link to the diff** — the changed line it lives on, or the causal
+  chain from the change to the defect. Scoping the *brief* is not enough on its
+  own, because "fix what you find" will then absorb whatever comes back: a
+  finding that cannot name its link is a pre-existing defect the PR is about to
+  adopt, and it belongs in the cause list instead.
 - **Pin the review's base by SHA, never by a ref name.** A reviewer that
   compares against a local `main` is comparing against whatever that ref last
   fetched, and a stale one silently reintroduces every already-merged fix as a

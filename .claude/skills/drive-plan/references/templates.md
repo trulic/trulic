@@ -90,6 +90,9 @@ a top summary. Update at every state change.
 Base: main@<SHA>. Parallelism cap: <N> agents (user-set). Gate: open→subscribe
 +Copilot+@codex → all findings addressed + all CI green + mergeable-clean →
 squash-merge. Flake <SIG> = re-trigger. Queue (beyond cap): #<...>.
+LEDGER: <C> closed / <F> filed. Filed must not overtake closed — when it does,
+stop sweeping for new defects and re-group what is open by cause. Every filing
+names the item it could not be folded into, and its committed evidence.
 
 ## <TIER / GROUP>
 - #<N> <title> → <status: BUILDING | PR #<P> OPEN | REVIEWING | MERGED | CLOSED | BLOCKED | FAILED>
@@ -124,6 +127,8 @@ until a full round is clean or only-minor — but a PR past ~10 rounds still dra
 real high-prio findings is thrashing: stop fixing, split/re-scope/redo from the
 accumulated findings. (3) a merge frees a hold or a slot →
 launch the next queued item per the tracking file. (4) flake <SIG> → re-trigger.
-(5) when ALL merged → surface the hand-off tail to the USER for go-ahead (do NOT
-act without it). (6) nothing changed → re-arm ~<delay> silently.
+(5) re-read the LEDGER line; if filings have overtaken closures, stop sweeping
+and re-group the open issues by cause before launching anything new.
+(6) when ALL merged → surface the hand-off tail to the USER for go-ahead (do NOT
+act without it). (7) nothing changed → re-arm ~<delay> silently.
 ```
