@@ -3330,37 +3330,6 @@ The rule in one sentence: *about one field → colon; about the subject as a who
 → a bare boolean expression* (e.g. `Items.contains(x)`). A colon-less field
 comparison (`Total > 30.00`) is rewritten to the colon form by `compile fix`.
 
-### 6.3.2 The `rejects` Expectation
-
-A `rejects` row asserts which rejection a case produces. How much it asserts is
-decided by what the row writes:
-
-```trulic ignore
-(-1) rejects OrderError.TooSmall                  // the variant, any payload
-(-1) rejects OrderError.TooSmall("negative")      // the variant AND the payload
-(-1) rejects OrderError.Rejected { Code: 7 }      // the same, named form
-```
-
-Naming the variant alone is a deliberate any-payload assertion, for a case
-where the payload is incidental or not yet settled. Supplying a payload pins
-it: the produced rejection must equal the written one under declared equality
-(§3.7.5), field by field and to any depth. Because the payload usually carries
-the diagnostic information — which field failed, which limit was exceeded — a
-row that supplies one and never fails is asserting nothing about the part that
-matters.
-
-Declared equality is what the row applies, so an entity payload compares by
-its identity fields. To pin a non-identity field of an entity payload, assert
-that field.
-
-A call in the expectation position supplies a value, so `rejects MakeError()`
-pins the value that call returns. A variant named without its owner
-(`rejects TooSmall`) resolves through the declaring `error` when exactly one
-visible declaration owns the name. When two do, the row cannot be placed
-without guessing which the author meant, so it reports **refused** with the
-reason — the row is skipped rather than counted as verified, and qualifying
-the name settles it.
-
 ## 6.4 Table of Tuples
 
 The input list in a `verify` block acts as a **Table of Tuples**, replacing rigid pipe-based tables:

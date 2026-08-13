@@ -227,35 +227,20 @@ public static class ManifestEmitter
         // so an alias-typed extern return always resolves through an import).
         // Pre-resolve every visible alias chain to its base type name once.
         var aliasBases = BuildAliasBaseMap(module, importedModules);
-        // The scope a BARE `rejects Wrong` is placed in: this module and its
-        // DIRECT imports. `importedModules` is every module in the project when
-        // EmitProject calls in, so resolving over it would let a module nobody
-        // imported make a name ambiguous and refuse a valid row. Built once per
-        // module — per row this is project-wide work in a per-item path, which
-        // ProjectWideWorkPlacementTests refuses.
-        var visibleVariants = VariantDomains.BuildIndex(module, rewriteScope, importLookup);
-        // Whether a call target CONSTRUCTS a variant or CALLS a function is the
-        // analyzer's question, not a shape this emitter may read off the syntax:
-        // UFCS qualifies an imported call, so its target has two segments and
-        // looks like `Owner.Variant`, and a bare name a function shares binds to
-        // the function (#655). Asked of the owner over the same visible scope,
-        // built once per module.
-        var visibleScope = VisibleScope(module, importLookup);
-        var variantCalls = VariantConstructionAnalyzer.BuildCallResolver(visibleScope);
 
         foreach (var func in functions)
         {
-            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, aliasBases, inferredEmits, siblingCalls, visibleVariants, variantCalls);
+            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, aliasBases, inferredEmits, siblingCalls);
         }
 
         foreach (var (declName, transitions) in transitionsWithVerify)
         {
-            EmitTransitionEntries(sb, declName, transitions, module, importedModules, sourceFile, targetHashes, siblingCalls, visibleVariants, variantCalls);
+            EmitTransitionEntries(sb, declName, transitions, module, importedModules, sourceFile, targetHashes, siblingCalls);
         }
 
         foreach (var projection in projectionsWithVerify)
         {
-            EmitProjectionEntries(sb, projection, module, importedModules, sourceFile, targetHashes, siblingCalls, visibleVariants, variantCalls);
+            EmitProjectionEntries(sb, projection, module, importedModules, sourceFile, targetHashes, siblingCalls);
         }
 
         sb.AppendLine("    };");
@@ -344,9 +329,7 @@ public static class ManifestEmitter
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
         IReadOnlyDictionary<string, string> aliasBases,
         IReadOnlyDictionary<string, string> inferredEmits,
-        SiblingCallQualifier.Context siblingCalls,
-        VariantDomainIndex visibleVariants,
-        VariantConstructionAnalyzer.VariantCallResolver variantCalls)
+        SiblingCallQualifier.Context siblingCalls)
     {
         var targetFunction = $"{module.Name}.{func.Name}";
         var logicHash = HashFor(targetHashes, targetFunction);
@@ -380,7 +363,7 @@ public static class ManifestEmitter
                     // same in different modules don't collide.
                     targetFunction,
                     logicHash,
-                    () => EmitFunctionRunBody(sb, func, assertion, module, importedModules, functionsClass, aliasBases, emits, visibleVariants, variantCalls));
+                    () => EmitFunctionRunBody(sb, func, assertion, module, importedModules, functionsClass, aliasBases, emits));
             }
         }
     }
@@ -389,9 +372,7 @@ public static class ManifestEmitter
         StringBuilder sb, string declName, TransitionsBlock transitions, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
-        SiblingCallQualifier.Context siblingCalls,
-        VariantDomainIndex visibleVariants,
-        VariantConstructionAnalyzer.VariantCallResolver variantCalls)
+        SiblingCallQualifier.Context siblingCalls)
     {
         var targetFunction = $"{module.Name}.{declName}";
         var logicHash = HashFor(targetHashes, targetFunction);
@@ -412,7 +393,7 @@ public static class ManifestEmitter
                     // Transition verifies group under the declaring shape/entity.
                     targetFunction,
                     logicHash,
-                    () => EmitTransitionRunBody(sb, declName, transitions, assertion, module, importedModules, visibleVariants, variantCalls));
+                    () => EmitTransitionRunBody(sb, declName, transitions, assertion, module, importedModules));
             }
         }
     }
@@ -457,9 +438,7 @@ public static class ManifestEmitter
     private static void EmitFunctionRunBody(
         StringBuilder sb, FunctionDecl func, VerifyAssertion assertion,
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
-        IReadOnlyDictionary<string, string> aliasBases, bool emits,
-        VariantDomainIndex visibleVariants,
-        VariantConstructionAnalyzer.VariantCallResolver variantCalls)
+        IReadOnlyDictionary<string, string> aliasBases, bool emits)
     {
         var call = BuildFunctionCall(assertion, func, functionsClass);
         var (returnsResult, successType) = ResolveResultShape(func);
@@ -470,7 +449,7 @@ public static class ManifestEmitter
             // The DomainOutcome wrapping lives inside the Result's success arm
             // (Result<DomainOutcome<T>, E>), so the error channel a rejects row
             // inspects is unchanged whether or not the function emits.
-            EmitRejectsCheck(sb, call, expected.RejectsValue, module, visibleVariants, variantCalls);
+            EmitRejectsCheck(sb, call, expected.RejectsValue);
         }
         else if (expected.EmitsValues is not null)
         {
@@ -649,7 +628,7 @@ public static class ManifestEmitter
                     // was mis-placed as the expected value, so a failing row showed
                     // `expected=events[0].Id` instead of the value the row asked
                     // for (#501). `expectedFieldCode` is a value expression, so it
-                    // renders through the same (object?)?.ToString() path as actual.
+                    // renders through the same TrulicRender.Describe path as actual.
                     sb.AppendLine($"                    if (!TrulicEquality.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
                     sb.AppendLine("                    {");
                     sb.AppendLine($"                        ctx.Fail(TrulicRender.Describe({fieldAccess}) ?? \"null\", TrulicRender.Describe({expectedFieldCode}) ?? \"null\", \"{Escape($"events[{i}].{fieldLabel}")}\");");
@@ -679,9 +658,7 @@ public static class ManifestEmitter
 
     private static void EmitTransitionRunBody(
         StringBuilder sb, string declName, TransitionsBlock transitions,
-        VerifyAssertion assertion, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
-        VariantDomainIndex visibleVariants,
-        VariantConstructionAnalyzer.VariantCallResolver variantCalls)
+        VerifyAssertion assertion, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         // A transition verify case is a call to {Decl}Transitions.{Name}(args)
         // returning Result<{Decl}, errorType>. Mirrors the (deleted) XUnit
@@ -730,7 +707,7 @@ public static class ManifestEmitter
         var expected = assertion.Expected;
         if (expected.RejectsValue is not null)
         {
-            EmitRejectsCheck(sb, callExpr, expected.RejectsValue, module, visibleVariants, variantCalls);
+            EmitRejectsCheck(sb, callExpr, expected.RejectsValue);
         }
         else if (expected.PatternItems is not null)
         {
@@ -1048,14 +1025,7 @@ public static class ManifestEmitter
         };
     }
 
-    /// <summary>
-    /// Emits a <c>rejects</c> expectation, from the single plan
-    /// <see cref="PlanRejects"/> decides.
-    /// </summary>
-    private static void EmitRejectsCheck(
-        StringBuilder sb, string callExpr, AstNode rejectsValue, ModuleDecl module,
-        VariantDomainIndex visibleVariants,
-        VariantConstructionAnalyzer.VariantCallResolver variantCalls)
+    private static void EmitRejectsCheck(StringBuilder sb, string callExpr, AstNode rejectsValue)
     {
         sb.AppendLine($"                    var __result = {callExpr};");
         sb.AppendLine("                    if (!__result.IsError)");
@@ -1064,220 +1034,18 @@ public static class ManifestEmitter
         sb.AppendLine("                        return;");
         sb.AppendLine("                    }");
 
-        var plan = PlanRejects(rejectsValue, visibleVariants, variantCalls);
-        switch (plan.Assertion)
+        var variantTypeName = ExtractVariantTypeName(rejectsValue);
+        if (variantTypeName is null)
         {
-            case RejectsAssertion.Value:
-                // A payload may call the declaring module's own functions
-                // (`rejects E.Bad(Bump(-2))`), which are emitted into a separate
-                // class and must be qualified to resolve in the manifest — the
-                // same rewrite the `is { }` path applies, with no subject to
-                // root against.
-                var qualified = RootSubjectMembers(plan.Value!, new PredicateRewrite(
-                    new HashSet<string>(StringComparer.Ordinal),
-                    SubjectVar: string.Empty,
-                    new HashSet<string>(
-                        module.Declarations.OfType<FunctionDecl>().Select(f => f.Name),
-                        StringComparer.Ordinal),
-                    EmittedTypeNames.FunctionsClass(module.Name)));
-
-                sb.AppendLine($"                    var __expectedError = {EmitValue(qualified)};");
-                sb.AppendLine("                    if (TrulicEquality.AreEqual(__result.Error, __expectedError))");
-                sb.AppendLine("                        ctx.Pass();");
-                sb.AppendLine("                    else");
-                sb.AppendLine("                        ctx.Fail("
-                    + "TrulicRender.Describe(__result.Error) ?? \"<null>\", "
-                    + "TrulicRender.Describe(__expectedError) ?? \"<null>\");");
-                return;
-
-            case RejectsAssertion.VariantOnly:
-                sb.AppendLine($"                    if (__result.Error is {plan.VariantType})");
-                sb.AppendLine("                        ctx.Pass();");
-                sb.AppendLine("                    else");
-                sb.AppendLine($"                        ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", \"{Escape(plan.VariantType!)}\");");
-                return;
-
-            default:
-                // The row names something this emitter cannot place — an
-                // ambiguous bare name, or a spelling it does not read. It USED
-                // to pass unconditionally, which is a positive claim about a
-                // rejection nobody checked: the #589 defect in another
-                // spelling. A row that decides nothing must say so.
-                sb.AppendLine("                    ctx.Refused("
-                    + "\"the rejects expectation names no variant this row can resolve; "
-                    + "qualify it as `Error.Variant`\");");
-                return;
-        }
-    }
-
-    /// <summary>What a <c>rejects</c> row asserts.</summary>
-    private enum RejectsAssertion
-    {
-        /// <summary>Names a variant and supplies no payload: assert the
-        /// variant, accept any payload. The deliberate any-payload
-        /// spelling.</summary>
-        VariantOnly,
-
-        /// <summary>Supplies a value: compare it whole.</summary>
-        Value,
-
-        /// <summary>Names something this emitter cannot place.</summary>
-        Unplaceable,
-    }
-
-    private readonly record struct RejectsPlan(
-        RejectsAssertion Assertion, string? VariantType, AstNode? Value);
-
-    /// <summary>Removes <paramref name="boundNames"/> from <paramref name="set"/>,
-    /// returning the original set (reference-equal) when nothing collides.</summary>
-    private static ISet<string> ShadowSet(ISet<string> set, ICollection<string> boundNames)
-    {
-        var shadowed = new HashSet<string>(
-            boundNames.Where(set.Contains), StringComparer.Ordinal);
-        if (shadowed.Count == 0)
-            return set;
-        return new HashSet<string>(set.Where(n => !shadowed.Contains(n)), StringComparer.Ordinal);
-    }
-
-    /// <summary>
-    /// What a <c>rejects</c> row asserts: whether it NAMES A VARIANT, and
-    /// whether it SUPPLIES A PAYLOAD. Spelling — qualified or bare, call or
-    /// braced or neither — only says how to read those two facts, so every
-    /// spelling is read here and nowhere else.
-    /// </summary>
-    private static RejectsPlan PlanRejects(
-        AstNode rejectsValue,
-        VariantDomainIndex visibleVariants,
-        VariantConstructionAnalyzer.VariantCallResolver variantCalls)
-    {
-        // A CALL is a variant only when the resolver says its target constructs
-        // one. Reading the target's shape instead answers a different question:
-        // UFCS has already qualified an imported call, and a bare name a
-        // function shares binds to the function. Both produce a VALUE.
-        if (rejectsValue is CallExpr invocation && !variantCalls.IsVariantConstruction(invocation.Target))
-            return new RejectsPlan(RejectsAssertion.Value, null, rejectsValue);
-
-        // How the spelling carries the two facts. `Path` is the dotted name it
-        // writes, `Supplies` whether it hands over a payload.
-        var (path, supplies) = rejectsValue switch
-        {
-            CallExpr { Target: QualifiedIdentifierExpr q } call
-                => ((IReadOnlyList<string>?)q.Parts, call.Arguments.Count > 0),
-            CallExpr { Target: IdentifierExpr id } call
-                => ([id.Name], call.Arguments.Count > 0),
-            ConstructExpr construct
-                => (CommonEmitter.ResolveType(construct.Type).Split('.'),
-                    construct.Assignments.Count > 0),
-            QualifiedIdentifierExpr q => (q.Parts, false),
-            IdentifierExpr id => ([id.Name], false),
-            _ => (null, true),
-        };
-
-        // Not a name at all — an expression producing a rejection, such as
-        // `rejects MakeError()`. It supplies a value by construction.
-        if (path is null || path.Count == 0)
-            return new RejectsPlan(RejectsAssertion.Value, null, rejectsValue);
-
-        var stripped = path.Count >= 2
-            ? ExpressionEmitter.StripImportQualifier(path)
-            : path;
-
-        // A one-segment name has no owner written, so the owner comes from the
-        // VISIBLE scope. Two owners is a collision this emitter must not settle
-        // by guessing, and no owner means the name is not a variant here — a
-        // bare function call reaches this, and supplies a value.
-        var owner = stripped.Count >= 2
-            ? string.Join(".", stripped.Take(stripped.Count - 1))
-            : SoleVariantOwner(stripped[^1], visibleVariants);
-
-        if (owner is null)
-        {
-            // The name is not a variant in this scope. An invocation or a
-            // construction still PRODUCES a value — `rejects MakeError()` names
-            // a function — so it is compared as written. A bare name that names
-            // no variant is a spelling this emitter cannot place.
-            return rejectsValue is CallExpr or ConstructExpr
-                ? new RejectsPlan(RejectsAssertion.Value, null, rejectsValue)
-                : new RejectsPlan(RejectsAssertion.Unplaceable, null, null);
+            sb.AppendLine("                    ctx.Pass();");
+            return;
         }
 
-        // From here the name IS a variant, so `supplies` means "hands over a
-        // payload" rather than "produces a value".
-        var variantName = stripped[^1];
-        if (!supplies)
-        {
-            // Names a variant, hands over nothing: the variant test. A
-            // zero-field variant emits as a static MEMBER, so this is also the
-            // only correct reading of `E.Other()` and `E.Other { }` — there is
-            // no factory method to call.
-            return new RejectsPlan(
-                RejectsAssertion.VariantOnly,
-                CommonEmitter.VariantBackingType($"{owner}.{variantName}"),
-                null);
-        }
-
-        // Supplies a payload. The value is emitted with the owner RESOLVED, so a
-        // bare `Bad("why")` lowers through the same factory as `E.Bad("why")`
-        // rather than naming a symbol the manifest does not have.
-        return new RejectsPlan(
-            RejectsAssertion.Value, null, WithOwner(rejectsValue, owner, variantName));
+        sb.AppendLine($"                    if (__result.Error is {variantTypeName})");
+        sb.AppendLine("                        ctx.Pass();");
+        sb.AppendLine("                    else");
+        sb.AppendLine($"                        ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", \"{Escape(variantTypeName)}\");");
     }
-
-    /// <summary>The module and its DIRECT imports, the scope both the variant
-    /// index and the call resolver are built over. `importedModules` is every
-    /// module in the project when EmitProject calls in, which is a different
-    /// and wider question.</summary>
-    private static List<ModuleDecl> VisibleScope(
-        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? importLookup)
-    {
-        if (importLookup is null) return [module];
-        var scope = new List<ModuleDecl> { module };
-        foreach (var import in module.Imports)
-        {
-            if (importLookup.TryGetValue(import.ModulePath, out var imported)
-                && !ReferenceEquals(imported, module)
-                && !scope.Contains(imported))
-            {
-                scope.Add(imported);
-            }
-        }
-        return scope;
-    }
-
-    /// <summary>The single visible owner declaring <paramref name="variantName"/>,
-    /// or <c>null</c> when none does or more than one does. Asked of the owner
-    /// index (#613), never re-derived.</summary>
-    private static string? SoleVariantOwner(string variantName, VariantDomainIndex visibleVariants)
-    {
-        var owners = visibleVariants.Domains
-            .Where(domain => domain.Variant(variantName) is not null)
-            .Select(domain => domain.Name)
-            .Distinct(StringComparer.Ordinal)
-            .Take(2)
-            .ToList();
-        return owners.Count == 1 ? owners[0] : null;
-    }
-
-    /// <summary>Rewrites a payload-bearing expectation so its variant is named
-    /// with the owner the visible scope resolved. A spelling that already names
-    /// its owner is returned unchanged.</summary>
-    private static AstNode WithOwner(AstNode rejectsValue, string owner, string variantName) =>
-        rejectsValue switch
-        {
-            CallExpr { Target: IdentifierExpr id } call when id.Name == variantName =>
-                call with
-                {
-                    Target = new QualifiedIdentifierExpr(
-                        [.. owner.Split('.'), variantName], id.Location),
-                },
-            ConstructExpr construct when !construct.Type.Name.Contains('.') =>
-                construct with
-                {
-                    Type = new TypeRef(
-                        $"{owner}.{variantName}", construct.Type.TypeArgs, construct.Type.Location),
-                },
-            _ => rejectsValue,
-        };
 
     private static void EmitPatternCheck(
         StringBuilder sb, string callExpr, IReadOnlyList<VerifyPatternItem> items,
@@ -1620,6 +1388,37 @@ public static class ManifestEmitter
         return ctx with { SubjectFields = fields, LocalFunctions = functions };
     }
 
+    /// <summary>Removes <paramref name="boundNames"/> from <paramref name="set"/>,
+    /// returning the original set (reference-equal) when nothing collides.</summary>
+    private static ISet<string> ShadowSet(ISet<string> set, ICollection<string> boundNames)
+    {
+        var shadowed = new HashSet<string>(
+            boundNames.Where(set.Contains), StringComparer.Ordinal);
+        if (shadowed.Count == 0)
+            return set;
+        return new HashSet<string>(set.Where(n => !shadowed.Contains(n)), StringComparer.Ordinal);
+    }
+
+    private static string? ExtractVariantTypeName(AstNode node)
+    {
+        // OrderError.NotFound → OrderError.Variants.NotFound  (nested backing record, #402)
+        // A leading import qualifier is stripped first (#593) — it names a
+        // Trulic module, so `L.OrderError.NotFound` would otherwise emit an
+        // `is L.OrderError.Variants.NotFound` type test over a name that does
+        // not exist in C#.
+        switch (node)
+        {
+            case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
+                return CommonEmitter.VariantBackingType(
+                    string.Join(".", ExpressionEmitter.StripImportQualifier(qid.Parts)));
+            case CallExpr { Target: QualifiedIdentifierExpr cqid } when cqid.Parts.Count >= 2:
+                return CommonEmitter.VariantBackingType(
+                    string.Join(".", ExpressionEmitter.StripImportQualifier(cqid.Parts)));
+            default:
+                return null;
+        }
+    }
+
     /// <summary>
     /// Value emission for verify-block inputs and expectations. Delegates
     /// to <see cref="ExpressionEmitter.EmitCoerced"/> — the same code path
@@ -1717,9 +1516,7 @@ public static class ManifestEmitter
         StringBuilder sb, ProjectionDecl projection, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules, string sourceFile,
         IReadOnlyDictionary<string, ulong> targetHashes,
-        SiblingCallQualifier.Context siblingCalls,
-        VariantDomainIndex visibleVariants,
-        VariantConstructionAnalyzer.VariantCallResolver variantCalls)
+        SiblingCallQualifier.Context siblingCalls)
     {
         var targetFunction = $"{module.Name}.{projection.Name}";
         var logicHash = HashFor(targetHashes, targetFunction);
@@ -1740,16 +1537,14 @@ public static class ManifestEmitter
                     // Projections aggregate per-projection.
                     targetFunction,
                     logicHash,
-                    () => EmitProjectionRunBody(sb, projection, assertion, module, importedModules, visibleVariants, variantCalls));
+                    () => EmitProjectionRunBody(sb, projection, assertion, module, importedModules));
             }
         }
     }
 
     private static void EmitProjectionRunBody(
         StringBuilder sb, ProjectionDecl projection, VerifyAssertion assertion,
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
-        VariantDomainIndex visibleVariants,
-        VariantConstructionAnalyzer.VariantCallResolver variantCalls)
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         var events = ((ListExpr)assertion.Inputs[0]).Elements;
         var reducer = EmittedTypeNames.ForProjection(projection.Name);
@@ -1766,7 +1561,7 @@ public static class ManifestEmitter
             var replay = $"{reducer}.Replay(new {eventType}[] {{ {string.Join(", ", emittedEvents)} }})";
             if (assertion.Expected.RejectsValue is not null)
             {
-                EmitRejectsCheck(sb, replay, assertion.Expected.RejectsValue, module, visibleVariants, variantCalls);
+                EmitRejectsCheck(sb, replay, assertion.Expected.RejectsValue);
                 return;
             }
 

@@ -12,13 +12,12 @@ payload, a constrained alias wrapper, and the runtime `List` / `Map` / `Option`
 / `Result`. §3.7.5 promises one recursion rule with no exceptions. `Bytes` was
 the exception, and it was silent.
 
-The symptoms read as separate defects at separate sites. A `rejects` row that
-supplied a payload reported Verified against a payload the code cannot produce
-(#589). An `emits` row over a `Bytes` event field failed a correct program. A
-verify `==` against a shape carrying a `Bytes` failed a correct program.
-`List.contains` missed an element the list held. One cause produced all of
-them: each site asked the host how to compare a value the host has no value
-equality for.
+The symptoms read as separate defects at separate sites. An `emits` row over a
+`Bytes` event field failed a correct program. A verify `==` against a shape
+carrying a `Bytes` failed a correct program. An `is { }` expectation over one
+did the same. `List.contains` missed an element the list held. One cause
+produced all of them: each site asked the host how to compare a value the host
+has no value equality for.
 
 ## Decision
 
@@ -63,9 +62,9 @@ This changes the behaviour of programs that compile today.
   comparisons all change with it.
 - `GetHashCode` changes for every value carrying a `Bytes`, so a host keying a
   collection by such a value sees different bucketing.
-- A `rejects` or `emits` row that passed against a payload the code never
-  produced now fails. That is the defect being removed, and it surfaces as
-  newly red rows in suites that were green.
+- An `emits` row that passed against a value the code never produced now fails.
+  That is the defect being removed, and it surfaces as newly red rows in suites
+  that were green.
 - **The rule reaches declared types, not bare operands.** `a == b` where both
   are typed `Bytes` goes through no emitted record, so it compares by reference
   (#723). Fixing it needs the declared types of both operands at the binary
@@ -98,11 +97,13 @@ permanently, because #723 is fixed in the emitter and never changes what
 `byte[]` is. Executing the comparison is the form of the question whose answer
 moves when the defect is fixed.
 
-## The rejects seam
+## What this does not reach
 
-A `rejects` row's expectation has one classifier, `PlanRejects`, answering one
-question: does the row name a variant, and does it supply a payload. Spelling
-decides only how to read those two facts — qualified or bare, call or braced or
-neither. `RejectsSpellingTests.EverySpelling_AssertsWhatItWrites` crosses every
-spelling against both, so a spelling is read in one place and cannot make two
-paths disagree.
+A `rejects` row is unaffected, because it does not compare a payload at all: a
+row supplying one passes unconditionally, which is #589. Reaching it needs an
+expectation classifier deciding whether the row names a variant and whether it
+supplies a payload — a question about what a name BINDS to, which belongs in
+analysis over a resolved scope rather than in the emitter reading syntax
+(#689). That classifier is separate work; this decision is what makes it worth
+having, because a classifier that produced an expectation would have had
+nothing sound to compare it with.

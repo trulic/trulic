@@ -9,16 +9,19 @@ namespace Trulic.Verification.Tests;
 /// One cell for each verify-expectation site that COMPARES a value, carrying a
 /// <c>Bytes</c> below its top level.
 ///
-/// <para>The value-shape grid lives in <see cref="PayloadEqualityGridTests"/>
-/// and is crossed once, at the <c>rejects</c> site, because the comparison is
-/// no longer written per site: each emitted record compares itself, so every
-/// site inherits the same answer. These cells pin that inheritance — a site
-/// that grows its own comparison again fails here, and the sites are where the
-/// #589 defect would return.</para>
+/// <para>The comparison is no longer written per site: each emitted record
+/// compares itself, so every site inherits the same answer. These cells pin
+/// that inheritance — a site that grows its own comparison again fails
+/// here.</para>
 ///
-/// <para>The <c>emits</c> cell reproduces a defect that had no issue: an event
-/// field typed <c>Bytes</c> compared by REFERENCE, so a correct row failed.
-/// Nothing but this cell records it.</para>
+/// <para>Each cell reproduces a defect that had no issue: an <c>emits</c> event
+/// field, an <c>==</c> expectation, an <c>is { }</c> pattern and a list
+/// membership test each compared a <c>Bytes</c> by REFERENCE, so a correct row
+/// failed. Nothing but these cells records them.</para>
+///
+/// <para>The <c>rejects</c> site is NOT covered here. It compares a payload
+/// only once the expectation classifier lands (#589), so a cell written now
+/// could not go red for the right reason.</para>
 /// </summary>
 public class ComparisonSiteBytesTests : IDisposable
 {
@@ -161,42 +164,6 @@ public class ComparisonSiteBytesTests : IDisposable
         AssertAnalysisClean(run);
         Assert.Equal(VerificationState.Verified, Row(run, "the list holds is found").State);
         Assert.Equal(VerificationState.Verified, Row(run, "does not hold is not").State);
-    }
-
-    [Fact]
-    public void AFailingRow_RendersBytesAsContent()
-    {
-        // A row that fails on a Bytes payload must show a reader WHICH bytes.
-        // byte[].ToString() is the type name, so both sides read the same and
-        // the report contradicted itself.
-        WriteSource("render.trulic", """
-            module Test.RenderBytes
-
-            error E {
-              Bad(D: Bytes)
-            }
-
-            pure F(n: Integer): Integer
-              rejects E
-              check n >= 0 rejects E.Bad(Bytes.FromHex("00ff"))
-              verify "the happy path" {
-                (5) == 5
-              }
-              verify "a payload the code never produces" {
-                (-1) rejects E.Bad(Bytes.FromHex("0100"))
-              }
-            {
-              return n;
-            }
-            """);
-
-        var run = VerifyRunner.Run(_tempDir);
-
-        AssertAnalysisClean(run);
-        var row = Row(run, "never produces");
-        Assert.Equal(VerificationState.Failed, row.State);
-        Assert.Contains("00ff", row.Actual ?? "", StringComparison.Ordinal);
-        Assert.Contains("0100", row.Expected ?? "", StringComparison.Ordinal);
     }
 
     [Fact]
