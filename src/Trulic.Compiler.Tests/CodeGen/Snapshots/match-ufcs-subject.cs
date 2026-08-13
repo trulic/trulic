@@ -28,6 +28,16 @@ public readonly record struct Flag(
     public static implicit operator bool(Flag self) => self.Value;
     public static implicit operator Flag(bool value) => new Flag(value);
 
+    public bool Equals(Flag other) => TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
+        return true;
+    }
+
     public int CompareTo(Flag other) => 
         Comparer<bool>.Default.Compare(Value, other.Value);
 

@@ -641,7 +641,7 @@ Example C# mapping:
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
 | `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.length` counts code points; all comparison is ordinal (§3.1.2). **Cannot be null.** |
-| `Bytes`     | `byte[]`               | Immutable binary data (the array is never mutated after construction). No literal spelling — `0xDEADBEEF` is a hexadecimal *integer* (§3.1.1). |
+| `Bytes`     | `byte[]`               | Immutable binary data (the array is never mutated after construction). Equality is by CONTENT wherever a `Bytes` sits inside a declared type (§3.7.5); a bare `Bytes == Bytes` is the one open exception (#723). No literal spelling — `0xDEADBEEF` is a hexadecimal *integer* (§3.1.1). |
 | `Date`      | `DateOnly`             | No time component.                                 |
 | `Time`      | `TimeOnly`             | Time of day only.                                  |
 | `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time.                          |
@@ -1246,7 +1246,7 @@ Convention matching is **case-sensitive and exact**: only `Id` and `{EntityName}
 
 Every type has a **declared equality**: structural for shapes, identity for
 entities, value-based for `Decimal` (§3.1.3), ordinal for `String` (§3.1.2),
-underlying-value for constrained aliases. Composition follows one recursion
+content-based for `Bytes`, underlying-value for constrained aliases. Composition follows one recursion
 rule with no exceptions: **a composite compares each field or element by that
 field's declared equality**. Equality never changes depending on where a value
 sits.
@@ -1279,6 +1279,17 @@ sits.
   its declared equality — `Paid(x) == Paid(y)` exactly when `x` equals `y`
   under the payload's declared equality, so an entity payload compares by
   identity. Values of different variants are never equal.
+- **Binary content.** Every composite carrying a `Bytes` compares it by
+  content — a shape field, a payload of a union variant, an element of a
+  `List`, the value of a `Map`, the contents of an `Option`, and an alias over
+  `Bytes` however deep the chain. The host type a `Bytes` lowers to has no
+  value equality of its own, so this is the one place the language supplies an
+  equality the host does not.
+  **One exception is open (#723):** comparing two BARE `Bytes` operands
+  (`a == b` where both are typed `Bytes`) still compares them by reference and
+  answers `false` for equal content. The comparison reaches no declared type,
+  and so no emitted equality. Comparing the values inside a shape, or through
+  an alias over `Bytes`, gives the content answer today.
 - **One `==` everywhere.** Verify-row expectations (§6.1), `check`
   predicates, and `match` value comparisons all apply declared equality
   through the same recursion — a verify row expecting an `Order` passes for
@@ -3318,6 +3329,37 @@ pure Bill(amount: Decimal): Receipt
 The rule in one sentence: *about one field → colon; about the subject as a whole
 → a bare boolean expression* (e.g. `Items.contains(x)`). A colon-less field
 comparison (`Total > 30.00`) is rewritten to the colon form by `compile fix`.
+
+### 6.3.2 The `rejects` Expectation
+
+A `rejects` row asserts which rejection a case produces. How much it asserts is
+decided by what the row writes:
+
+```trulic ignore
+(-1) rejects OrderError.TooSmall                  // the variant, any payload
+(-1) rejects OrderError.TooSmall("negative")      // the variant AND the payload
+(-1) rejects OrderError.Rejected { Code: 7 }      // the same, named form
+```
+
+Naming the variant alone is a deliberate any-payload assertion, for a case
+where the payload is incidental or not yet settled. Supplying a payload pins
+it: the produced rejection must equal the written one under declared equality
+(§3.7.5), field by field and to any depth. Because the payload usually carries
+the diagnostic information — which field failed, which limit was exceeded — a
+row that supplies one and never fails is asserting nothing about the part that
+matters.
+
+Declared equality is what the row applies, so an entity payload compares by
+its identity fields. To pin a non-identity field of an entity payload, assert
+that field.
+
+A call in the expectation position supplies a value, so `rejects MakeError()`
+pins the value that call returns. A variant named without its owner
+(`rejects TooSmall`) resolves through the declaring `error` when exactly one
+visible declaration owns the name. When two do, the row cannot be placed
+without guessing which the author meant, so it reports **refused** with the
+reason — the row is skipped rather than counted as verified, and qualifying
+the name settles it.
 
 ## 6.4 Table of Tuples
 

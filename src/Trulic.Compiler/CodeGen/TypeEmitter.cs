@@ -94,6 +94,16 @@ public static class TypeEmitter
         }
         sb.AppendLine();
 
+        // The wrapper is a record STRUCT, so `other` is never null and there is
+        // no base record to consult — but its synthesized equality compares
+        // `Value` with the default comparer, which answers reference identity
+        // for an alias over `Bytes` (#589). One member, one route.
+        sb.AppendLine($"    public bool Equals({name} other) => TrulicEquality.AreEqual(this.Value, other.Value);");
+        sb.AppendLine();
+        sb.AppendLine("    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);");
+        sb.AppendLine();
+        CommonEmitter.EmitValueRendering(sb, ["Value"], derived: false);
+
         // IComparable. String-backed aliases compare ordinally (#375):
         // Comparer<string>.Default is string.CompareTo = CurrentCulture, which
         // sorts differently per machine locale and disagrees with the ordinal

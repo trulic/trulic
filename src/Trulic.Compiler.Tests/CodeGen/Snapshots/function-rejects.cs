@@ -29,7 +29,30 @@ public abstract record DivisionError
     /// </summary>
     public static class Variants
     {
-        public sealed record DivideByZero(long Attempted) : DivisionError;
+        public sealed record DivideByZero(long Attempted) : DivisionError
+        {
+            public bool Equals(DivideByZero? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.Attempted, other.Attempted);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.Attempted);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Attempted = ").Append(TrulicRender.Describe(this.Attempted));
+                return true;
+            }
+
+        }
     }
 
     public static DivisionError DivideByZero(long attempted) => new Variants.DivideByZero(attempted);

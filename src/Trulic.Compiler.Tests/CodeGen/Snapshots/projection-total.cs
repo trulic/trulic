@@ -30,7 +30,30 @@ public abstract record CounterEvent
     /// </summary>
     public static class Variants
     {
-        public sealed record Incremented(long By) : CounterEvent;
+        public sealed record Incremented(long By) : CounterEvent
+        {
+            public bool Equals(Incremented? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.By, other.By);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.By);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("By = ").Append(TrulicRender.Describe(this.By));
+                return true;
+            }
+
+        }
         public sealed record Reset() : CounterEvent;
     }
 
@@ -89,6 +112,26 @@ namespace Snapshot.Projections;
 public sealed record Counter(
     long Total)
 {
+    public bool Equals(Counter? other)
+    {
+        if (other is null) return false;
+        if (ReferenceEquals(this, other)) return true;
+        return TrulicEquality.AreEqual(this.Total, other.Total);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = hash * 31 + TrulicEquality.HashOf(this.Total);
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Total = ").Append(TrulicRender.Describe(this.Total));
+        return true;
+    }
+
 
     public static ParseResult<Counter> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Counter> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

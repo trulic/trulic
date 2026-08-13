@@ -32,7 +32,30 @@ public abstract record OverrideEffect
     public static class Variants
     {
         public sealed record Dropped() : OverrideEffect;
-        public sealed record Adjusted(RenderedSeverity Severity) : OverrideEffect;
+        public sealed record Adjusted(RenderedSeverity Severity) : OverrideEffect
+        {
+            public bool Equals(Adjusted? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.Severity, other.Severity);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.Severity);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Severity = ").Append(TrulicRender.Describe(this.Severity));
+                return true;
+            }
+
+        }
     }
 
     public static readonly OverrideEffect Dropped = new Variants.Dropped();

@@ -266,4 +266,74 @@ public class RuntimeAbiTests
         Assert.False(paidByAlice.Equals(draft));
         Assert.False(draft.Equals(paidByAlice));
     }
+
+    // The runtime generics hold the other half of the dispatch chain: an
+    // emitted record delegates a member to them, and they delegated it to
+    // EqualityComparer<T>.Default — reference equality for a `Bytes` (#589).
+
+    [Fact]
+    public void TrulicList_OfBytes_ComparesElementsByContent()
+    {
+        var one = TrulicList.Of<byte[]>([0x00, 0xff]);
+        var same = TrulicList.Of<byte[]>([0x00, 0xff]);
+        var different = TrulicList.Of<byte[]>([0x00, 0xfe]);
+
+        Assert.True(one.Equals(same));
+        Assert.Equal(one.GetHashCode(), same.GetHashCode());
+        Assert.False(one.Equals(different));
+    }
+
+    [Fact]
+    public void TrulicMap_WithBytesValues_ComparesThemByContent()
+    {
+        var one = TrulicMap.Of<string, byte[]>(("k", [0x00, 0xff]));
+        var same = TrulicMap.Of<string, byte[]>(("k", [0x00, 0xff]));
+        var different = TrulicMap.Of<string, byte[]>(("k", [0x00, 0xfe]));
+
+        Assert.True(one.Equals(same));
+        Assert.Equal(one.GetHashCode(), same.GetHashCode());
+        Assert.False(one.Equals(different));
+    }
+
+    [Fact]
+    public void Option_OfBytes_ComparesByContent()
+    {
+        var one = Option.Some<byte[]>([0x00, 0xff]);
+        var same = Option.Some<byte[]>([0x00, 0xff]);
+
+        Assert.True(one.Equals(same));
+        Assert.Equal(one.GetHashCode(), same.GetHashCode());
+        Assert.False(one.Equals(Option.Some<byte[]>([0x00, 0xfe])));
+    }
+
+    [Fact]
+    public void Result_CarryingBytes_ComparesBothChannelsByContent()
+    {
+        var ok = Result.Ok<byte[], string>([0x00, 0xff]);
+        var okSame = Result.Ok<byte[], string>([0x00, 0xff]);
+
+        Assert.True(ok.Equals(okSame));
+        Assert.Equal(ok.GetHashCode(), okSame.GetHashCode());
+        Assert.False(ok.Equals(Result.Ok<byte[], string>([0x00, 0xfe])));
+    }
+
+    [Fact]
+    public void TrulicEquality_OnANonBytesValue_KeepsTheDeclaredComparer()
+    {
+        // The Bytes branch must not change any other type's answer.
+        Assert.True(TrulicEquality.AreEqual("a", "a"));
+        Assert.False(TrulicEquality.AreEqual("a", "b"));
+        Assert.True(TrulicEquality.AreEqual<string?>(null, null));
+        Assert.False(TrulicEquality.AreEqual<string?>(null, "a"));
+        Assert.Equal(TrulicEquality.HashOf("a"), "a".GetHashCode(StringComparison.Ordinal));
+        Assert.Equal(0, TrulicEquality.HashOf<string?>(null));
+    }
+
+    [Fact]
+    public void TrulicRender_DescribesBytesAsHex()
+    {
+        Assert.Equal("00ff", TrulicRender.Describe(new byte[] { 0x00, 0xff }));
+        Assert.Equal("", TrulicRender.Describe(Array.Empty<byte>()));
+        Assert.Null(TrulicRender.Describe(null));
+    }
 }

@@ -30,7 +30,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Boolean");
                     var __actual = __result;
                     var __expected = ScalarClass.Bool;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -60,7 +60,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Integer");
                     var __actual = __result;
                     var __expected = ScalarClass.Integral;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -90,7 +90,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Int64");
                     var __actual = __result;
                     var __expected = ScalarClass.Integral;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -120,7 +120,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Int32");
                     var __actual = __result;
                     var __expected = ScalarClass.Integral;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -150,7 +150,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Byte");
                     var __actual = __result;
                     var __expected = ScalarClass.Integral;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -180,7 +180,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Decimal");
                     var __actual = __result;
                     var __expected = ScalarClass.Fractional;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -210,7 +210,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("String");
                     var __actual = __result;
                     var __expected = ScalarClass.Text;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -240,7 +240,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Date");
                     var __actual = __result;
                     var __expected = ScalarClass.Opaque;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -270,7 +270,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Time");
                     var __actual = __result;
                     var __expected = ScalarClass.Opaque;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -300,7 +300,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("DateTime");
                     var __actual = __result;
                     var __expected = ScalarClass.Opaque;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -330,7 +330,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Uuid");
                     var __actual = __result;
                     var __expected = ScalarClass.Opaque;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -360,7 +360,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Bytes");
                     var __actual = __result;
                     var __expected = ScalarClass.Opaque;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -390,7 +390,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Void");
                     var __actual = __result;
                     var __expected = ScalarClass.Unclassified;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -420,7 +420,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Option");
                     var __actual = __result;
                     var __expected = ScalarClass.Unclassified;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -450,7 +450,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("List");
                     var __actual = __result;
                     var __expected = ScalarClass.Unclassified;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -480,7 +480,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Invoice");
                     var __actual = __result;
                     var __expected = ScalarClass.Unclassified;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -510,7 +510,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Money");
                     var __actual = __result;
                     var __expected = ScalarClass.Unclassified;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -540,7 +540,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Duration");
                     var __actual = __result;
                     var __expected = ScalarClass.Unclassified;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -570,7 +570,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Quantity");
                     var __actual = __result;
                     var __expected = ScalarClass.Unclassified;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -600,7 +600,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Sku");
                     var __actual = __result;
                     var __expected = ScalarClass.Unclassified;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -630,7 +630,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Email");
                     var __actual = __result;
                     var __expected = ScalarClass.Unclassified;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -660,7 +660,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Weight");
                     var __actual = __result;
                     var __expected = ScalarClass.Unclassified;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -690,7 +690,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Length");
                     var __actual = __result;
                     var __expected = ScalarClass.Unclassified;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -720,7 +720,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("Volume");
                     var __actual = __result;
                     var __expected = ScalarClass.Unclassified;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -750,7 +750,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfType("ExternFault");
                     var __actual = __result;
                     var __expected = ScalarClass.Unclassified;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -780,7 +780,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfLiteral("Boolean");
                     var __actual = __result;
                     var __expected = ScalarClass.Bool;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -810,7 +810,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfLiteral("Integer");
                     var __actual = __result;
                     var __expected = ScalarClass.Integral;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -840,7 +840,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfLiteral("HexByte");
                     var __actual = __result;
                     var __expected = ScalarClass.Integral;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -870,7 +870,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfLiteral("Decimal");
                     var __actual = __result;
                     var __expected = ScalarClass.Fractional;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -900,7 +900,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfLiteral("String");
                     var __actual = __result;
                     var __expected = ScalarClass.Text;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -930,7 +930,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassOfLiteral("None");
                     var __actual = __result;
                     var __expected = ScalarClass.Unclassified;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -960,7 +960,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Bool, ScalarClass.Bool);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Compatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -990,7 +990,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Bool, ScalarClass.Integral);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1020,7 +1020,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Bool, ScalarClass.Fractional);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1050,7 +1050,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Bool, ScalarClass.Text);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1080,7 +1080,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Bool, ScalarClass.Opaque);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1110,7 +1110,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Bool, ScalarClass.Unclassified);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Undetermined;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1140,7 +1140,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Bool);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1170,7 +1170,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Integral);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Compatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1200,7 +1200,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Fractional);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Compatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1230,7 +1230,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Text);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1260,7 +1260,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Opaque);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1290,7 +1290,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Unclassified);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Undetermined;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1320,7 +1320,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Bool);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1350,7 +1350,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Integral);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1380,7 +1380,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Fractional);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Compatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1410,7 +1410,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Text);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1440,7 +1440,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Opaque);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1470,7 +1470,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Unclassified);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Undetermined;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1500,7 +1500,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Bool);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1530,7 +1530,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Integral);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1560,7 +1560,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Fractional);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1590,7 +1590,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Text);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Compatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1620,7 +1620,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Opaque);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1650,7 +1650,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Unclassified);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Undetermined;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1680,7 +1680,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Opaque, ScalarClass.Bool);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1710,7 +1710,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Opaque, ScalarClass.Integral);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1740,7 +1740,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Opaque, ScalarClass.Fractional);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1770,7 +1770,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Opaque, ScalarClass.Text);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1800,7 +1800,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Opaque, ScalarClass.Opaque);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1830,7 +1830,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Opaque, ScalarClass.Unclassified);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Undetermined;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1860,7 +1860,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Unclassified, ScalarClass.Bool);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Undetermined;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1890,7 +1890,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Unclassified, ScalarClass.Integral);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Undetermined;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1920,7 +1920,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Unclassified, ScalarClass.Fractional);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Undetermined;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1950,7 +1950,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Unclassified, ScalarClass.Text);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Undetermined;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -1980,7 +1980,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Unclassified, ScalarClass.Opaque);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Undetermined;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -2010,7 +2010,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Unclassified, ScalarClass.Unclassified);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Undetermined;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -2040,7 +2040,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClosableByWildcard(ScalarClass.Bool);
                     var __actual = __result;
                     var __expected = true;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -2070,7 +2070,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClosableByWildcard(ScalarClass.Integral);
                     var __actual = __result;
                     var __expected = true;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -2100,7 +2100,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClosableByWildcard(ScalarClass.Fractional);
                     var __actual = __result;
                     var __expected = true;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -2130,7 +2130,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClosableByWildcard(ScalarClass.Text);
                     var __actual = __result;
                     var __expected = true;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -2160,7 +2160,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClosableByWildcard(ScalarClass.Opaque);
                     var __actual = __result;
                     var __expected = true;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -2190,7 +2190,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.ClosableByWildcard(ScalarClass.Unclassified);
                     var __actual = __result;
                     var __expected = false;
-                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                    if (TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -2220,7 +2220,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.RemediesFor(ScalarClass.Bool);
                     var __actual = __result;
                     var __expected = LiteralRemedy.LiteralOnly;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -2250,7 +2250,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.RemediesFor(ScalarClass.Text);
                     var __actual = __result;
                     var __expected = LiteralRemedy.LiteralOnly;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -2280,7 +2280,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.RemediesFor(ScalarClass.Integral);
                     var __actual = __result;
                     var __expected = LiteralRemedy.LiteralOrComparison;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -2310,7 +2310,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.RemediesFor(ScalarClass.Fractional);
                     var __actual = __result;
                     var __expected = LiteralRemedy.LiteralOrComparison;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -2340,7 +2340,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.RemediesFor(ScalarClass.Opaque);
                     var __actual = __result;
                     var __expected = LiteralRemedy.NoLiteral;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -2370,7 +2370,7 @@ internal static class __TrulicVerificationManifest
                     var __result = MatchPatternPolicyFunctions.RemediesFor(ScalarClass.Unclassified);
                     var __actual = __result;
                     var __expected = LiteralRemedy.NoLiteral;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");

@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- **`Bytes` compares by content inside every declared type, and a `rejects`
+  row that supplies a payload pins it** (#589, ADR-0020). `Bytes` lowers to `byte[]`,
+  whose host equality is reference identity, so every emitted composite that
+  carried one inherited that hole — a shape field, an entity identity field, a
+  union variant payload, an alias wrapper, and the runtime `List` / `Map` /
+  `Option` / `Result`. §3.7.5 promised one recursion rule with no exceptions;
+  `Bytes` was a silent exception to all of it.
+  Value equality now lives in the emitted type rather than at each comparison
+  site: every emitted record compares and hashes its members through
+  `Trulic.Runtime.TrulicEquality`, so a `Bytes` nested under a list under a
+  shape under a variant compares by content without any caller knowing it is
+  there.
+  **This changes programs that compile today.** Two values of a declared type
+  carrying equal byte content are now equal in `==`, in `check` predicates and
+  in `match` comparisons, where they were not; `GetHashCode` changes with
+  equality, so a host keying a collection by such a value sees different
+  bucketing. Comparing two BARE `Bytes` operands is the one position this does
+  not reach — it compares by reference still, filed as #723 with a skipped
+  test that reproduces it.
+  `List.contains` also follows the element's declared equality now — it used
+  the host default comparer, so it missed a byte string the list held.
+  A verify row that passed against a payload the code never produced now
+  fails, and three comparison sites that failed CORRECT programs now pass:
+  `emits` over a `Bytes` event field, `==` against a shape carrying one, and
+  an `is { }` field expectation over one.
+  A failing row also renders a `Bytes` as hex rather than as its type name,
+  which previously made a failure report an actual and an expected that read
+  the same.
+  Two `rejects` spellings that emitted a row which could never fail now decide:
+  a call supplies a value and is compared (`rejects MakeError()`), and a
+  variant named without its owner resolves through the declaring `error`. When
+  two visible declarations own the name, the row reports **refused** with the
+  reason rather than passing.
+
 ### Added
 
 - **BREAKING: a `transitions` block's rejection channel must be a declared

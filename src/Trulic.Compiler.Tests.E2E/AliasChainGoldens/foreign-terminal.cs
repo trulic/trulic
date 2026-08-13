@@ -29,6 +29,16 @@ public readonly record struct Mid(
     public static implicit operator Status(Mid self) => self.Value;
     public static implicit operator Mid(Status value) => new Mid(value);
 
+    public bool Equals(Mid other) => TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
+        return true;
+    }
+
     public int CompareTo(Mid other) => 
         Comparer<Status>.Default.Compare(Value, other.Value);
 
@@ -315,7 +325,30 @@ public abstract record Status
     public static class Variants
     {
         public sealed record Draft() : Status;
-        public sealed record Active(long Level) : Status;
+        public sealed record Active(long Level) : Status
+        {
+            public bool Equals(Active? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.Level, other.Level);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.Level);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Level = ").Append(TrulicRender.Describe(this.Level));
+                return true;
+            }
+
+        }
     }
 
     public static readonly Status Draft = new Variants.Draft();
@@ -373,6 +406,26 @@ namespace P.Hop.B;
 public sealed record Extra(
     long N)
 {
+    public bool Equals(Extra? other)
+    {
+        if (other is null) return false;
+        if (ReferenceEquals(this, other)) return true;
+        return TrulicEquality.AreEqual(this.N, other.N);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = hash * 31 + TrulicEquality.HashOf(this.N);
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("N = ").Append(TrulicRender.Describe(this.N));
+        return true;
+    }
+
 
     public static ParseResult<Extra> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Extra> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
@@ -657,6 +710,16 @@ public readonly record struct Public(
     public static implicit operator Mid(Public self) => self.Value;
     public static implicit operator Public(Mid value) => new Public(value);
     public static implicit operator Public(global::P.Hop.B.Status value) => (Public)(Mid)value;
+
+    public bool Equals(Public other) => TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
+        return true;
+    }
 
     public int CompareTo(Public other) => 
         Comparer<Mid>.Default.Compare(Value, other.Value);

@@ -37,6 +37,19 @@ public class EqualityCompositionTests
           Draft
           Paid(By: Customer)
         }
+
+        type Digest: Bytes
+        type Fingerprint: Digest
+
+        shape Attachment {
+          Name: String
+          Content: Bytes
+        }
+
+        shape Manifest {
+          Head: Attachment
+          Chain: Fingerprint
+        }
         """;
 
     private static readonly Lazy<Assembly> LatticeAssembly = new(CompileModule);
@@ -194,5 +207,76 @@ public class EqualityCompositionTests
         Assert.True(someAlice.Equals(someBobSameId));
         Assert.Equal(someAlice.GetHashCode(), someBobSameId.GetHashCode());
         Assert.False(someAlice.Equals(someOtherId));
+    }
+
+    private static object NewAttachment(string name, byte[] content) =>
+        Activator.CreateInstance(GetLatticeType("Test.EqLattice.Attachment"), name, content)!;
+
+    /// <summary>A <c>Fingerprint</c> wraps a <c>Digest</c>, which wraps the
+    /// <c>byte[]</c> — the chain is the point, so it is built hop by hop.</summary>
+    private static object NewFingerprint(byte[] value) =>
+        Activator.CreateInstance(
+            GetLatticeType("Test.EqLattice.Fingerprint"),
+            Activator.CreateInstance(GetLatticeType("Test.EqLattice.Digest"), value)!)!;
+
+    private static object NewManifest(object head, object chain) =>
+        Activator.CreateInstance(GetLatticeType("Test.EqLattice.Manifest"), head, chain)!;
+
+    [Fact]
+    public void EmittedShape_WithABytesField_ComparesItByContent()
+    {
+        // `Bytes` lowers to byte[], whose default comparer is REFERENCE
+        // equality, so the synthesized record equality reported two equal
+        // domain values as unequal (#589).
+        var one = NewAttachment("a.bin", [0x00, 0xff]);
+        var otherArraySameContent = NewAttachment("a.bin", [0x00, 0xff]);
+
+        Assert.True(one.Equals(otherArraySameContent));
+        Assert.Equal(one.GetHashCode(), otherArraySameContent.GetHashCode());
+        Assert.False(one.Equals(NewAttachment("a.bin", [0x00, 0xfe])));
+        Assert.False(one.Equals(NewAttachment("b.bin", [0x00, 0xff])));
+    }
+
+    [Fact]
+    public void EmittedAliasChainOverBytes_ComparesByContent_AtEveryDepth()
+    {
+        // An alias emits a record-struct wrapper, and a chain of them wraps a
+        // wrapper. Depth is not a special case: each hop compares its one
+        // member through the same route.
+        var one = NewFingerprint([0x00, 0xff]);
+        var same = NewFingerprint([0x00, 0xff]);
+
+        Assert.True(one.Equals(same));
+        Assert.Equal(one.GetHashCode(), same.GetHashCode());
+        Assert.False(one.Equals(NewFingerprint([0x01])));
+    }
+
+    [Fact]
+    public void EmittedShape_ComparesABytesNestedBelowItsTopLevel()
+    {
+        // The composition claim: a Bytes reaches equality through a shape field
+        // and through an alias chain, neither of which the comparing record
+        // knows about.
+        var one = NewManifest(NewAttachment("a.bin", [0x00, 0xff]), NewFingerprint([0xaa]));
+        var same = NewManifest(NewAttachment("a.bin", [0x00, 0xff]), NewFingerprint([0xaa]));
+
+        Assert.True(one.Equals(same));
+        Assert.Equal(one.GetHashCode(), same.GetHashCode());
+        Assert.False(one.Equals(
+            NewManifest(NewAttachment("a.bin", [0x00, 0xff]), NewFingerprint([0xbb]))));
+        Assert.False(one.Equals(
+            NewManifest(NewAttachment("a.bin", [0x00, 0xfe]), NewFingerprint([0xaa]))));
+    }
+
+    [Fact]
+    public void EmittedShape_WithABytesField_RendersItsContent()
+    {
+        // A comparison that can fail must render a failure a reader can act on.
+        // byte[].ToString() is the type name, so two different byte strings
+        // rendered identically and a failing row read as a contradiction.
+        var rendered = NewAttachment("a.bin", [0x00, 0xff]).ToString()!;
+
+        Assert.Contains("00ff", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("System.Byte[]", rendered, StringComparison.Ordinal);
     }
 }

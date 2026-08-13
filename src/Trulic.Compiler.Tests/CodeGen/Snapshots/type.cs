@@ -28,6 +28,16 @@ public readonly record struct Currency(
     public static implicit operator string(Currency self) => self.Value;
     public static implicit operator Currency(string value) => new Currency(value);
 
+    public bool Equals(Currency other) => TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
+        return true;
+    }
+
     public int CompareTo(Currency other) => 
         string.CompareOrdinal(Value, other.Value);
 
@@ -93,6 +103,16 @@ public readonly record struct Money(
             throw new ArgumentException(
                 $"Value '{value}' is not a valid Money", nameof(value));
         return new Money(value);
+    }
+
+    public bool Equals(Money other) => TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
+        return true;
     }
 
     public int CompareTo(Money other) => 

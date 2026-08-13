@@ -19,6 +19,38 @@ public sealed record Product(
     TrulicList<string> Tags,
     TrulicMap<string, string> Attributes)
 {
+    public bool Equals(Product? other)
+    {
+        if (other is null) return false;
+        if (ReferenceEquals(this, other)) return true;
+        return TrulicEquality.AreEqual(this.Name, other.Name)
+            && TrulicEquality.AreEqual(this.Price, other.Price)
+            && TrulicEquality.AreEqual(this.Discount, other.Discount)
+            && TrulicEquality.AreEqual(this.Tags, other.Tags)
+            && TrulicEquality.AreEqual(this.Attributes, other.Attributes);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = hash * 31 + TrulicEquality.HashOf(this.Name);
+        hash = hash * 31 + TrulicEquality.HashOf(this.Price);
+        hash = hash * 31 + TrulicEquality.HashOf(this.Discount);
+        hash = hash * 31 + TrulicEquality.HashOf(this.Tags);
+        hash = hash * 31 + TrulicEquality.HashOf(this.Attributes);
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Name = ").Append(TrulicRender.Describe(this.Name));
+        builder.Append(", Price = ").Append(TrulicRender.Describe(this.Price));
+        builder.Append(", Discount = ").Append(TrulicRender.Describe(this.Discount));
+        builder.Append(", Tags = ").Append(TrulicRender.Describe(this.Tags));
+        builder.Append(", Attributes = ").Append(TrulicRender.Describe(this.Attributes));
+        return true;
+    }
+
 
     public static ParseResult<Product> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Product> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

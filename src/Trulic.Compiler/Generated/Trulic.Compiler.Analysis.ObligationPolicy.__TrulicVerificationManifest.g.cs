@@ -30,7 +30,7 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.TccScaledTraces(1);
                     var __actual = __result;
                     var __expected = 1;
-                    if (System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected)))
+                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -60,7 +60,7 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.TccScaledTraces(4);
                     var __actual = __result;
                     var __expected = 1;
-                    if (System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected)))
+                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -90,7 +90,7 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.TccScaledTraces(5);
                     var __actual = __result;
                     var __expected = 2;
-                    if (System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected)))
+                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -120,7 +120,7 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.TccScaledTraces(8);
                     var __actual = __result;
                     var __expected = 2;
-                    if (System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected)))
+                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -150,7 +150,7 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.TccScaledTraces(9);
                     var __actual = __result;
                     var __expected = 3;
-                    if (System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected)))
+                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -180,7 +180,7 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.RequiredTraces(1, false, 0);
                     var __actual = __result;
                     var __expected = 1;
-                    if (System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected)))
+                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -210,7 +210,7 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.RequiredTraces(5, false, 0);
                     var __actual = __result;
                     var __expected = 2;
-                    if (System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected)))
+                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -240,7 +240,7 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.RequiredTraces(1, true, 3);
                     var __actual = __result;
                     var __expected = 3;
-                    if (System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected)))
+                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -270,7 +270,7 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.RequiredTraces(6, true, 1);
                     var __actual = __result;
                     var __expected = 2;
-                    if (System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected)))
+                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -300,7 +300,7 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.RequiredTraces(5, true, 7);
                     var __actual = __result;
                     var __expected = 7;
-                    if (System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected)))
+                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -330,7 +330,7 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.RequiredTraces(9, true, 3);
                     var __actual = __result;
                     var __expected = 3;
-                    if (System.Collections.Generic.EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected)))
+                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -360,7 +360,7 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.JudgeHappyPaths(0, 1);
                     var __actual = __result;
                     var __expected = TraceObligation.MissingHappyPath;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -390,7 +390,7 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.JudgeHappyPaths(1, 2);
                     var __actual = __result;
                     var __expected = TraceObligation.InsufficientTraces(2);
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -420,7 +420,7 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.JudgeHappyPaths(2, 2);
                     var __actual = __result;
                     var __expected = TraceObligation.Satisfied;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -450,7 +450,7 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.JudgeHappyPaths(3, 2);
                     var __actual = __result;
                     var __expected = TraceObligation.Satisfied;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");

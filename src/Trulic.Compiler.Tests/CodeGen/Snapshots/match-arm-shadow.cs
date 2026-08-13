@@ -57,6 +57,16 @@ public readonly record struct Rating(
         return new Rating(value);
     }
 
+    public bool Equals(Rating other) => TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
+        return true;
+    }
+
     public int CompareTo(Rating other) => 
         Comparer<Shape>.Default.Compare(Value, other.Value);
 
@@ -129,11 +139,60 @@ public abstract record Shape
         /// <summary>
         /// A circle with a radius.
         /// </summary>
-        public sealed record Circle(long Radius) : Shape;
+        public sealed record Circle(long Radius) : Shape
+        {
+            public bool Equals(Circle? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.Radius, other.Radius);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.Radius);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Radius = ").Append(TrulicRender.Describe(this.Radius));
+                return true;
+            }
+
+        }
         /// <summary>
         /// A rectangle destructured by name (ADR-0013).
         /// </summary>
-        public sealed record Rect(long Width, long Height) : Shape;
+        public sealed record Rect(long Width, long Height) : Shape
+        {
+            public bool Equals(Rect? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.Width, other.Width)
+                    && TrulicEquality.AreEqual(this.Height, other.Height);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.Width);
+                hash = hash * 31 + TrulicEquality.HashOf(this.Height);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Width = ").Append(TrulicRender.Describe(this.Width));
+                builder.Append(", Height = ").Append(TrulicRender.Describe(this.Height));
+                return true;
+            }
+
+        }
         /// <summary>
         /// No payload.
         /// </summary>
@@ -238,7 +297,33 @@ public abstract record Pairing
         /// <summary>
         /// Two same-typed sides, so a swap is observable.
         /// </summary>
-        public sealed record Both(long Left, long Right) : Pairing;
+        public sealed record Both(long Left, long Right) : Pairing
+        {
+            public bool Equals(Both? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.Left, other.Left)
+                    && TrulicEquality.AreEqual(this.Right, other.Right);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.Left);
+                hash = hash * 31 + TrulicEquality.HashOf(this.Right);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Left = ").Append(TrulicRender.Describe(this.Left));
+                builder.Append(", Right = ").Append(TrulicRender.Describe(this.Right));
+                return true;
+            }
+
+        }
         /// <summary>
         /// No payload.
         /// </summary>
@@ -329,7 +414,30 @@ public abstract record Cell
         /// <summary>
         /// One value, so the nested pattern can destructure positionally.
         /// </summary>
-        public sealed record One(long Value) : Cell;
+        public sealed record One(long Value) : Cell
+        {
+            public bool Equals(One? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.Value, other.Value);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.Value);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
+                return true;
+            }
+
+        }
         /// <summary>
         /// No payload.
         /// </summary>
@@ -412,7 +520,30 @@ public abstract record Wrapper
         /// <summary>
         /// Carries a cell, so a pattern can nest one level.
         /// </summary>
-        public sealed record Holds(Cell Slot) : Wrapper;
+        public sealed record Holds(Cell Slot) : Wrapper
+        {
+            public bool Equals(Holds? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.Slot, other.Slot);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.Slot);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Slot = ").Append(TrulicRender.Describe(this.Slot));
+                return true;
+            }
+
+        }
         /// <summary>
         /// No payload.
         /// </summary>
@@ -487,6 +618,26 @@ namespace Test.MatchArmShadow;
 public sealed record Box(
     Shape Content)
 {
+    public bool Equals(Box? other)
+    {
+        if (other is null) return false;
+        if (ReferenceEquals(this, other)) return true;
+        return TrulicEquality.AreEqual(this.Content, other.Content);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = hash * 31 + TrulicEquality.HashOf(this.Content);
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Content = ").Append(TrulicRender.Describe(this.Content));
+        return true;
+    }
+
     public IReadOnlyList<string> Validate()
     {
         var errors = new List<string>();

@@ -31,7 +31,30 @@ public abstract record SeverityParse
     /// </summary>
     public static class Variants
     {
-        public sealed record Recognized(ConfigSeverity Value) : SeverityParse;
+        public sealed record Recognized(ConfigSeverity Value) : SeverityParse
+        {
+            public bool Equals(Recognized? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.Value, other.Value);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.Value);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
+                return true;
+            }
+
+        }
         public sealed record Unrecognized() : SeverityParse;
     }
 

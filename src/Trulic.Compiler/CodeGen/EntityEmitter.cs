@@ -149,51 +149,13 @@ public static class EntityEmitter
         IReadOnlyList<string> identityFields,
         IReadOnlyList<FieldDecl> allFields)
     {
-        var fullName = $"{name}{typeParamStr}";
-
-        // Override record's virtual Equals(T?) for identity-based equality
-        sb.AppendLine($"    public bool Equals({fullName}? other)");
-        sb.AppendLine("    {");
-        sb.AppendLine("        if (other is null) return false;");
-        sb.AppendLine("        if (ReferenceEquals(this, other)) return true;");
-
-        var conditions = identityFields
-            .Select(f => $"EqualityComparer<{ResolveFieldType(f, allFields)}>.Default.Equals({f}, other.{f})")
-            .ToList();
-        sb.AppendLine($"        return {string.Join(" && ", conditions)};");
-        sb.AppendLine("    }");
-
-        // GetHashCode based on identity field(s). HashCode.Combine and HashCode.Add
-        // already hash their inputs via value?.GetHashCode() ?? 0, so passing the
-        // field directly is both null-safe and avoids double-hashing. The single-
-        // field branch cannot use HashCode.Combine (which adds diffusion overhead
-        // for one value), so it routes through EqualityComparer<T>.Default to stay
-        // null-safe and consistent with the Equals implementation above.
-        // HashCode.Combine has overloads up to 8 arguments, so composite keys with
-        // more than 8 identity fields use HashCode.Add via a HashCode builder.
-        sb.AppendLine("    public override int GetHashCode()");
-        sb.AppendLine("    {");
-        if (identityFields.Count == 1)
-        {
-            var field = identityFields[0];
-            var fieldType = ResolveFieldType(field, allFields);
-            sb.AppendLine($"        return EqualityComparer<{fieldType}>.Default.GetHashCode({field}!);");
-        }
-        else if (identityFields.Count <= 8)
-        {
-            sb.AppendLine($"        return HashCode.Combine({string.Join(", ", identityFields)});");
-        }
-        else
-        {
-            sb.AppendLine("        var hash = new HashCode();");
-            foreach (var f in identityFields)
-            {
-                sb.AppendLine($"        hash.Add({f});");
-            }
-            sb.AppendLine("        return hash.ToHashCode();");
-        }
-        sb.AppendLine("    }");
-        sb.AppendLine();
+        // An entity is equal by IDENTITY, so only the identity fields reach the
+        // comparison — the domain rule, and the one the SMT model reads through
+        // `ModuleAnalysis.AggregateEquality`.
+        CommonEmitter.EmitValueEquality(
+            sb, $"{name}{typeParamStr}", identityFields, derived: false);
+        CommonEmitter.EmitValueRendering(
+            sb, allFields.Select(f => f.Name).ToList(), derived: false);
     }
 
     private static string ResolveFieldType(string fieldName, IReadOnlyList<FieldDecl> fields)

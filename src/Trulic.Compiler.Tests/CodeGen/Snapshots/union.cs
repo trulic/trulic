@@ -32,8 +32,57 @@ public abstract record PaymentMethod
     public static class Variants
     {
         public sealed record Cash() : PaymentMethod;
-        public sealed record Card(string Last4) : PaymentMethod;
-        public sealed record BankTransfer(string Iban, string Reference) : PaymentMethod;
+        public sealed record Card(string Last4) : PaymentMethod
+        {
+            public bool Equals(Card? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.Last4, other.Last4);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.Last4);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Last4 = ").Append(TrulicRender.Describe(this.Last4));
+                return true;
+            }
+
+        }
+        public sealed record BankTransfer(string Iban, string Reference) : PaymentMethod
+        {
+            public bool Equals(BankTransfer? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.Iban, other.Iban)
+                    && TrulicEquality.AreEqual(this.Reference, other.Reference);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.Iban);
+                hash = hash * 31 + TrulicEquality.HashOf(this.Reference);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Iban = ").Append(TrulicRender.Describe(this.Iban));
+                builder.Append(", Reference = ").Append(TrulicRender.Describe(this.Reference));
+                return true;
+            }
+
+        }
     }
 
     public static readonly PaymentMethod Cash = new Variants.Cash();

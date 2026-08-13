@@ -62,6 +62,16 @@ public readonly record struct Accepted(
         return new Accepted(value);
     }
 
+    public bool Equals(Accepted other) => TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
+        return true;
+    }
+
     public int CompareTo(Accepted other) => 
         Comparer<Grade>.Default.Compare(Value, other.Value);
 
@@ -199,7 +209,30 @@ public abstract record GradeError
     /// </summary>
     public static class Variants
     {
-        public sealed record NotAccepted(string Reason) : GradeError;
+        public sealed record NotAccepted(string Reason) : GradeError
+        {
+            public bool Equals(NotAccepted? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.Reason, other.Reason);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.Reason);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Reason = ").Append(TrulicRender.Describe(this.Reason));
+                return true;
+            }
+
+        }
     }
 
     public static GradeError NotAccepted(string reason) => new Variants.NotAccepted(reason);

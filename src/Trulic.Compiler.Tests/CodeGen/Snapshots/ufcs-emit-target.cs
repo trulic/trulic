@@ -47,6 +47,16 @@ public readonly record struct PositivePoint(
         return new PositivePoint(value);
     }
 
+    public bool Equals(PositivePoint other) => TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
+        return true;
+    }
+
     public int CompareTo(PositivePoint other) => 
         Comparer<Point>.Default.Compare(Value, other.Value);
 
@@ -168,7 +178,30 @@ public abstract record Ev
     /// </summary>
     public static class Variants
     {
-        public sealed record Tick(long G) : Ev;
+        public sealed record Tick(long G) : Ev
+        {
+            public bool Equals(Tick? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.G, other.G);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.G);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("G = ").Append(TrulicRender.Describe(this.G));
+                return true;
+            }
+
+        }
     }
 
     public static Ev Tick(long g) => new Variants.Tick(g);
@@ -236,7 +269,30 @@ public abstract record CrateError
     /// </summary>
     public static class Variants
     {
-        public sealed record Invalid(string Reason) : CrateError;
+        public sealed record Invalid(string Reason) : CrateError
+        {
+            public bool Equals(Invalid? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.Reason, other.Reason);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.Reason);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Reason = ").Append(TrulicRender.Describe(this.Reason));
+                return true;
+            }
+
+        }
         public sealed record InvalidState() : CrateError;
     }
 
@@ -269,6 +325,29 @@ public sealed record Point(
     long X,
     long Y)
 {
+    public bool Equals(Point? other)
+    {
+        if (other is null) return false;
+        if (ReferenceEquals(this, other)) return true;
+        return TrulicEquality.AreEqual(this.X, other.X)
+            && TrulicEquality.AreEqual(this.Y, other.Y);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = hash * 31 + TrulicEquality.HashOf(this.X);
+        hash = hash * 31 + TrulicEquality.HashOf(this.Y);
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("X = ").Append(TrulicRender.Describe(this.X));
+        builder.Append(", Y = ").Append(TrulicRender.Describe(this.Y));
+        return true;
+    }
+
     /// <summary>Example: Origin</summary>
     public static readonly Point Origin = new(
         X: 0,
@@ -345,6 +424,26 @@ namespace Test.UfcsEmitTarget;
 public sealed record Amount(
     long V)
 {
+    public bool Equals(Amount? other)
+    {
+        if (other is null) return false;
+        if (ReferenceEquals(this, other)) return true;
+        return TrulicEquality.AreEqual(this.V, other.V);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = hash * 31 + TrulicEquality.HashOf(this.V);
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("V = ").Append(TrulicRender.Describe(this.V));
+        return true;
+    }
+
     public IReadOnlyList<string> Validate()
     {
         var errors = new List<string>();
@@ -412,6 +511,29 @@ public sealed record Crate(
     Phase Stage,
     long V)
 {
+    public bool Equals(Crate? other)
+    {
+        if (other is null) return false;
+        if (ReferenceEquals(this, other)) return true;
+        return TrulicEquality.AreEqual(this.Stage, other.Stage)
+            && TrulicEquality.AreEqual(this.V, other.V);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = hash * 31 + TrulicEquality.HashOf(this.Stage);
+        hash = hash * 31 + TrulicEquality.HashOf(this.V);
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Stage = ").Append(TrulicRender.Describe(this.Stage));
+        builder.Append(", V = ").Append(TrulicRender.Describe(this.V));
+        return true;
+    }
+
     /// <summary>Example: Big</summary>
     public static readonly Crate Big = new(
         Stage: Phase.Open,
@@ -501,6 +623,26 @@ namespace Test.UfcsEmitTarget;
 public sealed record Counter(
     long Total)
 {
+    public bool Equals(Counter? other)
+    {
+        if (other is null) return false;
+        if (ReferenceEquals(this, other)) return true;
+        return TrulicEquality.AreEqual(this.Total, other.Total);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = hash * 31 + TrulicEquality.HashOf(this.Total);
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Total = ").Append(TrulicRender.Describe(this.Total));
+        return true;
+    }
+
     /// <summary>Example: Zero</summary>
     public static readonly Counter Zero = new(
         Total: 0

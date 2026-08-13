@@ -422,7 +422,7 @@ public class ManifestEmitterTests
             """);
 
         Assert.Contains("__mismatch", code);
-        Assert.Contains("EqualityComparer", code);
+        Assert.Contains("TrulicEquality.AreEqual", code);
         Assert.Contains("ctx.Pass()", code);
         Assert.Contains("ctx.Fail(", code);
     }
@@ -803,7 +803,7 @@ public class ManifestEmitterTests
             """);
 
         Assert.Contains("__expected", code);
-        Assert.Contains("EqualityComparer", code);
+        Assert.Contains("TrulicEquality.AreEqual", code);
         Assert.Contains("ctx.Pass()", code);
         Assert.Contains("ctx.Fail(", code);
     }

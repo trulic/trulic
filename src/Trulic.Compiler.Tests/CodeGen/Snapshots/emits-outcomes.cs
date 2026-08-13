@@ -43,6 +43,16 @@ public readonly record struct Quantity(
         return new Quantity(value);
     }
 
+    public bool Equals(Quantity other) => TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
+        return true;
+    }
+
     public int CompareTo(Quantity other) => 
         Comparer<long>.Default.Compare(Value, other.Value);
 
@@ -98,8 +108,57 @@ public abstract record OrderEvent : IDomainEvent
     /// </summary>
     public static class Variants
     {
-        public sealed record Submitted(string OrderId, long Total) : OrderEvent;
-        public sealed record Reserved(string OrderId) : OrderEvent;
+        public sealed record Submitted(string OrderId, long Total) : OrderEvent
+        {
+            public bool Equals(Submitted? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.OrderId, other.OrderId)
+                    && TrulicEquality.AreEqual(this.Total, other.Total);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.OrderId);
+                hash = hash * 31 + TrulicEquality.HashOf(this.Total);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("OrderId = ").Append(TrulicRender.Describe(this.OrderId));
+                builder.Append(", Total = ").Append(TrulicRender.Describe(this.Total));
+                return true;
+            }
+
+        }
+        public sealed record Reserved(string OrderId) : OrderEvent
+        {
+            public bool Equals(Reserved? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.OrderId, other.OrderId);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.OrderId);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("OrderId = ").Append(TrulicRender.Describe(this.OrderId));
+                return true;
+            }
+
+        }
     }
 
     public static OrderEvent Submitted(string orderId, long total) => new Variants.Submitted(orderId, total);
@@ -212,6 +271,29 @@ public sealed record Receipt(
     string OrderId,
     long Total)
 {
+    public bool Equals(Receipt? other)
+    {
+        if (other is null) return false;
+        if (ReferenceEquals(this, other)) return true;
+        return TrulicEquality.AreEqual(this.OrderId, other.OrderId)
+            && TrulicEquality.AreEqual(this.Total, other.Total);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = hash * 31 + TrulicEquality.HashOf(this.OrderId);
+        hash = hash * 31 + TrulicEquality.HashOf(this.Total);
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("OrderId = ").Append(TrulicRender.Describe(this.OrderId));
+        builder.Append(", Total = ").Append(TrulicRender.Describe(this.Total));
+        return true;
+    }
+
 
     public static ParseResult<Receipt> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Receipt> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

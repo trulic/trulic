@@ -449,7 +449,7 @@ public static class ManifestEmitter
             // The DomainOutcome wrapping lives inside the Result's success arm
             // (Result<DomainOutcome<T>, E>), so the error channel a rejects row
             // inspects is unchanged whether or not the function emits.
-            EmitRejectsCheck(sb, call, expected.RejectsValue);
+            EmitRejectsCheck(sb, call, expected.RejectsValue, module, importedModules);
         }
         else if (expected.EmitsValues is not null)
         {
@@ -552,7 +552,7 @@ public static class ManifestEmitter
                 : "(object?)__expected";
 
             sb.AppendLine($"                    var __expected = {expectedCode};");
-            sb.AppendLine($"                    if (!System.Collections.Generic.EqualityComparer<{castType ?? "object?"}>.Default.Equals({actualCast}, {expectedCast}))");
+            sb.AppendLine($"                    if (!TrulicEquality.AreEqual<{castType ?? "object?"}>({actualCast}, {expectedCast}))");
             sb.AppendLine("                    {");
             sb.AppendLine("                        ctx.Fail(((object?)__actual)?.ToString() ?? \"null\", ((object?)__expected)?.ToString() ?? \"null\");");
             sb.AppendLine("                        return;");
@@ -629,7 +629,7 @@ public static class ManifestEmitter
                     // `expected=events[0].Id` instead of the value the row asked
                     // for (#501). `expectedFieldCode` is a value expression, so it
                     // renders through the same (object?)?.ToString() path as actual.
-                    sb.AppendLine($"                    if (!System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast}))");
+                    sb.AppendLine($"                    if (!TrulicEquality.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
                     sb.AppendLine("                    {");
                     sb.AppendLine($"                        ctx.Fail(((object?){fieldAccess})?.ToString() ?? \"null\", ((object?)({expectedFieldCode}))?.ToString() ?? \"null\", \"{Escape($"events[{i}].{fieldLabel}")}\");");
                     sb.AppendLine("                        return;");
@@ -707,7 +707,7 @@ public static class ManifestEmitter
         var expected = assertion.Expected;
         if (expected.RejectsValue is not null)
         {
-            EmitRejectsCheck(sb, callExpr, expected.RejectsValue);
+            EmitRejectsCheck(sb, callExpr, expected.RejectsValue, module, importedModules);
         }
         else if (expected.PatternItems is not null)
         {
@@ -974,8 +974,8 @@ public static class ManifestEmitter
 
         string condition = comparisonOp switch
         {
-            "==" => $"System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast})",
-            "!=" => $"!System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast})",
+            "==" => $"TrulicEquality.AreEqual<{cmpType}>({actualCast}, {expectedCast})",
+            "!=" => $"!TrulicEquality.AreEqual<{cmpType}>({actualCast}, {expectedCast})",
             "<"  => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) < 0",
             "<=" => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) <= 0",
             ">"  => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) > 0",
@@ -1025,7 +1025,23 @@ public static class ManifestEmitter
         };
     }
 
-    private static void EmitRejectsCheck(StringBuilder sb, string callExpr, AstNode rejectsValue)
+    /// <summary>
+    /// Emits a <c>rejects</c> expectation. How much it asserts is decided by
+    /// what the row WRITES: a bare <c>E.Bad</c> names the variant and nothing
+    /// else, so it stays the any-payload assertion it reads as; supplying a
+    /// payload pins the produced value (#589).
+    ///
+    /// <para>A supplied payload compares as one WHOLE value. The emitted record
+    /// already knows how to compare itself by value — <see cref="CommonEmitter.EmitValueEquality"/>
+    /// routes every member through <c>TrulicEquality</c>, at any depth and
+    /// through any alias. So this site needs no field list, no alias terminal
+    /// and no declaring module, and it declines nothing: the four defects that
+    /// a field-wise comparison here kept producing were all answers to
+    /// questions it no longer asks.</para>
+    /// </summary>
+    private static void EmitRejectsCheck(
+        StringBuilder sb, string callExpr, AstNode rejectsValue, ModuleDecl module,
+        IReadOnlyList<ModuleDecl> importedModules)
     {
         sb.AppendLine($"                    var __result = {callExpr};");
         sb.AppendLine("                    if (!__result.IsError)");
@@ -1034,10 +1050,42 @@ public static class ManifestEmitter
         sb.AppendLine("                        return;");
         sb.AppendLine("                    }");
 
-        var variantTypeName = ExtractVariantTypeName(rejectsValue);
+        if (PayloadBearing(rejectsValue))
+        {
+            // A payload may call the declaring module's own functions
+            // (`rejects E.Bad(Bump(-2))`), which are emitted into a separate
+            // class and must be qualified to resolve in the manifest — the same
+            // rewrite the `is { }` path applies, with no subject to root against.
+            var qualified = RootSubjectMembers(rejectsValue, new PredicateRewrite(
+                new HashSet<string>(StringComparer.Ordinal),
+                SubjectVar: string.Empty,
+                new HashSet<string>(
+                    module.Declarations.OfType<FunctionDecl>().Select(f => f.Name),
+                    StringComparer.Ordinal),
+                EmittedTypeNames.FunctionsClass(module.Name)));
+
+            sb.AppendLine($"                    var __expectedError = {EmitValue(qualified)};");
+            sb.AppendLine("                    if (TrulicEquality.AreEqual(__result.Error, __expectedError))");
+            sb.AppendLine("                        ctx.Pass();");
+            sb.AppendLine("                    else");
+            sb.AppendLine("                        ctx.Fail("
+                + "TrulicRender.Describe(__result.Error) ?? \"<null>\", "
+                + "TrulicRender.Describe(__expectedError) ?? \"<null>\");");
+            return;
+        }
+
+        var variantTypeName = ExtractVariantTypeName(rejectsValue)
+            ?? ResolveBareVariantType(rejectsValue, module, importedModules);
         if (variantTypeName is null)
         {
-            sb.AppendLine("                    ctx.Pass();");
+            // The row names a variant this emitter cannot place — an ambiguous
+            // bare name, or a spelling it does not read. It USED to pass
+            // unconditionally, which is a positive claim about a rejection
+            // nobody checked: the #589 defect in a different spelling. A row
+            // that decides nothing must say so rather than report Verified.
+            sb.AppendLine("                    ctx.Refused("
+                + "\"the rejects expectation names no variant this row can resolve; "
+                + "qualify it as `Error.Variant`\");");
             return;
         }
 
@@ -1046,6 +1094,26 @@ public static class ManifestEmitter
         sb.AppendLine("                    else");
         sb.AppendLine($"                        ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", \"{Escape(variantTypeName)}\");");
     }
+
+    /// <summary>
+    /// Whether a <c>rejects</c> expectation supplies a payload to compare —
+    /// <c>E.Bad("why")</c> or <c>E.Bad { Why: "why" }</c>, but not a bare
+    /// <c>E.Bad</c>, whose variant-only assertion is deliberate.
+    /// <para>Any braced construct counts, including the zero-field
+    /// <c>E.Other { }</c>: that spelling names a specific variant, and it
+    /// previously reached the variant-name extractor's default and emitted an
+    /// unconditional pass — checking neither payload nor variant.</para>
+    /// </summary>
+    private static bool PayloadBearing(AstNode rejectsValue) => rejectsValue switch
+    {
+        // Any call supplies a VALUE. A zero-field variant is emitted as a static
+        // member rather than a factory method, so a zero-argument call is never a
+        // variant construction — it is a function producing a rejection, and
+        // `rejects MakeError()` asked for the value that call returns.
+        CallExpr => true,
+        ConstructExpr => true,
+        _ => false,
+    };
 
     private static void EmitPatternCheck(
         StringBuilder sb, string callExpr, IReadOnlyList<VerifyPatternItem> items,
@@ -1114,7 +1182,7 @@ public static class ManifestEmitter
                     expectedCast = $"(object?){expectedCode}";
                 }
                 var cmpType = castType ?? "object?";
-                sb.AppendLine($"                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast}))");
+                sb.AppendLine($"                    if (__mismatch is null && !TrulicEquality.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
                 sb.AppendLine($"                        __mismatch = \"{Escape(label)}\";");
             }
             else
@@ -1561,7 +1629,7 @@ public static class ManifestEmitter
             var replay = $"{reducer}.Replay(new {eventType}[] {{ {string.Join(", ", emittedEvents)} }})";
             if (assertion.Expected.RejectsValue is not null)
             {
-                EmitRejectsCheck(sb, replay, assertion.Expected.RejectsValue);
+                EmitRejectsCheck(sb, replay, assertion.Expected.RejectsValue, module, importedModules);
                 return;
             }
 
@@ -1626,6 +1694,39 @@ public static class ManifestEmitter
         var args = variant.Fields.Select(f =>
             byName.TryGetValue(f.Name, out var a) ? CoerceValue(a.Value, f.Type) : "default");
         return $"{typeName}({string.Join(", ", args)})";
+    }
+
+    /// <summary>
+    /// The backing type of a variant named WITHOUT its owner
+    /// (<c>rejects Bad</c>), or <c>null</c> when no single owner declares it.
+    /// <para>Analysis accepts the bare spelling and raises a rejection
+    /// obligation for it, so the emitter must place the same name or the row
+    /// silently checks nothing. The owner is asked, never re-derived (#613);
+    /// two owners declaring the name is a collision the emitter cannot settle,
+    /// and guessing one would bind the row to a variant the author did not
+    /// write — so it declines and the caller says so.</para>
+    /// </summary>
+    private static string? ResolveBareVariantType(
+        AstNode rejectsValue, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+    {
+        var name = rejectsValue switch
+        {
+            QualifiedIdentifierExpr { Parts.Count: 1 } qid => qid.Parts[0],
+            IdentifierExpr identifier => identifier.Name,
+            _ => null,
+        };
+        if (name is null) return null;
+
+        var owners = VariantDomains.BuildIndex([module, .. importedModules]).Domains
+            .Where(domain => domain.Variant(name) is not null)
+            .Select(domain => domain.Name)
+            .Distinct(StringComparer.Ordinal)
+            .Take(2)
+            .ToList();
+
+        return owners.Count == 1
+            ? CommonEmitter.VariantBackingType($"{owners[0]}.{name}")
+            : null;
     }
 
     private static UnionVariant? ResolveVariantAcrossModules(

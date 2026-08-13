@@ -94,7 +94,30 @@ public abstract record Inner
     /// </summary>
     public static class Variants
     {
-        public sealed record Box(long V) : Inner;
+        public sealed record Box(long V) : Inner
+        {
+            public bool Equals(Box? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.V, other.V);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.V);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("V = ").Append(TrulicRender.Describe(this.V));
+                return true;
+            }
+
+        }
     }
 
     public static Inner Box(long v) => new Variants.Box(v);
@@ -162,7 +185,30 @@ public abstract record Payload
     /// </summary>
     public static class Variants
     {
-        public sealed record Wrap(Inner I) : Payload;
+        public sealed record Wrap(Inner I) : Payload
+        {
+            public bool Equals(Wrap? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.I, other.I);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.I);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("I = ").Append(TrulicRender.Describe(this.I));
+                return true;
+            }
+
+        }
         public sealed record Empty() : Payload;
     }
 
@@ -237,7 +283,30 @@ public abstract record ShadowError
     /// </summary>
     public static class Variants
     {
-        public sealed record TooSmall(string Reason) : ShadowError;
+        public sealed record TooSmall(string Reason) : ShadowError
+        {
+            public bool Equals(TooSmall? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.Reason, other.Reason);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.Reason);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Reason = ").Append(TrulicRender.Describe(this.Reason));
+                return true;
+            }
+
+        }
         public sealed record InvalidState() : ShadowError;
     }
 
@@ -271,6 +340,32 @@ public sealed record Crate(
     long V,
     Payload Body)
 {
+    public bool Equals(Crate? other)
+    {
+        if (other is null) return false;
+        if (ReferenceEquals(this, other)) return true;
+        return TrulicEquality.AreEqual(this.Stage, other.Stage)
+            && TrulicEquality.AreEqual(this.V, other.V)
+            && TrulicEquality.AreEqual(this.Body, other.Body);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = hash * 31 + TrulicEquality.HashOf(this.Stage);
+        hash = hash * 31 + TrulicEquality.HashOf(this.V);
+        hash = hash * 31 + TrulicEquality.HashOf(this.Body);
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Stage = ").Append(TrulicRender.Describe(this.Stage));
+        builder.Append(", V = ").Append(TrulicRender.Describe(this.V));
+        builder.Append(", Body = ").Append(TrulicRender.Describe(this.Body));
+        return true;
+    }
+
     /// <summary>Example: BigPayloadSmallField</summary>
     public static readonly Crate BigPayloadSmallField = new(
         Stage: Phase.Open,

@@ -29,6 +29,16 @@ public readonly record struct Mid(
     public static implicit operator TrulicList<Foo>(Mid self) => self.Value;
     public static implicit operator Mid(TrulicList<Foo> value) => new Mid(value);
 
+    public bool Equals(Mid other) => TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
+        return true;
+    }
+
     public int CompareTo(Mid other) => 
         Comparer<TrulicList<Foo>>.Default.Compare(Value, other.Value);
 
@@ -320,6 +330,26 @@ namespace P.Gen.B;
 public sealed record Foo(
     long N)
 {
+    public bool Equals(Foo? other)
+    {
+        if (other is null) return false;
+        if (ReferenceEquals(this, other)) return true;
+        return TrulicEquality.AreEqual(this.N, other.N);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = hash * 31 + TrulicEquality.HashOf(this.N);
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("N = ").Append(TrulicRender.Describe(this.N));
+        return true;
+    }
+
 
     public static ParseResult<Foo> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Foo> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
@@ -603,6 +633,16 @@ public readonly record struct Public(
     public static implicit operator Mid(Public self) => self.Value;
     public static implicit operator Public(Mid value) => new Public(value);
     public static implicit operator Public(TrulicList<global::P.Gen.B.Foo> value) => (Public)(Mid)value;
+
+    public bool Equals(Public other) => TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
+        return true;
+    }
 
     public int CompareTo(Public other) => 
         Comparer<Mid>.Default.Compare(Value, other.Value);

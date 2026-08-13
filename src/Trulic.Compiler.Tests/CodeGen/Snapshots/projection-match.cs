@@ -175,10 +175,105 @@ public abstract record ReviewEvent
     /// </summary>
     public static class Variants
     {
-        public sealed record Scored(Grade G) : ReviewEvent;
-        public sealed record Weighted(Grade G, long Weight) : ReviewEvent;
-        public sealed record Tabled(Grade G) : ReviewEvent;
-        public sealed record Bound(Grade G) : ReviewEvent;
+        public sealed record Scored(Grade G) : ReviewEvent
+        {
+            public bool Equals(Scored? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.G, other.G);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.G);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("G = ").Append(TrulicRender.Describe(this.G));
+                return true;
+            }
+
+        }
+        public sealed record Weighted(Grade G, long Weight) : ReviewEvent
+        {
+            public bool Equals(Weighted? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.G, other.G)
+                    && TrulicEquality.AreEqual(this.Weight, other.Weight);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.G);
+                hash = hash * 31 + TrulicEquality.HashOf(this.Weight);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("G = ").Append(TrulicRender.Describe(this.G));
+                builder.Append(", Weight = ").Append(TrulicRender.Describe(this.Weight));
+                return true;
+            }
+
+        }
+        public sealed record Tabled(Grade G) : ReviewEvent
+        {
+            public bool Equals(Tabled? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.G, other.G);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.G);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("G = ").Append(TrulicRender.Describe(this.G));
+                return true;
+            }
+
+        }
+        public sealed record Bound(Grade G) : ReviewEvent
+        {
+            public bool Equals(Bound? other)
+            {
+                if (other is null) return false;
+                if (ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && TrulicEquality.AreEqual(this.G, other.G);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = hash * 31 + TrulicEquality.HashOf(this.G);
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("G = ").Append(TrulicRender.Describe(this.G));
+                return true;
+            }
+
+        }
         public sealed record Closed() : ReviewEvent;
     }
 
@@ -293,6 +388,32 @@ public sealed record Tally(
     long Failed,
     Phase Stage)
 {
+    public bool Equals(Tally? other)
+    {
+        if (other is null) return false;
+        if (ReferenceEquals(this, other)) return true;
+        return TrulicEquality.AreEqual(this.Passed, other.Passed)
+            && TrulicEquality.AreEqual(this.Failed, other.Failed)
+            && TrulicEquality.AreEqual(this.Stage, other.Stage);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = hash * 31 + TrulicEquality.HashOf(this.Passed);
+        hash = hash * 31 + TrulicEquality.HashOf(this.Failed);
+        hash = hash * 31 + TrulicEquality.HashOf(this.Stage);
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Passed = ").Append(TrulicRender.Describe(this.Passed));
+        builder.Append(", Failed = ").Append(TrulicRender.Describe(this.Failed));
+        builder.Append(", Stage = ").Append(TrulicRender.Describe(this.Stage));
+        return true;
+    }
+
 
     public static ParseResult<Tally> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Tally> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

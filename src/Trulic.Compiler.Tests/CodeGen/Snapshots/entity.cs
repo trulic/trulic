@@ -43,6 +43,16 @@ public readonly record struct Money(
         return new Money(value);
     }
 
+    public bool Equals(Money other) => TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => TrulicEquality.HashOf(this.Value);
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Value = ").Append(TrulicRender.Describe(this.Value));
+        return true;
+    }
+
     public int CompareTo(Money other) => 
         Comparer<decimal>.Default.Compare(Value, other.Value);
 
@@ -192,11 +202,22 @@ public sealed record Order(
     {
         if (other is null) return false;
         if (ReferenceEquals(this, other)) return true;
-        return EqualityComparer<Guid>.Default.Equals(Id, other.Id);
+        return TrulicEquality.AreEqual(this.Id, other.Id);
     }
+
     public override int GetHashCode()
     {
-        return EqualityComparer<Guid>.Default.GetHashCode(Id!);
+        var hash = 17;
+        hash = hash * 31 + TrulicEquality.HashOf(this.Id);
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Id = ").Append(TrulicRender.Describe(this.Id));
+        builder.Append(", Status = ").Append(TrulicRender.Describe(this.Status));
+        builder.Append(", Total = ").Append(TrulicRender.Describe(this.Total));
+        return true;
     }
 
     /// <summary>Example: Draft</summary>

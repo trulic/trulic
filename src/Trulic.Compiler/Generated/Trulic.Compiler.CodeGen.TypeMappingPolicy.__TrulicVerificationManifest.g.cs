@@ -30,7 +30,7 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Integer");
                     var __actual = __result;
                     var __expected = "long";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -60,7 +60,7 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Int64");
                     var __actual = __result;
                     var __expected = "long";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -90,7 +90,7 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Int32");
                     var __actual = __result;
                     var __expected = "int";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -120,7 +120,7 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Decimal");
                     var __actual = __result;
                     var __expected = "decimal";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -150,7 +150,7 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("String");
                     var __actual = __result;
                     var __expected = "string";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -180,7 +180,7 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Boolean");
                     var __actual = __result;
                     var __expected = "bool";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -210,7 +210,7 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Uuid");
                     var __actual = __result;
                     var __expected = "Guid";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -240,7 +240,7 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("DateTime");
                     var __actual = __result;
                     var __expected = "DateTimeOffset";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -270,7 +270,7 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Date");
                     var __actual = __result;
                     var __expected = "DateOnly";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -300,7 +300,7 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Time");
                     var __actual = __result;
                     var __expected = "TimeOnly";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -330,7 +330,7 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Void");
                     var __actual = __result;
                     var __expected = "void";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -360,7 +360,7 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Bytes");
                     var __actual = __result;
                     var __expected = "byte[]";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
@@ -390,7 +390,7 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Invoice");
                     var __actual = __result;
                     var __expected = "Invoice";
-                    if (System.Collections.Generic.EqualityComparer<string>.Default.Equals((string)(__actual), (string)(__expected)))
+                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
