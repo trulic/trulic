@@ -77,6 +77,27 @@ This changes the behaviour of programs that compile today.
 No proof fingerprint, logic hash or proof cache moves: `LogicHasher` runs over
 modules, not over emitted text.
 
+## Enforcement
+
+Trulic has no reference-equality operator, and it should not get one: reference
+identity distinguishes values no domain rule can tell apart, the SMT layer
+cannot encode it without a heap model, and `entity` identity already models
+sameness explicitly and verifiably. So there is nothing to forbid in the
+grammar. The risk is that `==` silently DEGRADES, which is what this whole
+issue was.
+
+`DeclaredEqualityGateTests` asks the question of the emitted program: for every
+built-in type name — derived by reflecting `SymbolTable`'s own sets, so a
+built-in added later is covered by construction — two values of equal content
+must compare equal when the program runs. Clean is the default. `Bytes` is the
+single baselined cell, against #723, asserted in both directions so the entry
+fails and must be retired the day that lands.
+
+A static check ("does this host type declare `op_Equality`?") was rejected: it
+would baseline `byte[]` permanently, because #723 is fixed in the emitter and
+never changes what `byte[]` is. Executing the comparison is the only form of
+the question whose answer moves when the defect is fixed.
+
 ## Alternatives considered
 
 **Comparing structurally at each verify site**, recursing through generic

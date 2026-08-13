@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A failing row also renders a `Bytes` as hex rather than as its type name,
   which previously made a failure report an actual and an expected that read
   the same.
+  A gate now pins the rule it was missing: `DeclaredEqualityGateTests` derives
+  every built-in type name from the symbol table's own sets and asserts that
+  two values of equal content compare equal when the emitted program runs,
+  with `Bytes` the single baselined cell against #723.
   Two `rejects` spellings that emitted a row which could never fail now decide:
   a call supplies a value and is compared (`rejects MakeError()`), and a
   variant named without its owner resolves through the declaring `error`. When
