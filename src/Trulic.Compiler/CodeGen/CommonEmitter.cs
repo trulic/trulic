@@ -196,10 +196,9 @@ public static class CommonEmitter
     /// rule in one place, and recursion is free: a composite member's own
     /// <c>Equals</c> arrives back here.</para>
     ///
-    /// <para>Emitted for every record, not only for one carrying <c>Bytes</c>.
-    /// Deciding per type needs a walk over generic arguments, alias chains and
-    /// declaration types, each resolved in its declaring module. A wrong answer
-    /// from that walk is silent, and the uniform version cannot be wrong.</para>
+    /// <para>Emitted for every record. Each one gets the same <c>Equals</c> and
+    /// <c>GetHashCode</c>, so the rule holds by construction and no member's
+    /// type is inspected to reach it.</para>
     /// </summary>
     /// <param name="derived">Whether the record has a base RECORD, whose
     /// <c>Equals</c> carries the equality-contract test that keeps two variants

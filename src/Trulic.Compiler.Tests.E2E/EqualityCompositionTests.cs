@@ -276,8 +276,7 @@ public class EqualityCompositionTests
         // underlying type name while the shape holding one rendered hex.
         var rendered = NewFingerprint([0x00, 0xff]).ToString()!;
 
-        Assert.Contains("00ff", rendered, StringComparison.Ordinal);
-        Assert.DoesNotContain("System.Byte[]", rendered, StringComparison.Ordinal);
+        Assert.Equal("00ff", rendered);
     }
 
     [Fact]
@@ -288,7 +287,6 @@ public class EqualityCompositionTests
         // rendered identically and a failing row read as a contradiction.
         var rendered = NewAttachment("a.bin", [0x00, 0xff]).ToString()!;
 
-        Assert.Contains("00ff", rendered, StringComparison.Ordinal);
-        Assert.DoesNotContain("System.Byte[]", rendered, StringComparison.Ordinal);
+        Assert.Equal("Attachment { Name = a.bin, Content = 00ff }", rendered);
     }
 }
