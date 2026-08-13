@@ -65,7 +65,7 @@ public class GenericCheckVisibilityAnalyzerTests
     [Fact]
     public void Equality_OnTypeParameterValue_IsAllowed()
     {
-        // == / != are parametric — every type has structural equality.
+        // == / != are parametric — the check assumes no capability of T.
         var diagnostics = Analyze("""
             module Test.Eq
 

@@ -10,7 +10,7 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// <c>==</c> in Trulic means DECLARED equality, everywhere, for every type
+/// <c>==</c> in Trulic applies DECLARED equality wherever a type declares one
 /// (§3.7.5). Nothing in the language spells reference identity, and nothing
 /// should: it distinguishes values no domain rule can tell apart, it is not
 /// encodable for the SMT layer, and <c>entity</c> identity already models
