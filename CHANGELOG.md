@@ -9,6 +9,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed (breaking)
 
+- **BREAKING: a boundary `DateTime` must carry its own offset** (#724). The
+  offset comes from the value, never from the machine.
+  The generated parser accepted a host `System.DateTime` through C#'s implicit
+  conversion, which supplies the missing offset from the machine's local time
+  zone. The same input therefore produced a different UTC instant on a
+  different machine, with no diagnostic and no parse error, and a rule such as
+  `now >= ActivatedAt + 30.days` flipped at the day boundary between a CI
+  runner and a developer laptop. `default(DateTime)` was worse: a positive
+  local offset moved `0001-01-01` below `DateTime.MinValue`, so the conversion
+  threw `ArgumentOutOfRangeException` straight out of `ParseResult`, which
+  promises a failure result and not an exception.
+  A `System.DateTimeOffset` is now accepted at any offset and normalized to
+  UTC. A `System.DateTime` is accepted only with `Kind.Utc`. A text is accepted
+  only when it matches a closed set of ISO 8601 formats that each carry a zone,
+  and is normalized to UTC. A value whose only missing part is the zone is
+  refused with the new structural parse code **`MissingTimeZone`**, which is a
+  soundness floor: no `trulic.json` key lowers it. Text outside the ISO 8601
+  set is refused as `InvalidFormat` even where a lenient parser could read it —
+  an RFC 1123 date and a fraction finer than 100 ns are the likely cases.
+  **This rejects input that parsed before.** EF Core, Dapper, and
+  `System.Text.Json` all hand back `Kind.Unspecified`, so a host reading a UTC
+  column into a `System.DateTime` needs one call to
+  `DateTime.SpecifyKind(value, DateTimeKind.Utc)` at that seam. The seam that
+  dropped the zone is the defect; the refusal names it on the first test run,
+  where repairing it would have made every value from that seam look correct.
+  `default(DateTime)` is refused rather than thrown on, so the crash closes as
+  a consequence of the rule.
+  A `Date` or a `Time` field is unchanged in what it accepts — a
+  `System.DateTime` is still legal under every `Kind`, because reading a date
+  or time part applies no offset — and corrected in what it reads: a
+  `System.DateTimeOffset` now yields its **UTC** date or time, so
+  `2026-06-11T23:30:00-05:00` is the date `2026-06-12`, not `2026-06-11`.
+  CI now re-runs the emit-and-execute suite under `TZ=UTC`,
+  `TZ=Pacific/Kiritimati` (+14) and `TZ=Pacific/Midway` (-11) as a matrix axis,
+  so every present and future date test crosses the three zones. `+14` is the
+  offset that made `default(DateTime)` underflow.
+
 - **`Bytes` compares by content inside every declared type** (ADR-0020).
   `Bytes` lowers to `byte[]`, whose host equality is reference identity, so
   every emitted composite that carried one inherited that hole — a shape

@@ -270,6 +270,7 @@ public sealed record Basket(
     TrulicMap<string, string> Labels,
     Option<string> Note,
     Method Pay,
+    DateTimeOffset PlacedAt,
     long Count,
     long Capacity)
 {
@@ -282,6 +283,7 @@ public sealed record Basket(
             && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Labels, other.Labels)
             && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Note, other.Note)
             && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Pay, other.Pay)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.PlacedAt, other.PlacedAt)
             && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Count, other.Count)
             && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Capacity, other.Capacity);
     }
@@ -294,6 +296,7 @@ public sealed record Basket(
         hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Labels));
         hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Note));
         hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Pay));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.PlacedAt));
         hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Count));
         hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Capacity));
         return hash;
@@ -306,6 +309,7 @@ public sealed record Basket(
         builder.Append(", Labels = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Labels));
         builder.Append(", Note = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Note));
         builder.Append(", Pay = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Pay));
+        builder.Append(", PlacedAt = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.PlacedAt));
         builder.Append(", Count = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Count));
         builder.Append(", Capacity = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Capacity));
         return true;
@@ -424,6 +428,16 @@ public sealed record Basket(
             if (__r_0.IsSuccess) { Pay = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
+        // PlacedAt
+        DateTimeOffset PlacedAt = default!;
+        var __present_PlacedAt = map.TryGetValue("PlacedAt", out var __raw_PlacedAt);
+        var __has_PlacedAt = __present_PlacedAt && __raw_PlacedAt is not null;
+        if (!__has_PlacedAt) { if (!draft || __present_PlacedAt) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "PlacedAt"), "MissingRequired")); }
+        else
+        {
+            if (__TrulicParseSupport.TryDateTimeOffset(__raw_PlacedAt, out var __v_0, out var __code_0)) { PlacedAt = __v_0; _ = true; }
+            else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "PlacedAt"), __code_0, null, __TrulicParseSupport.MetaActual(__raw_PlacedAt)));
+        }
         // Count
         long Count = default!;
         bool __ok_Count = false;
@@ -448,7 +462,7 @@ public sealed record Basket(
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Capacity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Capacity)));
         }
         if (!draft && __ok_Capacity && __ok_Count && !((Count <= Capacity))) errors.Add(new ParseError(path, "Custom:OverCapacity", "Count cannot exceed capacity"));
-        return errors.Count == 0 ? ParseResult.Success(new Basket(Owner, Lines, Labels, Note, Pay, Count, Capacity)) : ParseResult.Failure<Basket>(errors);
+        return errors.Count == 0 ? ParseResult.Success(new Basket(Owner, Lines, Labels, Note, Pay, PlacedAt, Count, Capacity)) : ParseResult.Failure<Basket>(errors);
     }
 }
 
@@ -677,15 +691,83 @@ internal static class __TrulicParseSupport
         value = default; return false;
     }
 
-    internal static bool TryDateTimeOffset(object? raw, out System.DateTimeOffset value)
+    // The offset comes from the value, never from the machine (#724).
+    // A value that carries no zone denotes no instant, so it is refused
+    // as MissingTimeZone rather than stamped with the local offset.
+    internal static bool TryDateTimeOffset(object? raw, out System.DateTimeOffset value, out string code)
     {
         raw = Unwrap(raw);
-        if (raw is System.DateTimeOffset d) { value = d; return true; }
-        // JSON deserializers and DB drivers commonly hand back DateTime.
-        if (raw is System.DateTime dt) { value = dt; return true; }
-        if (raw is string s && System.DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
+        code = "InvalidFormat";
+        if (raw is System.DateTimeOffset d) { value = d.ToUniversalTime(); return true; }
+        // JSON deserializers and DB drivers commonly hand back a DateTime
+        // with Kind.Unspecified, which names no instant. TimeSpan.Zero is
+        // explicit because the one-argument constructor, like the implicit
+        // conversion, takes the offset from the machine.
+        if (raw is System.DateTime dt)
+        {
+            if (dt.Kind == System.DateTimeKind.Utc) { value = new System.DateTimeOffset(dt, System.TimeSpan.Zero); return true; }
+            value = default; code = "MissingTimeZone"; return false;
+        }
+        if (raw is string s)
+        {
+            // Both questions are answered by matching closed format sets.
+            // A zoned format carries a designator, so a match proves the
+            // text supplied its own offset; AssumeUniversal |
+            // AdjustToUniversal then reads that offset from the text and
+            // never from the machine.
+            if (System.DateTimeOffset.TryParseExact(s, ZonedInstantFormats, System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out var p)) { value = p; return true; }
+            // The same shapes without a designator. A match here says the
+            // zone is the one part the text is missing, which is the case
+            // a host can act on.
+            if (System.DateTimeOffset.TryParseExact(s, ZonelessInstantFormats, System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out _)) code = "MissingTimeZone";
+            value = default; return false;
+        }
         value = default; return false;
     }
+
+    private const System.Globalization.DateTimeStyles InstantStyles =
+        System.Globalization.DateTimeStyles.AssumeUniversal
+        | System.Globalization.DateTimeStyles.AdjustToUniversal
+        | System.Globalization.DateTimeStyles.AllowWhiteSpaces;
+
+    // A text names an instant only when it gives a date, a time of day,
+    // and a zone. Every format here demands all three, so no zone-less
+    // text can match one. The set is closed and published (ISO 8601), and
+    // a text outside it is refused. That loses input — a sub-tick
+    // fraction and an RFC 1123 date among it. Reading the zone off the
+    // text instead would classify a format space this code does not own,
+    // and a misread there returns a wrong instant rather than a refusal.
+    private static readonly string[] ZonedInstantFormats =
+    {
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'z'",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzz",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFF'Z'",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFF'z'",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFFzzz",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFFzz",
+        "yyyy-MM-dd'T'HH:mm'Z'",
+        "yyyy-MM-dd'T'HH:mm'z'",
+        "yyyy-MM-dd'T'HH:mmzzz",
+        "yyyy-MM-dd'T'HH:mmzz",
+        "yyyy-MM-dd HH:mm'Z'",
+        "yyyy-MM-dd HH:mm'z'",
+        "yyyy-MM-dd HH:mmzzz",
+        "yyyy-MM-dd HH:mmzz",
+    };
+
+    // The zoned shapes above with the designator removed. These separate
+    // "the zone is missing" from "this is not a date at all", so the code
+    // a host branches on names the part it has to supply.
+    private static readonly string[] ZonelessInstantFormats =
+    {
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFF",
+        "yyyy-MM-dd'T'HH:mm",
+        "yyyy-MM-dd HH:mm",
+        "yyyy-MM-dd",
+    };
     internal static bool TryBytes(object? raw, out byte[] value)
     {
         raw = Unwrap(raw);
