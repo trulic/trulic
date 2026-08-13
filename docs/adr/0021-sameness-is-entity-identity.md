@@ -8,9 +8,10 @@ date: 2026-08-13
 A specification says when two things are the same thing. Trulic answers with
 `entity` identity. An entity's identity fields name what makes two values the
 same value. `==` therefore means DECLARED equality, and means it at every
-depth. §3.7.5 defines them: structural for shapes, ordinal for `String`,
-content-based for `Bytes`, underlying-value for aliases. A trait declares no
-equality, so it is not a comparable operand.
+depth. §3.7.5 defines each: identity for entities, structural for shapes,
+ordinal for `String`, content-based for `Bytes`. `Decimal` compares by value,
+and an alias by its underlying value. A trait declares none, so it is not a
+comparable operand.
 
 ## Decision
 
@@ -31,7 +32,7 @@ expected.
 **The SMT layer can encode it.** Identity compares values, and an obligation
 discharges over values. So the encoder expands an identity comparison, and a
 proof about sameness closes. Where a position stays opaque, the encoder refuses
-and the obligation Refuses with it (§6.9.2).
+the obligation rather than discharge it (§6.9.2).
 
 The domain therefore decides what makes two values the same. It does so in terms
 it can also verify. Two values with the same identity fields ARE the same value.
