@@ -274,6 +274,9 @@ public sealed record Basket(
     long Count,
     long Capacity)
 {
+    private readonly DateTimeOffset __utc_PlacedAt = PlacedAt.ToUniversalTime();
+    public DateTimeOffset PlacedAt { get => __utc_PlacedAt; init => __utc_PlacedAt = value.ToUniversalTime(); }
+
     public bool Equals(Basket? other)
     {
         if (other is null) return false;

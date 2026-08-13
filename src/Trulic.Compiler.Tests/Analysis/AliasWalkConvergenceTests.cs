@@ -205,9 +205,12 @@ public class AliasWalkConvergenceTests
             ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
                 (3, 6, "the owner itself"),
             ["src/Trulic.Compiler/Analysis/TypeChecker.ForeignVariantValues.cs"] =
-                (3, 3, "routes both walks through the owner; its own remaining loop is "
-                    + "ResolveContainerShape, whose destination is a type carrying TYPE ARGUMENTS, "
-                    + "not a variant domain"),
+                (4, 3, "routes both variant-domain walks through the owner; its own remaining "
+                    + "loops are ResolveContainerShape, whose destination is a type carrying TYPE "
+                    + "ARGUMENTS, and its scalar sibling ResolveScalarBaseName, whose destination "
+                    + "is a PRIMITIVE NAME — the `DateTime` position the instant-literal rule "
+                    + "answers for (#724). Neither can end at a variant domain, so neither is a "
+                    + "first-family walk: a union is not a container and not a primitive"),
             ["src/Trulic.Compiler/Analysis/UfcsRewriter.cs"] =
                 (3, 5, "routes its ONE walk through the owner and keeps none of its own. The three "
                     + "BaseType mentions are not traversals: two build a single scope level "

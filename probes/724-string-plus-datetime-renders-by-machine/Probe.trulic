@@ -1,0 +1,33 @@
+module Probe.StringPlusDateTime
+
+// #724. `String + DateTime` type-checked and emitted
+// `return checked(s.Label + s.At);`, which C# resolves to an implicit
+// `DateTimeOffset.ToString()` under the AMBIENT CULTURE. One instant then
+// rendered seven ways across seven cultures, in three different calendars:
+//
+//   utc   -> x01/01/2026 00:00:00 +00:00
+//   +02   -> x01/01/2026 02:00:00 +02:00
+//   de-DE -> x01.01.2026 00:00:00 +00:00
+//
+// The first two are the same instant. So a `pure` function was machine
+// dependent on the offset AND on the culture — the culture axis #471 closed,
+// reached by a path that issue never covered.
+//
+// Before the fix this probe was `clean`: analysis passed and the emitted C#
+// compiled. That is the defect. It is now refused by TRULIC2106.
+//
+// The measurement itself is re-run by
+// `HostInstantEmitRuleTests.ImplicitRendering_ProducesThisManyDistinctTexts`.
+
+shape Stamped {
+  Label: String
+  At: DateTime
+}
+
+pure Render(s: Stamped): String
+  verify "renders the stamp" {
+    (Stamped { Label: "x", At: "2026-01-01T00:00:00Z" }) == "x"
+  }
+{
+  return s.Label + s.At;
+}

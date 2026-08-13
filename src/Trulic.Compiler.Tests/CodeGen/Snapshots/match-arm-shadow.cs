@@ -1052,6 +1052,7 @@ public static class MatchArmShadowFunctions
     /// </remarks>
     public static long Stamp(this Shape s, long fallback, DateTimeOffset moment)
     {
+        moment = moment.ToUniversalTime();
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "fallback", fallback);
         return s switch

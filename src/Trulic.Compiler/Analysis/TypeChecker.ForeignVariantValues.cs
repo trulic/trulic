@@ -371,6 +371,53 @@ public sealed partial class TypeChecker
                     paramIndex++;
                 }
 
+                // A NAMED input supplies a capability, whose declared type the
+                // manifest coerces the value against exactly as it does a
+                // parameter — `moment: "…"` lowers through the same
+                // `EmitCoerced` call. Pairing by NAME rather than by position
+                // is what the emitter does, so the two agree.
+                foreach (var input in assertion.Inputs)
+                {
+                    if (input is not FieldAssignment { Path.Count: 1 } named)
+                        continue;
+                    if (CapabilityTypeOf(named.Path[0]) is not { } capabilityType)
+                        continue;
+                    CheckValueAgainst(
+                        named.Value,
+                        capabilityType,
+                        $"capability '{named.Path[0]}' of function '{fn.Name}'",
+                        emptyScope);
+                }
+
+                // The EXPECTED value answers to the function's success type:
+                // `ManifestEmitter` lowers it into `var __expected = …` through
+                // the same `ExpressionEmitter.EmitCoerced` as a return. Reading
+                // only the INPUTS left that position uncovered, which is the
+                // blindness `ExpressionRootEnumerator` documents — and a
+                // `DateTime` literal in a verify row is the position #724 calls
+                // the worse half of the defect.
+                //
+                // ONLY the instant rule runs here. TRULIC2099 DECLINES on this
+                // side deliberately and by measurement (see
+                // `VerifyExpectationSide_ForeignVariant_Declines_WithEvidence`):
+                // a foreign variant lowers to object equality, COMPILES, and
+                // fails the row at run time, which is the verification tier's
+                // own vocabulary rather than a Roslyn error for that rule to
+                // replace. The instant rule has the opposite remit — nothing
+                // downstream reports a machine-dependent literal at all — so the
+                // two rules answer this position differently on purpose.
+                if (assertion.Expected.EqualityValue is { } expected)
+                {
+                    CheckValueFlow(
+                        expected,
+                        ExternContracts.GetSuccessType(fn),
+                        $"the expected value of a verify row on function '{fn.Name}'",
+                        emptyScope,
+                        boundNames: null,
+                        origin: null,
+                        unionRule: false);
+                }
+
                 foreach (var input in assertion.Inputs)
                 {
                     var sites = BoundSites.Collect(
@@ -381,6 +428,18 @@ public sealed partial class TypeChecker
             }
         }
     }
+
+    /// <summary>
+    /// The declared type a capability's verify-row input answers to, or null
+    /// when the name is not a capability. The manifest coerces such an input
+    /// against this type, so the rules over declared types reach it.
+    /// </summary>
+    private static TypeRef? CapabilityTypeOf(string name) => name switch
+    {
+        "moment" or "Moment" => TypeRef.Simple("DateTime"),
+        "causeId" or "CauseId" => TypeRef.Simple("Uuid"),
+        _ => null,
+    };
 
     /// <summary>
     /// A transition verify row is a call of the transition entry:
@@ -754,19 +813,27 @@ public sealed partial class TypeChecker
         ModuleDecl? origin = null) =>
         CheckValueFlow(value, requiredType, position, scope, boundNames: null, origin);
 
+    /// <param name="unionRule">
+    /// Whether the foreign-variant refusal (TRULIC2099) runs at the leaves, as
+    /// well as the rules that answer for any declared type. False at the one
+    /// position where that rule declines on purpose — a verify row's EXPECTED
+    /// value — so a documented decline is not reversed by a caller that wanted
+    /// a different rule.
+    /// </param>
     private void CheckValueFlow(
         AstNode value,
         TypeRef requiredType,
         string position,
         IReadOnlyDictionary<string, string> scope,
         HashSet<string>? boundNames,
-        ModuleDecl? origin)
+        ModuleDecl? origin,
+        bool unionRule = true)
     {
         switch (value)
         {
             // A match arm's expression body parses wrapped in an ExprStatement.
             case ExprStatement exprStatement:
-                CheckValueFlow(exprStatement.Expression, requiredType, position, scope, boundNames, origin);
+                CheckValueFlow(exprStatement.Expression, requiredType, position, scope, boundNames, origin, unionRule);
                 return;
 
             case MatchExpr match:
@@ -778,13 +845,13 @@ public sealed partial class TypeChecker
                         armBound ??= CopyBound(boundNames);
                         armBound.Add(bound);
                     }
-                    CheckValueFlow(arm.Body, requiredType, position, scope, armBound ?? boundNames, origin);
+                    CheckValueFlow(arm.Body, requiredType, position, scope, armBound ?? boundNames, origin, unionRule);
                 }
                 return;
 
             case IfExpr ifExpr:
-                CheckValueFlow(ifExpr.ThenBranch, requiredType, position, scope, boundNames, origin);
-                CheckValueFlow(ifExpr.ElseBranch, requiredType, position, scope, boundNames, origin);
+                CheckValueFlow(ifExpr.ThenBranch, requiredType, position, scope, boundNames, origin, unionRule);
+                CheckValueFlow(ifExpr.ElseBranch, requiredType, position, scope, boundNames, origin, unionRule);
                 return;
 
             case TableExpr table:
@@ -799,7 +866,7 @@ public sealed partial class TypeChecker
                             rowBound.Add(bound);
                         }
                     }
-                    CheckValueFlow(row.Result, requiredType, position, scope, rowBound ?? boundNames, origin);
+                    CheckValueFlow(row.Result, requiredType, position, scope, rowBound ?? boundNames, origin, unionRule);
                 }
                 return;
 
@@ -828,7 +895,7 @@ public sealed partial class TypeChecker
                             merged!.Add(bound);
                         }
                     }
-                    CheckValueFlow(returned.Expr, requiredType, position, scope, merged, origin);
+                    CheckValueFlow(returned.Expr, requiredType, position, scope, merged, origin, unionRule);
                 }
                 return;
             }
@@ -840,7 +907,7 @@ public sealed partial class TypeChecker
                 return;
 
             default:
-                CheckLeafValue(value, requiredType, position, scope, boundNames, origin);
+                CheckLeafValue(value, requiredType, position, scope, boundNames, origin, unionRule);
                 return;
         }
     }
@@ -863,7 +930,8 @@ public sealed partial class TypeChecker
         string position,
         IReadOnlyDictionary<string, string> scope,
         HashSet<string>? boundNames,
-        ModuleDecl? origin)
+        ModuleDecl? origin,
+        bool unionRule = true)
     {
         // A position may be typed by an ALIAS over a container
         // (`type Amounts: List<Status>`), in which case the container shape —
@@ -873,6 +941,8 @@ public sealed partial class TypeChecker
         // follow them too, but the element unwrap below keyed on the literal
         // name, so an alias whose chain ends in a CONTAINER never reached it.
         requiredType = ResolveContainerShape(requiredType, origin);
+
+        CheckInstantLiteral(value, requiredType, position, origin);
 
         // CONTAINER ELEMENT POSITIONS (PR #624 review, round 5). The emitter
         // COERCES a literal into its declared ELEMENT type — `EmitCoerced`
@@ -912,6 +982,9 @@ public sealed partial class TypeChecker
                     return;
             }
         }
+
+        if (!unionRule)
+            return;
 
         var required = ResolveUnionEntry(requiredType.Name, origin);
         if (required is null)
@@ -1645,6 +1718,91 @@ public sealed partial class TypeChecker
             return declared;
         }
         return declared;
+    }
+
+    /// <summary>
+    /// The terminal type name an alias chain reaches, resolving in the module
+    /// that WROTE the reference — the scalar sibling of
+    /// <see cref="ResolveContainerShape"/>, which answers for containers and
+    /// hands back the written type when the chain ends at a scalar.
+    /// </summary>
+    private string ResolveScalarBaseName(TypeRef declared, ModuleDecl? origin)
+    {
+        var foreign = origin is not null && !ReferenceEquals(origin, _currentModule)
+            ? OriginScopeOf(origin)
+            : null;
+
+        var current = declared;
+        for (var depth = 0; depth < AliasChainDepthCap; depth++)
+        {
+            if (current.TypeArgs.Count > 0)
+                return current.Name;
+
+            if (foreign is not null)
+            {
+                var foreignAlias = foreign.LookupAlias(current.Name);
+                if (foreignAlias is null)
+                    return current.Name;
+                current = foreignAlias.Value.Base;
+                continue;
+            }
+
+            if (ResolveTypeEntry(current.Name)?.Declaration is TypeAliasDecl alias)
+            {
+                current = alias.BaseType;
+                continue;
+            }
+
+            return current.Name;
+        }
+        return current.Name;
+    }
+
+    /// <summary>
+    /// The <c>DateTime</c>-literal half of "the offset comes from the value,
+    /// never from the machine" (the ADR "Host instants must carry their own
+    /// offset").
+    /// <para>
+    /// A string literal in a <c>DateTime</c> position lowers to
+    /// <c>DateTimeOffset.Parse</c>, whose <c>DateTimeStyles</c> default assumes
+    /// the MACHINE's zone for offset-less text. A literal in a <c>verify</c> row
+    /// or an <c>example</c> therefore denoted a different instant on a different
+    /// machine, which is the worse half of #724: the tool that promises a
+    /// machine-independent answer produced a machine-dependent one.
+    /// </para>
+    /// <para>
+    /// The accepted set is <see cref="HostInstantFormats"/> — the same table the
+    /// boundary parser matches — so a text the boundary refuses cannot compile
+    /// as a literal either. The refusal names which of the two questions failed:
+    /// a well-formed text missing only its zone, or a text that is no instant
+    /// at all.
+    /// </para>
+    /// </summary>
+    private void CheckInstantLiteral(
+        AstNode value, TypeRef requiredType, string position, ModuleDecl? origin)
+    {
+        if (value is not LiteralExpr { Kind: LiteralKind.String } literal)
+            return;
+        if (!string.Equals(ResolveScalarBaseName(requiredType, origin), "DateTime", StringComparison.Ordinal))
+            return;
+
+        var text = literal.RawValue;
+        var verdict = HostInstantFormats.Classify(text);
+        if (verdict == HostInstantFormats.Verdict.Zoned)
+            return;
+
+        var explanation = verdict == HostInstantFormats.Verdict.ZoneMissing
+            ? "it gives a date and a time but no zone, so it names no instant — add 'Z' " +
+              "for UTC, or an offset such as '+02:00'"
+            : "it is outside the accepted ISO 8601 instant formats — write a date, a time, " +
+              "and a zone, as in '2026-01-01T00:00:00Z'";
+
+        _diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.InstantLiteralWithoutOffset,
+            $"Literal \"{text}\" cannot be a `DateTime` — the declared type of {position}. " +
+            $"A `DateTime` is one exact instant and takes its offset from the value: {explanation}.",
+            DiagnosticSeverity.Error,
+            literal.Location));
     }
 
     /// <summary>The type an INDEX into <paramref name="container"/> yields —

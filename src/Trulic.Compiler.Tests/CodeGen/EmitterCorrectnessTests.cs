@@ -218,8 +218,15 @@ public class EmitterCorrectnessTests
             """);
 
         Assert.Contains("new byte[] { 0x01, 0x02 }", code);
+        // The styles are part of the coercion, not decoration (#724): the
+        // literal has already been refused unless it carries its own offset, so
+        // `AssumeUniversal` never applies, and `AdjustToUniversal` puts the
+        // value at offset zero — where every generated ingress puts one.
         Assert.Contains(
-            "DateTimeOffset.Parse(\"2024-01-01T00:00:00Z\", System.Globalization.CultureInfo.InvariantCulture)",
+            "DateTimeOffset.Parse(\"2024-01-01T00:00:00Z\", "
+            + "System.Globalization.CultureInfo.InvariantCulture, "
+            + "System.Globalization.DateTimeStyles.AssumeUniversal "
+            + "| System.Globalization.DateTimeStyles.AdjustToUniversal)",
             code);
     }
 
@@ -278,7 +285,10 @@ public class EmitterCorrectnessTests
             """);
 
         Assert.Contains(
-            "DateTimeOffset.Parse(\"2024-01-01T00:00:00Z\", System.Globalization.CultureInfo.InvariantCulture)",
+            "DateTimeOffset.Parse(\"2024-01-01T00:00:00Z\", "
+            + "System.Globalization.CultureInfo.InvariantCulture, "
+            + "System.Globalization.DateTimeStyles.AssumeUniversal "
+            + "| System.Globalization.DateTimeStyles.AdjustToUniversal)",
             code);
     }
 

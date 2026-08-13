@@ -988,6 +988,9 @@ public static class ExpressionEmitter
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
         const string Invariant = "System.Globalization.CultureInfo.InvariantCulture";
+        const string InstantStyles =
+            "System.Globalization.DateTimeStyles.AssumeUniversal "
+            + "| System.Globalization.DateTimeStyles.AdjustToUniversal";
         // Applied without typing the VALUE, which this method cannot do — and
         // it does not need to. Every hop's conversion is emitted in both
         // directions (`Flag`→`Bit` and `Bit`→`Flag`), so writing the hops out
@@ -1011,7 +1014,14 @@ public static class ExpressionEmitter
             switch (targetType.Name)
             {
                 case "Uuid": return $"new Guid({EmitLiteral(strLit)})";
-                case "DateTime": return $"DateTimeOffset.Parse({EmitLiteral(strLit)}, {Invariant})";
+                // The literal has already been refused unless it carries its own
+                // offset (TRULIC2105), so `AssumeUniversal` never applies and no
+                // zone comes from the machine. `AdjustToUniversal` puts the
+                // value at offset zero, which is where every generated ingress
+                // puts one — so a `+02:00` literal and its `Z` spelling are the
+                // same stored value, not merely the same instant.
+                case "DateTime":
+                    return $"DateTimeOffset.Parse({EmitLiteral(strLit)}, {Invariant}, {InstantStyles})";
                 case "Date": return $"DateOnly.Parse({EmitLiteral(strLit)}, {Invariant})";
                 case "Time": return $"TimeOnly.Parse({EmitLiteral(strLit)}, {Invariant})";
             }

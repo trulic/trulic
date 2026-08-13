@@ -685,6 +685,34 @@ there: a `System.DateTime` is accepted under every `Kind`, because reading its
 date or time part applies no offset. A `System.DateTimeOffset` gives its **UTC**
 date and time, which is the same instant the `DateTime` row denotes.
 
+**A `DateTime` literal obeys the same rule.** A literal in Trulic source is text,
+so it must carry its own offset too. `"2026-01-01T00:00:00Z"` and
+`"2026-01-01T02:00:00+02:00"` compile; `"2026-01-01T00:00:00"` and
+`"2026-01-01"` are `TRULIC2105`, and so is any text outside the accepted instant
+formats above. The compiler matches the same closed format set the boundary
+parser matches, so a text a host may pass in is a text an author may write down.
+The refusal is a soundness floor: a literal in a `verify` row that took its
+offset from the machine made the tool that promises a machine-independent answer
+produce a machine-dependent one, which is the worse half of the defect.
+
+**Every generated ingress normalizes to UTC.** A `DateTimeOffset` that reaches
+generated code at a non-zero offset is stored at offset zero: `shape` and
+`entity` record constructors, their properties (so a `with` expression and an
+object initializer normalize as well as the constructor), union variant
+factories, alias conversions, function parameters, capability parameters
+(`Moment`), and transition entry methods. `+02:00` is legal input and loses
+nothing — it names an exact instant, and normalization reads the offset from the
+value. This is what makes "a stored instant sits at offset zero" an invariant
+rather than a convention: a `shape` constructor is public, so a host reaches the
+domain without passing a boundary parser.
+
+Two limits are deliberate. Normalization cannot repair a host `System.DateTime`
+with `Kind.Unspecified`, because that value is already the wrong instant before
+generated code runs — the analyzer shipped with the source generator refuses that
+conversion where it happens. And an instant that reaches storage only through a
+**type parameter** — `Box<DateTime>` over `shape Box<T> { Item: T }` — keeps the
+offset it arrived with, because the generic definition cannot normalize a `T`.
+
 There is no `float` / `double`. `Decimal` is the only fractional type, because
 IEEE 754 cannot be soundly encoded against the narrow SMT tier — admitting it
 would force every proof that touched it into `refused` / `unverified` and leak
@@ -746,6 +774,22 @@ two sanctioned ingest seams:
 implicit conversions bypass normalization. Route untrusted or user-entered text
 through the boundary parsers; host code that constructs values directly is
 responsible for handing over NFC strings.
+
+**Concatenation joins text with text.** `+` on a `String` requires the other
+operand to be a `String` too. `label + "!"` compiles, and so does `label + code`
+where `code` is a constrained alias over `String` — an alias renames its base and
+does not change how the value renders. Every other operand is `TRULIC2106`.
+
+The reason is the same one that governs an instant's offset. `label + at`
+compiled to an implicit host `ToString()` under the **ambient culture**, so one
+value produced different text on different machines: measured over seven
+cultures, one `DateTime` renders seven ways in three different calendars, a
+`Decimal` five ways and an `Integer` four. A `pure` function returned a
+machine-dependent answer. An implicit rendering also picks a format the domain
+never chose, which is why `Boolean`, `Uuid` and `Bytes` are refused as well even
+though their text is the same in every culture: `"True"` and `"System.Byte[]"`
+are no more chosen than `"01.01.2026"`. State the format where the text is
+built — that belongs at the host boundary, with presentation, not in the domain.
 
 **`contains` and `split`.** `s.contains(t)` is an ordinal substring test; every
 string contains the empty string. `s.split(sep)` splits on the ordinal

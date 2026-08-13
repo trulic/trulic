@@ -149,6 +149,8 @@ public static class EntityEmitter
         IReadOnlyList<string> identityFields,
         IReadOnlyList<FieldDecl> allFields)
     {
+        CommonEmitter.EmitInstantNormalization(sb, allFields);
+
         // An entity is equal by IDENTITY, so only the identity fields reach the
         // comparison — the domain rule, and the one the SMT model reads through
         // `ModuleAnalysis.AggregateEquality`.
