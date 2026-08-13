@@ -115,6 +115,15 @@ to weigh.
   (phase 3): subscribe, request the bots, poll CI, and only spawn or resume an
   agent **when a fix is actually needed**. Never open a fresh branch for a PR
   that already exists; that duplicates work and leaves the user's PR unmanaged.
+- **Group by cause before you sequence.** A list of issues is a list of
+  *symptoms*, and one PR per symptom is the most expensive shape available.
+  Read the whole list first and ask, for each item, which single wrong decision
+  produces it. Then make each work item a **cause**, and record the issues it
+  closes. A cause-level item costs one gate and closes several issues; an
+  instance-level item costs one gate and closes one. Where two items genuinely
+  resist grouping, they are separate — say so and sequence them normally. This
+  pass also finds the causes *nobody filed*: a symptom list has holes exactly
+  where no one happened to look, and those holes are invisible until you group.
 - **Classify by priority.** Blockers first, polish last. This is the order you
   merge in and how you separate release-critical from nice-to-have.
 - **Group / split by PR.** Bundle related items into one PR when it cuts gate
@@ -183,6 +192,28 @@ When a PR opens:
   reviews, but a PR *going green* arrives only when you poll. (GitHub's
   `check_run`/`check_suite` webhooks can carry success in general; this is about
   what the harness surfaces.) So build a poll into your reconciles (below).
+- **Scope every review to the diff.** A reviewer told to find anything wrong
+  *nearby* returns an audit, and an audit's findings become tracker entries
+  rather than fixes — the change under review cannot absorb them. Point each
+  review at the diff, and say in the brief that **"no findings" is an expected,
+  good outcome**, so the reviewer has no incentive to manufacture one. Widening
+  the question from "is this change correct" to "what else is wrong here" is
+  what turns a gate into a defect generator. And make every accepted finding
+  **state its link to the diff** — the changed line it lives on, or the causal
+  chain from the change to the defect. Scoping the *brief* is not enough on its
+  own, because "fix what you find" will then absorb whatever comes back: a
+  finding that cannot name its link is a pre-existing defect the PR is about to
+  adopt: it goes to the cause list by default, and the PR takes it only as the
+  stated scope decision described under "fix what you find" below.
+- **Pin the review's base by SHA, never by a ref name.** A reviewer that
+  compares against a local `main` is comparing against whatever that ref last
+  fetched, and a stale one silently reintroduces every already-merged fix as a
+  "difference this PR caused". That produced a confident, well-evidenced,
+  entirely false high-severity finding on this pattern's own run. Name the base
+  SHA in the brief, and require the reviewer to report **the base SHA it
+  actually compared against** — not just the head it built. A review can name
+  the right head and still have measured against a stale base, which is exactly
+  the failure this rule exists to catch.
 - **Triage every finding.** For each review comment, verify against the *actual
   code* — don't reflexively forward a bot's output, and don't reflexively
   dismiss it either:
@@ -292,15 +323,21 @@ When a PR opens:
   reviewable — but *finish the job*: land the adjacent tests, docs, and small
   refactors the change genuinely needs rather than splitting them into follow-up
   stubs. What stays out is unrelated *planned* work, not the work that completes
-  this one — and defects the review itself surfaces are absorbed regardless
-  (next bullet). The gate itself runs on every PR without exception — that
+  this one — and defects the review itself surfaces are absorbed on the terms
+  in the next bullet: freely when they state a link to the diff, and otherwise
+  only as a scope decision you make out loud. The gate itself runs on every PR
+  without exception — that
   consistency is how a regression is kept out of a release.
 - **Fix what you find; filing is the last resort.** Review rounds surface
   defects the plan never listed. Filing one is cheap, always defensible, and
   always in scope — which is exactly why it becomes the default and the tracker
   grows faster than the fix rate. **Fix it in the PR that found it** — grow the
-  PR's scope rather than the tracker, even when the defect is pre-existing or
-  sits outside the slice under review. File only in extreme cases: the fix is
+  PR's scope rather than the tracker, even when the defect is pre-existing —
+  provided it states its link to the diff (above). A finding that cannot name
+  one is not automatically absorbed: taking it is a **scope decision you make
+  out loud**, saying why this PR rather than the cause list, because that is the
+  choice that turns a gate into an eleven-round PR when it is made silently.
+  File only in extreme cases: the fix is
   its own feature-sized effort (owner-level contract rework needing its own
   differential test surface), or it hinges on a decision only the user can make
   (product or design direction the code cannot settle) — and then say *which*.
@@ -308,6 +345,13 @@ When a PR opens:
   as CI-green evidence (a probe-corpus entry where the repo has a mechanism for
   that defect class, a skipped test naming the issue otherwise), not an
   intention.
+  **Keep the ledger, because the rule above fails silently.** Every filing is
+  defensible *on its own* — that is exactly why the exception gets used a dozen
+  times without anyone noticing. Count filings and closures in the tracking
+  file. A run that files more than it closes is a failed strategy, not a
+  productive one, however good each individual decision looked. When filings
+  pull ahead, stop hunting for new defects and re-group what is already open by
+  cause — the fix rate only moves when the work items become causes.
 - **Your thinking time is cheap; a wrong merge is expensive.** Take the time to
   triage properly rather than rubber-stamping green.
 
