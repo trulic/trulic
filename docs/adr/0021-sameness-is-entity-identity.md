@@ -39,9 +39,11 @@ To distinguish them, give the domain a field that says how.
 
 ## Consequences
 
-- **A host reference type does not weaken it.** A Trulic type may lower to a host
-  reference type. Its emitted code then carries value equality. ADR-0020
-  applies this rule to `Bytes`, whose host type is `byte[]`.
+- **An emitted composite carries the rule.** A Trulic type may lower to a host
+  reference type. Its emitted record then carries value equality, so the
+  composite compares by content. ADR-0020 applies this to `Bytes`, whose host
+  type is `byte[]`. Two bare `Bytes` operands reach no emitted record, and still
+  compare by reference (#723).
 - **Physical instance is a host concern.** A host may key a cache or a registry
   by object identity. It does that in host code, at the boundary. The
   specification makes no such claim.
