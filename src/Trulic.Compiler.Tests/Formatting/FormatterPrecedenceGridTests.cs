@@ -39,22 +39,22 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// such as unary and <c>with</c>.
 /// </para>
 /// <para>
-/// Each cell asserts two independent things. Neither restates the precedence
-/// table:
+/// Each cell asserts three independent properties. None restates the precedence
+/// table, and none stores text:
 /// <list type="number">
-///   <item>a committed golden pins the rendered text, for every cell at once
-///   (regenerate with <c>UPDATE_GOLDENS=1</c> and read the diff);</item>
-///   <item>the rendered text re-parses to the SAME TREE as its source. A golden
-///   cannot make this assertion, because a person can regenerate a golden.
-///   <c>a * (1 - b)</c> and <c>a * 1 - b</c> stay different programs.</item>
+///   <item>the render re-parses to the SAME TREE as its source, so a needed
+///   parenthesis cannot be DROPPED. <c>a * (1 - b)</c> and <c>a * 1 - b</c>
+///   stay different programs.</item>
+///   <item>every parenthesis pair the render holds is REQUIRED: removing it
+///   changes the tree or stops the parse. The first property is blind to a
+///   parenthesis the printer ADDS and does not need.</item>
+///   <item>the render writes no two spaces in a row, which is the token
+///   spacing a tree comparison cannot see.</item>
 /// </list>
 /// </para>
 /// </summary>
 public class FormatterPrecedenceGridTests
 {
-    private static string GoldenPath => Path.Combine(
-        GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Formatting", "Goldens", "precedence-grid.txt");
-
     /// <summary>The text the expression printer answers an unknown node with.</summary>
     private const string UnsupportedMarker = "/* unsupported expr:";
 
@@ -192,8 +192,7 @@ public class FormatterPrecedenceGridTests
     /// <summary>
     /// The probe must find the operators, or the grid below is an empty
     /// tautology. Pinning the exact set also makes an operator's ARRIVAL
-    /// visible. A new one fails here, and the failure says to regenerate the
-    /// grid golden.
+    /// visible. A new one fails here.
     /// </summary>
     [Fact]
     public void TheProbe_FindsExactlyTheLanguagesBinaryOperators()
@@ -230,8 +229,8 @@ public class FormatterPrecedenceGridTests
 
     /// <summary>
     /// The leaf spellings, pinned exactly. A token kind that starts parsing as a
-    /// leaf fails here, and the failure says to regenerate the golden. Without
-    /// this the atom axis could silently shrink to nothing.
+    /// leaf fails here. Without this the atom axis could silently shrink to
+    /// nothing.
     /// </summary>
     [Fact]
     public void TheProbe_FindsExactlyTheseLeafSpellings()
@@ -578,7 +577,7 @@ public class FormatterPrecedenceGridTests
         Assert.True(unspelled.Length == 0,
             "The expression printer prints " + string.Join(", ", unspelled)
             + ", and the grid has no spelling for it. No cell ever nests one. Add an instance, and the "
-            + "position for each slot the kind holds an expression in. Then regenerate the golden.");
+            + "position for each slot the kind holds an expression in.");
 
         var stale = spelled.Keys.Where(s => !ExpressionKinds().Contains(s)).ToArray();
         Assert.True(stale.Length == 0,
@@ -728,24 +727,35 @@ public class FormatterPrecedenceGridTests
         }
     }
 
+    /// <summary>
+    /// The gate. Three properties over every cell, and no stored text.
+    /// <list type="number">
+    ///   <item>the render re-parses to the SAME TREE. A parenthesis the printer
+    ///   DROPS and the grammar needs moves the tree.</item>
+    ///   <item>every parenthesis pair the render holds is REQUIRED. A pair is
+    ///   required when removing it changes the tree or stops the parse. A
+    ///   parenthesis the printer ADDS and does not need leaves the tree alone,
+    ///   so the first property is blind to it.</item>
+    ///   <item>the render holds no two spaces in a row. Token spacing moves no
+    ///   tree and needs no parenthesis, so the other two are blind to it.</item>
+    /// </list>
+    /// The first two bound the printer on both sides.
+    /// </summary>
     [Fact]
-    public void ParenthesisGrid_MatchesGolden_AndEveryCellReParsesToTheSameTree()
+    public void EveryCell_ReParsesToTheSameTree_AndKeepsOnlyTheParenthesesItNeeds()
     {
         Assert.NotEmpty(BinaryOperators());
         Assert.NotEmpty(ExpressionKinds());
         Assert.NotEmpty(AtomSpellings());
 
-        var sb = new StringBuilder();
-        var currentGroup = string.Empty;
         var rewritten = new List<string>();
+        var removable = new List<(string Cell, string Detail)>();
+        var spaced = new List<string>();
+        var cells = 0;
+
         foreach (var (group, source) in Cells())
         {
-            if (!string.Equals(group, currentGroup, StringComparison.Ordinal))
-            {
-                sb.Append(sb.Length == 0 ? "# " : "\n# ").Append(group).Append('\n');
-                currentGroup = group;
-            }
-
+            cells++;
             var parsed = TrulicParser.ParseExpression(source);
 
             // A cell whose text the expression grammar stops reading early
@@ -757,27 +767,229 @@ public class FormatterPrecedenceGridTests
                 + "did not read the whole template, so the cell would assert nothing.");
 
             var rendered = Formatter.FormatExpression(parsed);
-            sb.Append(source).Append('\n');
-            foreach (var line in rendered.Split('\n'))
-                sb.Append("  => ").Append(line).Append('\n');
 
-            // The semantic half: the printer may drop a redundant parenthesis,
-            // never a load-bearing one. Every cell is measured before the
-            // failure reports. One run thus names every position that lost a
+            // The printer may drop a redundant parenthesis, never a
+            // load-bearing one. Every cell is measured before the failure
+            // reports. One run thus names every position that lost a
             // parenthesis, not only the first.
             var reparsed = ParseOrNull(rendered);
             if (reparsed is null)
+            {
                 rewritten.Add($"{group}: `{source}` prints text no parse reads back — `{rendered}`");
-            else if (!string.Equals(Dump(parsed), Dump(reparsed), StringComparison.Ordinal))
+                continue;
+            }
+
+            var tree = Dump(parsed);
+            if (!string.Equals(tree, Dump(reparsed), StringComparison.Ordinal))
+            {
                 rewritten.Add($"{group}: `{source}` prints a DIFFERENT program — `{rendered}`");
+                continue;
+            }
+
+            if (DoubleSpace(rendered))
+                spaced.Add($"{group}: `{source}` prints `{rendered}`");
+
+            foreach (var pair in ParenthesisPairs(rendered))
+            {
+                var without = rendered.Remove(pair.Close, 1).Remove(pair.Open, 1);
+                if (ParseOrNull(without) is { } same
+                    && string.Equals(tree, Dump(same), StringComparison.Ordinal))
+                {
+                    removable.Add((group, $"`{source}` prints `{rendered}`, and `{without}` is the "
+                        + "same program"));
+                }
+            }
         }
 
         Assert.True(rewritten.Count == 0,
-            "The printer dropped a load-bearing parenthesis in " + rewritten.Count + " cell(s):\n"
-            + string.Join("\n", rewritten));
+            "The printer dropped a load-bearing parenthesis in " + rewritten.Count + " of " + cells
+            + " cell(s):\n" + string.Join("\n", rewritten));
 
-        GoldenFile.AssertMatches(GoldenPath, sb.ToString(),
-            "Formatter parenthesis grid drift: a precedence or parenthesis decision changed.");
+        Assert.True(spaced.Count == 0,
+            "The printer writes two spaces in a row in " + spaced.Count + " of " + cells
+            + " cell(s):\n" + string.Join("\n", spaced));
+
+        RedundantParenthesisFaults(removable);
+    }
+
+    /// <summary>
+    /// The redundant parentheses, held to their IDENTITY and not to their
+    /// number. A total cannot see a SWAP: one printer branch stops writing a
+    /// known pair, another starts writing one somewhere else, the total is
+    /// unchanged, and two cells silently print differently. A redundant
+    /// parenthesis moves no tree in either direction, so nothing else in this
+    /// grid would notice.
+    /// <para>
+    /// A cell's name is the grid's own coordinate — the shape it nests and the
+    /// position it nests it in — so the exempt set is written in derived terms.
+    /// The count in each cell is pinned as well, so a SECOND redundant pair in
+    /// an already-exempt cell is a new fault and not a free ride.
+    /// </para>
+    /// <para>
+    /// The failure names the DIFFERENCE only. A gate that prints 92 lines on
+    /// every failure is a gate nobody reads.
+    /// </para>
+    /// </summary>
+    private static void RedundantParenthesisFaults(List<(string Cell, string Detail)> removable)
+    {
+        var byCell = removable
+            .GroupBy(r => r.Cell, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        var known = KnownRedundantCells();
+
+        var arrived = removable
+            .Where(r => !known.Contains(r.Cell))
+            .Select(r => $"  arrived: {r.Cell}: {r.Detail}")
+            .OrderBy(line => line, StringComparer.Ordinal);
+
+        var gone = known
+            .Where(cell => !byCell.ContainsKey(cell))
+            .Select(cell => $"  gone: {cell} no longer writes one")
+            .OrderBy(line => line, StringComparer.Ordinal);
+
+        var doubled = byCell
+            .Where(kv => kv.Value.Count != 1)
+            .Select(kv => $"  doubled: {kv.Key} writes {kv.Value.Count}, and one is known")
+            .OrderBy(line => line, StringComparer.Ordinal);
+
+        var faults = arrived.Concat(gone).Concat(doubled).ToList();
+        Assert.True(faults.Count == 0,
+            "The redundant parentheses moved in " + faults.Count + " cell(s). A pair that ARRIVES is new "
+            + "output nobody chose. A pair that is GONE is output a user had, removed without a "
+            + "decision. Neither changes the total, and neither moves a tree.\n" + Sample(faults));
+    }
+
+    /// <summary>
+    /// The first few faults, and a count of the rest. The exempt set holds 92
+    /// cells, and a change that moved all of them would otherwise print 92
+    /// lines. A failure nobody reads is the failure mode this gate replaced.
+    /// </summary>
+    private static string Sample(List<string> faults)
+    {
+        const int shown = 12;
+        var head = string.Join("\n", faults.Take(shown));
+        return faults.Count <= shown
+            ? head
+            : head + $"\n  … and {faults.Count - shown} more";
+    }
+
+    /// <summary>The positions whose printer arm wraps an operand for a reason
+    /// other than precedence. Every name is a position the grid offers, which
+    /// <see cref="EveryExemptCell_NamesACoordinateTheGridOffers"/> holds.</summary>
+    private static readonly string[] WrappedOperandPositions =
+    [
+        "index collection",
+        "left of !=", "left of &&", "left of *", "left of +", "left of -", "left of /",
+        "left of <", "left of <=", "left of ==", "left of >", "left of >=", "left of ||",
+        "member object",
+        "operand of !", "operand of -",
+        "right of !=", "right of &&", "right of *", "right of +", "right of -", "right of /",
+        "right of <", "right of <=", "right of ==", "right of >", "right of >=", "right of ||",
+        "rounded dividend", "rounded divisor",
+    ];
+
+    /// <summary>
+    /// The parenthesis pairs the printer writes today that the grammar does not
+    /// need, by the cell each one lives in. They are a record and not a fix:
+    /// removing one changes what users see, and this gate does not take that
+    /// decision.
+    /// <para>
+    /// The three block-bodied shapes share one position set exactly. That is
+    /// the printer's <c>IsBlockBodied</c> clause, which wraps an operand
+    /// whatever its precedence. <c>RoundedDivisionExpr</c> reaches only two
+    /// positions of its own.
+    /// </para>
+    /// </summary>
+    private static readonly ReadOnlyDictionary<string, IReadOnlyList<string>> RedundantParentheses =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        {
+            ["IfExpr"] = WrappedOperandPositions,
+            ["MatchExpr"] = WrappedOperandPositions,
+            ["TableExpr"] = WrappedOperandPositions,
+            ["RoundedDivisionExpr"] = ["right of +", "right of -"],
+        }.AsReadOnly();
+
+    private static HashSet<string> KnownRedundantCells() =>
+        RedundantParentheses
+            .SelectMany(kv => kv.Value.Select(position => $"{kv.Key} in {position}"))
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The exempt set names cells, so a shape or a position that leaves the
+    /// grid must not leave a name behind. A stale name would exempt a cell that
+    /// no longer exists, and hide the pair that replaced it.
+    /// </summary>
+    [Fact]
+    public void EveryExemptCell_NamesACoordinateTheGridOffers()
+    {
+        var positions = AllPositions().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        var shapes = ShapeSpellings().Keys.ToHashSet(StringComparer.Ordinal);
+
+        var staleShapes = RedundantParentheses.Keys
+            .Where(shape => !shapes.Contains(shape))
+            .OrderBy(shape => shape, StringComparer.Ordinal)
+            .ToArray();
+        Assert.True(staleShapes.Length == 0,
+            "The exempt set names " + string.Join(", ", staleShapes) + ", which the grid no longer spells.");
+
+        var stalePositions = RedundantParentheses.Values.SelectMany(v => v)
+            .Distinct(StringComparer.Ordinal)
+            .Where(position => !positions.Contains(position))
+            .OrderBy(position => position, StringComparer.Ordinal)
+            .ToArray();
+        Assert.True(stalePositions.Length == 0,
+            "The exempt set names " + string.Join(", ", stalePositions) + ", which the grid no longer offers.");
+    }
+
+    /// <summary>
+    /// Whether <paramref name="text"/> holds two spaces in a row where one
+    /// token meets the next. A tree comparison cannot see token spacing, and
+    /// nothing else in this grid can. Leading indentation is not one run of
+    /// this kind, and a string literal keeps its own spaces.
+    /// </summary>
+    private static bool DoubleSpace(string text)
+    {
+        foreach (var line in text.Split('\n'))
+        {
+            var body = line.TrimStart();
+            var inString = false;
+            for (var i = 0; i < body.Length; i++)
+            {
+                if (inString)
+                {
+                    if (body[i] == '\\') i++;
+                    else if (body[i] == '"') inString = false;
+                    continue;
+                }
+                if (body[i] == '"') inString = true;
+                else if (body[i] == ' ' && i + 1 < body.Length && body[i + 1] == ' ') return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Every parenthesis pair in <paramref name="text"/>, innermost
+    /// first. A string literal holds no delimiter.</summary>
+    private static List<(int Open, int Close)> ParenthesisPairs(string text)
+    {
+        var pairs = new List<(int, int)>();
+        var open = new Stack<int>();
+        var inString = false;
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (inString)
+            {
+                if (ch == '\\') i++;
+                else if (ch == '"') inString = false;
+                continue;
+            }
+            if (ch == '"') inString = true;
+            else if (ch == '(') open.Push(i);
+            else if (ch == ')' && open.Count > 0) pairs.Add((open.Pop(), i));
+        }
+        return pairs;
     }
 
     /// <summary>
@@ -1032,13 +1244,27 @@ public class FormatterPrecedenceGridTests
             ["BuildQuantified"] = NoCell + "a `proof` or `conjecture` block is a declaration member",
             ["BuildInitBlock"] = NoCell + "an entity `init` block is a declaration member",
             ["FieldRelative"] = NoCell + "a colon-bound comparison lives in a `verify` expectation, which "
-                + "no expression holds; Snapshots/precedence-parens/bound-field-chain covers it",
+                + "no expression holds; Snapshots/precedence-parens/bound-field-chain and the "
+                + "colon-bound rows of FormatterComparisonInverseGridTests cover it",
+            ["BuildNestedExpectation"] = NoCell + "a nested structural expectation lives in a `verify` "
+                + "expectation, which no expression holds; the nested-entry rows of "
+                + "FormatterComparisonInverseGridTests cover it",
+            ["BuildNestedEntry"] = NoCell + "it prints one entry of that same block, and the same rows "
+                + "cover it",
         }.AsReadOnly();
 
     /// <summary>
     /// The formatter's printers: a <c>DocBuilder</c> method that answers with a
-    /// <see cref="Doc"/> and takes a node the formatter prints. A compiler-made
+    /// <see cref="Doc"/> and takes something the AST owns. A compiler-made
     /// closure is not one.
+    /// <para>
+    /// "Something the AST owns" is namespace membership, not a list of node
+    /// types. A printer that takes a DECOMPOSITION rather than a node — the
+    /// factored entries of a colon-bound expectation — is still deciding how a
+    /// tree reads back, and a filter that asked only for an
+    /// <see cref="AstNode"/> parameter let those printers out of this gate
+    /// entirely.
+    /// </para>
     /// </summary>
     private static List<string> Printers()
     {
@@ -1051,11 +1277,47 @@ public class FormatterPrecedenceGridTests
             .Where(m => m.GetParameters().Any(param =>
                 param.ParameterType == typeof(AstNode)
                 || (typeof(AstNode).IsAssignableFrom(param.ParameterType)
-                    && printed.Contains(param.ParameterType.Name))))
+                    && printed.Contains(param.ParameterType.Name))
+                || DecomposesAnExpression(param.ParameterType)))
             .Select(m => m.Name)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>
+    /// A type that is not a node and yet carries one: the factored form of a
+    /// desugared expression, which <c>ComparisonPatterns</c> hands a printer in
+    /// place of the tree. A printer over one still chooses parentheses for the
+    /// operand it holds, so it belongs in this gate. Keying on "carries an
+    /// AstNode" rather than on the record names means the next decomposition is
+    /// caught on the day it lands.
+    /// </summary>
+    private static bool DecomposesAnExpression(Type type)
+    {
+        var element = type.IsGenericType && type.GetGenericArguments().Length == 1
+            ? type.GetGenericArguments()[0]
+            : type;
+        element = Nullable.GetUnderlyingType(element) ?? element;
+        return !typeof(AstNode).IsAssignableFrom(element) && CarriesANode(element, []);
+    }
+
+    private static bool CarriesANode(Type type, HashSet<Type> seen)
+    {
+        if (!seen.Add(type)) return false;
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (property.GetIndexParameters().Length != 0) continue;
+            var member = property.PropertyType;
+            member = Nullable.GetUnderlyingType(member) ?? member;
+            var element = member.IsGenericType && member.GetGenericArguments().Length == 1
+                ? member.GetGenericArguments()[0]
+                : member;
+            element = Nullable.GetUnderlyingType(element) ?? element;
+            if (typeof(AstNode).IsAssignableFrom(element)) return true;
+            if (element.Assembly == typeof(AstNode).Assembly && CarriesANode(element, seen)) return true;
+        }
+        return false;
     }
 
     /// <summary>

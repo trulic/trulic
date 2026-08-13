@@ -214,6 +214,16 @@ When a PR opens:
   actually compared against** — not just the head it built. A review can name
   the right head and still have measured against a stale base, which is exactly
   the failure this rule exists to catch.
+- **A gate has a size, and the coordinator owns it.** Deriving an axis properly
+  has no natural stopping point — a wider one is always available. Widening the
+  axis and strengthening the pin **multiply**, and this pattern's own run
+  ordered both on one PR: it reached 130,369 lines before anyone asked what the
+  product cost. Three widenings (480 → 2,430 → 10,722 cells) each looked like
+  convergence and were the gate growing to meet the surface. So before you
+  direct a widening, ask what it will cost in lines and what it buys that the
+  current gate misses. And when a reviewer shows a pin is blind to something,
+  the answer is usually to **state the missing property**, not to pin more text
+  — a gate whose failure message nobody can read gets regenerated, not reviewed.
 - **Triage every finding.** For each review comment, verify against the *actual
   code* — don't reflexively forward a bot's output, and don't reflexively
   dismiss it either:

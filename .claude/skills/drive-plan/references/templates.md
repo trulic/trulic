@@ -29,8 +29,10 @@ each against the code — some may already be fixed.>
 
 ## Method (strict)
 1. TEST-FIRST: write a failing test that reproduces each behavior BEFORE fixing.
-   Prefer the repo's strongest pinning (exact golden / round-trip execute /
-   exact diagnostic code+message+location+count — not Contains/existence).
+   Pin it by the strongest STATED property the behavior admits (round-trip
+   execute / an invariant derived from the output / exact diagnostic
+   code+message+location+count), and keep a golden for what no property can
+   state — never Contains/existence, and never a golden nobody can read.
    Confirm each is RED before the fix (or report "already fixed" with evidence).
 2. Fix minimally and correctly. Watch adjacent cases so you don't regress them.
 3. Full build clean (0 warnings if the repo treats warnings as errors); run the

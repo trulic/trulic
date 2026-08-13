@@ -136,6 +136,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The parenthesis grid states its properties instead of storing 11,177 lines
+  of golden.** The golden pinned every character of 2,585 cells, and a failure
+  printed near 400 KB with no usable diff. A diff nobody reads gets
+  regenerated, not reviewed. Three derived properties replace it, and each one
+  answers a question the others cannot. The render re-parses to the same tree,
+  so a needed parenthesis cannot be DROPPED. Every parenthesis pair the render
+  holds is REQUIRED, tested by removing it and re-parsing — the only side that
+  sees a parenthesis the printer ADDS, because that one leaves the tree alone.
+  The render writes no two spaces in a row, which is the token spacing a tree
+  comparison cannot see. Every mutation the golden killed still dies, and the
+  counts are in the pull request. The property found what the golden hid: the
+  printer writes 92 parenthesis pairs the grammar does not need. Removing one
+  changes what a user sees, so `FormatterPrecedenceGridTests` records them and
+  does not fix them. It records each one by IDENTITY — the cell it lives in, in
+  the grid's own shape-and-position coordinates. A total cannot see a swap: one
+  branch stops writing a known pair, another starts writing one elsewhere, the
+  total holds at 92, and no tree moves. A pair that arrives, disappears or moves
+  now fails, and the failure prints the difference and not the set.
+
+- **`compile format` keeps every term of a colon-bound expectation, and keeps
+  a nested one nested.** The formatter deleted a term:
+  `Total: > 30.00 && x + y` printed `Total: > 30.00 && + y`. Two parser
+  productions give a comparison a left operand the author never wrote, and a
+  printer that writes either form back must put that operand back. One printer
+  asked `ComparisonPatterns` and the other did not, so it factored a field out
+  of every chain entry — including entries that never held it.
+  Three defects, one cause:
+  - a chain entry the bound field does not root lost its left operand.
+    `&& x + y` printed `&& + y`, and `&& Total + y` did the same: the printer
+    read the operator and the right operand, and never asked whose comparison
+    it was.
+  - a chain entry that nests logical operators lost its parentheses.
+    `Total: > 1 && (a || b) && c` re-parsed as a different tree, because the
+    printer walked into a right operand the author had already grouped.
+  - a nested structural expectation was flattened. `Line: { Qty: > 0 }` printed
+    `Line.Qty > 0`, which is the colon-less form TRULIC2068 refuses — so
+    `compile format` turned a file that passed `compile check` into one that
+    fails it. The parser records no path for a nested block, so the inverse
+    reads the block's path back out of the paths its entries share. An entry
+    may carry a sub-path of its own (`Line: { Detail.Qty: 2, Price: 3 }`), so
+    the block's path is the longest prefix EVERY entry shares; the first
+    entry's path alone would leave each sibling outside the block.
+  `ComparisonPatterns` now owns all three inverses and hands a printer the
+  decomposition rather than the tree, so a printer cannot reach the leading
+  form without the operand that belongs to it.
+  `FormatterComparisonInverseGridTests` derives its axes from the parser — the
+  positions from the IL of the productions that synthesize a left operand, the
+  operators and the chain connectors by probing each position — and asserts
+  every cell re-parses to the same tree. A nested block crosses the SHAPE of
+  each entry's path with the COUNT of entries, because reading the block's path
+  back depends on both. Idempotence cannot state that property: both of its
+  sides come from the printer, so a dropped term is dropped identically twice
+  and the check passes.
+  The grid's two halves answer two questions, and each is blind to the other's.
+  The tree comparison ignores layout by construction, so every cell also holds
+  DERIVED layout rules over the text: no line past the width where the TEXT
+  shows a break, indent depth EQUAL to the nesting the delimiters carry, no
+  trailing whitespace, exactly one trailing newline, blank lines as separators
+  only, the trailing comma a break adds, and idempotence at one width. Each cell
+  is rendered wide and narrow, because the nested block prints on one line at
+  the default width. No rule asks the printer: a rule that reads a second render
+  takes both of its sides from the subject, and then a lost break point is
+  invisible to it.
+  Reading the block's path back is bounded by the SHORTEST entry, not the
+  first, so the entry shapes cross a two-segment sub-path and a bare entry whose
+  path is a strict PREFIX of another's — the arrangement that puts a short entry
+  after a long one. The tail axis crosses where a chain tail is ROOTED as well:
+  under the block, at the block's own path, away from it, or away and deeper
+  than it. Those dimensions are what tell the block's real bound from narrower
+  ones that agree on every simpler shape.
+
 - **`compile format` keeps every parenthesis the grammar needs** (#440). The
   formatter rewrote legal files into illegal ones, or into different programs.
   Seven positions lost their parentheses:

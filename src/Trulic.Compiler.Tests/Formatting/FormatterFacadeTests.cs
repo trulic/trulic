@@ -136,14 +136,15 @@ public class FormatterFacadeTests
     }
 
     /// <summary>
-    /// The colon-bound comparison chain is re-rendered by factoring the bound
-    /// field out of each comparison. A predicate that is not a comparison at all
-    /// cannot be factored, and the builder prints it whole rather than dropping
-    /// it — the shape the parser never builds, kept honest here because the
-    /// alternative to a wrong render is a silently missing expectation.
+    /// A colon-bound item whose predicate is not a comparison cannot be
+    /// factored, and the parser never builds one. The builder declines to the
+    /// BARE form, which keeps the predicate a predicate: the colon form would
+    /// re-parse as a <c>Field: value</c> equality, moving the expression into
+    /// the <c>Field</c> slot and leaving <c>Predicate</c> null. Losing the
+    /// colon is a layout change; losing the slot is a different program.
     /// </summary>
     [Fact]
-    public void ColonBoundPatternItem_WithANonComparisonPredicate_RendersThePredicateWhole()
+    public void ColonBoundPatternItem_WithANonComparisonPredicate_DeclinesToTheBareForm()
     {
         var item = new VerifyPatternItem(null, new IdentifierExpr("opaque", Origin), Origin)
         {
@@ -166,8 +167,25 @@ public class FormatterFacadeTests
             new FormattingOptions(100, IndentStyle.Spaces2));
 
         Assert.Equal(
-            "module M\n\npure F(): Integer\n  verify \"v\" {\n    (1) is { Total: opaque }\n  }\n",
+            "module M\n\npure F(): Integer\n  verify \"v\" {\n    (1) is { opaque }\n  }\n",
             result.Output,
             StringComparer.Ordinal);
+
+        // The reason the bare form is the safe decline, measured on real
+        // source: it keeps the expression a predicate, and the colon form does
+        // not — it re-parses as a `Field: value` equality.
+        Assert.Null(ItemOf("opaque").Field);
+        Assert.Equal("opaque", Assert.IsType<IdentifierExpr>(ItemOf("opaque").Predicate).Name);
+
+        Assert.Null(ItemOf("Total: opaque").Predicate);
+        Assert.NotNull(ItemOf("Total: opaque").Field);
+    }
+
+    private static VerifyPatternItem ItemOf(string patternItem)
+    {
+        var source = "module M\n\npure F(): Integer\n  verify \"v\" {\n    (1) is { "
+            + patternItem + " }\n  }\n{ return 1; }\n";
+        var module = FormatterCorpus.Parse(source, $"`is {{ {patternItem} }}`");
+        return FormatterCorpus.Walk(module).OfType<VerifyPatternItem>().Single();
     }
 }
