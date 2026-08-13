@@ -187,10 +187,9 @@ public class DeclaredEqualityGateTests : IDisposable
 
     /// <summary>
     /// The cells that do NOT compare by value today, each against the issue
-    /// that explains it. Clean is the default: a type absent from this map must
-    /// compare by value, and a type present must NOT — asserted in both
-    /// directions, so a baselined entry fails and has to be retired rather than
-    /// quietly outliving the defect.
+    /// that explains it. Clean is the default. A type absent from this map must
+    /// compare by value, and a type present must NOT. The cell asserts both
+    /// directions, so a baselined entry fails when its fix lands.
     ///
     /// <para>The map is EMPTY, and that is the state to keep it in. An entry
     /// here says a defect is open, so it needs an issue and a fix.</para>

@@ -1250,9 +1250,9 @@ for entities, value-based for `Decimal` (§3.1.3). It is ordinal for `String`
 A trait declares none, and a trait-typed operand does not compile (TRULIC2079,
 below).
 Composition follows one recursion rule: **a composite compares each field or
-element by that field's declared equality**. Equality never changes depending
-on where a value sits inside a declared type, nor on whether it sits inside
-one at all.
+element by that field's declared equality**. Equality never changes with
+position. A value answers alike inside a declared type and as a bare
+operand.
 
 - **Entity inside a shape.** A shape's structural equality compares an
   entity-typed field by the entity's identity. Given

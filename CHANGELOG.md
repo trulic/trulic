@@ -22,10 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shape under a variant compares by content without any caller knowing it is
   there.
   **This changes programs that compile today.** Two values of a declared type
-  carrying equal byte content are now equal in `==`, in `check` predicates and
-  in `match` comparisons, where they were not; `GetHashCode` changes with
-  equality, so a host keying a collection by such a value sees different
-  bucketing. Comparing two BARE `Bytes` operands answers by content too
+  carrying equal byte content are now equal. That holds in `==`, in `check`
+  predicates and in `match` comparisons. `GetHashCode` changes with equality,
+  so a host keying a collection by such a value sees different bucketing. Comparing two BARE `Bytes` operands answers by content too
   (#723). `ExpressionEmitter` routes `==` through the same helper, so a
   comparison reaching no record applies declared equality. The same change
   closes a bare type parameter's hole (#738). C# gives one no `==` at all, and
@@ -38,10 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A failing row also renders a `Bytes` as hex rather than as its type name,
   which previously made a failure report an actual and an expected that read
   the same.
-  A gate now pins the rule it was missing: `DeclaredEqualityGateTests` derives
-  every built-in type name from the symbol table's own sets and asserts that
-  two values of equal content compare equal when the emitted program runs,
-  with no baselined cells.
+  A gate now pins the rule it was missing. `DeclaredEqualityGateTests` derives
+  every built-in type name from the symbol table's own sets. It then asserts
+  that two values of equal content compare equal when the emitted program
+  runs. No cell is baselined.
   A `rejects` row is NOT reached: one supplying a payload still passes
   unconditionally (#589), because comparing that payload needs an expectation
   classifier this change does not include.
