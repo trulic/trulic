@@ -1684,7 +1684,17 @@ pure FirstPage(products: List<Product>): Page<Product> {
 
 **Semantic rules for generic envelopes.** Because a generic envelope is data, not logic, a type parameter `T` is *opaque* — the envelope is defined for every instantiation, so it may not assume any capability a particular `T` might have:
 
-- **Type parameters are opaque in `check` clauses.** A value of type parameter `T` may appear in a check only through type-agnostic operations. Two qualify: equality (`==` / `!=`, per §3.7.5), and container operations whose result is `T`-free. `Items.length` is one, because its receiver is `List<T>` rather than a bare `T`. Ordering, arithmetic, member access, and indexing on a bare-`T` value are rejected as **TRULIC2089**. So `Page<T>`'s `PageNumber >= 1` and `Items.length <= PageSize` are legal, while `Range<T>`'s `Start <= End` (where `Start` / `End` are `T`) is not. There is no constraint system (`T: Comparable`). Equality on a bare `T` emits a call to the runtime equality helper. C# gives an unconstrained type parameter no `==` of its own (#738).
+- **Type parameters are opaque in `check` clauses.** A value of type parameter
+  `T` may appear in a check only through type-agnostic operations. Two qualify:
+  equality (`==` / `!=`, per §3.7.5), and container operations whose result is
+  `T`-free. `Items.length` is one, because its receiver is `List<T>` rather than
+  a bare `T`. Ordering, arithmetic, member access, and indexing on a bare-`T`
+  value are rejected as **TRULIC2089**. So `Page<T>`'s `PageNumber >= 1` and
+  `Items.length <= PageSize` are legal. `Range<T>`'s `Start <= End` is not,
+  because `Start` and `End` are `T`. There is no constraint system
+  (`T: Comparable`). Equality on a bare `T` emits a call to the runtime
+  equality helper. C# gives an unconstrained type parameter no `==` of its own
+  (#738).
 
 - **A generic type may not be an entity's identity.** Identity must be a scalar or an alias key; a type-argument-bearing identity field such as `Id: Wrapper<Uuid>` is rejected as **TRULIC2090**. A bare type parameter (`Id: T`) and a plain alias are permitted.
 

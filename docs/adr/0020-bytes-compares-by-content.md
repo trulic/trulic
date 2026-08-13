@@ -89,9 +89,9 @@ none. Each cell asserts both directions, so a baselined entry fails the day its
 fix lands.
 
 The gate executes the comparison in the emitted program, so its answer moves
-when the emitter changes. That is the property it needs: #723 was fixed in the
-emitter, while what `byte[]` is never changed. The `Bytes` cell retired itself
-on the commit that landed the fix.
+when the emitter changes. That is the property it needs. A defect like #723
+lives in the emitter, and `byte[]` itself never changes. So a baselined cell
+retires itself when its fix lands.
 
 ## What this does not reach
 
