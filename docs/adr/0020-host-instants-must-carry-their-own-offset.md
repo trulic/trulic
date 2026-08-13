@@ -119,9 +119,9 @@ Every literal in `examples/`, `probes/`, `stdlib/`, and `docs/` already carries
 
 - **The zero-offset invariant is not global, and this ADR does not claim it is.**
   Only a value the boundary parser produced carries offset `Zero`. Three paths
-  bypass the parser. Each keeps the offset the caller supplied. They are a
-  direct call to a generated function, a `Moment` capability argument, and a
-  source literal that spells an offset.
+  bypass the parser. Each keeps the offset the caller supplied. The paths are a
+  direct call to a generated function, a `Moment` capability argument, and an
+  offset-bearing source literal.
 
   The rule still holds on all three, because each takes the offset from the
   value and not from the machine. The **instant** is therefore correct and
