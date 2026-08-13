@@ -1,36 +1,22 @@
 using System;
 using PolicySeverity = Trulic.Verification.VerificationPolicy.DiagnosticSeverity;
-using PolicyState = Trulic.Verification.VerificationPolicy.VerificationState;
 
 namespace Trulic.Verification;
 
 /// <summary>
-/// Bridges the runtime's C# vocabulary onto the policy functions compiled
-/// from <c>VerificationPolicy.trulic</c> — the verified single source of
-/// truth for outcome folding, export mapping, diagnostic selection, and the
-/// exit-code decision. These methods translate representations only; every
-/// decision lives in the Trulic module.
+/// The half of the policy bridge that names a type the execution core cannot
+/// see: the SMT discharge vocabularies under <c>Smt/</c>, and the compiler's
+/// <see cref="Trulic.Compiler.Diagnostics.DiagnosticSeverity"/> a
+/// policy-selected diagnostic is reported at. The state and claim-kind
+/// vocabularies live in <see cref="VerificationStatePolicy"/>, which moved
+/// down to <c>Trulic.Verification.Execution</c> (ADR-0020).
+/// <para>
+/// These methods translate representations only; every decision lives in
+/// <c>VerificationPolicy.trulic</c>.
+/// </para>
 /// </summary>
-public static class VerificationStatePolicy
+public static class VerificationDischargePolicy
 {
-    public static PolicyState ToPolicy(this VerificationState state) => state switch
-    {
-        VerificationState.Verified => PolicyState.Verified,
-        VerificationState.Failed => PolicyState.Failed,
-        VerificationState.Unverified => PolicyState.Unverified,
-        VerificationState.Refused => PolicyState.Refused,
-        _ => throw new ArgumentOutOfRangeException(nameof(state), state, "unmapped verification state"),
-    };
-
-    public static VerificationState FromPolicy(PolicyState state) => state switch
-    {
-        PolicyState.Variants.Verified => VerificationState.Verified,
-        PolicyState.Variants.Failed => VerificationState.Failed,
-        PolicyState.Variants.Unverified => VerificationState.Unverified,
-        PolicyState.Variants.Refused => VerificationState.Refused,
-        _ => throw new ArgumentOutOfRangeException(nameof(state), state, "unmapped policy state"),
-    };
-
     public static Trulic.Compiler.Diagnostics.DiagnosticSeverity FromPolicy(PolicySeverity severity) => severity switch
     {
         PolicySeverity.Variants.Warning => Trulic.Compiler.Diagnostics.DiagnosticSeverity.Warning,
@@ -63,18 +49,4 @@ public static class VerificationStatePolicy
         Smt.RejectionProducibility.Verdict.Unknown => VerificationPolicy.Producibility.Unknown,
         _ => throw new ArgumentOutOfRangeException(nameof(verdict), verdict, "unmapped producibility verdict"),
     };
-
-    /// <summary>
-    /// The policy claim kind of a result row: module-VC rows are flagged by
-    /// <see cref="VerificationResult.Claim"/>; proof and conjecture rows by
-    /// their manifest entry-name prefix; everything else is a verify row.
-    /// </summary>
-    public static VerificationPolicy.ClaimKind ClaimKindOf(VerificationResult result)
-    {
-        ArgumentNullException.ThrowIfNull(result);
-        if (result.Claim != ModuleVcClaim.None) return VerificationPolicy.ClaimKind.ModuleVc;
-        if (result.EntryName.StartsWith("proof_", StringComparison.Ordinal)) return VerificationPolicy.ClaimKind.Proof;
-        if (result.EntryName.StartsWith("conjecture_", StringComparison.Ordinal)) return VerificationPolicy.ClaimKind.Conjecture;
-        return VerificationPolicy.ClaimKind.Verify;
-    }
 }

@@ -23,6 +23,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Trulic.Lsp.Tests", "Trulic.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Trulic.Verification", "Trulic.Verification\Trulic.Verification.csproj", "{152E578B-829B-4755-A648-665F2DF887CB}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Trulic.Verification.Execution", "Trulic.Verification.Execution\Trulic.Verification.Execution.csproj", "{6C1A9E2F-4D7B-4A3E-9F58-1B0C7E4D2A31}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Trulic.Verification.Tests", "Trulic.Verification.Tests\Trulic.Verification.Tests.csproj", "{D3FAE53C-4305-4E52-A688-98374AA9F9B9}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Trulic.Cli.Tests", "Trulic.Cli.Tests\Trulic.Cli.Tests.csproj", "{FA7ED726-8053-4EF4-AB20-4B12FD79AB85}"
@@ -157,6 +159,18 @@ Global
 		{152E578B-829B-4755-A648-665F2DF887CB}.Release|x64.Build.0 = Release|Any CPU
 		{152E578B-829B-4755-A648-665F2DF887CB}.Release|x86.ActiveCfg = Release|Any CPU
 		{152E578B-829B-4755-A648-665F2DF887CB}.Release|x86.Build.0 = Release|Any CPU
+		{6C1A9E2F-4D7B-4A3E-9F58-1B0C7E4D2A31}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6C1A9E2F-4D7B-4A3E-9F58-1B0C7E4D2A31}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6C1A9E2F-4D7B-4A3E-9F58-1B0C7E4D2A31}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6C1A9E2F-4D7B-4A3E-9F58-1B0C7E4D2A31}.Debug|x64.Build.0 = Debug|Any CPU
+		{6C1A9E2F-4D7B-4A3E-9F58-1B0C7E4D2A31}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{6C1A9E2F-4D7B-4A3E-9F58-1B0C7E4D2A31}.Debug|x86.Build.0 = Debug|Any CPU
+		{6C1A9E2F-4D7B-4A3E-9F58-1B0C7E4D2A31}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6C1A9E2F-4D7B-4A3E-9F58-1B0C7E4D2A31}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6C1A9E2F-4D7B-4A3E-9F58-1B0C7E4D2A31}.Release|x64.ActiveCfg = Release|Any CPU
+		{6C1A9E2F-4D7B-4A3E-9F58-1B0C7E4D2A31}.Release|x64.Build.0 = Release|Any CPU
+		{6C1A9E2F-4D7B-4A3E-9F58-1B0C7E4D2A31}.Release|x86.ActiveCfg = Release|Any CPU
+		{6C1A9E2F-4D7B-4A3E-9F58-1B0C7E4D2A31}.Release|x86.Build.0 = Release|Any CPU
 		{D3FAE53C-4305-4E52-A688-98374AA9F9B9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{D3FAE53C-4305-4E52-A688-98374AA9F9B9}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D3FAE53C-4305-4E52-A688-98374AA9F9B9}.Debug|x64.ActiveCfg = Debug|Any CPU

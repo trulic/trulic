@@ -115,6 +115,111 @@ public class ManifestLoaderTests
         Assert.Contains(entries, e => e.Name == "B2");
     }
 
+    /// <summary>
+    /// A manifest compiled against a namesake <c>VerifyEntry</c> from another
+    /// assembly — exactly what a domain assembly bound to a different
+    /// <c>Trulic.Runtime</c> produces. The fixture declares the type itself
+    /// and is compiled without a reference to the real runtime.
+    /// </summary>
+    private const string ForeignRuntimeFixture = """
+        using System;
+        using System.Collections.Generic;
+
+        namespace Trulic.Runtime.Verification
+        {
+            public sealed record VerifyEntry(string Name, int Line);
+        }
+
+        namespace Fixture.Verification
+        {
+            using Trulic.Runtime.Verification;
+
+            internal static class __TrulicVerificationManifest
+            {
+                public static readonly IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]
+                {
+                    new VerifyEntry("Foreign_Entry_1", 10),
+                };
+            }
+        }
+        """;
+
+    [Fact]
+    public void Discover_Reports_A_Problem_When_VerifyEntries_Binds_Another_Runtime()
+    {
+        var assembly = CompileFixture(ForeignRuntimeFixture, referenceTrulicRuntime: false);
+
+        var discovery = ManifestLoader.Discover(assembly);
+
+        Assert.Empty(discovery.Entries);
+        var problem = Assert.Single(discovery.Problems);
+        Assert.Contains("__TrulicVerificationManifest", problem.ManifestType, StringComparison.Ordinal);
+
+        // Both runtime identities must be named: the reader has to see which
+        // two assemblies disagree, not just that something failed.
+        var ours = typeof(Trulic.Runtime.Verification.VerifyEntry).Assembly.GetName();
+        var theirs = assembly.GetName();
+        Assert.Contains(ours.Name!, problem.Message, StringComparison.Ordinal);
+        Assert.Contains(theirs.Name!, problem.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Discover_Reports_No_Problem_For_A_Readable_Manifest()
+    {
+        var discovery = ManifestLoader.Discover(CompileFixture(ManifestFixture));
+
+        Assert.Equal(2, discovery.Entries.Count);
+        Assert.Empty(discovery.Problems);
+    }
+
+    [Fact]
+    public void Discover_Tolerates_A_Manifest_Without_ClaimDescriptors()
+    {
+        // An assembly built by a generator older than ADR-0021 has no
+        // ClaimDescriptors field; its verify rows must still arrive.
+        var discovery = ManifestLoader.Discover(CompileFixture(ManifestFixture));
+
+        Assert.Equal(2, discovery.Entries.Count);
+        Assert.Empty(discovery.Descriptors);
+        Assert.Empty(discovery.Problems);
+    }
+
+    [Fact]
+    public void Discover_Reads_ClaimDescriptors_When_The_Manifest_Carries_Them()
+    {
+        var fixture = """
+            using System.Collections.Generic;
+            using Trulic.Runtime.Verification;
+
+            namespace Descriptors.Verification;
+
+            internal static class __TrulicVerificationManifest
+            {
+                public static readonly IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]
+                {
+                    new VerifyEntry("V1", "d.trulic", 1, 1, "blk", 0UL, ctx => ctx.Pass()),
+                };
+
+                public static readonly IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]
+                {
+                    new ClaimDescriptor("proof_F_p", "d.trulic", 7, 3, "holds", ClaimKind.Proof, "D.F"),
+                    new ClaimDescriptor("conjecture_F_c", "d.trulic", 9, 3, "samples", ClaimKind.Conjecture, "D.F"),
+                };
+            }
+            """;
+
+        var discovery = ManifestLoader.Discover(CompileFixture(fixture));
+
+        Assert.Empty(discovery.Problems);
+        Assert.Equal(new[] { "V1" }, discovery.Entries.Select(e => e.Name));
+        Assert.Equal(
+            new[] { "proof_F_p", "conjecture_F_c" },
+            discovery.Descriptors.Select(d => d.Name));
+        Assert.Equal(
+            new[] { Trulic.Runtime.Verification.ClaimKind.Proof, Trulic.Runtime.Verification.ClaimKind.Conjecture },
+            discovery.Descriptors.Select(d => d.Kind));
+    }
+
     [Fact]
     public void Discovered_Entries_Execute_Through_VerificationExecutor()
     {
@@ -138,13 +243,15 @@ public class ManifestLoaderTests
     /// netstandard.dll (the surface <c>Trulic.Runtime</c> targets) are
     /// resolvable from the fixture.
     /// </summary>
-    private static Assembly CompileFixture(string source)
+    private static Assembly CompileFixture(string source, bool referenceTrulicRuntime = true)
     {
         var syntaxTree = CSharpSyntaxTree.ParseText(source);
-        var references = TrustedAssemblyReferences()
-            .Append(MetadataReference.CreateFromFile(
-                typeof(Trulic.Runtime.Verification.VerifyEntry).Assembly.Location))
-            .ToArray();
+        var references = TrustedAssemblyReferences();
+        if (referenceTrulicRuntime)
+        {
+            references = references.Append(MetadataReference.CreateFromFile(
+                typeof(Trulic.Runtime.Verification.VerifyEntry).Assembly.Location));
+        }
 
         var compilation = CSharpCompilation.Create(
             assemblyName: "FixtureAssembly_" + Guid.NewGuid().ToString("N"),

@@ -361,7 +361,7 @@ public static class ProofConjectureDispatcher
         return new Diagnostic(
             emit.Code,
             $"{kind} '{blockName}' on `{r.TargetFunction}` {verb}: {r.Message}",
-            VerificationStatePolicy.FromPolicy(emit.Severity),
+            VerificationDischargePolicy.FromPolicy(emit.Severity),
             new SourceLocation(r.Line, r.Column));
     }
 

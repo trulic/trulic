@@ -59,7 +59,7 @@ jobs:
 
       - name: Pack NuGet packages
         run: |
-          for proj in Trulic.Cli Trulic.Runtime Trulic.SourceGenerator; do
+          for proj in Trulic.Cli Trulic.Runtime Trulic.SourceGenerator Trulic.Verification.Execution; do
             dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts
           done
 

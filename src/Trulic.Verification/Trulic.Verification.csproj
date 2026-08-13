@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Trulic.Verification</RootNamespace>
-    <PackageId>Trulic.Verification</PackageId>
-    <Description>Unified verification runtime for Trulic — in-process executor for verify / proof / conjecture / whole-module VCs (ADR-0002). Compiles emitted domain code with Roslyn, loads the assembly, executes assertions, and dispatches proof discharge through a Trulic-AST→Z3 encoder.</Description>
-    <PackageTags>trulic;dsl;domain;verification;runtime</PackageTags>
+    <!-- The solver tier does not ship: an adopter takes
+         Trulic.Verification.Execution, and this assembly is toolchain-only
+         (ADR-0020). -->
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <!-- OutputItemType=Analyzer on the two ordinary references additionally
@@ -11,6 +12,10 @@
          the source generator (which bundles them when packaged) needs them. -->
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" OutputItemType="Analyzer" />
+    <!-- The solver-free execution core (ADR-0020). Its types keep the
+         Trulic.Verification namespace, so this reference is invisible to
+         every consumer. -->
+    <ProjectReference Include="..\Trulic.Verification.Execution\Trulic.Verification.Execution.csproj" />
     <!-- Dogfooding: the verification-outcome policy is written in Trulic
          (VerificationPolicy.trulic) and compiled into this assembly by the
          same source generator every adopter uses. -->
@@ -19,7 +24,6 @@
                       ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
-    <AdditionalFiles Include="VerificationPolicy.trulic" />
     <AdditionalFiles Include="SmtEncodingPolicy.trulic" />
     <AdditionalFiles Include="MutationPolicy.trulic" />
   </ItemGroup>

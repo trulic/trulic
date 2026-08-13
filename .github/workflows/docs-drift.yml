@@ -20,8 +20,9 @@ name: Docs Drift Check
 #   dotnet run --project src/Trulic.Cli -c Release -- \
 #     compile docs --input stdlib --output docs/generated/stdlib --deterministic --include-mermaid
 #   (and likewise per src project: src/Trulic.Compiler → docs/generated/toolchain/compiler,
-#    src/Trulic.Verification → toolchain/verification, src/Trulic.Cli → toolchain/cli,
-#    src/Trulic.Lsp → toolchain/lsp)
+#    src/Trulic.Verification → toolchain/verification,
+#    src/Trulic.Verification.Execution → toolchain/verification-execution,
+#    src/Trulic.Cli → toolchain/cli, src/Trulic.Lsp → toolchain/lsp)
 # then commit the result.
 
 on:
@@ -67,6 +68,7 @@ jobs:
           regen stdlib stdlib
           regen src/Trulic.Compiler toolchain/compiler
           regen src/Trulic.Verification toolchain/verification
+          regen src/Trulic.Verification.Execution toolchain/verification-execution
           regen src/Trulic.Cli toolchain/cli
           regen src/Trulic.Lsp toolchain/lsp
 
@@ -84,6 +86,7 @@ jobs:
           check stdlib stdlib
           check src/Trulic.Compiler toolchain/compiler
           check src/Trulic.Verification toolchain/verification
+          check src/Trulic.Verification.Execution toolchain/verification-execution
           check src/Trulic.Cli toolchain/cli
           check src/Trulic.Lsp toolchain/lsp
           echo "✅ docs/generated/ matches source"

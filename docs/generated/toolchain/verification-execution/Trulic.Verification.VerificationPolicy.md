@@ -113,7 +113,9 @@ every widenable refusal reports the documented encoder boundary.
 
 TRX per-test outcome attribute. Unverified counts as failed so CI never
 reports an unproven claim as green; Refused maps to NotExecuted so TRX
-consumers treat a documented refusal as skipped, not build-breaking.
+consumers treat a documented refusal as skipped, not build-breaking. TRX
+has no state for an unproven claim, so TestNodeOutcome keeps it separate
+where the platform allows it.
 
 **Verified behaviors:**
 
@@ -136,6 +138,23 @@ skipped covers Refused.
   - `VerificationState.Failed` == "failure"
   - `VerificationState.Unverified` == "failure"
   - `VerificationState.Refused` == "skipped"
+
+### `pure TestNodeOutcome(state: VerificationState): String`
+
+Microsoft.Testing.Platform test node outcome (ADR-0022). Unverified maps
+to Error, not Failed. The difference from TrxOutcome is deliberate: an
+Unverified row is a defect or a timeout, not a broken assertion, and TRX
+collapses the two only because it has no better state. MTP has one, so
+the platform shows the distinction the four-state model already makes.
+Error still fails the run.
+
+**Verified behaviors:**
+
+- **Test node outcome per state** _[verified]_
+  - `VerificationState.Verified` == "Passed"
+  - `VerificationState.Failed` == "Failed"
+  - `VerificationState.Unverified` == "Error"
+  - `VerificationState.Refused` == "Skipped"
 
 ### `pure CountsAsFailure(state: VerificationState): Boolean`
 

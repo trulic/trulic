@@ -73,7 +73,7 @@ public static class ProofDischargeEngine
             // ExternFqn payload is keyed on the refusal KIND — the owner of
             // the datum — not the policy-mapped outcome, so a policy
             // reclassification can never drop or misattach it.
-            var outcome = VerificationStatePolicy.FromPolicy(refusal.RefusalKind.ToPolicy().RefusalOutcome());
+            var outcome = VerificationDischargePolicy.FromPolicy(refusal.RefusalKind.ToPolicy().RefusalOutcome());
             return new Result(
                 outcome, refusal.Reason, refusal.Location,
                 refusal.RefusalKind == ProofRefusalPredicate.Kind.ExternTaint ? refusal.ExternFqn : null);

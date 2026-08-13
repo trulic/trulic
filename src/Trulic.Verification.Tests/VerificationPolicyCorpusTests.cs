@@ -104,9 +104,9 @@ public class VerificationStatePolicyTests
     public void FromPolicy_Severity_Maps_Both_Variants()
     {
         Assert.Equal(Compiler.Diagnostics.DiagnosticSeverity.Warning,
-            VerificationStatePolicy.FromPolicy(PolicySeverity.Warning));
+            VerificationDischargePolicy.FromPolicy(PolicySeverity.Warning));
         Assert.Equal(Compiler.Diagnostics.DiagnosticSeverity.Error,
-            VerificationStatePolicy.FromPolicy(PolicySeverity.Error));
+            VerificationDischargePolicy.FromPolicy(PolicySeverity.Error));
     }
 
     [Fact]

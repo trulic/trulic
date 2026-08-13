@@ -32,4 +32,23 @@ public class ClaimKindBridgeabilityTests
             Sorted(policyVariants.ToArray()),
             Sorted(Enum.GetNames<RuntimeClaimKind>()));
     }
+
+    [Fact]
+    public void Bridge_Maps_Every_Runtime_Kind_To_Its_Namesake_Variant()
+    {
+        Assert.Equal(VerificationPolicy.ClaimKind.Verify, RuntimeClaimKind.Verify.ToPolicy());
+        Assert.Equal(VerificationPolicy.ClaimKind.Proof, RuntimeClaimKind.Proof.ToPolicy());
+        Assert.Equal(VerificationPolicy.ClaimKind.Conjecture, RuntimeClaimKind.Conjecture.ToPolicy());
+        Assert.Equal(VerificationPolicy.ClaimKind.ModuleVc, RuntimeClaimKind.ModuleVc.ToPolicy());
+        Assert.Equal(4, Enum.GetValues<RuntimeClaimKind>().Length);
+    }
+
+    [Fact]
+    public void Bridge_RoundTrips_Every_Runtime_Kind()
+    {
+        foreach (var kind in Enum.GetValues<RuntimeClaimKind>())
+        {
+            Assert.Equal(kind, VerificationStatePolicy.FromPolicy(kind.ToPolicy()));
+        }
+    }
 }
