@@ -73,10 +73,6 @@ This changes the behaviour of programs that compile today.
   unsafe, because `==` legitimately compares an alias against its base and
   unifying those at `object` would turn a true comparison false. The boundary is
   stated in §3.7.5 rather than papered over.
-- Lowering `Bytes` to a host type carrying value equality itself would make the
-  leak impossible rather than gated, and would need no per-type emission. It
-  changes every `extern` signature and the emitted public API, so it is a larger
-  decision than this one. This ADR does not foreclose it.
 
 No proof fingerprint, logic hash or proof cache moves: `LogicHasher` runs over
 modules, not over emitted text.

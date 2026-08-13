@@ -498,6 +498,104 @@ public class RejectsSpellingTests : IDisposable
         }
     }
 
+    [Fact]
+    public void ACallToAnImportedFunction_IsNotReadAsAVariant()
+    {
+        // UFCS qualifies an imported call to its generated functions class, so
+        // the target arrives with two segments and LOOKS like `Owner.Variant`.
+        // Reading the shape rather than asking what the name binds to emitted a
+        // type test against `LibFunctions.Variants.MakeWrong`.
+        WriteSource("lib.trulic", """
+            module Test.Lib
+
+            error E {
+              Bad(Why: String)
+            }
+
+            pure MakeWrong(): E
+              verify "builds a different error" {
+                () == E.Bad("SOMETHING ELSE")
+              }
+            {
+              return E.Bad("SOMETHING ELSE");
+            }
+            """);
+        WriteSource("app.trulic", """
+            module Test.App
+
+            import Test.Lib
+
+            pure F(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Bad("negative")
+              verify "the happy path" {
+                (5) == 5
+              }
+              verify "the rejection the code produces" {
+                (-1) rejects E.Bad("negative")
+              }
+              verify "a value the code never produces" {
+                (-1) rejects MakeWrong()
+              }
+            {
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        AssertAnalysisClean(run);
+        Assert.Equal(
+            VerificationState.Verified,
+            Row(run, "the rejection the code produces").State);
+        Assert.Equal(VerificationState.Failed, Row(run, "never produces").State);
+    }
+
+    [Fact]
+    public void ACallToAFunctionSharingAVariantName_BindsToTheFunction()
+    {
+        // A bare name that a FUNCTION and a variant both carry binds to the
+        // function — the language's rule, and what `VariantCallResolver`
+        // already answers. Resolving it to the variant compared the row against
+        // a value the call never produces.
+        WriteSource("shadow.trulic", """
+            module Test.Shadow
+
+            error E {
+              Read(N: Integer)
+              Bad(Why: String)
+            }
+
+            pure Read(n: Integer): E
+              verify "builds a Bad" {
+                (1) == E.Bad("from the function")
+              }
+            {
+              return E.Bad("from the function");
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Bad("from the function")
+              verify "the happy path" {
+                (5) == 5
+              }
+              verify "the value the function returns" {
+                (-1) rejects Read(1)
+              }
+            {
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        AssertAnalysisClean(run);
+        Assert.Equal(
+            VerificationState.Verified,
+            Row(run, "the value the function returns").State);
+    }
+
     private static void AssertAnalysisClean(VerifyRun run)
     {
         var errors = run.Diagnostics
