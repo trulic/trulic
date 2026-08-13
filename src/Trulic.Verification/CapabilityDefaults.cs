@@ -1,15 +1,15 @@
 using System;
-using Canonical = Trulic.Compiler.Analysis.CanonicalCapabilityDefaults;
+using Canonical = Trulic.Runtime.Verification.CanonicalCapabilityDefaults;
 
 namespace Trulic.Verification;
 
 /// <summary>
 /// Single source of truth for capability defaults observed during
 /// verification (per ADR-0002 "Capability defaults — centralized").
-/// The canonical values live in <c>Trulic.Compiler</c> so the source
-/// generator's <c>LogicHasher</c> folds the same values into the Logic
-/// Hash that the runtime observes here; this type forwards to them so the
-/// runtime-facing API is unchanged.
+/// The canonical values live in <c>Trulic.Runtime</c>, which is
+/// Roslyn-free, so a consumer of the values does not pay for the compiler
+/// (ADR-0020); this type forwards to them so the runtime-facing API is
+/// unchanged.
 /// </summary>
 public static class CapabilityDefaults
 {

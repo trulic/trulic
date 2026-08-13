@@ -1,19 +1,24 @@
 using System;
 
-namespace Trulic.Compiler.Analysis;
+namespace Trulic.Runtime.Verification;
 
 /// <summary>
 /// Canonical capability values the verification runtime freezes per verify row
 /// (ADR-0002 "Capability defaults — centralized"): <c>ctx.Now</c> /
 /// <c>ctx.CauseId</c> resolve to these when a row does not supply them, and the
 /// conjecture sampler seeds from <see cref="Seed"/>. They live in
-/// <c>Trulic.Compiler</c> (netstandard2.0, no pinned ABI) so the single source
-/// of truth is reachable from the verification runtime, whose
-/// <c>Trulic.Verification.CapabilityDefaults</c> forwards to these.
+/// <c>Trulic.Runtime</c> (netstandard2.0, Roslyn-free) so the single source of
+/// truth reaches the verification runtime without dragging the compiler
+/// (ADR-0020); <c>Trulic.Verification.CapabilityDefaults</c> forwards to them.
 /// <para>
-/// These are <b>verification</b> constants only. Codegen no longer injects
+/// These are <b>verification</b> constants only. Codegen does not inject
 /// capability defaults into generated host code (ADR-0011), and the Logic Hash
-/// no longer folds them — it is purely source-derived.
+/// does not fold them — it is purely source-derived.
+/// </para>
+/// <para>
+/// The values are pinned exactly by
+/// <c>Trulic.Compiler.Tests.Runtime.CanonicalCapabilityDefaultsTests</c>. A
+/// changed value changes a shipped verification outcome.
 /// </para>
 /// </summary>
 public static class CanonicalCapabilityDefaults
