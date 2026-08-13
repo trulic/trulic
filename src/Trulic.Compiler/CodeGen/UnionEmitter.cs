@@ -68,7 +68,14 @@ public static class UnionEmitter
             {
                 var fields = string.Join(", ", variant.Fields.Select(f =>
                     $"{CommonEmitter.ResolveType(f.Type)} {f.Name}"));
-                sb.AppendLine($"        public sealed record {variant.Name}({fields}) : {name}{typeParamStr};");
+                sb.AppendLine($"        public sealed record {variant.Name}({fields}) : {name}{typeParamStr}");
+                sb.AppendLine("        {");
+                var variantFields = variant.Fields.Select(f => f.Name).ToList();
+                CommonEmitter.EmitValueEquality(
+                    sb, variant.Name, variantFields, derived: true, indent: "            ");
+                CommonEmitter.EmitValueRendering(
+                    sb, variantFields, derived: true, indent: "            ");
+                sb.AppendLine("        }");
             }
             else
             {

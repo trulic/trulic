@@ -250,35 +250,85 @@ public class ParserEmitterTests
         Assert.Contains("public static ParseResult<Window> Parse(", window);
     }
 
-    [Fact]
-    public void AllScalarFieldTypes_EmitTheirCoercionHelpers()
+    /// <summary>
+    /// The scalar coercion axis: every built-in scalar a field can declare, and
+    /// the helper its binding must call. The fixture below is generated from
+    /// this table, so a new scalar crosses both sides at once.
+    /// </summary>
+    private static readonly (string Field, string Type, string Helper)[] Scalars =
+    [
+        ("I32", "Int32", "TryInt"),
+        ("I64", "Int64", "TryLong"),
+        ("Def", "Integer", "TryLong"),
+        ("Dec", "Decimal", "TryDecimal"),
+        ("Txt", "String", "TryString"),
+        ("Flag", "Boolean", "TryBool"),
+        ("Id", "Uuid", "TryGuid"),
+        ("At", "DateTime", "TryDateTimeOffset"),
+        ("Day", "Date", "TryDateOnly"),
+        ("Clock", "Time", "TryTimeOnly"),
+        ("Raw", "Bytes", "TryBytes"),
+    ];
+
+    public static TheoryData<string, string, string> ScalarCoercions()
     {
-        // One field per built-in scalar coercion so every TryScalarSupport arm
-        // is exercised in a single parser.
-        var files = EmitAll("""
-            module Test.Scalars
-            shape Every {
-              I32: Int32
-              I64: Int64
-              Def: Integer
-              Dec: Decimal
-              Txt: String
-              Flag: Boolean
-              Id: Uuid
-              At: DateTime
-              Day: Date
-              Clock: Time
-              Raw: Bytes
-            }
-            """);
-        var every = Type(files, "Every");
-        foreach (var helper in new[]
+        var data = new TheoryData<string, string, string>();
+        foreach (var (field, type, helper) in Scalars) data.Add(field, type, helper);
+        return data;
+    }
+
+    private static string EveryScalar() =>
+        "module Test.Scalars\nshape Every {\n"
+        + string.Concat(Scalars.Select(s => $"  {s.Field}: {s.Type}\n"))
+        + "}";
+
+    /// <summary>
+    /// Pins the whole binding a scalar field lowers to, not the helper's name:
+    /// the call, the assignment, and — the part #724 found untested — the code
+    /// the refusal reports. Only <c>DateTime</c> reads its code out of the
+    /// helper, because only it distinguishes a missing zone from a malformed
+    /// value (#724); every other refusal is <c>InvalidFormat</c>.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ScalarCoercions))]
+    public void ScalarField_LowersToItsHelperCall_AndItsRefusalCode(string field, string type, string helper)
+    {
+        var every = Type(EmitAll(EveryScalar()), "Every");
+        var isInstant = type == "DateTime";
+        var outs = isInstant ? "out var __v_0, out var __code_0" : "out var __v_0";
+        var code = isInstant ? "__code_0" : "\"InvalidFormat\"";
+
+        Assert.Contains(
+            $"if (__TrulicParseSupport.{helper}(__raw_{field}, {outs})) {{ {field} = __v_0; _ = true; }}",
+            every, StringComparison.Ordinal);
+        Assert.Contains(
+            $"else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, \"{field}\"), {code}, "
+                + $"null, __TrulicParseSupport.MetaActual(__raw_{field})));",
+            every, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The scalar → code mapping is total and has exactly one non-InvalidFormat
+    /// arm. Counting both sides catches a second coercion silently acquiring the
+    /// two-code shape, which a per-field assertion cannot see.
+    /// </summary>
+    [Fact]
+    public void ExactlyOneScalarCoercion_ChoosesItsOwnRefusalCode()
+    {
+        var every = Type(EmitAll(EveryScalar()), "Every");
+
+        Assert.Equal(1, Occurrences(every, "out var __code_0"));
+        Assert.Equal(Scalars.Length - 1, Occurrences(every, ", \"InvalidFormat\", null, "));
+    }
+
+    private static int Occurrences(string text, string needle)
+    {
+        var count = 0;
+        for (var i = text.IndexOf(needle, StringComparison.Ordinal); i >= 0;
+             i = text.IndexOf(needle, i + needle.Length, StringComparison.Ordinal))
         {
-            "TryInt", "TryLong", "TryDecimal", "TryString", "TryBool",
-            "TryGuid", "TryDateTimeOffset", "TryDateOnly", "TryTimeOnly", "TryBytes",
-        })
-        {
-            Assert.Contains(helper, every);
+            count++;
         }
+        return count;
     }
 }

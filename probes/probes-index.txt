@@ -97,4 +97,5 @@
 714-aliased-import-spellings
 716-unbounded-high-degree-polynomial
 718-namespace-using-ignores-import-list
+722-byte-list-literal-argument
 739-untyped-member-access-reads-machine

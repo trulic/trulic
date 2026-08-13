@@ -94,6 +94,15 @@ public static class TypeEmitter
         }
         sb.AppendLine();
 
+        // The wrapper is a record STRUCT, so `other` is never null and there is
+        // no base record to consult — but its synthesized equality compares
+        // `Value` with the default comparer, which answers reference identity
+        // for an alias over `Bytes` (ADR-0020). One member, one route.
+        sb.AppendLine($"    public bool Equals({name} other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);");
+        sb.AppendLine();
+        sb.AppendLine("    public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);");
+        sb.AppendLine();
+
         // IComparable. String-backed aliases compare ordinally (#375):
         // Comparer<string>.Default is string.CompareTo = CurrentCulture, which
         // sorts differently per machine locale and disagrees with the ordinal
@@ -112,7 +121,10 @@ public static class TypeEmitter
         sb.AppendLine();
 
         // ToString
-        sb.AppendLine($"    public override string ToString() => Value.ToString();");
+        // A record struct's PrintMembers never runs once ToString is
+        // overridden, so the rendering has to live here: an alias over
+        // `Bytes` wraps a byte[], whose ToString is the type name.
+        sb.AppendLine($"    public override string ToString() => global::Trulic.Runtime.TrulicRender.Describe(this.Value) ?? \"\";");
 
         // Accumulating boundary parsers (#269/#270)
         if (parserRegistry is not null && ParserEmitter.EmitMembers(decl, parserRegistry) is { } parsers)

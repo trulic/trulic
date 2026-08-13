@@ -15,6 +15,7 @@ between versions; `Code` is the handle to branch on.
 |---|---|
 | `MissingRequired` | A required field is absent from the input. |
 | `InvalidFormat` | A value is present but is not the expected primitive shape (e.g. a string where a number was expected, an unparseable date). |
+| `MissingTimeZone` | A `DateTime` value is well-formed and the zone is the one part it does not carry, so it names no instant: a host `System.DateTime` with `Kind.Unspecified` or `Kind.Local`, or a text giving a date and a time but no `Z` and no offset (#724). |
 | `OutOfRange` | A value is present and well-formed but outside the type's `check`-defined range. |
 | `InvalidLength` | A string or list length is outside the permitted bounds. |
 | `EmptyList` | A required non-empty list is empty. |
@@ -51,11 +52,21 @@ string field, so a host switches on the prefix without a second `IsCustom` flag.
 
 ## Structural vs. check-derived codes
 
-`MissingRequired`, `InvalidFormat`, `UnknownUnionTag`, and `EmptyList` are
-**structural** — the parser emits them from the shape of the input before any
-user `check` runs. The remaining codes are **check-derived** — they come from a
-`check` predicate's rejection kind via the mapping above. This split is what
-makes the mapping total and deterministic: every failure has exactly one code.
+`MissingRequired`, `InvalidFormat`, `MissingTimeZone`, `UnknownUnionTag`, and
+`EmptyList` are **structural** — the parser emits them from the shape of the
+input before any user `check` runs. The remaining codes are **check-derived** —
+they come from a `check` predicate's rejection kind via the mapping above. This
+split is what makes the mapping total and deterministic: every failure has
+exactly one code.
+
+`MissingTimeZone` separates two structural refusals a host must tell apart. A
+`DateTime` coercion reports `MissingTimeZone` only when the zone is the one part
+the value does not supply — the case a host fixes with
+`DateTime.SpecifyKind(value, DateTimeKind.Utc)` or by emitting an offset.
+Anything else it cannot read is `InvalidFormat`, including a text outside the
+accepted instant formats. So the code names the part the host must supply, and
+never blames the zone for an unrelated defect. The refusal is a soundness floor,
+so no `trulic.json` key lowers it.
 
 ## Relationship to the spec
 

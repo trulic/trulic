@@ -99,14 +99,14 @@ public readonly struct Option<T> : IEquatable<Option<T>>, IFormattable
     {
         if (_isSome != other._isSome) return false;
         if (!_isSome) return true;
-        return Equals(_value, other._value);
+        return TrulicEquality.AreEqual(_value, other._value);
     }
 
     public override bool Equals(object? obj) =>
         obj is Option<T> other && Equals(other);
 
     public override int GetHashCode() =>
-        _isSome ? (_value?.GetHashCode() ?? 0) : 0;
+        _isSome ? TrulicEquality.HashOf(_value) : 0;
 
     public static bool operator ==(Option<T> left, Option<T> right) => left.Equals(right);
     public static bool operator !=(Option<T> left, Option<T> right) => !left.Equals(right);

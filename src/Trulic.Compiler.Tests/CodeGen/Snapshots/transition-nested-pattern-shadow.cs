@@ -94,7 +94,30 @@ public abstract record Inner
     /// </summary>
     public static class Variants
     {
-        public sealed record Box(long V) : Inner;
+        public sealed record Box(long V) : Inner
+        {
+            public bool Equals(Box? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.V, other.V);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.V));
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("V = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.V));
+                return true;
+            }
+
+        }
     }
 
     public static Inner Box(long v) => new Variants.Box(v);
@@ -162,7 +185,30 @@ public abstract record Payload
     /// </summary>
     public static class Variants
     {
-        public sealed record Wrap(Inner I) : Payload;
+        public sealed record Wrap(Inner I) : Payload
+        {
+            public bool Equals(Wrap? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.I, other.I);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.I));
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("I = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.I));
+                return true;
+            }
+
+        }
         public sealed record Empty() : Payload;
     }
 
@@ -237,7 +283,30 @@ public abstract record ShadowError
     /// </summary>
     public static class Variants
     {
-        public sealed record TooSmall(string Reason) : ShadowError;
+        public sealed record TooSmall(string Reason) : ShadowError
+        {
+            public bool Equals(TooSmall? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Reason, other.Reason);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Reason));
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Reason = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Reason));
+                return true;
+            }
+
+        }
         public sealed record InvalidState() : ShadowError;
     }
 
@@ -271,6 +340,32 @@ public sealed record Crate(
     long V,
     Payload Body)
 {
+    public bool Equals(Crate? other)
+    {
+        if (other is null) return false;
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.Stage, other.Stage)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.V, other.V)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Body, other.Body);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Stage));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.V));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Body));
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Stage = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Stage));
+        builder.Append(", V = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.V));
+        builder.Append(", Body = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Body));
+        return true;
+    }
+
     /// <summary>Example: BigPayloadSmallField</summary>
     public static readonly Crate BigPayloadSmallField = new(
         Stage: Phase.Open,
@@ -581,15 +676,83 @@ internal static class __TrulicParseSupport
         value = default; return false;
     }
 
-    internal static bool TryDateTimeOffset(object? raw, out System.DateTimeOffset value)
+    // The offset comes from the value, never from the machine (#724).
+    // A value that carries no zone denotes no instant, so it is refused
+    // as MissingTimeZone rather than stamped with the local offset.
+    internal static bool TryDateTimeOffset(object? raw, out System.DateTimeOffset value, out string code)
     {
         raw = Unwrap(raw);
-        if (raw is System.DateTimeOffset d) { value = d; return true; }
-        // JSON deserializers and DB drivers commonly hand back DateTime.
-        if (raw is System.DateTime dt) { value = dt; return true; }
-        if (raw is string s && System.DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
+        code = "InvalidFormat";
+        if (raw is System.DateTimeOffset d) { value = d.ToUniversalTime(); return true; }
+        // JSON deserializers and DB drivers commonly hand back a DateTime
+        // with Kind.Unspecified, which names no instant. TimeSpan.Zero is
+        // explicit because the one-argument constructor, like the implicit
+        // conversion, takes the offset from the machine.
+        if (raw is System.DateTime dt)
+        {
+            if (dt.Kind == System.DateTimeKind.Utc) { value = new System.DateTimeOffset(dt, System.TimeSpan.Zero); return true; }
+            value = default; code = "MissingTimeZone"; return false;
+        }
+        if (raw is string s)
+        {
+            // Both questions are answered by matching closed format sets.
+            // A zoned format carries a designator, so a match proves the
+            // text supplied its own offset; AssumeUniversal |
+            // AdjustToUniversal then reads that offset from the text and
+            // never from the machine.
+            if (System.DateTimeOffset.TryParseExact(s, ZonedInstantFormats, System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out var p)) { value = p; return true; }
+            // The same shapes without a designator. A match here says the
+            // zone is the one part the text is missing, which is the case
+            // a host can act on.
+            if (System.DateTimeOffset.TryParseExact(s, ZonelessInstantFormats, System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out _)) code = "MissingTimeZone";
+            value = default; return false;
+        }
         value = default; return false;
     }
+
+    private const System.Globalization.DateTimeStyles InstantStyles =
+        System.Globalization.DateTimeStyles.AssumeUniversal
+        | System.Globalization.DateTimeStyles.AdjustToUniversal
+        | System.Globalization.DateTimeStyles.AllowWhiteSpaces;
+
+    // A text names an instant only when it gives a date, a time of day,
+    // and a zone. Every format here demands all three, so no zone-less
+    // text can match one. The set is closed and published (ISO 8601), and
+    // a text outside it is refused. That loses input — a sub-tick
+    // fraction and an RFC 1123 date among it. Reading the zone off the
+    // text instead would classify a format space this code does not own,
+    // and a misread there returns a wrong instant rather than a refusal.
+    private static readonly string[] ZonedInstantFormats =
+    {
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'z'",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzz",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFF'Z'",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFF'z'",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFFzzz",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFFzz",
+        "yyyy-MM-dd'T'HH:mm'Z'",
+        "yyyy-MM-dd'T'HH:mm'z'",
+        "yyyy-MM-dd'T'HH:mmzzz",
+        "yyyy-MM-dd'T'HH:mmzz",
+        "yyyy-MM-dd HH:mm'Z'",
+        "yyyy-MM-dd HH:mm'z'",
+        "yyyy-MM-dd HH:mmzzz",
+        "yyyy-MM-dd HH:mmzz",
+    };
+
+    // The zoned shapes above with the designator removed. These separate
+    // "the zone is missing" from "this is not a date at all", so the code
+    // a host branches on names the part it has to supply.
+    private static readonly string[] ZonelessInstantFormats =
+    {
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFF",
+        "yyyy-MM-dd'T'HH:mm",
+        "yyyy-MM-dd HH:mm",
+        "yyyy-MM-dd",
+    };
     internal static bool TryBytes(object? raw, out byte[] value)
     {
         raw = Unwrap(raw);

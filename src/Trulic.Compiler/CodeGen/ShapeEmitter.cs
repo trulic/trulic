@@ -45,6 +45,10 @@ public static class ShapeEmitter
         sb.AppendLine($"    {paramList}){baseClause}");
         sb.AppendLine("{");
 
+        var fieldNames = decl.Fields.Select(f => f.Name).ToList();
+        CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", fieldNames, derived: false);
+        CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false);
+
         // Explicit interface implementations for aliased trait fields
         EmitAliasedTraitFields(sb, decl, traits);
 
