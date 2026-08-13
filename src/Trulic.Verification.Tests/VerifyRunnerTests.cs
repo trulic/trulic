@@ -70,7 +70,7 @@ public class VerifyRunnerTests : IDisposable
         // A verify-row value built from collection intrinsics over a numeric
         // list literal — `([1, 2].map(x => x * 2)) == 6`-style — failed HOST
         // compile twice over: the manifest lowers `.map` to
-        // `.Select(...).ToImmutableList()` but its header carried no
+        // `TrulicList.Of(...ToArray())` but its header carried no
         // `using System.Linq` / `System.Collections.Immutable` (CS1061), and
         // the un-coerced list literal emitted `TrulicList.Of(1, 2)` at `int`
         // width against the parameter's `TrulicList<long>` element

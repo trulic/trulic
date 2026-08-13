@@ -1,0 +1,10 @@
+module Probe
+
+pure LengthOnFilter(xs: List<Integer>): Integer
+  verify "c" {
+    ([1, 0 - 1, 2]) == 2
+  }
+{
+  let ys = xs.filter(x => x > 0);
+  return ys.length;
+}

@@ -97,3 +97,4 @@
 714-aliased-import-spellings
 716-unbounded-high-degree-polynomial
 718-namespace-using-ignores-import-list
+728-filter-length-chain

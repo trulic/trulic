@@ -1595,8 +1595,8 @@ public static class ExpressionEmitter
         { ".set", ".Set" },
     };
 
-    /// <summary>LINQ(-shaped) methods that return collections — must wrap with
-    /// ToImmutableList. `.sort` lowers to the runtime's TrulicSortBy extension
+    /// <summary>LINQ(-shaped) methods that return collections. `.sort` lowers to
+    /// the runtime's TrulicSortBy extension
     /// rather than raw OrderBy: the default comparer for a string key is
     /// CurrentCulture, and Trulic string ordering is ordinal (#375).</summary>
     private static readonly Dictionary<string, string> CollectionLinqMap = new()
@@ -1752,7 +1752,8 @@ public static class ExpressionEmitter
             }
         }
 
-        // Collection-returning LINQ — wrap with ToImmutableList
+        // Collection-returning LINQ — materialize as TrulicList so follow-up
+        // intrinsics stay on one list type.
         foreach (var kvp in CollectionLinqMap)
         {
             if (target.EndsWith(kvp.Key))
@@ -1761,7 +1762,7 @@ public static class ExpressionEmitter
                 var linqCall = string.IsNullOrEmpty(args)
                     ? $"{obj}{kvp.Value}()"
                     : $"{obj}{kvp.Value}({args})";
-                return $"({linqCall}).ToImmutableList()";
+                return $"TrulicList.Of(({linqCall}).ToArray())";
             }
         }
 

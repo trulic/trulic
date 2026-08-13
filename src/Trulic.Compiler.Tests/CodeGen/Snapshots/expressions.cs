@@ -76,7 +76,7 @@ public static class ExprSnapshotFunctions
     public static TrulicList<int> Incr(this TrulicList<int> items)
     {
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "items", items);
-        return (items.Select(x => checked(x + 1))).ToImmutableList();
+        return TrulicList.Of((items.Select(x => checked(x + 1))).ToArray());
     }
 
 }

@@ -295,7 +295,7 @@ public static class ManifestEmitter
         // Matches the domain emitters' standard block (CommonEmitter.EmitUsings):
         // a verify-row value lowers through the same ExpressionEmitter as a
         // function body, so a collection intrinsic in a row
-        // (`[1, 2].map(x => x * 2)`) emits `.Select(...).ToImmutableList()` and
+        // (`[1, 2].map(x => x * 2)`) emits `TrulicList.Of(...ToArray())` and
         // needs the same System.Linq / System.Collections.Immutable the domain
         // code already imports.
         sb.AppendLine("using System.Collections.Immutable;");

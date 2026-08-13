@@ -247,6 +247,53 @@ public class CollectionMapIntrinsicsE2ETests
         Assert.Equal(TrulicList.Of(1, 1, 2, 3, 4, 5, 6, 9), result);
     }
 
+    [Theory]
+    [InlineData("items.filter(x => x > 0)", 2, 2)]
+    [InlineData("items.map(x => x + 1)", 3, 4)]
+    [InlineData("items.sort(x => x)", 3, 2)]
+    public void Intrinsics_OnCollectionIntrinsicReceivers_CompileAndExecute(
+        string receiver,
+        int expectedLength,
+        int valuePresent)
+    {
+        var asm = CompileToAssembly($$"""
+            module Test.Coll
+            pure Size(items: List<Int32>): Int32
+            {
+              return {{receiver}}.length;
+            }
+
+            pure HasValue(items: List<Int32>): Boolean
+            {
+              return {{receiver}}.contains({{valuePresent}});
+            }
+
+            pure AnyPositive(items: List<Int32>): Boolean
+            {
+              return {{receiver}}.any(x => x > 0);
+            }
+
+            pure Take(items: List<Int32>): Option<Int32>
+            {
+              return {{receiver}}.firstOrNone();
+            }
+            """);
+
+        var input = TrulicList.Of(-1, 2, 3);
+
+        var size = GetFunction(asm, "Test.Coll", "Size");
+        var hasValue = GetFunction(asm, "Test.Coll", "HasValue");
+        var anyPositive = GetFunction(asm, "Test.Coll", "AnyPositive");
+        var first = GetFunction(asm, "Test.Coll", "Take");
+
+        Assert.Equal(expectedLength, (int)size.Invoke(null, [input])!);
+        Assert.True((bool)hasValue.Invoke(null, [input])!);
+        Assert.True((bool)anyPositive.Invoke(null, [input])!);
+
+        var firstValue = (Option<int>)first.Invoke(null, [input])!;
+        Assert.True(firstValue.IsSome);
+    }
+
     // -----------------------------------------------------------------
     // ScalarLinqMap — fold/reduce + any/all and their aliases.
     // -----------------------------------------------------------------
