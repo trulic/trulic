@@ -27,7 +27,7 @@ projects onto a `Date` or a `Time`, which the next section states separately.
 
 | Site | Input | Result |
 | :--- | :--- | :--- |
-| Boundary parser | `DateTimeOffset`, any offset | accept, normalize to UTC |
+| Any generated ingress | `DateTimeOffset`, any offset | accept, normalize to UTC |
 | Boundary parser | `DateTime` with `Kind.Utc` | accept |
 | Boundary parser | `DateTime` with `Kind.Unspecified` | refuse |
 | Boundary parser | `DateTime` with `Kind.Local` | refuse |
@@ -35,6 +35,44 @@ projects onto a `Date` or a `Time`, which the next section states separately.
 | Boundary parser | text without an offset | refuse |
 | Trulic source | literal with `Z` or an offset | compiles |
 | Trulic source | literal without an offset | compile error |
+
+### Every generated ingress normalizes
+
+Every public member a Trulic emitter generates normalizes a `DateTimeOffset`
+input to UTC. That covers `shape` and `entity` record constructors, union
+variant factories, alias conversions, function parameters, and capability
+parameters.
+
+The rule is stated over what the emitters produce. It is not a list of sites. A
+list has to be extended by hand for each new emitter, and the extension is what
+gets forgotten.
+
+Normalization does not repair a wrong instant. A `Kind.Unspecified` host
+`DateTime` converts in host code, before any generated code runs. The analyzer
+refuses that conversion. The two remedies are separate, and both are needed.
+
+### Rendering an instant is refused
+
+`String + DateTime` is a compile error. An author who wants text states a
+format.
+
+This is measured, not theoretical. `s.Label + s.At` type-checks today and emits
+`checked(s.Label + s.At)`. C# resolves that to `DateTimeOffset.ToString()`. One
+instant then renders three ways:
+
+```
+utc   -> x01/01/2026 00:00:00 +00:00
++02   -> x01/01/2026 02:00:00 +02:00
+de-DE -> x01.01.2026 00:00:00 +00:00
+```
+
+The first two are the same instant. So a `pure` function returned a
+machine-dependent answer on two axes at once. The culture axis is the defect
+#471 closed, reached by a path that issue never covered.
+
+Refusal is the language-consistent answer. An implicit `ToString()` picks a
+format the domain never chose. That is the same fault as reading a zone the
+value never carried.
 
 ### The projection rule is separate
 
@@ -114,25 +152,17 @@ Every literal in `examples/`, `probes/`, `stdlib/`, and `docs/` already carries
   alone. The rule condemns no value here, and strictness would over-fire.
 
 - **A non-zero offset is legal input.** `+02:00` names an exact instant, and the
-  value carries it. The boundary parser normalizes it to UTC, which loses
+  value carries it. Every generated ingress normalizes it to UTC, which loses
   nothing.
 
-- **The zero-offset invariant is not global, and this ADR does not claim it is.**
-  Only a value the boundary parser produced carries offset `Zero`. Three paths
-  bypass the parser. Each keeps the offset the caller supplied. The paths are a
-  direct call to a generated function, a `Moment` capability argument, and an
-  offset-bearing source literal.
+- **The zero-offset invariant is global.** Normalization is what makes it true,
+  and the invariant is worth nothing without it. A `shape` or `entity`
+  constructor is public and takes `DateTimeOffset`, so a caller reaches the
+  domain without passing a parser.
 
-  The rule still holds on all three, because each takes the offset from the
-  value and not from the machine. The **instant** is therefore correct and
-  machine-independent everywhere, which is what the rule promises.
-
-  The residual offset is invisible to domain logic. Trulic exposes no
-  wall-clock accessor on `DateTime`. `.length` is the only built-in scalar
-  projection. A module can therefore compare instants and add a `Duration`, and
-  nothing else. Both operations are offset-invariant. `DateTimeOffset` equality
-  and hashing compare the UTC instant. The residual reaches rendering, and any
-  host that reads `.Offset`. It never reaches a domain answer.
+  Two rules hold the invariant together. Ingress normalization makes the offset
+  uniform. The refusal of `String + DateTime` removes the only domain operation
+  that could observe an offset or a culture.
 
 ## Consequences
 
