@@ -125,10 +125,12 @@ re-derive the LEDGER from its own lines, then check those lines against the
 TRACKER — list the issues this run opened and confirm each one has a `filed:`
 line. The ledger cannot audit itself: an omitted line re-derives to a safe
 count, so the only thing that catches a missed filing is a source the
-coordinator does not write. If filings have overtaken closures, stop — re-group
-the open issues by cause and launch nothing new this fire. (A merge later in
-this list raises closures and would hide a breach that was real when the fire
-started.) (1) poll each open PR's CI; if all checks green +
+coordinator does not write. If filings have overtaken closures, stop SWEEPING
+for new defects and re-group the open issues by cause — but keep launching the
+regrouped cause-level fixes, because that work is what produces the next
+closure. A stop that blocks it too cannot clear itself: every later fire re-runs
+step 0 and the run never recovers. (A merge later in this list raises closures
+and would hide a breach that was real when the fire started.) (1) poll each open PR's CI; if all checks green +
 findings addressed + mergeable-clean → squash-merge + unsubscribe. (2) new bot finding or real CI failure
 → triage (real→delegate owning agent test-first→push→**re-request bots on the new
 head**→re-pull; noise/flake→reply+resolve or re-trigger; **new owner-level
