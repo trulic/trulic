@@ -65,7 +65,9 @@ public class GenericCheckVisibilityAnalyzerTests
     [Fact]
     public void Equality_OnTypeParameterValue_IsAllowed()
     {
-        // == / != are parametric — the check assumes no capability of T.
+        // The ANALYZER permits == / != on a bare T. The emitter then writes
+        // `(First == Second)`, which C# rejects for an unconstrained T (#738).
+        // So this pins analysis only, and the program does not compile.
         var diagnostics = Analyze("""
             module Test.Eq
 

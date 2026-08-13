@@ -36,6 +36,11 @@ namespace Trulic.Compiler.Analysis;
 /// There is no constraint system (<c>T: Comparable</c>) in v1; loosening later
 /// is non-breaking.</para>
 ///
+/// <para>This analyzer decides what ANALYSIS accepts, not what emits. Equality
+/// on a bare <c>T</c> passes here, and <c>ExpressionEmitter</c> then writes a
+/// C# <c>==</c> that an unconstrained type parameter does not support
+/// (#738).</para>
+///
 /// <para>Opaque-<c>T</c> tracking covers the two ways a bare-<c>T</c> value is
 /// named in a check: a field whose declared type is a bare type parameter
 /// (referenced bare, fields-as-locals), and a lambda parameter bound to the
