@@ -1,3 +1,4 @@
+using System.IO;
 using Trulic.Compiler.Formatting;
 
 namespace Trulic.Compiler.Tests.Formatting;
@@ -43,10 +44,10 @@ public class FormatterLayoutInvariantsTests
     }
 
     /// <summary>
-    /// The indent rule is an EQUALITY, not a bound. A stable move from one
-    /// indent unit to two keeps every line deeper than its opener, keeps every
-    /// indent a whole number of units, and keeps the format idempotent. Only
-    /// the equality sees it.
+    /// The indent rule is an EQUALITY. A stable move from one indent unit to
+    /// two keeps every line deeper than its opener, keeps every indent a whole
+    /// number of units, and keeps the format idempotent. Only the equality sees
+    /// it.
     /// </summary>
     [Fact]
     public void AnInnerLineTwoLevelsUnderItsOpener_IsAFault()
@@ -58,9 +59,7 @@ public class FormatterLayoutInvariantsTests
 
     /// <summary>
     /// The width rule, both ways. A line the TEXT shows a break in is a fault
-    /// past the width; a line with no break in it is not. An earlier revision
-    /// read the second half off the printer's own narrowest render, which takes
-    /// both sides of the comparison from the subject.
+    /// past the width; a line with no break in it is not.
     /// </summary>
     [Fact]
     public void ALinePastTheWidth_IsAFault_OnlyWhenTheTextShowsABreak()
@@ -106,5 +105,84 @@ public class FormatterLayoutInvariantsTests
             + "    > 9 => 1\n    _ => 0\n  };\n  return r;\n}\n";
 
         Assert.DoesNotContain(Faults(arms), f => f.Contains("last entry without one", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The width rule over real sources, re-taken at the default width. The
+    /// rule is coarser than the printer's own choices, so these lines are a
+    /// measurement and not a defect list. A formatter change that moves them
+    /// fails here rather than drifting away from a number in a comment.
+    /// </summary>
+    [Fact]
+    public void TheWidthRule_OverTheFormattersOwnSources_NamesOnlyTheseLines()
+    {
+        string[] measured =
+        [
+            "Snapshots/function-kinds/all-kinds.input.trulic: `conjecture \"never inflates\" forall "
+                + "(numerator: Decimal, denominator: Decimal) where numerator >= 0.0 && denominator >= 1.0 {` "
+                + "is 128 long and the width is 100",
+            "Snapshots/function-kinds/all-kinds.input.trulic: `proof \"commutes with its own inverse\" "
+                + "fulfills(\"SPEC-RATIO-001\") forall (numerator, denominator) where denominator >= 1.0 {` "
+                + "is 127 long and the width is 100",
+            "examples/AdvancedPatterns.trulic: `(\"user-1\", moment: \"2026-02-01T10:00:00Z\", causeId: "
+                + "\"10000000-0000-0000-0000-000000000001\") == \"user-1\"` is 111 long and the width is 100",
+            "examples/PropertyVerification.trulic: `conjecture \"non-negative rate never inflates a "
+                + "non-negative amount\" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && "
+                + "rate <= 1.0 {` is 145 long and the width is 100",
+        ];
+
+        Assert.Equal(measured.Order(StringComparer.Ordinal), WidthFaults(100));
+    }
+
+    /// <summary>
+    /// Where the width rule is coarser than the printer, shown rather than
+    /// claimed. The rule reads a break opportunity off the text. The printer
+    /// declines to use this one at any width, and its narrowest render is the
+    /// evidence.
+    /// </summary>
+    [Fact]
+    public void TheWidthRule_NamesALineThePrinterWillNotBreak()
+    {
+        const string source = "module M\n\npure F(): Integer\n  verify \"v\" {\n"
+            + "    (1) is { Total: > 9 && (a || b) && c }\n  }\n{ return 1; }\n";
+        const string unbroken = "Total: > 9 && (a || b) && c,";
+        var narrow = new FormattingOptions(16, IndentStyle.Spaces2);
+
+        Assert.Contains(
+            FormatterLayoutInvariants.Faults(Formatter.FormatOrThrow(source, narrow), narrow),
+            fault => fault.Contains(unbroken, StringComparison.Ordinal)
+                && fault.Contains("and the width is 16", StringComparison.Ordinal));
+
+        Assert.Contains(
+            Formatter.FormatOrThrow(source, narrow with { LineWidth = 1 }).Split('\n'),
+            line => string.Equals(line.Trim(), unbroken, StringComparison.Ordinal));
+    }
+
+    private static List<string> WidthFaults(int width)
+    {
+        var options = new FormattingOptions(width, IndentStyle.Spaces4);
+        var named = new List<string>();
+
+        foreach (var (name, source) in RealSources())
+        {
+            var result = Formatter.Format(source, options);
+            if (result.Output is null) continue;
+            foreach (var fault in FormatterLayoutInvariants.Faults(result.Output, options))
+            {
+                if (fault.Contains("and the width is", StringComparison.Ordinal))
+                    named.Add($"{name}: {fault}");
+            }
+        }
+        return named.Order(StringComparer.Ordinal).ToList();
+    }
+
+    private static IEnumerable<(string Name, string Source)> RealSources()
+    {
+        foreach (var relative in FormatterCorpus.RelativeInputs())
+            yield return ("Snapshots/" + relative.Replace('\\', '/'), File.ReadAllText(FormatterCorpus.InputPath(relative)));
+
+        var examples = Path.Combine(GoldenFile.RepoRoot(), "examples");
+        foreach (var file in Directory.GetFiles(examples, "*.trulic").OrderBy(f => f, StringComparer.Ordinal))
+            yield return ("examples/" + Path.GetFileName(file), File.ReadAllText(file));
     }
 }

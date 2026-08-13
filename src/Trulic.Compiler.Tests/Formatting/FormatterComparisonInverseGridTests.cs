@@ -191,12 +191,17 @@ public partial class FormatterComparisonInverseGridTests
     /// <summary>
     /// A parser method that reaches a synthesized left operand and yet names no
     /// position. Each entry gives the reason.
+    /// <para>
+    /// An entry does not absorb its callers.
+    /// <see cref="ProductionsThatSynthesizeALeftOperand"/> climbs past one, so a
+    /// reason of the form "no source reaches it" is a claim the gate checks.
+    /// </para>
     /// </summary>
     private static readonly ReadOnlyDictionary<string, string> ProductionsWithoutAPosition =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["ParsePattern"] = "it is the public single-pattern entry point for tests and tooling; "
-                + "no source position reaches it, and the formatter never prints through it",
+                + "no production in the parser calls it, and the formatter never prints through it",
         }.AsReadOnly();
 
     // -------------------------------------------------------------------------
@@ -208,18 +213,68 @@ public partial class FormatterComparisonInverseGridTests
     private static readonly string[] SynthesizingProductions =
         ["InPatternContext", "ParseFieldExpectationChain"];
 
+    /// <summary>
+    /// The productions a synthesized left operand is reachable from. The walk
+    /// goes BACKWARD along the call graph, and it climbs past a method that
+    /// <see cref="ProductionsWithoutAPosition"/> excuses.
+    /// <para>
+    /// An excuse there says no source reaches the method. A caller of it is a
+    /// source that does, so the walk must not stop at one — a production routed
+    /// through an excused method would otherwise add no direct call, grow no
+    /// set, and get no cells. The walk stops at a method a position names,
+    /// because that position's cells exercise everything above it.
+    /// </para>
+    /// </summary>
     private static List<string> ProductionsThatSynthesizeALeftOperand()
     {
+        var callers = CallersOfEachProduction();
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(SynthesizingProductions, StringComparer.Ordinal);
+        var pending = new Queue<string>(SynthesizingProductions);
+
+        while (pending.Count > 0)
+        {
+            if (!callers.TryGetValue(pending.Dequeue(), out var direct))
+                continue;
+
+            foreach (var caller in direct)
+            {
+                if (!seen.Add(caller))
+                    continue;
+                found.Add(caller);
+                if (ProductionsWithoutAPosition.ContainsKey(caller))
+                    pending.Enqueue(caller);
+            }
+        }
+        return [.. found];
+    }
+
+    /// <summary>
+    /// The parser's own call graph, backward, by the method name a reader
+    /// spells. A lambda body lives in a generated nested type, so its calls
+    /// count for the method whose source holds it.
+    /// </summary>
+    private static Dictionary<string, List<string>> CallersOfEachProduction()
+    {
         var parser = typeof(Compiler.Syntax.Parsing.Parser);
-        return MethodIl.DeclaredMethodsDeep(parser)
-            .Where(m => MethodIl.Callees(m).Any(c =>
-                SynthesizingProductions.Contains(c.Name, StringComparer.Ordinal)))
-            // A lambda body lives in a generated nested type; the method a
-            // reader names is the one whose source spells it.
-            .Select(m => EnclosingSourceMethod(m.Name))
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(n => n, StringComparer.Ordinal)
-            .ToList();
+        var callers = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+        foreach (var method in MethodIl.DeclaredMethodsDeep(parser))
+        {
+            var from = EnclosingSourceMethod(method.Name);
+            foreach (var callee in MethodIl.Callees(method))
+            {
+                if (callee.DeclaringType is null || MethodIl.OutermostDeclaringType(callee) != parser)
+                    continue;
+                var to = EnclosingSourceMethod(callee.Name);
+                if (string.Equals(from, to, StringComparison.Ordinal))
+                    continue;
+                if (!callers.TryGetValue(to, out var list))
+                    callers[to] = list = [];
+                list.Add(from);
+            }
+        }
+        return callers;
     }
 
     /// <summary>The source method a compiler-generated name belongs to:

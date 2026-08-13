@@ -9,36 +9,35 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// construction, so a generated grid needs a second side that reads the TEXT.
 /// <para>
 /// No rule asks the printer. The independent sides are the options, the
-/// delimiters the output itself carries, and the width the caller set. An
-/// earlier revision read "can this line break?" off a second render, which
-/// takes both sides of the comparison from the subject: a printer that loses a
-/// break point loses it in both renders and the rule accepts the regression.
+/// delimiters the output itself carries, and the width the caller set. A rule
+/// that re-renders to ask "would you break this?" takes both sides of the
+/// comparison from the subject, and a printer that loses a break point then
+/// excuses itself.
 /// </para>
 /// <para>
-/// SCOPE. The width rule is not a general width invariant, and this class does
-/// not claim one. It fires only where the TEXT shows a break opportunity, and
-/// that test is coarser than the printer's own choices. Measured: over the
-/// comparison-inverse grid it names nothing at width 100 and nothing at width
-/// 40, because no cell exceeds either. At widths 24, 20 and 16 it names lines
-/// the printer will not break — a parenthesized operand and a subject tuple.
-/// Over the formatter's snapshot corpus and over <c>examples/</c> it names 3
-/// lines at width 100, and at width 40 it also names prose lines of a
-/// <c>rationale</c> block. Read a width fault as a question, not a verdict,
-/// outside the two renderings the grid measures.
+/// SCOPE. The width rule is not a general width invariant. It fires only where
+/// the TEXT shows a break opportunity, which is coarser than the printer's own
+/// choices, so a width fault is a question outside the renderings a caller has
+/// measured. <see cref="FormatterLayoutInvariantsTests.TheWidthRule_NamesALineThePrinterWillNotBreak"/>
+/// shows one such line, and
+/// <see cref="FormatterLayoutInvariantsTests.TheWidthRule_OverTheFormattersOwnSources_NamesOnlyTheseLines"/>
+/// re-takes the whole measurement over the formatter's own sources. The
+/// comparison-inverse grid needs no exemption at either of its renderings,
+/// which <see cref="FormatterComparisonInverseGridTests.EveryCell_ReParsesToTheSameTree_AndHoldsTheLayoutRules"/>
+/// re-takes on every cell.
 /// </para>
 /// <para>
-/// SCOPE of the trailing-comma rule, measured over the same two corpora: real
-/// sources hold a broken parameter list, which takes no trailing comma, and a
-/// <c>rationale</c> block, which holds prose and not entries. Both are excluded
-/// below.
+/// SCOPE of the trailing-comma rule: real sources hold a broken parameter list,
+/// which takes no trailing comma, and a <c>rationale</c> block, which holds
+/// prose and not entries. Both are excluded below.
 /// </para>
 /// </summary>
 internal static class FormatterLayoutInvariants
 {
     /// <summary>
     /// Every rule <paramref name="rendered"/> breaks, named. An empty answer
-    /// means the layout holds. The source is deliberately not a parameter: no
-    /// rule may re-render it to learn what the printer would have done.
+    /// means the layout holds. The source is deliberately not a parameter, so
+    /// no rule can re-render it to learn what the printer would do.
     /// </summary>
     public static List<string> Faults(string rendered, FormattingOptions options)
     {
@@ -61,7 +60,7 @@ internal static class FormatterLayoutInvariants
                 faults.Add($"line {i + 1} ends in whitespace: `{line}`");
 
             if (line.Length > options.LineWidth && CanBreak(line))
-                faults.Add($"line {i + 1} is {line.Length} long and the width is {options.LineWidth}");
+                faults.Add($"`{line.Trim()}` is {line.Length} long and the width is {options.LineWidth}");
 
             var indent = line.Length - line.TrimStart(' ', '\t').Length;
             depth[i] = indent / options.IndentUnit.Length;
