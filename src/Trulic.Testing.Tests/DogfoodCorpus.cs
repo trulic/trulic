@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Xml.Linq;
+using Xunit;
+
+namespace Trulic.Testing.Tests;
+
+/// <summary>
+/// One verification row, in the vocabulary both surfaces share: the manifest's
+/// entry name, the four-state outcome, and the source position. These five
+/// fields are what the dogfood gate diffs (ADR-0022).
+/// </summary>
+public sealed record CorpusRow(string Name, string State, string SourceFile, int Line, int Column)
+{
+    public override string ToString() => string.Format(
+        CultureInfo.InvariantCulture,
+        "{0} [{1}] {2}({3},{4})", Name, State, SourceFile, Line, Column);
+}
+
+/// <summary>
+/// A corpus prepared for the dogfood gate: the domain assembly an adopter's
+/// build produces, and the rows <c>trulic compile verify</c> reports for the
+/// same <c>.trulic</c> files.
+/// <para>
+/// The two sides reach the manifest by different routes. The framework reads a
+/// domain assembly the source generator built through MSBuild; the CLI compiles
+/// the same sources in memory and runs the result. That is what makes the diff
+/// worth taking: a discovery gap, a naming drift, or a lost source position
+/// shows up on one side only.
+/// </para>
+/// <para>
+/// The CLI side is read from its TRX report rather than its console output.
+/// TRX carries the entry name, the exact four-state word, and file, line and
+/// column; the console renders the same facts through a width-dependent
+/// layout.
+/// </para>
+/// </summary>
+public abstract class DogfoodCorpus
+{
+    private static readonly XNamespace Trx =
+        "http://microsoft.com/schemas/VisualStudio/TeamTest/2010";
+
+    /// <param name="fixtureFolder">Folder under <c>Dogfood/</c>.</param>
+    /// <param name="projectFile">The domain project an adopter would build.</param>
+    /// <param name="corpusPath">The corpus, relative to the repository root.</param>
+    protected DogfoodCorpus(string fixtureFolder, string projectFile, string corpusPath)
+    {
+        var configuration = DotnetCli.Configuration;
+        RepositoryRoot = Path.GetFullPath(DotnetCli.Recorded("TrulicRepositoryRoot"));
+        ProjectDirectory = Path.Combine(
+            Path.GetFullPath(DotnetCli.Recorded("TrulicDogfoodFixtureDirectory")), fixtureFolder);
+        OutputDirectory = Path.Combine(ProjectDirectory, "bin", configuration, "net10.0");
+
+        var build = DotnetCli.Run(
+            $"build \"{Path.Combine(ProjectDirectory, projectFile)}\" -c {configuration} --nologo",
+            ProjectDirectory);
+        BuildSucceeded = build.ExitCode == 0;
+        BuildLog = build.Output;
+
+        var report = Path.Combine(
+            Path.GetTempPath(), "trulic-dogfood-" + Guid.NewGuid().ToString("N") + ".trx");
+        try
+        {
+            // Run from the repository root with a root-relative --input, so the
+            // paths the CLI reports resolve against one known directory.
+            // --no-cache keeps a proof cache out of the corpus directory and
+            // makes a re-run report what this run proved.
+            var verify = DotnetCli.Run(
+                $"\"{Path.GetFullPath(DotnetCli.Recorded("TrulicCliAssembly"))}\" compile verify "
+                + $"--input \"{corpusPath}\" --no-cache --logger trx --logger-file \"{report}\"",
+                RepositoryRoot);
+            CliExitCode = verify.ExitCode;
+            CliLog = verify.Output;
+            CliRows = File.Exists(report)
+                ? ReadTrx(report, RepositoryRoot)
+                : Array.Empty<CorpusRow>();
+        }
+        finally
+        {
+            if (File.Exists(report)) File.Delete(report);
+        }
+    }
+
+    public string RepositoryRoot { get; }
+
+    public string ProjectDirectory { get; }
+
+    /// <summary>Where the framework probes for manifest-bearing assemblies.</summary>
+    public string OutputDirectory { get; }
+
+    public bool BuildSucceeded { get; }
+
+    public string BuildLog { get; }
+
+    public int CliExitCode { get; }
+
+    public string CliLog { get; }
+
+    public IReadOnlyList<CorpusRow> CliRows { get; }
+
+    /// <summary>
+    /// A recorded path onto the one string both surfaces can be compared by.
+    /// The manifest holds the path the compiler saw, which the fixture's
+    /// project reaches through <c>..</c> segments; the CLI reports a path
+    /// relative to where it ran.
+    /// </summary>
+    public static string Canonical(string sourceFile, string baseDirectory) =>
+        string.IsNullOrEmpty(sourceFile)
+            ? sourceFile
+            : Path.GetFullPath(sourceFile, baseDirectory);
+
+    private static List<CorpusRow> ReadTrx(string path, string baseDirectory)
+    {
+        var document = XDocument.Load(path);
+
+        var locations = document
+            .Descendants(Trx + "UnitTest")
+            .ToDictionary(
+                test => Attribute(test, "id"),
+                test => test.Element(Trx + "Description")?.Value ?? string.Empty,
+                StringComparer.Ordinal);
+
+        return document
+            .Descendants(Trx + "UnitTestResult")
+            .Select(result =>
+            {
+                var (file, line, column) =
+                    SplitLocation(locations[Attribute(result, "testId")]);
+                return new CorpusRow(
+                    Attribute(result, "testName"),
+                    State(result),
+                    Canonical(file, baseDirectory),
+                    line,
+                    column);
+            })
+            .ToList();
+    }
+
+    private static string Attribute(XElement element, string name)
+    {
+        var value = element.Attribute(name)?.Value;
+        Assert.False(string.IsNullOrEmpty(value),
+            $"the TRX report's <{element.Name.LocalName}> carries no '{name}' attribute");
+        return value!;
+    }
+
+    /// <summary>
+    /// The four-state word, which TRX carries in the row's standard output
+    /// because its own outcome set has no <c>Unverified</c> to collapse onto.
+    /// </summary>
+    private static string State(XElement result)
+    {
+        const string marker = "State: ";
+        var standardOutput = result.Descendants(Trx + "StdOut").FirstOrDefault()?.Value ?? string.Empty;
+        var first = standardOutput.Split('\n')[0];
+        Assert.StartsWith(marker, first, StringComparison.Ordinal);
+        return first[marker.Length..].Trim();
+    }
+
+    private static (string SourceFile, int Line, int Column) SplitLocation(string description)
+    {
+        var open = description.LastIndexOf('(');
+        var close = description.LastIndexOf(')');
+        var comma = open < 0 ? -1 : description.IndexOf(',', open);
+        Assert.True(open > 0 && comma > open && close > comma,
+            $"the TRX report's description '{description}' is not a 'file(line,column)' position");
+
+        return (
+            description[..open],
+            int.Parse(description[(open + 1)..comma], CultureInfo.InvariantCulture),
+            int.Parse(description[(comma + 1)..close], CultureInfo.InvariantCulture));
+    }
+}

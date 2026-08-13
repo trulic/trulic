@@ -18,6 +18,7 @@ namespace Trulic.Testing.Tests;
 /// the same files into a nupkg.
 /// </para>
 /// </summary>
+[Collection(OutOfProcessBuilds.Name)]
 public class AdopterProjectTests : IClassFixture<AdopterProjectTests.Fixture>
 {
     private readonly Fixture _fixture;
