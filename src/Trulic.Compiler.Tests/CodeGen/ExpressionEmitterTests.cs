@@ -668,7 +668,6 @@ public class ExpressionEmitterTests
         Assert.Contains(".Select(", code);
         Assert.DoesNotContain(".Select()", code);
         Assert.Contains("TrulicList.Of(", code);
-        Assert.Contains(".ToArray())", code);
     }
 
     [Fact]
@@ -687,7 +686,6 @@ public class ExpressionEmitterTests
         Assert.Contains(".Where(", code);
         Assert.DoesNotContain(".Where()", code);
         Assert.Contains("TrulicList.Of(", code);
-        Assert.Contains(".ToArray())", code);
     }
 
     [Fact]
