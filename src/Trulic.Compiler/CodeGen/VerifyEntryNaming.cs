@@ -1,13 +1,18 @@
 using System.Text;
+using Trulic.Runtime.Verification;
 
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>
-/// Canonical naming for the per-assertion <c>verify</c> manifest entries
-/// (<c>VerifyEntry.Name</c>). <see cref="ManifestEmitter"/>, the live
-/// <c>IncrementalDriver</c>'s descriptor enumeration, and the LSP CodeLens
-/// lookups all route through here so the names agree byte-for-byte — a
-/// mismatch silently drops assertions from live verification.
+/// Canonical naming for the manifest's verification rows: the per-assertion
+/// <c>verify</c> entries (<c>VerifyEntry.Name</c>, see <see cref="EntryName"/>)
+/// and the per-block <c>proof</c> / <c>conjecture</c> claims
+/// (<c>ClaimDescriptor.Name</c>, see <see cref="ClaimEntryName"/>).
+/// <see cref="ManifestEmitter"/>, the live <c>IncrementalDriver</c>'s
+/// descriptor enumeration, and the LSP CodeLens lookups all route through here
+/// so the names agree byte-for-byte — a mismatch silently drops assertions from
+/// live verification, and for a claim it means the descriptor a consumer lists
+/// as skipped can never be reconciled with the result the verifier reports.
 /// </summary>
 public static class VerifyEntryNaming
 {
@@ -22,6 +27,55 @@ public static class VerifyEntryNaming
     {
         var caseSuffix = assertionCount > 1 ? $"_Case{assertionIndex + 1}" : string.Empty;
         return $"{ownerName}_{Sanitize(blockName)}{caseSuffix}";
+    }
+
+    /// <summary>
+    /// Entry name for one <c>proof</c> / <c>conjecture</c> claim block on
+    /// <paramref name="ownerName"/>. The claim kind prefixes the name so a
+    /// proof, a conjecture, and a verify row that share a label can never
+    /// collide in EntryName-keyed output (TRX test name, JUnit case name, CLI
+    /// grouping). A claim block yields ONE name however many assertions it
+    /// carries — the discharge engine reports per block, not per assertion.
+    /// <para>
+    /// Only the two tiers the manifest cannot discharge are named here: a
+    /// <c>verify</c> row is named by <see cref="EntryName"/> (it carries an
+    /// assertion index) and a whole-module VC is synthesised at discharge time
+    /// with no owning declaration, so neither has a name to give.
+    /// </para>
+    /// </summary>
+    public static string ClaimEntryName(ClaimKind kind, string ownerName, string blockName)
+    {
+        var prefix = kind switch
+        {
+            ClaimKind.Proof => "proof",
+            ClaimKind.Conjecture => "conjecture",
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(kind), kind,
+                "Only proof and conjecture claims are named here: a verify row is named "
+                + "by EntryName and a whole-module VC has no owning declaration."),
+        };
+        return $"{prefix}_{ownerName}_{SanitizeClaimLabel(blockName)}";
+    }
+
+    /// <summary>
+    /// Collapse a claim label into an identifier by mapping every
+    /// non-alphanumeric character to <c>_</c>.
+    /// <para>
+    /// Deliberately NOT <see cref="Sanitize"/>, which drops punctuation and
+    /// collapses runs of spaces: that is the verify-row convention, and the
+    /// two were fixed independently before either was written down. Both are
+    /// load-bearing in shipped output, so unifying them would orphan every
+    /// claim row whose label carries punctuation — the descriptor's name would
+    /// stop matching the name the verifier reports the discharged claim under.
+    /// </para>
+    /// </summary>
+    public static string SanitizeClaimLabel(string name)
+    {
+        if (name is null) return string.Empty;
+        var sb = new StringBuilder(name.Length);
+        foreach (var ch in name)
+            sb.Append(char.IsLetterOrDigit(ch) ? ch : '_');
+        return sb.ToString();
     }
 
     /// <summary>

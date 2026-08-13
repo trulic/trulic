@@ -466,4 +466,8 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"),
     };
+
+    public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]
+    {
+    };
 }
