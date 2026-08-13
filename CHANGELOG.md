@@ -83,6 +83,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A Roslyn analyzer that refuses a host `System.DateTime` at a generated call
+  site** (ADR-0022, #724). `Trulic.Analyzers` is a new surface that ships inside the
+  `Trulic.SourceGenerator` package, so a host that references the generator gets
+  the rule in its own compilation. `TRULICA001` is an **error**: an implicit
+  `System.DateTime` → `System.DateTimeOffset` conversion at a generated call
+  site takes the offset from the machine's local time zone, so the same source
+  computes a different instant on a different machine.
+  This closes the direct call path, which no generated code can observe — C#
+  runs the conversion in host code before any generated code executes. The rule
+  derives its sites: the receiving symbol is declared in Trulic generator
+  output. One rule with no per-construct case therefore covers a `pure` or
+  `contextual` function parameter, a `Moment` capability argument, a shape and
+  an entity record constructor, a transition entry and its capability
+  parameters, a union variant factory and its variant record, a constrained
+  alias factory, constructor and validator, and any generated record property
+  reached through an object initializer or a `with` expression. The value is
+  also followed through the expressions that only choose between values, so a
+  conditional or a switch expression in an argument does not hide it.
+  A gate drives the shipped corpus — `examples/`, `stdlib/` and the codegen
+  snapshot modules — through the generator, reads every public member that takes
+  a `DateTimeOffset` back out of the emitted assembly, and fails if the rule
+  cannot see one. A new emitter enters the gate as soon as the corpus exercises
+  it, with no edit here.
+  A host that consumes checked-in `compile emit` output references no analyzer
+  and gets no compile-time cover; the boundary parser's acceptance rule is the
+  only protection there.
+  The new surface has its own CI workflow (`.github/workflows/analyzer.yml`):
+  build, unit tests, pack, and a check that the analyzer assembly is really in
+  the package's analyzer folder.
+
 - **BREAKING: a `transitions` block's rejection channel must be a declared
   `error`, and neither of the two types its entry methods spell may be
   shadowed** (#628 review). Two band-2 non-overridable errors, both replacing
