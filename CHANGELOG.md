@@ -14,8 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every emitted composite that carried one inherited that hole — a shape
   field, an entity identity field, a
   union variant payload, an alias wrapper, and the runtime `List` / `Map` /
-  `Option` / `Result`. §3.7.5 promised one recursion rule with no exceptions;
-  `Bytes` was a silent exception to all of it.
+  `Option` / `Result`. §3.7.5 promised that a composite compares each field by
+  that field's declared equality; for `Bytes` it silently did not.
   Value equality now lives in the emitted type rather than at each comparison
   site: every emitted record compares and hashes its members through
   `Trulic.Runtime.TrulicEquality`, so a `Bytes` nested under a list under a

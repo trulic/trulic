@@ -1246,10 +1246,11 @@ Convention matching is **case-sensitive and exact**: only `Id` and `{EntityName}
 
 Every type has a **declared equality**: structural for shapes, identity for
 entities, value-based for `Decimal` (§3.1.3), ordinal for `String` (§3.1.2),
-content-based for `Bytes`, underlying-value for constrained aliases. Composition follows one recursion
-rule with no exceptions: **a composite compares each field or element by that
-field's declared equality**. Equality never changes depending on where a value
-sits.
+content-based for `Bytes`, underlying-value for constrained aliases.
+Composition follows one recursion rule: **a composite compares each field or
+element by that field's declared equality**. Equality never changes depending
+on where a value sits inside a declared type. One position is outside that
+rule today — two bare `Bytes` operands, stated below and tracked as #723.
 
 - **Entity inside a shape.** A shape's structural equality compares an
   entity-typed field by the entity's identity. Given

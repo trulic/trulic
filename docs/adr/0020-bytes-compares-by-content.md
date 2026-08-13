@@ -9,8 +9,8 @@ date: 2026-08-13
 emitted composite compared its members with the host's default comparer, so the
 hole reached a shape field, an entity's identity field, a union variant's
 payload, a constrained alias wrapper, and the runtime `List` / `Map` / `Option`
-/ `Result`. §3.7.5 promises one recursion rule with no exceptions. `Bytes` was
-the exception, and it was silent.
+/ `Result`. §3.7.5 promises that a composite compares each field or element by
+that field's declared equality. For `Bytes` it did not, and it did not say so.
 
 The symptoms read as separate defects at separate sites. An `emits` row over a
 `Bytes` event field failed a correct program. A verify `==` against a shape
@@ -36,10 +36,9 @@ no alias terminal and no declaring module. A site that resolves types is a site
 that can resolve them in the wrong scope, so the comparison belongs where the
 types are already known — inside the type itself.
 
-**Emitted for every record, uniformly.** No per-type decision is taken, so no
-walk over generic arguments, alias chains and declaration types — each resolved
-in its declaring module — can answer wrongly and silently. The cost is one
-regeneration of the golden corpus.
+**Emitted for every record.** Every record gets the same `Equals`,
+`GetHashCode` and rendering. The rule therefore holds by construction, and it
+costs one regeneration of the golden corpus.
 
 **Hashing moves with equality.** Content equality with a reference hash breaks
 the contract, so a `Bytes` hashes its content. That is O(n) in the length,
