@@ -227,7 +227,7 @@ public class EqualityCompositionTests
     {
         // `Bytes` lowers to byte[], whose default comparer is REFERENCE
         // equality, so the synthesized record equality reported two equal
-        // domain values as unequal (#589).
+        // domain values as unequal (ADR-0020).
         var one = NewAttachment("a.bin", [0x00, 0xff]);
         var otherArraySameContent = NewAttachment("a.bin", [0x00, 0xff]);
 

@@ -19,7 +19,7 @@ internal static class InvariantFormat
             null => string.Empty,
             // `Bytes` lowers to byte[], whose ToString is the type name — so two
             // different byte strings render identically, and a failing verify row
-            // reports an actual and an expected that read the same (#589).
+            // reports an actual and an expected that read the same (ADR-0020).
             byte[] bytes => Hex(bytes),
             IFormattable f => f.ToString(format, provider ?? CultureInfo.InvariantCulture),
             _ => value.ToString() ?? string.Empty,

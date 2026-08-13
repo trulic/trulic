@@ -269,7 +269,7 @@ public class RuntimeAbiTests
 
     // The runtime generics hold the other half of the dispatch chain: an
     // emitted record delegates a member to them, and they delegated it to
-    // EqualityComparer<T>.Default — reference equality for a `Bytes` (#589).
+    // EqualityComparer<T>.Default — reference equality for a `Bytes` (ADR-0020).
 
     [Fact]
     public void TrulicList_OfBytes_ComparesElementsByContent()

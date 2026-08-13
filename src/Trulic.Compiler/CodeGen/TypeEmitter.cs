@@ -97,7 +97,7 @@ public static class TypeEmitter
         // The wrapper is a record STRUCT, so `other` is never null and there is
         // no base record to consult — but its synthesized equality compares
         // `Value` with the default comparer, which answers reference identity
-        // for an alias over `Bytes` (#589). One member, one route.
+        // for an alias over `Bytes` (ADR-0020). One member, one route.
         sb.AppendLine($"    public bool Equals({name} other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);");
         sb.AppendLine();
         sb.AppendLine("    public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);");

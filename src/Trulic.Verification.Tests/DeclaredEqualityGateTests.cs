@@ -96,7 +96,10 @@ public class DeclaredEqualityGateTests : IDisposable
         // Covered as instantiations over Bytes below, which is the only
         // instantiation that can hide a reference comparison.
         ["List"] = "covered over Bytes by AGenericContainerOverBytes_ComparesByContent",
-        ["Map"] = "covered over Bytes by AGenericContainerOverBytes_ComparesByContent",
+        // No literal spelling, so a verify row cannot build one and this gate
+        // cannot reach it. `TrulicMap`'s own equality is pinned instead by
+        // RuntimeAbiTests.TrulicMap_Equality_ComparesValues_ByDeclaredEquality.
+        ["Map"] = "no literal spelling; TrulicMap equality pinned by RuntimeAbiTests",
         ["Option"] = "covered over Bytes by AGenericContainerOverBytes_ComparesByContent",
         ["Result"] = "the rejection channel's type, not a parameter type",
     };

@@ -121,7 +121,7 @@ public class EntityEmitterTests
 
         // Every identity field decides equality and the hash; a non-identity
         // field decides neither. Both sides route through TrulicEquality, which
-        // is what makes a Bytes identity field compare by content (#589).
+        // is what makes a Bytes identity field compare by content (ADR-0020).
         Assert.Contains("TrulicEquality.AreEqual(this.StudentId, other.StudentId)", code);
         Assert.Contains("TrulicEquality.AreEqual(this.CourseId, other.CourseId)", code);
         Assert.Contains("TrulicEquality.HashOf(this.StudentId)", code);

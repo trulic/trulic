@@ -237,7 +237,7 @@ public static class CommonEmitter
     /// Emits the record's <c>PrintMembers</c> so each member renders through
     /// <c>TrulicRender</c>. A <c>Bytes</c> member otherwise renders as its type
     /// name, which makes a failing row report an actual and an expected that
-    /// read the same (#589). Rendering prints EVERY member, including an
+    /// read the same (ADR-0020). Rendering prints EVERY member, including an
     /// entity's non-identity fields — equality is the domain's question, and
     /// what to show a reader is not.
     /// </summary>
