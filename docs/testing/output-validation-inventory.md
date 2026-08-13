@@ -41,7 +41,7 @@ beyond the one fragment named — treat it as unpinned.
 | Formatter output | `DocBuilder` family | Golden snapshot + idempotence + AST preservation (the output re-parses to the same tree, under every indent style at a wide AND a narrow width) | `FormatterSnapshotTests`, `FormatterIdempotenceTests`, `FormatterCorpusRoundTripTests` |
 | The completeness of that corpus — every AST kind the formatter prints | `DocBuilder` family + the snapshot corpus | **Derived** convergence gate. Every concrete `AstNode` subtype must be built by a corpus fixture. A subtype no parse produces carries a staleness-checked reason. No fixture may print the unsupported-node marker at any layout | `FormatterNodeKindCoverageTests` |
 | Formatter parenthesis decisions (every site, not only `DocBuilder.Prec`) | `DocBuilder.Expressions`, `DocBuilder.Functions` | Golden snapshot (`Formatting/Goldens/precedence-grid.txt`) + per-cell re-parse to the same tree. Three **derived** axes: the binary operators the lexer and parser agree on; every AST kind the expression printer has an arm for; one leaf spelling of each token kind, which carries the LEXEME. Each crosses every position, and each shape nests inside itself. The positions come from the AST edges of every kind ANY of the formatter's printers renders, and a second gate makes each printer name the position that reaches it — printer-level, not branch-level | `FormatterPrecedenceGridTests` |
-| Formatter output for a comparison the parser gave a left operand (`match` / `table` pattern, colon-bound `is { … }` entry, nested structural block) | `ComparisonPatterns` + `DocBuilder.Expressions`, `DocBuilder.Functions` | Per-cell re-parse to the same tree, plus **derived** layout rules over the same cells, so no text is stored. The rules: a width bound read off the printer's own narrowest render; indent depth against the delimiters the output carries; no trailing whitespace; exactly one trailing newline; blank lines as separators only; idempotence at one width. Each cell renders wide AND narrow, because the nested block prints on one line at the default width. The axes are derived: positions from the parser's IL, operators and chain connectors probed at each position, and the tail's root against the block path crossed two-sided. A small snapshot fixture keeps a human-readable rendering of the representative shapes | `FormatterComparisonInverseGridTests`, `FormatterLayoutInvariantsTests`, `Snapshots/precedence-parens/comparison-inverse.*` |
+| Formatter output for a comparison the parser gave a left operand (`match` / `table` pattern, colon-bound `is { … }` entry, nested structural block) | `ComparisonPatterns` + `DocBuilder.Expressions`, `DocBuilder.Functions` | Per-cell re-parse to the same tree, plus **derived** layout rules over the same cells, so no text is stored. No rule asks the printer — a rule that re-renders takes both sides from the subject. The rules: no line past the width where the TEXT shows a break; indent depth EQUAL to the nesting the delimiters carry; no trailing whitespace; exactly one trailing newline; blank lines as separators only; the trailing comma a break adds, which the tree comparison drops with the source flag; idempotence at one width. The rules say whether a layout is legal, never WHERE the printer breaks — the snapshot fixture is the only pin on break placement for this construct. Each cell renders wide AND narrow, because the nested block prints on one line at the default width. The axes are derived: positions from the parser's IL, operators and chain connectors probed at each position, and the tail's root against the block path crossed two-sided. A small snapshot fixture keeps a human-readable rendering of the representative shapes | `FormatterComparisonInverseGridTests`, `FormatterLayoutInvariantsTests`, `Snapshots/precedence-parens/comparison-inverse.*` |
 | Rendered diagnostics | diagnostic renderer | Golden snapshot | `MessageSnapshotTests` (`MessageSnapshots/*.snap`), `samples/bad/expected/` |
 | Diagnostic-code registry | `DiagnosticCodes` | Golden snapshot + contract | `DiagnosticCodeContractTests`, `DiagnosticCodes.Snapshot.txt` |
 | TRX / JUnit export | `TrxExporter`, `JUnitExporter` | Semantic (full state → outcome mapping; counters ↔ per-test outcomes) | `ResultExportersTests` (`Trx_Summary_Counters_Match_Per_Test_Outcomes`) |
@@ -67,6 +67,32 @@ beyond the one fragment named — treat it as unpinned.
 | Mutation ratchet baseline file (`--write-baseline`) | `MutationRatchet` | Round-trip (write → read → exact hash map) + determinism + sorted-key pin; decline-on-garbage grid | `MutationRatchetTests` |
 | The set of names a module binds | `Binding.BoundNames` | Exact-set assertion over every binder kind in every position an emitter lowers — executable code, `verify` / `proof` / `conjecture` blocks, `example` values on both a shape and an entity, and a `@Tag(…)` argument — one distinctly-named binder each, so the failure names the position that dropped out | `BoundNamesTests` |
 | The completeness of that set — every AST position an emitter lowers | `Binding.ExpressionRootEnumerator` + `Binding.CodeRootEnumerator` + `AstWalk` / `BoundSites` | **Derived** convergence gate: the lowered positions are computed from the emitters' IL (call graph to `ExpressionEmitter`'s lowering entry points, then the AST property getters those methods read, then the AST-returning helpers they delegate to) and differenced against what the binder's traversals live-read; the residual is an explicit, staleness-checked allow-list whose premise is itself asserted (`TagAttributes_AreEmittedOnlyForFieldsAndParameters`) | `BindingWalkConvergenceTests.EveryAstEdgeAnEmitterLowers_IsReachableFromTheBinderRoots` |
+
+## Golden size
+
+A golden pins every character. It therefore pins facts nobody chose to pin. It
+also grows with the grid that feeds it, because cells and text multiply. The
+comparison-inverse grid reached 128,864 lines that way. The same coverage,
+stated as derived rules over the same cells, cost 1,870 lines. It killed the
+same mutants.
+
+Measure before you keep a golden over about 500 lines. Render at the width the
+golden pins. Then name the characters that only the golden pins. For the
+comparison-inverse grid the answer was token spacing on one line in each cell,
+and the snapshot corpus already caught that.
+
+Regeneration is the failure signal. `UPDATE_GOLDENS=1` on a red golden accepts
+whatever the code now prints. A golden a person cannot read in a diff gets
+regenerated, not reviewed.
+
+### Known debt
+
+`src/Trulic.Compiler.Tests/Formatting/Goldens/precedence-grid.txt` is 11,177
+lines. It was merged in `e929053`. It has never had that measurement. A survey
+recorded these facts about it: 0 of 2,585 cells add a parenthesis, 0 round-trip
+failures, 92 removable parenthesis pairs, and a failure message near 400 KB with
+no usable diff. The measurement and the decision are open. PR #721 did not take
+them, and changed neither that golden nor its tests.
 
 ## Known gaps
 

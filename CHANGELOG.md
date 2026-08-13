@@ -172,11 +172,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the check passes.
   The grid's two halves answer two questions, and each is blind to the other's.
   The tree comparison ignores layout by construction, so every cell also holds
-  DERIVED layout rules over the text: a width bound read off the printer's own
-  narrowest render, indent depth against the delimiters the output carries, no
+  DERIVED layout rules over the text: no line past the width where the TEXT
+  shows a break, indent depth EQUAL to the nesting the delimiters carry, no
   trailing whitespace, exactly one trailing newline, blank lines as separators
-  only, and idempotence at one width. Each cell is rendered wide and narrow,
-  because the nested block prints on one line at the default width.
+  only, the trailing comma a break adds, and idempotence at one width. Each cell
+  is rendered wide and narrow, because the nested block prints on one line at
+  the default width. No rule asks the printer: a rule that reads a second render
+  takes both of its sides from the subject, and then a lost break point is
+  invisible to it.
   Reading the block's path back is bounded by the SHORTEST entry, not the
   first, so the entry shapes cross a two-segment sub-path and a bare entry whose
   path is a strict PREFIX of another's — the arrangement that puts a short entry

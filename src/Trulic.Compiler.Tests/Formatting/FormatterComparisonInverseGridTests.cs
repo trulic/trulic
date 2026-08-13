@@ -18,9 +18,26 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// tree is the independent side here, and the printer is the subject.
 /// </para>
 /// <para>
-/// A tree comparison is blind to layout, so every cell also goes through
-/// <see cref="FormatterLayoutInvariants"/>, which reads the text. Both sides
-/// are DERIVED, so this grid stores no expected output.
+/// A tree comparison is blind to layout, and it is blind to the trailing comma
+/// a break adds, because <see cref="Dump"/> drops that flag. Every cell
+/// therefore also goes through <see cref="FormatterLayoutInvariants"/>, which
+/// reads the text and asks the printer nothing. Both sides are DERIVED, so this
+/// grid stores no expected output.
+/// </para>
+/// <para>
+/// What the layout half does NOT reach, measured. The layout rules say whether
+/// a layout is legal. They never say WHERE the printer breaks. Forcing the
+/// nested block to break one entry to a line passes all 10,722 cells at both
+/// renderings, and reds only the snapshot fixture
+/// <c>Snapshots/precedence-parens/comparison-inverse</c>. That fixture is the
+/// only pin on break PLACEMENT for this construct. Do not trim it.
+/// </para>
+/// <para>
+/// The 200 cells of the two pattern positions hold no break point at any width:
+/// a <c>match</c> arm cannot wrap. For those cells the layout half reads only
+/// the module scaffolding every cell shares, which
+/// <see cref="FormatterSnapshotTests"/> already pins. Their coverage is the
+/// tree comparison.
 /// </para>
 /// <para>
 /// The axes are DERIVED.
@@ -458,6 +475,12 @@ public partial class FormatterComparisonInverseGridTests
         Assert.Equal(
             Enum.GetValues<TailRoot>().ToHashSet(),
             nested);
+
+        // The ARITY, so that deleting a value and its tail together cannot go
+        // green. The fold asks two questions of two answers each, and a tail
+        // that roots nowhere is the fifth cell.
+        Assert.Equal(2 * 2, nested.Count(r => r != TailRoot.None));
+        Assert.Contains(TailRoot.None, nested);
     }
 
     /// <summary>The block a bound path sits in: every segment above the field
@@ -681,7 +704,7 @@ public partial class FormatterComparisonInverseGridTests
     }
 
     /// <summary>
-    /// The gate. Each cell is formatted under each layout, re-parsed, and
+    /// The gate. Each cell is formatted under each rendering, re-parsed, and
     /// compared tree to tree. The input tree is the independent side.
     /// <para>
     /// The two halves answer two different questions, and each is blind to the
@@ -743,7 +766,7 @@ public partial class FormatterComparisonInverseGridTests
 
                 try
                 {
-                    foreach (var fault in FormatterLayoutInvariants.Faults(source, rendered, options))
+                    foreach (var fault in FormatterLayoutInvariants.Faults(rendered, options))
                         mislaid.Add((group, $"{at}: {fault}"));
                 }
                 catch (Exception error) when (error is not Xunit.Sdk.XunitException)
