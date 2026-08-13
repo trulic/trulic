@@ -132,6 +132,10 @@ internal static class VerificationNodes
         var node = new TestNode { Uid = new TestNodeUid(uid), DisplayName = displayName };
         if (!string.IsNullOrEmpty(sourceFile))
         {
+            // 1-based, passed through unchanged. The platform does not document
+            // the base, but both of its own producers pass a 1-based line with
+            // no offset: the VSTest bridge from `TestCase.LineNumber`, and the
+            // MSTest converter from `DeclaringLineNumber`.
             var position = new LinePosition(line, column);
             node.Properties.Add(new TestFileLocationProperty(
                 SourceFileLocator.Resolve(sourceFile, baseDirectory),
