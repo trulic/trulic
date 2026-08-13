@@ -266,6 +266,58 @@ public class DeclaredEqualityGateTests : IDisposable
         Assert.Equal(VerificationState.Verified, Row(run, "options of equal content").State);
     }
 
+    [Fact]
+    public void OperandsOfDifferentNumericWidths_StillCompareEqual()
+    {
+        // `==` emits `TrulicEquality.AreEqual(l, r)`, so C# infers ONE type
+        // argument from two operands. The host operator promoted them instead.
+        // A width the inference resolves differently would answer `false` for
+        // equal numbers, and every row below would go red.
+        WriteSource("widths.trulic", """
+            module Test.MixedWidthGate
+
+            pure IntegerVsInt32(a: Integer, b: Int32): Boolean
+              verify "an Integer equals an Int32 of the same number" {
+                (5, 5) == true
+              }
+            {
+              return a == b;
+            }
+
+            pure IntegerVsDecimal(a: Integer, b: Decimal): Boolean
+              verify "an Integer equals a Decimal of the same number" {
+                (5, 5.0) == true
+              }
+            {
+              return a == b;
+            }
+
+            pure Int64VsInt32(a: Int64, b: Int32): Boolean
+              verify "an Int64 differs from an Int32 of another number" {
+                (5, 6) == true
+              }
+            {
+              return a != b;
+            }
+
+            pure DecimalVsWholeLiteral(a: Decimal): Boolean
+              verify "a Decimal equals a whole literal" {
+                (3.0) == true
+              }
+            {
+              return a == 3;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        AssertAnalysisClean(run);
+        Assert.Equal(VerificationState.Verified, Row(run, "equals an Int32 of the same").State);
+        Assert.Equal(VerificationState.Verified, Row(run, "equals a Decimal of the same").State);
+        Assert.Equal(VerificationState.Verified, Row(run, "differs from an Int32 of another").State);
+        Assert.Equal(VerificationState.Verified, Row(run, "equals_a_whole_literal").State);
+    }
+
     private static void AssertAnalysisClean(VerifyRun run)
     {
         var errors = run.Diagnostics
