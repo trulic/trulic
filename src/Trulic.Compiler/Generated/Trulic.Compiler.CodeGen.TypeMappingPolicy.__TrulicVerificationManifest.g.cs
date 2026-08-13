@@ -30,10 +30,10 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Integer");
                     var __actual = __result;
                     var __expected = "long";
-                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -60,10 +60,10 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Int64");
                     var __actual = __result;
                     var __expected = "long";
-                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -90,10 +90,10 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Int32");
                     var __actual = __result;
                     var __expected = "int";
-                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -120,10 +120,10 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Decimal");
                     var __actual = __result;
                     var __expected = "decimal";
-                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -150,10 +150,10 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("String");
                     var __actual = __result;
                     var __expected = "string";
-                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -180,10 +180,10 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Boolean");
                     var __actual = __result;
                     var __expected = "bool";
-                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -210,10 +210,10 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Uuid");
                     var __actual = __result;
                     var __expected = "Guid";
-                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -240,10 +240,10 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("DateTime");
                     var __actual = __result;
                     var __expected = "DateTimeOffset";
-                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -270,10 +270,10 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Date");
                     var __actual = __result;
                     var __expected = "DateOnly";
-                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -300,10 +300,10 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Time");
                     var __actual = __result;
                     var __expected = "TimeOnly";
-                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -330,10 +330,10 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Void");
                     var __actual = __result;
                     var __expected = "void";
-                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -360,10 +360,10 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Bytes");
                     var __actual = __result;
                     var __expected = "byte[]";
-                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -390,10 +390,10 @@ internal static class __TrulicVerificationManifest
                     var __result = TypeMappingPolicyFunctions.CsType("Invoice");
                     var __actual = __result;
                     var __expected = "Invoice";
-                    if (TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {

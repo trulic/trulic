@@ -262,6 +262,51 @@ public class ComparisonSiteBytesTests : IDisposable
         Assert.Equal(VerificationState.Verified, Row(run, "the shape the code returns").State);
     }
 
+    [Fact]
+    public void ATypeNamedLikeARuntimeHelper_StillEmitsACompilingManifest()
+    {
+        // The manifest's comparison sites name the runtime helpers, and the
+        // manifest is emitted into the MODULE's namespace — so a declared type
+        // called `TrulicEquality` wins over the `using Trulic.Runtime;` and the
+        // helper call binds to the domain shape. The record emitter has the
+        // same exposure through a member name; this cell is the manifest's.
+        WriteSource("typeshadow.trulic", """
+            module Test.TypeShadow
+
+            shape TrulicEquality {
+              Value: String
+            }
+
+            shape TrulicRender {
+              Value: String
+            }
+
+            pure Pick(n: Integer): TrulicEquality
+              verify "builds the value the code returns" {
+                (1) == TrulicEquality { Value: "a" }
+              }
+            {
+              return TrulicEquality { Value: "a" };
+            }
+
+            pure Twice(n: Integer): Integer
+              verify "orders the value the code returns" {
+                (2) <= 5
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        AssertAnalysisClean(run);
+        Assert.Equal(VerificationState.Verified, Row(run, "builds the value").State);
+        // The ordering row renders its expected side INSIDE an interpolation
+        // hole, which is a second position the qualified name has to survive.
+        Assert.Equal(VerificationState.Verified, Row(run, "orders the value").State);
+    }
+
     private static void AssertAnalysisClean(VerifyRun run)
     {
         var errors = run.Diagnostics

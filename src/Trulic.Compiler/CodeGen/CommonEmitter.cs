@@ -169,15 +169,19 @@ public static class CommonEmitter
     };
 
     /// <summary>
-    /// The runtime helpers emitted members name, spelled with <c>global::</c>.
-    /// A record's own member wins over a type name in that position, so a field
-    /// called <c>TrulicEquality</c> bound the helper call to that field and
-    /// legal Trulic emitted C# that does not compile.
+    /// The runtime helpers emitted code names, spelled with <c>global::</c>.
+    ///
+    /// <para>A domain declaration can carry either of these names, and in the
+    /// position the helper is written the domain name WINS: a record's own
+    /// member wins over a type name inside that record, and a declared type
+    /// wins over a <c>using</c> inside the module's namespace. Either way legal
+    /// Trulic emits C# that does not compile, so every emitter names them from
+    /// the root — the records here, and the manifest's comparison sites.</para>
     /// </summary>
-    private const string RuntimeEquality = "global::Trulic.Runtime.TrulicEquality";
+    internal const string RuntimeEquality = "global::Trulic.Runtime.TrulicEquality";
 
     /// <inheritdoc cref="RuntimeEquality"/>
-    private const string RuntimeRender = "global::Trulic.Runtime.TrulicRender";
+    internal const string RuntimeRender = "global::Trulic.Runtime.TrulicRender";
 
     /// <summary>
     /// Emits <c>Equals</c> and <c>GetHashCode</c> comparing <paramref name="members"/>
@@ -188,15 +192,14 @@ public static class CommonEmitter
     /// lowers to <c>byte[]</c>, whose default comparer is REFERENCE equality.
     /// Every shape, entity, union variant and alias wrapper carrying a
     /// <c>Bytes</c> at any depth therefore reported two equal domain values as
-    /// unequal (#589). Routing every member through
-    /// <c>TrulicEquality</c> puts the rule in one place, and recursion is free:
-    /// a composite member's own <c>Equals</c> arrives back here.</para>
+    /// unequal. Routing every member through <c>TrulicEquality</c> puts the
+    /// rule in one place, and recursion is free: a composite member's own
+    /// <c>Equals</c> arrives back here.</para>
     ///
     /// <para>Emitted for every record, not only for one carrying <c>Bytes</c>.
     /// Deciding per type needs a walk over generic arguments, alias chains and
-    /// declaration types, each resolved in its declaring module — the walk whose
-    /// wrong answers are #589's four review rounds. A wrong answer from it is
-    /// silent, and the uniform version cannot be wrong.</para>
+    /// declaration types, each resolved in its declaring module. A wrong answer
+    /// from that walk is silent, and the uniform version cannot be wrong.</para>
     /// </summary>
     /// <param name="derived">Whether the record has a base RECORD, whose
     /// <c>Equals</c> carries the equality-contract test that keeps two variants

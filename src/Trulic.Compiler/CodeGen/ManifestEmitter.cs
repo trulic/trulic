@@ -552,9 +552,9 @@ public static class ManifestEmitter
                 : "(object?)__expected";
 
             sb.AppendLine($"                    var __expected = {expectedCode};");
-            sb.AppendLine($"                    if (!TrulicEquality.AreEqual<{castType ?? "object?"}>({actualCast}, {expectedCast}))");
+            sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{castType ?? "object?"}>({actualCast}, {expectedCast}))");
             sb.AppendLine("                    {");
-            sb.AppendLine("                        ctx.Fail(TrulicRender.Describe(__actual) ?? \"null\", TrulicRender.Describe(__expected) ?? \"null\");");
+            sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe(__actual) ?? \"null\", {CommonEmitter.RuntimeRender}.Describe(__expected) ?? \"null\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
         }
@@ -629,9 +629,9 @@ public static class ManifestEmitter
                     // `expected=events[0].Id` instead of the value the row asked
                     // for (#501). `expectedFieldCode` is a value expression, so it
                     // renders through the same TrulicRender.Describe path as actual.
-                    sb.AppendLine($"                    if (!TrulicEquality.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
+                    sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
                     sb.AppendLine("                    {");
-                    sb.AppendLine($"                        ctx.Fail(TrulicRender.Describe({fieldAccess}) ?? \"null\", TrulicRender.Describe({expectedFieldCode}) ?? \"null\", \"{Escape($"events[{i}].{fieldLabel}")}\");");
+                    sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({fieldAccess}) ?? \"null\", {CommonEmitter.RuntimeRender}.Describe({expectedFieldCode}) ?? \"null\", \"{Escape($"events[{i}].{fieldLabel}")}\");");
                     sb.AppendLine("                        return;");
                     sb.AppendLine("                    }");
                 }
@@ -974,22 +974,25 @@ public static class ManifestEmitter
 
         string condition = comparisonOp switch
         {
-            "==" => $"TrulicEquality.AreEqual<{cmpType}>({actualCast}, {expectedCast})",
-            "!=" => $"!TrulicEquality.AreEqual<{cmpType}>({actualCast}, {expectedCast})",
+            "==" => $"{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast})",
+            "!=" => $"!{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast})",
             "<"  => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) < 0",
             "<=" => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) <= 0",
             ">"  => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) > 0",
             ">=" => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) >= 0",
             _    => throw new InvalidOperationException($"unsupported comparison operator `{comparisonOp}`"),
         };
+        // The operator-prefixed form puts the rendering inside an INTERPOLATION
+        // HOLE, and `global::` carries a colon, which opens a format specifier
+        // there. Parenthesized, the colon is part of an expression instead.
         var failExpected = comparisonOp == "=="
-            ? $"TrulicRender.Describe({expectedVar}) ?? \"null\""
-            : $"$\"{{\"{comparisonOp}\"}} {{TrulicRender.Describe({expectedVar}) ?? \"null\"}}\"";
+            ? $"{CommonEmitter.RuntimeRender}.Describe({expectedVar}) ?? \"null\""
+            : $"$\"{{\"{comparisonOp}\"}} {{({CommonEmitter.RuntimeRender}.Describe({expectedVar}) ?? \"null\")}}\"";
 
         sb.AppendLine($"                    if ({condition})");
         sb.AppendLine("                        ctx.Pass();");
         sb.AppendLine("                    else");
-        sb.AppendLine($"                        ctx.Fail(TrulicRender.Describe({actualVar}) ?? \"null\", {failExpected});");
+        sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({actualVar}) ?? \"null\", {failExpected});");
     }
 
     /// <summary>
@@ -1114,7 +1117,7 @@ public static class ManifestEmitter
                     expectedCast = $"(object?){expectedCode}";
                 }
                 var cmpType = castType ?? "object?";
-                sb.AppendLine($"                    if (__mismatch is null && !TrulicEquality.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
+                sb.AppendLine($"                    if (__mismatch is null && !{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
                 sb.AppendLine($"                        __mismatch = \"{Escape(label)}\";");
             }
             else

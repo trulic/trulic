@@ -91,11 +91,10 @@ must compare equal when the program runs. Clean is the default. `Bytes` is the
 single baselined cell, against #723, asserted in both directions so the entry
 fails and must be retired the day that lands.
 
-The gate executes the comparison rather than inspecting the host types. A check
-asking whether a host type declares `op_Equality` would baseline `byte[]`
-permanently, because #723 is fixed in the emitter and never changes what
-`byte[]` is. Executing the comparison is the form of the question whose answer
-moves when the defect is fixed.
+The gate executes the comparison in the emitted program, so its answer moves
+when the emitter changes. That is the property it needs: #723 is fixed in the
+emitter, while what `byte[]` is never changes, so the baselined cell retires
+itself the day the fix lands.
 
 ## What this does not reach
 

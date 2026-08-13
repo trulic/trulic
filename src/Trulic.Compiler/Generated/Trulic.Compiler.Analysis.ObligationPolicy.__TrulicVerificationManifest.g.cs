@@ -30,10 +30,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.TccScaledTraces(1);
                     var __actual = __result;
                     var __expected = 1;
-                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -60,10 +60,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.TccScaledTraces(4);
                     var __actual = __result;
                     var __expected = 1;
-                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -90,10 +90,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.TccScaledTraces(5);
                     var __actual = __result;
                     var __expected = 2;
-                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -120,10 +120,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.TccScaledTraces(8);
                     var __actual = __result;
                     var __expected = 2;
-                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -150,10 +150,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.TccScaledTraces(9);
                     var __actual = __result;
                     var __expected = 3;
-                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -180,10 +180,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.RequiredTraces(1, false, 0);
                     var __actual = __result;
                     var __expected = 1;
-                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -210,10 +210,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.RequiredTraces(5, false, 0);
                     var __actual = __result;
                     var __expected = 2;
-                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -240,10 +240,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.RequiredTraces(1, true, 3);
                     var __actual = __result;
                     var __expected = 3;
-                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -270,10 +270,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.RequiredTraces(6, true, 1);
                     var __actual = __result;
                     var __expected = 2;
-                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -300,10 +300,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.RequiredTraces(5, true, 7);
                     var __actual = __result;
                     var __expected = 7;
-                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -330,10 +330,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.RequiredTraces(9, true, 3);
                     var __actual = __result;
                     var __expected = 3;
-                    if (TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -360,10 +360,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.JudgeHappyPaths(0, 1);
                     var __actual = __result;
                     var __expected = TraceObligation.MissingHappyPath;
-                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -390,10 +390,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.JudgeHappyPaths(1, 2);
                     var __actual = __result;
                     var __expected = TraceObligation.InsufficientTraces(2);
-                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -420,10 +420,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.JudgeHappyPaths(2, 2);
                     var __actual = __result;
                     var __expected = TraceObligation.Satisfied;
-                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {
@@ -450,10 +450,10 @@ internal static class __TrulicVerificationManifest
                     var __result = ObligationPolicyFunctions.JudgeHappyPaths(3, 2);
                     var __actual = __result;
                     var __expected = TraceObligation.Satisfied;
-                    if (TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
-                        ctx.Fail(TrulicRender.Describe(__actual) ?? "null", TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
                 catch (Exception __ex)
                 {

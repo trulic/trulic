@@ -18,16 +18,14 @@ namespace Trulic.Verification.Tests;
 ///
 /// <para>The danger is not that someone writes reference equality. It is that
 /// <c>==</c> silently DEGRADES to it, because a Trulic type lowers to a host
-/// type whose <c>==</c> is reference identity. That is how #589 reached four
-/// review rounds: `Bytes` lowers to `byte[]`, and every comparison built on
-/// the host default comparer inherited the hole without saying so.</para>
+/// type whose <c>==</c> is reference identity: `Bytes` lowers to `byte[]`, and
+/// every comparison built on the host default comparer inherited the hole
+/// without saying so.</para>
 ///
-/// <para>So this gate asks the question of the EMITTED PROGRAM rather than of
-/// the host types. A static check ("does this host type declare
-/// <c>op_Equality</c>?") would baseline `byte[]` forever, because #723 is
-/// fixed in the emitter and never changes what `byte[]` is. Executing the
-/// comparison is the only form of the question whose answer moves when the
-/// defect is fixed.</para>
+/// <para>So this gate asks the question of the EMITTED PROGRAM: it runs the
+/// comparison, so its answer moves when the emitter changes. #723 is fixed in
+/// the emitter while what `byte[]` is never changes, so the baselined cell
+/// retires itself the day the fix lands.</para>
 ///
 /// <para>The axis is DERIVED: every built-in type name is reflected out of
 /// <see cref="SymbolTable"/>'s own sets, so a built-in added later is covered
