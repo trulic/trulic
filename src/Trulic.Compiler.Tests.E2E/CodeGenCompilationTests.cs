@@ -2103,10 +2103,10 @@ public class CodeGenCompilationTests
     {
         // #738: §3.9.1 permits `==` / `!=` on a bare `T`, and
         // `GenericCheckVisibilityAnalyzer` accepts it. C# supports `==` on a
-        // type parameter only when a reference-type constraint holds, and
-        // Trulic has no constraint system, so the emitted `(First == Second)`
-        // failed with CS0019 at both the validation method and the boundary
-        // parser. The analyzer-only test could not see it.
+        // type parameter only under a reference-type constraint. Trulic has no
+        // constraint system, so the emitted `(First == Second)` failed with
+        // CS0019. It failed at the validation method and the boundary parser,
+        // and no analyzer-only test can see either.
         AssertEmittedCodeCompiles("""
             module Test.GenericEq
 

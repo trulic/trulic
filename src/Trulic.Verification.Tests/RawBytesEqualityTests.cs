@@ -61,8 +61,8 @@ public class RawBytesEqualityTests : IDisposable
     public void AShapeCarryingBytes_ComparesByContent_InDomainLogic()
     {
         // The other half. This comparison reaches an emitted record, which
-        // knows how to compare itself, so it answers by content through a
-        // different route than the bare operand above.
+        // knows how to compare itself. The bare operand above answers by
+        // content through a different route.
         WriteSource("composite.trulic", """
             module Test.CompositeBytesEquality
 

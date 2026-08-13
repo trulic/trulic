@@ -22,10 +22,10 @@ namespace Trulic.Verification.Tests;
 /// every comparison built on the host default comparer inherited the hole
 /// without saying so.</para>
 ///
-/// <para>So this gate asks the question of the EMITTED PROGRAM: it runs the
-/// comparison, so its answer moves when the emitter changes. #723 was fixed in
-/// the emitter while what `byte[]` is never changed, and the baselined cell
-/// retired itself on the commit that landed the fix.</para>
+/// <para>So this gate asks the question of the EMITTED PROGRAM. It runs the
+/// comparison, so its answer moves when the emitter changes. What `byte[]` is
+/// never moves. A baselined cell therefore retires itself when its fix
+/// lands.</para>
 ///
 /// <para>The axis is DERIVED: every built-in type name is reflected out of
 /// <see cref="SymbolTable"/>'s own sets, so a built-in added later is covered
@@ -192,10 +192,8 @@ public class DeclaredEqualityGateTests : IDisposable
     /// directions, so a baselined entry fails and has to be retired rather than
     /// quietly outliving the defect.
     ///
-    /// <para>The map is EMPTY, and that is the state to keep it in. `Bytes` was
-    /// here against #723 until `EmitBinary` began routing `==` through
-    /// `TrulicEquality`. Its cell then failed with the retirement message, which
-    /// is the behaviour this both-directions assertion exists for.</para>
+    /// <para>The map is EMPTY, and that is the state to keep it in. An entry
+    /// here says a defect is open, so it needs an issue and a fix.</para>
     /// </summary>
     private static readonly Dictionary<string, string> KnownDegraded = new(StringComparer.Ordinal);
 

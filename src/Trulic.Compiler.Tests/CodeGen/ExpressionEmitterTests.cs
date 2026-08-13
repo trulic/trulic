@@ -275,10 +275,9 @@ public class ExpressionEmitterTests
     public void BinaryEquality_RoutesThroughTheRuntimeHelper()
     {
         // `==` never reaches C#'s operator. That operator is reference identity
-        // for `byte[]` (#723) and does not exist for an unconstrained type
-        // parameter (#738), and the emitter has no type context to tell either
-        // case apart. The helper answers by declared equality for every operand
-        // type, so the site does not need to know which one it has.
+        // for `byte[]` (#723). It does not exist at all for an unconstrained
+        // type parameter (#738). The emitter has no type context to tell the
+        // two apart, and the helper needs none.
         var source = """
             module Test.Expr
             pure Fn(a: Integer, b: Integer): Boolean
@@ -296,8 +295,8 @@ public class ExpressionEmitterTests
     [Fact]
     public void BinaryInequality_NegatesTheSameHelper()
     {
-        // `!=` must not fall back to the host operator either, or the two
-        // halves of one comparison would answer by different rules.
+        // `!=` must not fall back to the host operator either. Both halves of
+        // one comparison answer by the same rule.
         var source = """
             module Test.Expr
             pure Fn(a: Integer, b: Integer): Boolean

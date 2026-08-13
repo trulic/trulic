@@ -1555,9 +1555,9 @@ public static class ExpressionEmitter
         var right = Emit(bin.Right);
         var op = CommonEmitter.MapOperator(bin.Operator);
         // `==` / `!=` route through the runtime helper instead of C#'s operator.
-        // C# gives an unconstrained type parameter no `==` at all (#738), and it
-        // gives `byte[]` a reference one (#723). The helper is unconstrained and
-        // applies declared equality, and C# infers the operand type from the
+        // C# gives an unconstrained type parameter no `==` at all (#738). It
+        // gives `byte[]` a reference one (#723). The helper is unconstrained,
+        // and it applies declared equality. C# infers the operand type from the
         // emitted expressions, so the site needs no Trulic type context.
         if (bin.Operator is "==" or "!=")
         {

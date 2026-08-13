@@ -26,10 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in `match` comparisons, where they were not; `GetHashCode` changes with
   equality, so a host keying a collection by such a value sees different
   bucketing. Comparing two BARE `Bytes` operands answers by content too
-  (#723): `ExpressionEmitter` routes `==` through the same helper, so a
-  comparison reaching no emitted record still applies declared equality. That
-  closes the same hole for a bare type parameter, whose C# `==` does not exist
-  at all and produced code that would not compile (#738).
+  (#723). `ExpressionEmitter` routes `==` through the same helper, so a
+  comparison reaching no record applies declared equality. The same change
+  closes a bare type parameter's hole (#738). C# gives one no `==` at all, and
+  the emitted code did not compile.
   `List.contains` also follows the element's declared equality now — it used
   the host default comparer, so it missed a byte string the list held.
   Three comparison sites that failed CORRECT programs now pass: `emits` over a
