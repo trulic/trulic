@@ -1,0 +1,19 @@
+module Adopter.Domain.Ordering
+
+rationale {
+  The domain module of the adopter fixture. The test application beside it
+  holds no source file, so these rows are the only rows it can report.
+}
+
+/// The discount a total earns. Small orders earn nothing.
+pure Discount(total: Integer): Integer
+  verify "Small orders earn nothing" {
+    (0) == 0
+    (99) == 0
+  }
+  verify "Large orders earn a fixed ten" {
+    (100) == 10
+  }
+{
+  return if (total >= 100) { 10 } else { 0 };
+}

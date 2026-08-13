@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Trulic.Testing</PackageId>
+    <Description>Microsoft.Testing.Platform test framework for Trulic verify rows (ADR-0022). Every verify assertion in a referenced domain assembly becomes a navigable test node in Test Explorer, `dotnet test`, and Rider. Built on the solver-free execution core, so it carries neither Z3 nor Roslyn.</Description>
+    <PackageTags>trulic;dsl;domain;verification;testing;mtp</PackageTags>
+    <!-- The framework must not become a test application itself: it would then
+         want an entry point of its own. -->
+    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Trulic.Verification.Execution\Trulic.Verification.Execution.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The MSBuild package generates the adopter's entry point from the
+         TestingPlatformBuilderHook item build/Trulic.Testing.props declares.
+         Its assets flow transitively, so the adopter restores it through this
+         package alone. -->
+    <PackageReference Include="Microsoft.Testing.Platform.MSBuild" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- NuGet imports build/{PackageId}.props and .targets automatically. They
+         turn an adopter's csproj into a test application, so the adopter ships
+         no source file (ADR-0022). -->
+    <None Include="build\Trulic.Testing.props" Pack="true" PackagePath="build\" />
+    <None Include="build\Trulic.Testing.targets" Pack="true" PackagePath="build\" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Trulic.Testing.Tests" />
+  </ItemGroup>
+</Project>

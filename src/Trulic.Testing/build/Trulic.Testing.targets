@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Project>
+  <!-- The adopter's project holds no source file, so the SDK finds no Main
+       unless the entry point is generated. Microsoft.Testing.Platform.MSBuild
+       generates it from the TestingPlatformBuilderHook item this package's
+       props declares; a project that already carries a Main turns generation
+       off with GenerateTestingPlatformEntryPoint=false. -->
+  <PropertyGroup>
+    <GenerateTestingPlatformEntryPoint Condition=" '$(GenerateTestingPlatformEntryPoint)' == '' ">true</GenerateTestingPlatformEntryPoint>
+    <GenerateSelfRegisteredExtensions Condition=" '$(GenerateSelfRegisteredExtensions)' == '' ">true</GenerateSelfRegisteredExtensions>
+  </PropertyGroup>
+</Project>

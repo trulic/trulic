@@ -1,0 +1,5 @@
+<Project>
+  <!-- NuGet imports a package's build/*.targets after the project body, which
+       is what this reproduces. -->
+  <Import Project="..\..\..\Trulic.Testing\build\Trulic.Testing.targets" />
+</Project>
