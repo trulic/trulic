@@ -74,11 +74,10 @@ modules, not over emitted text.
 
 ## Enforcement
 
-Trulic has no reference-equality operator, and it should not get one: reference
-identity distinguishes values no domain rule can tell apart, the SMT layer
-cannot encode it without a heap model, and `entity` identity already models
-sameness explicitly and verifiably. So there is nothing to forbid in the
-grammar. The risk is that `==` silently DEGRADES.
+Trulic's `==` is declared equality for every type, and the language has no
+spelling for reference identity; sameness is modelled by `entity` identity. So
+the grammar has nothing to forbid, and the risk this gate covers is that `==`
+silently DEGRADES.
 
 `DeclaredEqualityGateTests` asks the question of the emitted program: for every
 built-in type name — derived by reflecting `SymbolTable`'s own sets, so a
