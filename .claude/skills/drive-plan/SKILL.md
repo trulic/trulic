@@ -329,8 +329,12 @@ When a PR opens:
   defects the plan never listed. Filing one is cheap, always defensible, and
   always in scope — which is exactly why it becomes the default and the tracker
   grows faster than the fix rate. **Fix it in the PR that found it** — grow the
-  PR's scope rather than the tracker, even when the defect is pre-existing or
-  sits outside the slice under review. File only in extreme cases: the fix is
+  PR's scope rather than the tracker, even when the defect is pre-existing —
+  provided it states its link to the diff (above). A finding that cannot name
+  one is not automatically absorbed: taking it is a **scope decision you make
+  out loud**, saying why this PR rather than the cause list, because that is the
+  choice that turns a gate into an eleven-round PR when it is made silently.
+  File only in extreme cases: the fix is
   its own feature-sized effort (owner-level contract rework needing its own
   differential test surface), or it hinges on a decision only the user can make
   (product or design direction the code cannot settle) — and then say *which*.

@@ -90,9 +90,12 @@ a top summary. Update at every state change.
 Base: main@<SHA>. Parallelism cap: <N> agents (user-set). Gate: open→subscribe
 +Copilot+@codex → all findings addressed + all CI green + mergeable-clean →
 squash-merge. Flake <SIG> = re-trigger. Queue (beyond cap): #<...>.
-LEDGER: <C> closed / <F> filed. Filed must not overtake closed — when it does,
-stop sweeping for new defects and re-group what is open by cause. Every filing
-names the item it could not be folded into, and its committed evidence.
+LEDGER (totals are DERIVED from the lines below — never kept separately):
+  closed: #<N> by PR #<P>; #<N> by PR #<P>; ...
+  filed:  #<N> — could not fold into <item>, because <reason>; evidence <probe/test>
+Filed must not overtake closed. When it does, stop sweeping for new defects and
+re-group what is open by cause. A count with no line under it is a count nobody
+can check, which is the failure this ledger exists to catch.
 
 ## <TIER / GROUP>
 - #<N> <title> → <status: BUILDING | PR #<P> OPEN | REVIEWING | MERGED | CLOSED | BLOCKED | FAILED>
@@ -117,8 +120,12 @@ a fire after the plan advanced can't act on two conflicting versions of it.
 ```
 Reconcile <plan name>, per <tracking-file path> — READ IT FIRST; it is the
 only source of state (phase, open PRs, agents, holds, base).
-Process: (1) poll each open PR's CI; if all checks green + findings addressed +
-mergeable-clean → squash-merge + unsubscribe. (2) new bot finding or real CI failure
+Process: (0) FIRST, before anything that can change the counts or start work:
+re-derive the LEDGER from its own lines. If filings have overtaken closures,
+stop — re-group the open issues by cause and launch nothing new this fire.
+(A merge later in this list raises closures and would hide a breach that was
+real when the fire started.) (1) poll each open PR's CI; if all checks green +
+findings addressed + mergeable-clean → squash-merge + unsubscribe. (2) new bot finding or real CI failure
 → triage (real→delegate owning agent test-first→push→**re-request bots on the new
 head**→re-pull; noise/flake→reply+resolve or re-trigger; **new owner-level
 decision** — semantics fork / scope or breaking-change jump / unforeseen blocker →
@@ -126,9 +133,8 @@ grill the owner, don't decide it yourself). Keep the fix→push→re-review loop
 until a full round is clean or only-minor — but a PR past ~10 rounds still drawing
 real high-prio findings is thrashing: stop fixing, split/re-scope/redo from the
 accumulated findings. (3) a merge frees a hold or a slot →
-launch the next queued item per the tracking file. (4) flake <SIG> → re-trigger.
-(5) re-read the LEDGER line; if filings have overtaken closures, stop sweeping
-and re-group the open issues by cause before launching anything new.
-(6) when ALL merged → surface the hand-off tail to the USER for go-ahead (do NOT
-act without it). (7) nothing changed → re-arm ~<delay> silently.
+launch the next queued item per the tracking file — unless step 0 stopped you.
+(4) flake <SIG> → re-trigger. (5) when ALL merged → surface the hand-off tail to
+the USER for go-ahead (do NOT act without it). (6) nothing changed → re-arm
+~<delay> silently.
 ```
