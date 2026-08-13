@@ -320,4 +320,8 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Snapshot.EmitOutcomes.Reserve"),
     };
+
+    public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]
+    {
+    };
 }

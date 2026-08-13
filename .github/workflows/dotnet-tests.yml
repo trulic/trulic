@@ -74,6 +74,7 @@ jobs:
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input stdlib --check
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input patterns --check
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Verification --check
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Verification.Execution --check
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Cli --check
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Compiler --check
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Lsp --check
@@ -101,6 +102,7 @@ jobs:
         # that replaces it.
         run: |
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Verification --coverage coverage/trulic.xml
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Verification.Execution --coverage coverage/trulic-verification-execution.xml
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Cli --coverage coverage/trulic-cli.xml
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Compiler --coverage coverage/trulic-compiler.xml
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Lsp --coverage coverage/trulic-lsp.xml
@@ -117,13 +119,15 @@ jobs:
         # - Trulic.Cli and Trulic.Lsp: strict (--fail-on indistinguishable) —
         #   every variant is distinguished today, and any new
         #   indistinguishable variant fails the build.
-        # - Trulic.Verification and Trulic.Compiler: Logic-Hash ratchet
-        #   (--fail-on-new) against the committed mutation-baseline.json,
-        #   because each carries exactly one genuinely equivalent variant no
-        #   verify row can ever distinguish, and the SMT equivalence check
-        #   refuses both (out-of-fragment: a union-typed helper call, a
-        #   rounded division):
-        #   - VerificationPolicy.trulic WorstOf (196,14-196,48), `>=` -> `>`:
+        # - Trulic.Verification, Trulic.Verification.Execution and
+        #   Trulic.Compiler: Logic-Hash ratchet (--fail-on-new) against the
+        #   committed mutation-baseline.json. One baseline per project
+        #   directory; module identity is the declared dotted name (ADR-0014),
+        #   so the keys are the same ones the single file held. Two of the
+        #   three carry exactly one genuinely equivalent variant no verify row
+        #   can ever distinguish, and the SMT equivalence check refuses both
+        #   (out-of-fragment: a union-typed helper call, a rounded division):
+        #   - VerificationPolicy.trulic WorstOf, `>=` -> `>`:
         #     differs only when SeverityRank(a) == SeverityRank(b); ranks are
         #     injective over the four states, so a == b and both branches
         #     return the same value.
@@ -137,10 +141,11 @@ jobs:
         # --with-proofs is included: proofs re-discharge only against
         # otherwise-indistinguishable variants, so it costs ~nothing here
         # (measured: 18s with vs 18s without on Trulic.Verification; the full
-        # four-directory sweep is ~35s). A non-green verify baseline refuses
-        # with exit 2 — a real failure, never a skip.
+        # sweep is ~35s). A non-green verify baseline refuses with exit 2 —
+        # a real failure, never a skip.
         run: |
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Verification --with-proofs --fail-on-new src/Trulic.Verification/mutation-baseline.json
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Verification.Execution --with-proofs --fail-on-new src/Trulic.Verification.Execution/mutation-baseline.json
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Compiler --with-proofs --fail-on-new src/Trulic.Compiler/mutation-baseline.json
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Cli --with-proofs --fail-on indistinguishable
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Lsp --with-proofs --fail-on indistinguishable
@@ -151,6 +156,23 @@ jobs:
         # the line/branch thresholds. This gate exists so the CLI's own
         # behavior — the non-TTY plain-output fallback (#325) — is exercised.
         run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release
+
+      - name: Testing framework Tests (dogfood gate)
+        # The Microsoft.Testing.Platform test framework (ADR-0025) and the
+        # dogfood gate inside it: the framework runs over `examples/` and over a
+        # corpus holding one deliberately false row, and every row it reports is
+        # diffed against `trulic compile verify` on name, state, file, line and
+        # column. "Exits zero" is satisfied by the silent-zero discovery bug
+        # ADR-0025 is built to prevent, so this gate diffs instead.
+        #
+        # The suite shells out to `dotnet build` and `dotnet pack` for its
+        # fixtures, and dotnet-coverage instruments the whole process tree, so
+        # collecting it would pull MSBuild, MinVer, Spectre.Console (measured at
+        # 8% line) and the CLI into the merged denominator and sink the
+        # thresholds — the same reason the CLI suite above is uncollected. The
+        # framework's own no-solver property is gated by the `no-solver-probe`
+        # job below, which reads a real adopter's output directory.
+        run: dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release
 
       - name: Upload crash dumps
         # On a native test-host crash (the recurring Z3-load segfault,
@@ -315,11 +337,12 @@ jobs:
 
   # Merge every suite's cobertura report and enforce the coverage thresholds.
   # This is the job branch protection gates on ("test"): it is green only when
-  # `suites`, every `timezone` cell, and every `verification` shard passed and
-  # the unioned coverage clears the line/branch floors.
+  # `suites`, every `timezone` cell, every `verification` shard and the
+  # `no-solver-probe` gate passed and the unioned coverage clears the
+  # line/branch floors.
   test:
     runs-on: ubuntu-latest
-    needs: [suites, timezone, verification]
+    needs: [suites, timezone, verification, no-solver-probe]
 
     steps:
       - name: Setup .NET 10
@@ -426,3 +449,92 @@ jobs:
             **/*.dmp
           if-no-files-found: ignore
           retention-days: 7
+
+  # The property ADR-0023 exists for, measured where an adopter pays for it.
+  # `src/Trulic.Testing.Probe` holds no source file and exactly one reference:
+  # the packed Trulic.Testing, restored from a feed this job builds. Its output
+  # directory is what an adopter deploys.
+  #
+  # The gate reads that DIRECTORY, not the dependency graph. A graph check
+  # answers "did we declare a dependency"; the directory answers "what landed",
+  # which is the question, and it catches a transitive arrival the graph never
+  # names. Trulic.Testing's own bin and its .deps.json are held separately by
+  # TestingOutputTests; neither of those is an application's output.
+  #
+  # Reviewing for this property is not enough — one `using` restores the
+  # dependency and no review catches that reliably.
+  no-solver-probe:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the framework
+        # This builds the whole packable closure: the execution core, the
+        # runtime, and the compiler + generator that run as analyzers.
+        run: dotnet build src/Trulic.Testing/Trulic.Testing.csproj -c Release
+
+      - name: Pack the framework into a local feed
+        # The probe restores through NuGet, so the packages carry the same
+        # dependency edges an adopter downloads. Trulic.Testing pulls
+        # Trulic.Verification.Execution, which pulls Trulic.Runtime; the
+        # compiler and the generator are private assets and appear in neither.
+        run: |
+          for proj in Trulic.Runtime Trulic.Verification.Execution Trulic.Testing; do
+            dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts/probe-feed
+          done
+
+      - name: Build the probe
+        run: dotnet build src/Trulic.Testing.Probe/Trulic.Testing.Probe.csproj -c Release
+
+      - name: No solver, no Roslyn, and a stated size budget
+        env:
+          # Measured 2,381,374 bytes (2.27 MiB) on 2026-08-13, at the commit
+          # that introduced this gate. ADR-0023 measured 111 MB for the same
+          # shape of project with the solver present, 68 MB of it native Z3
+          # across three RIDs. The budget leaves ~3.5x headroom over the
+          # measurement and still fails long before a solver could fit.
+          BUDGET_BYTES: 8388608
+        run: |
+          set -euo pipefail
+          output="src/Trulic.Testing.Probe/bin/Release/net10.0"
+
+          # A gate over a directory that is empty or missing would pass while
+          # asserting nothing, so name what must be there first.
+          for required in \
+            Trulic.Testing.dll Trulic.Verification.Execution.dll Trulic.Runtime.dll \
+            Trulic.Testing.Probe.dll
+          do
+            if [ ! -f "$output/$required" ]; then
+              echo "::error::the probe did not produce '$required'; this gate would assert nothing"
+              ls -R "$output" || true
+              exit 1
+            fi
+          done
+
+          offenders=$(find "$output" -type f \
+            \( -iname '*Microsoft.Z3*' -o -iname '*libz3*' -o -iname '*Microsoft.CodeAnalysis*' \))
+          if [ -n "$offenders" ]; then
+            echo "::error::the probe's output directory carries the solver or Roslyn:"
+            echo "$offenders"
+            exit 1
+          fi
+
+          size=$(du -sb "$output" | cut -f1)
+          echo "probe output: ${size} bytes (budget ${BUDGET_BYTES})"
+          if [ "$size" -gt "$BUDGET_BYTES" ]; then
+            echo "::error::the probe's output is ${size} bytes, over the ${BUDGET_BYTES}-byte budget"
+            du -a "$output" | sort -rn | head -20
+            exit 1
+          fi
+
+          printf '%s\n' \
+            "📦 An adopter's test application carries no solver and no Roslyn" \
+            "   Output: ${size} bytes (budget ${BUDGET_BYTES})"

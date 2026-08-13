@@ -406,4 +406,8 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
     };
+
+    public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]
+    {
+    };
 }

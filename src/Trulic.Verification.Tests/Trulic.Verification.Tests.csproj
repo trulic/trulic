@@ -18,8 +18,18 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Verification\Trulic.Verification.csproj" />
+    <ProjectReference Include="..\Trulic.Verification.Execution\Trulic.Verification.Execution.csproj" />
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- VerificationExecutionOutputTests reads the execution core's OWN build
+         output, not the copy the test bin collects, so it can see what an
+         adopter of that package would restore. -->
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>VerificationExecutionOutputDirectory</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)..\Trulic.Verification.Execution\bin\$(Configuration)\$(TargetFramework)</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
   <ItemGroup>
     <!-- The canonical VerificationResult schema, read from the test bin via
@@ -31,6 +41,7 @@
     <!-- The dogfooded policy modules: their verify blocks are executed (and
          held at 100% source coverage) by VerificationPolicyCorpusTests. -->
     <Content Include="..\Trulic.Verification\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Trulic.Verification.Execution\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Trulic.Compiler\**\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\stdlib\**\*.trulic" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\stdlib\**\*.impl.cs" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />

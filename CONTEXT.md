@@ -193,8 +193,12 @@ The pinned public surface of `Trulic.Runtime` (`Option<T>`, `Result<T, E>`, `Tru
 _Avoid_: runtime API, public API (qualify as Runtime ABI).
 
 **Verification runtime**:
-The in-process executor that runs every verification kind (`verify`, `proof`, `conjecture`, whole-module VCs) against the emitted domain code and reports results as `TRULIC3xxx` diagnostics. Singular and definite — there is one, and it is the only execution surface: no xUnit is emitted, and `dotnet build` never runs it (ADR-0016). Its two channels are the LSP and `compile verify`. See [ADR-0002](docs/adr/0002-unified-verification-runtime.md).
+The in-process executor that runs every verification kind (`verify`, `proof`, `conjecture`, whole-module VCs) against the emitted domain code and reports results as `TRULIC3xxx` diagnostics. Singular and definite — there is one, and it is the only execution surface: no xUnit is emitted, and `dotnet build` never runs it (ADR-0016). It reaches users through three **verification surfaces**. See [ADR-0002](docs/adr/0002-unified-verification-runtime.md).
 _Avoid_: verification runner, test runner, spec runner.
+
+**Verification surface**:
+A place a verification result reaches a person. There are three: the LSP at edit time, `compile verify` at gate time, and the test surface (Test Explorer, `dotnet test`, Rider) at development time. Only `compile verify` runs every tier, so only it enforces. The test surface runs the `verify` tier and states the boundary rather than hiding it — a `proof` or `conjecture` claim appears there as an explicit skipped row. `dotnet build` is deliberately not a surface. See [ADR-0016](docs/adr/0016-verification-channels-not-dotnet-build.md) and [ADR-0025](docs/adr/0025-test-surface-on-microsoft-testing-platform.md).
+_Avoid_: channel (ADR-0016's original word — it counted two, and there are three), integration, reporter.
 
 **`compile verify`**:
 The canonical CLI command that emits domain code (if stale) and executes every verification through the verification runtime. Exits non-zero on `failed` or `unverified`; `refused` is warning-level by default (overridable via `trulic.json` or `--fail-on`). Replaces v0.1's `compile run`.

@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Every type here moved down out of Trulic.Verification and keeps the
+         Trulic.Verification namespace (ADR-0023), so the split is a packaging
+         change and no consumer edits a `using`. The root namespace therefore
+         does NOT follow the assembly name. -->
+    <RootNamespace>Trulic.Verification</RootNamespace>
+    <PackageId>Trulic.Verification.Execution</PackageId>
+    <Description>Solver-free execution core for Trulic verify assertions (ADR-0023) — manifest discovery, the in-process executor, and the four-state outcome model. Carries neither Z3 nor Roslyn, so a consumer that only runs verify rows does not pay for the solver.</Description>
+    <PackageTags>trulic;dsl;domain;verification;runtime</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- OutputItemType=Analyzer additionally loads Trulic.Runtime into the
+         compiler's analyzer context, where the source generator needs it.
+         Trulic.Compiler is loaded there too, but with
+         ReferenceOutputAssembly=false: the generator reads it at build time,
+         and this assembly must not carry Roslyn at run time.
+         VerificationExecutionOutputTests holds that line. -->
+    <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" OutputItemType="Analyzer" />
+    <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
+    <!-- Dogfooding: the verification-outcome policy is written in Trulic
+         (VerificationPolicy.trulic) and compiled into this assembly by the
+         same source generator every adopter uses. -->
+    <ProjectReference Include="..\Trulic.SourceGenerator\Trulic.SourceGenerator.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="VerificationPolicy.trulic" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.IO.Hashing" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Trulic.Verification" />
+    <InternalsVisibleTo Include="Trulic.Verification.Tests" />
+    <!-- Phase-isolation benchmarks measure the executor directly. -->
+    <InternalsVisibleTo Include="Trulic.Benchmarks" />
+  </ItemGroup>
+</Project>

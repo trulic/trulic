@@ -84,6 +84,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`verify` rows appear in Test Explorer, `dotnet test`, and Rider** (#726,
+  ADR-0023, ADR-0024, ADR-0025). The new **`Trulic.Testing`** package is a
+  Microsoft.Testing.Platform test framework. Every `verify` row of a referenced
+  domain assembly becomes one navigable test node, and the node carries the
+  `.trulic` file, line and column as a first-class property. The adopter's
+  project holds one `PackageReference` and no source file: the package's
+  MSBuild targets turn it into a test application and generate the entry point.
+  A row's identity is `{TargetFunction}:{Name}`, which is module-qualified and
+  never folds in the Logic Hash, so a row keeps its history across a logic
+  edit. The four-state model maps onto the platform without loss —
+  `Unverified` reports as `Error`, not as a broken assertion — and the mapping
+  is the verified `TestNodeOutcome` of `VerificationPolicy.trulic`. A session
+  that finds no manifest **fails**: a run with no rows in it must never look
+  like a passing run. A CI gate diffs the framework's rows against
+  `trulic compile verify` over the same corpus, on name, state, file, line and
+  column; a corpus with a false row must fail identically on both sides.
+  **The `verify` execution core splits out of `Trulic.Verification`** into the
+  new **`Trulic.Verification.Execution`** package (ADR-0023).
+  `Trulic.Verification` carries `Microsoft.Z3` and `Microsoft.CodeAnalysis`, so
+  every consumer paid for the solver: 111 MB of output, 68 MB of it native
+  solver across three RIDs. The execution path calls no solver code.
+  `ManifestLoader`, `VerificationExecutor`, `VerificationResult`,
+  `ExecutionTrace`, `CapabilityDefaults` and `VerificationPolicy.trulic` move
+  down; `Smt/`, `Mutation/`, `Purity/`, `Export/` and `Coverage/` stay above.
+  `CanonicalCapabilityDefaults` moves from `Trulic.Compiler` to
+  `Trulic.Runtime`; without that move the split still drags Roslyn. Every moved
+  type keeps the `Trulic.Verification` namespace, so no consumer edits a
+  `using` — the split is a packaging change, not an API break.
+  `Trulic.Verification` no longer ships as a package. A CI probe project
+  references only the packed `Trulic.Testing`. That gate fails if a
+  `Microsoft.Z3`, `libz3` or `Microsoft.CodeAnalysis` file lands in the probe's
+  output directory, or if the directory is larger than a stated size budget.
+  **The manifest lists the claims it cannot discharge** (ADR-0024). The
+  generated manifest gains a `ClaimDescriptors` list. It holds one descriptor
+  for each `proof` and `conjecture` block, with its name, position and kind.
+  The manifest carries no delegate for them, because a claim needs the solver.
+  Without the list, a consumer that reads only the manifest saw a module's
+  proofs as absent instead of undischarged. `Trulic.Testing` reports each one
+  as a skipped row that names the command which does discharge it.
 - **A Roslyn analyzer that refuses a host `System.DateTime` at a generated call
   site** (ADR-0022, #724). `Trulic.Analyzers` is a new surface that ships inside the
   `Trulic.SourceGenerator` package, so a host that references the generator gets

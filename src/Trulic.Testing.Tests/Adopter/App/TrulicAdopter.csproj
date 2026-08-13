@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- This project holds no source file. That is the whole point: a Trulic test
+       application is configuration, and the entry point is generated
+       (ADR-0025). AdopterProjectTests fails if a .cs file appears here. -->
+  <ItemGroup>
+    <!-- An adopter writes one PackageReference to Trulic.Testing. The fixture
+         references the project, which is the same thing minus the nupkg: the
+         entry-point generator's build assets reach here either way. -->
+    <ProjectReference Include="..\..\..\Trulic.Testing\Trulic.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The adopter's own domain project, which holds the .trulic modules. -->
+    <ProjectReference Include="..\Domain\Domain.csproj" />
+  </ItemGroup>
+</Project>

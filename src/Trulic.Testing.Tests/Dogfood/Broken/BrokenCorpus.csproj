@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Dogfood.BrokenCorpus</AssemblyName>
+    <RootNamespace>Dogfood.BrokenCorpus</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Trulic.Runtime\Trulic.Runtime.csproj"
+                      OutputItemType="Analyzer" />
+    <ProjectReference Include="..\..\..\Trulic.Compiler\Trulic.Compiler.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
+    <ProjectReference Include="..\..\..\Trulic.SourceGenerator\Trulic.SourceGenerator.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="Pricing.trulic" />
+  </ItemGroup>
+</Project>

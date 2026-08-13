@@ -170,11 +170,12 @@ public static class CodeGenPipeline
         // projects). The map is a function of the module *set*, so one instance
         // is correct for every module's manifest.
         //
-        // Skip it entirely when no module has verifiable content: every
-        // ManifestEmitter.Emit then early-outs without consulting the map, so a
-        // domain-types-only project pays nothing for hashing (restoring the
+        // Skip it entirely when no module has a verify row: the map is read
+        // only when stamping a VerifyEntry's Logic Hash, so a domain-types-only
+        // project — or one whose only obligations are proof / conjecture claims,
+        // which carry no hash — pays nothing for hashing (restoring the
         // pre-hoist behavior, where the per-module early-out ran before hashing).
-        var targetHashes = orderedModules.Any(ManifestEmitter.HasVerifiableContent)
+        var targetHashes = orderedModules.Any(ManifestEmitter.HasVerifyRows)
             ? Analysis.LogicHasher.ComputeTargetHashes(orderedModules)
             : (IReadOnlyDictionary<string, ulong>)new Dictionary<string, ulong>(0);
 

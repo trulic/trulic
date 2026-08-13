@@ -133,3 +133,28 @@ static Trulic.Runtime.TrulicEquality.AreEqual<T>(T? left, T? right) -> bool
 static Trulic.Runtime.TrulicEquality.HashOf<T>(T? value) -> int
 Trulic.Runtime.TrulicRender
 static Trulic.Runtime.TrulicRender.Describe(object? value) -> string?
+Trulic.Runtime.Verification.CanonicalCapabilityDefaults
+static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.CauseId -> System.Guid
+static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.Moment -> System.DateTimeOffset
+const Trulic.Runtime.Verification.CanonicalCapabilityDefaults.Seed = 13897790337926033421 -> ulong
+Trulic.Runtime.Verification.ClaimKind
+Trulic.Runtime.Verification.ClaimKind.Verify = 0 -> Trulic.Runtime.Verification.ClaimKind
+Trulic.Runtime.Verification.ClaimKind.Proof = 1 -> Trulic.Runtime.Verification.ClaimKind
+Trulic.Runtime.Verification.ClaimKind.Conjecture = 2 -> Trulic.Runtime.Verification.ClaimKind
+Trulic.Runtime.Verification.ClaimKind.ModuleVc = 3 -> Trulic.Runtime.Verification.ClaimKind
+Trulic.Runtime.Verification.ClaimDescriptor
+Trulic.Runtime.Verification.ClaimDescriptor.ClaimDescriptor(string! Name, string! SourceFile, int Line, int Column, string! Block, Trulic.Runtime.Verification.ClaimKind Kind, string! TargetFunction) -> void
+Trulic.Runtime.Verification.ClaimDescriptor.Block.get -> string!
+Trulic.Runtime.Verification.ClaimDescriptor.Block.init -> void
+Trulic.Runtime.Verification.ClaimDescriptor.Column.get -> int
+Trulic.Runtime.Verification.ClaimDescriptor.Column.init -> void
+Trulic.Runtime.Verification.ClaimDescriptor.Kind.get -> Trulic.Runtime.Verification.ClaimKind
+Trulic.Runtime.Verification.ClaimDescriptor.Kind.init -> void
+Trulic.Runtime.Verification.ClaimDescriptor.Line.get -> int
+Trulic.Runtime.Verification.ClaimDescriptor.Line.init -> void
+Trulic.Runtime.Verification.ClaimDescriptor.Name.get -> string!
+Trulic.Runtime.Verification.ClaimDescriptor.Name.init -> void
+Trulic.Runtime.Verification.ClaimDescriptor.SourceFile.get -> string!
+Trulic.Runtime.Verification.ClaimDescriptor.SourceFile.init -> void
+Trulic.Runtime.Verification.ClaimDescriptor.TargetFunction.get -> string!
+Trulic.Runtime.Verification.ClaimDescriptor.TargetFunction.init -> void

@@ -2,9 +2,11 @@ using System.Collections.Generic;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 
 using Trulic.Verification.VerificationPolicy;
+using RuntimeClaimKind = Trulic.Runtime.Verification.ClaimKind;
 
 namespace Trulic.Verification.Smt;
 
@@ -171,11 +173,11 @@ public static class ProofConjectureDispatcher
                     // the user has already edited again, bounding cancellation
                     // latency by "rest of this function's proofs".
                     cancellationToken.ThrowIfCancellationRequested();
-                    // Prefix with the claim kind so a proof, a conjecture,
-                    // and a manifest-derived verify entry that all share a
-                    // label can never collide in EntryName-keyed output
-                    // (TRX testName, JUnit case name, CLI grouping).
-                    var entryName = $"proof_{fn.Name}_{Sanitize(proof.Name)}";
+                    // The descriptor the manifest emits for this claim must
+                    // carry the same name, so both sides ask the one owner
+                    // (ADR-0024).
+                    var entryName = VerifyEntryNaming.ClaimEntryName(
+                        RuntimeClaimKind.Proof, fn.Name, proof.Name);
                     var targetFunction = $"{module.Name}.{fn.Name}";
                     var claimKey = ClaimKey(module.Name, fn.Name, proof);
                     moduleClaimKeys.Add(claimKey);
@@ -228,10 +230,8 @@ public static class ProofConjectureDispatcher
                     // Observe cancellation between claims (#425), as in the
                     // proof loop above.
                     cancellationToken.ThrowIfCancellationRequested();
-                    // Mirror the proof-block prefix so the two claim kinds
-                    // stay distinguishable in TRX / JUnit / CLI output even
-                    // when their labels match.
-                    var entryName = $"conjecture_{fn.Name}_{Sanitize(conjecture.Name)}";
+                    var entryName = VerifyEntryNaming.ClaimEntryName(
+                        RuntimeClaimKind.Conjecture, fn.Name, conjecture.Name);
                     var targetFunction = $"{module.Name}.{fn.Name}";
                     var claimKey = ClaimKey(module.Name, fn.Name, conjecture);
                     moduleClaimKeys.Add(claimKey);
@@ -361,7 +361,7 @@ public static class ProofConjectureDispatcher
         return new Diagnostic(
             emit.Code,
             $"{kind} '{blockName}' on `{r.TargetFunction}` {verb}: {r.Message}",
-            VerificationStatePolicy.FromPolicy(emit.Severity),
+            VerificationDischargePolicy.FromPolicy(emit.Severity),
             new SourceLocation(r.Line, r.Column));
     }
 
@@ -393,14 +393,4 @@ public static class ProofConjectureDispatcher
             Message: c.Message,
             TargetFunction: c.TargetFunction,
             Reason: c.Reason);
-
-    private static string Sanitize(string name)
-    {
-        var sb = new System.Text.StringBuilder(name.Length);
-        foreach (var c in name)
-        {
-            sb.Append(char.IsLetterOrDigit(c) ? c : '_');
-        }
-        return sb.ToString();
-    }
 }

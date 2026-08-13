@@ -1,0 +1,19 @@
+module Dogfood.BrokenCorpus.Pricing
+
+rationale {
+  The negative half of the dogfood gate. One row below is false on purpose.
+  A gate over a green corpus alone cannot tell agreement from a shared blind
+  spot: both sides report nothing, and both exit zero.
+}
+
+/// The fee an order pays. The second block states the wrong fee on purpose.
+pure Fee(total: Integer): Integer
+  verify "A small order pays nothing" {
+    (10) == 0
+  }
+  verify "A large order pays five" {
+    (100) == 4
+  }
+{
+  return if (total >= 100) { 5 } else { 0 };
+}

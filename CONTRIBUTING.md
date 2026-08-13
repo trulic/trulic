@@ -18,7 +18,8 @@ The compiler lives in `src/` with these projects:
 | `Trulic.SourceGenerator` | netstandard2.0 | `IIncrementalGenerator` wrapper — the primary integration point |
 | `Trulic.Cli` | net10.0 | Spectre.Console CLI (`compile verify/check/emit/docs/format/fix/proof`, `init`, `lsp`) |
 | `Trulic.Lsp` | net10.0 | Language server (definition, hover, completion, document symbols, diagnostics) |
-| `Trulic.Verification` | net10.0 | verify/proof execution: IncrementalDriver, ProofCache, SMT discharge, purity gate |
+| `Trulic.Verification.Execution` | net10.0 | Solver-free `verify` execution core: ManifestLoader, VerificationExecutor, the four-state model (ADR-0023) |
+| `Trulic.Verification` | net10.0 | proof execution on top of it: IncrementalDriver, ProofCache, SMT discharge, purity gate |
 | `Trulic.Compiler.Tests` | net10.0 | Fast unit tests (no file I/O) |
 | `Trulic.Compiler.Tests.E2E` | net10.0 | Full pipeline tests on real `.trulic` files |
 | `Trulic.Lsp.Tests` | net10.0 | LSP handler tests against an in-memory workspace |
@@ -242,7 +243,8 @@ Releasing is a two-stage pipeline — build/draft, then publish:
 
 1. [`.github/workflows/release.yml`](.github/workflows/release.yml) — triggered
    by pushing a `v*` tag. Builds, tests, packs the NuGet packages
-   (`Trulic.Cli`, `Trulic.Runtime`, `Trulic.SourceGenerator`) and the VS Code
+   (`Trulic.Cli`, `Trulic.Runtime`, `Trulic.SourceGenerator`,
+   `Trulic.Verification.Execution`) and the VS Code
    extension `.vsix`, and drafts a GitHub Release with them attached. Nothing
    is published externally.
 2. [`.github/workflows/publish.yml`](.github/workflows/publish.yml) — triggered

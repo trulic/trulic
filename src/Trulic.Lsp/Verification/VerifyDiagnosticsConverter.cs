@@ -44,7 +44,7 @@ public static class VerifyDiagnosticsConverter
         return new CompilerDiagnostic(
             Code: emit.Code,
             Message: MessageFor(result),
-            Severity: VerificationStatePolicy.FromPolicy(emit.Severity),
+            Severity: VerificationDischargePolicy.FromPolicy(emit.Severity),
             Location: new SourceLocation(result.Line, result.Column));
     }
 

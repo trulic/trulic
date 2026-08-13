@@ -18,6 +18,16 @@ on:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
+  # Every project that ships a NuGet package. The pack step and the version
+  # check read the same list, so a package can never be packed without being
+  # checked. Trulic.Verification is deliberately absent: it carries the solver
+  # and sets IsPackable=false (ADR-0023).
+  PACKAGES: >-
+    Trulic.Cli
+    Trulic.Runtime
+    Trulic.SourceGenerator
+    Trulic.Verification.Execution
+    Trulic.Testing
 
 jobs:
   release:
@@ -59,7 +69,7 @@ jobs:
 
       - name: Pack NuGet packages
         run: |
-          for proj in Trulic.Cli Trulic.Runtime Trulic.SourceGenerator; do
+          for proj in $PACKAGES; do
             dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts
           done
 
@@ -67,10 +77,21 @@ jobs:
         # MinVer reads the tag on HEAD, so this can only diverge if the tag
         # was moved or the checkout is wrong — fail loudly instead of
         # publishing a mislabelled package.
+        #
+        # Every package is checked, not just the first. One name proved the
+        # MinVer stamp but said nothing about the others, and the loop grows:
+        # a package that failed to pack, or that carries a version of its own,
+        # would ship unnoticed behind a green check on a sibling.
         run: |
           expected="${{ steps.version.outputs.version }}"
-          if ! ls "artifacts/Trulic.Cli.${expected}.nupkg" >/dev/null 2>&1; then
-            echo "::error::Packed version does not match tag v${expected}:"
+          missing=""
+          for proj in $PACKAGES; do
+            if [ ! -f "artifacts/${proj}.${expected}.nupkg" ]; then
+              missing="${missing} ${proj}"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::No package at version ${expected} for:${missing}"
             ls artifacts/
             exit 1
           fi

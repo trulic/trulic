@@ -80,7 +80,9 @@ pure RefusalOutcome(kind: RefusalKind): ProofEngineOutcome
 
 /// TRX per-test outcome attribute. Unverified counts as failed so CI never
 /// reports an unproven claim as green; Refused maps to NotExecuted so TRX
-/// consumers treat a documented refusal as skipped, not build-breaking.
+/// consumers treat a documented refusal as skipped, not build-breaking. TRX
+/// has no state for an unproven claim, so TestNodeOutcome keeps it separate
+/// where the platform allows it.
 pure TrxOutcome(state: VerificationState): String
   verify "TRX outcome per state" {
     (VerificationState.Verified) == "Passed"
@@ -113,6 +115,28 @@ pure JUnitOutcome(state: VerificationState): String
     Failed => "failure"
     Unverified => "failure"
     Refused => "skipped"
+  };
+}
+
+/// Microsoft.Testing.Platform test node outcome (ADR-0025). Unverified maps
+/// to Error, not Failed. The difference from TrxOutcome is deliberate: an
+/// Unverified row is a defect or a timeout, not a broken assertion, and TRX
+/// collapses the two only because it has no better state. MTP has one, so
+/// the platform shows the distinction the four-state model already makes.
+/// Error still fails the run.
+pure TestNodeOutcome(state: VerificationState): String
+  verify "Test node outcome per state" {
+    (VerificationState.Verified) == "Passed"
+    (VerificationState.Failed) == "Failed"
+    (VerificationState.Unverified) == "Error"
+    (VerificationState.Refused) == "Skipped"
+  }
+{
+  return match state {
+    Verified => "Passed"
+    Failed => "Failed"
+    Unverified => "Error"
+    Refused => "Skipped"
   };
 }
 
