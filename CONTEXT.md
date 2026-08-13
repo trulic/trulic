@@ -28,6 +28,10 @@ _Avoid_: linter, style check.
 A named, host-supplied input passed implicitly to a contextual function — currently `Moment` (frozen now) and `CauseId` (deterministic causality root). Capabilities are *parameters*, never globals or ambient context; at the host boundary they are required, non-nullable inputs (ADR-0011). `Seed` (deterministic randomness root) is withdrawn until its consumption API is designed (#369 — seeded draws for regulated-randomness domains plus hash-based deterministic bucketing).
 _Avoid_: effect, side effect, dependency, service.
 
+**Explicit locale**:
+A locale the caller names as a value, never one the machine supplies. Trulic bans *ambient* locale — the purity gate rejects `CultureInfo.CurrentCulture` and the current-culture comparers — but a named locale is an ordinary input. The same rule applies as to `Moment`: the clock is banned, a passed timestamp is not. This is why a locale-sensitive operation stays deterministic and stays `pure`.
+_Avoid_: culture, culture-aware, locale-sensitive (unqualified — say ambient locale or explicit locale).
+
 ### Types
 
 **Shape**:
