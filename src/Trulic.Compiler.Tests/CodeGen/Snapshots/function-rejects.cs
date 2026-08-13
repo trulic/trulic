@@ -85,7 +85,7 @@ public static class FunctionsFunctions
     {
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "numerator", numerator);
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "denominator", denominator);
-        if (!((denominator != 0)))
+        if (!((!global::Trulic.Runtime.TrulicEquality.AreEqual(denominator, 0))))
         {
             return Result.Error<decimal, DivisionError>(DivisionError.DivideByZero(numerator));
         }

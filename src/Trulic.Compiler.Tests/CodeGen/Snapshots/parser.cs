@@ -23,14 +23,14 @@ public readonly record struct Code(
 {
     public static Code Create(string value)
     {
-        if (!((TrulicString.Length(value) == 3)))
+        if (!((global::Trulic.Runtime.TrulicEquality.AreEqual(TrulicString.Length(value), 3))))
             throw new ArgumentException("Validation failed for Code");
         return new Code(value);
     }
 
     public static bool Validate(string value)
     {
-        if (!((TrulicString.Length(value) == 3))) return false;
+        if (!((global::Trulic.Runtime.TrulicEquality.AreEqual(TrulicString.Length(value), 3)))) return false;
         return true;
     }
 
@@ -65,7 +65,7 @@ public readonly record struct Code(
         var errors = new List<ParseError>();
         if (input is null) { errors.Add(new ParseError(path, "MissingRequired")); return ParseResult.Failure<Code>(errors); }
         if (!__TrulicParseSupport.TryString(input, out var value)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Code>(errors); }
-        if (!((TrulicString.Length(value) == 3))) errors.Add(new ParseError(path, "InvalidCode", "Code must be 3 characters"));
+        if (!((global::Trulic.Runtime.TrulicEquality.AreEqual(TrulicString.Length(value), 3)))) errors.Add(new ParseError(path, "InvalidCode", "Code must be 3 characters"));
         return errors.Count == 0 ? ParseResult.Success(new Code(value)) : ParseResult.Failure<Code>(errors);
     }
 }

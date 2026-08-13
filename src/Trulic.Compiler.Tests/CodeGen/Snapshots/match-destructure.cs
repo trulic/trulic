@@ -399,7 +399,7 @@ public static class MatchDestructureFunctions
         {
             Shape.Variants.Circle { Radius: var r } when Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (r > 10)) => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, "big circle"),
             Shape.Variants.Circle { Radius: _ } => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, "circle"),
-            Shape.Variants.Rect { Width: var w, Height: var h } when Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, (w == h)) => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, "square"),
+            Shape.Variants.Rect { Width: var w, Height: var h } when Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, (global::Trulic.Runtime.TrulicEquality.AreEqual(w, h))) => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, "square"),
             Shape.Variants.Rect { Width: _, Height: _ } => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 3, "rect"),
             Shape.Variants.Point => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 4, "point"),
             _ => throw new InvalidOperationException("Non-exhaustive match")

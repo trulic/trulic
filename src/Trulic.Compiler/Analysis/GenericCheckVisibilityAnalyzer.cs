@@ -11,7 +11,7 @@ namespace Trulic.Compiler.Analysis;
 /// is "data, not logic" (§3.9.1): a value whose declared type is one of the
 /// declaration's type parameters — a <em>bare</em> <c>T</c> — is <em>opaque</em>
 /// inside a check. Parametricity permits only type-agnostic operations on it:
-/// equality (<c>==</c> / <c>!=</c>, which every type has) and passing it as an
+/// equality (<c>==</c> / <c>!=</c>, per §3.7.5) and passing it as an
 /// argument. Container operations such as <c>Items.length</c> are unaffected
 /// because their receiver is <c>List&lt;T&gt;</c> / <c>Option&lt;T&gt;</c>, not a
 /// bare <c>T</c>, and their result is <c>T</c>-free.
@@ -35,6 +35,11 @@ namespace Trulic.Compiler.Analysis;
 /// observe <c>T</c>'s structure, so the proof is instantiation-independent.
 /// There is no constraint system (<c>T: Comparable</c>) in v1; loosening later
 /// is non-breaking.</para>
+///
+/// <para>This analyzer decides what ANALYSIS accepts, not what emits. C# gives
+/// an unconstrained type parameter no <c>==</c> of its own. So
+/// <c>ExpressionEmitter</c> routes equality through the runtime helper
+/// (#738).</para>
 ///
 /// <para>Opaque-<c>T</c> tracking covers the two ways a bare-<c>T</c> value is
 /// named in a check: a field whose declared type is a bare type parameter

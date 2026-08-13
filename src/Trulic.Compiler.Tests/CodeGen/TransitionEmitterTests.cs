@@ -167,10 +167,10 @@ public class TransitionEmitterTests
         return self.Status switch
         {
             DocStatus.Variants.Draft =>
-                !((Title != ""))
+                !((!global::Trulic.Runtime.TrulicEquality.AreEqual(Title, "")))
                     ? Result.Error<Doc, DocError>(DocError.BadTitle)
                     :
-                !((Body != ""))
+                !((!global::Trulic.Runtime.TrulicEquality.AreEqual(Body, "")))
                     ? Result.Error<Doc, DocError>(DocError.BadBody)
                     :
                 Result.Ok<Doc, DocError>(self with { Status = DocStatus.Published }),
@@ -223,10 +223,10 @@ public class TransitionEmitterTests
         {
             DocStatus.Variants.Draft =>
                 // a published doc needs a title
-                !((Title != ""))
+                !((!global::Trulic.Runtime.TrulicEquality.AreEqual(Title, "")))
                     ? Result.Error<Doc, DocError>(DocError.BadTitle)
                     :
-                !((Body != ""))
+                !((!global::Trulic.Runtime.TrulicEquality.AreEqual(Body, "")))
                     ? Result.Error<Doc, DocError>(DocError.BadBody)
                     :
                 Result.Ok<Doc, DocError>(self with { Status = DocStatus.Published }),

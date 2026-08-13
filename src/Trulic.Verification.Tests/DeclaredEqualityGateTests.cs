@@ -10,7 +10,7 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// <c>==</c> in Trulic means DECLARED equality, everywhere, for every type
+/// <c>==</c> in Trulic applies DECLARED equality wherever a type declares one
 /// (§3.7.5). Nothing in the language spells reference identity, and nothing
 /// should: it distinguishes values no domain rule can tell apart, it is not
 /// encodable for the SMT layer, and <c>entity</c> identity already models
@@ -22,10 +22,10 @@ namespace Trulic.Verification.Tests;
 /// every comparison built on the host default comparer inherited the hole
 /// without saying so.</para>
 ///
-/// <para>So this gate asks the question of the EMITTED PROGRAM: it runs the
-/// comparison, so its answer moves when the emitter changes. #723 is fixed in
-/// the emitter while what `byte[]` is never changes, so the baselined cell
-/// retires itself the day the fix lands.</para>
+/// <para>So this gate asks the question of the EMITTED PROGRAM. It runs the
+/// comparison, so its answer moves when the emitter changes. What `byte[]` is
+/// never moves. A baselined cell therefore retires itself when its fix
+/// lands.</para>
 ///
 /// <para>The axis is DERIVED: every built-in type name is reflected out of
 /// <see cref="SymbolTable"/>'s own sets, so a built-in added later is covered
@@ -187,19 +187,14 @@ public class DeclaredEqualityGateTests : IDisposable
 
     /// <summary>
     /// The cells that do NOT compare by value today, each against the issue
-    /// that explains it. Clean is the default: a type absent from this map must
-    /// compare by value, and a type present must NOT — asserted in both
-    /// directions, so the day #723 lands this entry fails and has to be retired
-    /// rather than quietly outliving the defect.
+    /// that explains it. Clean is the default. A type absent from this map must
+    /// compare by value, and a type present must NOT. The cell asserts both
+    /// directions, so a baselined entry fails when its fix lands.
+    ///
+    /// <para>The map is EMPTY, and that is the state to keep it in. An entry
+    /// here says a defect is open, so it needs an issue and a fix.</para>
     /// </summary>
-    private static readonly Dictionary<string, string> KnownDegraded = new(StringComparer.Ordinal)
-    {
-        // `Bytes` lowers to `byte[]`, and ExpressionEmitter.EmitBinary lowers
-        // `a == b` to the host `==` with no type context, so a bare operand
-        // compares by reference. Inside any declared type the comparison goes
-        // through an emitted record and answers by content (ADR-0020).
-        ["Bytes"] = "#723",
-    };
+    private static readonly Dictionary<string, string> KnownDegraded = new(StringComparer.Ordinal);
 
     [Theory]
     [MemberData(nameof(ComparedTypes))]
@@ -266,6 +261,58 @@ public class DeclaredEqualityGateTests : IDisposable
         AssertAnalysisClean(run);
         Assert.Equal(VerificationState.Verified, Row(run, "lists of equal content").State);
         Assert.Equal(VerificationState.Verified, Row(run, "options of equal content").State);
+    }
+
+    [Fact]
+    public void OperandsOfDifferentNumericWidths_StillCompareEqual()
+    {
+        // `==` emits `TrulicEquality.AreEqual(l, r)`, so C# infers ONE type
+        // argument from two operands. The host operator promoted them instead.
+        // A width the inference resolves differently would answer `false` for
+        // equal numbers, and every row below would go red.
+        WriteSource("widths.trulic", """
+            module Test.MixedWidthGate
+
+            pure IntegerVsInt32(a: Integer, b: Int32): Boolean
+              verify "an Integer equals an Int32 of the same number" {
+                (5, 5) == true
+              }
+            {
+              return a == b;
+            }
+
+            pure IntegerVsDecimal(a: Integer, b: Decimal): Boolean
+              verify "an Integer equals a Decimal of the same number" {
+                (5, 5.0) == true
+              }
+            {
+              return a == b;
+            }
+
+            pure Int64VsInt32(a: Int64, b: Int32): Boolean
+              verify "an Int64 differs from an Int32 of another number" {
+                (5, 6) == true
+              }
+            {
+              return a != b;
+            }
+
+            pure DecimalVsWholeLiteral(a: Decimal): Boolean
+              verify "a Decimal equals a whole literal" {
+                (3.0) == true
+              }
+            {
+              return a == 3;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        AssertAnalysisClean(run);
+        Assert.Equal(VerificationState.Verified, Row(run, "equals an Int32 of the same").State);
+        Assert.Equal(VerificationState.Verified, Row(run, "equals a Decimal of the same").State);
+        Assert.Equal(VerificationState.Verified, Row(run, "differs from an Int32 of another").State);
+        Assert.Equal(VerificationState.Verified, Row(run, "equals_a_whole_literal").State);
     }
 
     private static void AssertAnalysisClean(VerifyRun run)
