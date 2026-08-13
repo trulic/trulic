@@ -7,11 +7,15 @@ date: 2026-08-13
 
 Trulic's `DateTime` is a strict UTC point in time ([§3.1](../language-reference.md)).
 It maps to `System.DateTimeOffset`. The generated boundary parser also accepts a
-host `System.DateTime`, and C#'s implicit conversion supplies the missing offset
-from the machine's local time zone (#724). The same instant then gets a
+host `System.DateTime`. C#'s implicit conversion then supplies the missing
+offset from the machine's local time zone (#724). The same instant gets a
 different value on a different machine. This ADR records the acceptance rule
 that replaces that conversion. It also records why the rule refuses a value
 instead of repairing it.
+
+This ADR records a decision. It does not describe the current tree. The remedy
+lands in the pull requests that close #724. Each rule below names the surface
+that will carry it.
 
 ## Decision
 
@@ -32,8 +36,10 @@ instant:
 | Trulic source | literal without an offset | compile error |
 | `Date` / `Time` | from a `DateTimeOffset` | read the UTC component |
 
-A boundary refusal reports the parse code `MissingTimeZone`. A refused literal
-reports a band-2 diagnostic.
+A boundary refusal reports the parse code `MissingTimeZone`. That code is new.
+The implementation adds it to `docs/parse-codes.md`, to the `Code` pattern in
+`docs/spec/parse-result.schema.json`, and to that spec's CHANGELOG. A refused
+literal reports a new band-2 diagnostic.
 
 The refusal is a soundness floor. `trulic.json` cannot lower it. A configuration
 key here would change the instant a verified rule computes.
@@ -60,9 +66,9 @@ run.
 ## Why the language refuses a literal too
 
 A `DateTime` literal is text in a `.trulic` file. The emitter parsed it with the
-same defaulting rule, so a literal in a `verify` row also moved with the machine.
-That is the worse half of the defect: the tool that promises a machine-independent
-answer produced a machine-dependent one.
+same defaulting rule. A literal in a `verify` row therefore moved with the
+machine. That is the worse half of the defect. The tool that promises a
+machine-independent answer produced a machine-dependent one.
 
 Every literal in `examples/`, `probes/`, `stdlib/`, and `docs/` already carries
 `Z`. Strictness costs nothing here, so the language takes it.
@@ -102,8 +108,8 @@ Every literal in `examples/`, `probes/`, `stdlib/`, and `docs/` already carries
 - `default(DateTime)` is `Kind.Unspecified`. It refuses, so it no longer throws
   `ArgumentOutOfRangeException` from the boundary. The crash in #724 closes as a
   consequence of the rule, not as separate work.
-- The change is breaking for hosts, and the `[Unreleased]` CHANGELOG entry says
-  so.
+- The change is breaking for hosts. The implementation adds a BREAKING entry
+  under `[Unreleased]` in `CHANGELOG.md`.
 - A CI matrix axis runs the emit-and-execute suite under `UTC`,
   `Pacific/Kiritimati` (+14), and `Pacific/Midway` (−11). The axis crosses every
   present and future date test. `+14` is the offset that made `default(DateTime)`
@@ -113,8 +119,8 @@ Every literal in `examples/`, `probes/`, `stdlib/`, and `docs/` already carries
 
 - **#724** — the reported defect and its four sites.
 - **#471** — culture determinism, closed. The same class of defect on the locale
-  axis. It chose invariant parsing over refusal, because a culture-sensitive
-  format still denotes one value; a zone-less instant denotes none.
+  axis. It chose invariant parsing over refusal. A culture-sensitive format
+  still denotes one value. A zone-less instant denotes none.
 - **#351** — owns `ParserEmitter` and `ParseResult`.
 - **ADR-0011** — capabilities are required host-supplied inputs, never ambient.
   `Moment` inherits this rule through that boundary.
