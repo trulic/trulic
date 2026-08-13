@@ -1032,13 +1032,27 @@ public class FormatterPrecedenceGridTests
             ["BuildQuantified"] = NoCell + "a `proof` or `conjecture` block is a declaration member",
             ["BuildInitBlock"] = NoCell + "an entity `init` block is a declaration member",
             ["FieldRelative"] = NoCell + "a colon-bound comparison lives in a `verify` expectation, which "
-                + "no expression holds; Snapshots/precedence-parens/bound-field-chain covers it",
+                + "no expression holds; Snapshots/precedence-parens/bound-field-chain and the "
+                + "colon-bound rows of FormatterComparisonInverseGridTests cover it",
+            ["BuildNestedExpectation"] = NoCell + "a nested structural expectation lives in a `verify` "
+                + "expectation, which no expression holds; the nested-entry rows of "
+                + "FormatterComparisonInverseGridTests cover it",
+            ["BuildNestedEntry"] = NoCell + "it prints one entry of that same block, and the same rows "
+                + "cover it",
         }.AsReadOnly();
 
     /// <summary>
     /// The formatter's printers: a <c>DocBuilder</c> method that answers with a
-    /// <see cref="Doc"/> and takes a node the formatter prints. A compiler-made
+    /// <see cref="Doc"/> and takes something the AST owns. A compiler-made
     /// closure is not one.
+    /// <para>
+    /// "Something the AST owns" is namespace membership, not a list of node
+    /// types. A printer that takes a DECOMPOSITION rather than a node — the
+    /// factored entries of a colon-bound expectation — is still deciding how a
+    /// tree reads back, and a filter that asked only for an
+    /// <see cref="AstNode"/> parameter let those printers out of this gate
+    /// entirely.
+    /// </para>
     /// </summary>
     private static List<string> Printers()
     {
@@ -1051,11 +1065,47 @@ public class FormatterPrecedenceGridTests
             .Where(m => m.GetParameters().Any(param =>
                 param.ParameterType == typeof(AstNode)
                 || (typeof(AstNode).IsAssignableFrom(param.ParameterType)
-                    && printed.Contains(param.ParameterType.Name))))
+                    && printed.Contains(param.ParameterType.Name))
+                || DecomposesAnExpression(param.ParameterType)))
             .Select(m => m.Name)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>
+    /// A type that is not a node and yet carries one: the factored form of a
+    /// desugared expression, which <c>ComparisonPatterns</c> hands a printer in
+    /// place of the tree. A printer over one still chooses parentheses for the
+    /// operand it holds, so it belongs in this gate. Keying on "carries an
+    /// AstNode" rather than on the record names means the next decomposition is
+    /// caught on the day it lands.
+    /// </summary>
+    private static bool DecomposesAnExpression(Type type)
+    {
+        var element = type.IsGenericType && type.GetGenericArguments().Length == 1
+            ? type.GetGenericArguments()[0]
+            : type;
+        element = Nullable.GetUnderlyingType(element) ?? element;
+        return !typeof(AstNode).IsAssignableFrom(element) && CarriesANode(element, []);
+    }
+
+    private static bool CarriesANode(Type type, HashSet<Type> seen)
+    {
+        if (!seen.Add(type)) return false;
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (property.GetIndexParameters().Length != 0) continue;
+            var member = property.PropertyType;
+            member = Nullable.GetUnderlyingType(member) ?? member;
+            var element = member.IsGenericType && member.GetGenericArguments().Length == 1
+                ? member.GetGenericArguments()[0]
+                : member;
+            element = Nullable.GetUnderlyingType(element) ?? element;
+            if (typeof(AstNode).IsAssignableFrom(element)) return true;
+            if (element.Assembly == typeof(AstNode).Assembly && CarriesANode(element, seen)) return true;
+        }
+        return false;
     }
 
     /// <summary>

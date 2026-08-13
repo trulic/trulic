@@ -136,6 +136,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`compile format` keeps every term of a colon-bound expectation, and keeps
+  a nested one nested.** The formatter deleted a term:
+  `Total: > 30.00 && x + y` printed `Total: > 30.00 && + y`. Two parser
+  productions give a comparison a left operand the author never wrote, and a
+  printer that writes either form back must put that operand back. One printer
+  asked `ComparisonPatterns` and the other did not, so it factored a field out
+  of every chain entry — including entries that never held it.
+  Three defects, one cause:
+  - a chain entry the bound field does not root lost its left operand.
+    `&& x + y` printed `&& + y`, and `&& Total + y` did the same: the printer
+    read the operator and the right operand, and never asked whose comparison
+    it was.
+  - a chain entry that nests logical operators lost its parentheses.
+    `Total: > 1 && (a || b) && c` re-parsed as a different tree, because the
+    printer walked into a right operand the author had already grouped.
+  - a nested structural expectation was flattened. `Line: { Qty: > 0 }` printed
+    `Line.Qty > 0`, which is the colon-less form TRULIC2068 refuses — so
+    `compile format` turned a file that passed `compile check` into one that
+    fails it. The parser records no path for a nested block, so the inverse
+    reads the block's path back out of the paths its entries share.
+  `ComparisonPatterns` now owns all three inverses and hands a printer the
+  decomposition rather than the tree, so a printer cannot reach the leading
+  form without the operand that belongs to it.
+  `FormatterComparisonInverseGridTests` derives its axes from the parser — the
+  positions from the IL of the productions that synthesize a left operand, the
+  operators and the chain connectors by probing each position — and asserts
+  every cell re-parses to the same tree. Idempotence cannot state that
+  property: both of its sides come from the printer, so a dropped term is
+  dropped identically twice and the check passes.
+
 - **`compile format` keeps every parenthesis the grammar needs** (#440). The
   formatter rewrote legal files into illegal ones, or into different programs.
   Seven positions lost their parentheses:

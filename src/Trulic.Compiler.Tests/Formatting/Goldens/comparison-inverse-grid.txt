@@ -1,0 +1,3080 @@
+# match arm pattern / <
+< 9
+  =>     let r = match s {
+  =>         < 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the left of !=
+< 9 != q
+  =>     let r = match s {
+  =>         _ < 9 != q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the right of !=
+q != < 9
+  =>     let r = match s {
+  =>         q != _ < 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the left of &&
+< 9 && q
+  =>     let r = match s {
+  =>         _ < 9 && q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the right of &&
+q && < 9
+  =>     let r = match s {
+  =>         q && _ < 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the left of *
+< 9 * q
+  =>     let r = match s {
+  =>         (_ < 9) * q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the right of *
+q * < 9
+  =>     let r = match s {
+  =>         q * (_ < 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the left of +
+< 9 + q
+  =>     let r = match s {
+  =>         (_ < 9) + q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the right of +
+q + < 9
+  =>     let r = match s {
+  =>         q + (_ < 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the left of -
+< 9 - q
+  =>     let r = match s {
+  =>         (_ < 9) - q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the right of -
+q - < 9
+  =>     let r = match s {
+  =>         q - (_ < 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the left of /
+< 9 / q
+  =>     let r = match s {
+  =>         (_ < 9) / q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the right of /
+q / < 9
+  =>     let r = match s {
+  =>         q / (_ < 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the left of <
+< 9 < q
+  =>     let r = match s {
+  =>         _ < 9 < q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the right of <
+q < < 9
+  =>     let r = match s {
+  =>         q < (_ < 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the left of <=
+< 9 <= q
+  =>     let r = match s {
+  =>         _ < 9 <= q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the right of <=
+q <= < 9
+  =>     let r = match s {
+  =>         q <= (_ < 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the left of ==
+< 9 == q
+  =>     let r = match s {
+  =>         _ < 9 == q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the right of ==
+q == < 9
+  =>     let r = match s {
+  =>         q == _ < 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the left of >
+< 9 > q
+  =>     let r = match s {
+  =>         _ < 9 > q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the right of >
+q > < 9
+  =>     let r = match s {
+  =>         q > (_ < 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the left of >=
+< 9 >= q
+  =>     let r = match s {
+  =>         _ < 9 >= q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the right of >=
+q >= < 9
+  =>     let r = match s {
+  =>         q >= (_ < 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the left of ||
+< 9 || q
+  =>     let r = match s {
+  =>         _ < 9 || q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / < on the right of ||
+q || < 9
+  =>     let r = match s {
+  =>         q || _ < 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <=
+<= 9
+  =>     let r = match s {
+  =>         <= 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the left of !=
+<= 9 != q
+  =>     let r = match s {
+  =>         _ <= 9 != q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the right of !=
+q != <= 9
+  =>     let r = match s {
+  =>         q != _ <= 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the left of &&
+<= 9 && q
+  =>     let r = match s {
+  =>         _ <= 9 && q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the right of &&
+q && <= 9
+  =>     let r = match s {
+  =>         q && _ <= 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the left of *
+<= 9 * q
+  =>     let r = match s {
+  =>         (_ <= 9) * q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the right of *
+q * <= 9
+  =>     let r = match s {
+  =>         q * (_ <= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the left of +
+<= 9 + q
+  =>     let r = match s {
+  =>         (_ <= 9) + q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the right of +
+q + <= 9
+  =>     let r = match s {
+  =>         q + (_ <= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the left of -
+<= 9 - q
+  =>     let r = match s {
+  =>         (_ <= 9) - q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the right of -
+q - <= 9
+  =>     let r = match s {
+  =>         q - (_ <= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the left of /
+<= 9 / q
+  =>     let r = match s {
+  =>         (_ <= 9) / q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the right of /
+q / <= 9
+  =>     let r = match s {
+  =>         q / (_ <= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the left of <
+<= 9 < q
+  =>     let r = match s {
+  =>         _ <= 9 < q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the right of <
+q < <= 9
+  =>     let r = match s {
+  =>         q < (_ <= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the left of <=
+<= 9 <= q
+  =>     let r = match s {
+  =>         _ <= 9 <= q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the right of <=
+q <= <= 9
+  =>     let r = match s {
+  =>         q <= (_ <= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the left of ==
+<= 9 == q
+  =>     let r = match s {
+  =>         _ <= 9 == q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the right of ==
+q == <= 9
+  =>     let r = match s {
+  =>         q == _ <= 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the left of >
+<= 9 > q
+  =>     let r = match s {
+  =>         _ <= 9 > q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the right of >
+q > <= 9
+  =>     let r = match s {
+  =>         q > (_ <= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the left of >=
+<= 9 >= q
+  =>     let r = match s {
+  =>         _ <= 9 >= q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the right of >=
+q >= <= 9
+  =>     let r = match s {
+  =>         q >= (_ <= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the left of ||
+<= 9 || q
+  =>     let r = match s {
+  =>         _ <= 9 || q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / <= on the right of ||
+q || <= 9
+  =>     let r = match s {
+  =>         q || _ <= 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >
+> 9
+  =>     let r = match s {
+  =>         > 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the left of !=
+> 9 != q
+  =>     let r = match s {
+  =>         _ > 9 != q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the right of !=
+q != > 9
+  =>     let r = match s {
+  =>         q != _ > 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the left of &&
+> 9 && q
+  =>     let r = match s {
+  =>         _ > 9 && q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the right of &&
+q && > 9
+  =>     let r = match s {
+  =>         q && _ > 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the left of *
+> 9 * q
+  =>     let r = match s {
+  =>         (_ > 9) * q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the right of *
+q * > 9
+  =>     let r = match s {
+  =>         q * (_ > 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the left of +
+> 9 + q
+  =>     let r = match s {
+  =>         (_ > 9) + q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the right of +
+q + > 9
+  =>     let r = match s {
+  =>         q + (_ > 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the left of -
+> 9 - q
+  =>     let r = match s {
+  =>         (_ > 9) - q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the right of -
+q - > 9
+  =>     let r = match s {
+  =>         q - (_ > 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the left of /
+> 9 / q
+  =>     let r = match s {
+  =>         (_ > 9) / q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the right of /
+q / > 9
+  =>     let r = match s {
+  =>         q / (_ > 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the left of <
+> 9 < q
+  =>     let r = match s {
+  =>         _ > 9 < q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the right of <
+q < > 9
+  =>     let r = match s {
+  =>         q < (_ > 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the left of <=
+> 9 <= q
+  =>     let r = match s {
+  =>         _ > 9 <= q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the right of <=
+q <= > 9
+  =>     let r = match s {
+  =>         q <= (_ > 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the left of ==
+> 9 == q
+  =>     let r = match s {
+  =>         _ > 9 == q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the right of ==
+q == > 9
+  =>     let r = match s {
+  =>         q == _ > 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the left of >
+> 9 > q
+  =>     let r = match s {
+  =>         _ > 9 > q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the right of >
+q > > 9
+  =>     let r = match s {
+  =>         q > (_ > 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the left of >=
+> 9 >= q
+  =>     let r = match s {
+  =>         _ > 9 >= q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the right of >=
+q >= > 9
+  =>     let r = match s {
+  =>         q >= (_ > 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the left of ||
+> 9 || q
+  =>     let r = match s {
+  =>         _ > 9 || q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / > on the right of ||
+q || > 9
+  =>     let r = match s {
+  =>         q || _ > 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >=
+>= 9
+  =>     let r = match s {
+  =>         >= 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the left of !=
+>= 9 != q
+  =>     let r = match s {
+  =>         _ >= 9 != q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the right of !=
+q != >= 9
+  =>     let r = match s {
+  =>         q != _ >= 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the left of &&
+>= 9 && q
+  =>     let r = match s {
+  =>         _ >= 9 && q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the right of &&
+q && >= 9
+  =>     let r = match s {
+  =>         q && _ >= 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the left of *
+>= 9 * q
+  =>     let r = match s {
+  =>         (_ >= 9) * q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the right of *
+q * >= 9
+  =>     let r = match s {
+  =>         q * (_ >= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the left of +
+>= 9 + q
+  =>     let r = match s {
+  =>         (_ >= 9) + q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the right of +
+q + >= 9
+  =>     let r = match s {
+  =>         q + (_ >= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the left of -
+>= 9 - q
+  =>     let r = match s {
+  =>         (_ >= 9) - q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the right of -
+q - >= 9
+  =>     let r = match s {
+  =>         q - (_ >= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the left of /
+>= 9 / q
+  =>     let r = match s {
+  =>         (_ >= 9) / q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the right of /
+q / >= 9
+  =>     let r = match s {
+  =>         q / (_ >= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the left of <
+>= 9 < q
+  =>     let r = match s {
+  =>         _ >= 9 < q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the right of <
+q < >= 9
+  =>     let r = match s {
+  =>         q < (_ >= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the left of <=
+>= 9 <= q
+  =>     let r = match s {
+  =>         _ >= 9 <= q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the right of <=
+q <= >= 9
+  =>     let r = match s {
+  =>         q <= (_ >= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the left of ==
+>= 9 == q
+  =>     let r = match s {
+  =>         _ >= 9 == q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the right of ==
+q == >= 9
+  =>     let r = match s {
+  =>         q == _ >= 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the left of >
+>= 9 > q
+  =>     let r = match s {
+  =>         _ >= 9 > q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the right of >
+q > >= 9
+  =>     let r = match s {
+  =>         q > (_ >= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the left of >=
+>= 9 >= q
+  =>     let r = match s {
+  =>         _ >= 9 >= q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the right of >=
+q >= >= 9
+  =>     let r = match s {
+  =>         q >= (_ >= 9) => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the left of ||
+>= 9 || q
+  =>     let r = match s {
+  =>         _ >= 9 || q => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# match arm pattern / >= on the right of ||
+q || >= 9
+  =>     let r = match s {
+  =>         q || _ >= 9 => 1
+  =>         _ => 0
+  =>     };
+  =>     return o;
+# table row pattern / <
+< 9
+  =>     let r = table (p) {
+  =>         (< 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the left of !=
+< 9 != q
+  =>     let r = table (p) {
+  =>         (_ < 9 != q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the right of !=
+q != < 9
+  =>     let r = table (p) {
+  =>         (q != _ < 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the left of &&
+< 9 && q
+  =>     let r = table (p) {
+  =>         (_ < 9 && q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the right of &&
+q && < 9
+  =>     let r = table (p) {
+  =>         (q && _ < 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the left of *
+< 9 * q
+  =>     let r = table (p) {
+  =>         ((_ < 9) * q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the right of *
+q * < 9
+  =>     let r = table (p) {
+  =>         (q * (_ < 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the left of +
+< 9 + q
+  =>     let r = table (p) {
+  =>         ((_ < 9) + q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the right of +
+q + < 9
+  =>     let r = table (p) {
+  =>         (q + (_ < 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the left of -
+< 9 - q
+  =>     let r = table (p) {
+  =>         ((_ < 9) - q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the right of -
+q - < 9
+  =>     let r = table (p) {
+  =>         (q - (_ < 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the left of /
+< 9 / q
+  =>     let r = table (p) {
+  =>         ((_ < 9) / q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the right of /
+q / < 9
+  =>     let r = table (p) {
+  =>         (q / (_ < 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the left of <
+< 9 < q
+  =>     let r = table (p) {
+  =>         (_ < 9 < q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the right of <
+q < < 9
+  =>     let r = table (p) {
+  =>         (q < (_ < 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the left of <=
+< 9 <= q
+  =>     let r = table (p) {
+  =>         (_ < 9 <= q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the right of <=
+q <= < 9
+  =>     let r = table (p) {
+  =>         (q <= (_ < 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the left of ==
+< 9 == q
+  =>     let r = table (p) {
+  =>         (_ < 9 == q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the right of ==
+q == < 9
+  =>     let r = table (p) {
+  =>         (q == _ < 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the left of >
+< 9 > q
+  =>     let r = table (p) {
+  =>         (_ < 9 > q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the right of >
+q > < 9
+  =>     let r = table (p) {
+  =>         (q > (_ < 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the left of >=
+< 9 >= q
+  =>     let r = table (p) {
+  =>         (_ < 9 >= q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the right of >=
+q >= < 9
+  =>     let r = table (p) {
+  =>         (q >= (_ < 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the left of ||
+< 9 || q
+  =>     let r = table (p) {
+  =>         (_ < 9 || q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / < on the right of ||
+q || < 9
+  =>     let r = table (p) {
+  =>         (q || _ < 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <=
+<= 9
+  =>     let r = table (p) {
+  =>         (<= 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the left of !=
+<= 9 != q
+  =>     let r = table (p) {
+  =>         (_ <= 9 != q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the right of !=
+q != <= 9
+  =>     let r = table (p) {
+  =>         (q != _ <= 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the left of &&
+<= 9 && q
+  =>     let r = table (p) {
+  =>         (_ <= 9 && q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the right of &&
+q && <= 9
+  =>     let r = table (p) {
+  =>         (q && _ <= 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the left of *
+<= 9 * q
+  =>     let r = table (p) {
+  =>         ((_ <= 9) * q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the right of *
+q * <= 9
+  =>     let r = table (p) {
+  =>         (q * (_ <= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the left of +
+<= 9 + q
+  =>     let r = table (p) {
+  =>         ((_ <= 9) + q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the right of +
+q + <= 9
+  =>     let r = table (p) {
+  =>         (q + (_ <= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the left of -
+<= 9 - q
+  =>     let r = table (p) {
+  =>         ((_ <= 9) - q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the right of -
+q - <= 9
+  =>     let r = table (p) {
+  =>         (q - (_ <= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the left of /
+<= 9 / q
+  =>     let r = table (p) {
+  =>         ((_ <= 9) / q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the right of /
+q / <= 9
+  =>     let r = table (p) {
+  =>         (q / (_ <= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the left of <
+<= 9 < q
+  =>     let r = table (p) {
+  =>         (_ <= 9 < q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the right of <
+q < <= 9
+  =>     let r = table (p) {
+  =>         (q < (_ <= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the left of <=
+<= 9 <= q
+  =>     let r = table (p) {
+  =>         (_ <= 9 <= q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the right of <=
+q <= <= 9
+  =>     let r = table (p) {
+  =>         (q <= (_ <= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the left of ==
+<= 9 == q
+  =>     let r = table (p) {
+  =>         (_ <= 9 == q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the right of ==
+q == <= 9
+  =>     let r = table (p) {
+  =>         (q == _ <= 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the left of >
+<= 9 > q
+  =>     let r = table (p) {
+  =>         (_ <= 9 > q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the right of >
+q > <= 9
+  =>     let r = table (p) {
+  =>         (q > (_ <= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the left of >=
+<= 9 >= q
+  =>     let r = table (p) {
+  =>         (_ <= 9 >= q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the right of >=
+q >= <= 9
+  =>     let r = table (p) {
+  =>         (q >= (_ <= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the left of ||
+<= 9 || q
+  =>     let r = table (p) {
+  =>         (_ <= 9 || q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / <= on the right of ||
+q || <= 9
+  =>     let r = table (p) {
+  =>         (q || _ <= 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >
+> 9
+  =>     let r = table (p) {
+  =>         (> 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the left of !=
+> 9 != q
+  =>     let r = table (p) {
+  =>         (_ > 9 != q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the right of !=
+q != > 9
+  =>     let r = table (p) {
+  =>         (q != _ > 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the left of &&
+> 9 && q
+  =>     let r = table (p) {
+  =>         (_ > 9 && q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the right of &&
+q && > 9
+  =>     let r = table (p) {
+  =>         (q && _ > 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the left of *
+> 9 * q
+  =>     let r = table (p) {
+  =>         ((_ > 9) * q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the right of *
+q * > 9
+  =>     let r = table (p) {
+  =>         (q * (_ > 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the left of +
+> 9 + q
+  =>     let r = table (p) {
+  =>         ((_ > 9) + q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the right of +
+q + > 9
+  =>     let r = table (p) {
+  =>         (q + (_ > 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the left of -
+> 9 - q
+  =>     let r = table (p) {
+  =>         ((_ > 9) - q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the right of -
+q - > 9
+  =>     let r = table (p) {
+  =>         (q - (_ > 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the left of /
+> 9 / q
+  =>     let r = table (p) {
+  =>         ((_ > 9) / q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the right of /
+q / > 9
+  =>     let r = table (p) {
+  =>         (q / (_ > 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the left of <
+> 9 < q
+  =>     let r = table (p) {
+  =>         (_ > 9 < q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the right of <
+q < > 9
+  =>     let r = table (p) {
+  =>         (q < (_ > 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the left of <=
+> 9 <= q
+  =>     let r = table (p) {
+  =>         (_ > 9 <= q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the right of <=
+q <= > 9
+  =>     let r = table (p) {
+  =>         (q <= (_ > 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the left of ==
+> 9 == q
+  =>     let r = table (p) {
+  =>         (_ > 9 == q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the right of ==
+q == > 9
+  =>     let r = table (p) {
+  =>         (q == _ > 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the left of >
+> 9 > q
+  =>     let r = table (p) {
+  =>         (_ > 9 > q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the right of >
+q > > 9
+  =>     let r = table (p) {
+  =>         (q > (_ > 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the left of >=
+> 9 >= q
+  =>     let r = table (p) {
+  =>         (_ > 9 >= q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the right of >=
+q >= > 9
+  =>     let r = table (p) {
+  =>         (q >= (_ > 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the left of ||
+> 9 || q
+  =>     let r = table (p) {
+  =>         (_ > 9 || q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / > on the right of ||
+q || > 9
+  =>     let r = table (p) {
+  =>         (q || _ > 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >=
+>= 9
+  =>     let r = table (p) {
+  =>         (>= 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the left of !=
+>= 9 != q
+  =>     let r = table (p) {
+  =>         (_ >= 9 != q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the right of !=
+q != >= 9
+  =>     let r = table (p) {
+  =>         (q != _ >= 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the left of &&
+>= 9 && q
+  =>     let r = table (p) {
+  =>         (_ >= 9 && q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the right of &&
+q && >= 9
+  =>     let r = table (p) {
+  =>         (q && _ >= 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the left of *
+>= 9 * q
+  =>     let r = table (p) {
+  =>         ((_ >= 9) * q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the right of *
+q * >= 9
+  =>     let r = table (p) {
+  =>         (q * (_ >= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the left of +
+>= 9 + q
+  =>     let r = table (p) {
+  =>         ((_ >= 9) + q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the right of +
+q + >= 9
+  =>     let r = table (p) {
+  =>         (q + (_ >= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the left of -
+>= 9 - q
+  =>     let r = table (p) {
+  =>         ((_ >= 9) - q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the right of -
+q - >= 9
+  =>     let r = table (p) {
+  =>         (q - (_ >= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the left of /
+>= 9 / q
+  =>     let r = table (p) {
+  =>         ((_ >= 9) / q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the right of /
+q / >= 9
+  =>     let r = table (p) {
+  =>         (q / (_ >= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the left of <
+>= 9 < q
+  =>     let r = table (p) {
+  =>         (_ >= 9 < q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the right of <
+q < >= 9
+  =>     let r = table (p) {
+  =>         (q < (_ >= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the left of <=
+>= 9 <= q
+  =>     let r = table (p) {
+  =>         (_ >= 9 <= q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the right of <=
+q <= >= 9
+  =>     let r = table (p) {
+  =>         (q <= (_ >= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the left of ==
+>= 9 == q
+  =>     let r = table (p) {
+  =>         (_ >= 9 == q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the right of ==
+q == >= 9
+  =>     let r = table (p) {
+  =>         (q == _ >= 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the left of >
+>= 9 > q
+  =>     let r = table (p) {
+  =>         (_ >= 9 > q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the right of >
+q > >= 9
+  =>     let r = table (p) {
+  =>         (q > (_ >= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the left of >=
+>= 9 >= q
+  =>     let r = table (p) {
+  =>         (_ >= 9 >= q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the right of >=
+q >= >= 9
+  =>     let r = table (p) {
+  =>         (q >= (_ >= 9)) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the left of ||
+>= 9 || q
+  =>     let r = table (p) {
+  =>         (_ >= 9 || q) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# table row pattern / >= on the right of ||
+q || >= 9
+  =>     let r = table (p) {
+  =>         (q || _ >= 9) => 1
+  =>         (_) => 0
+  =>     };
+  =>     return o;
+# bare is item / <
+< 9
+  =>     verify "v" {
+  =>         (o) is { _ < 9 }
+  =>     }
+  =>     return o;
+# bare is item / < on the left of !=
+< 9 != q
+  =>     verify "v" {
+  =>         (o) is { _ < 9 != q }
+  =>     }
+  =>     return o;
+# bare is item / < on the right of !=
+q != < 9
+  =>     verify "v" {
+  =>         (o) is { q != _ < 9 }
+  =>     }
+  =>     return o;
+# bare is item / < on the left of &&
+< 9 && q
+  =>     verify "v" {
+  =>         (o) is { _ < 9 && q }
+  =>     }
+  =>     return o;
+# bare is item / < on the right of &&
+q && < 9
+  =>     verify "v" {
+  =>         (o) is { q && _ < 9 }
+  =>     }
+  =>     return o;
+# bare is item / < on the left of *
+< 9 * q
+  =>     verify "v" {
+  =>         (o) is { (_ < 9) * q }
+  =>     }
+  =>     return o;
+# bare is item / < on the right of *
+q * < 9
+  =>     verify "v" {
+  =>         (o) is { q * (_ < 9) }
+  =>     }
+  =>     return o;
+# bare is item / < on the left of +
+< 9 + q
+  =>     verify "v" {
+  =>         (o) is { (_ < 9) + q }
+  =>     }
+  =>     return o;
+# bare is item / < on the right of +
+q + < 9
+  =>     verify "v" {
+  =>         (o) is { q + (_ < 9) }
+  =>     }
+  =>     return o;
+# bare is item / < on the left of -
+< 9 - q
+  =>     verify "v" {
+  =>         (o) is { (_ < 9) - q }
+  =>     }
+  =>     return o;
+# bare is item / < on the right of -
+q - < 9
+  =>     verify "v" {
+  =>         (o) is { q - (_ < 9) }
+  =>     }
+  =>     return o;
+# bare is item / < on the left of /
+< 9 / q
+  =>     verify "v" {
+  =>         (o) is { (_ < 9) / q }
+  =>     }
+  =>     return o;
+# bare is item / < on the right of /
+q / < 9
+  =>     verify "v" {
+  =>         (o) is { q / (_ < 9) }
+  =>     }
+  =>     return o;
+# bare is item / < on the left of <
+< 9 < q
+  =>     verify "v" {
+  =>         (o) is { _ < 9 < q }
+  =>     }
+  =>     return o;
+# bare is item / < on the right of <
+q < < 9
+  =>     verify "v" {
+  =>         (o) is { q < (_ < 9) }
+  =>     }
+  =>     return o;
+# bare is item / < on the left of <=
+< 9 <= q
+  =>     verify "v" {
+  =>         (o) is { _ < 9 <= q }
+  =>     }
+  =>     return o;
+# bare is item / < on the right of <=
+q <= < 9
+  =>     verify "v" {
+  =>         (o) is { q <= (_ < 9) }
+  =>     }
+  =>     return o;
+# bare is item / < on the left of ==
+< 9 == q
+  =>     verify "v" {
+  =>         (o) is { _ < 9 == q }
+  =>     }
+  =>     return o;
+# bare is item / < on the right of ==
+q == < 9
+  =>     verify "v" {
+  =>         (o) is { q == _ < 9 }
+  =>     }
+  =>     return o;
+# bare is item / < on the left of >
+< 9 > q
+  =>     verify "v" {
+  =>         (o) is { _ < 9 > q }
+  =>     }
+  =>     return o;
+# bare is item / < on the right of >
+q > < 9
+  =>     verify "v" {
+  =>         (o) is { q > (_ < 9) }
+  =>     }
+  =>     return o;
+# bare is item / < on the left of >=
+< 9 >= q
+  =>     verify "v" {
+  =>         (o) is { _ < 9 >= q }
+  =>     }
+  =>     return o;
+# bare is item / < on the right of >=
+q >= < 9
+  =>     verify "v" {
+  =>         (o) is { q >= (_ < 9) }
+  =>     }
+  =>     return o;
+# bare is item / < on the left of ||
+< 9 || q
+  =>     verify "v" {
+  =>         (o) is { _ < 9 || q }
+  =>     }
+  =>     return o;
+# bare is item / < on the right of ||
+q || < 9
+  =>     verify "v" {
+  =>         (o) is { q || _ < 9 }
+  =>     }
+  =>     return o;
+# bare is item / <=
+<= 9
+  =>     verify "v" {
+  =>         (o) is { _ <= 9 }
+  =>     }
+  =>     return o;
+# bare is item / <= on the left of !=
+<= 9 != q
+  =>     verify "v" {
+  =>         (o) is { _ <= 9 != q }
+  =>     }
+  =>     return o;
+# bare is item / <= on the right of !=
+q != <= 9
+  =>     verify "v" {
+  =>         (o) is { q != _ <= 9 }
+  =>     }
+  =>     return o;
+# bare is item / <= on the left of &&
+<= 9 && q
+  =>     verify "v" {
+  =>         (o) is { _ <= 9 && q }
+  =>     }
+  =>     return o;
+# bare is item / <= on the right of &&
+q && <= 9
+  =>     verify "v" {
+  =>         (o) is { q && _ <= 9 }
+  =>     }
+  =>     return o;
+# bare is item / <= on the left of *
+<= 9 * q
+  =>     verify "v" {
+  =>         (o) is { (_ <= 9) * q }
+  =>     }
+  =>     return o;
+# bare is item / <= on the right of *
+q * <= 9
+  =>     verify "v" {
+  =>         (o) is { q * (_ <= 9) }
+  =>     }
+  =>     return o;
+# bare is item / <= on the left of +
+<= 9 + q
+  =>     verify "v" {
+  =>         (o) is { (_ <= 9) + q }
+  =>     }
+  =>     return o;
+# bare is item / <= on the right of +
+q + <= 9
+  =>     verify "v" {
+  =>         (o) is { q + (_ <= 9) }
+  =>     }
+  =>     return o;
+# bare is item / <= on the left of -
+<= 9 - q
+  =>     verify "v" {
+  =>         (o) is { (_ <= 9) - q }
+  =>     }
+  =>     return o;
+# bare is item / <= on the right of -
+q - <= 9
+  =>     verify "v" {
+  =>         (o) is { q - (_ <= 9) }
+  =>     }
+  =>     return o;
+# bare is item / <= on the left of /
+<= 9 / q
+  =>     verify "v" {
+  =>         (o) is { (_ <= 9) / q }
+  =>     }
+  =>     return o;
+# bare is item / <= on the right of /
+q / <= 9
+  =>     verify "v" {
+  =>         (o) is { q / (_ <= 9) }
+  =>     }
+  =>     return o;
+# bare is item / <= on the left of <
+<= 9 < q
+  =>     verify "v" {
+  =>         (o) is { _ <= 9 < q }
+  =>     }
+  =>     return o;
+# bare is item / <= on the right of <
+q < <= 9
+  =>     verify "v" {
+  =>         (o) is { q < (_ <= 9) }
+  =>     }
+  =>     return o;
+# bare is item / <= on the left of <=
+<= 9 <= q
+  =>     verify "v" {
+  =>         (o) is { _ <= 9 <= q }
+  =>     }
+  =>     return o;
+# bare is item / <= on the right of <=
+q <= <= 9
+  =>     verify "v" {
+  =>         (o) is { q <= (_ <= 9) }
+  =>     }
+  =>     return o;
+# bare is item / <= on the left of ==
+<= 9 == q
+  =>     verify "v" {
+  =>         (o) is { _ <= 9 == q }
+  =>     }
+  =>     return o;
+# bare is item / <= on the right of ==
+q == <= 9
+  =>     verify "v" {
+  =>         (o) is { q == _ <= 9 }
+  =>     }
+  =>     return o;
+# bare is item / <= on the left of >
+<= 9 > q
+  =>     verify "v" {
+  =>         (o) is { _ <= 9 > q }
+  =>     }
+  =>     return o;
+# bare is item / <= on the right of >
+q > <= 9
+  =>     verify "v" {
+  =>         (o) is { q > (_ <= 9) }
+  =>     }
+  =>     return o;
+# bare is item / <= on the left of >=
+<= 9 >= q
+  =>     verify "v" {
+  =>         (o) is { _ <= 9 >= q }
+  =>     }
+  =>     return o;
+# bare is item / <= on the right of >=
+q >= <= 9
+  =>     verify "v" {
+  =>         (o) is { q >= (_ <= 9) }
+  =>     }
+  =>     return o;
+# bare is item / <= on the left of ||
+<= 9 || q
+  =>     verify "v" {
+  =>         (o) is { _ <= 9 || q }
+  =>     }
+  =>     return o;
+# bare is item / <= on the right of ||
+q || <= 9
+  =>     verify "v" {
+  =>         (o) is { q || _ <= 9 }
+  =>     }
+  =>     return o;
+# bare is item / >
+> 9
+  =>     verify "v" {
+  =>         (o) is { _ > 9 }
+  =>     }
+  =>     return o;
+# bare is item / > on the left of !=
+> 9 != q
+  =>     verify "v" {
+  =>         (o) is { _ > 9 != q }
+  =>     }
+  =>     return o;
+# bare is item / > on the right of !=
+q != > 9
+  =>     verify "v" {
+  =>         (o) is { q != _ > 9 }
+  =>     }
+  =>     return o;
+# bare is item / > on the left of &&
+> 9 && q
+  =>     verify "v" {
+  =>         (o) is { _ > 9 && q }
+  =>     }
+  =>     return o;
+# bare is item / > on the right of &&
+q && > 9
+  =>     verify "v" {
+  =>         (o) is { q && _ > 9 }
+  =>     }
+  =>     return o;
+# bare is item / > on the left of *
+> 9 * q
+  =>     verify "v" {
+  =>         (o) is { (_ > 9) * q }
+  =>     }
+  =>     return o;
+# bare is item / > on the right of *
+q * > 9
+  =>     verify "v" {
+  =>         (o) is { q * (_ > 9) }
+  =>     }
+  =>     return o;
+# bare is item / > on the left of +
+> 9 + q
+  =>     verify "v" {
+  =>         (o) is { (_ > 9) + q }
+  =>     }
+  =>     return o;
+# bare is item / > on the right of +
+q + > 9
+  =>     verify "v" {
+  =>         (o) is { q + (_ > 9) }
+  =>     }
+  =>     return o;
+# bare is item / > on the left of -
+> 9 - q
+  =>     verify "v" {
+  =>         (o) is { (_ > 9) - q }
+  =>     }
+  =>     return o;
+# bare is item / > on the right of -
+q - > 9
+  =>     verify "v" {
+  =>         (o) is { q - (_ > 9) }
+  =>     }
+  =>     return o;
+# bare is item / > on the left of /
+> 9 / q
+  =>     verify "v" {
+  =>         (o) is { (_ > 9) / q }
+  =>     }
+  =>     return o;
+# bare is item / > on the right of /
+q / > 9
+  =>     verify "v" {
+  =>         (o) is { q / (_ > 9) }
+  =>     }
+  =>     return o;
+# bare is item / > on the left of <
+> 9 < q
+  =>     verify "v" {
+  =>         (o) is { _ > 9 < q }
+  =>     }
+  =>     return o;
+# bare is item / > on the right of <
+q < > 9
+  =>     verify "v" {
+  =>         (o) is { q < (_ > 9) }
+  =>     }
+  =>     return o;
+# bare is item / > on the left of <=
+> 9 <= q
+  =>     verify "v" {
+  =>         (o) is { _ > 9 <= q }
+  =>     }
+  =>     return o;
+# bare is item / > on the right of <=
+q <= > 9
+  =>     verify "v" {
+  =>         (o) is { q <= (_ > 9) }
+  =>     }
+  =>     return o;
+# bare is item / > on the left of ==
+> 9 == q
+  =>     verify "v" {
+  =>         (o) is { _ > 9 == q }
+  =>     }
+  =>     return o;
+# bare is item / > on the right of ==
+q == > 9
+  =>     verify "v" {
+  =>         (o) is { q == _ > 9 }
+  =>     }
+  =>     return o;
+# bare is item / > on the left of >
+> 9 > q
+  =>     verify "v" {
+  =>         (o) is { _ > 9 > q }
+  =>     }
+  =>     return o;
+# bare is item / > on the right of >
+q > > 9
+  =>     verify "v" {
+  =>         (o) is { q > (_ > 9) }
+  =>     }
+  =>     return o;
+# bare is item / > on the left of >=
+> 9 >= q
+  =>     verify "v" {
+  =>         (o) is { _ > 9 >= q }
+  =>     }
+  =>     return o;
+# bare is item / > on the right of >=
+q >= > 9
+  =>     verify "v" {
+  =>         (o) is { q >= (_ > 9) }
+  =>     }
+  =>     return o;
+# bare is item / > on the left of ||
+> 9 || q
+  =>     verify "v" {
+  =>         (o) is { _ > 9 || q }
+  =>     }
+  =>     return o;
+# bare is item / > on the right of ||
+q || > 9
+  =>     verify "v" {
+  =>         (o) is { q || _ > 9 }
+  =>     }
+  =>     return o;
+# bare is item / >=
+>= 9
+  =>     verify "v" {
+  =>         (o) is { _ >= 9 }
+  =>     }
+  =>     return o;
+# bare is item / >= on the left of !=
+>= 9 != q
+  =>     verify "v" {
+  =>         (o) is { _ >= 9 != q }
+  =>     }
+  =>     return o;
+# bare is item / >= on the right of !=
+q != >= 9
+  =>     verify "v" {
+  =>         (o) is { q != _ >= 9 }
+  =>     }
+  =>     return o;
+# bare is item / >= on the left of &&
+>= 9 && q
+  =>     verify "v" {
+  =>         (o) is { _ >= 9 && q }
+  =>     }
+  =>     return o;
+# bare is item / >= on the right of &&
+q && >= 9
+  =>     verify "v" {
+  =>         (o) is { q && _ >= 9 }
+  =>     }
+  =>     return o;
+# bare is item / >= on the left of *
+>= 9 * q
+  =>     verify "v" {
+  =>         (o) is { (_ >= 9) * q }
+  =>     }
+  =>     return o;
+# bare is item / >= on the right of *
+q * >= 9
+  =>     verify "v" {
+  =>         (o) is { q * (_ >= 9) }
+  =>     }
+  =>     return o;
+# bare is item / >= on the left of +
+>= 9 + q
+  =>     verify "v" {
+  =>         (o) is { (_ >= 9) + q }
+  =>     }
+  =>     return o;
+# bare is item / >= on the right of +
+q + >= 9
+  =>     verify "v" {
+  =>         (o) is { q + (_ >= 9) }
+  =>     }
+  =>     return o;
+# bare is item / >= on the left of -
+>= 9 - q
+  =>     verify "v" {
+  =>         (o) is { (_ >= 9) - q }
+  =>     }
+  =>     return o;
+# bare is item / >= on the right of -
+q - >= 9
+  =>     verify "v" {
+  =>         (o) is { q - (_ >= 9) }
+  =>     }
+  =>     return o;
+# bare is item / >= on the left of /
+>= 9 / q
+  =>     verify "v" {
+  =>         (o) is { (_ >= 9) / q }
+  =>     }
+  =>     return o;
+# bare is item / >= on the right of /
+q / >= 9
+  =>     verify "v" {
+  =>         (o) is { q / (_ >= 9) }
+  =>     }
+  =>     return o;
+# bare is item / >= on the left of <
+>= 9 < q
+  =>     verify "v" {
+  =>         (o) is { _ >= 9 < q }
+  =>     }
+  =>     return o;
+# bare is item / >= on the right of <
+q < >= 9
+  =>     verify "v" {
+  =>         (o) is { q < (_ >= 9) }
+  =>     }
+  =>     return o;
+# bare is item / >= on the left of <=
+>= 9 <= q
+  =>     verify "v" {
+  =>         (o) is { _ >= 9 <= q }
+  =>     }
+  =>     return o;
+# bare is item / >= on the right of <=
+q <= >= 9
+  =>     verify "v" {
+  =>         (o) is { q <= (_ >= 9) }
+  =>     }
+  =>     return o;
+# bare is item / >= on the left of ==
+>= 9 == q
+  =>     verify "v" {
+  =>         (o) is { _ >= 9 == q }
+  =>     }
+  =>     return o;
+# bare is item / >= on the right of ==
+q == >= 9
+  =>     verify "v" {
+  =>         (o) is { q == _ >= 9 }
+  =>     }
+  =>     return o;
+# bare is item / >= on the left of >
+>= 9 > q
+  =>     verify "v" {
+  =>         (o) is { _ >= 9 > q }
+  =>     }
+  =>     return o;
+# bare is item / >= on the right of >
+q > >= 9
+  =>     verify "v" {
+  =>         (o) is { q > (_ >= 9) }
+  =>     }
+  =>     return o;
+# bare is item / >= on the left of >=
+>= 9 >= q
+  =>     verify "v" {
+  =>         (o) is { _ >= 9 >= q }
+  =>     }
+  =>     return o;
+# bare is item / >= on the right of >=
+q >= >= 9
+  =>     verify "v" {
+  =>         (o) is { q >= (_ >= 9) }
+  =>     }
+  =>     return o;
+# bare is item / >= on the left of ||
+>= 9 || q
+  =>     verify "v" {
+  =>         (o) is { _ >= 9 || q }
+  =>     }
+  =>     return o;
+# bare is item / >= on the right of ||
+q || >= 9
+  =>     verify "v" {
+  =>         (o) is { q || _ >= 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / !=
+!= 9
+  =>     verify "v" {
+  =>         (o) is { Total: != 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / != && leading
+!= 9 && < 9
+  =>     verify "v" {
+  =>         (o) is { Total: != 9 && < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / != && same field
+!= 9 && Total < 9
+  =>     verify "v" {
+  =>         (o) is { Total: != 9 && < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / != && other subject
+!= 9 && x < 9
+  =>     verify "v" {
+  =>         (o) is { Total: != 9 && x < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / != && arithmetic
+!= 9 && x + y
+  =>     verify "v" {
+  =>         (o) is { Total: != 9 && x + y }
+  =>     }
+  =>     return o;
+# colon-bound item / != && field arithmetic
+!= 9 && Total + y
+  =>     verify "v" {
+  =>         (o) is { Total: != 9 && Total + y }
+  =>     }
+  =>     return o;
+# colon-bound item / != && atom
+!= 9 && flag
+  =>     verify "v" {
+  =>         (o) is { Total: != 9 && flag }
+  =>     }
+  =>     return o;
+# colon-bound item / != && nested logical
+!= 9 && (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Total: != 9 && (a || b) && c }
+  =>     }
+  =>     return o;
+# colon-bound item / != || leading
+!= 9 || < 9
+  =>     verify "v" {
+  =>         (o) is { Total: != 9 || < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / != || same field
+!= 9 || Total < 9
+  =>     verify "v" {
+  =>         (o) is { Total: != 9 || < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / != || other subject
+!= 9 || x < 9
+  =>     verify "v" {
+  =>         (o) is { Total: != 9 || x < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / != || arithmetic
+!= 9 || x + y
+  =>     verify "v" {
+  =>         (o) is { Total: != 9 || x + y }
+  =>     }
+  =>     return o;
+# colon-bound item / != || field arithmetic
+!= 9 || Total + y
+  =>     verify "v" {
+  =>         (o) is { Total: != 9 || Total + y }
+  =>     }
+  =>     return o;
+# colon-bound item / != || atom
+!= 9 || flag
+  =>     verify "v" {
+  =>         (o) is { Total: != 9 || flag }
+  =>     }
+  =>     return o;
+# colon-bound item / != || nested logical
+!= 9 || (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Total: != 9 || (a || b) && c }
+  =>     }
+  =>     return o;
+# colon-bound item / <
+< 9
+  =>     verify "v" {
+  =>         (o) is { Total: < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / < && leading
+< 9 && < 9
+  =>     verify "v" {
+  =>         (o) is { Total: < 9 && < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / < && same field
+< 9 && Total < 9
+  =>     verify "v" {
+  =>         (o) is { Total: < 9 && < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / < && other subject
+< 9 && x < 9
+  =>     verify "v" {
+  =>         (o) is { Total: < 9 && x < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / < && arithmetic
+< 9 && x + y
+  =>     verify "v" {
+  =>         (o) is { Total: < 9 && x + y }
+  =>     }
+  =>     return o;
+# colon-bound item / < && field arithmetic
+< 9 && Total + y
+  =>     verify "v" {
+  =>         (o) is { Total: < 9 && Total + y }
+  =>     }
+  =>     return o;
+# colon-bound item / < && atom
+< 9 && flag
+  =>     verify "v" {
+  =>         (o) is { Total: < 9 && flag }
+  =>     }
+  =>     return o;
+# colon-bound item / < && nested logical
+< 9 && (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Total: < 9 && (a || b) && c }
+  =>     }
+  =>     return o;
+# colon-bound item / < || leading
+< 9 || < 9
+  =>     verify "v" {
+  =>         (o) is { Total: < 9 || < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / < || same field
+< 9 || Total < 9
+  =>     verify "v" {
+  =>         (o) is { Total: < 9 || < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / < || other subject
+< 9 || x < 9
+  =>     verify "v" {
+  =>         (o) is { Total: < 9 || x < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / < || arithmetic
+< 9 || x + y
+  =>     verify "v" {
+  =>         (o) is { Total: < 9 || x + y }
+  =>     }
+  =>     return o;
+# colon-bound item / < || field arithmetic
+< 9 || Total + y
+  =>     verify "v" {
+  =>         (o) is { Total: < 9 || Total + y }
+  =>     }
+  =>     return o;
+# colon-bound item / < || atom
+< 9 || flag
+  =>     verify "v" {
+  =>         (o) is { Total: < 9 || flag }
+  =>     }
+  =>     return o;
+# colon-bound item / < || nested logical
+< 9 || (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Total: < 9 || (a || b) && c }
+  =>     }
+  =>     return o;
+# colon-bound item / <=
+<= 9
+  =>     verify "v" {
+  =>         (o) is { Total: <= 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / <= && leading
+<= 9 && < 9
+  =>     verify "v" {
+  =>         (o) is { Total: <= 9 && < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / <= && same field
+<= 9 && Total < 9
+  =>     verify "v" {
+  =>         (o) is { Total: <= 9 && < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / <= && other subject
+<= 9 && x < 9
+  =>     verify "v" {
+  =>         (o) is { Total: <= 9 && x < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / <= && arithmetic
+<= 9 && x + y
+  =>     verify "v" {
+  =>         (o) is { Total: <= 9 && x + y }
+  =>     }
+  =>     return o;
+# colon-bound item / <= && field arithmetic
+<= 9 && Total + y
+  =>     verify "v" {
+  =>         (o) is { Total: <= 9 && Total + y }
+  =>     }
+  =>     return o;
+# colon-bound item / <= && atom
+<= 9 && flag
+  =>     verify "v" {
+  =>         (o) is { Total: <= 9 && flag }
+  =>     }
+  =>     return o;
+# colon-bound item / <= && nested logical
+<= 9 && (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Total: <= 9 && (a || b) && c }
+  =>     }
+  =>     return o;
+# colon-bound item / <= || leading
+<= 9 || < 9
+  =>     verify "v" {
+  =>         (o) is { Total: <= 9 || < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / <= || same field
+<= 9 || Total < 9
+  =>     verify "v" {
+  =>         (o) is { Total: <= 9 || < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / <= || other subject
+<= 9 || x < 9
+  =>     verify "v" {
+  =>         (o) is { Total: <= 9 || x < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / <= || arithmetic
+<= 9 || x + y
+  =>     verify "v" {
+  =>         (o) is { Total: <= 9 || x + y }
+  =>     }
+  =>     return o;
+# colon-bound item / <= || field arithmetic
+<= 9 || Total + y
+  =>     verify "v" {
+  =>         (o) is { Total: <= 9 || Total + y }
+  =>     }
+  =>     return o;
+# colon-bound item / <= || atom
+<= 9 || flag
+  =>     verify "v" {
+  =>         (o) is { Total: <= 9 || flag }
+  =>     }
+  =>     return o;
+# colon-bound item / <= || nested logical
+<= 9 || (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Total: <= 9 || (a || b) && c }
+  =>     }
+  =>     return o;
+# colon-bound item / ==
+== 9
+  =>     verify "v" {
+  =>         (o) is { Total: == 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / == && leading
+== 9 && < 9
+  =>     verify "v" {
+  =>         (o) is { Total: == 9 && < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / == && same field
+== 9 && Total < 9
+  =>     verify "v" {
+  =>         (o) is { Total: == 9 && < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / == && other subject
+== 9 && x < 9
+  =>     verify "v" {
+  =>         (o) is { Total: == 9 && x < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / == && arithmetic
+== 9 && x + y
+  =>     verify "v" {
+  =>         (o) is { Total: == 9 && x + y }
+  =>     }
+  =>     return o;
+# colon-bound item / == && field arithmetic
+== 9 && Total + y
+  =>     verify "v" {
+  =>         (o) is { Total: == 9 && Total + y }
+  =>     }
+  =>     return o;
+# colon-bound item / == && atom
+== 9 && flag
+  =>     verify "v" {
+  =>         (o) is { Total: == 9 && flag }
+  =>     }
+  =>     return o;
+# colon-bound item / == && nested logical
+== 9 && (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Total: == 9 && (a || b) && c }
+  =>     }
+  =>     return o;
+# colon-bound item / == || leading
+== 9 || < 9
+  =>     verify "v" {
+  =>         (o) is { Total: == 9 || < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / == || same field
+== 9 || Total < 9
+  =>     verify "v" {
+  =>         (o) is { Total: == 9 || < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / == || other subject
+== 9 || x < 9
+  =>     verify "v" {
+  =>         (o) is { Total: == 9 || x < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / == || arithmetic
+== 9 || x + y
+  =>     verify "v" {
+  =>         (o) is { Total: == 9 || x + y }
+  =>     }
+  =>     return o;
+# colon-bound item / == || field arithmetic
+== 9 || Total + y
+  =>     verify "v" {
+  =>         (o) is { Total: == 9 || Total + y }
+  =>     }
+  =>     return o;
+# colon-bound item / == || atom
+== 9 || flag
+  =>     verify "v" {
+  =>         (o) is { Total: == 9 || flag }
+  =>     }
+  =>     return o;
+# colon-bound item / == || nested logical
+== 9 || (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Total: == 9 || (a || b) && c }
+  =>     }
+  =>     return o;
+# colon-bound item / >
+> 9
+  =>     verify "v" {
+  =>         (o) is { Total: > 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / > && leading
+> 9 && < 9
+  =>     verify "v" {
+  =>         (o) is { Total: > 9 && < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / > && same field
+> 9 && Total < 9
+  =>     verify "v" {
+  =>         (o) is { Total: > 9 && < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / > && other subject
+> 9 && x < 9
+  =>     verify "v" {
+  =>         (o) is { Total: > 9 && x < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / > && arithmetic
+> 9 && x + y
+  =>     verify "v" {
+  =>         (o) is { Total: > 9 && x + y }
+  =>     }
+  =>     return o;
+# colon-bound item / > && field arithmetic
+> 9 && Total + y
+  =>     verify "v" {
+  =>         (o) is { Total: > 9 && Total + y }
+  =>     }
+  =>     return o;
+# colon-bound item / > && atom
+> 9 && flag
+  =>     verify "v" {
+  =>         (o) is { Total: > 9 && flag }
+  =>     }
+  =>     return o;
+# colon-bound item / > && nested logical
+> 9 && (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Total: > 9 && (a || b) && c }
+  =>     }
+  =>     return o;
+# colon-bound item / > || leading
+> 9 || < 9
+  =>     verify "v" {
+  =>         (o) is { Total: > 9 || < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / > || same field
+> 9 || Total < 9
+  =>     verify "v" {
+  =>         (o) is { Total: > 9 || < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / > || other subject
+> 9 || x < 9
+  =>     verify "v" {
+  =>         (o) is { Total: > 9 || x < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / > || arithmetic
+> 9 || x + y
+  =>     verify "v" {
+  =>         (o) is { Total: > 9 || x + y }
+  =>     }
+  =>     return o;
+# colon-bound item / > || field arithmetic
+> 9 || Total + y
+  =>     verify "v" {
+  =>         (o) is { Total: > 9 || Total + y }
+  =>     }
+  =>     return o;
+# colon-bound item / > || atom
+> 9 || flag
+  =>     verify "v" {
+  =>         (o) is { Total: > 9 || flag }
+  =>     }
+  =>     return o;
+# colon-bound item / > || nested logical
+> 9 || (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Total: > 9 || (a || b) && c }
+  =>     }
+  =>     return o;
+# colon-bound item / >=
+>= 9
+  =>     verify "v" {
+  =>         (o) is { Total: >= 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / >= && leading
+>= 9 && < 9
+  =>     verify "v" {
+  =>         (o) is { Total: >= 9 && < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / >= && same field
+>= 9 && Total < 9
+  =>     verify "v" {
+  =>         (o) is { Total: >= 9 && < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / >= && other subject
+>= 9 && x < 9
+  =>     verify "v" {
+  =>         (o) is { Total: >= 9 && x < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / >= && arithmetic
+>= 9 && x + y
+  =>     verify "v" {
+  =>         (o) is { Total: >= 9 && x + y }
+  =>     }
+  =>     return o;
+# colon-bound item / >= && field arithmetic
+>= 9 && Total + y
+  =>     verify "v" {
+  =>         (o) is { Total: >= 9 && Total + y }
+  =>     }
+  =>     return o;
+# colon-bound item / >= && atom
+>= 9 && flag
+  =>     verify "v" {
+  =>         (o) is { Total: >= 9 && flag }
+  =>     }
+  =>     return o;
+# colon-bound item / >= && nested logical
+>= 9 && (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Total: >= 9 && (a || b) && c }
+  =>     }
+  =>     return o;
+# colon-bound item / >= || leading
+>= 9 || < 9
+  =>     verify "v" {
+  =>         (o) is { Total: >= 9 || < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / >= || same field
+>= 9 || Total < 9
+  =>     verify "v" {
+  =>         (o) is { Total: >= 9 || < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / >= || other subject
+>= 9 || x < 9
+  =>     verify "v" {
+  =>         (o) is { Total: >= 9 || x < 9 }
+  =>     }
+  =>     return o;
+# colon-bound item / >= || arithmetic
+>= 9 || x + y
+  =>     verify "v" {
+  =>         (o) is { Total: >= 9 || x + y }
+  =>     }
+  =>     return o;
+# colon-bound item / >= || field arithmetic
+>= 9 || Total + y
+  =>     verify "v" {
+  =>         (o) is { Total: >= 9 || Total + y }
+  =>     }
+  =>     return o;
+# colon-bound item / >= || atom
+>= 9 || flag
+  =>     verify "v" {
+  =>         (o) is { Total: >= 9 || flag }
+  =>     }
+  =>     return o;
+# colon-bound item / >= || nested logical
+>= 9 || (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Total: >= 9 || (a || b) && c }
+  =>     }
+  =>     return o;
+# nested entry / !=
+!= 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: != 9 } }
+  =>     }
+  =>     return o;
+# nested entry / != && leading
+!= 9 && < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: != 9, Qty: < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / != && same field
+!= 9 && Line.Qty < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: != 9, Qty: < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / != && other subject
+!= 9 && x < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: != 9 && x < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / != && arithmetic
+!= 9 && x + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: != 9 && x + y } }
+  =>     }
+  =>     return o;
+# nested entry / != && field arithmetic
+!= 9 && Line.Qty + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: != 9 && Line.Qty + y } }
+  =>     }
+  =>     return o;
+# nested entry / != && atom
+!= 9 && flag
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: != 9 && flag } }
+  =>     }
+  =>     return o;
+# nested entry / != && nested logical
+!= 9 && (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: != 9 && (a || b) && c } }
+  =>     }
+  =>     return o;
+# nested entry / != || leading
+!= 9 || < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: != 9 || < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / != || same field
+!= 9 || Line.Qty < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: != 9 || < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / != || other subject
+!= 9 || x < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: != 9 || x < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / != || arithmetic
+!= 9 || x + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: != 9 || x + y } }
+  =>     }
+  =>     return o;
+# nested entry / != || field arithmetic
+!= 9 || Line.Qty + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: != 9 || Line.Qty + y } }
+  =>     }
+  =>     return o;
+# nested entry / != || atom
+!= 9 || flag
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: != 9 || flag } }
+  =>     }
+  =>     return o;
+# nested entry / != || nested logical
+!= 9 || (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: != 9 || (a || b) && c } }
+  =>     }
+  =>     return o;
+# nested entry / <
+< 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / < && leading
+< 9 && < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: < 9, Qty: < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / < && same field
+< 9 && Line.Qty < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: < 9, Qty: < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / < && other subject
+< 9 && x < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: < 9 && x < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / < && arithmetic
+< 9 && x + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: < 9 && x + y } }
+  =>     }
+  =>     return o;
+# nested entry / < && field arithmetic
+< 9 && Line.Qty + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: < 9 && Line.Qty + y } }
+  =>     }
+  =>     return o;
+# nested entry / < && atom
+< 9 && flag
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: < 9 && flag } }
+  =>     }
+  =>     return o;
+# nested entry / < && nested logical
+< 9 && (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: < 9 && (a || b) && c } }
+  =>     }
+  =>     return o;
+# nested entry / < || leading
+< 9 || < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: < 9 || < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / < || same field
+< 9 || Line.Qty < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: < 9 || < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / < || other subject
+< 9 || x < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: < 9 || x < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / < || arithmetic
+< 9 || x + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: < 9 || x + y } }
+  =>     }
+  =>     return o;
+# nested entry / < || field arithmetic
+< 9 || Line.Qty + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: < 9 || Line.Qty + y } }
+  =>     }
+  =>     return o;
+# nested entry / < || atom
+< 9 || flag
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: < 9 || flag } }
+  =>     }
+  =>     return o;
+# nested entry / < || nested logical
+< 9 || (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: < 9 || (a || b) && c } }
+  =>     }
+  =>     return o;
+# nested entry / <=
+<= 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: <= 9 } }
+  =>     }
+  =>     return o;
+# nested entry / <= && leading
+<= 9 && < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: <= 9, Qty: < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / <= && same field
+<= 9 && Line.Qty < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: <= 9, Qty: < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / <= && other subject
+<= 9 && x < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: <= 9 && x < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / <= && arithmetic
+<= 9 && x + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: <= 9 && x + y } }
+  =>     }
+  =>     return o;
+# nested entry / <= && field arithmetic
+<= 9 && Line.Qty + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: <= 9 && Line.Qty + y } }
+  =>     }
+  =>     return o;
+# nested entry / <= && atom
+<= 9 && flag
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: <= 9 && flag } }
+  =>     }
+  =>     return o;
+# nested entry / <= && nested logical
+<= 9 && (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: <= 9 && (a || b) && c } }
+  =>     }
+  =>     return o;
+# nested entry / <= || leading
+<= 9 || < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: <= 9 || < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / <= || same field
+<= 9 || Line.Qty < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: <= 9 || < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / <= || other subject
+<= 9 || x < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: <= 9 || x < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / <= || arithmetic
+<= 9 || x + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: <= 9 || x + y } }
+  =>     }
+  =>     return o;
+# nested entry / <= || field arithmetic
+<= 9 || Line.Qty + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: <= 9 || Line.Qty + y } }
+  =>     }
+  =>     return o;
+# nested entry / <= || atom
+<= 9 || flag
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: <= 9 || flag } }
+  =>     }
+  =>     return o;
+# nested entry / <= || nested logical
+<= 9 || (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: <= 9 || (a || b) && c } }
+  =>     }
+  =>     return o;
+# nested entry / ==
+== 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: 9 } }
+  =>     }
+  =>     return o;
+# nested entry / == && leading
+== 9 && < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: 9, Qty: < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / == && same field
+== 9 && Line.Qty < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: 9, Qty: < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / == && other subject
+== 9 && x < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: == 9 && x < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / == && arithmetic
+== 9 && x + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: == 9 && x + y } }
+  =>     }
+  =>     return o;
+# nested entry / == && field arithmetic
+== 9 && Line.Qty + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: == 9 && Line.Qty + y } }
+  =>     }
+  =>     return o;
+# nested entry / == && atom
+== 9 && flag
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: == 9 && flag } }
+  =>     }
+  =>     return o;
+# nested entry / == && nested logical
+== 9 && (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: == 9 && (a || b) && c } }
+  =>     }
+  =>     return o;
+# nested entry / == || leading
+== 9 || < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: == 9 || < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / == || same field
+== 9 || Line.Qty < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: == 9 || < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / == || other subject
+== 9 || x < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: == 9 || x < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / == || arithmetic
+== 9 || x + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: == 9 || x + y } }
+  =>     }
+  =>     return o;
+# nested entry / == || field arithmetic
+== 9 || Line.Qty + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: == 9 || Line.Qty + y } }
+  =>     }
+  =>     return o;
+# nested entry / == || atom
+== 9 || flag
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: == 9 || flag } }
+  =>     }
+  =>     return o;
+# nested entry / == || nested logical
+== 9 || (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: == 9 || (a || b) && c } }
+  =>     }
+  =>     return o;
+# nested entry / >
+> 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: > 9 } }
+  =>     }
+  =>     return o;
+# nested entry / > && leading
+> 9 && < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: > 9, Qty: < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / > && same field
+> 9 && Line.Qty < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: > 9, Qty: < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / > && other subject
+> 9 && x < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: > 9 && x < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / > && arithmetic
+> 9 && x + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: > 9 && x + y } }
+  =>     }
+  =>     return o;
+# nested entry / > && field arithmetic
+> 9 && Line.Qty + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: > 9 && Line.Qty + y } }
+  =>     }
+  =>     return o;
+# nested entry / > && atom
+> 9 && flag
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: > 9 && flag } }
+  =>     }
+  =>     return o;
+# nested entry / > && nested logical
+> 9 && (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: > 9 && (a || b) && c } }
+  =>     }
+  =>     return o;
+# nested entry / > || leading
+> 9 || < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: > 9 || < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / > || same field
+> 9 || Line.Qty < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: > 9 || < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / > || other subject
+> 9 || x < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: > 9 || x < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / > || arithmetic
+> 9 || x + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: > 9 || x + y } }
+  =>     }
+  =>     return o;
+# nested entry / > || field arithmetic
+> 9 || Line.Qty + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: > 9 || Line.Qty + y } }
+  =>     }
+  =>     return o;
+# nested entry / > || atom
+> 9 || flag
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: > 9 || flag } }
+  =>     }
+  =>     return o;
+# nested entry / > || nested logical
+> 9 || (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: > 9 || (a || b) && c } }
+  =>     }
+  =>     return o;
+# nested entry / >=
+>= 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: >= 9 } }
+  =>     }
+  =>     return o;
+# nested entry / >= && leading
+>= 9 && < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: >= 9, Qty: < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / >= && same field
+>= 9 && Line.Qty < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: >= 9, Qty: < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / >= && other subject
+>= 9 && x < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: >= 9 && x < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / >= && arithmetic
+>= 9 && x + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: >= 9 && x + y } }
+  =>     }
+  =>     return o;
+# nested entry / >= && field arithmetic
+>= 9 && Line.Qty + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: >= 9 && Line.Qty + y } }
+  =>     }
+  =>     return o;
+# nested entry / >= && atom
+>= 9 && flag
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: >= 9 && flag } }
+  =>     }
+  =>     return o;
+# nested entry / >= && nested logical
+>= 9 && (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: >= 9 && (a || b) && c } }
+  =>     }
+  =>     return o;
+# nested entry / >= || leading
+>= 9 || < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: >= 9 || < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / >= || same field
+>= 9 || Line.Qty < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: >= 9 || < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / >= || other subject
+>= 9 || x < 9
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: >= 9 || x < 9 } }
+  =>     }
+  =>     return o;
+# nested entry / >= || arithmetic
+>= 9 || x + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: >= 9 || x + y } }
+  =>     }
+  =>     return o;
+# nested entry / >= || field arithmetic
+>= 9 || Line.Qty + y
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: >= 9 || Line.Qty + y } }
+  =>     }
+  =>     return o;
+# nested entry / >= || atom
+>= 9 || flag
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: >= 9 || flag } }
+  =>     }
+  =>     return o;
+# nested entry / >= || nested logical
+>= 9 || (a || b) && c
+  =>     verify "v" {
+  =>         (o) is { Line: { Qty: >= 9 || (a || b) && c } }
+  =>     }
+  =>     return o;

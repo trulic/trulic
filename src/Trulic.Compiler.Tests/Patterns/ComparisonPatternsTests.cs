@@ -48,4 +48,108 @@ public class ComparisonPatternsTests
     {
         Assert.Equal(expected, ComparisonPatterns.IsRelationalOperator(op));
     }
+
+    [Theory]
+    [InlineData("<", true)]
+    [InlineData("<=", true)]
+    [InlineData(">", true)]
+    [InlineData(">=", true)]
+    [InlineData("==", true)]
+    [InlineData("!=", true)]
+    [InlineData("+", false)]
+    [InlineData("&&", false)]
+    public void IsFieldComparisonOperator_AddsEqualityToTheRelationalFour(string op, bool expected)
+    {
+        Assert.Equal(expected, ComparisonPatterns.IsFieldComparisonOperator(op));
+    }
+
+    /// <summary>The leading form carries the OPERAND, so a printer cannot reach
+    /// it and then take a different term.</summary>
+    [Fact]
+    public void AsLeadingOperatorPattern_CarriesTheOperator_AndTheOperand()
+    {
+        var form = ComparisonPatterns.AsLeadingOperatorPattern(ParseExpr(">= 100"));
+        Assert.NotNull(form);
+        Assert.Equal(">=", form!.Value.Operator);
+        Assert.Equal("100", Assert.IsType<LiteralExpr>(form.Value.Operand).RawValue);
+
+        Assert.Null(ComparisonPatterns.AsLeadingOperatorPattern(ParseExpr("_ + 1")));
+    }
+
+    /// <summary>
+    /// A chain entry the bound field does not root keeps both operands. This is
+    /// the decision that lost a term: <c>Total: &gt; 30.00 &amp;&amp; x + y</c>
+    /// printed <c>&gt; 30.00 &amp;&amp; + y</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("> 30.00", 1, "> ")]
+    [InlineData("> 30.00 && < 100.00", 2, "> < ")]
+    [InlineData("> 30.00 && Total < 100.00", 2, "> < ")]
+    [InlineData("> 30.00 && x + y", 2, "> -")]
+    [InlineData("> 30.00 && Total + y", 2, "> -")]
+    [InlineData("> 30.00 || flag", 2, "> -")]
+    public void FieldExpectationEntries_FactorsOnlyTheEntriesTheFieldRoots(
+        string expectation, int entries, string operators)
+    {
+        var predicate = PredicateOf("Total", expectation);
+        var factored = ComparisonPatterns.FieldExpectationEntries(predicate, ["Total"]);
+
+        Assert.NotNull(factored);
+        Assert.Equal(entries, factored!.Count);
+        Assert.Equal(
+            operators,
+            string.Concat(factored.Select(e => e.Comparison is { } c ? c.Operator + " " : "-")));
+    }
+
+    /// <summary>A predicate the colon form never builds is declined outright,
+    /// rather than answered with a form that reads back differently.</summary>
+    [Fact]
+    public void FieldExpectationEntries_DeclinesAPredicateTheColonFormNeverBuilds()
+    {
+        var opaque = TrulicParser.ParseExpression("opaque");
+        Assert.Null(ComparisonPatterns.FieldExpectationEntries(opaque, ["Total"]));
+    }
+
+    /// <summary>The block path is read back out of the paths its entries share,
+    /// because the parser keeps no record of where the block was.</summary>
+    [Fact]
+    public void AsNestedExpectation_ReadsTheBlockPathBackOutOfItsEntries()
+    {
+        var nested = ComparisonPatterns.AsNestedExpectation(
+            PredicateOf("Line", "{ Qty: > 0, Price: > 0.00 }"));
+
+        Assert.NotNull(nested);
+        Assert.Equal(["Line"], nested!.Path);
+        Assert.Equal(["Qty", "Price"], nested.Entries.Select(e => string.Join(".", e.Path)));
+    }
+
+    /// <summary>The block fold and an entry's own chain share the
+    /// <c>&amp;&amp;</c> operator, so an entry that carries a chain tail must
+    /// not be split into two entries.</summary>
+    [Fact]
+    public void AsNestedExpectation_KeepsAChainTailInsideItsEntry()
+    {
+        var nested = ComparisonPatterns.AsNestedExpectation(
+            PredicateOf("Line", "{ Qty: > 0 && x + y }"));
+
+        Assert.NotNull(nested);
+        var entry = Assert.Single(nested!.Entries);
+        Assert.Equal("Qty", string.Join(".", entry.Path));
+        Assert.Equal(2, entry.Expectation.Count);
+    }
+
+    /// <summary>The predicate a colon-bound <c>is { }</c> item carries.</summary>
+    private static AstNode PredicateOf(string path, string expectation)
+    {
+        var source = "module M\n\npure F(): Integer\n  verify \"v\" {\n    (1) is { "
+            + path + ": " + expectation + " }\n  }\n{ return 1; }\n";
+        var lex = Lexer.Tokenize(source);
+        Assert.Empty(lex.Diagnostics);
+        var (module, diagnostics) = Compiler.Syntax.Parsing.Parser.ParseModule(lex.Tokens);
+        Assert.Empty(diagnostics);
+
+        var function = module!.Declarations.OfType<FunctionDecl>().Single();
+        var item = function.VerifyBlocks.Single().Assertions.Single().Expected.PatternItems!.Single();
+        return item.Predicate!;
+    }
 }

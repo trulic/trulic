@@ -178,12 +178,12 @@ internal sealed partial class DocBuilder
     /// arms (#289). A comparison pattern (<c>&gt;= 100.00</c>) parses to a binary
     /// with a synthetic <c>_</c> left operand; render it without the placeholder
     /// so <c>&gt;= 100.00</c> round-trips rather than leaking as <c>_ &gt;= 100.00</c>.</summary>
-    private Doc BuildPattern(AstNode pattern)
-    {
-        if (ComparisonPatterns.IsLeadingOperatorPattern(pattern) && pattern is BinaryExpr cmp)
-            return Doc.Concat(T(cmp.Operator + " "), ParenIf(cmp.Right, NeedsParenthesesAsPrimaryAtom(cmp.Right)));
-        return Expr(pattern);
-    }
+    private Doc BuildPattern(AstNode pattern) =>
+        ComparisonPatterns.AsLeadingOperatorPattern(pattern) is { } leading
+            ? Doc.Concat(
+                T(leading.Operator + " "),
+                ParenIf(leading.Operand, NeedsParenthesesAsPrimaryAtom(leading.Operand)))
+            : Expr(pattern);
 
     /// <summary>
     /// A comparison pattern's operand that needs parentheses.
