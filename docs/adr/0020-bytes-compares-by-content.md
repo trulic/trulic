@@ -84,9 +84,10 @@ silently DEGRADES.
 values of equal content must compare equal when it runs. The built-in names
 come from reflecting `SymbolTable`'s own sets, so a built-in added later is
 covered by construction. `NotCompared` holds the names the gate does not
-compare, each with a reason, and the test reads that list in both directions.
-Clean is the default. `Bytes` is the single baselined cell, against #723,
-asserted in both directions so the entry fails the day that lands.
+compare, each with a reason. The test reads that list in both directions.
+Clean is the default. `KnownDegraded` names the baselined cells, and `Bytes` is
+there against #723. The cell asserts both directions, so it fails the day that
+lands.
 
 The gate executes the comparison in the emitted program, so its answer moves
 when the emitter changes. That is the property it needs: #723 is fixed in the

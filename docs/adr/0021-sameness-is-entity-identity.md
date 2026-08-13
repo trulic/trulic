@@ -7,7 +7,7 @@ date: 2026-08-13
 
 A specification says when two things are the same thing. Trulic answers with
 `entity` identity. An entity's identity fields name what makes two values the
-same value. `==` therefore means DECLARED equality, at every type and every
+same value. `==` therefore means DECLARED equality, and means it at every
 depth. §3.7.5 defines them: structural for shapes, ordinal for `String`,
 content-based for `Bytes`, underlying-value for aliases. A trait declares no
 equality, so it is not a comparable operand.
@@ -39,7 +39,7 @@ To distinguish them, give the domain a field that says how.
 
 ## Consequences
 
-- **`==` is declared equality everywhere.** A Trulic type may lower to a host
+- **A host reference type does not weaken it.** A Trulic type may lower to a host
   reference type. Its emitted code then carries value equality. ADR-0020
   applies this rule to `Bytes`, whose host type is `byte[]`.
 - **Physical instance is a host concern.** A host may key a cache or a registry
@@ -58,6 +58,6 @@ the names it does not compare, each with a reason. The test reads that list in
 both directions. The gate compares every other name. It executes the
 comparison, so its answer moves when the emitter changes.
 
-The gate baselines one cell: two bare `Bytes` operands compare by reference
-(#723). That cell asserts both directions. So it fails, and someone must retire
-it, the day the fix lands.
+`KnownDegraded` names the cells the gate baselines. `Bytes` is there, because
+two bare operands compare by reference (#723). Each baselined cell asserts both
+directions. So it fails, and someone must retire it, the day its fix lands.
