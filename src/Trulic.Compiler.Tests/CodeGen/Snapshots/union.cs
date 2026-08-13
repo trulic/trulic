@@ -32,8 +32,57 @@ public abstract record PaymentMethod
     public static class Variants
     {
         public sealed record Cash() : PaymentMethod;
-        public sealed record Card(string Last4) : PaymentMethod;
-        public sealed record BankTransfer(string Iban, string Reference) : PaymentMethod;
+        public sealed record Card(string Last4) : PaymentMethod
+        {
+            public bool Equals(Card? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Last4, other.Last4);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Last4));
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Last4 = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Last4));
+                return true;
+            }
+
+        }
+        public sealed record BankTransfer(string Iban, string Reference) : PaymentMethod
+        {
+            public bool Equals(BankTransfer? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Iban, other.Iban)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Reference, other.Reference);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Iban));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Reference));
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Iban = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Iban));
+                builder.Append(", Reference = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Reference));
+                return true;
+            }
+
+        }
     }
 
     public static readonly PaymentMethod Cash = new Variants.Cash();

@@ -168,6 +168,104 @@ public static class CommonEmitter
         _ => $"<c>{capability}</c> capability: a required host-supplied value (ADR-0011).",
     };
 
+    /// <summary>
+    /// The runtime helpers emitted code names, spelled with <c>global::</c>.
+    ///
+    /// <para>A domain declaration can carry either of these names, and in the
+    /// position the helper is written the domain name WINS: a record's own
+    /// member wins over a type name inside that record, and a declared type
+    /// wins over a <c>using</c> inside the module's namespace. Either way legal
+    /// Trulic emits C# that does not compile, so every emitter names them from
+    /// the root — the records here, and the manifest's comparison sites.</para>
+    /// </summary>
+    internal const string RuntimeEquality = "global::Trulic.Runtime.TrulicEquality";
+
+    /// <inheritdoc cref="RuntimeEquality"/>
+    internal const string RuntimeRender = "global::Trulic.Runtime.TrulicRender";
+
+    /// <summary>
+    /// Emits <c>Equals</c> and <c>GetHashCode</c> comparing <paramref name="members"/>
+    /// by VALUE, for a record type named <paramref name="fullName"/>.
+    ///
+    /// <para>A record's synthesized equality compares each member with
+    /// <c>EqualityComparer&lt;T&gt;.Default</c>, and Trulic's <c>Bytes</c>
+    /// lowers to <c>byte[]</c>, whose default comparer is REFERENCE equality.
+    /// Every shape, entity, union variant and alias wrapper carrying a
+    /// <c>Bytes</c> at any depth therefore reported two equal domain values as
+    /// unequal. Routing every member through <c>TrulicEquality</c> puts the
+    /// rule in one place, and recursion is free: a composite member's own
+    /// <c>Equals</c> arrives back here.</para>
+    ///
+    /// <para>Emitted for every record. Each one gets the same <c>Equals</c> and
+    /// <c>GetHashCode</c>, so the rule holds by construction and no member's
+    /// type is inspected to reach it.</para>
+    /// </summary>
+    /// <param name="derived">Whether the record has a base RECORD, whose
+    /// <c>Equals</c> carries the equality-contract test that keeps two variants
+    /// of one union distinct.</param>
+    public static void EmitValueEquality(
+        StringBuilder sb, string fullName, IReadOnlyList<string> members, bool derived,
+        string indent = "    ")
+    {
+        if (sb is null) throw new ArgumentNullException(nameof(sb));
+        if (members is null) throw new ArgumentNullException(nameof(members));
+
+        var body = indent + "    ";
+        sb.AppendLine($"{indent}public bool Equals({fullName}? other)");
+        sb.AppendLine($"{indent}{{");
+        sb.AppendLine($"{body}if (other is null) return false;");
+        sb.AppendLine($"{body}if (object.ReferenceEquals(this, other)) return true;");
+        var conditions = members.Select(m => $"{RuntimeEquality}.AreEqual(this.{m}, other.{m})").ToList();
+        if (derived) conditions.Insert(0, "base.Equals(other)");
+        sb.AppendLine(conditions.Count > 0
+            ? $"{body}return {string.Join($"\n{body}    && ", conditions)};"
+            : $"{body}return true;");
+        sb.AppendLine($"{indent}}}");
+        sb.AppendLine();
+
+        sb.AppendLine($"{indent}public override int GetHashCode()");
+        sb.AppendLine($"{indent}{{");
+        sb.AppendLine(derived ? $"{body}var hash = base.GetHashCode();" : $"{body}var hash = 17;");
+        foreach (var member in members)
+            sb.AppendLine($"{body}hash = unchecked((hash * 31) + {RuntimeEquality}.HashOf(this.{member}));");
+        sb.AppendLine($"{body}return hash;");
+        sb.AppendLine($"{indent}}}");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// Emits the record's <c>PrintMembers</c> so each member renders through
+    /// <c>TrulicRender</c>. A <c>Bytes</c> member otherwise renders as its type
+    /// name, which makes a failing row report an actual and an expected that
+    /// read the same (ADR-0020). Rendering prints EVERY member, including an
+    /// entity's non-identity fields — equality is the domain's question, and
+    /// what to show a reader is not.
+    /// </summary>
+    /// <param name="derived">Whether the record has a base RECORD, which
+    /// already declares the virtual this one overrides.</param>
+    public static void EmitValueRendering(
+        StringBuilder sb, IReadOnlyList<string> members, bool derived, string indent = "    ")
+    {
+        if (sb is null) throw new ArgumentNullException(nameof(sb));
+        if (members is null) throw new ArgumentNullException(nameof(members));
+        if (members.Count == 0) return;
+
+        var body = indent + "    ";
+        var modifier = derived ? "protected override" : "private";
+        sb.AppendLine($"{indent}{modifier} bool PrintMembers(System.Text.StringBuilder builder)");
+        sb.AppendLine($"{indent}{{");
+        for (var i = 0; i < members.Count; i++)
+        {
+            var separator = i == 0 ? "" : ", ";
+            sb.AppendLine(
+                $"{body}builder.Append(\"{separator}{members[i]} = \")"
+                + $".Append({RuntimeRender}.Describe(this.{members[i]}));");
+        }
+        sb.AppendLine($"{body}return true;");
+        sb.AppendLine($"{indent}}}");
+        sb.AppendLine();
+    }
+
     /// <summary>Standard using directives for generated files.</summary>
     public static string EmitUsings() =>
         """

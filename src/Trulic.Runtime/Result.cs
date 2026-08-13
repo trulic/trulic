@@ -95,15 +95,15 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable
     {
         if (_isOk != other._isOk) return false;
         return _isOk
-            ? Equals(_value, other._value)
-            : Equals(_error, other._error);
+            ? TrulicEquality.AreEqual(_value, other._value)
+            : TrulicEquality.AreEqual(_error, other._error);
     }
 
     public override bool Equals(object? obj) =>
         obj is Result<T, E> other && Equals(other);
 
     public override int GetHashCode() =>
-        _isOk ? (_value?.GetHashCode() ?? 0) : (_error?.GetHashCode() ?? 0);
+        _isOk ? TrulicEquality.HashOf(_value) : TrulicEquality.HashOf(_error);
 
     public static bool operator ==(Result<T, E> left, Result<T, E> right) => left.Equals(right);
     public static bool operator !=(Result<T, E> left, Result<T, E> right) => !left.Equals(right);

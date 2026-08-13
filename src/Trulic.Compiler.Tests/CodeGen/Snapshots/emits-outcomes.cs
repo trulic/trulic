@@ -43,6 +43,10 @@ public readonly record struct Quantity(
         return new Quantity(value);
     }
 
+    public bool Equals(Quantity other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
+
     public int CompareTo(Quantity other) => 
         Comparer<long>.Default.Compare(Value, other.Value);
 
@@ -51,7 +55,7 @@ public readonly record struct Quantity(
     public static bool operator >=(Quantity left, Quantity right) => left.CompareTo(right) >= 0;
     public static bool operator <=(Quantity left, Quantity right) => left.CompareTo(right) <= 0;
 
-    public override string ToString() => Value.ToString();
+    public override string ToString() => global::Trulic.Runtime.TrulicRender.Describe(this.Value) ?? "";
 
     public static ParseResult<Quantity> Parse(object? input) => ParseAt(input, "", false);
     public static ParseResult<Quantity> ParseDraft(object? input) => ParseAt(input, "", true);
@@ -98,8 +102,57 @@ public abstract record OrderEvent : IDomainEvent
     /// </summary>
     public static class Variants
     {
-        public sealed record Submitted(string OrderId, long Total) : OrderEvent;
-        public sealed record Reserved(string OrderId) : OrderEvent;
+        public sealed record Submitted(string OrderId, long Total) : OrderEvent
+        {
+            public bool Equals(Submitted? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.OrderId, other.OrderId)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Total, other.Total);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.OrderId));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Total));
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("OrderId = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.OrderId));
+                builder.Append(", Total = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Total));
+                return true;
+            }
+
+        }
+        public sealed record Reserved(string OrderId) : OrderEvent
+        {
+            public bool Equals(Reserved? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.OrderId, other.OrderId);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.OrderId));
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("OrderId = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.OrderId));
+                return true;
+            }
+
+        }
     }
 
     public static OrderEvent Submitted(string orderId, long total) => new Variants.Submitted(orderId, total);
@@ -212,6 +265,29 @@ public sealed record Receipt(
     string OrderId,
     long Total)
 {
+    public bool Equals(Receipt? other)
+    {
+        if (other is null) return false;
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.OrderId, other.OrderId)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Total, other.Total);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.OrderId));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Total));
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("OrderId = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.OrderId));
+        builder.Append(", Total = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Total));
+        return true;
+    }
+
 
     public static ParseResult<Receipt> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Receipt> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

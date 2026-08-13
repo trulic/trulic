@@ -29,7 +29,33 @@ public abstract record OrderEvent : IDomainEvent
     /// </summary>
     public static class Variants
     {
-        public sealed record ItemAdded(string Sku, long Quantity) : OrderEvent;
+        public sealed record ItemAdded(string Sku, long Quantity) : OrderEvent
+        {
+            public bool Equals(ItemAdded? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Sku, other.Sku)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Quantity, other.Quantity);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Sku));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Quantity));
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Sku = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Sku));
+                builder.Append(", Quantity = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Quantity));
+                return true;
+            }
+
+        }
     }
 
     public static OrderEvent ItemAdded(string sku, long quantity) => new Variants.ItemAdded(sku, quantity);

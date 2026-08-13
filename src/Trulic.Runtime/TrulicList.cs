@@ -91,7 +91,21 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
         return SetItem(index, result);
     }
 
-    public bool Contains(T item) => Items.Contains(item);
+    /// <summary>
+    /// Whether the list holds <paramref name="item"/> under the element's
+    /// DECLARED equality. The immutable list's own <c>Contains</c> uses
+    /// <c>EqualityComparer&lt;T&gt;.Default</c>, which answers reference
+    /// identity for a <c>Bytes</c> element and so missed a byte string the
+    /// list held.
+    /// </summary>
+    public bool Contains(T item)
+    {
+        foreach (var candidate in Items)
+        {
+            if (TrulicEquality.AreEqual(candidate, item)) return true;
+        }
+        return false;
+    }
 
     public IEnumerator<T> GetEnumerator() => Items.GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
@@ -101,7 +115,7 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
         if (Length != other.Length) return false;
         for (var i = 0; i < Length; i++)
         {
-            if (!Equals(Items[i], other.Items[i])) return false;
+            if (!TrulicEquality.AreEqual(Items[i], other.Items[i])) return false;
         }
         return true;
     }
@@ -111,10 +125,9 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
 
     public override int GetHashCode()
     {
-        var comparer = EqualityComparer<T>.Default;
         var hash = 17;
         foreach (var item in Items)
-            hash = hash * 31 + (item != null ? comparer.GetHashCode(item) : 0);
+            hash = hash * 31 + TrulicEquality.HashOf(item);
         return hash;
     }
 

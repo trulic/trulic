@@ -28,6 +28,10 @@ public readonly record struct Flag(
     public static implicit operator bool(Flag self) => self.Value;
     public static implicit operator Flag(bool value) => new Flag(value);
 
+    public bool Equals(Flag other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
+
     public int CompareTo(Flag other) => 
         Comparer<bool>.Default.Compare(Value, other.Value);
 
@@ -36,7 +40,7 @@ public readonly record struct Flag(
     public static bool operator >=(Flag left, Flag right) => left.CompareTo(right) >= 0;
     public static bool operator <=(Flag left, Flag right) => left.CompareTo(right) <= 0;
 
-    public override string ToString() => Value.ToString();
+    public override string ToString() => global::Trulic.Runtime.TrulicRender.Describe(this.Value) ?? "";
 
     public static ParseResult<Flag> Parse(object? input) => ParseAt(input, "", false);
     public static ParseResult<Flag> ParseDraft(object? input) => ParseAt(input, "", true);

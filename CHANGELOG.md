@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- **`Bytes` compares by content inside every declared type** (ADR-0020).
+  `Bytes` lowers to `byte[]`, whose host equality is reference identity, so
+  every emitted composite that carried one inherited that hole — a shape
+  field, an entity identity field, a
+  union variant payload, an alias wrapper, and the runtime `List` / `Map` /
+  `Option` / `Result`. §3.7.5 promised that a composite compares each field by
+  that field's declared equality; for `Bytes` it silently did not.
+  Value equality now lives in the emitted type rather than at each comparison
+  site: every emitted record compares and hashes its members through
+  `Trulic.Runtime.TrulicEquality`, so a `Bytes` nested under a list under a
+  shape under a variant compares by content without any caller knowing it is
+  there.
+  **This changes programs that compile today.** Two values of a declared type
+  carrying equal byte content are now equal in `==`, in `check` predicates and
+  in `match` comparisons, where they were not; `GetHashCode` changes with
+  equality, so a host keying a collection by such a value sees different
+  bucketing. Comparing two BARE `Bytes` operands is the one position this does
+  not reach — it compares by reference still, filed as #723 with a skipped
+  test that reproduces it.
+  `List.contains` also follows the element's declared equality now — it used
+  the host default comparer, so it missed a byte string the list held.
+  Three comparison sites that failed CORRECT programs now pass: `emits` over a
+  `Bytes` event field, `==` against a shape carrying one, and an `is { }` field
+  expectation over one.
+  A failing row also renders a `Bytes` as hex rather than as its type name,
+  which previously made a failure report an actual and an expected that read
+  the same.
+  A gate now pins the rule it was missing: `DeclaredEqualityGateTests` derives
+  every built-in type name from the symbol table's own sets and asserts that
+  two values of equal content compare equal when the emitted program runs,
+  with `Bytes` the single baselined cell against #723.
+  A `rejects` row is NOT reached: one supplying a payload still passes
+  unconditionally (#589), because comparing that payload needs an expectation
+  classifier this change does not include.
+
 ### Added
 
 - **BREAKING: a `transitions` block's rejection channel must be a declared

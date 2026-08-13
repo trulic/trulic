@@ -47,6 +47,10 @@ public readonly record struct PositivePoint(
         return new PositivePoint(value);
     }
 
+    public bool Equals(PositivePoint other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
+
     public int CompareTo(PositivePoint other) => 
         Comparer<Point>.Default.Compare(Value, other.Value);
 
@@ -55,7 +59,7 @@ public readonly record struct PositivePoint(
     public static bool operator >=(PositivePoint left, PositivePoint right) => left.CompareTo(right) >= 0;
     public static bool operator <=(PositivePoint left, PositivePoint right) => left.CompareTo(right) <= 0;
 
-    public override string ToString() => Value.ToString();
+    public override string ToString() => global::Trulic.Runtime.TrulicRender.Describe(this.Value) ?? "";
 
     public static ParseResult<PositivePoint> Parse(object? input) => ParseAt(input, "", false);
     public static ParseResult<PositivePoint> ParseDraft(object? input) => ParseAt(input, "", true);
@@ -168,7 +172,30 @@ public abstract record Ev
     /// </summary>
     public static class Variants
     {
-        public sealed record Tick(long G) : Ev;
+        public sealed record Tick(long G) : Ev
+        {
+            public bool Equals(Tick? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.G, other.G);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.G));
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("G = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.G));
+                return true;
+            }
+
+        }
     }
 
     public static Ev Tick(long g) => new Variants.Tick(g);
@@ -236,7 +263,30 @@ public abstract record CrateError
     /// </summary>
     public static class Variants
     {
-        public sealed record Invalid(string Reason) : CrateError;
+        public sealed record Invalid(string Reason) : CrateError
+        {
+            public bool Equals(Invalid? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Reason, other.Reason);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Reason));
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Reason = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Reason));
+                return true;
+            }
+
+        }
         public sealed record InvalidState() : CrateError;
     }
 
@@ -269,6 +319,29 @@ public sealed record Point(
     long X,
     long Y)
 {
+    public bool Equals(Point? other)
+    {
+        if (other is null) return false;
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.X, other.X)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Y, other.Y);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.X));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Y));
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("X = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.X));
+        builder.Append(", Y = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Y));
+        return true;
+    }
+
     /// <summary>Example: Origin</summary>
     public static readonly Point Origin = new(
         X: 0,
@@ -345,6 +418,26 @@ namespace Test.UfcsEmitTarget;
 public sealed record Amount(
     long V)
 {
+    public bool Equals(Amount? other)
+    {
+        if (other is null) return false;
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.V, other.V);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.V));
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("V = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.V));
+        return true;
+    }
+
     public IReadOnlyList<string> Validate()
     {
         var errors = new List<string>();
@@ -412,6 +505,29 @@ public sealed record Crate(
     Phase Stage,
     long V)
 {
+    public bool Equals(Crate? other)
+    {
+        if (other is null) return false;
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.Stage, other.Stage)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.V, other.V);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Stage));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.V));
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Stage = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Stage));
+        builder.Append(", V = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.V));
+        return true;
+    }
+
     /// <summary>Example: Big</summary>
     public static readonly Crate Big = new(
         Stage: Phase.Open,
@@ -501,6 +617,26 @@ namespace Test.UfcsEmitTarget;
 public sealed record Counter(
     long Total)
 {
+    public bool Equals(Counter? other)
+    {
+        if (other is null) return false;
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.Total, other.Total);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Total));
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Total = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Total));
+        return true;
+    }
+
     /// <summary>Example: Zero</summary>
     public static readonly Counter Zero = new(
         Total: 0

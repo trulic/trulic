@@ -29,7 +29,30 @@ public abstract record OrderEvent : IDomainEvent
     /// </summary>
     public static class Variants
     {
-        public sealed record OrderConfirmed(string OrderId) : OrderEvent;
+        public sealed record OrderConfirmed(string OrderId) : OrderEvent
+        {
+            public bool Equals(OrderConfirmed? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.OrderId, other.OrderId);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.OrderId));
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("OrderId = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.OrderId));
+                return true;
+            }
+
+        }
     }
 
     public static OrderEvent OrderConfirmed(string orderId) => new Variants.OrderConfirmed(orderId);

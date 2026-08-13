@@ -34,7 +34,30 @@ public abstract record TraceObligation
     {
         public sealed record Satisfied() : TraceObligation;
         public sealed record MissingHappyPath() : TraceObligation;
-        public sealed record InsufficientTraces(long Required) : TraceObligation;
+        public sealed record InsufficientTraces(long Required) : TraceObligation
+        {
+            public bool Equals(InsufficientTraces? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Required, other.Required);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Required));
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Required = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Required));
+                return true;
+            }
+
+        }
     }
 
     public static readonly TraceObligation Satisfied = new Variants.Satisfied();

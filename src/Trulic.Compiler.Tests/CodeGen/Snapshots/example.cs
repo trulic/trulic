@@ -22,6 +22,29 @@ public sealed record LineItem(
     string Sku,
     long Quantity)
 {
+    public bool Equals(LineItem? other)
+    {
+        if (other is null) return false;
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.Sku, other.Sku)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Quantity, other.Quantity);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Sku));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Quantity));
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Sku = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Sku));
+        builder.Append(", Quantity = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Quantity));
+        return true;
+    }
+
     /// <summary>Example: Standard</summary>
     public static readonly LineItem Standard = new(
         Sku: "WIDGET-001",

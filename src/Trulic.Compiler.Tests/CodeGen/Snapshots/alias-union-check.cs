@@ -62,6 +62,10 @@ public readonly record struct Accepted(
         return new Accepted(value);
     }
 
+    public bool Equals(Accepted other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
+
+    public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
+
     public int CompareTo(Accepted other) => 
         Comparer<Grade>.Default.Compare(Value, other.Value);
 
@@ -70,7 +74,7 @@ public readonly record struct Accepted(
     public static bool operator >=(Accepted left, Accepted right) => left.CompareTo(right) >= 0;
     public static bool operator <=(Accepted left, Accepted right) => left.CompareTo(right) <= 0;
 
-    public override string ToString() => Value.ToString();
+    public override string ToString() => global::Trulic.Runtime.TrulicRender.Describe(this.Value) ?? "";
 
     public static ParseResult<Accepted> Parse(object? input) => ParseAt(input, "", false);
     public static ParseResult<Accepted> ParseDraft(object? input) => ParseAt(input, "", true);
@@ -199,7 +203,30 @@ public abstract record GradeError
     /// </summary>
     public static class Variants
     {
-        public sealed record NotAccepted(string Reason) : GradeError;
+        public sealed record NotAccepted(string Reason) : GradeError
+        {
+            public bool Equals(NotAccepted? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Reason, other.Reason);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Reason));
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("Reason = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Reason));
+                return true;
+            }
+
+        }
     }
 
     public static GradeError NotAccepted(string reason) => new Variants.NotAccepted(reason);

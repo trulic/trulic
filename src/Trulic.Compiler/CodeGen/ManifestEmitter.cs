@@ -552,9 +552,9 @@ public static class ManifestEmitter
                 : "(object?)__expected";
 
             sb.AppendLine($"                    var __expected = {expectedCode};");
-            sb.AppendLine($"                    if (!System.Collections.Generic.EqualityComparer<{castType ?? "object?"}>.Default.Equals({actualCast}, {expectedCast}))");
+            sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{castType ?? "object?"}>({actualCast}, {expectedCast}))");
             sb.AppendLine("                    {");
-            sb.AppendLine("                        ctx.Fail(((object?)__actual)?.ToString() ?? \"null\", ((object?)__expected)?.ToString() ?? \"null\");");
+            sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe(__actual) ?? \"null\", {CommonEmitter.RuntimeRender}.Describe(__expected) ?? \"null\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
         }
@@ -628,10 +628,10 @@ public static class ManifestEmitter
                     // was mis-placed as the expected value, so a failing row showed
                     // `expected=events[0].Id` instead of the value the row asked
                     // for (#501). `expectedFieldCode` is a value expression, so it
-                    // renders through the same (object?)?.ToString() path as actual.
-                    sb.AppendLine($"                    if (!System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast}))");
+                    // renders through the same TrulicRender.Describe path as actual.
+                    sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
                     sb.AppendLine("                    {");
-                    sb.AppendLine($"                        ctx.Fail(((object?){fieldAccess})?.ToString() ?? \"null\", ((object?)({expectedFieldCode}))?.ToString() ?? \"null\", \"{Escape($"events[{i}].{fieldLabel}")}\");");
+                    sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({fieldAccess}) ?? \"null\", {CommonEmitter.RuntimeRender}.Describe({expectedFieldCode}) ?? \"null\", \"{Escape($"events[{i}].{fieldLabel}")}\");");
                     sb.AppendLine("                        return;");
                     sb.AppendLine("                    }");
                 }
@@ -974,22 +974,25 @@ public static class ManifestEmitter
 
         string condition = comparisonOp switch
         {
-            "==" => $"System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast})",
-            "!=" => $"!System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast})",
+            "==" => $"{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast})",
+            "!=" => $"!{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast})",
             "<"  => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) < 0",
             "<=" => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) <= 0",
             ">"  => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) > 0",
             ">=" => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) >= 0",
             _    => throw new InvalidOperationException($"unsupported comparison operator `{comparisonOp}`"),
         };
+        // The operator-prefixed form puts the rendering inside an INTERPOLATION
+        // HOLE, and `global::` carries a colon, which opens a format specifier
+        // there. Parenthesized, the colon is part of an expression instead.
         var failExpected = comparisonOp == "=="
-            ? $"((object?){expectedVar})?.ToString() ?? \"null\""
-            : $"$\"{{\"{comparisonOp}\"}} {{((object?){expectedVar})?.ToString() ?? \"null\"}}\"";
+            ? $"{CommonEmitter.RuntimeRender}.Describe({expectedVar}) ?? \"null\""
+            : $"$\"{{\"{comparisonOp}\"}} {{({CommonEmitter.RuntimeRender}.Describe({expectedVar}) ?? \"null\")}}\"";
 
         sb.AppendLine($"                    if ({condition})");
         sb.AppendLine("                        ctx.Pass();");
         sb.AppendLine("                    else");
-        sb.AppendLine($"                        ctx.Fail(((object?){actualVar})?.ToString() ?? \"null\", {failExpected});");
+        sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({actualVar}) ?? \"null\", {failExpected});");
     }
 
     /// <summary>
@@ -1114,7 +1117,7 @@ public static class ManifestEmitter
                     expectedCast = $"(object?){expectedCode}";
                 }
                 var cmpType = castType ?? "object?";
-                sb.AppendLine($"                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast}))");
+                sb.AppendLine($"                    if (__mismatch is null && !{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
                 sb.AppendLine($"                        __mismatch = \"{Escape(label)}\";");
             }
             else

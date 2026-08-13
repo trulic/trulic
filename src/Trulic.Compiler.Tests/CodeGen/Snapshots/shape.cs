@@ -19,6 +19,38 @@ public sealed record Product(
     TrulicList<string> Tags,
     TrulicMap<string, string> Attributes)
 {
+    public bool Equals(Product? other)
+    {
+        if (other is null) return false;
+        if (object.ReferenceEquals(this, other)) return true;
+        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.Name, other.Name)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Price, other.Price)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Discount, other.Discount)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Tags, other.Tags)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Attributes, other.Attributes);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Name));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Price));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Discount));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Tags));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Attributes));
+        return hash;
+    }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Name = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Name));
+        builder.Append(", Price = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Price));
+        builder.Append(", Discount = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Discount));
+        builder.Append(", Tags = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Tags));
+        builder.Append(", Attributes = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Attributes));
+        return true;
+    }
+
 
     public static ParseResult<Product> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Product> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
