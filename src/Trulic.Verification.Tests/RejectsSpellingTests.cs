@@ -332,6 +332,96 @@ public class RejectsSpellingTests : IDisposable
         Assert.Equal(VerificationState.Failed, Row(run, "never produces").State);
     }
 
+    [Fact]
+    public void ABareBracedVariant_IsPlacedThroughItsOwner()
+    {
+        // A braced form that does not name its owner. Decorating the bare name
+        // yields `Variants.Other`, which is not a type — so the extractor must
+        // decline and let the owner-backed resolver answer. This spelling
+        // emitted uncompilable manifest C# for one commit.
+        WriteSource("barebraced.trulic", """
+            module Test.BareBraced
+
+            error E {
+              Bad(Why: String)
+              Other
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Other
+              verify "the happy path" {
+                (5) == 5
+              }
+              verify "the variant the code produces" {
+                (-1) rejects Other { }
+              }
+              verify "a variant the code does not produce" {
+                (-1) rejects Bad { Why: "negative" }
+              }
+            {
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        AssertAnalysisClean(run);
+        Assert.Equal(VerificationState.Verified, Row(run, "the variant the code produces").State);
+        Assert.Equal(VerificationState.Failed, Row(run, "does not produce").State);
+    }
+
+    [Fact]
+    public void ABareBracedPayload_BindsToTheImportedOwnerNotAnUnimportedSameName()
+    {
+        // Settles a second review question. The variant comes from a DIRECT
+        // import while an unimported module sorting EARLIER declares the same
+        // error and variant name. If the value bound to the unimported one, the
+        // correct row would fail — so both directions are asserted, since a
+        // comparison that always passed would satisfy the first alone.
+        WriteSource("aaa-unrelated.trulic", """
+            module Aaa.Unrelated
+
+            error E {
+              Bad(Why: String)
+            }
+            """);
+        WriteSource("mmm-lib.trulic", """
+            module Mmm.Lib
+
+            error E {
+              Bad(Why: String)
+            }
+            """);
+        WriteSource("zzz-app.trulic", """
+            module Zzz.App
+
+            import Mmm.Lib
+
+            pure F(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Bad("negative")
+              verify "the happy path" {
+                (5) == 5
+              }
+              verify "the payload the code produces" {
+                (-1) rejects Bad { Why: "negative" }
+              }
+              verify "a payload the code never produces" {
+                (-1) rejects Bad { Why: "WRONG" }
+              }
+            {
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        AssertAnalysisClean(run);
+        Assert.Equal(VerificationState.Verified, Row(run, "the payload the code produces").State);
+        Assert.Equal(VerificationState.Failed, Row(run, "never produces").State);
+    }
+
     private static void AssertAnalysisClean(VerifyRun run)
     {
         var errors = run.Diagnostics

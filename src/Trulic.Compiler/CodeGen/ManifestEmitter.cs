@@ -1502,7 +1502,13 @@ public static class ManifestEmitter
             // payload nor the variant. The qualifier strip is the same one the
             // emits path applies (#593): the leading segment names a Trulic
             // module and has no C# counterpart.
-            case ConstructExpr construct:
+            // A braced form that NAMES its owner (`E.Other { }`) is placed the
+            // same way. One that does not (`Other { }`) has no owner to place,
+            // and decorating the bare name yields `Variants.Other`, which is not
+            // a type — so it declines here and `ResolveBareVariantType` supplies
+            // the owner from the visible scope.
+            case ConstructExpr construct
+                when CommonEmitter.ResolveType(construct.Type).IndexOf('.') >= 0:
                 return CommonEmitter.VariantBackingType(
                     ExpressionEmitter.StripImportQualifier(
                         CommonEmitter.ResolveType(construct.Type)));
@@ -1739,6 +1745,9 @@ public static class ManifestEmitter
         {
             QualifiedIdentifierExpr { Parts.Count: 1 } qid => qid.Parts[0],
             IdentifierExpr identifier => identifier.Name,
+            ConstructExpr construct
+                when construct.Type.Name.IndexOf('.') < 0
+                => construct.Type.Name,
             _ => null,
         };
         if (name is null) return null;
