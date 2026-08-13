@@ -96,7 +96,7 @@ squash-merge. Flake <SIG> = re-trigger. Queue (beyond cap): #<...>.
 LEDGER (totals are DERIVED from the lines below — never kept separately):
   closed: #<N> by PR #<P>; #<N> by PR #<P>; ...
   filed:  #<N> — could not fold into <item>, because <reason>; evidence <probe/test>
-Filed must not overtake closed. When it does, stop sweeping for new defects and
+Filings must not overtake closures. When they do, stop sweeping for new defects and
 re-group what is open by cause. A count with no line under it is a count nobody
 can check, which is the failure this ledger exists to catch.
 CAUSE LIST (unlinked findings — they live here or they are lost to compaction):
@@ -127,7 +127,9 @@ Reconcile <plan name>, per <tracking-file path> — READ IT FIRST; it is the
 only source of state (phase, open PRs, agents, holds, base).
 Process: (0) FIRST, before anything that can change the counts or start work:
 re-derive the LEDGER from its own lines, then check those lines against the
-TRACKER, in BOTH directions, using RUN STARTED as the query boundary: every
+ISSUE TRACKER — the project's issue system, NOT this tracking file; checking
+the tracking file against itself is the circularity this step exists to break —
+in BOTH directions, using RUN STARTED as the query boundary: every
 issue opened since then has a `filed:` line, and every issue closed since then
 has a `closed:` line. The ledger cannot audit itself — an omitted line
 re-derives to a safe count — so the only thing that catches a missed entry is a
