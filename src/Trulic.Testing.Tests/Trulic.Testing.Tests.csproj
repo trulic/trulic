@@ -12,10 +12,11 @@
          them. MtpHarness builds them anyway, so the tests drive the same
          ITestFramework contract the platform drives. -->
     <NoWarn>$(NoWarn);TPEXP</NoWarn>
-    <!-- The adopter fixture under Adopter/ is a project the tests BUILD, not
-         source this project compiles. Its own bin/obj land inside this
-         directory, so the default globs must skip the whole subtree. -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);Adopter\**</DefaultItemExcludes>
+    <!-- The adopter fixture under Adopter/ and the corpus fixtures under
+         Dogfood/ are projects the tests BUILD, not source this project
+         compiles. Their own bin/obj land inside this directory, so the default
+         globs must skip both subtrees. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Adopter\**;Dogfood\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -29,6 +30,12 @@
     <ProjectReference Include="..\Trulic.Testing\Trulic.Testing.csproj" />
     <ProjectReference Include="..\Trulic.Verification.Execution\Trulic.Verification.Execution.csproj" />
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
+    <!-- The dogfood gate runs the real `trulic compile verify` out of process.
+         This reference only orders the build; the CLI carries the solver, and
+         ReferenceOutputAssembly=false keeps every byte of it out of this bin. -->
+    <ProjectReference Include="..\Trulic.Cli\Trulic.Cli.csproj"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <!-- TestingOutputTests reads the framework package's OWN build output, not
@@ -52,6 +59,21 @@
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>TrulicBuildConfiguration</_Parameter1>
       <_Parameter2>$(Configuration)</_Parameter2>
+    </AssemblyAttribute>
+    <!-- The dogfood gate builds the corpus fixtures under Dogfood/ and diffs
+         their rows against the CLI's, run from the repository root so the two
+         sides name the same .trulic files. -->
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TrulicDogfoodFixtureDirectory</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)Dogfood</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TrulicRepositoryRoot</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)..\..</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TrulicCliAssembly</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)..\Trulic.Cli\bin\$(Configuration)\$(TargetFramework)\trulic.dll</_Parameter2>
     </AssemblyAttribute>
   </ItemGroup>
 </Project>

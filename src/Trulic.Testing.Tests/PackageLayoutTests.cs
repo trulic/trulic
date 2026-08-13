@@ -16,6 +16,7 @@ namespace Trulic.Testing.Tests;
 /// whose <c>buildTransitive</c> assets reach the adopter through this package's
 /// dependency on it.
 /// </summary>
+[Collection(OutOfProcessBuilds.Name)]
 public class PackageLayoutTests : IClassFixture<PackageLayoutTests.Fixture>
 {
     private readonly Fixture _fixture;
