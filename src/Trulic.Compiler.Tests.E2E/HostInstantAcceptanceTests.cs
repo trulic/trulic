@@ -104,13 +104,29 @@ public sealed class HostInstantAcceptanceTests
     // offset in it, never the machine's, decides the value.
     // -------------------------------------------------------------------------
 
+    /// <summary>
+    /// Thirteen spellings of ONE instant. The expected value is the same for
+    /// every row, so the property reads as one sentence: the spelling varies,
+    /// the instant does not. <c>+00:00</c> and <c>-00:00</c> are here on
+    /// purpose — an explicit zero offset must be told apart from an absent
+    /// zone, which is exactly what a mechanism reading the parsed offset cannot
+    /// do.
+    /// </summary>
     public static TheoryData<string> ZonedTexts() => new()
     {
         "2026-06-11T09:30:00Z",
+        "2026-06-11T09:30:00z",
+        "2026-06-11T09:30Z",
         "2026-06-11T09:30:00.0000000Z",
         "2026-06-11T11:30:00+02:00",
         "2026-06-11T04:30:00-05:00",
+        "2026-06-11T11:30:00+0200",
+        "2026-06-11T11:30:00+02",
+        "2026-06-11T09:30:00+00:00",
+        "2026-06-11T09:30:00-00:00",
         "2026-06-11 09:30:00Z",
+        "2026-06-11 11:30:00+02:00",
+        "  2026-06-11T09:30:00Z  ",
     };
 
     [Theory]
@@ -125,23 +141,65 @@ public sealed class HostInstantAcceptanceTests
         Assert.Equal(TimeSpan.Zero, when.Offset);
     }
 
-    public static TheoryData<string, string> UnzonedTexts() => new()
+    /// <summary>
+    /// A date and time with the zone, and only the zone, missing. This is the
+    /// case a host can act on, so it is the case that earns the dedicated code.
+    /// </summary>
+    public static TheoryData<string> ZonelessTexts() => new()
     {
-        { "2026-06-11T09:30:00", "MissingTimeZone" },
-        { "2026-06-11 09:30:00", "MissingTimeZone" },
-        { "2026-06-11", "MissingTimeZone" },
-        { "not an instant", "InvalidFormat" },
-        { "", "InvalidFormat" },
+        "2026-06-11T09:30:00",
+        "2026-06-11 09:30:00",
+        "2026-06-11T09:30",
+        "2026-06-11T09:30:00.1234567",
+        "2026-06-11",
     };
 
     [Theory]
-    [MemberData(nameof(UnzonedTexts))]
-    public void InstantField_TextWithoutItsOwnZone_IsRefused(string text, string code)
+    [MemberData(nameof(ZonelessTexts))]
+    public void InstantField_TextMissingOnlyItsZone_IsMissingTimeZone(string text)
     {
         var (ok, errors, _) = Parse("Event", EventInput(text));
 
         Assert.False(ok);
-        Assert.Equal(code, Assert.Single(errors, e => e.Path == "When").Code);
+        Assert.Equal("MissingTimeZone", Assert.Single(errors, e => e.Path == "When").Code);
+    }
+
+    /// <summary>
+    /// Text the accepted formats do not cover. A zone named in words is here,
+    /// not above: the rule refuses it rather than guess which offset the name
+    /// meant, and the code says the format is wrong rather than blame the zone.
+    /// </summary>
+    public static TheoryData<string> MalformedTexts() => new()
+    {
+        "2026-06-11T09:30:00 Eastern",
+        "2026-06-11T09:30:00 GMT",
+        "2026-06-11T09:30:00 UTC",
+        "not an instant",
+        "",
+        // An offset with no time of day names a day, not a moment. The round-1
+        // text scan called these zone-less, which was the right refusal reached
+        // by the wrong question.
+        "2026-06-11 +02:00",
+        "2026-06-11 -05:00",
+        "2026-06-11+02:00",
+        // A bare time carries no date.
+        "09:30:00",
+        // DateTimeOffset holds 100ns ticks, so a sub-tick fraction cannot be
+        // carried faithfully. It is refused, never truncated.
+        "2026-06-11T09:30:00.123456789Z",
+        // Adjusting this to UTC underflows DateTime.MinValue. It fails the same
+        // way in every machine zone, which is the point.
+        "0001-01-01T00:00:00+14:00",
+    };
+
+    [Theory]
+    [MemberData(nameof(MalformedTexts))]
+    public void InstantField_UnreadableText_IsInvalidFormat(string text)
+    {
+        var (ok, errors, _) = Parse("Event", EventInput(text));
+
+        Assert.False(ok);
+        Assert.Equal("InvalidFormat", Assert.Single(errors, e => e.Path == "When").Code);
     }
 
     // -------------------------------------------------------------------------

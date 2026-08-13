@@ -25,15 +25,18 @@ Adds one structural code to the vocabulary and narrows what a `DateTime`
 coercion accepts. **Breaking for hosts.** The ADR "Host instants must carry
 their own offset" records the rule and why it refuses instead of repairing.
 
-- **`MissingTimeZone`** — a new **structural** code. The parser reports it when a
-  `DateTime` input is a well-formed temporal value that carries no zone. A value
-  that is not temporal at all stays `InvalidFormat`, so a host can tell the two
-  refusals apart.
+- **`MissingTimeZone`** — a new **structural** code. The parser reports it when
+  the zone is the one part a well-formed `DateTime` input does not supply. Every
+  other unreadable input stays `InvalidFormat`, so the code names the part a host
+  has to add.
 - **Acceptance rule** — the offset comes from the value, never from the machine.
   A `System.DateTimeOffset` is accepted at any offset and normalized to UTC. A
   `System.DateTime` is accepted only with `Kind.Utc`; `Kind.Unspecified` and
-  `Kind.Local` are refused. A text is accepted only when it carries `Z` or an
-  offset, and is normalized to UTC.
+  `Kind.Local` are refused. A text is accepted only when it matches a closed set
+  of ISO 8601 formats that each carry a zone, and is normalized to UTC.
+- **Text outside the ISO 8601 set is refused**, even where a lenient parser could
+  read it. An RFC 1123 date and a fraction finer than 100 ns are the two cases a
+  host is most likely to meet; both report `InvalidFormat`.
 - **What changed for a host** — the parser used to supply the missing offset from
   the machine's local zone, so one input produced a different instant on a
   different machine, and `default(DateTime)` threw out of `ParseResult` where the

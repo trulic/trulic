@@ -660,8 +660,9 @@ refuses instead of repairing.
 | `System.DateTimeOffset`, any offset | accepted, normalized to UTC |
 | `System.DateTime` with `Kind.Utc` | accepted |
 | `System.DateTime` with `Kind.Unspecified` or `Kind.Local` | refused, parse code `MissingTimeZone` |
-| text carrying `Z` or an offset | accepted, normalized to UTC |
-| text carrying neither | refused, parse code `MissingTimeZone` |
+| ISO 8601 text with `Z` or an offset | accepted, normalized to UTC |
+| ISO 8601 text with a date and a time but no zone | refused, parse code `MissingTimeZone` |
+| any other text | refused, parse code `InvalidFormat` |
 
 `Kind.Unspecified` is what EF Core, Dapper, and `System.Text.Json` hand back. A
 host seam that reads a UTC column into a `System.DateTime` must say so, with one
@@ -669,6 +670,15 @@ call to `DateTime.SpecifyKind(value, DateTimeKind.Utc)`. The refusal is a
 soundness floor: no `trulic.json` key lowers it, because the key would change the
 instant a verified rule computes. The parse codes are listed in
 [`docs/parse-codes.md`](parse-codes.md).
+
+Text is matched against a closed set of ISO 8601 formats: a `yyyy-MM-dd` date, a
+`T` or a space, a `HH:mm` or `HH:mm:ss` time with up to seven fractional digits,
+and a zone written as `Z`, `+HH:MM`, `+HHMM`, or `+HH`. A text outside that set
+is refused even when a lenient parser could read it — an RFC 1123 date and a
+sub-tick fraction are the two a host is most likely to meet. Deciding the zone
+by inspecting the text instead would mean classifying a format space the compiler
+does not define, where a misreading returns a wrong instant rather than a
+refusal.
 
 A `Date` or a `Time` field is not an instant, so this rule condemns no value
 there: a `System.DateTime` is accepted under every `Kind`, because reading its

@@ -22,9 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   promises a failure result and not an exception.
   A `System.DateTimeOffset` is now accepted at any offset and normalized to
   UTC. A `System.DateTime` is accepted only with `Kind.Utc`. A text is accepted
-  only when it carries `Z` or an offset, and is normalized to UTC. Everything
-  else is refused with the new structural parse code **`MissingTimeZone`**,
-  which is a soundness floor: no `trulic.json` key lowers it.
+  only when it matches a closed set of ISO 8601 formats that each carry a zone,
+  and is normalized to UTC. A value whose only missing part is the zone is
+  refused with the new structural parse code **`MissingTimeZone`**, which is a
+  soundness floor: no `trulic.json` key lowers it. Text outside the ISO 8601
+  set is refused as `InvalidFormat` even where a lenient parser could read it —
+  an RFC 1123 date and a fraction finer than 100 ns are the likely cases.
   **This rejects input that parsed before.** EF Core, Dapper, and
   `System.Text.Json` all hand back `Kind.Unspecified`, so a host reading a UTC
   column into a `System.DateTime` needs one call to

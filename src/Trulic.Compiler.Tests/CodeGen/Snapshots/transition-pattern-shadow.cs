@@ -604,32 +604,64 @@ internal static class __TrulicParseSupport
         }
         if (raw is string s)
         {
-            // AssumeUniversal | AdjustToUniversal never consults the machine
-            // zone, unlike None. It does admit zone-less text, so CarriesZone
-            // refuses that text on its own.
-            if (!System.DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var p)) { value = default; return false; }
-            if (!CarriesZone(s)) { value = default; code = "MissingTimeZone"; return false; }
-            value = p; return true;
+            // Both questions are answered by matching closed format sets.
+            // A zoned format carries a designator, so a match proves the
+            // text supplied its own offset; AssumeUniversal |
+            // AdjustToUniversal then reads that offset from the text and
+            // never from the machine.
+            if (System.DateTimeOffset.TryParseExact(s, ZonedInstantFormats, System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out var p)) { value = p; return true; }
+            // The same shapes without a designator. A match here says the
+            // zone is the one part the text is missing, which is the case
+            // a host can act on.
+            if (System.DateTimeOffset.TryParseExact(s, ZonelessInstantFormats, System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out _)) code = "MissingTimeZone";
+            value = default; return false;
         }
         value = default; return false;
     }
 
-    // A text carries its own zone when it ends in Z, or when a signed
-    // offset follows the time. A text that names a zone in words is
-    // refused: refusal is always safe, a guessed offset is not.
-    internal static bool CarriesZone(string text)
+    private const System.Globalization.DateTimeStyles InstantStyles =
+        System.Globalization.DateTimeStyles.AssumeUniversal
+        | System.Globalization.DateTimeStyles.AdjustToUniversal
+        | System.Globalization.DateTimeStyles.AllowWhiteSpaces;
+
+    // A text names an instant only when it gives a date, a time of day,
+    // and a zone. Every format here demands all three, so no zone-less
+    // text can match one. The set is closed and published (ISO 8601), and
+    // a text outside it is refused. That loses input — a sub-tick
+    // fraction and an RFC 1123 date among it. Reading the zone off the
+    // text instead would classify a format space this code does not own,
+    // and a misread there returns a wrong instant rather than a refusal.
+    private static readonly string[] ZonedInstantFormats =
     {
-        var t = text.Trim();
-        if (t.Length == 0) return false;
-        if (t[t.Length - 1] == 'Z' || t[t.Length - 1] == 'z') return true;
-        // The scan starts at the time, so the date's own separators are
-        // never mistaken for an offset sign.
-        var time = t.IndexOf(':');
-        if (time < 0) return false;
-        for (var i = time; i < t.Length; i++)
-            if (t[i] == '+' || t[i] == '-') return true;
-        return false;
-    }
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'z'",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzz",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFF'Z'",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFF'z'",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFFzzz",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFFzz",
+        "yyyy-MM-dd'T'HH:mm'Z'",
+        "yyyy-MM-dd'T'HH:mm'z'",
+        "yyyy-MM-dd'T'HH:mmzzz",
+        "yyyy-MM-dd'T'HH:mmzz",
+        "yyyy-MM-dd HH:mm'Z'",
+        "yyyy-MM-dd HH:mm'z'",
+        "yyyy-MM-dd HH:mmzzz",
+        "yyyy-MM-dd HH:mmzz",
+    };
+
+    // The zoned shapes above with the designator removed. These separate
+    // "the zone is missing" from "this is not a date at all", so the code
+    // a host branches on names the part it has to supply.
+    private static readonly string[] ZonelessInstantFormats =
+    {
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFF",
+        "yyyy-MM-dd'T'HH:mm",
+        "yyyy-MM-dd HH:mm",
+        "yyyy-MM-dd",
+    };
     internal static bool TryBytes(object? raw, out byte[] value)
     {
         raw = Unwrap(raw);
