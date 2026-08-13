@@ -322,8 +322,10 @@ When a PR opens:
   reviewable — but *finish the job*: land the adjacent tests, docs, and small
   refactors the change genuinely needs rather than splitting them into follow-up
   stubs. What stays out is unrelated *planned* work, not the work that completes
-  this one — and defects the review itself surfaces are absorbed regardless
-  (next bullet). The gate itself runs on every PR without exception — that
+  this one — and defects the review itself surfaces are absorbed on the terms
+  in the next bullet: freely when they state a link to the diff, and otherwise
+  only as a scope decision you make out loud. The gate itself runs on every PR
+  without exception — that
   consistency is how a regression is kept out of a release.
 - **Fix what you find; filing is the last resort.** Review rounds surface
   defects the plan never listed. Filing one is cheap, always defensible, and

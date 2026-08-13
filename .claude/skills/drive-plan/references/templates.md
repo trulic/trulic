@@ -121,10 +121,14 @@ a fire after the plan advanced can't act on two conflicting versions of it.
 Reconcile <plan name>, per <tracking-file path> — READ IT FIRST; it is the
 only source of state (phase, open PRs, agents, holds, base).
 Process: (0) FIRST, before anything that can change the counts or start work:
-re-derive the LEDGER from its own lines. If filings have overtaken closures,
-stop — re-group the open issues by cause and launch nothing new this fire.
-(A merge later in this list raises closures and would hide a breach that was
-real when the fire started.) (1) poll each open PR's CI; if all checks green +
+re-derive the LEDGER from its own lines, then check those lines against the
+TRACKER — list the issues this run opened and confirm each one has a `filed:`
+line. The ledger cannot audit itself: an omitted line re-derives to a safe
+count, so the only thing that catches a missed filing is a source the
+coordinator does not write. If filings have overtaken closures, stop — re-group
+the open issues by cause and launch nothing new this fire. (A merge later in
+this list raises closures and would hide a breach that was real when the fire
+started.) (1) poll each open PR's CI; if all checks green +
 findings addressed + mergeable-clean → squash-merge + unsubscribe. (2) new bot finding or real CI failure
 → triage (real→delegate owning agent test-first→push→**re-request bots on the new
 head**→re-pull; noise/flake→reply+resolve or re-trigger; **new owner-level
