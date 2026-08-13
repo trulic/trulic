@@ -197,8 +197,8 @@ public class ComparisonSiteBytesTests : IDisposable
         AssertAnalysisClean(run);
         var row = Row(run, "never emits");
         Assert.Equal(VerificationState.Failed, row.State);
-        Assert.Contains("00ff", row.Actual ?? "", StringComparison.Ordinal);
-        Assert.Contains("0100", row.Expected ?? "", StringComparison.Ordinal);
+        Assert.Equal("00ff", row.Actual);
+        Assert.Equal("0100", row.Expected);
     }
 
     [Fact]
