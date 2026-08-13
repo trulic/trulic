@@ -5,10 +5,11 @@ namespace Trulic.Verification;
 
 /// <summary>
 /// The half of the policy bridge that names a type the execution core cannot
-/// see: the SMT discharge vocabularies under <c>Smt/</c>, and the compiler's
-/// <see cref="Trulic.Compiler.Diagnostics.DiagnosticSeverity"/> a
-/// policy-selected diagnostic is reported at. The state and claim-kind
-/// vocabularies live in <see cref="VerificationStatePolicy"/>, which moved
+/// see. Two vocabularies qualify. The SMT discharge vocabularies live under
+/// <c>Smt/</c>. The compiler's
+/// <see cref="Trulic.Compiler.Diagnostics.DiagnosticSeverity"/> gives the
+/// severity of a policy-selected diagnostic. The state and claim-kind
+/// vocabularies stay in <see cref="VerificationStatePolicy"/>, which moved
 /// down to <c>Trulic.Verification.Execution</c> (ADR-0023).
 /// <para>
 /// These methods translate representations only; every decision lives in
