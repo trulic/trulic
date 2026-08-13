@@ -155,14 +155,24 @@ Every literal in `examples/`, `probes/`, `stdlib/`, and `docs/` already carries
   value carries it. Every generated ingress normalizes it to UTC, which loses
   nothing.
 
-- **The zero-offset invariant is global.** Normalization is what makes it true,
-  and the invariant is worth nothing without it. A `shape` or `entity`
-  constructor is public and takes `DateTimeOffset`, so a caller reaches the
-  domain without passing a parser.
+- **The zero-offset invariant is global over stored values.** Normalization is
+  what makes it true, and the invariant is worth nothing without it. A `shape`
+  or `entity` constructor is public and takes `DateTimeOffset`, so a caller
+  reaches the domain without passing a parser.
 
-  Two rules hold the invariant together. Ingress normalization makes the offset
-  uniform. The refusal of `String + DateTime` removes the only domain operation
-  that could observe an offset or a culture.
+- **This ADR does not claim to close every path to a machine-dependent answer.**
+  It decides where an instant's offset comes from. It does not decide what a
+  module may then do with the value.
+
+  One path stays open, and it is known. Member access on a mapped host type is
+  untyped. So `e.At.LocalDateTime.Hour` compiles inside a `pure` function and
+  reads the machine zone. Ingress normalization does not help there. It sets the
+  offset to `Zero`, and `.LocalDateTime` then converts away from it.
+
+  That hole is not about instants. It reaches the whole public surface of every
+  host type a Trulic type maps to. It needs a language-surface decision, so it
+  is tracked as **#739** with a committed probe. Read this ADR's rules as
+  covering ingress and the operations it names, and nothing wider.
 
 ## Consequences
 
