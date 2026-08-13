@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace Trulic.Testing.Tests;
 
@@ -64,10 +65,19 @@ internal static class DotnetCli
         using var process = Process.Start(info)
             ?? throw new InvalidOperationException("could not start the .NET CLI");
 
-        var output = new StringBuilder();
-        output.Append(process.StandardOutput.ReadToEnd());
-        output.Append(process.StandardError.ReadToEnd());
+        // Both pipes are read at the same time. Reading one to the end first
+        // stops for good as soon as the child writes past the other pipe's
+        // buffer: the child blocks on that write, so it never exits, so the
+        // first read never reaches end of file. `dotnet build` and
+        // `dotnet pack` write plenty to both.
+        var standardOutput = process.StandardOutput.ReadToEndAsync();
+        var standardError = process.StandardError.ReadToEndAsync();
+        Task.WaitAll(standardOutput, standardError);
         process.WaitForExit();
+
+        var output = new StringBuilder();
+        output.Append(standardOutput.Result);
+        output.Append(standardError.Result);
 
         return new ProcessRun(process.ExitCode, output.ToString());
     }

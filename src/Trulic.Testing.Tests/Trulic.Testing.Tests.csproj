@@ -12,11 +12,11 @@
          them. MtpHarness builds them anyway, so the tests drive the same
          ITestFramework contract the platform drives. -->
     <NoWarn>$(NoWarn);TPEXP</NoWarn>
-    <!-- The adopter fixture under Adopter/ and the corpus fixtures under
-         Dogfood/ are projects the tests BUILD, not source this project
-         compiles. Their own bin/obj land inside this directory, so the default
-         globs must skip both subtrees. -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);Adopter\**;Dogfood\**</DefaultItemExcludes>
+    <!-- The adopter fixture under Adopter/, the corpus fixtures under Dogfood/
+         and the noisy child under Child/ are projects the tests BUILD, not
+         source this project compiles. Their own bin/obj land inside this
+         directory, so the default globs must skip every one of those subtrees. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Adopter\**;Dogfood\**;Child\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -74,6 +74,12 @@
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>TrulicCliAssembly</_Parameter1>
       <_Parameter2>$(MSBuildThisFileDirectory)..\Trulic.Cli\bin\$(Configuration)\$(TargetFramework)\trulic.dll</_Parameter2>
+    </AssemblyAttribute>
+    <!-- DotnetCliTests builds the noisy child under Child/ and runs it through
+         the same helper every other fixture shells out with. -->
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TrulicChildFixtureDirectory</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)Child</_Parameter2>
     </AssemblyAttribute>
   </ItemGroup>
 </Project>

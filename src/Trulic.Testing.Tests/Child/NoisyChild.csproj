@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>NoisyChild</AssemblyName>
+    <RootNamespace>NoisyChild</RootNamespace>
+  </PropertyGroup>
+</Project>
