@@ -36,11 +36,10 @@ no alias terminal and no declaring module. A site that resolves types is a site
 that can resolve them in the wrong scope, so the comparison belongs where the
 types are already known — inside the type itself.
 
-**Emitted for every record, not only for one carrying `Bytes`.** Deciding per
-type requires a walk over generic arguments, alias chains and declaration
-types, each resolved in its declaring module, and a wrong answer from that walk
-is silent. The uniform version cannot be wrong, and it costs one regeneration
-of the golden corpus.
+**Emitted for every record, uniformly.** No per-type decision is taken, so no
+walk over generic arguments, alias chains and declaration types — each resolved
+in its declaring module — can answer wrongly and silently. The cost is one
+regeneration of the golden corpus.
 
 **Hashing moves with equality.** Content equality with a reference hash breaks
 the contract, so a `Bytes` hashes its content. That is O(n) in the length,
@@ -67,10 +66,8 @@ This changes the behaviour of programs that compile today.
   that were green.
 - **The rule reaches declared types, not bare operands.** `a == b` where both
   are typed `Bytes` goes through no emitted record, so it compares by reference
-  (#723). Fixing it needs the declared types of both operands at the binary
-  site, and `ExpressionEmitter` has no type context there; a blanket rewrite is
-  unsafe, because `==` legitimately compares an alias against its base and
-  unifying those at `object` would turn a true comparison false. The boundary is
+  (#723). Closing it needs the declared types of BOTH operands at the binary
+  site, and `ExpressionEmitter` has no type context there. The boundary is
   stated in §3.7.5 rather than papered over.
 
 No proof fingerprint, logic hash or proof cache moves: `LogicHasher` runs over
