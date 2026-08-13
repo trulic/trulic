@@ -1,0 +1,53 @@
+name: Host Analyzer
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  analyzer:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # MinVer derives the version from git tags; a shallow clone hides
+          # them and produces a warning + a default 0.0.0 version.
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        run: dotnet build src/Trulic.Analyzers/Trulic.Analyzers.csproj -c Release
+
+      - name: Unit tests
+        run: dotnet test src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj -c Release
+
+      - name: Pack
+        run: dotnet pack src/Trulic.SourceGenerator/Trulic.SourceGenerator.csproj -c Release -o artifacts/pack
+
+      # The analyzer ships inside the generator package, so "it builds" is not
+      # the shipping claim. This step is the claim: the DLL is in the folder
+      # Roslyn loads analyzers from.
+      - name: Package contents
+        run: |
+          set -euo pipefail
+          package=$(ls artifacts/pack/Trulic.SourceGenerator.*.nupkg | head -1)
+          echo "inspecting $package"
+          unzip -l "$package" | tee /dev/stderr | grep -q 'analyzers/dotnet/cs/Trulic.Analyzers.dll'
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: analyzer-package
+          path: artifacts/pack/*.nupkg
+          retention-days: 7
