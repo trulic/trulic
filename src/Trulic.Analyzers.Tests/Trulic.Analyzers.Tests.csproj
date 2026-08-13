@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>Trulic.Analyzers.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Trulic.Analyzers\Trulic.Analyzers.csproj" />
+    <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
+    <!-- Referenced as a plain assembly (NOT an analyzer): the harness drives the
+         real generator through CSharpGeneratorDriver so every test runs against
+         the file paths Roslyn actually gives generator output. A hand-written
+         stand-in would pin the harness, not the shipped detection. -->
+    <ProjectReference Include="..\Trulic.SourceGenerator\Trulic.SourceGenerator.csproj"
+                      ReferenceOutputAssembly="true" />
+  </ItemGroup>
+</Project>
