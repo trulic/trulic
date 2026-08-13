@@ -42,7 +42,7 @@
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" PrivateAssets="all" />
     <!-- The host-code analyzer rides in this package's analyzer folder, so a
          consumer that references the generator also gets TRULICA001 in its own
-         compilation (ADR-0020). It is not a package of its own; the
+         compilation (ADR-0022). It is not a package of its own; the
          `Package contents` step in .github/workflows/analyzer.yml pins that its
          DLL is really there. -->
     <ProjectReference Include="..\Trulic.Analyzers\Trulic.Analyzers.csproj" PrivateAssets="all" />

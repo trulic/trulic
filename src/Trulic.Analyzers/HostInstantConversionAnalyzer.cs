@@ -7,7 +7,7 @@ namespace Trulic.Analyzers;
 
 /// <summary>
 /// Refuses an implicit <c>System.DateTime</c> → <c>System.DateTimeOffset</c>
-/// conversion at a generated call site (#724, ADR "Host instants must carry their own offset").
+/// conversion at a generated call site (ADR-0022, #724).
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class HostInstantConversionAnalyzer : DiagnosticAnalyzer

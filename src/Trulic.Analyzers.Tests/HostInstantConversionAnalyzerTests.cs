@@ -4,7 +4,7 @@ namespace Trulic.Analyzers.Tests;
 
 /// <summary>
 /// The rule fires: an implicit <c>System.DateTime</c> → <c>System.DateTimeOffset</c>
-/// conversion at a generated call site is an error (#724, ADR "Host instants must carry their own offset").
+/// conversion at a generated call site is an error (ADR-0022, #724).
 /// <para>
 /// One test for each emitter family the derivation reaches, and one for each
 /// expression shape a host value can travel through to get there.
@@ -44,7 +44,7 @@ public class HostInstantConversionAnalyzerTests
     /// The <c>Moment</c> capability lowers to a host-supplied
     /// <c>DateTimeOffset</c> parameter (<c>CommonEmitter.CapabilityParameter</c>),
     /// so it is a generated call site and the rule reaches it without a
-    /// capability-specific case (the ADR "Host instants must carry their own offset", "Moment needs no special case").
+    /// capability-specific case (ADR-0022, "Moment needs no special case").
     /// </summary>
     [Fact]
     public void CapabilityArgument_Fires()

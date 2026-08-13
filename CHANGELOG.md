@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **A Roslyn analyzer that refuses a host `System.DateTime` at a generated call
-  site** (#724). `Trulic.Analyzers` is a new surface that ships inside the
+  site** (ADR-0022, #724). `Trulic.Analyzers` is a new surface that ships inside the
   `Trulic.SourceGenerator` package, so a host that references the generator gets
   the rule in its own compilation. `TRULICA001` is an **error**: an implicit
   `System.DateTime` → `System.DateTimeOffset` conversion at a generated call

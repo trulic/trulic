@@ -102,7 +102,7 @@ public class HostInstantConversionSilenceTests
     /// <c>System.DateTime</c> boxes and no conversion to
     /// <c>System.DateTimeOffset</c> happens at the call. The derivation reaches
     /// the entry point; the conversion cannot occur there. The runtime
-    /// acceptance rule in the emitted parser owns that input (#724).
+    /// acceptance rule in the emitted parser owns that input (ADR-0022).
     /// </summary>
     [Fact]
     public void BoundaryParserEntryPoint_IsSilent() => AssertSilent("""
