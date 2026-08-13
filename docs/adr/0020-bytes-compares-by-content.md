@@ -63,11 +63,10 @@ This changes the behaviour of programs that compile today.
 - An `emits` row that passed against a value the code never produced now fails.
   That is the defect being removed, and it surfaces as newly red rows in suites
   that were green.
-- **The rule reaches declared types, not bare operands.** `a == b` where both
-  are typed `Bytes` goes through no emitted record, so it compares by reference
-  (#723). Closing it needs the declared types of BOTH operands at the binary
-  site, and `ExpressionEmitter` has no type context there. The boundary is
-  stated in §3.7.5 rather than papered over.
+- **The rule reaches bare operands too.** `a == b` where both are typed
+  `Bytes` goes through no emitted record. `ExpressionEmitter` routes `==`
+  through the same runtime helper instead of the host operator. So the site
+  needs no declared type, and C# infers `byte[]` from the operands (#723).
 
 No proof fingerprint, logic hash or proof cache moves: `LogicHasher` runs over
 modules, not over emitted text.
@@ -85,14 +84,14 @@ values of equal content must compare equal when it runs. The built-in names
 come from reflecting `SymbolTable`'s own sets, so a built-in added later is
 covered by construction. `NotCompared` holds the names the gate does not
 compare, each with a reason. The test reads that list in both directions.
-Clean is the default. `KnownDegraded` names the baselined cells, and `Bytes` is
-there against #723. The cell asserts both directions, so it fails the day that
-lands.
+Clean is the default. `KnownDegraded` names the baselined cells, and it holds
+none. Each cell asserts both directions, so a baselined entry fails the day its
+fix lands.
 
 The gate executes the comparison in the emitted program, so its answer moves
-when the emitter changes. That is the property it needs: #723 is fixed in the
-emitter, while what `byte[]` is never changes, so the baselined cell retires
-itself the day the fix lands.
+when the emitter changes. That is the property it needs: #723 was fixed in the
+emitter, while what `byte[]` is never changed. The `Bytes` cell retired itself
+on the commit that landed the fix.
 
 ## What this does not reach
 

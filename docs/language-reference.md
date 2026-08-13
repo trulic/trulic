@@ -641,7 +641,7 @@ Example C# mapping:
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
 | `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.length` counts code points; all comparison is ordinal (§3.1.2). **Cannot be null.** |
-| `Bytes`     | `byte[]`               | Immutable binary data (the array is never mutated after construction). Equality is by CONTENT wherever a `Bytes` sits inside a declared type (§3.7.5); a bare `Bytes == Bytes` is the one open exception (#723). No literal spelling — `0xDEADBEEF` is a hexadecimal *integer* (§3.1.1). |
+| `Bytes`     | `byte[]`               | Immutable binary data (the array is never mutated after construction). Equality is by CONTENT at every position, inside a declared type or as a bare operand of `==` (§3.7.5). No literal spelling — `0xDEADBEEF` is a hexadecimal *integer* (§3.1.1). |
 | `Date`      | `DateOnly`             | No time component.                                 |
 | `Time`      | `TimeOnly`             | Time of day only.                                  |
 | `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time.                          |
@@ -1251,8 +1251,8 @@ A trait declares none, and a trait-typed operand does not compile (TRULIC2079,
 below).
 Composition follows one recursion rule: **a composite compares each field or
 element by that field's declared equality**. Equality never changes depending
-on where a value sits inside a declared type. One position is outside that
-rule today — two bare `Bytes` operands, stated below and tracked as #723.
+on where a value sits inside a declared type, nor on whether it sits inside
+one at all.
 
 - **Entity inside a shape.** A shape's structural equality compares an
   entity-typed field by the entity's identity. Given
@@ -1288,11 +1288,9 @@ rule today — two bare `Bytes` operands, stated below and tracked as #723.
   `Bytes` however deep the chain. The host type a `Bytes` lowers to has no
   value equality of its own, so this is the one place the language supplies an
   equality the host does not.
-  **One exception is open (#723):** comparing two BARE `Bytes` operands
-  (`a == b` where both are typed `Bytes`) still compares them by reference and
-  answers `false` for equal content. The comparison reaches no declared type,
-  and so no emitted equality. Comparing the values inside a shape, or through
-  an alias over `Bytes`, gives the content answer today.
+  Two BARE `Bytes` operands (`a == b` where both are typed `Bytes`) answer by
+  content too (#723). That comparison reaches no emitted record, so `==`
+  routes through the same runtime helper the records use.
 - **One `==` everywhere.** Verify-row expectations (§6.1), `check`
   predicates, and `match` value comparisons all apply declared equality
   through the same recursion — a verify row expecting an `Order` passes for
@@ -1686,7 +1684,7 @@ pure FirstPage(products: List<Product>): Page<Product> {
 
 **Semantic rules for generic envelopes.** Because a generic envelope is data, not logic, a type parameter `T` is *opaque* — the envelope is defined for every instantiation, so it may not assume any capability a particular `T` might have:
 
-- **Type parameters are opaque in `check` clauses.** A value of type parameter `T` may appear in a check only through type-agnostic operations: equality (`==` / `!=`, per §3.7.5), and container operations whose result is `T`-free (`Items.length`, where the receiver is `List<T>`, not a bare `T`). Ordering, arithmetic, member access, and indexing on a bare-`T` value are rejected as **TRULIC2089**. So `Page<T>`'s `PageNumber >= 1` and `Items.length <= PageSize` are legal, while `Range<T>`'s `Start <= End` (where `Start` / `End` are `T`) is not. There is no constraint system (`T: Comparable`). Equality on a bare `T` passes analysis today and emits C# that does not compile (#738).
+- **Type parameters are opaque in `check` clauses.** A value of type parameter `T` may appear in a check only through type-agnostic operations. Two qualify: equality (`==` / `!=`, per §3.7.5), and container operations whose result is `T`-free. `Items.length` is one, because its receiver is `List<T>` rather than a bare `T`. Ordering, arithmetic, member access, and indexing on a bare-`T` value are rejected as **TRULIC2089**. So `Page<T>`'s `PageNumber >= 1` and `Items.length <= PageSize` are legal, while `Range<T>`'s `Start <= End` (where `Start` / `End` are `T`) is not. There is no constraint system (`T: Comparable`). Equality on a bare `T` emits a call to the runtime equality helper. C# gives an unconstrained type parameter no `==` of its own (#738).
 
 - **A generic type may not be an entity's identity.** Identity must be a scalar or an alias key; a type-argument-bearing identity field such as `Id: Wrapper<Uuid>` is rejected as **TRULIC2090**. A bare type parameter (`Id: T`) and a plain alias are permitted.
 

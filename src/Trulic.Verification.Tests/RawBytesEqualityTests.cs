@@ -6,18 +6,17 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// The one position `Bytes` content equality does not reach: a BARE
-/// <c>Bytes</c> operand of <c>==</c> in domain logic (#723).
+/// <c>Bytes</c> content equality reaches a BARE operand of <c>==</c> in domain
+/// logic, as well as one inside a composite (#723).
 ///
 /// <para>Value equality lives in the emitted type (ADR-0020), so every
-/// composite carrying a <c>Bytes</c> compares by content. A bare operand goes
-/// through no emitted record — <c>ExpressionEmitter.EmitBinary</c> lowers it to
-/// C# <c>byte[] == byte[]</c>, which is reference identity. Analysis is clean
-/// and the emitted C# compiles, so the program is simply wrong.</para>
+/// composite carrying a <c>Bytes</c> compares by content. A bare operand
+/// reaches no emitted record, so <c>ExpressionEmitter.EmitBinary</c> routes
+/// <c>==</c> through <c>TrulicEquality</c> instead of the host operator. C#
+/// infers <c>byte[]</c> there, and the helper compares the content.</para>
 ///
-/// <para>The companion test below is NOT skipped: it pins the composite half,
-/// so the pair states the boundary exactly rather than describing it in
-/// prose.</para>
+/// <para>The two tests below are the two halves. Both run the emitted program,
+/// so the pair states the rule rather than describing it in prose.</para>
 /// </summary>
 public class RawBytesEqualityTests : IDisposable
 {
@@ -37,7 +36,7 @@ public class RawBytesEqualityTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    [Fact(Skip = "Requires #723: a bare Bytes operand of == still compares by reference")]
+    [Fact]
     public void ABareBytesComparison_ComparesByContent()
     {
         WriteSource("raw.trulic", """
@@ -61,9 +60,9 @@ public class RawBytesEqualityTests : IDisposable
     [Fact]
     public void AShapeCarryingBytes_ComparesByContent_InDomainLogic()
     {
-        // The other side of the boundary, and the reason the skip above is a
-        // boundary rather than a gap in the same mechanism: the comparison here
-        // reaches an emitted record, which knows how to compare itself.
+        // The other half. This comparison reaches an emitted record, which
+        // knows how to compare itself, so it answers by content through a
+        // different route than the bare operand above.
         WriteSource("composite.trulic", """
             module Test.CompositeBytesEquality
 

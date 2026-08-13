@@ -23,9 +23,9 @@ namespace Trulic.Verification.Tests;
 /// without saying so.</para>
 ///
 /// <para>So this gate asks the question of the EMITTED PROGRAM: it runs the
-/// comparison, so its answer moves when the emitter changes. #723 is fixed in
-/// the emitter while what `byte[]` is never changes, so the baselined cell
-/// retires itself the day the fix lands.</para>
+/// comparison, so its answer moves when the emitter changes. #723 was fixed in
+/// the emitter while what `byte[]` is never changed, and the baselined cell
+/// retired itself on the commit that landed the fix.</para>
 ///
 /// <para>The axis is DERIVED: every built-in type name is reflected out of
 /// <see cref="SymbolTable"/>'s own sets, so a built-in added later is covered
@@ -189,17 +189,15 @@ public class DeclaredEqualityGateTests : IDisposable
     /// The cells that do NOT compare by value today, each against the issue
     /// that explains it. Clean is the default: a type absent from this map must
     /// compare by value, and a type present must NOT — asserted in both
-    /// directions, so the day #723 lands this entry fails and has to be retired
-    /// rather than quietly outliving the defect.
+    /// directions, so a baselined entry fails and has to be retired rather than
+    /// quietly outliving the defect.
+    ///
+    /// <para>The map is EMPTY, and that is the state to keep it in. `Bytes` was
+    /// here against #723 until `EmitBinary` began routing `==` through
+    /// `TrulicEquality`. Its cell then failed with the retirement message, which
+    /// is the behaviour this both-directions assertion exists for.</para>
     /// </summary>
-    private static readonly Dictionary<string, string> KnownDegraded = new(StringComparer.Ordinal)
-    {
-        // `Bytes` lowers to `byte[]`, and ExpressionEmitter.EmitBinary lowers
-        // `a == b` to the host `==` with no type context, so a bare operand
-        // compares by reference. Inside any declared type the comparison goes
-        // through an emitted record and answers by content (ADR-0020).
-        ["Bytes"] = "#723",
-    };
+    private static readonly Dictionary<string, string> KnownDegraded = new(StringComparer.Ordinal);
 
     [Theory]
     [MemberData(nameof(ComparedTypes))]

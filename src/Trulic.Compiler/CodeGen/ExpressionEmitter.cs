@@ -1554,6 +1554,16 @@ public static class ExpressionEmitter
         var left = Emit(bin.Left);
         var right = Emit(bin.Right);
         var op = CommonEmitter.MapOperator(bin.Operator);
+        // `==` / `!=` route through the runtime helper instead of C#'s operator.
+        // C# gives an unconstrained type parameter no `==` at all (#738), and it
+        // gives `byte[]` a reference one (#723). The helper is unconstrained and
+        // applies declared equality, and C# infers the operand type from the
+        // emitted expressions, so the site needs no Trulic type context.
+        if (bin.Operator is "==" or "!=")
+        {
+            var same = $"{CommonEmitter.RuntimeEquality}.AreEqual({left}, {right})";
+            return bin.Operator == "==" ? $"({same})" : $"(!{same})";
+        }
         // Trulic `/` is real division (Integer / Integer yields a Decimal);
         // cast the left operand so C# does not perform integer division.
         if (bin.Operator == "/")

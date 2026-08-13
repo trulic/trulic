@@ -8,8 +8,8 @@ date: 2026-08-13
 A specification says when two things are the same thing. Trulic answers with
 `entity` identity. An entity's identity fields name what makes two values the
 same value. `==` applies DECLARED equality, and applies it at every depth.
-§3.7.5 defines what each type declares. It also names the positions this does
-not reach: a trait-typed operand, and two bare `Bytes` operands (#723).
+§3.7.5 defines what each type declares. It also names the one position this
+does not reach: a trait-typed operand.
 
 ## Decision
 
@@ -41,8 +41,8 @@ To distinguish them, give the domain a field that says how.
 - **An emitted record carries the rule.** A Trulic type may lower to a host
   reference type. Its emitted record applies declared equality to the fields
   its own equality selects. An entity selects its identity fields. ADR-0020
-  applies this to `Bytes`, whose host type is `byte[]`. Two bare `Bytes`
-  operands reach no emitted record, and still compare by reference (#723).
+  applies this to `Bytes`, whose host type is `byte[]`. A comparison reaching
+  no record routes through the same runtime helper, so it answers alike.
 - **Physical instance is a host concern.** A host may key a cache or a registry
   by object identity. It does that in host code, at the boundary. The
   specification makes no such claim.
@@ -59,6 +59,6 @@ the names it does not compare, each with a reason. The test reads that list in
 both directions. The gate compares every other name. It executes the
 comparison, so its answer moves when the emitter changes.
 
-`KnownDegraded` names the cells the gate baselines. `Bytes` is there, because
-two bare operands compare by reference (#723). Each baselined cell asserts both
-directions. So it fails, and someone must retire it, the day its fix lands.
+`KnownDegraded` names the cells the gate baselines, and it holds none. Each
+baselined cell asserts both directions. So a cell fails the day its fix lands,
+and someone must retire the entry.

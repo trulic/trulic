@@ -71,7 +71,7 @@ public static class ObligationPolicyFunctions
             #line default
             Trulic.Runtime.Verification.VerificationContext.RecordBranch(5, 1);
             #line 53 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-            if ((tcc == 1))
+            if ((global::Trulic.Runtime.TrulicEquality.AreEqual(tcc, 1)))
             {
                 #line default
                 Trulic.Runtime.Verification.VerificationContext.RecordBranch(6, 1);
@@ -136,7 +136,7 @@ public static class ObligationPolicyFunctions
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "required", required);
         #line 77 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-        if ((happyPaths == 0))
+        if ((global::Trulic.Runtime.TrulicEquality.AreEqual(happyPaths, 0)))
         {
             #line default
             Trulic.Runtime.Verification.VerificationContext.RecordBranch(8, 1);

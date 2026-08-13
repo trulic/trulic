@@ -25,9 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   carrying equal byte content are now equal in `==`, in `check` predicates and
   in `match` comparisons, where they were not; `GetHashCode` changes with
   equality, so a host keying a collection by such a value sees different
-  bucketing. Comparing two BARE `Bytes` operands is the one position this does
-  not reach — it compares by reference still, filed as #723 with a skipped
-  test that reproduces it.
+  bucketing. Comparing two BARE `Bytes` operands answers by content too
+  (#723): `ExpressionEmitter` routes `==` through the same helper, so a
+  comparison reaching no emitted record still applies declared equality. That
+  closes the same hole for a bare type parameter, whose C# `==` does not exist
+  at all and produced code that would not compile (#738).
   `List.contains` also follows the element's declared equality now — it used
   the host default comparer, so it missed a byte string the list held.
   Three comparison sites that failed CORRECT programs now pass: `emits` over a
@@ -39,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A gate now pins the rule it was missing: `DeclaredEqualityGateTests` derives
   every built-in type name from the symbol table's own sets and asserts that
   two values of equal content compare equal when the emitted program runs,
-  with `Bytes` the single baselined cell against #723.
+  with no baselined cells.
   A `rejects` row is NOT reached: one supplying a payload still passes
   unconditionally (#589), because comparing that payload needs an expectation
   classifier this change does not include.
