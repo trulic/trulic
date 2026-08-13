@@ -170,6 +170,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back depends on both. Idempotence cannot state that property: both of its
   sides come from the printer, so a dropped term is dropped identically twice
   and the check passes.
+  The grid's two halves answer two questions, and each is blind to the other's.
+  The tree comparison ignores layout by construction, so its golden pins every
+  character of every cell and normalises nothing — a golden that trimmed blank
+  lines and trailing spaces would leave a layout regression invisible to both
+  halves at once.
 
 - **`compile format` keeps every parenthesis the grammar needs** (#440). The
   formatter rewrote legal files into illegal ones, or into different programs.

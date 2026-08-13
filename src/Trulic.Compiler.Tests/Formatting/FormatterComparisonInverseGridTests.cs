@@ -542,11 +542,22 @@ public partial class FormatterComparisonInverseGridTests
 
     /// <summary>
     /// The gate. Each cell is formatted, re-parsed, and compared tree to tree.
-    /// The input tree is the independent side. A golden pins the rendered text
-    /// for every cell at once (regenerate with <c>UPDATE_GOLDENS=1</c> and read
-    /// the diff), and the tree comparison states what a golden cannot: a person
-    /// can regenerate a golden, and <c>&gt; 30.00 &amp;&amp; x + y</c> and
-    /// <c>&gt; 30.00 &amp;&amp; + y</c> stay different programs.
+    /// The input tree is the independent side.
+    /// <para>
+    /// The two halves answer two different questions, and each is blind to the
+    /// other's. The tree comparison ignores layout by construction, so it
+    /// cannot see a blank line or an indent move. The golden pins every
+    /// character of every cell's output, so it can — and it is the only side
+    /// that can. It must therefore normalise NOTHING: a golden that trimmed
+    /// blank lines and trailing spaces left a layout regression invisible to
+    /// both halves at once.
+    /// </para>
+    /// <para>
+    /// The golden alone would not be enough either: a person can regenerate a
+    /// golden, and <c>&gt; 30.00 &amp;&amp; x + y</c> and
+    /// <c>&gt; 30.00 &amp;&amp; + y</c> stay different programs. Regenerate with
+    /// <c>UPDATE_GOLDENS=1</c> and read the diff.
+    /// </para>
     /// </summary>
     [Fact]
     public void ComparisonInverseGrid_MatchesGolden_AndEveryCellReParsesToTheSameTree()
@@ -573,8 +584,8 @@ public partial class FormatterComparisonInverseGridTests
             var rendered = Formatter.FormatOrThrow(source);
             sb.Append("# ").Append(group).Append('\n');
             sb.Append(filled).Append('\n');
-            foreach (var line in Interesting(rendered))
-                sb.Append("  => ").Append(line).Append('\n');
+            foreach (var line in Verbatim(rendered))
+                sb.Append(line).Append('\n');
 
             var after = Parse(rendered);
             if (after is null)
@@ -597,14 +608,22 @@ public partial class FormatterComparisonInverseGridTests
             "Comparison-inverse grid drift: a leading-operator comparison prints differently.");
     }
 
-    /// <summary>The formatted lines a cell decides: everything the fixed module
-    /// scaffolding does not spell. The scaffolding's own layout is pinned by
-    /// the snapshot corpus.</summary>
-    private static IEnumerable<string> Interesting(string rendered) =>
-        rendered.Split('\n')
-            .Select(line => line.TrimEnd())
-            .Where(line => line.Length > 0)
-            .Where(line => line is not ("module M" or "pure F(): R" or "{" or "}" or "return o;"));
+    /// <summary>
+    /// A cell's complete output, character for character. Nothing is dropped
+    /// and nothing is trimmed: the tree comparison ignores layout by design, so
+    /// this golden is the ONLY side that can see a layout change, and anything
+    /// it normalises away is a regression neither side would report.
+    /// <para>
+    /// Each line is wrapped as <c>&gt; …|</c>. The wrapper is an encoding, not
+    /// a normalisation — it preserves every character while keeping a trailing
+    /// space off the END of a golden line, which <c>.editorconfig</c>'s
+    /// repo-wide <c>trim_trailing_whitespace</c> would otherwise delete. A
+    /// blank line reads as <c>&gt; |</c>, and a trailing space is visible
+    /// before the bar.
+    /// </para>
+    /// </summary>
+    private static IEnumerable<string> Verbatim(string rendered) =>
+        rendered.Split('\n').Select(line => "  > " + line + "|");
 
     /// <summary>
     /// A tree, without the trailing-comma flags. Those record whether the
