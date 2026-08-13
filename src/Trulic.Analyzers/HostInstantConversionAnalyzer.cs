@@ -7,7 +7,7 @@ namespace Trulic.Analyzers;
 
 /// <summary>
 /// Refuses an implicit <c>System.DateTime</c> → <c>System.DateTimeOffset</c>
-/// conversion at a generated call site (ADR-0020, #724).
+/// conversion at a generated call site (#724, ADR "Host instants must carry their own offset").
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class HostInstantConversionAnalyzer : DiagnosticAnalyzer
@@ -28,7 +28,16 @@ public sealed class HostInstantConversionAnalyzer : DiagnosticAnalyzer
         description:
             "A Trulic DateTime is a strict UTC point in time. The offset must come from the value, "
             + "never from the machine.",
-        helpLinkUri: "https://github.com/trulic/trulic/blob/main/docs/adr/0020-host-instants-must-carry-their-own-offset.md");
+        helpLinkUri: "https://github.com/trulic/trulic/issues/724");
+
+    /// <summary>
+    /// Names the owning member without its parameter list, so the message stays
+    /// readable when a generated function carries capability parameters.
+    /// </summary>
+    private static readonly SymbolDisplayFormat OwnerFormat = new(
+        globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
+        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
+        memberOptions: SymbolDisplayMemberOptions.IncludeContainingType);
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Rule];
 
@@ -56,8 +65,27 @@ public sealed class HostInstantConversionAnalyzer : DiagnosticAnalyzer
         INamedTypeSymbol dateTime,
         INamedTypeSymbol dateTimeOffset)
     {
-        _ = context;
-        _ = dateTime;
-        _ = dateTimeOffset;
+        var conversion = (IConversionOperation)context.Operation;
+
+        // A cast the host wrote has syntax of its own, so this flag separates
+        // the conversion the compiler inserted from the one a reader can see.
+        if (!conversion.IsImplicit)
+            return;
+
+        if (!SymbolEqualityComparer.Default.Equals(conversion.Operand.Type, dateTime)
+            || !SymbolEqualityComparer.Default.Equals(conversion.Type, dateTimeOffset))
+        {
+            return;
+        }
+
+        var receiver = GeneratedCallSite.ReceiverOf(conversion.Parent);
+        if (receiver is null || !GeneratedCallSite.IsGenerated(receiver))
+            return;
+
+        context.ReportDiagnostic(Diagnostic.Create(
+            Rule,
+            conversion.Syntax.GetLocation(),
+            receiver.Name,
+            (receiver.ContainingSymbol ?? receiver).ToDisplayString(OwnerFormat)));
     }
 }

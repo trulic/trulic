@@ -72,11 +72,37 @@ public class HostInstantConversionSilenceTests
         """);
 
     /// <summary>
+    /// The correct call at every construct the emitters generate a constructor
+    /// or a factory for. A host that already carries offsets sees nothing.
+    /// </summary>
+    [Fact]
+    public void ExplicitDateTimeOffsetIntoEveryGeneratedConstruct_IsSilent() => AssertSilent("""
+        using System;
+        using Host.Domain;
+
+        public static class HostCode
+        {
+            public static void Run(DateTimeOffset at)
+            {
+                var booking = new Booking("b-1", at) { PlacedAt = at };
+                var updated = booking with { PlacedAt = at };
+                var reservation = new Reservation("r-1", at);
+                var created = Event.Created(at);
+                var variant = new Event.Variants.Created(at);
+                var deadline = Deadline.Create(at);
+                var wrapped = new Deadline(at);
+                Deadline.Validate(at);
+                GC.KeepAlive((booking, updated, reservation, created, variant, deadline, wrapped));
+            }
+        }
+        """);
+
+    /// <summary>
     /// The generated boundary parser takes <c>object?</c>, so a host
     /// <c>System.DateTime</c> boxes and no conversion to
     /// <c>System.DateTimeOffset</c> happens at the call. The derivation reaches
     /// the entry point; the conversion cannot occur there. The runtime
-    /// acceptance rule in the emitted parser owns that input (ADR-0020).
+    /// acceptance rule in the emitted parser owns that input (#724).
     /// </summary>
     [Fact]
     public void BoundaryParserEntryPoint_IsSilent() => AssertSilent("""

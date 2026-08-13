@@ -19,11 +19,14 @@ internal static class HostCompilation
     internal const string HostFilePath = "/host/HostCode.cs";
 
     /// <summary>
-    /// The domain every host snippet is written against. It carries one of each
-    /// generated site the rule reaches: a shape (record constructor, properties,
-    /// boundary parser), a <c>pure</c> function with instant parameters, and a
-    /// <c>contextual</c> function whose <c>Moment</c> capability lowers to a
-    /// host-supplied <c>DateTimeOffset</c> parameter.
+    /// The domain every host snippet is written against. It declares an instant
+    /// through every construct that lowers one, so the emitters — not a list in
+    /// this file — decide which generated members take a
+    /// <c>System.DateTimeOffset</c>:
+    /// <c>ShapeEmitter</c>, <c>EntityEmitter</c>, <c>UnionEmitter</c>,
+    /// <c>TypeEmitter</c>, and <c>CommonEmitter</c>'s capability parameter.
+    /// <c>GeneratedIngressTests</c> reads that set back out of the generated
+    /// assembly and holds the rule to it.
     /// </summary>
     internal const string DomainModule = """
         module Host.Domain
@@ -32,6 +35,18 @@ internal static class HostCompilation
           Id: String
           PlacedAt: DateTime
         }
+
+        entity Reservation(Id) {
+          Id: String
+          HeldUntil: DateTime
+        }
+
+        union Event {
+          Created(At: DateTime)
+          Cancelled
+        }
+
+        type Deadline: DateTime
 
         pure Elapsed(at: DateTime, now: DateTime): Boolean
           verify "later is later" {
@@ -52,6 +67,9 @@ internal static class HostCompilation
         """;
 
     internal static ImmutableArray<Diagnostic> Analyze(string hostSource) => Run(Generate(hostSource));
+
+    /// <summary>The generated domain alone, for tests that read the emitters' own output.</summary>
+    internal static Compilation GeneratedDomain() => Generate(hostSource: "");
 
     private static ImmutableArray<Diagnostic> Run(Compilation compilation)
     {

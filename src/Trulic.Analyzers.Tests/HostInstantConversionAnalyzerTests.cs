@@ -4,7 +4,7 @@ namespace Trulic.Analyzers.Tests;
 
 /// <summary>
 /// The rule fires: an implicit <c>System.DateTime</c> → <c>System.DateTimeOffset</c>
-/// conversion at a generated call site is an error (ADR-0020, #724).
+/// conversion at a generated call site is an error (#724, ADR "Host instants must carry their own offset").
 /// <para>
 /// One test for each class of generated site the derivation reaches — a
 /// <c>pure</c> function parameter, a capability parameter, a shape constructor
@@ -41,7 +41,7 @@ public class HostInstantConversionAnalyzerTests
     /// The <c>Moment</c> capability lowers to a host-supplied
     /// <c>DateTimeOffset</c> parameter (<c>CommonEmitter.CapabilityParameter</c>),
     /// so it is a generated call site and the rule reaches it without a
-    /// capability-specific case (ADR-0020, "Moment needs no special case").
+    /// capability-specific case (the ADR "Host instants must carry their own offset", "Moment needs no special case").
     /// </summary>
     [Fact]
     public void CapabilityArgument_Fires()
@@ -97,6 +97,116 @@ public class HostInstantConversionAnalyzerTests
 
         var diagnostic = Assert.Single(diagnostics);
         DiagnosticAssert.Fired(diagnostic, text: "placedAt", line: 7, column: 38);
+        DiagnosticAssert.Names(diagnostic, "PlacedAt", "Host.Domain.Booking");
+    }
+
+    [Fact]
+    public void EntityConstructorParameter_Fires()
+    {
+        var diagnostics = HostCompilation.Analyze("""
+            using System;
+            using Host.Domain;
+
+            public static class HostCode
+            {
+                public static Reservation Run(DateTime heldUntil)
+                    => new Reservation("r-1", heldUntil);
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        DiagnosticAssert.Fired(diagnostic, text: "heldUntil", line: 7, column: 35);
+        DiagnosticAssert.Names(diagnostic, "HeldUntil", "Host.Domain.Reservation");
+    }
+
+    [Fact]
+    public void UnionVariantFactory_Fires()
+    {
+        var diagnostics = HostCompilation.Analyze("""
+            using System;
+            using Host.Domain;
+
+            public static class HostCode
+            {
+                public static Event Run(DateTime at) => Event.Created(at);
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        DiagnosticAssert.Fired(diagnostic, text: "at", line: 6, column: 59);
+        DiagnosticAssert.Names(diagnostic, "at", "Host.Domain.Event.Created");
+    }
+
+    [Fact]
+    public void UnionVariantRecordConstructor_Fires()
+    {
+        var diagnostics = HostCompilation.Analyze("""
+            using System;
+            using Host.Domain;
+
+            public static class HostCode
+            {
+                public static Event Run(DateTime at) => new Event.Variants.Created(at);
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        DiagnosticAssert.Fired(diagnostic, text: "at", line: 6, column: 72);
+        DiagnosticAssert.Names(diagnostic, "At", "Host.Domain.Event.Variants.Created");
+    }
+
+    /// <summary>
+    /// A constrained alias lowers to a wrapper over the aliased type, and its
+    /// factory, its constructor and its validator all take the host value.
+    /// </summary>
+    [Fact]
+    public void AliasFactoryAndConstructor_Fire()
+    {
+        var diagnostics = HostCompilation.Analyze("""
+            using System;
+            using Host.Domain;
+
+            public static class HostCode
+            {
+                public static Deadline Run(DateTime at)
+                {
+                    Deadline.Validate(at);
+                    Deadline.Create(at);
+                    return new Deadline(at);
+                }
+            }
+            """);
+
+        Assert.Equal(3, diagnostics.Length);
+        DiagnosticAssert.Names(diagnostics[0], "value", "Host.Domain.Deadline.Validate");
+        DiagnosticAssert.Names(diagnostics[1], "value", "Host.Domain.Deadline.Create");
+        DiagnosticAssert.Names(diagnostics[2], "Value", "Host.Domain.Deadline");
+        Assert.Equal(
+            [8, 9, 10],
+            diagnostics.Select(d => d.Location.GetLineSpan().StartLinePosition.Line + 1).ToArray());
+    }
+
+    /// <summary>
+    /// A generated record property is <c>init</c>-only, so an object initializer
+    /// is the other way a host value reaches it. The rule reads the assignment
+    /// target, not the call.
+    /// </summary>
+    [Fact]
+    public void ObjectInitializerOnAGeneratedRecord_Fires()
+    {
+        var diagnostics = HostCompilation.Analyze("""
+            using System;
+            using Host.Domain;
+
+            public static class HostCode
+            {
+                public static Booking Run(DateTimeOffset known, DateTime placedAt)
+                    => new Booking("b-1", known) { PlacedAt = placedAt };
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        DiagnosticAssert.Fired(diagnostic, text: "placedAt", line: 7, column: 51);
         DiagnosticAssert.Names(diagnostic, "PlacedAt", "Host.Domain.Booking");
     }
 
