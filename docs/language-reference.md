@@ -652,7 +652,7 @@ Example C# mapping:
 **Host instants: the offset comes from the value, never from the machine.** A
 `DateTime` is one exact instant, so a boundary parser accepts a host value only
 when that value carries its own offset. The rule is one line, and
-the ADR "Host instants must carry their own offset" records why it
+[ADR-0022](adr/0022-host-instants-must-carry-their-own-offset.md) records why it
 refuses instead of repairing.
 
 | Boundary input | Result |

@@ -23,6 +23,14 @@
     <ProjectReference Include="..\Trulic.SourceGenerator\Trulic.SourceGenerator.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
+    <!-- Dogfooding: the host-instant analyzer (TRULICA001, ADR-0022) runs on
+         THIS project's own generated call sites. A package consumer picks it up
+         from the generator package; an internal ProjectReference passes only
+         the generator assembly, so without this line the toolchain never runs
+         the rule on itself and the check lives nowhere CI re-runs it. -->
+    <ProjectReference Include="..\Trulic.Analyzers\Trulic.Analyzers.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <AdditionalFiles Include="SmtEncodingPolicy.trulic" />
