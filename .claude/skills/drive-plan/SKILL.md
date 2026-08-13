@@ -199,7 +199,7 @@ When a PR opens:
   good outcome**, so the reviewer has no incentive to manufacture one. Widening
   the question from "is this change correct" to "what else is wrong here" is
   what turns a gate into a defect generator.
-  **Pin the review's base by SHA, never by a ref name.** A reviewer that
+- **Pin the review's base by SHA, never by a ref name.** A reviewer that
   compares against a local `main` is comparing against whatever that ref last
   fetched, and a stale one silently reintroduces every already-merged fix as a
   "difference this PR caused". That produced a confident, well-evidenced,
