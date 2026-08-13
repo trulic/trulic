@@ -175,6 +175,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   character of every cell and normalises nothing — a golden that trimmed blank
   lines and trailing spaces would leave a layout regression invisible to both
   halves at once.
+  Reading the block's path back is bounded by the SHORTEST entry, not the
+  first, so the entry shapes cross a two-segment sub-path and a bare entry whose
+  path is a strict PREFIX of another's — the arrangement that puts a short entry
+  after a long one. The tail axis crosses where a chain tail is ROOTED as well:
+  under the block, at the block's own path exactly, or at a different field
+  entirely. Those three dimensions are what tell the block's real bound from
+  three narrower ones that agree on every simpler shape.
 
 - **`compile format` keeps every parenthesis the grammar needs** (#440). The
   formatter rewrote legal files into illegal ones, or into different programs.

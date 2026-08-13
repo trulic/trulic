@@ -99,6 +99,16 @@ public static class ComparisonPatterns
             return null;
 
         entries.Reverse();
+
+        // Only the LAST entry may keep both operands. NO SOURCE reaches this
+        // guard: the fold goes left only for a conjunct that OPENS with a
+        // comparison operator, and such a conjunct always factors, while the
+        // first conjunct that does not open with one is read by ParseExpr, which
+        // swallows the rest of the chain and so can only ever be last. It stays
+        // because this is a PUBLIC entry point, and a caller that hands over a
+        // tree the parser cannot spell must be declined rather than answered
+        // with a chain that reads back differently. Both halves of that claim
+        // are pinned in ComparisonPatternsTests.
         return entries.Take(entries.Count - 1).All(e => e.Comparison is not null) ? entries : null;
     }
 

@@ -87,13 +87,19 @@ public partial class FormatterComparisonInverseGridTests
     /// The LAYOUT axis of a nested structural block. <c>ParseNestedEntry</c>
     /// reads an entry name with <c>ParseDottedNamePath</c>, so an entry may
     /// carry a sub-path of its own, and the block fold keeps no record of where
-    /// the block was. Reading the block's path back therefore depends on two
-    /// things, and both are dimensions here:
+    /// the block was. The block's path is read back as the longest prefix every
+    /// entry shares, bounded by the SHORTEST entry path — so both the shape of
+    /// each entry's path and the number of entries are dimensions here:
     /// <list type="bullet">
-    ///   <item>the SHAPE of each entry's own path — no sub-path, or one of two
-    ///   distinct sub-path segments. Two entries under the SAME sub-path share
-    ///   more than the block does, and two under DIFFERENT ones share only the
-    ///   block. A boolean could not tell those apart.</item>
+    ///   <item>the SHAPE of each entry's own path. Two entries under the SAME
+    ///   sub-path share more than the block does, and two under DIFFERENT ones
+    ///   share only the block. A sub-path of TWO segments makes the prefix the
+    ///   entries share longer than the block again. And one shape is a bare
+    ///   <c>B</c>, whose path is a strict PREFIX of the <c>B.</c> and
+    ///   <c>B.C.</c> shapes: crossed against them it puts a short entry after a
+    ///   long one, which is the only arrangement where reading the bound off
+    ///   the FIRST entry rather than the shortest reaches past the end of
+    ///   another entry's path.</item>
     ///   <item>the COUNT of entries — one, two or three. Three is where a
     ///   middle entry can be the one that does not factor.</item>
     /// </list>
@@ -102,7 +108,11 @@ public partial class FormatterComparisonInverseGridTests
     /// </summary>
     private static List<Variant> NestedVariants()
     {
-        string[] shapes = ["", "A.", "B."];
+        // Each shape is one entry NAME. `#` is the entry's slot, so entries stay
+        // distinct unless the shape itself says otherwise — `B` carries no slot,
+        // so it names the same field wherever it lands and is a strict prefix of
+        // the two shapes that open with `B.`.
+        string[] shapes = ["F#", "A.F#", "B.F#", "B.C.F#", "B"];
         var variants = new List<Variant>();
 
         for (var count = 1; count <= 3; count++)
@@ -111,14 +121,18 @@ public partial class FormatterComparisonInverseGridTests
             {
                 for (var hole = 0; hole < count; hole++)
                 {
-                    var entries = Enumerable.Range(0, count).Select(i =>
-                        shapes[layout[i]] + "F" + i + ": "
-                        + (i == hole ? Hole : (i + 1).ToString(CultureInfo.InvariantCulture)));
+                    var names = Enumerable.Range(0, count)
+                        .Select(i => shapes[layout[i]].Replace(
+                            "#", i.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
+                        .ToList();
+
+                    var entries = names.Select((name, i) =>
+                        name + ": " + (i == hole ? Hole : (i + 1).ToString(CultureInfo.InvariantCulture)));
 
                     variants.Add(new Variant(
                         $"n={count} shape={string.Concat(layout)} hole={hole}",
                         "VERIFY:(o) is { Line: { " + string.Join(", ", entries) + " } }",
-                        "Line." + shapes[layout[hole]] + "F" + hole));
+                        "Line." + names[hole]));
                 }
             }
         }
@@ -364,22 +378,47 @@ public partial class FormatterComparisonInverseGridTests
     /// </summary>
     private sealed record Tail(string Name, string Spelling, bool Binary, bool ComparisonOperator, bool LeftSpellsPath);
 
-    private static Tail[] Tails(string path) =>
-    [
-        new("leading", "< 9", true, true, true),
-        new("same field", $"{path} < 9", true, true, true),
-        new("other subject", "x < 9", true, true, false),
-        new("arithmetic", "x + y", true, false, false),
-        new("field arithmetic", $"{path} + y", true, false, true),
-        new("atom", "flag", false, false, false),
-        new("nested logical", "(a || b) && c", true, false, false),
-    ];
+    private static Tail[] Tails(string path)
+    {
+        var root = path.Split('.')[0];
+
+        Tail[] tails =
+        [
+            new("leading", "< 9", true, true, true),
+            new("same field", $"{path} < 9", true, true, true),
+            new("other subject", "x < 9", true, true, false),
+            // A tail whose ROOT is not the enclosing block's. A block splits its
+            // fold on the segments an entry shares with it, and a one-segment
+            // subject like `x` can never reach past that test on length alone.
+            new("other root", "Other.Z < 9", true, true, false),
+            new("arithmetic", "x + y", true, false, false),
+            new("field arithmetic", $"{path} + y", true, false, true),
+            new("atom", "flag", false, false, false),
+            new("nested logical", "(a || b) && c", true, false, false),
+        ];
+
+        // A tail rooted at the block's OWN path — neither under it nor away from
+        // it. It exists only where the bound path has more than one segment; at
+        // a one-segment position it would spell the same text as "same field".
+        return string.Equals(root, path, StringComparison.Ordinal)
+            ? tails
+            : [.. tails, new("block root", $"{root} < 9", true, true, false)];
+    }
 
     [Fact]
     public void EveryTailSpelling_IsTheCrossItClaims()
     {
-        var position = Positions.Single(p => p.Name == "colon-bound item");
-        var variant = position.Variants[0];
+        // Both bound positions, because the tail set is not the same at each:
+        // the "block root" tail exists only where the bound path has more than
+        // one segment, and only the nested position has one.
+        Check(Positions.Single(p => p.Name == "colon-bound item"), v => true);
+        Check(Positions.Single(p => p.Name == "nested entry"),
+            v => v.Name.StartsWith("n=1 ", StringComparison.Ordinal));
+    }
+
+    private static void Check(Position position, Func<Variant, bool> pick)
+    {
+        var variant = position.Variants.First(pick);
         var path = variant.BoundPath!;
 
         var wrong = new List<string>();
@@ -415,7 +454,7 @@ public partial class FormatterComparisonInverseGridTests
                     + $"`{Spell(binary.Left)}`");
         }
 
-        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+        Assert.True(wrong.Count == 0, position.Name + ":\n" + string.Join("\n", wrong));
 
         // The cross must be complete: both answers of each of the two questions
         // that apply to a binary tail, in every combination.

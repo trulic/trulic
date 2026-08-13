@@ -110,6 +110,59 @@ public class ComparisonPatternsTests
         Assert.Null(ComparisonPatterns.FieldExpectationEntries(opaque, ["Total"]));
     }
 
+    /// <summary>
+    /// The parser's half of the "only the last entry may keep both operands"
+    /// rule. A conjunct that does not OPEN with a comparison operator is read by
+    /// <c>ParseExpr</c>, which swallows the rest of the chain — so it lands on
+    /// the right of the LAST connector and can never sit in the middle of the
+    /// fold. This is why no source spelling reaches the guard below.
+    /// </summary>
+    [Fact]
+    public void TheColonChain_SwallowsTheRestOfTheChainIntoAnUnfactoredConjunct()
+    {
+        var entries = ComparisonPatterns.FieldExpectationEntries(
+            PredicateOf("Total", "> 1 && x && Total < 2"), ["Total"]);
+
+        // Two entries, not three: `x` took `Total < 2` with it.
+        Assert.NotNull(entries);
+        Assert.Equal(2, entries!.Count);
+        Assert.NotNull(entries[0].Comparison);
+        Assert.Null(entries[1].Comparison);
+        Assert.Equal("&&", Assert.IsType<BinaryExpr>(entries[1].Whole).Operator);
+    }
+
+    /// <summary>
+    /// The guard itself, on the tree it exists for. No source reaches it — see
+    /// the test above — so the shape is built directly, which is what a public
+    /// entry point has to survive. Answering it would print
+    /// <c>Total: &gt; 1 &amp;&amp; x &amp;&amp; &lt; 2</c>, and the colon chain
+    /// reads that back as <c>Total &gt; 1 &amp;&amp; (x &amp;&amp; Total &lt; 2)</c>
+    /// — a different tree.
+    /// </summary>
+    [Fact]
+    public void FieldExpectationEntries_DeclinesAnUnfactoredEntryThatIsNotLast()
+    {
+        var at = new SourceLocation(1, 1);
+        BinaryExpr And(AstNode left, AstNode right) =>
+            new(left, "&&", right, at);
+
+        var comparison = TrulicParser.ParseExpression("Total > 1");
+        var unfactored = TrulicParser.ParseExpression("x");
+        var trailing = TrulicParser.ParseExpression("Total < 2");
+
+        // ((Total > 1 && x) && Total < 2): the unfactored entry is in the MIDDLE
+        // of a left fold.
+        Assert.Null(ComparisonPatterns.FieldExpectationEntries(
+            And(And(comparison, unfactored), trailing), ["Total"]));
+
+        // The same three conjuncts with the unfactored one LAST are answered.
+        var lawful = ComparisonPatterns.FieldExpectationEntries(
+            And(And(comparison, trailing), unfactored), ["Total"]);
+        Assert.NotNull(lawful);
+        Assert.Equal(3, lawful!.Count);
+        Assert.Null(lawful[2].Comparison);
+    }
+
     /// <summary>The block path is read back out of the paths its entries share,
     /// because the parser keeps no record of where the block was.</summary>
     [Fact]
