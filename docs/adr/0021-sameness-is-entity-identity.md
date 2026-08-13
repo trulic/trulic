@@ -8,8 +8,9 @@ date: 2026-08-13
 A specification says when two things are the same thing. Trulic answers with
 `entity` identity. An entity's identity fields name what makes two values the
 same value. `==` therefore means DECLARED equality, at every type and every
-depth. §3.7.5 gives each type its own: structural for shapes, ordinal for
-`String`, content-based for `Bytes`, underlying-value for aliases.
+depth. §3.7.5 defines them: structural for shapes, ordinal for `String`,
+content-based for `Bytes`, underlying-value for aliases. A trait declares no
+equality, so it is not a comparable operand.
 
 ## Decision
 
@@ -19,16 +20,18 @@ depth. §3.7.5 gives each type its own: structural for shapes, ordinal for
 when their `Id` matches. That sentence is the whole model. It carries three
 properties a specification needs.
 
-**A reader can evaluate it.** The fields that decide sameness are written in the
-declaration. A `check` predicate, a `match` arm and a verify row all mean the
-same thing by `==`. A reviewer can therefore tell whether a rule is right.
+**A reader can evaluate it.** The declaration names the fields that decide
+sameness. A `check` predicate, a `match` arm and a verify row all mean the same
+thing by `==`. A reviewer can therefore tell whether a rule is right.
 
 **A failure can show it.** When a row fails, the identity fields are values that
-render. The report names which customer was produced, and which was expected.
+render. The report names which customer the code produced, and which the row
+expected.
 
-**The SMT layer can encode it.** Identity is a comparison of values. That is
-what an obligation is discharged over. So a proof about sameness closes, for a
-reason the specification states.
+**The SMT layer can encode it.** Identity compares values, and an obligation
+discharges over values. So the encoder expands an identity comparison, and a
+proof about sameness closes. Where a position stays opaque, the encoder refuses
+and the obligation Refuses with it (§6.9.2).
 
 The domain therefore decides what makes two values the same. It does so in terms
 it can also verify. Two values with the same identity fields ARE the same value.
@@ -48,11 +51,12 @@ To distinguish them, give the domain a field that says how.
 
 ## Enforcement
 
-`DeclaredEqualityGateTests` asks the question of the emitted program. For each
-built-in type name, it runs `a == b` over two values of equal content. It then
-asserts the answer is true. The type names come from reflecting `SymbolTable`'s
-own sets. The gate executes the comparison, so its answer moves when the emitter
-changes.
+`DeclaredEqualityGateTests` asks the question of the emitted program. It runs
+`a == b` over two values of equal content, then asserts the answer is true. The
+type names come from reflecting `SymbolTable`'s own sets. The gate covers each
+built-in a parameter can take and a host type maps. `NotCompared` names the rest
+with a reason, and the test reads that list in both directions. The gate
+executes the comparison, so its answer moves when the emitter changes.
 
 The gate baselines one cell: two bare `Bytes` operands compare by reference
 (#723). That cell asserts both directions. So it fails, and someone must retire
