@@ -747,7 +747,7 @@ public class FormatterPrecedenceGridTests
         Assert.NotEmpty(AtomSpellings());
 
         var rewritten = new List<string>();
-        var removable = new List<string>();
+        var removable = new List<(string Cell, string Detail)>();
         var spaced = new List<string>();
         var cells = 0;
 
@@ -793,8 +793,8 @@ public class FormatterPrecedenceGridTests
                 if (ParseOrNull(without) is { } same
                     && string.Equals(tree, Dump(same), StringComparison.Ordinal))
                 {
-                    removable.Add($"{group}: `{source}` prints `{rendered}`, and `{without}` is the "
-                        + "same program");
+                    removable.Add((group, $"`{source}` prints `{rendered}`, and `{without}` is the "
+                        + "same program"));
                 }
             }
         }
@@ -807,21 +807,137 @@ public class FormatterPrecedenceGridTests
             "The printer writes two spaces in a row in " + spaced.Count + " of " + cells
             + " cell(s):\n" + string.Join("\n", spaced));
 
-        // The exempt set is DERIVED from the cells, and only its size is
-        // pinned. A 93rd removable pair fails here. So does a change that
-        // removes some of these, which is a user-visible change of the
-        // formatter's output and a decision this gate does not take.
-        Assert.True(removable.Count == KnownRedundantParentheses,
-            "The printer writes " + removable.Count + " redundant parenthesis pair(s), and "
-            + KnownRedundantParentheses + " are known:\n" + string.Join("\n", removable));
+        RedundantParenthesisFaults(removable);
     }
 
     /// <summary>
-    /// The parenthesis pairs the printer writes today that the grammar does not
-    /// need. Removing one is a change of what users see, so this gate counts
-    /// them and does not fix them.
+    /// The redundant parentheses, held to their IDENTITY and not to their
+    /// number. A total cannot see a SWAP: one printer branch stops writing a
+    /// known pair, another starts writing one somewhere else, the total is
+    /// unchanged, and two cells silently print differently. A redundant
+    /// parenthesis moves no tree in either direction, so nothing else in this
+    /// grid would notice.
+    /// <para>
+    /// A cell's name is the grid's own coordinate — the shape it nests and the
+    /// position it nests it in — so the exempt set is written in derived terms.
+    /// The count in each cell is pinned as well, so a SECOND redundant pair in
+    /// an already-exempt cell is a new fault and not a free ride.
+    /// </para>
+    /// <para>
+    /// The failure names the DIFFERENCE only. A gate that prints 92 lines on
+    /// every failure is a gate nobody reads.
+    /// </para>
     /// </summary>
-    private const int KnownRedundantParentheses = 92;
+    private static void RedundantParenthesisFaults(List<(string Cell, string Detail)> removable)
+    {
+        var byCell = removable
+            .GroupBy(r => r.Cell, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        var known = KnownRedundantCells();
+
+        var arrived = removable
+            .Where(r => !known.Contains(r.Cell))
+            .Select(r => $"  arrived: {r.Cell}: {r.Detail}")
+            .OrderBy(line => line, StringComparer.Ordinal);
+
+        var gone = known
+            .Where(cell => !byCell.ContainsKey(cell))
+            .Select(cell => $"  gone: {cell} no longer writes one")
+            .OrderBy(line => line, StringComparer.Ordinal);
+
+        var doubled = byCell
+            .Where(kv => kv.Value.Count != 1)
+            .Select(kv => $"  doubled: {kv.Key} writes {kv.Value.Count}, and one is known")
+            .OrderBy(line => line, StringComparer.Ordinal);
+
+        var faults = arrived.Concat(gone).Concat(doubled).ToList();
+        Assert.True(faults.Count == 0,
+            "The redundant parentheses moved in " + faults.Count + " cell(s). A pair that ARRIVES is new "
+            + "output nobody chose. A pair that is GONE is output a user had, removed without a "
+            + "decision. Neither changes the total, and neither moves a tree.\n" + Sample(faults));
+    }
+
+    /// <summary>
+    /// The first few faults, and a count of the rest. The exempt set holds 92
+    /// cells, and a change that moved all of them would otherwise print 92
+    /// lines. A failure nobody reads is the failure mode this gate replaced.
+    /// </summary>
+    private static string Sample(List<string> faults)
+    {
+        const int shown = 12;
+        var head = string.Join("\n", faults.Take(shown));
+        return faults.Count <= shown
+            ? head
+            : head + $"\n  … and {faults.Count - shown} more";
+    }
+
+    /// <summary>The positions whose printer arm wraps an operand for a reason
+    /// other than precedence. Every name is a position the grid offers, which
+    /// <see cref="EveryExemptCell_NamesACoordinateTheGridOffers"/> holds.</summary>
+    private static readonly string[] WrappedOperandPositions =
+    [
+        "index collection",
+        "left of !=", "left of &&", "left of *", "left of +", "left of -", "left of /",
+        "left of <", "left of <=", "left of ==", "left of >", "left of >=", "left of ||",
+        "member object",
+        "operand of !", "operand of -",
+        "right of !=", "right of &&", "right of *", "right of +", "right of -", "right of /",
+        "right of <", "right of <=", "right of ==", "right of >", "right of >=", "right of ||",
+        "rounded dividend", "rounded divisor",
+    ];
+
+    /// <summary>
+    /// The parenthesis pairs the printer writes today that the grammar does not
+    /// need, by the cell each one lives in. They are a record and not a fix:
+    /// removing one changes what users see, and this gate does not take that
+    /// decision.
+    /// <para>
+    /// The three block-bodied shapes share one position set exactly. That is
+    /// the printer's <c>IsBlockBodied</c> clause, which wraps an operand
+    /// whatever its precedence. <c>RoundedDivisionExpr</c> reaches only two
+    /// positions of its own.
+    /// </para>
+    /// </summary>
+    private static readonly ReadOnlyDictionary<string, IReadOnlyList<string>> RedundantParentheses =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        {
+            ["IfExpr"] = WrappedOperandPositions,
+            ["MatchExpr"] = WrappedOperandPositions,
+            ["TableExpr"] = WrappedOperandPositions,
+            ["RoundedDivisionExpr"] = ["right of +", "right of -"],
+        }.AsReadOnly();
+
+    private static HashSet<string> KnownRedundantCells() =>
+        RedundantParentheses
+            .SelectMany(kv => kv.Value.Select(position => $"{kv.Key} in {position}"))
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The exempt set names cells, so a shape or a position that leaves the
+    /// grid must not leave a name behind. A stale name would exempt a cell that
+    /// no longer exists, and hide the pair that replaced it.
+    /// </summary>
+    [Fact]
+    public void EveryExemptCell_NamesACoordinateTheGridOffers()
+    {
+        var positions = AllPositions().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        var shapes = ShapeSpellings().Keys.ToHashSet(StringComparer.Ordinal);
+
+        var staleShapes = RedundantParentheses.Keys
+            .Where(shape => !shapes.Contains(shape))
+            .OrderBy(shape => shape, StringComparer.Ordinal)
+            .ToArray();
+        Assert.True(staleShapes.Length == 0,
+            "The exempt set names " + string.Join(", ", staleShapes) + ", which the grid no longer spells.");
+
+        var stalePositions = RedundantParentheses.Values.SelectMany(v => v)
+            .Distinct(StringComparer.Ordinal)
+            .Where(position => !positions.Contains(position))
+            .OrderBy(position => position, StringComparer.Ordinal)
+            .ToArray();
+        Assert.True(stalePositions.Length == 0,
+            "The exempt set names " + string.Join(", ", stalePositions) + ", which the grid no longer offers.");
+    }
 
     /// <summary>
     /// Whether <paramref name="text"/> holds two spaces in a row where one

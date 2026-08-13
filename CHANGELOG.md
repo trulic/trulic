@@ -148,8 +148,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   comparison cannot see. Every mutation the golden killed still dies, and the
   counts are in the pull request. The property found what the golden hid: the
   printer writes 92 parenthesis pairs the grammar does not need. Removing one
-  changes what a user sees, so `FormatterPrecedenceGridTests` counts them and a
-  93rd fails the gate.
+  changes what a user sees, so `FormatterPrecedenceGridTests` records them and
+  does not fix them. It records each one by IDENTITY — the cell it lives in, in
+  the grid's own shape-and-position coordinates. A total cannot see a swap: one
+  branch stops writing a known pair, another starts writing one elsewhere, the
+  total holds at 92, and no tree moves. A pair that arrives, disappears or moves
+  now fails, and the failure prints the difference and not the set.
 
 - **`compile format` keeps every term of a colon-bound expectation, and keeps
   a nested one nested.** The formatter deleted a term:
