@@ -849,7 +849,10 @@ public static class ParserEmitter
 
     private static string Quote(string s) => "\"" + CommonEmitter.EscapeStringLiteral(s) + "\"";
 
-    private const string SupportClassBody = """
+    // The instant format arrays are RENDERED from `HostInstantFormats`, not
+    // written out here: the compile-time `DateTime`-literal rule matches the
+    // same table, so a text the boundary refuses cannot compile as a literal.
+    private static readonly string SupportClassBody = $$"""
         [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
         internal static class __TrulicParseSupport
         {
@@ -1078,9 +1081,7 @@ public static class ParserEmitter
             }
 
             private const System.Globalization.DateTimeStyles InstantStyles =
-                System.Globalization.DateTimeStyles.AssumeUniversal
-                | System.Globalization.DateTimeStyles.AdjustToUniversal
-                | System.Globalization.DateTimeStyles.AllowWhiteSpaces;
+                {{Analysis.HostInstantFormats.RenderCSharpStyles()}};
 
             // A text names an instant only when it gives a date, a time of day,
             // and a zone. Every format here demands all three, so no zone-less
@@ -1091,22 +1092,7 @@ public static class ParserEmitter
             // and a misread there returns a wrong instant rather than a refusal.
             private static readonly string[] ZonedInstantFormats =
             {
-                "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
-                "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'z'",
-                "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz",
-                "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzz",
-                "yyyy-MM-dd HH:mm:ss.FFFFFFF'Z'",
-                "yyyy-MM-dd HH:mm:ss.FFFFFFF'z'",
-                "yyyy-MM-dd HH:mm:ss.FFFFFFFzzz",
-                "yyyy-MM-dd HH:mm:ss.FFFFFFFzz",
-                "yyyy-MM-dd'T'HH:mm'Z'",
-                "yyyy-MM-dd'T'HH:mm'z'",
-                "yyyy-MM-dd'T'HH:mmzzz",
-                "yyyy-MM-dd'T'HH:mmzz",
-                "yyyy-MM-dd HH:mm'Z'",
-                "yyyy-MM-dd HH:mm'z'",
-                "yyyy-MM-dd HH:mmzzz",
-                "yyyy-MM-dd HH:mmzz",
+        {{Analysis.HostInstantFormats.RenderCSharpZonedFormats("        ")}}
             };
 
             // The zoned shapes above with the designator removed. These separate
@@ -1114,11 +1100,7 @@ public static class ParserEmitter
             // a host branches on names the part it has to supply.
             private static readonly string[] ZonelessInstantFormats =
             {
-                "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF",
-                "yyyy-MM-dd HH:mm:ss.FFFFFFF",
-                "yyyy-MM-dd'T'HH:mm",
-                "yyyy-MM-dd HH:mm",
-                "yyyy-MM-dd",
+        {{Analysis.HostInstantFormats.RenderCSharpZonelessFormats("        ")}}
             };
 
         """;

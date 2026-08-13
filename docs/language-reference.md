@@ -652,7 +652,7 @@ Example C# mapping:
 **Host instants: the offset comes from the value, never from the machine.** A
 `DateTime` is one exact instant, so a boundary parser accepts a host value only
 when that value carries its own offset. The rule is one line, and
-the ADR "Host instants must carry their own offset" records why it
+[ADR-0022](adr/0022-host-instants-must-carry-their-own-offset.md) records why it
 refuses instead of repairing.
 
 | Boundary input | Result |
@@ -680,10 +680,46 @@ by inspecting the text instead would mean classifying a format space the compile
 does not define, where a misreading returns a wrong instant rather than a
 refusal.
 
+`MissingTimeZone` is reserved for a text whose zone is the **only** missing
+part, so the remedy it names always works: every such text is an accepted one
+with the zone removed, and putting the zone back is enough. A text with no time
+of day — `2026-06-11`, or `2026-06-11+02:00` — is `InvalidFormat` instead. It
+names a day rather than a moment, and accepting it would invent a `00:00` the
+text never stated; calling it a missing zone would advise adding `Z`, which no
+accepted format matches.
+
 A `Date` or a `Time` field is not an instant, so this rule condemns no value
 there: a `System.DateTime` is accepted under every `Kind`, because reading its
 date or time part applies no offset. A `System.DateTimeOffset` gives its **UTC**
 date and time, which is the same instant the `DateTime` row denotes.
+
+**A `DateTime` literal obeys the same rule.** A literal in Trulic source is text,
+so it must carry its own offset too. `"2026-01-01T00:00:00Z"` and
+`"2026-01-01T02:00:00+02:00"` compile; `"2026-01-01T00:00:00"` and
+`"2026-01-01"` are `TRULIC2105`, and so is any text outside the accepted instant
+formats above. The compiler matches the same closed format set the boundary
+parser matches, so a text a host may pass in is a text an author may write down.
+The refusal is a soundness floor: a literal in a `verify` row that took its
+offset from the machine made the tool that promises a machine-independent answer
+produce a machine-dependent one, which is the worse half of the defect.
+
+**Every generated ingress normalizes to UTC.** A `DateTimeOffset` that reaches
+generated code at a non-zero offset is stored at offset zero: `shape` and
+`entity` record constructors, their properties (so a `with` expression and an
+object initializer normalize as well as the constructor), union variant
+factories, alias conversions, function parameters, capability parameters
+(`Moment`), and transition entry methods. `+02:00` is legal input and loses
+nothing — it names an exact instant, and normalization reads the offset from the
+value. This is what makes "a stored instant sits at offset zero" an invariant
+rather than a convention: a `shape` constructor is public, so a host reaches the
+domain without passing a boundary parser.
+
+Two limits are deliberate. Normalization cannot repair a host `System.DateTime`
+with `Kind.Unspecified`, because that value is already the wrong instant before
+generated code runs — the analyzer shipped with the source generator refuses that
+conversion where it happens. And an instant that reaches storage only through a
+**type parameter** — `Box<DateTime>` over `shape Box<T> { Item: T }` — keeps the
+offset it arrived with, because the generic definition cannot normalize a `T`.
 
 There is no `float` / `double`. `Decimal` is the only fractional type, because
 IEEE 754 cannot be soundly encoded against the narrow SMT tier — admitting it
@@ -746,6 +782,51 @@ two sanctioned ingest seams:
 implicit conversions bypass normalization. Route untrusted or user-entered text
 through the boundary parsers; host code that constructs values directly is
 responsible for handing over NFC strings.
+
+**Concatenation joins text with text.** `+` on a `String` requires the other
+operand to be a `String` too. `label + "!"` compiles, and so does `label + code`
+where `code` is a constrained alias over `String` — an alias renames its base and
+does not change how the value renders. Every other operand is `TRULIC2106`.
+
+The reason is the same one that governs an instant's offset. `label + at`
+compiled to an implicit host `ToString()` under the **ambient culture**, so one
+value produced different text on different machines: measured over seven
+cultures, one `DateTime` renders seven ways in three different calendars, a
+`Decimal` five ways and an `Integer` four. A `pure` function returned a
+machine-dependent answer. An implicit rendering also picks a format the domain
+never chose, which is why `Boolean`, `Uuid` and `Bytes` are refused as well even
+though their text is the same in every culture: `"True"` and `"System.Byte[]"`
+are no more chosen than `"01.01.2026"`. State the format where the text is
+built — that belongs at the host boundary, with presentation, not in the domain.
+
+**Rendering a value is explicit: `.text`.** Because `+` refuses to render, the
+language supplies the rendering the domain asks for by name. `value.text` is a
+built-in projection to `String`, available on every value with no import —
+beside `.length`, and for the same reason: it is a projection of a built-in, not
+a library function. It is also the migration path out of `TRULIC2106`, and a
+non-overridable refusal must not send an author looking for an import.
+
+```trulic ignore
+return s.Label + " @ " + s.At.text
+```
+
+`.text` is a function of the **value alone** — no ambient culture, no ambient
+time zone — and for every type with a Trulic literal spelling it produces that
+spelling, so the text parses back to the same value through the boundary parser:
+
+| Type | `.text` |
+| :--- | :--- |
+| `DateTime` | `2026-01-01T00:00:00.0000000+00:00` (ISO 8601, offset zero) |
+| `Date` / `Time` | `2026-01-01` / `09:30:00` |
+| `Boolean` | `true` / `false` — Trulic's spelling, not the host's `True` |
+| `Integer` / `Decimal` | `-1234567` / `-1234.5` |
+| `Uuid` | canonical RFC 4122 |
+| `Bytes` | lowercase hex |
+| `String` | the value itself |
+
+That round trip is what makes each format a decision rather than a preference:
+`.text` emits the same spellings §3.1 accepts, so a value can leave the domain
+as text and come back without a format being agreed anywhere else.
 
 **`contains` and `split`.** `s.contains(t)` is an ordinal substring test; every
 string contains the empty string. `s.split(sep)` splits on the ordinal

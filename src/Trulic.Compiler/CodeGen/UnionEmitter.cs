@@ -70,6 +70,7 @@ public static class UnionEmitter
                     $"{CommonEmitter.ResolveType(f.Type)} {f.Name}"));
                 sb.AppendLine($"        public sealed record {variant.Name}({fields}) : {name}{typeParamStr}");
                 sb.AppendLine("        {");
+                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: "            ");
                 var variantFields = variant.Fields.Select(f => f.Name).ToList();
                 CommonEmitter.EmitValueEquality(
                     sb, variant.Name, variantFields, derived: true, indent: "            ");

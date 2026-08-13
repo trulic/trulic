@@ -9,6 +9,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed (breaking)
 
+- **BREAKING: a `DateTime` literal must carry its own offset, and a `String`
+  concatenates only with a `String`** (#724, ADR-0022). The emit-time half of
+  the same rule: the offset comes from the value, never from the machine.
+  A `DateTime` literal lowered to `DateTimeOffset.Parse`, whose
+  `DateTimeStyles` default reads the **machine's** zone for offset-less text. A
+  literal in a `verify` row or an `example` therefore denoted a different
+  instant on a different machine — the tool that promises a machine-independent
+  answer producing a machine-dependent one. An offset-less literal is now
+  **`TRULIC2105`**, matched against the same closed ISO 8601 format set the
+  boundary parser matches, so a text a host may pass in is a text an author may
+  write down. Nothing committed changes: every `DateTime` literal in
+  `examples/`, `probes/`, `stdlib/` and `docs/` already carries `Z`.
+  `String + DateTime` type-checked and emitted `checked(a + b)`, which C#
+  resolves to an implicit host `ToString()` under the **ambient culture**. One
+  instant rendered seven ways across seven cultures, in three different
+  calendars, so a `pure` function was machine-dependent on the offset AND on
+  the culture — the culture axis #471 closed, reached by a path that issue
+  never covered. `String + T` for any `T` that is not a `String` is now
+  **`TRULIC2106`**. The rule is over the mechanism, not over the
+  culture-sensitive types: an implicit rendering picks a format the domain
+  never chose, so `Boolean`, `Uuid` and `Bytes` are refused too. A `String`
+  concatenated with a `String`, or with a constrained alias over one, is
+  unchanged. **This refuses programs that compile today** and leaves no way to
+  render a value as text inside the domain — but there was no
+  machine-independent way to do it either, so nothing correct is lost.
+  Formatting belongs at the host boundary, with presentation.
+  Every public member a Trulic emitter generates now normalizes a
+  `DateTimeOffset` input to UTC — `shape` / `entity` constructors and their
+  properties (so a `with` expression and an object initializer normalize as
+  well as the constructor), union variant factories, alias conversions,
+  function parameters, `Moment` capability parameters, and transition entry
+  methods. A host that stored `+02:00` through a generated constructor now
+  reads back the same instant at offset zero. Two limits are stated in §3.1: a
+  `Kind.Unspecified` host `System.DateTime` is the analyzer's to refuse, and an
+  instant reached only through a type parameter is not normalized.
+  A text with a date and **no time of day** — `2026-06-11` — now reports
+  `InvalidFormat` rather than `MissingTimeZone`, at the boundary and in a
+  literal alike. `MissingTimeZone` promises a remedy that works, and this one
+  did not: `2026-06-11Z` matches no accepted format, so a host adding the zone
+  the code asked for met a second refusal. It is also the rule already applied
+  to `2026-06-11+02:00` — a text with no time of day names a day rather than a
+  moment. Both directions are pinned, including that supplying the zone to any
+  `MissingTimeZone` text is accepted.
+  The refusal has an explicit replacement: **`value.text`**, a new built-in
+  projection to `String`, available on every value with no import — beside
+  `.length`, and for the same reason. It renders from the value alone, with no
+  ambient culture and no ambient time zone, and for every type with a Trulic
+  literal spelling it produces that spelling, so `.text` output parses back to
+  the same value through the boundary parser. An instant renders ISO 8601 at
+  offset zero; a `Boolean` renders `true`/`false`, Trulic's spelling rather than
+  the host's `True`. **This adds to the Runtime ABI**: `Trulic.Runtime.TrulicText`
+  is a new public type, because the projection is emitted into host code and
+  must be callable there.
+  Both refusals are soundness floors: no `trulic.json` key lowers either,
+  because a severity knob would change the instant a verified rule computes.
+  `docs/parse-codes.md` and `ParserEmitter.StandardCodes` were kept in step by
+  hand; a correspondence test now derives one side from the code and the other
+  from the document.
+
 - **BREAKING: a boundary `DateTime` must carry its own offset** (#724). The
   offset comes from the value, never from the machine.
   The generated parser accepted a host `System.DateTime` through C#'s implicit

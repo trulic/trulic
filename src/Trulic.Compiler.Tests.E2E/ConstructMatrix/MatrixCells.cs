@@ -62,7 +62,110 @@ internal static class MatrixCells
         .. SubjectTyping(),
         .. BindingEnvironments(),
         .. QualifiedNameHeads(),
+        .. HostInstants(),
     ];
+
+    // ---------------------------------------------------------------------
+    // Family 9: HOST INSTANTS (#724) — "the offset comes from the value, never
+    // from the machine". Two new non-overridable errors, each crossed on its
+    // own axis, and each with its legal twin: a new diagnostic gets no evidence
+    // from a corpus written before it existed, so the silence half is written
+    // out rather than assumed.
+    //
+    // TRULIC2105 axis — the TEXT a `DateTime` literal carries: zoned (legal),
+    // zone-missing, and outside the instant formats entirely. The POSITION axis
+    // is crossed in `HostInstantEmitRuleTests.LiteralPositions` rather than
+    // here, because the matrix classifies whole modules and the position axis
+    // needs nine of them to say one thing.
+    //
+    // TRULIC2106 axis — the OTHER OPERAND of a `String +`: an instant, a
+    // number, a value whose rendering is culture-INSENSITIVE (still refused —
+    // the rule is over the mechanism, not over culture), and a `String`, which
+    // is the one operand whose text the domain chose.
+    //
+    // Excluded, with reasons: an operand the binder cannot type declines by
+    // design and is pinned by `AnUntypeableOperand_Declines`, which asserts
+    // silence on a program the matrix would classify only as "clean" — the same
+    // verdict a cell with no rule at all would earn, so it would say nothing
+    // here.
+    // ---------------------------------------------------------------------
+    private static IEnumerable<MatrixCell> HostInstants()
+    {
+        foreach (var (axis, text, legal) in new[]
+        {
+            ("zoned", "2026-01-01T00:00:00Z", true),
+            ("offset", "2026-01-01T02:00:00+02:00", true),
+            ("zone-missing", "2026-01-01T00:00:00", false),
+            ("date-only", "2026-01-01", false),
+            ("not-an-instant", "01/01/2026 00:00:00 +02:00", false),
+        })
+        {
+            yield return new MatrixCell($"instant-literal/{axis}/field-and-verify-row", $$"""
+                module Matrix.Cell
+
+                shape Event {
+                  At: DateTime
+
+                  example Sample { At: "{{text}}" }
+                }
+
+                pure Stamp(): DateTime
+                  verify "stamps" {
+                    () == "{{text}}"
+                  }
+                {
+                  return "{{text}}";
+                }
+                """, expectLegal: legal, requiredCode: legal ? null : "TRULIC2105");
+        }
+
+        foreach (var (axis, field, operand, legal) in new[]
+        {
+            ("instant", "At: DateTime", "s.At", false),
+            ("date", "At: Date", "s.At", false),
+            ("decimal", "At: Decimal", "s.At", false),
+            ("integer", "At: Integer", "s.At", false),
+            ("culture-insensitive", "At: Boolean", "s.At", false),
+            ("string-field", "At: String", "s.At", true),
+            ("string-literal", "At: String", "\"!\"", true),
+            // The EXPLICIT replacement, crossed on the same axis as the
+            // refusals: a rule that stopped firing once `.text` existed would
+            // be the worse outcome, so both live in one family.
+            ("text-of-instant", "At: DateTime", "s.At.text", true),
+            ("text-of-decimal", "At: Decimal", "s.At.text", true),
+            ("text-of-boolean", "At: Boolean", "s.At.text", true),
+        })
+        {
+            yield return new MatrixCell($"implicit-rendering/{axis}/function-body", $$"""
+                module Matrix.Cell
+
+                shape Stamped {
+                  Label: String
+                  {{field}}
+                }
+
+                pure Render(s: Stamped): String
+                  verify "renders" {
+                    (Stamped { Label: "x", At: {{MatrixSample(field)}} }) == "x"
+                  }
+                {
+                  return s.Label + {{operand}};
+                }
+                """, expectLegal: legal, requiredCode: legal ? null : "TRULIC2106");
+        }
+    }
+
+    /// <summary>A legal value for the declared field type, so the verify row
+    /// the matrix requires does not itself decide the cell.</summary>
+    private static string MatrixSample(string field) => field switch
+    {
+        "At: DateTime" => "\"2026-01-01T00:00:00Z\"",
+        "At: Date" => "\"2026-01-01\"",
+        "At: Decimal" => "1.5",
+        "At: Boolean" => "true",
+        "At: String" => "\"y\"",
+        _ => "1",
+    };
 
     // ---------------------------------------------------------------------
     // Family 5b: MATCH SUBJECT KIND (#603) — the axis that decides whether the

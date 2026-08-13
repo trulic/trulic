@@ -24,6 +24,7 @@ public static class CapabilitiesFunctions
     /// </remarks>
     public static string Stamp(string label, DateTimeOffset moment, Guid causeId)
     {
+        moment = moment.ToUniversalTime();
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "label", label);
         return label;
     }

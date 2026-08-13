@@ -144,6 +144,14 @@ public sealed class HostInstantAcceptanceTests
     /// <summary>
     /// A date and time with the zone, and only the zone, missing. This is the
     /// case a host can act on, so it is the case that earns the dedicated code.
+    /// <para>
+    /// A BARE DATE is not here. It was, and that made the code advise a fix
+    /// that does not work: <c>2026-06-11Z</c> matches no zoned format, so the
+    /// host would add the zone the message asked for and meet a second
+    /// refusal. It now reports <c>InvalidFormat</c> with the malformed texts,
+    /// beside <c>2026-06-11+02:00</c> — the same rule, since a text with no
+    /// time of day names a day rather than a moment.
+    /// </para>
     /// </summary>
     public static TheoryData<string> ZonelessTexts() => new()
     {
@@ -151,8 +159,25 @@ public sealed class HostInstantAcceptanceTests
         "2026-06-11 09:30:00",
         "2026-06-11T09:30",
         "2026-06-11T09:30:00.1234567",
-        "2026-06-11",
     };
+
+    /// <summary>
+    /// The dedicated code's PROMISE, asserted rather than described: for every
+    /// text that reports <c>MissingTimeZone</c>, doing what the code asks —
+    /// supplying the zone — produces a text the parser accepts. Without this
+    /// the set could drift back to holding a shape whose remedy fails, which is
+    /// exactly the defect this round fixed.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ZonelessTexts))]
+    public void AddingTheZone_ToAMissingTimeZoneText_IsAccepted(string text)
+    {
+        foreach (var zoned in new[] { text + "Z", text + "+02:00" })
+        {
+            var (ok, errors, _) = Parse("Event", EventInput(zoned));
+            Assert.True(ok, $"'{zoned}' — the remedy MissingTimeZone advises: {Describe(errors)}");
+        }
+    }
 
     [Theory]
     [MemberData(nameof(ZonelessTexts))]
@@ -182,6 +207,11 @@ public sealed class HostInstantAcceptanceTests
         "2026-06-11 +02:00",
         "2026-06-11 -05:00",
         "2026-06-11+02:00",
+        // A bare date is the same rule with the zone gone too: it lacks the
+        // time AND the zone, so it is further from an instant, not closer.
+        // Calling it MissingTimeZone advised adding 'Z', which matches no
+        // zoned format.
+        "2026-06-11",
         // A bare time carries no date.
         "09:30:00",
         // DateTimeOffset holds 100ns ticks, so a sub-tick fraction cannot be

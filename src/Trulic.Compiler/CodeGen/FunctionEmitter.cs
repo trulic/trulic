@@ -272,6 +272,13 @@ public static class FunctionEmitter
         // plumbing below are compiler-synthesized — reset them to #line default
         // so they claim no .trulic location. User statements re-assert #line N.
         sb.Append(ExpressionEmitter.ResetLineMapping(indent));
+        // The offset comes from the value, never from the machine (#724): a
+        // parameter is a generated ingress, so it is normalized before the body
+        // — and before the binding records, which then trace the value the body
+        // actually reads.
+        sb.Append(CommonEmitter.EmitInstantParameterNormalization(decl.Params, indent));
+        if (decl.Kind == FunctionKind.Contextual)
+            sb.Append(CommonEmitter.EmitCapabilityInstantNormalization(decl.Capabilities, indent));
         // #344: record the input parameters first (binding ids 0..n-1) so the
         // failure trace shows what the function was called with.
         EmitParameterBindings(sb, decl, indent);

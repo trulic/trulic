@@ -515,6 +515,17 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 AliasMixingAnalyzer.Analyze(module, rewrittenModules, tables[module.Name]));
 
+        // Phase 23: no implicit rendering (#724, TRULIC2106). `String + T`
+        // emits `checked(a + b)`, which C# resolves to the host's `ToString()`
+        // under the ambient culture — a format the domain never chose, and a
+        // machine-dependent answer out of a `pure` function. Runs on the
+        // rewritten AST that codegen sees, over EVERY expression the module
+        // carries (verify rows and example values lower through the same
+        // ExpressionEmitter as a function body).
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                ImplicitRenderingAnalyzer.Analyze(module, rewrittenModules));
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no

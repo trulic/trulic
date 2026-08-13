@@ -1206,6 +1206,51 @@ public static class DiagnosticCodes
     /// </summary>
     public const string TransitionNameCapturesEmittedType = "TRULIC2104";
 
+    /// <summary>
+    /// A string literal in a <c>DateTime</c> position does not carry its own
+    /// offset (#724). The literal lowers to <c>DateTimeOffset.Parse</c>, whose
+    /// <c>DateTimeStyles</c> default reads the MACHINE's zone for offset-less
+    /// text, so a literal in a <c>verify</c> row or an <c>example</c> denoted a
+    /// different instant on a different machine — the tool that promises a
+    /// machine-independent answer producing a machine-dependent one.
+    /// <para>
+    /// The accepted set is <c>HostInstantFormats</c>, the same closed table the
+    /// boundary parser matches, so a text the boundary refuses cannot compile
+    /// as a literal either. The message separates the two failures: a
+    /// well-formed text whose zone is the one missing part, and a text that
+    /// names no instant at all.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable. A severity knob here would change
+    /// the instant a verified rule computes, which is the soundness floor the
+    /// ADR "Host instants must carry their own offset" states.
+    /// </para>
+    /// </summary>
+    public const string InstantLiteralWithoutOffset = "TRULIC2105";
+
+    /// <summary>
+    /// A <c>+</c> concatenates a <c>String</c> with an operand of another type
+    /// (#724). The emitted <c>checked(a + b)</c> resolves to an implicit
+    /// <c>ToString()</c> under the ambient culture, so one value produces
+    /// different text on different machines: measured over seven cultures, one
+    /// instant renders seven ways in three calendars, a <c>Decimal</c> five
+    /// ways and an <c>Integer</c> four.
+    /// <para>
+    /// The rule is over the MECHANISM — an implicit rendering picks a format
+    /// the domain never chose — not over the culture-sensitive types, so it
+    /// also refuses <c>Boolean</c>, <c>Uuid</c> and <c>Bytes</c>, whose fixed
+    /// renderings (<c>"True"</c>, <c>"System.Byte[]"</c>) are equally unchosen.
+    /// Both operands must type positively; an operand the binder cannot type
+    /// declines.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable. The same soundness floor: an
+    /// overridable severity would let a verified <c>pure</c> function keep a
+    /// machine-dependent result.
+    /// </para>
+    /// </summary>
+    public const string ImplicitRendering = "TRULIC2106";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

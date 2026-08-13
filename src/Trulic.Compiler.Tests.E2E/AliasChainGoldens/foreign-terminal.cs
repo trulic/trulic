@@ -299,9 +299,7 @@ internal static class __TrulicParseSupport
     }
 
     private const System.Globalization.DateTimeStyles InstantStyles =
-        System.Globalization.DateTimeStyles.AssumeUniversal
-        | System.Globalization.DateTimeStyles.AdjustToUniversal
-        | System.Globalization.DateTimeStyles.AllowWhiteSpaces;
+        System.Globalization.DateTimeStyles.AllowWhiteSpaces | System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal;
 
     // A text names an instant only when it gives a date, a time of day,
     // and a zone. Every format here demands all three, so no zone-less
@@ -339,7 +337,6 @@ internal static class __TrulicParseSupport
         "yyyy-MM-dd HH:mm:ss.FFFFFFF",
         "yyyy-MM-dd'T'HH:mm",
         "yyyy-MM-dd HH:mm",
-        "yyyy-MM-dd",
     };
     internal static bool TryBytes(object? raw, out byte[] value)
     {
@@ -753,9 +750,7 @@ internal static class __TrulicParseSupport
     }
 
     private const System.Globalization.DateTimeStyles InstantStyles =
-        System.Globalization.DateTimeStyles.AssumeUniversal
-        | System.Globalization.DateTimeStyles.AdjustToUniversal
-        | System.Globalization.DateTimeStyles.AllowWhiteSpaces;
+        System.Globalization.DateTimeStyles.AllowWhiteSpaces | System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal;
 
     // A text names an instant only when it gives a date, a time of day,
     // and a zone. Every format here demands all three, so no zone-less
@@ -793,7 +788,6 @@ internal static class __TrulicParseSupport
         "yyyy-MM-dd HH:mm:ss.FFFFFFF",
         "yyyy-MM-dd'T'HH:mm",
         "yyyy-MM-dd HH:mm",
-        "yyyy-MM-dd",
     };
     internal static bool TryBytes(object? raw, out byte[] value)
     {
@@ -1179,9 +1173,7 @@ internal static class __TrulicParseSupport
     }
 
     private const System.Globalization.DateTimeStyles InstantStyles =
-        System.Globalization.DateTimeStyles.AssumeUniversal
-        | System.Globalization.DateTimeStyles.AdjustToUniversal
-        | System.Globalization.DateTimeStyles.AllowWhiteSpaces;
+        System.Globalization.DateTimeStyles.AllowWhiteSpaces | System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal;
 
     // A text names an instant only when it gives a date, a time of day,
     // and a zone. Every format here demands all three, so no zone-less
@@ -1219,7 +1211,6 @@ internal static class __TrulicParseSupport
         "yyyy-MM-dd HH:mm:ss.FFFFFFF",
         "yyyy-MM-dd'T'HH:mm",
         "yyyy-MM-dd HH:mm",
-        "yyyy-MM-dd",
     };
     internal static bool TryBytes(object? raw, out byte[] value)
     {

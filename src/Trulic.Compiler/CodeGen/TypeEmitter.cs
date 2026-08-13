@@ -42,6 +42,13 @@ public static class TypeEmitter
         sb.AppendLine($"    {baseType} Value) : IComparable<{name}>");
         sb.AppendLine("{");
 
+        // The alias's single member is its ingress: `Create`, the from-base
+        // conversion, and the constructor all route through it, so normalizing
+        // it here covers every public path into the wrapper.
+        CommonEmitter.EmitInstantNormalization(
+            sb,
+            [new FieldDecl("Value", decl.BaseType, [], null, null, decl.Location)]);
+
         // Create factory method
         EmitCreateMethod(sb, decl, name, baseType);
 
@@ -186,6 +193,8 @@ public static class TypeEmitter
     {
         sb.AppendLine($"    public static bool Validate({baseType} value)");
         sb.AppendLine("    {");
+        sb.Append(CommonEmitter.EmitInstantParameterNormalization(
+            [new ParamDecl("value", decl.BaseType, [], decl.Location)], "        "));
         foreach (var check in decl.Checks)
         {
             var condition = ExpressionEmitter.Emit(check.Condition);

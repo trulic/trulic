@@ -266,6 +266,143 @@ public static class CommonEmitter
         sb.AppendLine();
     }
 
+    // -----------------------------------------------------------------------
+    // Instant normalization at a generated ingress
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// The expression that normalizes <paramref name="expr"/> to UTC, or null
+    /// when <paramref name="type"/> carries no instant a generated ingress can
+    /// reach.
+    ///
+    /// <para>Every public member a Trulic emitter generates normalizes a
+    /// <c>DateTimeOffset</c> input to UTC (the ADR "Host instants must carry
+    /// their own offset"). <c>ToUniversalTime</c> reads the value's OWN offset
+    /// and never the machine's, so a <c>+02:00</c> input becomes the same
+    /// instant at offset zero on every machine. That is what makes "a stored
+    /// instant has offset zero" a real invariant rather than a convention: a
+    /// <c>shape</c> constructor is public, so a host reaches the domain without
+    /// passing a boundary parser.</para>
+    ///
+    /// <para>The recursion terminates at the OTHER generated types rather than
+    /// descending into them. A field typed by a <c>shape</c>, an
+    /// <c>entity</c>, a <c>union</c> or an alias holds a value that was built
+    /// through that type's own ingress, which normalized it there — so
+    /// re-normalizing here would be work with no observable, and the rule stays
+    /// one rule. What genuinely declines is a type PARAMETER: <c>Batch&lt;T&gt;</c>
+    /// cannot name <c>ToUniversalTime</c> on a <c>T</c>, so an instant reaches
+    /// storage un-normalized through a generic instantiation. That gap is
+    /// stated in §3.1 and pinned by a test.</para>
+    /// </summary>
+    public static string? NormalizeInstantExpr(TypeRef type, string expr, int depth = 0)
+    {
+        if (type is null) throw new ArgumentNullException(nameof(type));
+
+        if (type is { Name: "DateTime", TypeArgs.Count: 0 })
+            return $"{expr}.ToUniversalTime()";
+
+        var element = type switch
+        {
+            { Name: "Option" or "List", TypeArgs.Count: 1 } => type.TypeArgs[0],
+            { Name: "Map", TypeArgs.Count: 2 } => type.TypeArgs[1],
+            _ => null,
+        };
+        if (element is null)
+            return null;
+
+        var item = "__u" + depth.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var inner = NormalizeInstantExpr(element, item, depth + 1);
+        if (inner is null)
+            return null;
+
+        return type.Name switch
+        {
+            "Option" => $"{expr}.Map(static {item} => {inner})",
+            "List" => $"TrulicList.Of<{ResolveType(element)}>("
+                      + $"{expr}.Select(static {item} => {inner}).ToArray())",
+            _ => $"TrulicMap.Of<{ResolveType(type.TypeArgs[0])}, {ResolveType(element)}>("
+                 + $"{expr}.Select(static __e{depth} => (__e{depth}.Key, "
+                 + $"{NormalizeInstantExpr(element, $"__e{depth}.Value", depth + 1)})).ToArray())",
+        };
+    }
+
+    /// <summary>
+    /// Emits, for each field that carries an instant, the property that
+    /// normalizes it — replacing the positional record's auto-property. The
+    /// explicit backing field is what makes the normalization cover the
+    /// <c>with</c> expression and the object initializer as well as the
+    /// constructor: an <c>init</c> auto-property would normalize only the
+    /// constructor's value, and <c>with { At = … }</c> assigns the accessor
+    /// directly.
+    /// </summary>
+    public static void EmitInstantNormalization(
+        StringBuilder sb, IReadOnlyList<FieldDecl> fields, string indent = "    ")
+    {
+        if (sb is null) throw new ArgumentNullException(nameof(sb));
+        if (fields is null) throw new ArgumentNullException(nameof(fields));
+
+        foreach (var field in fields)
+        {
+            if (NormalizeInstantExpr(field.Type, field.Name) is not { } fromParameter)
+                continue;
+
+            var backing = "__utc_" + field.Name;
+            var csType = ResolveType(field.Type);
+            var fromValue = NormalizeInstantExpr(field.Type, "value")!;
+            sb.AppendLine($"{indent}private readonly {csType} {backing} = {fromParameter};");
+            sb.AppendLine(
+                $"{indent}public {csType} {field.Name} {{ get => {backing}; "
+                + $"init => {backing} = {fromValue}; }}");
+            sb.AppendLine();
+        }
+    }
+
+    /// <summary>
+    /// Emits the statements that normalize a generated method's instant-bearing
+    /// parameters, for the parameter ingresses no record property covers: a
+    /// <c>pure</c> / <c>contextual</c> function, a <c>Moment</c> capability, a
+    /// transition entry, and an alias <c>Validate</c>. Assigning the parameter
+    /// in place keeps the emitted public signature — the parameter name is the
+    /// host API — and puts the normalized value in scope for the whole body,
+    /// including the verification binding records.
+    /// </summary>
+    public static string EmitInstantParameterNormalization(
+        IReadOnlyList<ParamDecl> parameters, string indent)
+    {
+        if (parameters is null) throw new ArgumentNullException(nameof(parameters));
+
+        var sb = new StringBuilder();
+        foreach (var parameter in parameters)
+        {
+            var name = EscapeCSharpIdentifier(parameter.Name);
+            if (NormalizeInstantExpr(parameter.Type, name) is { } normalized)
+                sb.AppendLine($"{indent}{name} = {normalized};");
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// The same normalization for a capability parameter, keyed on the C# type
+    /// the capability lowers to rather than on its name — so a future
+    /// capability that lowers to a <c>DateTimeOffset</c> is covered with no
+    /// edit here. <c>Moment</c> is the only one today (ADR-0011).
+    /// </summary>
+    public static string EmitCapabilityInstantNormalization(
+        IReadOnlyList<string> capabilities, string indent)
+    {
+        if (capabilities is null) throw new ArgumentNullException(nameof(capabilities));
+
+        var sb = new StringBuilder();
+        foreach (var capability in capabilities)
+        {
+            if (!string.Equals(MapCapabilityType(capability), "DateTimeOffset", StringComparison.Ordinal))
+                continue;
+            var name = CapabilityReference(capability);
+            sb.AppendLine($"{indent}{name} = {name}.ToUniversalTime();");
+        }
+        return sb.ToString();
+    }
+
     /// <summary>Standard using directives for generated files.</summary>
     public static string EmitUsings() =>
         """

@@ -173,8 +173,13 @@ public static class TransitionEmitter
 
         sb.AppendLine($"    public static Result<{selfType}, {errorType}> {entry.Name}{typeParamList}({paramStr})");
         sb.AppendLine("    {");
+        // The offset comes from the value, never from the machine (#724). An
+        // entry method is a generated ingress, so its instant-bearing
+        // parameters normalize before any guard or `with` update reads them.
+        sb.Append(CommonEmitter.EmitInstantParameterNormalization(entry.Params, "        "));
         // ADR-0011: capabilities are required host-supplied parameters; the
         // `with` updates and guards reference them directly, no default injected.
+        sb.Append(CommonEmitter.EmitCapabilityInstantNormalization(capabilities, "        "));
         sb.AppendLine($"        return self.{statusField} switch");
         sb.AppendLine("        {");
 

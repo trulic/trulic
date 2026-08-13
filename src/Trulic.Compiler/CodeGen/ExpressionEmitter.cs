@@ -988,6 +988,7 @@ public static class ExpressionEmitter
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
         const string Invariant = "System.Globalization.CultureInfo.InvariantCulture";
+        var instantStyles = Analysis.HostInstantFormats.RenderCSharpStyles();
         // Applied without typing the VALUE, which this method cannot do — and
         // it does not need to. Every hop's conversion is emitted in both
         // directions (`Flag`→`Bit` and `Bit`→`Flag`), so writing the hops out
@@ -1011,7 +1012,20 @@ public static class ExpressionEmitter
             switch (targetType.Name)
             {
                 case "Uuid": return $"new Guid({EmitLiteral(strLit)})";
-                case "DateTime": return $"DateTimeOffset.Parse({EmitLiteral(strLit)}, {Invariant})";
+                // The literal has already been refused unless it carries its own
+                // offset (TRULIC2105), so `AssumeUniversal` never applies and no
+                // zone comes from the machine. `AdjustToUniversal` puts the
+                // value at offset zero, which is where every generated ingress
+                // puts one — so a `+02:00` literal and its `Z` spelling are the
+                // same stored value, not merely the same instant.
+                //
+                // This is non-exact `Parse`, so it accepts MORE text than
+                // `HostInstantFormats.Classify` does. That asymmetry is safe
+                // only because analysis is the gate: no literal reaches here
+                // without matching the zoned set. It must not be read as the
+                // accepted-format rule.
+                case "DateTime":
+                    return $"DateTimeOffset.Parse({EmitLiteral(strLit)}, {Invariant}, {instantStyles})";
                 case "Date": return $"DateOnly.Parse({EmitLiteral(strLit)}, {Invariant})";
                 case "Time": return $"TimeOnly.Parse({EmitLiteral(strLit)}, {Invariant})";
             }
@@ -1107,6 +1121,13 @@ public static class ExpressionEmitter
         // dispatches (and a constrained string alias resolves via its implicit
         // conversion to string).
         MemberAccessExpr { MemberName: "length" } ma => $"TrulicString.Length({Emit(ma.Object)})",
+        // `.text` is the EXPLICIT invariant rendering (#724) — the replacement
+        // for the implicit `ToString()` that `String + T` used to emit. Like
+        // `.length` it is a compiler-known projection, not a host member: a
+        // passthrough would emit `x.text` and reach CS1061, and on a mapped host
+        // type it would be untyped passthrough (#739). One runtime owner, so a
+        // value reads the same in a domain string and in a diagnostic.
+        MemberAccessExpr { MemberName: "text" } tx => $"TrulicText.Of({Emit(tx.Object)})",
         MemberAccessExpr ma => $"{Emit(ma.Object)}.{ma.MemberName}",
         IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
         WithExpr with => EmitWith(with),
@@ -1533,6 +1554,14 @@ public static class ExpressionEmitter
             var receiver = string.Join(".", parts.Skip(1).Take(parts.Count - 2).Prepend(head));
             return $"TrulicString.Length({receiver})";
         }
+        // Same shape for `.text`: a trailing intrinsic segment on a qualified
+        // name (`Items.text` in a shape check, where `Items` parses as the head)
+        // must lower through the intrinsic, never as verbatim `.text`.
+        if (parts.Count >= 2 && parts[parts.Count - 1] == "text")
+        {
+            var receiver = string.Join(".", parts.Skip(1).Take(parts.Count - 2).Prepend(head));
+            return $"TrulicText.Of({receiver})";
+        }
         return string.Join(".", parts.Skip(1).Prepend(head));
     }
 
@@ -1692,7 +1721,7 @@ public static class ExpressionEmitter
             .Concat(ScalarLinqMap.Keys)
             .Concat(OptionWrappedMethods)
             .Select(name => name.TrimStart('.'))
-            .Concat(["split", "length"]),
+            .Concat(["split", "length", "text"]),
         StringComparer.Ordinal);
 
     /// <summary>
@@ -1739,8 +1768,9 @@ public static class ExpressionEmitter
         // the target already lowered to `TrulicString.Length(x)`, so appending
         // an argument list would double-invoke it.
         if (call.Arguments.Count == 0
-            && (call.Target is MemberAccessExpr { MemberName: "length" }
-                || call.Target is QualifiedIdentifierExpr { Parts: { Count: >= 2 } qp } && qp[qp.Count - 1] == "length"))
+            && (call.Target is MemberAccessExpr { MemberName: "length" or "text" }
+                || call.Target is QualifiedIdentifierExpr { Parts: { Count: >= 2 } qp }
+                   && qp[qp.Count - 1] is "length" or "text"))
         {
             return Emit(call.Target);
         }
