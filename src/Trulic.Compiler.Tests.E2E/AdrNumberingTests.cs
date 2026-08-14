@@ -4,16 +4,11 @@ using System.Linq;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Guards <c>docs/adr/</c> against two files that claim the same ADR number.
-/// Concurrent branches pick the next number independently, and the resulting
-/// files have different names, so git merges both without a conflict. The
-/// collision is therefore silent: a reader finds two documents that both call
-/// themselves ADR-0020, and cross-references to that number resolve to neither.
-/// This gate turns that silence into a failure.
-///
-/// A GAP is not a failure. A number is legitimately abandoned when a branch is
-/// dropped, and failing on gaps would push people to renumber merged history —
-/// which breaks the cross-references this gate exists to protect.
+/// Fails when two files in <c>docs/adr/</c> claim the same ADR number.
+/// The file names differ, so git merges both branches and reports no conflict.
+/// Nothing else fails, and a reader later finds two documents named ADR-0020.
+/// A gap does not fail: a dropped branch abandons its number, and renumbering
+/// merged history would break the references this gate protects.
 /// </summary>
 public class AdrNumberingTests
 {
@@ -54,6 +49,19 @@ public class AdrNumberingTests
             ["0020-a.md", "0021-b.md", "0023-c.md", "README.md"]);
 
         Assert.Equal("", report);
+    }
+
+    [Fact]
+    public void DuplicateNumberReport_ReadsAnAllZeroRunAsNumberZero()
+    {
+        var report = AdrNumbering.DuplicateNumberReport(
+            ["0-a.md", "0000-b.md", "0009-c.md", "9-d.md"]);
+
+        // 0000 leads 0009, so number zero keeps its place in the order.
+        Assert.Equal(
+            "ADR number 0000 is claimed by 2 files: 0-a.md, 0000-b.md\n"
+                + "ADR number 0009 is claimed by 2 files: 0009-c.md, 9-d.md",
+            report);
     }
 
     [Fact]

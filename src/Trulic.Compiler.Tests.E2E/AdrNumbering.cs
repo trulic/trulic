@@ -55,10 +55,9 @@ internal static class AdrNumbering
     }
 
     /// <summary>
-    /// Reads the run of digits the file name starts with. The number is
-    /// returned without its leading zeros, which makes it the grouping key: a
-    /// digit run of any length is held exactly, so no file name is too long to
-    /// compare.
+    /// Reads the digit run the file name starts with, less its leading zeros:
+    /// <c>0021</c> and <c>21</c> give one number, and an all-zero run gives
+    /// <c>0</c>. The number stays text, so no digit run is too long to compare.
     /// </summary>
     private static bool TryReadNumber(string fileName, out string number)
     {
@@ -68,7 +67,14 @@ internal static class AdrNumbering
             digits++;
         }
 
-        number = fileName[..digits].TrimStart('0');
-        return digits > 0;
+        if (digits == 0)
+        {
+            number = "";
+            return false;
+        }
+
+        var withoutLeadingZeros = fileName[..digits].TrimStart('0');
+        number = withoutLeadingZeros.Length == 0 ? "0" : withoutLeadingZeros;
+        return true;
     }
 }
