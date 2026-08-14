@@ -57,4 +57,4 @@ order whether or not it is written down.
 
 - §A.2 must be rewritten to defer only `entries`, naming the tuple type as its
   blocker.
-- Proofs over `keys` and `values` refuse. See ADR-0022.
+- Proofs over `keys` and `values` refuse. See ADR-0028.
