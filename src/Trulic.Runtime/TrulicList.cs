@@ -193,6 +193,26 @@ public static class TrulicList
     public static TrulicList<T> Of<T>(params T[] items) => TrulicList<T>.CreateFrom(items);
 
     /// <summary>
+    /// Materializes a sequence as a list. Compile target of the list-producing
+    /// intrinsics (`map`, `filter`, `sort`), whose LINQ lowering yields a
+    /// sequence: the result must be the ONE list type the emitted surface uses.
+    /// C# generic inference does not consider the implicit conversion from
+    /// <see cref="ImmutableList{T}"/>, so an intrinsic helper applied to any
+    /// other list type silently loses its <see cref="TrulicList{T}"/> overload
+    /// (#728).
+    /// <para>
+    /// Materializing through that conversion keeps one no-null-element policy,
+    /// including its skip for non-nullable value types — this sits on the
+    /// codegen hot path for every map/filter/sort.
+    /// </para>
+    /// </summary>
+    public static TrulicList<T> From<T>(IEnumerable<T> items)
+    {
+        if (items is null) throw new ArgumentNullException(nameof(items));
+        return items.ToImmutableList();
+    }
+
+    /// <summary>
     /// Builds a list containing <paramref name="item"/> repeated
     /// <paramref name="count"/> times; a non-positive count yields the empty
     /// list. Backs the `List.Repeat(item, count)` intrinsic — the bounded,

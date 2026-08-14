@@ -483,6 +483,166 @@ public class CollectionMapIntrinsicsE2ETests
         Assert.Equal(2, (int)method.Invoke(null, [TrulicMap.Of(("a", 1), ("b", 2))])!);
     }
 
+    /// <summary>
+    /// <c>.length</c> over a list-producing intrinsic's result — the #728 shape.
+    /// The grid pins that these COMPILE; this pins the count they return, so a
+    /// materialization that loses or duplicates elements fails here rather than
+    /// passing as "it compiles now".
+    /// </summary>
+    [Theory]
+    [InlineData("items.filter(x => x > 0)", 2)]
+    [InlineData("items.map(x => x + 1)", 3)]
+    [InlineData("items.sort(x => x)", 3)]
+    [InlineData("items.filter(x => x > 0).map(x => x + 1)", 2)]
+    public void Length_OnListProducingIntrinsicResult_ReturnsElementCount(
+        string receiver, int expected)
+    {
+        var asm = CompileToAssembly($$"""
+            module Test.Coll
+            pure Direct(items: List<Int32>): Int32
+            {
+              return {{receiver}}.length;
+            }
+
+            pure Bound(items: List<Int32>): Int32
+            {
+              let ys = {{receiver}};
+              return ys.length;
+            }
+
+            pure CallForm(items: List<Int32>): Int32
+            {
+              return {{receiver}}.length();
+            }
+            """);
+
+        var input = TrulicList.Of(-1, 2, 3);
+
+        foreach (var name in new[] { "Direct", "Bound", "CallForm" })
+            Assert.Equal(expected, (int)GetFunction(asm, "Test.Coll", name).Invoke(null, [input])!);
+    }
+
+    /// <summary>
+    /// One list type appears in the emitted surface — #728's second acceptance
+    /// criterion, stated as a property over the emitted text.
+    /// <para>
+    /// Asserting the RETURNED value's type cannot state this: a declared return
+    /// type applies the implicit conversion, so the call hands back a
+    /// <c>TrulicList</c> whichever type the intrinsic produced. The type split
+    /// is only observable where no declared type coerces it — an intermediate
+    /// <c>var</c> binding — and it is the emitted text that says so.
+    /// <c>ImmutableDictionary</c> stays legal: the boundary parsers emit it, and
+    /// no intrinsic dispatches on it.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void EmittedSurface_CarriesNoImmutableList()
+    {
+        var emitted = CSharpEmitter.Emit(TrulicParser.Parse("""
+            module Test.Coll
+            pure Bound(items: List<Int32>): Int32
+            {
+              let ys = items.filter(x => x > 0);
+              let zs = ys.map(x => x + 1);
+              let ws = zs.sort(x => x);
+              return ws.length;
+            }
+
+            pure Nested(items: List<Int32>): List<Int32>
+            {
+              return items.filter(x => x > 0).map(x => x + 1).sort(x => x);
+            }
+            """)).ToList();
+
+        Assert.NotEmpty(emitted);
+        foreach (var file in emitted)
+        {
+            Assert.DoesNotContain("ImmutableList", file.SourceText, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// The CALL spelling of <c>.length</c> on each receiver the member accepts.
+    /// <c>ExpressionEmitter</c> has carried a branch for this form throughout,
+    /// but <c>length</c> was absent from <c>IntrinsicMemberCalls</c>, so the
+    /// unknown-member-call analyzer refused the program before the branch could
+    /// run (#728).
+    /// </summary>
+    [Fact]
+    public void LengthCallForm_OnEveryReceiver_ReturnsTheSameCountAsTheMemberForm()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure ListSize(items: List<Int32>): Int32
+            {
+              return items.length();
+            }
+
+            pure MapSize(m: Map<String, Int32>): Int32
+            {
+              return m.length();
+            }
+
+            pure TextSize(s: String): Int32
+            {
+              return s.length();
+            }
+            """);
+
+        Assert.Equal(3, (int)GetFunction(asm, "Test.Coll", "ListSize")
+            .Invoke(null, [TrulicList.Of(1, 2, 3)])!);
+        Assert.Equal(2, (int)GetFunction(asm, "Test.Coll", "MapSize")
+            .Invoke(null, [TrulicMap.Of(("a", 1), ("b", 2))])!);
+        Assert.Equal(4, (int)GetFunction(asm, "Test.Coll", "TextSize")
+            .Invoke(null, ["café"])!);
+    }
+
+    /// <summary>
+    /// `.text` is the other built-in projection (#724), and it carried the same
+    /// vocabulary split as `.length`: the emitter lowers both spellings, but
+    /// `text` was absent from <c>IntrinsicMemberCalls</c>, so the analyzer
+    /// refused the CALL form on every receiver — and suggested `get`, which
+    /// renders nothing. Both spellings must produce the one rendering.
+    /// </summary>
+    [Fact]
+    public void TextCallForm_MatchesTheMemberForm()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure ListMember(items: List<Int32>): String
+            {
+              return items.text;
+            }
+
+            pure ListCall(items: List<Int32>): String
+            {
+              return items.text();
+            }
+
+            pure NumberCall(n: Integer): String
+            {
+              return n.text();
+            }
+
+            pure FlagCall(b: Boolean): String
+            {
+              return b.text();
+            }
+            """);
+
+        var input = TrulicList.Of(1, 2, 3);
+        var member = (string)GetFunction(asm, "Test.Coll", "ListMember").Invoke(null, [input])!;
+        var call = (string)GetFunction(asm, "Test.Coll", "ListCall").Invoke(null, [input])!;
+
+        Assert.Equal(member, call);
+        Assert.Equal("[1, 2, 3]", call);
+        Assert.Equal("-1234", (string)GetFunction(asm, "Test.Coll", "NumberCall")
+            .Invoke(null, [-1234L])!);
+        // Trulic's spelling, not the host's `True` (§3.1.2).
+        Assert.Equal("true", (string)GetFunction(asm, "Test.Coll", "FlagCall")
+            .Invoke(null, [true])!);
+    }
+
     // -----------------------------------------------------------------
     // List.Repeat — count-driven list construction.
     // -----------------------------------------------------------------

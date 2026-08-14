@@ -338,13 +338,13 @@ public static class ManifestEmitter
         sb.AppendLine("#nullable enable");
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Collections.Generic;");
-        // Matches the domain emitters' standard block (CommonEmitter.EmitUsings):
-        // a verify-row value lowers through the same ExpressionEmitter as a
+        // A verify-row value lowers through the same ExpressionEmitter as a
         // function body, so a collection intrinsic in a row
-        // (`[1, 2].map(x => x * 2)`) emits `.Select(...).ToImmutableList()` and
-        // needs the same System.Linq / System.Collections.Immutable the domain
-        // code already imports.
-        sb.AppendLine("using System.Collections.Immutable;");
+        // (`[1, 2].map(x => x * 2)`) emits `.Select(...)` and needs the same
+        // System.Linq the domain code imports. The domain block also carries
+        // System.Collections.Immutable for the boundary parsers'
+        // ImmutableDictionary; a manifest emits no parser, and since #728 no
+        // intrinsic lowers to an immutable-collection type.
         sb.AppendLine("using System.Linq;");
         sb.AppendLine("using Trulic.Runtime;");
         sb.AppendLine("using Trulic.Runtime.Verification;");

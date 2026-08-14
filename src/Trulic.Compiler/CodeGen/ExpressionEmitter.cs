@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Text;
 using Trulic.Compiler.Ast;
 
@@ -1632,9 +1633,10 @@ public static class ExpressionEmitter
         { ".set", ".Set" },
     };
 
-    /// <summary>LINQ(-shaped) methods that return collections — must wrap with
-    /// ToImmutableList. `.sort` lowers to the runtime's TrulicSortBy extension
-    /// rather than raw OrderBy: the default comparer for a string key is
+    /// <summary>LINQ(-shaped) methods that return collections — must be
+    /// materialized as TrulicList, the one list type the emitted surface uses
+    /// (#728). `.sort` lowers to the runtime's TrulicSortBy extension rather
+    /// than raw OrderBy: the default comparer for a string key is
     /// CurrentCulture, and Trulic string ordering is ordinal (#375).</summary>
     private static readonly Dictionary<string, string> CollectionLinqMap = new()
     {
@@ -1699,6 +1701,10 @@ public static class ExpressionEmitter
             ? constructor
             : null;
 
+    /// <summary>The names <see cref="EmitCall"/> lowers through a branch of its
+    /// own rather than a dispatch table.</summary>
+    private static readonly string[] BespokeLoweredMethods = ["split", "length", "text"];
+
     /// <summary>
     /// Every method name <see cref="EmitCall"/> lowers as an intrinsic, READ OFF
     /// the tables it dispatches on rather than listed again.
@@ -1721,8 +1727,18 @@ public static class ExpressionEmitter
             .Concat(ScalarLinqMap.Keys)
             .Concat(OptionWrappedMethods)
             .Select(name => name.TrimStart('.'))
-            .Concat(["split", "length", "text"]),
+            .Concat(BespokeLoweredMethods),
         StringComparer.Ordinal);
+
+    /// <summary>
+    /// The names this emitter lowers as intrinsics, so
+    /// <c>IntrinsicVocabularyConvergenceTests</c> can cross them against
+    /// Analysis's <c>IntrinsicMemberCalls</c> — the two owners #728 found
+    /// disagreeing. A <see cref="ReadOnlyCollection{T}"/> because the backing
+    /// set decides emit behaviour process-wide and has mutators to cast back to.
+    /// </summary>
+    internal static IReadOnlyCollection<string> LoweredMethodNames { get; } =
+        new ReadOnlyCollection<string>([.. IntrinsicMethodNames]);
 
     /// <summary>
     /// Whether <see cref="EmitCall"/> lowers this call through an intrinsic rule
@@ -1790,7 +1806,11 @@ public static class ExpressionEmitter
             }
         }
 
-        // Collection-returning LINQ — wrap with ToImmutableList
+        // Collection-returning LINQ — materialize as TrulicList. An
+        // ImmutableList result reaches an intrinsic helper through a `var`
+        // binding with no declared type to convert it, and C# generic inference
+        // ignores the user-defined conversion, so the helper's TrulicList
+        // overload is dropped and the call binds elsewhere or not at all (#728).
         foreach (var kvp in CollectionLinqMap)
         {
             if (target.EndsWith(kvp.Key))
@@ -1799,7 +1819,7 @@ public static class ExpressionEmitter
                 var linqCall = string.IsNullOrEmpty(args)
                     ? $"{obj}{kvp.Value}()"
                     : $"{obj}{kvp.Value}({args})";
-                return $"({linqCall}).ToImmutableList()";
+                return $"TrulicList.From({linqCall})";
             }
         }
 

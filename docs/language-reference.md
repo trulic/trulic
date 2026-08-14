@@ -1968,6 +1968,12 @@ compiler's `IntrinsicMemberCalls` and pinned against it — a new intrinsic that
 is not documented here (or a documented one that is not implemented) fails the
 build.
 
+Two rows reach past collections. `length` also counts a `String` in code
+points, and `text` is the invariant rendering of **any** value; §3.1.2
+specifies both. They are listed here because this table is the whole intrinsic
+member vocabulary, not because they are collection operations. Every member
+accepts both spellings: `x.length` and `x.length()` name the same projection.
+
 <!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->
 
 | Member | Receiver | Meaning |
@@ -1985,12 +1991,14 @@ build.
 | `forall` | List | Alias of `all` |
 | `get` | List / Map | Look up an index / key → `Option<T>` / `Option<V>` |
 | `head` | List | First element → `Option<T>` |
+| `length` | String / List / Map | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) → `Integer`; written `x.length` or `x.length()` |
 | `map` | List | Transform each element → `List` |
 | `reduce` | List | Left fold without a seed → scalar |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `some` | List | Alias of `any` |
 | `sort` | List | Stable ascending order by a key selector → `List`; string keys ordinal (§3.1.2) |
 | `split` | String | Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2) |
+| `text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.text` or `x.text()` |
 <!-- END GENERATED: intrinsic-members -->
 
 Aliases share one implementation: `exists`/`some`/`any` are the same existential

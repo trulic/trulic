@@ -339,6 +339,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **One list type reaches the emitted surface, and `length` is an intrinsic in
+  both owners** (#728). `filter`, `map` and `sort` materialized their LINQ
+  result as `ImmutableList`, while every other list-valued position emitted
+  `TrulicList`. C# generic inference does not consider a user-defined
+  conversion, so `TrulicString.Length` lost its `TrulicList` overload and bound
+  to the `string` one — CS1503 naming `string` for a list receiver, on a
+  program `compile check` had accepted. `.get` and `.set` failed on the same
+  receiver with CS1061, because the runtime's instance members do not exist on
+  `ImmutableList` at all. The intrinsics now materialize through
+  `TrulicList.From`, which closes all three at the source: an intrinsic applied
+  to an intrinsic result binds like an intrinsic applied to a parameter.
+  `CollectionIntrinsicReceiverGridTests` crosses six receiver shapes against
+  twelve members and both binding forms, with clean as the default, so a new
+  intrinsic cannot reintroduce the split.
+- **`x.length()` is accepted, and the §3.12 table is complete** (#728).
+  `length` was lowered by the emitter and absent from `IntrinsicMemberCalls`,
+  so the two owners of the intrinsic vocabulary disagreed: the emitter carried
+  a branch for the call spelling, and the unknown-member-call analyzer refused
+  it first with TRULIC2002. `length` now sits in the reserved set with its
+  three receivers — `String`, `List` and `Map` — and the generated table in
+  `docs/language-reference.md` §3.12 states twenty members instead of
+  nineteen, which is what its own prose already claimed.
+  `IntrinsicVocabularyConvergenceTests` reads the two sets from their separate
+  subjects and fails on any future disagreement.
+
 - **The parenthesis grid states its properties instead of storing 11,177 lines
   of golden.** The golden pinned every character of 2,585 cells, and a failure
   printed near 400 KB with no usable diff. A diff nobody reads gets
