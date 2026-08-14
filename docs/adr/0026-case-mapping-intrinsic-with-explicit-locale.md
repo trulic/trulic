@@ -74,4 +74,4 @@ nobody chose, and its verify vectors would be unbounded.
   Variant construction is not: an `ExternFault` value only ever comes from the
   emitted extern wrapper, never from a line an author wrote. That gap is what
   needs a test grid.
-- Proofs over the case mappings refuse. See ADR-0022.
+- Proofs over the case mappings refuse. See ADR-0028.
