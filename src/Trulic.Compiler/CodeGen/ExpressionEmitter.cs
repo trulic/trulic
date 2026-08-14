@@ -1701,8 +1701,8 @@ public static class ExpressionEmitter
             ? constructor
             : null;
 
-    /// <summary>The two names <see cref="EmitCall"/> lowers through a branch of
-    /// its own rather than a dispatch table.</summary>
+    /// <summary>The names <see cref="EmitCall"/> lowers through a branch of its
+    /// own rather than a dispatch table.</summary>
     private static readonly string[] BespokeLoweredMethods = ["split", "length", "text"];
 
     /// <summary>

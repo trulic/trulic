@@ -196,9 +196,10 @@ public static class TrulicList
     /// Materializes a sequence as a list. Compile target of the list-producing
     /// intrinsics (`map`, `filter`, `sort`), whose LINQ lowering yields a
     /// sequence: the result must be the ONE list type the emitted surface uses.
-    /// C# generic inference does not consider the user-defined conversion
-    /// below, so an intrinsic helper applied to any other list type silently
-    /// loses its <see cref="TrulicList{T}"/> overload (#728).
+    /// C# generic inference does not consider the implicit conversion from
+    /// <see cref="ImmutableList{T}"/>, so an intrinsic helper applied to any
+    /// other list type silently loses its <see cref="TrulicList{T}"/> overload
+    /// (#728).
     /// <para>
     /// Materializing through that conversion keeps one no-null-element policy,
     /// including its skip for non-nullable value types — this sits on the
