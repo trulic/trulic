@@ -1985,6 +1985,7 @@ build.
 | `forall` | List | Alias of `all` |
 | `get` | List / Map | Look up an index / key → `Option<T>` / `Option<V>` |
 | `head` | List | First element → `Option<T>` |
+| `length` | String / List / Map | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) → `Integer`; written `x.length` or `x.length()` |
 | `map` | List | Transform each element → `List` |
 | `reduce` | List | Left fold without a seed → scalar |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |

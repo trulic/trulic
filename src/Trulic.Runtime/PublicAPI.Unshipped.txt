@@ -114,6 +114,7 @@ Trulic.Runtime.TrulicRounding.Truncate = 3 -> Trulic.Runtime.TrulicRounding
 static Trulic.Runtime.TrulicMath.Round(decimal value, int decimals, Trulic.Runtime.TrulicRounding mode) -> decimal
 static Trulic.Runtime.TrulicMath.RoundToIncrement(decimal value, decimal increment, Trulic.Runtime.TrulicRounding mode) -> decimal
 static Trulic.Runtime.TrulicList.Repeat<T>(T item, long count) -> Trulic.Runtime.TrulicList<T>
+static Trulic.Runtime.TrulicList.From<T>(System.Collections.Generic.IEnumerable<T>! items) -> Trulic.Runtime.TrulicList<T>
 *REMOVED*Trulic.Runtime.ValidationError.ValidationError(string! Path, string! Message, string! Code) -> void
 *REMOVED*Trulic.Runtime.ValidationError.Message.get -> string!
 Trulic.Runtime.ValidationError.ValidationError(string! Path, string! Code, string? Message = null) -> void

@@ -21,7 +21,7 @@ public static class IntrinsicMemberCalls
         "add", "contains", "containsKey", "get", "set",
         "map", "filter", "sort", "split",
         "fold", "reduce", "any", "exists", "some", "all", "forall", "every",
-        "head", "firstOrNone",
+        "head", "firstOrNone", "length",
     };
 
     /// <summary>
