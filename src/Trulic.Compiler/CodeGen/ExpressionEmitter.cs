@@ -1129,6 +1129,17 @@ public static class ExpressionEmitter
         // type it would be untyped passthrough (#739). One runtime owner, so a
         // value reads the same in a domain string and in a diagnostic.
         MemberAccessExpr { MemberName: "text" } tx => $"TrulicText.Of({Emit(tx.Object)})",
+        // Every OTHER zero-argument intrinsic, written without parentheses.
+        // `length` and `text` are spelled out above because they lower to a
+        // helper rather than through EmitCall; the rest lower exactly as their
+        // call form does, so they are routed to it instead of being given a
+        // second lowering here. Without this they reached the passthrough below
+        // and emitted a C# member that does not exist — CS1061 on a program
+        // analysis accepted (#729). An intrinsic that TAKES an argument is not
+        // routed: parenless, it names no complete operation.
+        MemberAccessExpr ma when Analysis.IntrinsicMemberCalls.ZeroArgument(ma.MemberName)
+            => TryEmitMemberIntrinsic($"{Emit(ma.Object)}.{ma.MemberName}", "", [], null)
+               ?? $"{Emit(ma.Object)}.{ma.MemberName}",
         MemberAccessExpr ma => $"{Emit(ma.Object)}.{ma.MemberName}",
         IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
         WithExpr with => EmitWith(with),
@@ -1797,9 +1808,46 @@ public static class ExpressionEmitter
             return Emit(call.Target);
         }
 
-        var target = Emit(call.Target);
+        // The suffix rules below match on the emitted target, so a member-access
+        // target stays VERBATIM here — `xs.head`, not the Option expression
+        // `xs.head` lowers to on its own. Emitting it through the general path
+        // would consume the suffix and leave this call with nothing to match,
+        // which is CS0149 on the call form of every zero-argument intrinsic.
+        var target = call.Target is MemberAccessExpr zeroArity
+            && Analysis.IntrinsicMemberCalls.ZeroArgument(zeroArity.MemberName)
+                ? $"{Emit(zeroArity.Object)}.{zeroArity.MemberName}"
+                : Emit(call.Target);
         var args = string.Join(", ", call.Arguments.Select(Emit));
 
+        if (TryEmitMemberIntrinsic(target, args, call.Arguments, foldSeedWidth) is { } memberIntrinsic)
+            return memberIntrinsic;
+
+        // A `contextual` callee carries one required parameter per declared
+        // capability, and the caller holds each of them as a parameter of the
+        // same name. The manifest emitter has threaded these since capabilities
+        // existed; an ordinary body call did not, so the two call paths
+        // disagreed about the same signature (#655).
+        return EmitDeclaredCall(call, target, args);
+    }
+
+    /// <summary>
+    /// The member intrinsics, lowered by matching the EMITTED target's suffix —
+    /// or <c>null</c> when the target names none of them.
+    /// <para>
+    /// Extracted from <see cref="EmitCall"/> so the parenless spelling of a
+    /// zero-argument intrinsic (<c>xs.head</c>) reaches the same lowering as
+    /// its call form without a second copy of these rules. It takes the target
+    /// already emitted, because that is what the suffix rules match on, and
+    /// because re-entering <see cref="EmitCall"/> from the member-access case
+    /// would not terminate — <see cref="EmitCall"/> emits its own target.
+    /// </para>
+    /// </summary>
+    private static string? TryEmitMemberIntrinsic(
+        string target,
+        string args,
+        IReadOnlyList<AstNode> arguments,
+        string? foldSeedWidth)
+    {
         // Native TrulicList/TrulicMap methods — direct call
         foreach (var kvp in NativeMethodMap)
         {
@@ -1839,7 +1887,7 @@ public static class ExpressionEmitter
             {
                 var obj = target.Substring(0, target.Length - kvp.Key.Length);
                 var scalarArgs = kvp.Value == ".Aggregate"
-                    ? EmitAggregateArgs(call.Arguments, foldSeedWidth)
+                    ? EmitAggregateArgs(arguments, foldSeedWidth)
                     : args;
                 return string.IsNullOrEmpty(scalarArgs)
                     ? $"{obj}{kvp.Value}()"
@@ -1868,11 +1916,11 @@ public static class ExpressionEmitter
             return $"((string)({obj})).Split({args})";
         }
 
-        // A `contextual` callee carries one required parameter per declared
-        // capability, and the caller holds each of them as a parameter of the
-        // same name. The manifest emitter has threaded these since capabilities
-        // existed; an ordinary body call did not, so the two call paths
-        // disagreed about the same signature (#655).
+        return null;
+    }
+
+    private static string EmitDeclaredCall(CallExpr call, string target, string args)
+    {
         var calleeName = call.Target switch
         {
             IdentifierExpr id => id.Name,

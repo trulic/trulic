@@ -34,6 +34,10 @@ internal static class CollectionIntrinsicReceiverGrid
         "length", "length-call", "text", "text-call", "contains", "any",
         "index", "return", "arg", "add", "get", "set", "fold", "head",
         "take", "drop", "reverse",
+        // The PARENLESS spelling of every zero-argument member. `length` and
+        // `text` already carry both; the rest reached the emitter's verbatim
+        // member-access fallthrough and emitted C# that does not exist (#729).
+        "head-prop", "firstOrNone-prop", "reverse-prop",
     ];
 
     private static string SourceExpr(string source) => source switch
@@ -76,6 +80,9 @@ internal static class CollectionIntrinsicReceiverGrid
         "take" => ("List<Integer>", "{0}.take(2)", "[1, 2]"),
         "drop" => ("List<Integer>", "{0}.drop(1)", "[2, 3]"),
         "reverse" => ("List<Integer>", "{0}.reverse()", "[3, 2, 1]"),
+        "head-prop" => ("Option<Integer>", "{0}.head", "Some(1)"),
+        "firstOrNone-prop" => ("Option<Integer>", "{0}.firstOrNone", "Some(1)"),
+        "reverse-prop" => ("List<Integer>", "{0}.reverse", "[3, 2, 1]"),
         _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, "unknown operation axis value"),
     };
 
