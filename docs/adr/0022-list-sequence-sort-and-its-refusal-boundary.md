@@ -13,8 +13,8 @@ collection members. The question was which of them a `proof` can discharge.
 
 `List` encodes as a Z3 sequence sort. `.take(n)` and `.drop(n)` discharge
 through `seq.extract`. `.reverse`, `.keys`, `.values`, `.toLower` and
-`.toUpper` refuse, and each refusal is pinned by a test that asserts `Refused`
-and not `Verified`.
+`.toUpper` refuse. Each refusal must carry a test that asserts `Refused` and
+not `Verified`, so the boundary is committed rather than incidental.
 
 ## Why the other five refuse
 
@@ -45,5 +45,5 @@ This is the trap for a future reader. `reverse` looks like an oversight beside
 ## Consequences
 
 - The sort change is owner-level. It can flip any existing list-typed proof in
-  either direction, so it carries a differential test surface.
+  either direction, so it must carry a differential test surface.
 - Widening the boundary later is a design act with its own ADR, not a repair.

@@ -49,7 +49,8 @@ committed fold table beside it would make one string operation stricter than
 its neighbour, and the weaker of the two still sets the guarantee.
 
 So the operation is a case mapping, and the name says so. It does not merge
-`ß` with `ss`. It does not decompose `ﬀ`. §3.1.2 states both.
+`ß` with `ss`. It does not decompose `ﬀ`. §3.1.2 must state both limits when
+the members land.
 
 ## Why the locale is explicit
 
@@ -64,7 +65,13 @@ nobody chose, and its verify vectors would be unbounded.
 
 ## Consequences
 
-- `Locale` is the first built-in union used as a value. `ExternFault` is a
-  built-in union, but `BuiltInErrorNames` restricts it to `rejects` clauses.
-  Variant construction and `match` over a built-in subject need a test grid.
+- `Locale` is the first built-in union an author **constructs in Trulic
+  source**. `ExternFault` is a built-in union already, and it resolves as a
+  general type name — `SymbolTable.IsBuiltInTypeName` admits it without
+  `includeErrorTypes`, because it sits in the built-in TYPE set as well as the
+  error set. `ForeignVariantPatternAnalyzer` records the same fact. So type
+  resolution and `match` over a built-in union subject are exercised today.
+  Variant construction is not: an `ExternFault` value only ever comes from the
+  emitted extern wrapper, never from a line an author wrote. That gap is what
+  needs a test grid.
 - Proofs over the case mappings refuse. See ADR-0022.

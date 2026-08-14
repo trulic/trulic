@@ -55,5 +55,6 @@ order whether or not it is written down.
 
 ## Consequences
 
-- §A.2 now defers only `entries`, and names the tuple type as its blocker.
+- §A.2 must be rewritten to defer only `entries`, naming the tuple type as its
+  blocker.
 - Proofs over `keys` and `values` refuse. See ADR-0022.
