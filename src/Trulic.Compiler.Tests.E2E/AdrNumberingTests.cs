@@ -7,8 +7,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// Fails when two files in <c>docs/adr/</c> claim the same ADR number.
 /// The file names differ, so git merges both branches and reports no conflict.
 /// Nothing else fails, and a reader later finds two documents named ADR-0020.
-/// A gap does not fail: a dropped branch abandons its number, and renumbering
-/// merged history would break the references this gate protects.
+/// A gap does not fail, because a dropped branch abandons its number.
+/// Renumbering merged history to close a gap would break the references
+/// this gate protects.
 /// </summary>
 public class AdrNumberingTests
 {
