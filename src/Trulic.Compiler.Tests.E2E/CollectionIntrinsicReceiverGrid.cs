@@ -31,8 +31,8 @@ internal static class CollectionIntrinsicReceiverGrid
     /// </summary>
     public static readonly string[] Operation =
     [
-        "length", "length-call", "contains", "any", "index", "return", "arg",
-        "add", "get", "set", "fold", "head",
+        "length", "length-call", "text", "text-call", "contains", "any",
+        "index", "return", "arg", "add", "get", "set", "fold", "head",
     ];
 
     private static string SourceExpr(string source) => source switch
@@ -54,6 +54,11 @@ internal static class CollectionIntrinsicReceiverGrid
         // The CALL spelling of the same member. Both are legal, and only the
         // reserved set decides whether the analyzer accepts this one (#728).
         "length-call" => ("Integer", "{0}.length()", "3"),
+        // `.text` is the other built-in projection (#724). It takes ANY
+        // receiver, so a list is one of them, and it carries the same two
+        // spellings as `.length`.
+        "text" => ("String", "{0}.text", "\"[1, 2, 3]\""),
+        "text-call" => ("String", "{0}.text()", "\"[1, 2, 3]\""),
         "contains" => ("Boolean", "{0}.contains(1)", "true"),
         "any" => ("Boolean", "{0}.any(v => v > 0)", "true"),
         "index" => ("Integer", "{0}[0]", "1"),

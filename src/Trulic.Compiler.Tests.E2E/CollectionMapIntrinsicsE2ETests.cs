@@ -597,6 +597,52 @@ public class CollectionMapIntrinsicsE2ETests
             .Invoke(null, ["café"])!);
     }
 
+    /// <summary>
+    /// `.text` is the other built-in projection (#724), and it carried the same
+    /// vocabulary split as `.length`: the emitter lowers both spellings, but
+    /// `text` was absent from <c>IntrinsicMemberCalls</c>, so the analyzer
+    /// refused the CALL form on every receiver — and suggested `get`, which
+    /// renders nothing. Both spellings must produce the one rendering.
+    /// </summary>
+    [Fact]
+    public void TextCallForm_MatchesTheMemberForm()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure ListMember(items: List<Int32>): String
+            {
+              return items.text;
+            }
+
+            pure ListCall(items: List<Int32>): String
+            {
+              return items.text();
+            }
+
+            pure NumberCall(n: Integer): String
+            {
+              return n.text();
+            }
+
+            pure FlagCall(b: Boolean): String
+            {
+              return b.text();
+            }
+            """);
+
+        var input = TrulicList.Of(1, 2, 3);
+        var member = (string)GetFunction(asm, "Test.Coll", "ListMember").Invoke(null, [input])!;
+        var call = (string)GetFunction(asm, "Test.Coll", "ListCall").Invoke(null, [input])!;
+
+        Assert.Equal(member, call);
+        Assert.Equal("[1, 2, 3]", call);
+        Assert.Equal("-1234", (string)GetFunction(asm, "Test.Coll", "NumberCall")
+            .Invoke(null, [-1234L])!);
+        // Trulic's spelling, not the host's `True` (§3.1.2).
+        Assert.Equal("true", (string)GetFunction(asm, "Test.Coll", "FlagCall")
+            .Invoke(null, [true])!);
+    }
+
     // -----------------------------------------------------------------
     // List.Repeat — count-driven list construction.
     // -----------------------------------------------------------------

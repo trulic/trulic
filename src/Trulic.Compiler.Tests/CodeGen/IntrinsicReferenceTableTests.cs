@@ -42,6 +42,7 @@ public class IntrinsicReferenceTableTests
             ["head"] = ("List", "First element → `Option<T>`"),
             ["firstOrNone"] = ("List", "Alias of `head`"),
             ["length"] = ("String / List / Map", "Code-point count (String, §3.1.2) / element count (List) / entry count (Map) → `Integer`; written `x.length` or `x.length()`"),
+            ["text"] = ("Any value", "Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.text` or `x.text()`"),
         };
 
     [Fact]
