@@ -161,3 +161,6 @@ Trulic.Runtime.Verification.ClaimDescriptor.TargetFunction.get -> string!
 Trulic.Runtime.Verification.ClaimDescriptor.TargetFunction.init -> void
 Trulic.Runtime.TrulicText
 static Trulic.Runtime.TrulicText.Of(object? value) -> string!
+Trulic.Runtime.TrulicTruncate
+static Trulic.Runtime.TrulicTruncate.TrulicDrop<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, long count) -> System.Collections.Generic.IEnumerable<TSource>!
+static Trulic.Runtime.TrulicTruncate.TrulicTake<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, long count) -> System.Collections.Generic.IEnumerable<TSource>!

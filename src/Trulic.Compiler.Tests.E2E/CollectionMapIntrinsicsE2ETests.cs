@@ -682,4 +682,96 @@ public class CollectionMapIntrinsicsE2ETests
 
         Assert.Equal(12.0m, (decimal)method.Invoke(null, [TrulicList.Of(1.0m, 2.0m, 3.0m)])!);
     }
+
+    /// <summary>
+    /// `take` and `drop` are documented total, so the count is unrestricted and
+    /// the boundaries are the claim: past the length, at zero, and negative.
+    /// A `Take(int)` lowering would not survive the first row — an `Integer`
+    /// emits as `long` (#729).
+    /// </summary>
+    [Theory]
+    [InlineData(2L, new[] { 10, 20 })]
+    [InlineData(3L, new[] { 10, 20, 30 })]
+    [InlineData(99L, new[] { 10, 20, 30 })]
+    [InlineData(0L, new int[0])]
+    [InlineData(-1L, new int[0])]
+    [InlineData(long.MaxValue, new[] { 10, 20, 30 })]
+    public void Take_ClampsAtBothEnds(long count, int[] expected)
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure First(items: List<Int32>, n: Integer): List<Int32>
+            {
+              return items.take(n);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "First");
+        var result = (TrulicList<int>)method.Invoke(null, [TrulicList.Of(10, 20, 30), count])!;
+
+        Assert.Equal(TrulicList.Of(expected), result);
+    }
+
+    [Theory]
+    [InlineData(1L, new[] { 20, 30 })]
+    [InlineData(3L, new int[0])]
+    [InlineData(99L, new int[0])]
+    [InlineData(0L, new[] { 10, 20, 30 })]
+    [InlineData(-1L, new[] { 10, 20, 30 })]
+    [InlineData(long.MaxValue, new int[0])]
+    public void Drop_ClampsAtBothEnds(long count, int[] expected)
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Rest(items: List<Int32>, n: Integer): List<Int32>
+            {
+              return items.drop(n);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Rest");
+        var result = (TrulicList<int>)method.Invoke(null, [TrulicList.Of(10, 20, 30), count])!;
+
+        Assert.Equal(TrulicList.Of(expected), result);
+    }
+
+    /// <summary>
+    /// `sort` then `reverse` is the descending rank #729 needs. A negated key
+    /// gives it for a number and cannot for a `String`, which is why `reverse`
+    /// exists rather than a descending flag on `sort`.
+    /// </summary>
+    [Fact]
+    public void Reverse_ComposesWithSort_ForDescendingRankOnAStringKey()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Ranked(items: List<String>): List<String>
+            {
+              return items.sort(s => s).reverse();
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Ranked");
+        var input = TrulicList.Of("pear", "apple", "fig");
+        var result = (TrulicList<string>)method.Invoke(null, [input])!;
+
+        Assert.Equal(TrulicList.Of("pear", "fig", "apple"), result);
+    }
+
+    [Fact]
+    public void Reverse_OnTheEmptyList_IsTheEmptyList()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Flip(items: List<Int32>): List<Int32>
+            {
+              return items.reverse();
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Flip");
+        var result = (TrulicList<int>)method.Invoke(null, [TrulicList.Of<int>()])!;
+
+        Assert.Equal(TrulicList.Of<int>(), result);
+    }
 }

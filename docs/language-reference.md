@@ -1983,6 +1983,7 @@ accepts both spellings: `x.length` and `x.length()` name the same projection.
 | `any` | List | Some element matches a predicate → `Boolean` |
 | `contains` | List / String | Membership test (List) / ordinal substring test (String, §3.1.2) → `Boolean` |
 | `containsKey` | Map | Key-presence test → `Boolean` |
+| `drop` | List | Every element after the first `n` → `List`; total — a count past the length keeps none, a non-positive one keeps all |
 | `every` | List | Alias of `all` |
 | `exists` | List | Alias of `any` |
 | `filter` | List | Keep elements matching a predicate → `List` |
@@ -1994,10 +1995,12 @@ accepts both spellings: `x.length` and `x.length()` name the same projection.
 | `length` | String / List / Map | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) → `Integer`; written `x.length` or `x.length()` |
 | `map` | List | Transform each element → `List` |
 | `reduce` | List | Left fold without a seed → scalar |
+| `reverse` | List | Elements in the opposite order → `List`; composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `some` | List | Alias of `any` |
 | `sort` | List | Stable ascending order by a key selector → `List`; string keys ordinal (§3.1.2) |
 | `split` | String | Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2) |
+| `take` | List | First `n` elements → `List`; total — a count past the length keeps the whole list, a non-positive one keeps none |
 | `text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.text` or `x.text()` |
 <!-- END GENERATED: intrinsic-members -->
 

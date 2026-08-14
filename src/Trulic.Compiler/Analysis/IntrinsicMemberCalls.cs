@@ -22,6 +22,7 @@ public static class IntrinsicMemberCalls
         "map", "filter", "sort", "split",
         "fold", "reduce", "any", "exists", "some", "all", "forall", "every",
         "head", "firstOrNone", "length", "text",
+        "take", "drop", "reverse",
     };
 
     /// <summary>

@@ -43,6 +43,9 @@ public class IntrinsicReferenceTableTests
             ["firstOrNone"] = ("List", "Alias of `head`"),
             ["length"] = ("String / List / Map", "Code-point count (String, §3.1.2) / element count (List) / entry count (Map) → `Integer`; written `x.length` or `x.length()`"),
             ["text"] = ("Any value", "Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.text` or `x.text()`"),
+            ["take"] = ("List", "First `n` elements → `List`; total — a count past the length keeps the whole list, a non-positive one keeps none"),
+            ["drop"] = ("List", "Every element after the first `n` → `List`; total — a count past the length keeps none, a non-positive one keeps all"),
+            ["reverse"] = ("List", "Elements in the opposite order → `List`; composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date`"),
         };
 
     [Fact]

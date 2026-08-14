@@ -1643,6 +1643,12 @@ public static class ExpressionEmitter
         { ".map", ".Select" },
         { ".filter", ".Where" },
         { ".sort", ".TrulicSortBy" },
+        // `.take` / `.drop` count in `long`, which LINQ's int-counted Take and
+        // Skip cannot accept; the runtime extensions carry the clamp that makes
+        // both members total (#729).
+        { ".take", ".TrulicTake" },
+        { ".drop", ".TrulicDrop" },
+        { ".reverse", ".Reverse" },
     };
 
     /// <summary>LINQ methods that return scalars — no wrapping needed.</summary>
