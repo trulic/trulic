@@ -28,6 +28,14 @@ _Avoid_: linter, style check.
 A named, host-supplied input passed implicitly to a contextual function — currently `Moment` (frozen now) and `CauseId` (deterministic causality root). Capabilities are *parameters*, never globals or ambient context; at the host boundary they are required, non-nullable inputs (ADR-0011). `Seed` (deterministic randomness root) is withdrawn until its consumption API is designed (#369 — seeded draws for regulated-randomness domains plus hash-based deterministic bucketing).
 _Avoid_: effect, side effect, dependency, service.
 
+**Explicit locale**:
+A locale the caller names as a value, never one the machine supplies. Trulic bans *ambient* locale — the purity gate rejects `CultureInfo.CurrentCulture` and the current-culture comparers — but a named locale is an ordinary input. The same rule applies as to `Moment`: the clock is banned, a passed timestamp is not. This is why a locale-sensitive operation stays deterministic and stays `pure`.
+_Avoid_: culture, culture-aware, locale-sensitive (unqualified — say ambient locale or explicit locale).
+
+**Case mapping**:
+The `toLower` / `toUpper` operation on a `String`, which takes an **explicit locale**. Its purpose is to normalize a grouping key, not to format text for display. It is deliberately *not* a case fold: it does not merge `ß` with `ss`, and it does not decompose `ﬀ`. Trulic offers no case fold, because the host platform exposes no case-folding API and a folding table would be a second, weaker source of Unicode data beside the one NFC already uses.
+_Avoid_: case folding, case-insensitive comparison, lowercasing.
+
 ### Types
 
 **Shape**:
@@ -124,6 +132,10 @@ _Avoid_: example, sample, evidence.
 
 **Refused** vs **unverified**:
 Distinct states. **Refused** means the toolchain reached a documented boundary and explicitly declined to discharge the claim (yellow signal in LSP). **Unverified** means the claim has not yet been attempted. Silent fallback between them is not allowed — see the "Refuse Rather Than Pretend" principle.
+
+**Refusal boundary**:
+The documented line where the encoder declines a claim instead of guessing at it. A refusal is a deliberate position, never an accident: an encoding the solver cannot decide reports **unverified**, which fails the build, so a stated decline is the safer of the two. Widening the boundary is therefore a design act with its own ADR, not a repair.
+_Avoid_: unsupported, not implemented, limitation.
 
 **Mutation analysis**:
 The adversarial instrument that measures a declaration's **distinguishing power**: derive **variants** of its executable logic and observe whether the verification surface tells them apart. Detects under-constraint (verifications that fail to pin behavior), never wrong-constraint — an assertion transcribed from flawed output distinguishes variants perfectly. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
