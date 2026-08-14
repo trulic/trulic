@@ -186,7 +186,7 @@ internal static class VerificationNodes
         {
             // 1-based, passed through unchanged. A Visual Studio Test Explorer
             // run confirmed the base: "Go to Test" opens the row's own line.
-            // No automated gate re-takes this. The dogfood gate compares two
+            // No automated gate re-takes this: the dogfood gate compares two
             // sides that read the same manifest.
             var position = new LinePosition(line, column);
             node.Properties.Add(new TestFileLocationProperty(
