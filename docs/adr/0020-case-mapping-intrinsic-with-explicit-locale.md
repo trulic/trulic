@@ -1,0 +1,70 @@
+---
+status: accepted
+date: 2026-08-14
+---
+
+# Case mapping is an intrinsic with an explicit locale, not a stdlib extern
+
+A group-and-rank rule must fold its grouping key inside the rule (#729). The
+host cannot pre-fold, because the fold *is* the key. Trulic had no case
+operation at all, and §3.1.2 fixes all comparison as ordinal.
+
+## Decision
+
+`String` gets two intrinsics, `.toLower(locale)` and `.toUpper(locale)`. Each
+takes a `Locale`, a built-in union with the variants `Invariant`, `Turkic` and
+`Lithuanian`. Comparison stays ordinal. Collation stays a host concern.
+
+## Why an intrinsic and not a stdlib extern
+
+ADR-0015 says the stdlib holds what an adopter cannot author, and locale
+tailored casing qualifies. The mechanics refuse it anyway.
+
+Every extern returns a `Result`. `ExternContracts.ReturnsResult` is
+`func.Rejects is not null || func.Kind == FunctionKind.Extern`, unconditional,
+and `FunctionEmitter` wraps each body in `Result.Ok<T, ExternFault>` with a
+catch arm. So `Standard.Text.ToLower(m.Media, Locale.Invariant)` would have
+type `Result<String, ExternFault>`, and `xs.map(…)` over it would give a list
+of results, not a list of keys.
+
+To unwrap, a media-ranking rule must declare `rejects ExternFault`. That is a
+rejection kind with no domain meaning, in a language whose closed rejection
+set exists to keep contracts honest. UFCS is refused for externs as well
+(`UfcsRewriter`), so the receiver spelling is unavailable.
+
+ADR-0015 governs where library code lives. This is not library code. It is a
+member call in an expression, beside `.split` and `.contains`.
+
+## Why a case mapping and not a case fold
+
+A case fold is the correct primitive for key equality. Trulic does not offer
+one, for two reasons.
+
+The platform exposes no case-folding API on netstandard2.0. Only a shipped
+fold table would give one.
+
+A fold table would also be a second source of Unicode data. `TrulicString.Nfc`
+already calls `string.Normalize`, so NFC reads the host's Unicode tables. A
+committed fold table beside it would make one string operation stricter than
+its neighbour, and the weaker of the two still sets the guarantee.
+
+So the operation is a case mapping, and the name says so. It does not merge
+`ß` with `ss`. It does not decompose `ﬀ`. §3.1.2 states both.
+
+## Why the locale is explicit
+
+The purity gate bans ambient locale only — `CultureInfo.CurrentCulture` and the
+current-culture comparers (`BannedSymbols.txt`). A named culture is permitted.
+This is the `Moment` rule: the clock is banned, a passed timestamp is not.
+
+A closed union is the honest model, because the set is closed by Unicode.
+`CaseFolding.txt` and `SpecialCasing.txt` tailor for Turkic and Lithuanian and
+nothing else. An open locale tag would take behaviour from host data for tags
+nobody chose, and its verify vectors would be unbounded.
+
+## Consequences
+
+- `Locale` is the first built-in union used as a value. `ExternFault` is a
+  built-in union, but `BuiltInErrorNames` restricts it to `rejects` clauses.
+  Variant construction and `match` over a built-in subject need a test grid.
+- Proofs over the case mappings refuse. See ADR-0022.
