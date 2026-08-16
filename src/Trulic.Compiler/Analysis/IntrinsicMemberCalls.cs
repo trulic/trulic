@@ -23,6 +23,7 @@ public static class IntrinsicMemberCalls
         "fold", "reduce", "any", "exists", "some", "all", "forall", "every",
         "head", "firstOrNone", "length", "text",
         "take", "drop", "reverse",
+        "keys", "values",
     };
 
     /// <summary>
@@ -68,6 +69,7 @@ public static class IntrinsicMemberCalls
     private static readonly HashSet<string> ZeroArity = new(StringComparer.Ordinal)
     {
         "head", "firstOrNone", "length", "text", "reverse",
+        "keys", "values",
     };
 
     // Read-only VIEWS over the sets, initialized after them (static field

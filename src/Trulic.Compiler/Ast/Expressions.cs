@@ -92,7 +92,24 @@ public record FieldAssignment(
     IReadOnlyList<string> Path,
     AstNode Value,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>
+    /// The KEY of a map entry, for the map-literal spelling
+    /// <c>Map&lt;String, Integer&gt; { "a": 1 }</c> (#729). Non-null exactly
+    /// when <see cref="Path"/> is empty: a shape names its field, a map
+    /// computes its key.
+    /// <para>
+    /// A key is an expression because a map key is a value. A shape field name
+    /// is not, which is why the two cannot share <see cref="Path"/> — and why
+    /// this is a separate slot rather than a first path segment.
+    /// </para>
+    /// </summary>
+    public AstNode? Key { get; init; }
+
+    /// <summary>Whether this assignment is a map entry rather than a field.</summary>
+    public bool IsMapEntry => Key is not null;
+}
 
 /// <summary>A path segment that may include an index expression, e.g. Items[0] or Items[idx].</summary>
 public record PathSegment(

@@ -1660,6 +1660,10 @@ public static class ExpressionEmitter
         { ".take", ".TrulicTake" },
         { ".drop", ".TrulicDrop" },
         { ".reverse", ".Reverse" },
+        // Map read-back. Both enumerate in ascending key order, which §3.12
+        // promises and the sorted store already gives (#729).
+        { ".keys", ".TrulicKeys" },
+        { ".values", ".TrulicValues" },
     };
 
     /// <summary>LINQ methods that return scalars — no wrapping needed.</summary>
@@ -2493,6 +2497,31 @@ public static class ExpressionEmitter
         }
 
         var typeName = CommonEmitter.ResolveType(ctor.Type);
+
+        // Map literal: `Map<K, V> { "a": 1 }` (#729). Built by inserting into
+        // the empty map rather than through a collection initializer, because
+        // TrulicMap is an immutable struct whose Set returns a new map — the
+        // same insert path a `fold` uses, so a literal and a fold cannot
+        // disagree about what insertion means. The store is sorted by key, so
+        // the written order does not reach the value.
+        if (ctor.Assignments.Count > 0 && ctor.Assignments[0].IsMapEntry)
+        {
+            var keyType = ctor.Type.TypeArgs.Count == 2
+                ? CommonEmitter.MapType(ctor.Type.TypeArgs[0].Name)
+                : null;
+            var valueType = ctor.Type.TypeArgs.Count == 2
+                ? CommonEmitter.MapType(ctor.Type.TypeArgs[1].Name)
+                : null;
+            var built = new StringBuilder($"new {typeName}()");
+            foreach (var entry in ctor.Assignments)
+            {
+                var key = keyType is null ? Emit(entry.Key!) : EmitCoerced(entry.Key!, ctor.Type.TypeArgs[0]);
+                var value = valueType is null ? Emit(entry.Value) : EmitCoerced(entry.Value, ctor.Type.TypeArgs[1]);
+                built.Append($".Set({key}, {value})");
+            }
+            return built.ToString();
+        }
+
         var assignments = ctor.Assignments.Select(a =>
         {
             var path = string.Join(".", a.Path);
