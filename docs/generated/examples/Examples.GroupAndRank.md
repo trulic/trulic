@@ -1,0 +1,128 @@
+# Module: Examples.GroupAndRank
+
+## Rationale
+
+> A group-and-rank rule: sum a measure per key, drop the rows that do not
+> count, rank the result, and keep the top few.
+> 
+> This shape was inexpressible before #729. Grouping needs a map to fold
+> into, ranking needs a descending order that a negated key cannot give a
+> String, and a top-N cut needs a bounded truncation. Each of the three was
+> missing, so the whole class of rule was out of reach rather than merely
+> awkward.
+> 
+> The rule is ported from a .NET rule set, where the grouping key was folded
+> with a culture-sensitive ToLower. Here the locale is named, so the merge
+> means the same thing on every machine.
+
+## Shapes
+
+### `MediaImpression`
+
+One media channel's measured traffic.
+
+| Field | Type | Tags | Description |
+|-------|------|------|-------------|
+| `Media` | `String` | — | — |
+| `Impressions` | `Integer` | — | — |
+| `Clicks` | `Integer` | — | — |
+
+## Functions
+
+### `pure Placeholder(): String`
+
+The placeholder row a reporting feed uses for everything it could not
+attribute. It is not a media channel, so it never ranks.
+
+**Verified behaviors:**
+
+- **the placeholder key** _[verified]_
+  - `()` == "long tail"
+
+### `pure Row(media: String, impressions: Integer): MediaImpression`
+
+A row, built from the two fields the ranking reads. Keeps the verify rows
+below short enough to read as claims rather than as construction.
+
+**Verified behaviors:**
+
+- **carries its media and impressions** _[verified]_
+  - `("svd.se", 10)` == MediaImpression { Media: "svd.se", Impressions: 10, Clicks: 0 }
+
+### `pure GroupingKey(row: MediaImpression): String`
+
+The grouping key: the media name, case-folded under an explicit locale so
+two spellings of one channel merge.
+
+The fold is INSIDE the rule because it IS the key. A host cannot pre-fold
+it without already knowing how the rule groups.
+
+**Verified behaviors:**
+
+- **two spellings of one channel share a key** _[verified]_
+  - `Row("Aftonbladet.se", 1)` == "aftonbladet.se"
+  - `Row("AFTONBLADET.SE", 1)` == "aftonbladet.se"
+
+### `pure Counts(row: MediaImpression): Boolean`
+
+Whether a row counts toward the ranking: it must carry impressions, and it
+must not be the placeholder.
+
+**Verified behaviors:**
+
+- **a zero-impression row does not count** _[verified]_
+  - `Row("expressen.se", 0)` == false
+- **the placeholder does not count, whatever its case** _[verified]_
+  - `Row("Long Tail", 90)` == false
+- **an ordinary row counts** _[verified]_
+  - `Row("expressen.se", 90)` == true
+
+### `pure TotalFor(totals: Map<String, Integer>, key: String): Integer`
+
+A key's running total, or zero when the key is not yet present.
+
+`get` returns an `Option`, and the reachable way to default one today is a
+`containsKey` guard around `.Value`: a `match` over an `Option` is the
+documented form (§3.9.6) but emits uncompilable C# on `main`.
+
+**Verified behaviors:**
+
+- **an absent key totals zero** _[verified]_
+  - `(Map<String, Integer> {}, "a")` == 0
+- **a present key reads its total** _[verified]_
+  - `(Map<String, Integer> { : 7 }, "a")` == 7
+
+### `pure Totals(rows: List<MediaImpression>): Map<String, Integer>`
+
+Impressions summed per grouping key.
+
+The fold seeds an empty map and reads it back through `keys`. `entries` is
+absent because an entry is a key beside a value and Trulic has no tuple
+type, so the two projections are read separately and stay aligned by
+sharing one key order.
+
+**Verified behaviors:**
+
+- **sums the two spellings into one entry** _[verified]_
+  - `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]` == Map<String, Integer> { : 100 }
+- **drops the rows that do not count** _[verified]_
+  - `[Row("expressen.se", 0), Row("long tail", 500)]` == Map<String, Integer> {}
+
+### `pure TopMedia(rows: List<MediaImpression>, n: Integer): List<String>`
+
+The top `n` media keys by impressions, best first.
+
+`sort` is ascending and its key here is a String, which cannot be negated
+into a descending order — which is why `reverse` exists rather than a
+descending flag. `take` is total, so a request for more than there are
+yields everything rather than a defect.
+
+**Verified behaviors:**
+
+- **ranks descending and cuts to the top n** _[verified]_
+  - `([Row("svd.se", 10), Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60), Row("expressen.se", 50)], 2)` == ["aftonbladet.se", "expressen.se"]
+- **a cut past the end keeps everything** _[verified]_
+  - `([Row("svd.se", 10)], 99)` == ["svd.se"]
+- **a cut at zero keeps nothing** _[verified]_
+  - `([Row("svd.se", 10)], 0)` == []
+
