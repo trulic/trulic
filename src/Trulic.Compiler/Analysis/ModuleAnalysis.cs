@@ -317,6 +317,7 @@ internal sealed class ModuleAnalysis
         // (catch-all) or Refused instead of checked. Last, so a same-named
         // declared variant keeps its first-wins/poison behaviour.
         yield return VariantDomains.ExternFaultDomain(scope);
+        yield return VariantDomains.LocaleDomain();
     }
 
     /// <summary>

@@ -20,6 +20,17 @@ iteration, so a missing one has no fallback.
 `.values` read it back as a `List`, in ascending key order. `entries` does not
 land.
 
+**Measured correction.** This ADR was written expecting the empty seed to be
+work. It was not: `Map<K, V> { }` already parsed, analysed, emitted and
+verified, because a constructor block with no fields is the constructor
+production and `new TrulicMap<K, V>()` is a valid empty map. So the gap #729
+reported as total — "a `fold` into a `Map` is not expressible, because there is
+no empty-map seed" — was narrower than reported at exactly one point.
+
+What was genuinely missing is the POPULATED form and the read-back. A map entry
+carries a key EXPRESSION, and a constructor field carries a name; the two are
+not one production, so `{ "a": 1 }` failed to parse where `{ }` succeeded.
+
 ## Why the constructor block, and not `Map.Empty<K, V>()`
 
 Explicit generic arguments do not parse at a call site. `Parser.Expressions`
@@ -28,9 +39,20 @@ Without a `{`, the `<` rewinds to a comparison — deliberately, per #512, so
 `Max2(Total < Cap, Reserve > D)` keeps parsing.
 
 `Type<Arg> { … }` is therefore the one production where generic arguments
-already commit. The empty form seeds a `fold`. The populated form is the map
-literal §A.2 deferred, and it arrives from the same production at no extra
-cost. The alternative was to reopen the #512 ambiguity for one seed spelling.
+already commit. The empty form seeds a `fold`, and already did. The populated
+form is the map literal §A.2 deferred.
+
+It did **not** arrive from that production free, as this ADR first claimed. A
+constructor field is `Identifier: value`; a map entry's key is an expression, so
+the entry needed its own slot on the assignment, its own edge on the shared AST
+walk, a lookahead that commits on a literal key, and a formatter branch — the
+formatter printed an entry as `{ : 2 }` until it learned the key, which deleted
+source. The claim that restricting to zero fields would be "extra work that buys
+a worse spec sentence" was the wrong way round.
+
+What the production did buy is that the two forms share a syntax, so the seed
+and the literal cannot drift apart, and no call-site generic spelling had to
+reopen the #512 ambiguity.
 
 This leaves an asymmetry: a list seeds with `List.Repeat(item, 0)`, a map with
 a constructor block. Uniformity would mean adding `List<T> { }` too, which is

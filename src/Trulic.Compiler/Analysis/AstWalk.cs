@@ -107,7 +107,13 @@ internal static class AstWalk
                 yield return with.Base;
                 foreach (var a in with.Assignments) yield return a;
                 break;
-            case FieldAssignment field: yield return field.Value; break;
+            case FieldAssignment field:
+                // A map entry's key is an evaluated expression, so it is a
+                // child: without this edge every binder and the emits walk are
+                // blind to a name used only as a key (#729).
+                if (field.Key is not null) yield return field.Key;
+                yield return field.Value;
+                break;
             case IndexedFieldAssignment indexed:
                 foreach (var seg in indexed.Segments)
                     if (seg.Index is not null) yield return seg.Index;

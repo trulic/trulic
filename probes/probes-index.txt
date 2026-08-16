@@ -100,4 +100,5 @@
 722-byte-list-literal-argument
 724-string-plus-datetime-renders-by-machine
 728-filter-length-chain
+729-option-match
 739-untyped-member-access-reads-machine

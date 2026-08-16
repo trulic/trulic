@@ -161,3 +161,23 @@ Trulic.Runtime.Verification.ClaimDescriptor.TargetFunction.get -> string!
 Trulic.Runtime.Verification.ClaimDescriptor.TargetFunction.init -> void
 Trulic.Runtime.TrulicText
 static Trulic.Runtime.TrulicText.Of(object? value) -> string!
+Trulic.Runtime.TrulicTruncate
+static Trulic.Runtime.TrulicTruncate.TrulicDrop<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, long count) -> System.Collections.Generic.IEnumerable<TSource>!
+static Trulic.Runtime.TrulicTruncate.TrulicTake<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, long count) -> System.Collections.Generic.IEnumerable<TSource>!
+Trulic.Runtime.TrulicMapProjections
+static Trulic.Runtime.TrulicMapProjections.TrulicKeys<TKey, TValue>(this Trulic.Runtime.TrulicMap<TKey, TValue> map) -> System.Collections.Generic.IEnumerable<TKey>!
+static Trulic.Runtime.TrulicMapProjections.TrulicValues<TKey, TValue>(this Trulic.Runtime.TrulicMap<TKey, TValue> map) -> System.Collections.Generic.IEnumerable<TValue>!
+Trulic.Runtime.Locale
+Trulic.Runtime.Locale.Variants
+Trulic.Runtime.Locale.Variants.Invariant
+Trulic.Runtime.Locale.Variants.Invariant.Invariant() -> void
+Trulic.Runtime.Locale.Variants.Lithuanian
+Trulic.Runtime.Locale.Variants.Lithuanian.Lithuanian() -> void
+Trulic.Runtime.Locale.Variants.Turkic
+Trulic.Runtime.Locale.Variants.Turkic.Turkic() -> void
+Trulic.Runtime.TrulicCase
+static readonly Trulic.Runtime.Locale.Invariant -> Trulic.Runtime.Locale!
+static readonly Trulic.Runtime.Locale.Lithuanian -> Trulic.Runtime.Locale!
+static readonly Trulic.Runtime.Locale.Turkic -> Trulic.Runtime.Locale!
+static Trulic.Runtime.TrulicCase.ToLower(string! value, Trulic.Runtime.Locale! locale) -> string!
+static Trulic.Runtime.TrulicCase.ToUpper(string! value, Trulic.Runtime.Locale! locale) -> string!

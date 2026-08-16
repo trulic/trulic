@@ -42,6 +42,9 @@ public class SmtEncodingPolicyScalarTableTests
         // Stays on the uninterpreted family: an extern fault carries no declared
         // equality the encoder can expand, so it refuses.
         "ExternFault",
+        // Same, for the same reason: a Locale is a closed union of case
+        // tailorings, and the encoder expands no variant equality (#729).
+        "Locale",
     };
 
     /// <summary>

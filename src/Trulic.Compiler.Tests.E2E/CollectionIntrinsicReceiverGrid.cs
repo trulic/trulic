@@ -33,6 +33,11 @@ internal static class CollectionIntrinsicReceiverGrid
     [
         "length", "length-call", "text", "text-call", "contains", "any",
         "index", "return", "arg", "add", "get", "set", "fold", "head",
+        "take", "drop", "reverse",
+        // The PARENLESS spelling of every zero-argument member. `length` and
+        // `text` already carry both; the rest reached the emitter's verbatim
+        // member-access fallthrough and emitted C# that does not exist (#729).
+        "head-prop", "firstOrNone-prop", "reverse-prop",
     ];
 
     private static string SourceExpr(string source) => source switch
@@ -69,6 +74,15 @@ internal static class CollectionIntrinsicReceiverGrid
         "set" => ("List<Integer>", "{0}.set(0, 9)", "[9, 2, 3]"),
         "fold" => ("Integer", "{0}.fold(0, acc => v => acc + v)", "6"),
         "head" => ("Option<Integer>", "{0}.head()", "Some(1)"),
+        // The bounded-truncation members (#729). Total by construction: a count
+        // past the length yields the whole list and a non-positive one the
+        // empty list, so no cell of this grid can produce a defect.
+        "take" => ("List<Integer>", "{0}.take(2)", "[1, 2]"),
+        "drop" => ("List<Integer>", "{0}.drop(1)", "[2, 3]"),
+        "reverse" => ("List<Integer>", "{0}.reverse()", "[3, 2, 1]"),
+        "head-prop" => ("Option<Integer>", "{0}.head", "Some(1)"),
+        "firstOrNone-prop" => ("Option<Integer>", "{0}.firstOrNone", "Some(1)"),
+        "reverse-prop" => ("List<Integer>", "{0}.reverse", "[3, 2, 1]"),
         _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, "unknown operation axis value"),
     };
 
