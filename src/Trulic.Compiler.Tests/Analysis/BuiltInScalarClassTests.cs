@@ -71,6 +71,9 @@ public class BuiltInScalarClassTests
             ["Length"] = (ScalarClass.Unclassified, "no CsType row: emits as an undeclared C# name (CS0246)"),
             ["Volume"] = (ScalarClass.Unclassified, "no CsType row: emits as an undeclared C# name (CS0246)"),
             ["ExternFault"] = (ScalarClass.Unclassified, "an error record with fields, not a scalar"),
+            ["Locale"] = (ScalarClass.Unclassified,
+                "a closed union of case tailorings, matched by variant name rather than "
+                + "compared as a scalar; no literal spells one"),
             ["List"] = (ScalarClass.Unclassified, "generic container"),
             ["Map"] = (ScalarClass.Unclassified, "generic container"),
             ["Option"] = (ScalarClass.Unclassified, "generic container closed by Some/None arms"),

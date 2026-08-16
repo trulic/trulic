@@ -902,4 +902,76 @@ public class CollectionMapIntrinsicsE2ETests
 
         Assert.Equal(2, (int)method.Invoke(null, [])!);
     }
+
+    /// <summary>
+    /// The locale is an ARGUMENT, so the same input under two locales gives two
+    /// answers on one machine — which is the whole point: ambient culture is
+    /// banned, a named one is an ordinary input (#729, ADR-0026).
+    /// </summary>
+    [Theory]
+    [InlineData("Invariant", "I", "i")]
+    [InlineData("Turkic", "I", "\u0131")]
+    [InlineData("Lithuanian", "I", "i")]
+    [InlineData("Invariant", "AFTONBLADET.SE", "aftonbladet.se")]
+    public void ToLower_TakesItsLocaleFromTheArgument(string locale, string input, string expected)
+    {
+        var asm = CompileToAssembly($$"""
+            module Test.Case
+            pure Fold(s: String): String
+            {
+              return s.toLower(Locale.{{locale}});
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Case", "Fold");
+
+        Assert.Equal(expected, (string)method.Invoke(null, [input])!);
+    }
+
+    /// <summary>
+    /// The documented LIMIT of a case mapping. ADR-0026 says it does not merge
+    /// `ß` with `ss` and does not decompose `ﬀ`, because Trulic offers no case
+    /// fold. A future "fix" that swapped in a folding table would fail here,
+    /// which is the point: the limit is a decision, not an oversight.
+    /// </summary>
+    [Theory]
+    [InlineData("stra\u00dfe", "STRA\u00dfE")]
+    [InlineData("\ufb00", "\ufb00")]
+    public void ToUpper_IsACaseMapping_NotACaseFold(string input, string expected)
+    {
+        var asm = CompileToAssembly("""
+            module Test.Case
+            pure Up(s: String): String
+            {
+              return s.toUpper(Locale.Invariant);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Case", "Up");
+
+        Assert.Equal(expected, (string)method.Invoke(null, [input])!);
+    }
+
+    /// <summary>
+    /// The #729 grouping key: fold case-insensitively, so two spellings of one
+    /// media name land in one bucket. This is the rule the issue could not
+    /// write, in miniature.
+    /// </summary>
+    [Fact]
+    public void CaseInsensitiveGrouping_MergesTwoSpellingsIntoOneKey()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Case
+            pure Merge(ms: List<String>): List<String>
+            {
+              return ms.fold(Map<String, Int32> { }, acc => m => acc.set(m.toLower(Locale.Invariant), 1)).keys;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Case", "Merge");
+        var input = TrulicList.Of("Aftonbladet.se", "AFTONBLADET.SE", "expressen.se");
+        var result = (TrulicList<string>)method.Invoke(null, [input])!;
+
+        Assert.Equal(TrulicList.Of("aftonbladet.se", "expressen.se"), result);
+    }
 }

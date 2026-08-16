@@ -48,6 +48,8 @@ public class IntrinsicReferenceTableTests
             ["reverse"] = ("List", "Elements in the opposite order → `List`; composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date`"),
             ["keys"] = ("Map", "The keys, in ascending key order → `List<K>`; string keys ordinal (§3.1.2)"),
             ["values"] = ("Map", "The values, ordered by their keys → `List<V>`"),
+            ["toLower"] = ("String", "Lowercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2)"),
+            ["toUpper"] = ("String", "Uppercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2)"),
         };
 
     [Fact]

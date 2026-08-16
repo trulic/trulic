@@ -1724,7 +1724,15 @@ public static class ExpressionEmitter
 
     /// <summary>The names <see cref="EmitCall"/> lowers through a branch of its
     /// own rather than a dispatch table.</summary>
-    private static readonly string[] BespokeLoweredMethods = ["split", "length", "text"];
+    private static readonly string[] BespokeLoweredMethods =
+        ["split", "length", "text", "toLower", "toUpper"];
+
+    /// <summary>The case mappings and the runtime member each lowers to.</summary>
+    private static readonly Dictionary<string, string> CaseMappingMethods = new()
+    {
+        { ".toLower", "ToLower" },
+        { ".toUpper", "ToUpper" },
+    };
 
     /// <summary>
     /// Every method name <see cref="EmitCall"/> lowers as an intrinsic, READ OFF
@@ -1914,6 +1922,18 @@ public static class ExpressionEmitter
         // String split — coerce the receiver to string so a constrained
         // string-alias receiver (e.g. Email) resolves via its implicit
         // conversion; a plain string receiver casts to itself.
+        // Case mapping under an EXPLICIT locale (#729). The receiver is cast
+        // to string so a constrained string alias resolves through its implicit
+        // conversion, exactly as `.split` does.
+        foreach (var name in CaseMappingMethods)
+        {
+            if (target.EndsWith(name.Key))
+            {
+                var obj = target.Substring(0, target.Length - name.Key.Length);
+                return $"TrulicCase.{name.Value}((string)({obj}), {args})";
+            }
+        }
+
         if (target.EndsWith(".split"))
         {
             var obj = target.Substring(0, target.Length - ".split".Length);

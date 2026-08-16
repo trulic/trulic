@@ -24,6 +24,7 @@ public static class IntrinsicMemberCalls
         "head", "firstOrNone", "length", "text",
         "take", "drop", "reverse",
         "keys", "values",
+        "toLower", "toUpper",
     };
 
     /// <summary>

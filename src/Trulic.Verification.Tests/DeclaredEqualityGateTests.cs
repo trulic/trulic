@@ -85,6 +85,7 @@ public class DeclaredEqualityGateTests : IDisposable
         ["Duration"] = "no host mapping",
         ["Email"] = "no host mapping",
         ["Length"] = "no host mapping",
+        ["Locale"] = "a closed union, compared by variant rather than as a scalar",
         ["Money"] = "no host mapping",
         ["Quantity"] = "no host mapping",
         ["Sku"] = "no host mapping",

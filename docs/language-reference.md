@@ -2003,6 +2003,8 @@ accepts both spellings: `x.length` and `x.length()` name the same projection.
 | `split` | String | Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2) |
 | `take` | List | First `n` elements → `List`; total — a count past the length keeps the whole list, a non-positive one keeps none |
 | `text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.text` or `x.text()` |
+| `toLower` | String | Lowercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
+| `toUpper` | String | Uppercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
 | `values` | Map | The values, ordered by their keys → `List<V>` |
 <!-- END GENERATED: intrinsic-members -->
 
