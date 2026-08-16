@@ -20,10 +20,18 @@ namespace Trulic.Runtime;
 /// </summary>
 public static class TrulicCase
 {
-    // Resolved once per tailoring. GetCultureInfo returns a cached, read-only
-    // instance, so this holds no per-call cost and no mutable state.
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
-    private static readonly CultureInfo Lithuanian = CultureInfo.GetCultureInfo("lt-LT");
+    // Resolved on FIRST USE of each tailoring, not at type initialization. A
+    // host running with PredefinedCulturesOnly throws CultureNotFoundException
+    // for a named culture; resolving eagerly would raise that inside the static
+    // constructor and take `Locale.Invariant` down with it — a locale that
+    // needs no culture at all. Deferred, only the caller who asked for a
+    // tailoring can fail. Lazy caches, so the read-only instance is still
+    // resolved once.
+    private static readonly Lazy<CultureInfo> Turkish =
+        new(() => CultureInfo.GetCultureInfo("tr-TR"));
+
+    private static readonly Lazy<CultureInfo> Lithuanian =
+        new(() => CultureInfo.GetCultureInfo("lt-LT"));
 
     /// <summary>The lowercase mapping of <paramref name="value"/> under
     /// <paramref name="locale"/>.</summary>
@@ -32,8 +40,8 @@ public static class TrulicCase
         if (value is null) throw new ArgumentNullException(nameof(value));
         return locale switch
         {
-            Locale.Variants.Turkic => Turkish.TextInfo.ToLower(value),
-            Locale.Variants.Lithuanian => Lithuanian.TextInfo.ToLower(value),
+            Locale.Variants.Turkic => Turkish.Value.TextInfo.ToLower(value),
+            Locale.Variants.Lithuanian => Lithuanian.Value.TextInfo.ToLower(value),
             _ => value.ToLowerInvariant(),
         };
     }
@@ -47,8 +55,8 @@ public static class TrulicCase
         if (value is null) throw new ArgumentNullException(nameof(value));
         return locale switch
         {
-            Locale.Variants.Turkic => Turkish.TextInfo.ToUpper(value),
-            Locale.Variants.Lithuanian => Lithuanian.TextInfo.ToUpper(value),
+            Locale.Variants.Turkic => Turkish.Value.TextInfo.ToUpper(value),
+            Locale.Variants.Lithuanian => Lithuanian.Value.TextInfo.ToUpper(value),
             _ => value.ToUpperInvariant(),
         };
     }

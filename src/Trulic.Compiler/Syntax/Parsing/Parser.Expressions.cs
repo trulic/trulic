@@ -582,6 +582,29 @@ public sealed partial class Parser
     {
         var fields = ParseCommaSepTrailing(
             () => ParseFieldAssignmentInternal(allowMapEntry: true), TokenKind.RBrace, out trailingComma);
+
+        // A block is a map literal or a constructor, never both. Mixing them
+        // has no meaning — a map has no field named `B`, and a shape has no
+        // key `"a"` — and left to reach codegen the mix crashed the compiler
+        // outright, because the emitter took the map path from the FIRST entry
+        // and then read a null key off a named field. Rejected here, where the
+        // shape of the block is still visible, rather than by a diagnostic that
+        // would have to re-derive it.
+        var entries = 0;
+        for (var i = 0; i < fields.Count; i++)
+            if (fields[i].IsMapEntry) entries++;
+
+        if (entries > 0 && entries < fields.Count)
+        {
+            var offender = fields.Find(f => !f.IsMapEntry) ?? fields[0];
+            throw Error(
+                "a block mixes map entries with constructor fields",
+                Current,
+                label: "the block starts as one and continues as the other",
+                help: $"write a map as `Map<K, V> {{ \"key\": value }}` or a value as "
+                    + $"`Type {{ {string.Join(".", offender.Path)}: value }}` — not both in one block");
+        }
+
         return fields;
     }
 

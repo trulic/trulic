@@ -1794,4 +1794,37 @@ module Test.Orders
         Assert.Equal(
             "separate constructor fields with commas: `{ A: 1, B: 2 }`", diag.Help);
     }
+
+    [Fact]
+    public void ConstructBlock_MixingMapEntriesWithFields_Fails()
+    {
+        // A block is a map literal or a constructor, never both. Reaching
+        // codegen the mix crashed the compiler: the emitter took the map path
+        // from the first entry, then read a null key off the named field
+        // (#769 review).
+        AssertParseFailure("""
+            module Test.Mixed
+
+            pure F(): Integer
+            {
+              return Map<String, Integer> { "a": 1, B: 2 }.length;
+            }
+            """);
+    }
+
+    [Fact]
+    public void ConstructBlock_MixingFieldsWithMapEntries_Fails()
+    {
+        // The same mix in the other order. The first item decides which shape
+        // the block looked like, so both orders must be refused or the check
+        // only closes one direction.
+        AssertParseFailure("""
+            module Test.Mixed
+
+            pure F(): Integer
+            {
+              return Map<String, Integer> { B: 2, "a": 1 }.length;
+            }
+            """);
+    }
 }
