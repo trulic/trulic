@@ -2353,7 +2353,30 @@ public static class ExpressionEmitter
         // type was qualified to the backing record `Union.Variants.Variant` by
         // UfcsRewriter. A wildcard binding (`_`) stays a discard.
         ConstructExpr ctor => EmitVariantPropertyPattern(ctor),
+        // `Option` is consumed by `match` (§3.9.6), but it is a STRUCT with
+        // `IsSome`/`Value` rather than a generated union with backing records —
+        // so the value emissions these two nodes carry are not patterns at all.
+        // `Some(v)` fell through to `Option.Some(v)`, a positional pattern over
+        // a type with no Deconstruct, and `None` to the `default` LITERAL,
+        // which C# rejects in pattern position outright. Both passed
+        // `compile check` and broke at Roslyn (#729).
+        //
+        // `IsSome` is tested before `Value`, and C# stops a property pattern at
+        // its first failing subpattern, so `Value` is never read on a None —
+        // which would throw.
+        SomeExpr some => $"{{ IsSome: true, Value: {OptionPayloadPattern(some.Value)} }}",
+        NoneExpr => "{ IsSome: false }",
         _ => Emit(pattern)
+    };
+
+    /// <summary>The payload position of a <c>Some</c> pattern: a binding
+    /// becomes <c>var name</c>, a discard stays one, and anything else is an
+    /// ordinary nested pattern (a literal, a range).</summary>
+    private static string OptionPayloadPattern(AstNode payload) => payload switch
+    {
+        IdentifierExpr { Name: "_" } => "_",
+        IdentifierExpr id => $"var {CommonEmitter.EscapeCSharpIdentifier(id.Name)}",
+        _ => EmitPattern(payload),
     };
 
     /// <summary>

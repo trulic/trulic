@@ -348,6 +348,12 @@ internal static class MatchArmSubsumption
         HashSet<string>? covered = null;
         var sawTrue = false;
         var sawFalse = false;
+        // The Option closer needs no subject typing, unlike the Boolean one:
+        // `true`/`false` are ordinary literals that any subject may carry,
+        // while a Some/None pattern can only stand over an Option. Seeing both
+        // unguarded IS the evidence (#729).
+        var sawTotalSome = false;
+        var sawNone = false;
 
         for (var i = 0; i < match.Arms.Count; i++)
         {
@@ -374,6 +380,14 @@ internal static class MatchArmSubsumption
                     (covered ??= new HashSet<string>(System.StringComparer.Ordinal)).Add(variant);
             }
 
+            // Only a payload that matches EVERY payload covers `Some`. A
+            // literal payload (`Some(0)`) leaves the rest of the domain open,
+            // so the fallback arm stays load-bearing.
+            if (arm.Pattern is SomeExpr some && some.Value is IdentifierExpr)
+                sawTotalSome = true;
+            else if (arm.Pattern is NoneExpr)
+                sawNone = true;
+
             if (subjectIsBoolean && arm.Pattern is LiteralExpr { Kind: LiteralKind.Boolean } lit)
             {
                 if (string.Equals(lit.RawValue, "true", System.StringComparison.Ordinal))
@@ -386,6 +400,9 @@ internal static class MatchArmSubsumption
         // `covered` stays null when nothing was credited, which cannot cover a
         // non-empty variant set — the same answer the old empty-set scan gave.
         if (wantVariants && covered is not null && subjectVariants!.All(covered.Contains))
+            return true;
+
+        if (sawTotalSome && sawNone)
             return true;
 
         return subjectIsBoolean && sawTrue && sawFalse;

@@ -1,45 +1,45 @@
 module Examples.GroupAndRank
 
 rationale {
-  A group-and-rank rule: sum a measure per key, drop the rows that do not
-  count, rank the result, and keep the top few.
+    A group-and-rank rule: sum a measure per key, drop the rows that do not
+    count, rank the result, and keep the top few.
 
-  This shape was inexpressible before #729. Grouping needs a map to fold
-  into, ranking needs a descending order that a negated key cannot give a
-  String, and a top-N cut needs a bounded truncation. Each of the three was
-  missing, so the whole class of rule was out of reach rather than merely
-  awkward.
+    This shape was inexpressible before #729. Grouping needs a map to fold
+    into, ranking needs a descending order that a negated key cannot give a
+    String, and a top-N cut needs a bounded truncation. Each of the three was
+    missing, so the whole class of rule was out of reach rather than merely
+    awkward.
 
-  The rule is ported from a .NET rule set, where the grouping key was folded
-  with a culture-sensitive ToLower. Here the locale is named, so the merge
-  means the same thing on every machine.
+    The rule is ported from a .NET rule set, where the grouping key was folded
+    with a culture-sensitive ToLower. Here the locale is named, so the merge
+    means the same thing on every machine.
 }
 
 /// One media channel's measured traffic.
 shape MediaImpression {
-  Media: String
-  Impressions: Integer
-  Clicks: Integer
+    Media: String
+    Impressions: Integer
+    Clicks: Integer
 }
 
 /// The placeholder row a reporting feed uses for everything it could not
 /// attribute. It is not a media channel, so it never ranks.
 pure Placeholder(): String
-  verify "the placeholder key" {
-    () == "long tail"
-  }
+    verify "the placeholder key" {
+        () == "long tail"
+    }
 {
-  return "long tail";
+    return "long tail";
 }
 
 /// A row, built from the two fields the ranking reads. Keeps the verify rows
 /// below short enough to read as claims rather than as construction.
 pure Row(media: String, impressions: Integer): MediaImpression
-  verify "carries its media and impressions" {
-    ("svd.se", 10) == MediaImpression { Media: "svd.se", Impressions: 10, Clicks: 0 }
-  }
+    verify "carries its media and impressions" {
+        ("svd.se", 10) == MediaImpression { Media: "svd.se", Impressions: 10, Clicks: 0 }
+    }
 {
-  return MediaImpression { Media: media, Impressions: impressions, Clicks: 0 };
+    return MediaImpression { Media: media, Impressions: impressions, Clicks: 0 };
 }
 
 /// The grouping key: the media name, case-folded under an explicit locale so
@@ -48,44 +48,54 @@ pure Row(media: String, impressions: Integer): MediaImpression
 /// The fold is INSIDE the rule because it IS the key. A host cannot pre-fold
 /// it without already knowing how the rule groups.
 pure GroupingKey(row: MediaImpression): String
-  verify "two spellings of one channel share a key" {
-    (Row("Aftonbladet.se", 1)) == "aftonbladet.se"
-    (Row("AFTONBLADET.SE", 1)) == "aftonbladet.se"
-  }
+    verify "two spellings of one channel share a key" {
+        (Row("Aftonbladet.se", 1)) == "aftonbladet.se"
+        (Row("AFTONBLADET.SE", 1)) == "aftonbladet.se"
+    }
 {
-  return row.Media.toLower(Locale.Invariant);
+    return row.Media.toLower(Locale.Invariant);
 }
 
 /// Whether a row counts toward the ranking: it must carry impressions, and it
 /// must not be the placeholder.
 pure Counts(row: MediaImpression): Boolean
-  verify "a zero-impression row does not count" {
-    (Row("expressen.se", 0)) == false
-  }
-  verify "the placeholder does not count, whatever its case" {
-    (Row("Long Tail", 90)) == false
-  }
-  verify "an ordinary row counts" {
-    (Row("expressen.se", 90)) == true
-  }
+    verify "a zero-impression row does not count" {
+        (Row("expressen.se", 0)) == false
+    }
+    verify "the placeholder does not count, whatever its case" {
+        (Row("Long Tail", 90)) == false
+    }
+    verify "an ordinary row counts" {
+        (Row("expressen.se", 90)) == true
+    }
 {
-  return row.Impressions > 0 && GroupingKey(row) != Placeholder();
+    return row.Impressions > 0 && GroupingKey(row) != Placeholder();
 }
 
 /// A key's running total, or zero when the key is not yet present.
 ///
-/// `get` returns an `Option`, and the reachable way to default one today is a
-/// `containsKey` guard around `.Value`: a `match` over an `Option` is the
-/// documented form (§3.9.6) but emits uncompilable C# on `main`.
+/// `get` returns an `Option`, consumed by `match` (§3.9.6).
 pure TotalFor(totals: Map<String, Integer>, key: String): Integer
-  verify "an absent key totals zero" {
-    (Map<String, Integer> { }, "a") == 0
-  }
-  verify "a present key reads its total" {
-    (Map<String, Integer> { "a": 7 }, "a") == 7
-  }
+    verify "an absent key totals zero" {
+        (Map<String, Integer> { }, "a") == 0
+    }
+    verify "a present key reads its total" {
+        (Map<String, Integer> { "a": 7 }, "a") == 7
+    }
 {
-  return if (totals.containsKey(key)) { totals.get(key).Value } else { 0 };
+    return match totals.get(key) {
+        Some(total) => total
+        None => 0
+    };
+}
+
+/// One row folded into the running totals.
+pure Accumulate(acc: Map<String, Integer>, row: MediaImpression): Map<String, Integer>
+    verify "adds to the key's running total" {
+        (Map<String, Integer> { "a": 1 }, Row("A", 4)) == Map<String, Integer> { "a": 5 }
+    }
+{
+    return acc.set(GroupingKey(row), TotalFor(acc, GroupingKey(row)) + row.Impressions);
 }
 
 /// Impressions summed per grouping key.
@@ -95,16 +105,17 @@ pure TotalFor(totals: Map<String, Integer>, key: String): Integer
 /// type, so the two projections are read separately and stay aligned by
 /// sharing one key order.
 pure Totals(rows: List<MediaImpression>): Map<String, Integer>
-  verify "sums the two spellings into one entry" {
-    ([Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]) == Map<String, Integer> {
-      "aftonbladet.se": 100,
+    verify "sums the two spellings into one entry" {
+        ([Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]) == Map<String, Integer> {
+            "aftonbladet.se": 100,
+        }
     }
-  }
-  verify "drops the rows that do not count" {
-    ([Row("expressen.se", 0), Row("long tail", 500)]) == Map<String, Integer> { }
-  }
+    verify "drops the rows that do not count" {
+        ([Row("expressen.se", 0), Row("long tail", 500)]) == Map<String, Integer> { }
+    }
 {
-  return rows.filter(r => Counts(r)).fold(Map<String, Integer> { }, acc => r => acc.set(GroupingKey(r), TotalFor(acc, GroupingKey(r)) + r.Impressions));
+    let counting = rows.filter(r => Counts(r));
+    return counting.fold(Map<String, Integer> { }, acc => r => Accumulate(acc, r));
 }
 
 /// The top `n` media keys by impressions, best first.
@@ -114,16 +125,16 @@ pure Totals(rows: List<MediaImpression>): Map<String, Integer>
 /// descending flag. `take` is total, so a request for more than there are
 /// yields everything rather than a defect.
 pure TopMedia(rows: List<MediaImpression>, n: Integer): List<String>
-  verify "ranks descending and cuts to the top n" {
-    ([Row("svd.se", 10), Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60), Row("expressen.se", 50)], 2) == ["aftonbladet.se", "expressen.se"]
-  }
-  verify "a cut past the end keeps everything" {
-    ([Row("svd.se", 10)], 99) == ["svd.se"]
-  }
-  verify "a cut at zero keeps nothing" {
-    ([Row("svd.se", 10)], 0) == []
-  }
+    verify "ranks descending and cuts to the top n" {
+        ([Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)], 2) == ["ab", "ex"]
+    }
+    verify "a cut past the end keeps everything" {
+        ([Row("sv", 10)], 99) == ["sv"]
+    }
+    verify "a cut at zero keeps nothing" {
+        ([Row("sv", 10)], 0) == []
+    }
 {
-  let totals = Totals(rows);
-  return totals.keys.sort(k => TotalFor(totals, k)).reverse.take(n);
+    let totals = Totals(rows);
+    return totals.keys.sort(k => TotalFor(totals, k)).reverse.take(n);
 }

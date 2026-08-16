@@ -81,9 +81,7 @@ must not be the placeholder.
 
 A key's running total, or zero when the key is not yet present.
 
-`get` returns an `Option`, and the reachable way to default one today is a
-`containsKey` guard around `.Value`: a `match` over an `Option` is the
-documented form (§3.9.6) but emits uncompilable C# on `main`.
+`get` returns an `Option`, consumed by `match` (§3.9.6).
 
 **Verified behaviors:**
 
@@ -91,6 +89,15 @@ documented form (§3.9.6) but emits uncompilable C# on `main`.
   - `(Map<String, Integer> {}, "a")` == 0
 - **a present key reads its total** _[verified]_
   - `(Map<String, Integer> { : 7 }, "a")` == 7
+
+### `pure Accumulate(acc: Map<String, Integer>, row: MediaImpression): Map<String, Integer>`
+
+One row folded into the running totals.
+
+**Verified behaviors:**
+
+- **adds to the key's running total** _[verified]_
+  - `(Map<String, Integer> { : 1 }, Row("A", 4))` == Map<String, Integer> { : 5 }
 
 ### `pure Totals(rows: List<MediaImpression>): Map<String, Integer>`
 
@@ -120,9 +127,9 @@ yields everything rather than a defect.
 **Verified behaviors:**
 
 - **ranks descending and cuts to the top n** _[verified]_
-  - `([Row("svd.se", 10), Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60), Row("expressen.se", 50)], 2)` == ["aftonbladet.se", "expressen.se"]
+  - `([Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)], 2)` == ["ab", "ex"]
 - **a cut past the end keeps everything** _[verified]_
-  - `([Row("svd.se", 10)], 99)` == ["svd.se"]
+  - `([Row("sv", 10)], 99)` == ["sv"]
 - **a cut at zero keeps nothing** _[verified]_
-  - `([Row("svd.se", 10)], 0)` == []
+  - `([Row("sv", 10)], 0)` == []
 

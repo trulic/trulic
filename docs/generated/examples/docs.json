@@ -2263,7 +2263,7 @@
         },
         {
           "name": "TotalFor",
-          "docs": "A key's running total, or zero when the key is not yet present.\n\n`get` returns an `Option`, and the reachable way to default one today is a\n`containsKey` guard around `.Value`: a `match` over an `Option` is the\ndocumented form (§3.9.6) but emits uncompilable C# on `main`.",
+          "docs": "A key's running total, or zero when the key is not yet present.\n\n`get` returns an `Option`, consumed by `match` (§3.9.6).",
           "kind": "pure",
           "returns": "Integer",
           "params": [
@@ -2305,6 +2305,40 @@
                   "expected": {
                     "kind": "equality",
                     "value": "7"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Accumulate",
+          "docs": "One row folded into the running totals.",
+          "kind": "pure",
+          "returns": "Map<String, Integer>",
+          "params": [
+            {
+              "name": "acc",
+              "type": "Map<String, Integer>"
+            },
+            {
+              "name": "row",
+              "type": "MediaImpression"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "adds to the key's running total",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Map<String, Integer> { : 1 }",
+                    "Row(\"A\", 4)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Map<String, Integer> { : 5 }"
                   }
                 }
               ]
@@ -2377,12 +2411,12 @@
               "assertions": [
                 {
                   "inputs": [
-                    "[Row(\"svd.se\", 10), Row(\"Aftonbladet.se\", 40), Row(\"AFTONBLADET.SE\", 60), Row(\"expressen.se\", 50)]",
+                    "[Row(\"sv\", 10), Row(\"Ab\", 40), Row(\"AB\", 60), Row(\"ex\", 50)]",
                     "2"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "[\"aftonbladet.se\", \"expressen.se\"]"
+                    "value": "[\"ab\", \"ex\"]"
                   }
                 }
               ]
@@ -2393,12 +2427,12 @@
               "assertions": [
                 {
                   "inputs": [
-                    "[Row(\"svd.se\", 10)]",
+                    "[Row(\"sv\", 10)]",
                     "99"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "[\"svd.se\"]"
+                    "value": "[\"sv\"]"
                   }
                 }
               ]
@@ -2409,7 +2443,7 @@
               "assertions": [
                 {
                   "inputs": [
-                    "[Row(\"svd.se\", 10)]",
+                    "[Row(\"sv\", 10)]",
                     "0"
                   ],
                   "expected": {
