@@ -828,6 +828,32 @@ That round trip is what makes each format a decision rather than a preference:
 `.text` emits the same spellings §3.1 accepts, so a value can leave the domain
 as text and come back without a format being agreed anywhere else.
 
+**Case mapping is explicit about its locale: `.toLower` / `.toUpper`.** Comparison
+is ordinal and stays so, but a domain that must treat `"Aftonbladet.se"` and
+`"AFTONBLADET.SE"` as one grouping key needs to say so, and the fold is inside
+the rule because it *is* the key. Both members take a `Locale` — a built-in
+union with `Invariant`, `Turkic` and `Lithuanian`, the three tailorings Unicode
+defines:
+
+```trulic ignore
+row.Media.toLower(Locale.Invariant)   // "aftonbladet.se"
+"I".toLower(Locale.Turkic)            // "ı", the dotless i
+"I".toLower(Locale.Invariant)         // "i"
+```
+
+The locale is an **argument, never ambient**. Trulic bans the machine's current
+culture and permits a named one, exactly as it bans the clock and permits a
+passed timestamp — so the same input under one locale gives one answer on every
+machine.
+
+*These are case mappings, not case folds.* A fold is the stronger operation for
+key equality, and Trulic does not offer one: the host platform exposes no
+case-folding API here, and a shipped folding table would be a second source of
+Unicode data beside the one NFC already reads. So `"straße".toUpper(…)` is
+`"STRAßE"` and not `"STRASSE"`, and `ﬀ` does not decompose. Where a domain needs
+those merges, normalize at the boundary. See
+[ADR-0026](adr/0026-case-mapping-intrinsic-with-explicit-locale.md).
+
 **`contains` and `split`.** `s.contains(t)` is an ordinal substring test; every
 string contains the empty string. `s.split(sep)` splits on the ordinal
 separator and neither trims nor collapses: adjacent separators produce empty
@@ -2017,10 +2043,17 @@ both return the first element as an `Option`.
 ## 3.13 Iteration (Bounded)
 
 Iteration is expressed through the bounded collection intrinsics (§3.12) —
-`map`, `filter`, `fold`, `reduce` — which terminate by collection length, plus
-the compiler-controlled folds of `projections` and `transitions`. Unbounded
+`map`, `filter`, `fold`, `reduce`, and the bounded truncations `take`, `drop`
+and `reverse` — which terminate by collection length, plus the compiler-
+controlled folds of `projections` and `transitions`. Unbounded
 `while` loops do not exist, so every iteration is tied to a known size and every
 function provably terminates (§4).
+
+`take` and `drop` are **total**: a count past the length keeps the whole list or
+none of it, and a non-positive count keeps none or all. Neither can produce a
+defect, so both fit the termination argument above with no new proof obligation.
+They take a `List` receiver only — a `String` carries neither, and widening
+§3.1.2 to hold them is its own decision.
 
 A `foreach` statement is a [planned construct](#appendix-a-planned-constructs);
 until it lands, `fold`/`reduce` are the forms for collection-scoped logic.
@@ -4479,13 +4512,17 @@ remain the supported forms for collection-scoped logic. **Reserved keyword:**
 it — the `.exists()`/`.some()` collection members (§3.12) already cover the method
 form.
 
-### A.2 The map story (literals, construction, key/value iteration)
+### A.2 Map `entries`
 
-`Map<K, V>` values are supplied by the host boundary today and read inside the
-domain (`get`, `contains`, `containsKey`). In-source map **literals**
-(`{ "a": 1 }`), map **constructors**, and `keys`/`values`/`entries` iteration are
-deferred to one coherent "map story" so literals, construction, and iteration
-land together rather than piecemeal.
+Map literals, construction and key/value read-back have landed (§3.12): a map is
+written `Map<K, V> { "a": 1 }`, the empty form seeds a `fold`, and `keys` and
+`values` read one back as a `List`.
+
+**`entries` is what remains deferred**, and its blocker is named: an entry is a
+key *beside* a value, and Trulic has no tuple type to carry the pair (§A.3). A
+`groupBy` returning key-and-members fails on the same point. Until a pair type
+exists, read the two projections separately — they share one key order, so a key
+and its value stay aligned.
 
 ### A.3 Tuple destructuring in `let`
 

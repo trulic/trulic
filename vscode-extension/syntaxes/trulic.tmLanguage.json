@@ -1378,7 +1378,7 @@
         },
         {
           "name": "support.type.primitive.trulic",
-          "match": "\\b(Integer|Int64|Int32|Decimal|Bytes|Byte|Date|Time|DateTime|Uuid|Duration|Boolean|String|Weight|Length|Volume|Money|Quantity|Sku|Email)\\b"
+          "match": "\\b(Integer|Int64|Int32|Decimal|Bytes|Byte|Date|Time|DateTime|Uuid|Duration|Boolean|String|Weight|Length|Volume|Money|Quantity|Sku|Email|Locale)\\b"
         },
         {
           "name": "support.type.generic.trulic",
