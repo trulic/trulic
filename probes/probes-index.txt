@@ -107,3 +107,4 @@
 731-field-named-after-element-type
 739-untyped-member-access-reads-machine
 743-transition-verify-rejects-unresolved
+789-mismatched-scalar-equality
