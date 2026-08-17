@@ -67,6 +67,25 @@ public static class CommonEmitter
         TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(trulicType);
 
     /// <summary>
+    /// The C# name of a segment that owns a VARIANT — the head of
+    /// <c>Union.Variants.Variant</c>.
+    /// <para>
+    /// A variant owner is a union, not a scalar, so the scalar ABI does not
+    /// apply to it. One family is the exception: a BUILT-IN union has a C# name
+    /// the ABI states, and <c>DayOfWeek</c> needs its namespace because
+    /// <c>System</c> carries a type of that name. So exactly those names map,
+    /// and every other owner is emitted as written.
+    /// </para>
+    /// <para>
+    /// Mapping every owner would take a module's own <c>union Boolean</c> to
+    /// <c>bool</c> — the shadowing defect #653 records, reached from a new
+    /// direction.
+    /// </para>
+    /// </summary>
+    public static string MapVariantOwner(string ownerName) =>
+        Analysis.VariantDomains.IsBuiltInUnionName(ownerName) ? MapType(ownerName) : ownerName;
+
+    /// <summary>
     /// The scalars a STRING literal spells, with the C# expression that builds
     /// one. <c>{0}</c> is the emitted C# literal.
     /// <para>

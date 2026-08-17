@@ -93,6 +93,13 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, BytesConstructorAnalyzer.Analyze(module));
 
+        // Phase 0.1b: validate the Zone constructors (TRULIC2110, ADR-0029).
+        // `Zone.Of` takes a string literal, and the bundled release answers
+        // whether that text names a zone — so a misspelt zone fails the build
+        // rather than throwing from a rule that passed every gate.
+        foreach (var module in modules)
+            AddModuleDiagnostics(module.Name, ZoneConstructorAnalyzer.Analyze(module));
+
         // Phase 0.2: reserve the variant name 'Variants' (TRULIC2058). Codegen
         // nests each variant's backing record in a 'Variants' holder, so a
         // user variant of that name would collide in the generated C#.
@@ -247,6 +254,11 @@ public sealed class SemanticAnalyzer
         {
             AddModuleDiagnostics(
                 module.Name, UndefinedReferenceAnalyzer.Analyze(module, tables[module.Name], modules));
+            // `in` is a reserved member-call name, so every receiver reaches
+            // the emitter and only an `Instant` has a projection to lower
+            // (TRULIC2111, ADR-0029). Runs on the original AST for the reason
+            // above.
+            AddModuleDiagnostics(module.Name, TemporalMemberAnalyzer.Analyze(module, modules));
         }
 
         // Phase 4: contract validation

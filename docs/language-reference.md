@@ -2118,6 +2118,7 @@ accepts both spellings: `x.length` and `x.length()` name the same projection.
 | `forall` | List | Alias of `all` |
 | `get` | List / Map | Look up an index / key → `Option<T>` / `Option<V>` |
 | `head` | List | First element → `Option<T>` |
+| `in` | Instant | The civil label an instant carries in an explicit `Zone` → `DateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
 | `keys` | Map | The keys, in ascending key order → `List<K>`; string keys ordinal (§3.1.2) |
 | `length` | String / List / Map | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) → `Integer`; written `x.length` or `x.length()` |
 | `map` | List | Transform each element → `List` |

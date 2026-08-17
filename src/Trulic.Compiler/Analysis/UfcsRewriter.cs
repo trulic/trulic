@@ -1683,6 +1683,16 @@ internal static class UfcsRewriter
                 when IntrinsicMemberCalls.BooleanResult(
                     IntrinsicMemberName(intrinsicCall, scope, functionsByName, typeFieldsByName)):
                 return BooleanType(intrinsicCall.Location);
+            // `at.in(zone)` gives a zoneless label (#795, ADR-0029). Like the
+            // Boolean intrinsics above, it never lowers to a `functionsByName`
+            // entry, so the CallExpr cases below cannot see it.
+            case CallExpr { Target: MemberAccessExpr projection } projectionCall
+                when TemporalMembers.Of(
+                         TryResolveExprType(
+                             projection.Object, scope, functionsByName, typeFieldsByName)?.Name,
+                         projection.MemberName) is { } component
+                     && component.Arity == projectionCall.Arguments.Count:
+                return new TypeRef(component.Result, [], projectionCall.Location);
             case CallExpr call when call.Target is IdentifierExpr id && functionsByName.TryGetValue(id.Name, out var function):
                 return CallResultType(function);
             // A UFCS-spelled call the rewrite did NOT lower. Purity is the
@@ -1952,9 +1962,18 @@ internal static class UfcsRewriter
             return ownFields.FirstOrDefault(f => f.Name == memberName)?.Type;
         }
 
-        return typeFieldsByName.TryGetValue(objectType.Name, out var fields)
-            ? fields.FirstOrDefault(f => f.Name == memberName)?.Type
-            : null;
+        if (typeFieldsByName.TryGetValue(objectType.Name, out var fields))
+            return fields.FirstOrDefault(f => f.Name == memberName)?.Type;
+
+        // A time component (#795, ADR-0029). Last, so a DECLARED field of a
+        // same-named shape keeps the name. This is the one place both the
+        // member-access route and the dotted-path route pass through, so a
+        // `match` over `d.DayOfWeek` resolves its variant domain and its arms
+        // are qualified — without it the arms emit bare names (CS0103).
+        var component = TemporalMembers.Of(objectType.Name, memberName);
+        return component is null
+            ? null
+            : new TypeRef(component.Value.Result, [], objectType.Location);
     }
 
     /// <summary>

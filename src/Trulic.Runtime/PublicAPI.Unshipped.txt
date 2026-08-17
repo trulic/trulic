@@ -235,3 +235,4 @@ static Trulic.Runtime.Tzdb.ZoneDatabase.Contains(string! id) -> bool
 static Trulic.Runtime.Tzdb.ZoneDatabase.Ids.get -> System.Collections.Generic.IReadOnlyList<string!>!
 static Trulic.Runtime.Tzdb.ZoneDatabase.Rules(string! id) -> Trulic.Runtime.Tzdb.ZoneRules?
 static Trulic.Runtime.Tzdb.ZoneDatabase.Version.get -> string!
+static Trulic.Runtime.Zone.Named(string! id) -> Trulic.Runtime.Zone!

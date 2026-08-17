@@ -72,6 +72,21 @@ public sealed class Zone : IEquatable<Zone>
         return rules is null ? null : new Zone(id, rules, 0);
     }
 
+    /// <summary>
+    /// The zone <paramref name="id"/> names, for a caller that has already
+    /// established the release carries it.
+    /// <para>
+    /// Emitted code calls this one. A Trulic <c>Zone.Of("…")</c> takes a string
+    /// LITERAL, and <c>ZoneConstructorAnalyzer</c> checks that literal against
+    /// the bundled release at compile time. So the failure this throws on
+    /// cannot arrive from a program that compiled.
+    /// </para>
+    /// </summary>
+    public static Zone Named(string id) =>
+        Of(id) ?? throw new ArgumentException(
+            $"The bundled time zone database ({ZoneDatabase.Version}) carries no zone '{id}'.",
+            nameof(id));
+
     /// <summary>The offset from UTC at <paramref name="instant"/>.</summary>
     public TimeSpan OffsetAt(DateTimeOffset instant) =>
         TimeSpan.FromSeconds(OffsetSecondsAt(instant));

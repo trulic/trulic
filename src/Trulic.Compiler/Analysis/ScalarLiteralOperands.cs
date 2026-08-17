@@ -75,18 +75,23 @@ public static class ScalarLiteralOperands
     }
 
     /// <summary>
-    /// Both location maps an emitter registers, over ONE analysis build. The
-    /// literal spellings key on their call, and the target-typed operands key
-    /// on their literal.
+    /// Every site map an emitter registers, over ONE analysis build. The
+    /// literal spellings key on their call, the target-typed operands key on
+    /// their literal, and the time components key on the segment they name
+    /// (ADR-0029).
     /// <para>
-    /// Keyed by LOCATION rather than by node, which is what an emitter can
-    /// match. The rewrites between analysis and emission rebuild nodes, so
-    /// reference identity does not survive. Two literals cannot share one
-    /// location.
+    /// Keyed by SITE rather than by node, which is what an emitter can match.
+    /// The rewrites between analysis and emission rebuild nodes, so reference
+    /// identity does not survive.
+    /// </para>
+    /// <para>
+    /// One build, because every consumer of a resolved name pays for it and
+    /// three separate builds would answer the same question three times.
     /// </para>
     /// </summary>
     public static (IReadOnlyDictionary<SourceLocation, string> Spellings,
-                   IReadOnlyDictionary<SourceLocation, string> Operands) EmitMaps(
+                   IReadOnlyDictionary<SourceLocation, string> Operands,
+                   IReadOnlyDictionary<TemporalMembers.Site, string> TimeComponents) EmitMaps(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
@@ -99,7 +104,7 @@ public static class ScalarLiteralOperands
         var operands = new Dictionary<SourceLocation, string>();
         foreach (var hit in Collect(module, analysis))
             operands[hit.Literal.Location] = hit.TypeName;
-        return (spellings, operands);
+        return (spellings, operands, TemporalMembers.Collect(module, analysis));
     }
 
     private static bool IsCandidate(AstNode node) =>

@@ -31,6 +31,13 @@ public sealed class SymbolTable
         // The locale a case mapping is taken under (#729, ADR-0026). A built-in
         // union: closed by Unicode, so no module declares it.
         "Locale",
+        // The zone rules a civil projection is taken under (#795, ADR-0029).
+        // A SCALAR, not a union: nothing closes the zone set, so no module
+        // writes a `match` over a zone.
+        "Zone",
+        // The day a `Date` falls on (#795, ADR-0029). A built-in union: the
+        // calendar closes it at seven.
+        "DayOfWeek",
         "Weight", "Length", "Volume"
     };
 

@@ -142,6 +142,15 @@ internal static class ExpressionTypes
             // that name wins, and `Classify` declines for one (#794).
             case CallExpr spelling when ScalarLiteralConstructors.Classify(spelling, analysis) is { } hit:
                 return Synthesised(hit.TypeName, analysis);
+            // `at.in(zone)` projects an instant onto a civil label, and it is
+            // the one member call the time types define (ADR-0029). Ordered
+            // before the callee lookup, which answers null for a member target.
+            case CallExpr { Target: MemberAccessExpr projection } call
+                when TemporalMembers.Of(
+                         BaseTypeOf(projection.Object, scope, analysis),
+                         projection.MemberName) is { } member
+                     && member.Arity == call.Arguments.Count:
+                return Synthesised(member.Result, analysis);
             case CallExpr call:
                 // The callee's DECLARED return type. Null for anything that is
                 // not a resolvable, non-generic, unambiguous function spelling —
@@ -398,7 +407,13 @@ internal static class ExpressionTypes
         var parts = objType.Split('.');
         if (parts.Length >= 3 && parts[parts.Length - 2] == "Variants")
             return analysis.VariantNamedFieldTypeName(parts[parts.Length - 3], parts[parts.Length - 1], member);
-        return analysis.MemberDeclaredTypeName(objType, member);
+        var declared = analysis.MemberDeclaredTypeName(objType, member);
+        if (declared is not null) return declared;
+        // A DECLARED member wins, so the time-component table is asked last: a
+        // module may declare `shape Date { Year: Integer }` and mean its own
+        // field (#795, ADR-0029).
+        var component = TemporalMembers.Of(analysis.ResolveBaseTypeName(objType), member);
+        return component is null ? null : Synthesised(component.Value.Result, analysis);
     }
 
     /// <summary>

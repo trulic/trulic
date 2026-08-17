@@ -521,8 +521,12 @@ internal static class VariantDomains
         // Without this a `match` over a `Locale` subject resolved to no domain
         // and TRULIC2077 stayed silent, while the same match over a DECLARED
         // union named its missing variant (#729).
-        if (entry?.Declaration is BuiltInMarker && string.Equals(entry.Name, "Locale", StringComparison.Ordinal))
-            return LocaleDomain();
+        if (entry?.Declaration is BuiltInMarker)
+        {
+            foreach (var builtIn in BuiltInUnionDomains)
+                if (string.Equals(entry.Name, builtIn.Name, StringComparison.Ordinal))
+                    return builtIn;
+        }
 
         return entry?.Declaration switch
         {
@@ -623,14 +627,42 @@ internal static class VariantDomains
     /// passes `compile check` silently.
     /// </summary>
     internal static VariantDomain LocaleDomain() =>
+        BuiltInUnion("Locale", "Invariant", "Turkic", "Lithuanian");
+
+    /// <summary>
+    /// The <c>DayOfWeek</c> built-in's domain (#795, ADR-0029): the seven days
+    /// the calendar closes the set at. Registered beside
+    /// <see cref="LocaleDomain"/> for the same reason — with no AST
+    /// declaration to enumerate, a <c>match</c> over a weekday is not
+    /// exhaustiveness-checked and a missing arm passes `compile check`.
+    /// </summary>
+    internal static VariantDomain DayOfWeekDomain() =>
+        BuiltInUnion(
+            "DayOfWeek",
+            "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday");
+
+    /// <summary>
+    /// Every built-in UNION, so a consumer registers the set rather than one
+    /// name at a time. <c>ExternFault</c> is absent because its variants depend
+    /// on the extern functions in scope.
+    /// </summary>
+    internal static IReadOnlyList<VariantDomain> BuiltInUnionDomains { get; } =
+        [LocaleDomain(), DayOfWeekDomain()];
+
+    /// <summary>Whether <paramref name="name"/> names a built-in union. Read by
+    /// the emitter, which states a built-in union's C# name through the scalar
+    /// ABI and every other owner as written.</summary>
+    public static bool IsBuiltInUnionName(string? name) =>
+        name is not null
+        && BuiltInUnionDomains.Any(d => string.Equals(d.Name, name, StringComparison.Ordinal));
+
+    private static VariantDomain BuiltInUnion(string name, params string[] variants) =>
         new(
-            "Locale",
+            name,
             IsError: false,
-            [
-                new UnionVariant("Invariant", [], null, new SourceLocation(0, 0)),
-                new UnionVariant("Turkic", [], null, new SourceLocation(0, 0)),
-                new UnionVariant("Lithuanian", [], null, new SourceLocation(0, 0)),
-            ])
+            variants
+                .Select(v => new UnionVariant(v, [], null, new SourceLocation(0, 0)))
+                .ToList())
         {
             DeclaringModule = BuiltInModule,
         };
@@ -1063,7 +1095,7 @@ internal static class VariantDomains
             }
         }
         domains.Add(ExternFaultDomain(scope));
-        domains.Add(LocaleDomain());
+        domains.AddRange(BuiltInUnionDomains);
         return new VariantDomainIndex(domains);
     }
 
@@ -1081,7 +1113,7 @@ internal static class VariantDomains
         foreach (var m in scopeModules)
             AddDomains(domains, m, nameFilter: null, scope);
         domains.Add(ExternFaultDomain(scope));
-        domains.Add(LocaleDomain());
+        domains.AddRange(BuiltInUnionDomains);
         return new VariantDomainIndex(domains);
     }
 

@@ -77,6 +77,12 @@ public class BuiltInScalarClassTests
             ["Locale"] = (ScalarClass.Unclassified,
                 "a closed union of case tailorings, matched by variant name rather than "
                 + "compared as a scalar; no literal spells one"),
+            ["DayOfWeek"] = (ScalarClass.Unclassified,
+                "a closed union of seven days, matched by variant name rather than compared "
+                + "as a scalar; no literal spells one"),
+            ["Zone"] = (ScalarClass.Unclassified,
+                "zone rules from the bundled release; no literal spells one, and its three "
+                + "constructors are the whole surface (ADR-0029)"),
             ["List"] = (ScalarClass.Unclassified, "generic container"),
             ["Map"] = (ScalarClass.Unclassified, "generic container"),
             ["Option"] = (ScalarClass.Unclassified, "generic container closed by Some/None arms"),

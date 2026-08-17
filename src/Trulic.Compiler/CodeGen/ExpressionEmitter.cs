@@ -355,6 +355,37 @@ public static class ExpressionEmitter
         IReadOnlyDictionary<SourceLocation, string>? typesByLocation) =>
         _literalSpellings = typesByLocation;
 
+    /// <summary>
+    /// The time-component members the module carries, keyed by the site
+    /// <c>Analysis.TemporalMembers</c> found them at (#795, ADR-0029). The
+    /// value is the C# shape the member lowers to.
+    /// <para>
+    /// A member's lowering depends on its RECEIVER's type, and this emitter
+    /// resolves no names. So the analysis tier answers, exactly as it does for
+    /// a literal spelling.
+    /// </para>
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<Analysis.TemporalMembers.Site, string>? _temporalMembers;
+
+    /// <summary>Registers the map above. Null clears it.</summary>
+    public static void SetTemporalMemberShapes(
+        IReadOnlyDictionary<Analysis.TemporalMembers.Site, string>? shapesBySite) =>
+        _temporalMembers = shapesBySite;
+
+    /// <summary>The C# shape this node's <paramref name="segment"/> lowers to,
+    /// or null when the segment names no time component.</summary>
+    private static string? TemporalShapeOf(AstNode node, int segment) =>
+        _temporalMembers is { } shapes
+        && shapes.TryGetValue(
+            new Analysis.TemporalMembers.Site(node.Location, node.End, segment), out var shape)
+            ? shape
+            : null;
+
+    private static string FormatTemporal(string shape, string receiver, string? argument = null) =>
+        string.Format(
+            System.Globalization.CultureInfo.InvariantCulture, shape, receiver, argument ?? "");
+
     /// <summary>The scalar this call spells a literal of, or null.</summary>
     private static (string TypeName, LiteralExpr Literal)? LiteralSpellingOf(CallExpr call) =>
         _literalSpellings is { } spellings
@@ -1147,6 +1178,13 @@ public static class ExpressionEmitter
         // count — the emitter has no receiver types, so C# overload resolution
         // dispatches (and a constrained string alias resolves via its implicit
         // conversion to string).
+        // A time component — `local.Date`, `d.DayOfWeek`, `t.Hour` (#795,
+        // ADR-0029). Ordered FIRST among the member forms, because a
+        // passthrough would emit a host member with the wrong type: `.Date` on
+        // a host `DateTime` gives another `DateTime`, and `.DayOfWeek` gives
+        // the host enumeration rather than the Trulic union.
+        MemberAccessExpr component when TemporalShapeOf(component, 0) is { } shape
+            => FormatTemporal(shape, Emit(component.Object)),
         MemberAccessExpr { MemberName: "length" } ma => $"TrulicString.Length({Emit(ma.Object)})",
         // `.text` is the EXPLICIT invariant rendering (#724) — the replacement
         // for the implicit `ToString()` that `String + T` used to emit. Like
@@ -1587,6 +1625,23 @@ public static class ExpressionEmitter
         // same TrulicString.Length intrinsic as the MemberAccessExpr path —
         // never the invalid verbatim `.length`. Union variants are untouched.
         var head = CommonEmitter.MapType(parts[0]);
+        // A dotted name whose head is a VALUE can carry time components —
+        // `local.Date.DayOfWeek` (#795, ADR-0029). The parser folds those
+        // segments into one node, so each is lowered in turn. Nothing was
+        // stripped when a component was found (the strip needs an import
+        // qualifier as the head, and a component needs a value), and the guard
+        // says so rather than assuming it.
+        if (parts.Count == qid.Parts.Count && HasTemporalSegment(qid))
+        {
+            var lowered = head;
+            for (var i = 1; i < qid.Parts.Count; i++)
+            {
+                lowered = TemporalShapeOf(qid, i) is { } shape
+                    ? FormatTemporal(shape, lowered)
+                    : $"{lowered}.{qid.Parts[i]}";
+            }
+            return lowered;
+        }
         if (parts.Count >= 2 && parts[parts.Count - 1] == "length")
         {
             var receiver = string.Join(".", parts.Skip(1).Take(parts.Count - 2).Prepend(head));
@@ -1601,6 +1656,13 @@ public static class ExpressionEmitter
             return $"TrulicText.Of({receiver})";
         }
         return string.Join(".", parts.Skip(1).Prepend(head));
+    }
+
+    private static bool HasTemporalSegment(QualifiedIdentifierExpr qid)
+    {
+        for (var i = 1; i < qid.Parts.Count; i++)
+            if (TemporalShapeOf(qid, i) is not null) return true;
+        return false;
     }
 
     private static string EmitIdentifier(IdentifierExpr id) => id.Name switch
@@ -1750,6 +1812,12 @@ public static class ExpressionEmitter
         [("List", "Repeat")] = new(2, args => $"TrulicList.Repeat({args[0]}, {args[1]})"),
         [("Bytes", "FromHex")] = new(null, args => $"System.Convert.FromHexString({SoleArgument(args)})"),
         [("Bytes", "FromString")] = new(null, args => $"System.Text.Encoding.UTF8.GetBytes({SoleArgument(args)})"),
+        // The zone constructors (#795, ADR-0029). `FixedOffset` is total and
+        // machine-independent. `Of` names a zone of the bundled release, and
+        // `ZoneConstructorAnalyzer` has already checked that the release
+        // carries it — so the emitted call is the one that never gives null.
+        [("Zone", "FixedOffset")] = new(2, args => $"Zone.FixedOffset({args[0]}, {args[1]})"),
+        [("Zone", "Of")] = new(1, args => $"Zone.Named({args[0]})"),
     };
 
     /// <summary>The `Bytes` constructors take one argument; any other count
@@ -1768,7 +1836,7 @@ public static class ExpressionEmitter
     /// <summary>The names <see cref="EmitCall"/> lowers through a branch of its
     /// own rather than a dispatch table.</summary>
     private static readonly string[] BespokeLoweredMethods =
-        ["split", "length", "text", "toLower", "toUpper"];
+        ["split", "length", "text", "toLower", "toUpper", "in"];
 
     /// <summary>The case mappings and the runtime member each lowers to.</summary>
     private static readonly Dictionary<string, string> CaseMappingMethods = new()
@@ -1862,6 +1930,17 @@ public static class ExpressionEmitter
                 spelling.TypeName, EmitLiteral(spelling.Literal)) is { } literalValue)
         {
             return literalValue;
+        }
+
+        // `at.in(zone)` — the one projection that takes a zone (#795,
+        // ADR-0029). Lowered from the same table the parenless components come
+        // from, so the type the analysis tier reads and the C# an author gets
+        // cannot disagree.
+        if (call.Target is MemberAccessExpr projection
+            && TemporalShapeOf(call, 0) is { } projectionShape)
+        {
+            return FormatTemporal(
+                projectionShape, Emit(projection.Object), Emit(call.Arguments[0]));
         }
 
         // Property-style call syntax on the length intrinsic (`x.length()`):
@@ -2428,7 +2507,14 @@ public static class ExpressionEmitter
     {
         IdentifierExpr { Name: "_" } => "_",
         IdentifierExpr id => id.Name,
-        QualifiedIdentifierExpr qid => string.Join(".", qid.Parts),
+        // The head names a TYPE — `Union.Variants.Variant` — so it goes
+        // through the scalar ABI, exactly as it does in value position. A
+        // built-in union whose C# name differs from its Trulic name reached
+        // Roslyn unqualified without this: `DayOfWeek` is ambiguous with
+        // `System.DayOfWeek` in every emitted file (#795).
+        QualifiedIdentifierExpr qid =>
+            string.Join(
+                ".", qid.Parts.Skip(1).Prepend(CommonEmitter.MapVariantOwner(qid.Parts[0]))),
         LiteralExpr lit => EmitLiteral(lit),
         BinaryExpr { Operator: ">=" } bin => $">= {Emit(bin.Right)}",
         BinaryExpr { Operator: "<=" } bin => $"<= {Emit(bin.Right)}",
@@ -2518,7 +2604,8 @@ public static class ExpressionEmitter
         if (variant is not { } resolved) return null;
         if (resolved.Fields.Count != call.Arguments.Count) return null;
 
-        var typeName = $"{resolved.OwnerName}.Variants.{resolved.VariantName}";
+        var typeName =
+            $"{CommonEmitter.MapVariantOwner(resolved.OwnerName)}.Variants.{resolved.VariantName}";
         return resolved.Fields.Count == 0
             ? typeName
             : EmitPropertyPattern(
@@ -2627,7 +2714,8 @@ public static class ExpressionEmitter
                 ordered.Add(EmitCoerced(value, f.Type));
             }
             if (allFound)
-                return $"{vf.OwnerName}.{vf.VariantName}({string.Join(", ", ordered)})";
+                return $"{CommonEmitter.MapVariantOwner(vf.OwnerName)}.{vf.VariantName}"
+                    + $"({string.Join(", ", ordered)})";
         }
 
         var typeName = CommonEmitter.ResolveType(ctor.Type);

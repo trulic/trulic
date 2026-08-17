@@ -50,6 +50,7 @@ public class IntrinsicReferenceTableTests
             ["values"] = ("Map", "The values, ordered by their keys → `List<V>`"),
             ["toLower"] = ("String", "Lowercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2)"),
             ["toUpper"] = ("String", "Uppercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2)"),
+            ["in"] = ("Instant", "The civil label an instant carries in an explicit `Zone` → `DateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029)"),
         };
 
     [Fact]

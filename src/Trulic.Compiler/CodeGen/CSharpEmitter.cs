@@ -102,10 +102,11 @@ public static class CSharpEmitter
         // the maps hold are the ones the emitter sees. Both are built where
         // names RESOLVE, because a module may declare a callable named
         // `DateTime` and own that call.
-        var (spellings, operands) =
+        var (spellings, operands, timeComponents) =
             Analysis.ScalarLiteralOperands.EmitMaps(module, allModules ?? [module]);
         ExpressionEmitter.SetScalarLiteralSpellings(spellings);
         ExpressionEmitter.SetScalarLiteralOperandTypes(operands);
+        ExpressionEmitter.SetTemporalMemberShapes(timeComponents);
         // #645: register the module's OWN type aliases, so a value entering a
         // multi-hop chain gets each hop's conversion spelled out. Local only —
         // an intermediate hop is written into this module's file, and only a

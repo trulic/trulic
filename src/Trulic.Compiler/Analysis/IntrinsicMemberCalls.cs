@@ -25,6 +25,11 @@ public static class IntrinsicMemberCalls
         "take", "drop", "reverse",
         "keys", "values",
         "toLower", "toUpper",
+        // The projection from the timeline to a civil label (#795, ADR-0029).
+        // Its receiver must be an `Instant`, which this set does not judge —
+        // `TemporalMemberAnalyzer` refuses every other receiver, and
+        // `TemporalMembers` owns the lowering.
+        "in",
     };
 
     /// <summary>
