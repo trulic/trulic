@@ -2041,9 +2041,38 @@ public static class ExpressionEmitter
         return $"({outerParam}, {innerParam}) => {Emit(inner.Body)}";
     }
 
+    /// <summary>
+    /// The declared type name of a with-expression's base, when it is readable
+    /// without full expression typing, else <c>null</c>.
+    ///
+    /// This exists so a `with` assignment can target-type its value the way a
+    /// constructor's already does (#756). Without it a list literal in a `with`
+    /// field emits a bare <c>TrulicList.Of(…)</c>: an empty literal cannot infer
+    /// its element type (CS0411) and an element needing coercion infers the
+    /// literal's own type (a date string lands <c>TrulicList&lt;string&gt;</c>,
+    /// CS0029). A scalar date field has the same problem for the same reason.
+    ///
+    /// Deliberately partial. It reads the shapes that name their own type —
+    /// <c>Type.Example with { … }</c>, which is what verify rows write, and a
+    /// direct construction. Anything else (a parameter, a <c>let</c> binding, a
+    /// field path, a call result) declines and keeps today's untargeted emit,
+    /// because naming its type needs the binder this altitude does not have.
+    /// Those bases only reach a list literal that already infers correctly from
+    /// its own elements, so declining costs nothing that works today.
+    /// </summary>
+    private static string? WithBaseTypeName(AstNode baseExpr) => baseExpr switch
+    {
+        ConstructExpr ctor => ctor.Type.Name,
+        // `Type.Example` — the owning type is the segment before the example.
+        QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[^2],
+        MemberAccessExpr { Object: IdentifierExpr id } => id.Name,
+        _ => null,
+    };
+
     private static string EmitWith(WithExpr with)
     {
         var baseExpr = Emit(with.Base);
+        var baseTypeName = WithBaseTypeName(with.Base);
         var assignments = new List<string>();
 
         foreach (var node in with.Assignments)
@@ -2056,7 +2085,14 @@ public static class ExpressionEmitter
             {
                 if (a.Path.Count == 1)
                 {
-                    assignments.Add($"{a.Path[0]} = {Emit(a.Value)}");
+                    // A resolvable field type target-types the value; an
+                    // unresolvable one passes null, which EmitCoerced treats as
+                    // plain Emit — so this is additive, never a change in what
+                    // an already-compiling assignment emits.
+                    var fieldType = baseTypeName is null
+                        ? null
+                        : LookupFieldType(baseTypeName, a.Path[0]);
+                    assignments.Add($"{a.Path[0]} = {EmitCoerced(a.Value, fieldType)}");
                 }
                 else
                 {
