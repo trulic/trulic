@@ -353,7 +353,17 @@ internal sealed class SmtExprEncoder
     // 20-field shape of 20-field shapes of 10-field shapes is 4000.
     private const int MaxEqualityConjuncts = 4096;
 
-    private BoolExpr Equate(Expr left, Expr right, string? path, HashSet<string>? visiting, ref int budget)
+    /// <param name="declaredTypeName">
+    /// The TRULIC type name of the operands, when the caller knows it. The
+    /// fallback reads the Z3 sort's name, which matched the Trulic type only
+    /// because an opaque value got an uninterpreted sort NAMED after its type —
+    /// a coincidence, not a fact. A `List` now encodes as a sequence, whose
+    /// sort is called `Seq`, so a refusal that fell back reported a type name
+    /// appearing nowhere in the user's program (#729).
+    /// </param>
+    private BoolExpr Equate(
+        Expr left, Expr right, string? path, HashSet<string>? visiting, ref int budget,
+        string? declaredTypeName = null)
     {
         // Int / Real / Bool sorts ARE the value (an Integer, a Decimal as Real,
         // a Boolean), so `=` is the declared equality already. Two operands of
@@ -364,7 +374,7 @@ internal sealed class SmtExprEncoder
             return Leaf(left, right, path, ref budget);
         }
 
-        var typeName = left.Sort.Name.ToString();
+        var typeName = declaredTypeName ?? left.Sort.Name.ToString();
         path ??= typeName;
 
         if (_equality is null)
@@ -409,7 +419,8 @@ internal sealed class SmtExprEncoder
                 // The field's declared base type must resolve, or the projection
                 // range sort below is a name-heuristic guess and comparing it
                 // would be comparing the wrong thing.
-                if (_equality.FieldBaseType(typeName, field) is null)
+                var fieldType = _equality.FieldBaseType(typeName, field);
+                if (fieldType is null)
                 {
                     throw new EncoderRefusalException(
                         $"equality at `{path}` is refused: the declared type of field `{typeName}.{field}` "
@@ -420,7 +431,10 @@ internal sealed class SmtExprEncoder
                     EncodeProjection(right, field),
                     $"{path}.{field}",
                     visiting,
-                    ref budget));
+                    ref budget,
+                    // The field's declared type is already resolved here, so the
+                    // recursion never has to guess it from a sort.
+                    fieldType));
             }
 
             return conjuncts.Count switch
@@ -537,8 +551,56 @@ internal sealed class SmtExprEncoder
         return current;
     }
 
+    /// <summary>
+    /// The reason a collection or string member cannot be modelled, or
+    /// <c>null</c> when it can (ADR-0028).
+    /// <para>
+    /// ONE table, consulted by both spellings. A member reached as a call
+    /// (`xs.reverse()`) and the same member reached as a projection
+    /// (`xs.reverse`) must give the same answer: when only the call form
+    /// refused, the parenless form fell through to an uninterpreted projection
+    /// and Z3 ANSWERED a claim the encoder cannot model — a counter-example on
+    /// a construct that should have declined (#729).
+    /// </para>
+    /// </summary>
+    internal static string? RefusalReasonFor(string memberName) => memberName switch
+    {
+        "reverse" =>
+            "Z3's sequence theory has no reverse, and a recursive definition over an unbounded "
+            + "sequence returns unknown — which reports unverified and fails the build rather "
+            + "than declining (ADR-0028)",
+        // Says what the encoder ACTUALLY does before saying why widening it
+        // would not help. Naming the array first described a model this
+        // encoder does not build — the same mistake as a refusal that named
+        // the Z3 sort `Seq` where the user wrote `List`.
+        "keys" or "values" =>
+            "a `Map` encodes as an uninterpreted sort — an opaque value with no structure — so "
+            + "no term yields the finite list this member returns. Encoding it as a Z3 array "
+            + "would not help: an array is a total function with no enumerable domain "
+            + "(ADR-0028)",
+        "toLower" or "toUpper" =>
+            "`String` is an uninterpreted sort and no case-mapping axioms exist, so the encoder "
+            + "could only relate two mappings when their inputs are already equal — which refuses "
+            + "the very merge the member exists for (ADR-0028)",
+        _ => null,
+    };
+
     private Expr EncodeProjection(Expr obj, string memberName)
     {
+        if (RefusalReasonFor(memberName) is { } reason)
+            throw new EncoderRefusalException($"`{memberName}` is refused: {reason}");
+
+        // `.length` over a SEQUENCE is the sequence's own length, not an
+        // uninterpreted projection of it. Both spellings must reach the same
+        // term: `xs.take(n).length` encodes through the member-intrinsic path
+        // as `seq.len`, and leaving the parenless `xs.length` on `Field_length`
+        // made the two disagree — Z3 then produced a "counter-example" that was
+        // really the encoder modelling one member two ways (#729).
+        // Guarded on the SORT, not the CLR type: a seq-sorted constant comes
+        // back as a plain Expr, so an `is SeqExpr` test silently never fires.
+        if (obj.Sort is SeqSort && string.Equals(memberName, "length", StringComparison.Ordinal))
+            return _ctx.MkLength((SeqExpr)obj);
+
         // Member access on uninterpreted-sort values is encoded as an
         // uninterpreted function `Field_<Member>(obj)` with a per-name range
         // sort. The range is driven by the member's *declared type* when a

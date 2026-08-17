@@ -795,8 +795,97 @@ internal sealed class SmtEncoder : IDisposable
         };
     }
 
+    /// <summary>
+    /// The collection and string members, under the sequence sort a `List`
+    /// encodes to (#729, ADR-0028).
+    /// <para>
+    /// Two outcomes, and the difference is the point. `length`, `take` and
+    /// `drop` DISCHARGE: Z3's sequence theory carries length and slicing, and
+    /// SMT-LIB's `seq.extract` clamps exactly as Trulic documents these members
+    /// to. Everything else REFUSES — a refusal is warning-level and leaves the
+    /// claim honestly undecided, where letting it fall through to the unknown
+    /// path reports undischarged and fails the build on a correct program.
+    /// </para>
+    /// <para>
+    /// The refusals are named one by one rather than caught by a default,
+    /// because a member added later must land on a deliberate answer instead of
+    /// inheriting whichever of the two happens to be the fallback.
+    /// </para>
+    /// </summary>
+    private Expr EncodeMemberIntrinsic(
+        MemberAccessExpr member, IReadOnlyList<AstNode> arguments, Environment env)
+    {
+        switch (member.MemberName)
+        {
+            // `seq.len` is a mathematical integer with no upper bound, so a
+            // length is an UNBOUNDED intermediate. Comparing two lengths is
+            // free; doing arithmetic on one meets ADR-0009's Int64-range
+            // obligation and refuses until the proof bounds it with a `where`
+            // clause or a `check` precondition. That is the existing mechanism
+            // for any unbounded intermediate, not a rule this member invents —
+            // it is worth naming here only because `length` is the first place
+            // most adopters will meet it.
+            case "length" when arguments.Count == 0:
+                return _ctx.MkLength(AsSequence(member.Object, env, "length"));
+
+            // `seq.extract(s, 0, n)` is empty for a non-positive n and the whole
+            // sequence for an n past the length — the clamp §3.13 promises, so
+            // no guard is needed on this side.
+            case "take" when arguments.Count == 1:
+                return _ctx.MkExtract(
+                    AsSequence(member.Object, env, "take"),
+                    _ctx.MkInt(0),
+                    AsInteger(arguments[0], env, "take"));
+
+            // `drop` needs one: a non-positive count must keep the WHOLE list,
+            // and `seq.extract` at a negative offset yields the empty sequence.
+            case "drop" when arguments.Count == 1:
+            {
+                var seq = AsSequence(member.Object, env, "drop");
+                var count = AsInteger(arguments[0], env, "drop");
+                var remaining = (IntExpr)_ctx.MkSub(_ctx.MkLength(seq), count);
+                var rest = _ctx.MkExtract(seq, count, remaining);
+                return _ctx.MkITE(_ctx.MkLe(count, _ctx.MkInt(0)), seq, rest);
+            }
+
+            // The members Z3 cannot model, read off the ONE table the
+            // projection encoder consults. Kept in a single place because the
+            // two spellings of a zero-argument member arrive at different
+            // sites, and a member that refused on only one of them let Z3
+            // answer a claim the encoder cannot model.
+            case string refusing when SmtExprEncoder.RefusalReasonFor(refusing) is { } reason:
+                throw new EncoderRefusalException($"`{refusing}` is refused: {reason}");
+
+            default:
+                throw new EncoderUnknownException(
+                    $"member call `{member.MemberName}` is not encoded");
+        }
+    }
+
+    /// <summary>The receiver as a Z3 sequence, or a refusal naming the member
+    /// that wanted one. A receiver that is not sequence-sorted is not a list.</summary>
+    private SeqExpr AsSequence(AstNode receiver, Environment env, string member) =>
+        Encode(receiver, env) is { Sort: SeqSort } encoded
+            ? (SeqExpr)encoded
+            : throw new EncoderRefusalException(
+            $"`{member}` is refused: its receiver does not encode as a sequence, so the "
+            + "sequence theory this member is discharged under does not apply");
+
+    private IntExpr AsInteger(AstNode argument, Environment env, string member) =>
+        Encode(argument, env) as IntExpr
+        ?? throw new EncoderRefusalException(
+            $"`{member}` is refused: its count does not encode as an integer");
+
     private Expr EncodeCall(CallExpr call, Environment env)
     {
+        // A member intrinsic (`xs.take(n)`) reaches here with a member-access
+        // target, which the name extraction below cannot read. Left to it, every
+        // proof mentioning one reported UNDISCHARGED — an error that fails the
+        // build — where ADR-0028 asks for a refusal on the ones Z3 cannot model
+        // and a discharge on the ones it can.
+        if (call.Target is MemberAccessExpr memberTarget)
+            return EncodeMemberIntrinsic(memberTarget, call.Arguments, env);
+
         var name = call.Target switch
         {
             IdentifierExpr i => i.Name,

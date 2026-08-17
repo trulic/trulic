@@ -143,6 +143,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A group-and-rank rule is expressible, and a proof about a truncated list
+  discharges** (#729, #637, ADR-0026, ADR-0027, ADR-0028). #729 measured a whole
+  rule class out of reach because three language gaps combined; each was
+  reachable alone, the class was not. The language surface adds **`take`,
+  `drop` and `reverse`** on `List`, **map literals** (`Map<K, V> { "a": 1 }`)
+  with **`keys`** and **`values`**, and **`toLower` / `toUpper`** under an
+  explicit locale. `take` and `drop` are **total and clamping** — a count past
+  the end is not an error — and lower to runtime extensions rather than LINQ
+  `Take`/`Skip`, which count in `int` while a Trulic `Integer` emits as `long`.
+  `keys` and `values` promise ascending key order, so a rule that ranks is
+  deterministic. **Case mapping is not case folding**: it does not merge `ß`
+  with `ss`, and the locale is an **argument, never ambient** — `Locale` is a
+  built-in union (`Invariant`, `Turkic`, `Lithuanian`), the first built-in union
+  constructed from Trulic source. `examples/GroupAndRank.trulic` carries the
+  ported rule with 15 `verify` rows, executed by the E2E sweep. The parenless
+  spelling of **every** zero-argument intrinsic now lowers; only `length` and
+  `text` had a property-form case before, so `xs.reverse` passed `compile check`
+  and then failed at Roslyn.
+  **`List` now encodes as a Z3 sequence sort** rather than a per-name
+  uninterpreted sort, so `length`, `take` and `drop` **discharge** instead of
+  reporting undischarged. What Z3 cannot model **refuses** rather than falling
+  through: `reverse`, `keys`, `values`, `toLower` and `toUpper` come back
+  `Refused`, which warns, where the unknown path would have failed the build on
+  a correct program. A member reached as a call and the same member reached as a
+  projection read one refusal table, because while only the call form refused
+  the parenless form fell through to an uninterpreted projection and the solver
+  answered a claim the encoder never modelled. **Equality at a sequence stays
+  `Inexpressible`**: Z3's sequence `=` is structural, §3.7.5 declared equality
+  over a `List` is not defined, and the element sort is opaque and shared — so
+  the sort change cannot relate two lists whatever they hold. One consequence is
+  worth knowing before meeting it: `seq.len` is unbounded, so **arithmetic on a
+  length** meets ADR-0009's Int64-range obligation and refuses until the proof
+  bounds it with a `where` clause or a `check` precondition. Comparing two
+  lengths is unaffected.
+
 - **`verify` rows appear in Test Explorer, `dotnet test`, and Rider** (#726,
   ADR-0023, ADR-0024, ADR-0025). The new **`Trulic.Testing`** package is a
   Microsoft.Testing.Platform test framework. Every `verify` row of a referenced

@@ -18,7 +18,13 @@ namespace Trulic.Verification.Smt;
 ///   widening to a proper opaque <c>Currency</c> uninterpreted sort
 ///   (parametrising every Money value) is the natural extension when
 ///   adopters start writing proofs that reason about currency directly.</item>
-///   <item>Anything else (Strings, traits, shapes, entities, lists) is encoded
+///   <item><c>List</c> → a Z3 sequence sort over one opaque element (#729,
+///   ADR-0028), so <c>length</c>, <c>take</c> and <c>drop</c> discharge. A
+///   wider sort is NOT a wider equality: a sequence has a structural <c>=</c>
+///   in Z3, and the policy beside this mapping still answers
+///   <c>Inexpressible</c> at a sequence, so two lists are never related. See
+///   <see cref="SequenceSort"/> for why the element is opaque.</item>
+///   <item>Anything else (Strings, traits, shapes, entities, maps) is encoded
 ///   as a per-name uninterpreted sort. Properties of such values appear as
 ///   uninterpreted function applications. The sort's own <c>=</c> is NOT the
 ///   value's declared equality: an <c>==</c> between two such values is
@@ -27,9 +33,10 @@ namespace Trulic.Verification.Smt;
 ///   (#367) — and refuses where no expansion exists.</item>
 /// </list>
 ///
-/// The mapping is intentionally narrow on day one. Widening it (constrained
-/// alias check predicates assumed as preconditions, datatype encodings for
-/// unions, sequence theory for lists) is a follow-up enabled by this contract.
+/// The mapping is intentionally narrow. Widening it (constrained alias check
+/// predicates assumed as preconditions, datatype encodings for unions, a
+/// sequence carrying its real element type) is a follow-up enabled by this
+/// contract.
 /// </summary>
 internal static class SmtTypeMapping
 {
@@ -47,8 +54,30 @@ internal static class SmtTypeMapping
             SmtEncodingPolicy.SmtSort.Variants.IntSort => ctx.IntSort,
             SmtEncodingPolicy.SmtSort.Variants.BoolSort => ctx.BoolSort,
             SmtEncodingPolicy.SmtSort.Variants.RealSort => ctx.RealSort,
+            SmtEncodingPolicy.SmtSort.Variants.SeqSort => SequenceSort(ctx),
             _ => ctx.MkUninterpretedSort(typeName),
         };
+
+    /// <summary>
+    /// The sequence sort a <c>List</c> encodes under (#729, ADR-0028), over ONE
+    /// opaque element sort.
+    /// <para>
+    /// The element is deliberately not the Trulic element type. This adapter is
+    /// handed a type NAME, and a name has already lost its type arguments, so
+    /// there is nothing here to build <c>Seq&lt;Int&gt;</c> from. That costs
+    /// nothing for the claims this sort exists to discharge — <c>take</c> and
+    /// <c>drop</c> reason about LENGTH and slicing, never about an element —
+    /// and it cannot leak into an answer, because equality at a sequence is
+    /// <c>Inexpressible</c> in the policy beside the sort family. Two lists are
+    /// never related, so a shared element sort never relates them either.
+    /// </para>
+    /// <para>
+    /// Reading an element WOULD need the real element sort. That is the change
+    /// to make first if this widens.
+    /// </para>
+    /// </summary>
+    private static SeqSort SequenceSort(Context ctx) =>
+        ctx.MkSeqSort(ctx.MkUninterpretedSort("ListElement"));
 
     public static Expr Zero(Context ctx, Sort sort)
     {

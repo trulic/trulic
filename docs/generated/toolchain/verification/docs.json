@@ -1114,7 +1114,7 @@
     {
       "name": "Trulic.Verification.SmtEncodingPolicy",
       "isExtern": false,
-      "rationale": "The #268 proof-encoding contract: which SMT sort family each Trulic\ntype name is discharged under. Integer widths share the unbounded Int\nsort; Decimal and Money encode as Real (Money's currency tag rides on\nthe Trulic type system, so the day-one encoder reasons about the\namount only); everything else — strings, shapes, traits, lists — is a\nper-name uninterpreted sort. Alongside it, the #367 equality contract:\nwhich declared equality (§3.7.5) the encoder expands at an `==` site,\nso an entity compares by its identity projection and a position the\nencoder cannot express refuses instead of discharging.\nThe encoder calls the functions generated from this module; widening\nthe mapping (datatype encodings for unions, sequence theory for\nlists) means changing this file.",
+      "rationale": "The #268 proof-encoding contract: which SMT sort family each Trulic\ntype name is discharged under. Integer widths share the unbounded Int\nsort; Decimal and Money encode as Real (Money's currency tag rides on\nthe Trulic type system, so the day-one encoder reasons about the\namount only); List encodes as a sequence, so length and slicing carry\n(#729, ADR-0028); everything else — strings, shapes, traits, maps — is\na per-name uninterpreted sort. Alongside it, the #367 equality\ncontract: which declared equality (§3.7.5) the encoder expands at an\n`==` site, so an entity compares by its identity projection and a\nposition the encoder cannot express refuses instead of discharging.\nA wider sort is not a wider equality: a sequence has a structural `=`\nin Z3 and still answers Inexpressible below.\nThe encoder calls the functions generated from this module; widening\nthe mapping (datatype encodings for unions, an element-typed sequence)\nmeans changing this file.",
       "imports": [],
       "tags": [],
       "types": [],
@@ -1132,6 +1132,10 @@
             },
             {
               "name": "BoolSort"
+            },
+            {
+              "name": "SeqSort",
+              "docs": "A Z3 sequence, which carries length and slicing. `List` moves here so\n`take` and `drop` discharge rather than reporting undischarged (#729,\nADR-0028). The ELEMENT stays opaque: no claim this encoder discharges\nreads an element, and equality at `List` is still Inexpressible below,\nso two lists are never related whatever they hold."
             },
             {
               "name": "Uninterpreted"
@@ -1275,6 +1279,24 @@
                 {
                   "inputs": [
                     "\"Invoice\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.Uninterpreted"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.SeqSort"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -1635,7 +1657,7 @@
         },
         {
           "name": "PrimitiveEquality",
-          "docs": "A name that reaches a primitive sort carries its value in that sort, so\n`=` is exact. A name left on the uninterpreted family is a container,\nenvelope, union, trait, or type parameter whose declared equality the\nencoder has no fields to expand.",
+          "docs": "A name that reaches a primitive sort carries its value in that sort, so\n`=` is exact. A name left on the uninterpreted family is a container,\nenvelope, union, trait, or type parameter whose declared equality the\nencoder has no fields to expand.\n\nA sequence is the third case: it carries length and slicing, and NOT\nequality. Z3 would happily equate two sequences of the same sort, and the\nelement sort is opaque and shared, so that answer would relate two lists\nwhose Trulic types differ. Refusing keeps the sort change to the claims it\nwas made for (#729, ADR-0028).",
           "kind": "pure",
           "returns": "EqualityEncoding",
           "params": [
@@ -1679,6 +1701,15 @@
                 {
                   "inputs": [
                     "SmtSort.Uninterpreted"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.Inexpressible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "SmtSort.SeqSort"
                   ],
                   "expected": {
                     "kind": "equality",
