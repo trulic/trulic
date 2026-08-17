@@ -40,7 +40,7 @@ internal static class HostCompilation
 
         // The zoneless half of ADR-0029. `MissingTimeZone` narrows to
         // `Instant`, so a `DateTime` parameter takes a host System.DateTime of
-        // any Kind. The boundary parser cannot cover the DIRECT call path, so
+        // any Kind. The boundary parser cannot cover the DIRECT call path. So
         // the analyzer's silence here is the only thing that states it.
         shape Opening {
           Id: String

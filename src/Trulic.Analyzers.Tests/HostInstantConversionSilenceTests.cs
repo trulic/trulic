@@ -47,7 +47,7 @@ public class HostInstantConversionSilenceTests
     /// of ANY <c>Kind</c> (ADR-0029). <c>MissingTimeZone</c> narrows to
     /// <c>Instant</c>, and this rule narrows with it.
     /// <para>
-    /// The DIRECT call path is the half a boundary parser never sees, so the
+    /// The DIRECT call path is the half a boundary parser never sees. So the
     /// analyzer's silence here is the only thing that states it. No
     /// <c>SpecifyKind</c> is written, and none is needed.
     /// </para>

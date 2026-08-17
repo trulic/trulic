@@ -137,8 +137,9 @@ internal static class ExpressionTypes
             case UnaryExpr { Operator: "!" }:
                 return Synthesised("Boolean", analysis);
             // A literal SPELLING denotes a value of the scalar it names —
-            // `Instant("…")` is an `Instant` (ADR-0029). Classified before the
-            // callee lookup, because nothing declares a function of that name.
+            // `Instant("…")` is an `Instant` (ADR-0029). Ordered before the
+            // callee lookup because it is the NARROWER case: a declaration of
+            // that name wins, and `Classify` declines for one (#794).
             case CallExpr spelling when ScalarLiteralConstructors.Classify(spelling, analysis) is { } hit:
                 return Synthesised(hit.TypeName, analysis);
             case CallExpr call:

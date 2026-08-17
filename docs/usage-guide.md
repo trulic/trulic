@@ -1065,9 +1065,11 @@ reports nothing. Rename by hand, and count.
 
 **Do this, in order.**
 
-1. Count the occurrences first. `grep -ro 'DateTime' --include='*.trulic' .`
-   piped to `wc -l` gives the number you must account for.
-2. Rename EVERY `DateTime` to `Instant`, mechanically. Before this release no
+1. Count the occurrences first. `grep -row 'DateTime' --include='*.trulic' .`
+   piped to `wc -l` gives the number you must account for. `-w` matches the
+   WHOLE WORD, so a name such as `DateTimeStamp` is not counted.
+2. Rename every WHOLE-WORD `DateTime` to `Instant`, mechanically. A plain `sed`
+   over the substring renames `DateTimeStamp` too. Before this release no
    zoneless type existed, so every occurrence meant a point in time.
 3. Compile, and read the three codes above. `TRULIC2001` catches `ZonedDate`,
    which no program could name anyway.
@@ -1079,6 +1081,8 @@ reports nothing. Rename by hand, and count.
    `DateTime.SpecifyKind` call at that seam, because the boundary accepts the
    host `Kind.Unspecified` value there.
 6. A `DateTime` literal must state no zone. A zone in one is `TRULIC2109`.
+7. Count again, with the same command. Every `DateTime` it still finds is one
+   you put back in step 5. Any other one is a leftover, and no code reports it.
 
 **What did not change.** `Date`, `Time` and `Duration` keep their names, their
 host types and their rules. Every ADR-0022 ingress rule follows `Instant`.

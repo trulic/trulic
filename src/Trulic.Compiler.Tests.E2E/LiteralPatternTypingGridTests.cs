@@ -58,12 +58,10 @@ public class LiteralPatternTypingGridTests
     /// (<see cref="TheSampleValue_CannotInfluenceTheMeasurement"/>).
     /// </para>
     /// <para>
-    /// <c>Date("2026-01-01")</c> and its siblings are LITERAL SPELLINGS since
-    /// ADR-0029: the emitter lowers each through the same table a target-typed
-    /// string literal reads. They used to lower verbatim to a call nothing
-    /// declares (<b>#677</b>), which is why this note exists. The differential
-    /// below still answers the question this grid needs — can the sample move
-    /// the answer — uniformly.
+    /// <c>Date("2026-01-01")</c> and its siblings are LITERAL SPELLINGS
+    /// (ADR-0029). The emitter lowers each through the same table a
+    /// target-typed string literal reads. The differential below answers the
+    /// question this grid needs — can the sample move the answer — uniformly.
     /// </para>
     /// </summary>
     private static readonly (string Type, string Sample)[] Subjects =

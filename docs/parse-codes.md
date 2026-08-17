@@ -15,7 +15,7 @@ between versions; `Code` is the handle to branch on.
 |---|---|
 | `MissingRequired` | A required field is absent from the input. |
 | `InvalidFormat` | A value is present but is not the expected primitive shape (e.g. a string where a number was expected, an unparseable date, or a `Duration` text outside the two accepted spellings — see below). |
-| `MissingTimeZone` | An `Instant` value is well-formed and the zone is the one part it does not carry, so it names no instant and supplying the zone is enough: a host `System.DateTime` with `Kind.Unspecified` or `Kind.Local`, or a text giving a date and a time of day but no `Z` and no offset (#724). A text with no time of day is `InvalidFormat`. This code belongs to `Instant` alone (ADR-0029): a zoneless `DateTime` field ACCEPTS the same host value, because that is the value shape it denotes. |
+| `MissingTimeZone` | An `Instant` value is well-formed and the zone is the one part it does not carry, so it names no instant and supplying the zone is enough: a host `System.DateTime` with `Kind.Unspecified` or `Kind.Local`, or a text giving a date and a time of day but no `Z` and no offset (#724). A text with no time of day is `InvalidFormat`. This code belongs to `Instant` alone (ADR-0029). A zoneless `DateTime` field ACCEPTS the same host value, because that is the value shape it denotes. |
 | `OutOfRange` | A value is present and well-formed but outside the type's `check`-defined range. |
 | `InvalidLength` | A string or list length is outside the permitted bounds. |
 | `EmptyList` | A required non-empty list is empty. |

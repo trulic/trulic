@@ -116,7 +116,7 @@ public sealed class HostInstantAcceptanceTests
     }
 
     /// <summary>
-    /// The narrowing, asserted as one biconditional over one value: the SAME
+    /// The narrowing, asserted as one biconditional over one value. The SAME
     /// host <c>Kind.Unspecified</c> value is refused by an <c>Instant</c> field
     /// and accepted by a <c>DateTime</c> field. Two separate theories could
     /// both pass while the two fields shared one rule.
@@ -138,9 +138,9 @@ public sealed class HostInstantAcceptanceTests
     /// <summary>
     /// A zoneless field refuses a host <c>System.DateTimeOffset</c>. That value
     /// STATES an offset, and storing it here would drop one the host supplied.
-    /// The 0.4 parse-result contract says so, and this is the only gate on that
-    /// sentence — the type test in <c>TryDateTime</c> would otherwise pass it
-    /// by accident.
+    /// The 0.4 parse-result contract says so, and this is its only gate.
+    /// Otherwise the type test in <c>TryDateTime</c> would pass it by
+    /// accident.
     /// </summary>
     [Theory]
     [InlineData(0)]
