@@ -68,6 +68,7 @@ public class DeclaredEqualityGateTests : IDisposable
         ["Date"] = "\"2026-01-20\"",
         ["Time"] = "\"12:00:00\"",
         ["DateTime"] = "\"2026-01-20T12:00:00Z\"",
+        ["Duration"] = "\"180.00:00:00\"",
         ["Bytes"] = "Bytes.FromHex(\"00ff\")",
     };
 
@@ -82,7 +83,6 @@ public class DeclaredEqualityGateTests : IDisposable
         // No host ABI mapping — the emitter passes the name through, so these
         // are stdlib or user-space declarations rather than lowered scalars.
         ["Byte"] = "no host mapping",
-        ["Duration"] = "no host mapping",
         ["Email"] = "no host mapping",
         ["Length"] = "no host mapping",
         ["Locale"] = "a closed union, compared by variant rather than as a scalar",

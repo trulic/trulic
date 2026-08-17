@@ -26,14 +26,16 @@ public static class MatchPatternPolicyFunctions
     /// spelling. Bytes (byte[]) and Byte (the 8-bit scalar) are one letter
     /// apart and a different class.
     /// 
-    /// The DECLINES are decisions. Money, Duration, Quantity, Sku, Email,
-    /// Weight, Length and Volume have no CsType row, so they emit as an
-    /// undeclared C# name (#675) and nothing determines whether a literal
-    /// could match one; ExternFault is an error record, not a scalar.
+    /// The DECLINES are decisions. Money, Quantity, Sku, Email, Weight,
+    /// Length and Volume have no CsType row. They emit as an undeclared C#
+    /// name (#675), and nothing determines whether a literal could match
+    /// one. ExternFault is an error record, not a scalar. Duration left
+    /// this block when it gained its row. It emits TimeSpan, which has no
+    /// constant-pattern spelling, so it is Opaque with Date and Time.
     /// 
-    /// The test for all eight is the WILDCARD-ONLY match: a Money subject is
-    /// CS0246 with `match m { _ =&gt; 0 }` alone, before any literal is involved,
-    /// so refusing its literal arms would give a false reason for a program
+    /// The test for the remaining seven is the WILDCARD-ONLY match. A Money
+    /// subject is CS0246 with `match m { _ =&gt; 0 }` alone, before any literal.
+    /// Refusing its literal arms would give a false reason for a program
     /// broken elsewhere. Decimal and Date are the controls — their
     /// wildcard-only programs compile clean and only their literal arms fail,
     /// which is why this function classifies both.
@@ -56,12 +58,12 @@ public static class MatchPatternPolicyFunctions
     ///   <item><description>Scalar classes of type names: &quot;DateTime&quot; == ScalarClass.Opaque</description></item>
     ///   <item><description>Scalar classes of type names: &quot;Uuid&quot; == ScalarClass.Opaque</description></item>
     ///   <item><description>Scalar classes of type names: &quot;Bytes&quot; == ScalarClass.Opaque</description></item>
+    ///   <item><description>Scalar classes of type names: &quot;Duration&quot; == ScalarClass.Opaque</description></item>
     ///   <item><description>Scalar classes of type names: &quot;Void&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>Scalar classes of type names: &quot;Option&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>Scalar classes of type names: &quot;List&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>Scalar classes of type names: &quot;Invoice&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Money&quot; == ScalarClass.Unclassified</description></item>
-    ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Duration&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Quantity&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Sku&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Email&quot; == ScalarClass.Unclassified</description></item>
@@ -76,7 +78,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 112 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 114 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return name switch
         {
             "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, ScalarClass.Bool),
@@ -91,7 +93,8 @@ public static class MatchPatternPolicyFunctions
             "DateTime" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 9, ScalarClass.Opaque),
             "Uuid" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 10, ScalarClass.Opaque),
             "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 11, ScalarClass.Opaque),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 12, ScalarClass.Unclassified),
+            "Duration" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 12, ScalarClass.Opaque),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 13, ScalarClass.Unclassified),
         };
         #line default
     }
@@ -118,7 +121,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "kind", kind);
-        #line 143 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 146 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return kind switch
         {
             "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 0, ScalarClass.Bool),
@@ -138,7 +141,7 @@ public static class MatchPatternPolicyFunctions
     /// turn declines into answers, never flip an answer. An Integral literal
     /// over a Fractional subject is Compatible: `match d { 1 =&gt; … }` over a
     /// Decimal is a legal constant pattern. An Opaque subject admits no literal
-    /// at all: Date, Time, DateTime, Uuid and Bytes have no
+    /// at all: Date, Time, DateTime, Duration, Uuid and Bytes have no
     /// constant-pattern spelling, so every classified literal over one can
     /// never match.
     /// 
@@ -199,7 +202,7 @@ public static class MatchPatternPolicyFunctions
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "literal", literal);
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "subject", subject);
-        #line 211 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 214 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return (literal, subject) switch
         {
             (ScalarClass.Variants.Unclassified, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 0, LiteralPatternFit.Undetermined),
@@ -246,7 +249,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "subject", subject);
-        #line 247 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 250 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
             ScalarClass.Variants.Unclassified => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 0, false),
@@ -295,7 +298,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "subject", subject);
-        #line 285 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 288 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
             ScalarClass.Variants.Integral => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 0, LiteralRemedy.LiteralOrComparison),

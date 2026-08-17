@@ -122,6 +122,8 @@ public static class ConfigSeverityPolicyFunctions
     ///   <item><description>Override bands: (2, &quot;TRULIC2102&quot;) == true</description></item>
     ///   <item><description>Override bands: (2, &quot;TRULIC2038&quot;) == false</description></item>
     ///   <item><description>Override bands: (2, &quot;TRULIC2101&quot;) == false</description></item>
+    ///   <item><description>Override bands: (2, &quot;TRULIC2107&quot;) == false</description></item>
+    ///   <item><description>Override bands: (2, &quot;TRULIC2108&quot;) == false</description></item>
     ///   <item><description>Override bands: (3, &quot;TRULIC3011&quot;) == false</description></item>
     ///   <item><description>Override bands: (3, &quot;TRULIC3005&quot;) == true</description></item>
     ///   <item><description>Override bands: (9, &quot;TRULIC9001&quot;) == true</description></item>
@@ -134,7 +136,7 @@ public static class ConfigSeverityPolicyFunctions
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "band", band);
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "code", code);
-        #line 123 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+        #line 125 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         return (band, code) switch
         {
             (1, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 0, false),

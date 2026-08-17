@@ -35,14 +35,16 @@ public class BuiltInScalarClassTests
     /// pattern against it compiles; `Date` because it emits <c>DateOnly</c>,
     /// which no constant pattern can spell.
     /// <para>
-    /// `Money` and `Duration` are why the source has to be that table and not
-    /// another one. `Duration` was justified from §3.1's documented
-    /// <c>TimeSpan</c>; `Money` from <c>SmtEncodingPolicy.SortFamily</c>'s
-    /// <c>RealSort</c>. Both are real tables and neither decides emission —
-    /// <c>CsType</c> has a row for neither name, so both fall through to their
-    /// own spelling and a subject of either is CS0246 with a WILDCARD-ONLY
-    /// match, broken before any literal is involved. They decline with the
-    /// other unmapped names.
+    /// `Money` is why the source has to be that table and not another one. It
+    /// was justified from <c>SmtEncodingPolicy.SortFamily</c>'s <c>RealSort</c>,
+    /// a real table that does not decide emission. <c>CsType</c> has no row for
+    /// it, so it falls through to its own spelling. A subject of it is CS0246
+    /// with a WILDCARD-ONLY match, broken before any literal. It declines with
+    /// the other unmapped names.
+    /// <para>
+    /// `Duration` was the same case until #675 gave it a row. It now reads
+    /// <c>TimeSpan</c> off <c>CsType</c> like every other classified name.
+    /// </para>
     /// </para>
     /// </summary>
     private static readonly Dictionary<string, (ScalarClass Class, string Why)> Expected =
@@ -59,11 +61,11 @@ public class BuiltInScalarClassTests
             ["Time"] = (ScalarClass.Opaque, "TimeOnly — no literal spelling"),
             ["DateTime"] = (ScalarClass.Opaque, "DateTimeOffset — no literal spelling"),
             ["Uuid"] = (ScalarClass.Opaque, "Guid — no literal spelling"),
+            ["Duration"] = (ScalarClass.Opaque, "TimeSpan — no constant-pattern spelling"),
             ["Bytes"] = (ScalarClass.Opaque, "byte[] — one letter from Byte, and a different class"),
 
             // The declines, each with the reason the policy states.
             ["Money"] = (ScalarClass.Unclassified, "no CsType row: emits as an undeclared C# name (CS0246)"),
-            ["Duration"] = (ScalarClass.Unclassified, "no CsType row: emits as an undeclared C# name (CS0246)"),
             ["Quantity"] = (ScalarClass.Unclassified, "no CsType row: emits as an undeclared C# name (CS0246)"),
             ["Sku"] = (ScalarClass.Unclassified, "no CsType row: emits as an undeclared C# name (CS0246)"),
             ["Email"] = (ScalarClass.Unclassified, "no CsType row: emits as an undeclared C# name (CS0246)"),

@@ -254,6 +254,7 @@ public class ValueMatchExhaustivenessE2ETests
         // 1 and 0, checked in the assertion below rather than assumed.
         "Uuid" => (Guid.Parse("11111111-1111-1111-1111-111111111111"), Guid.Empty),
         "Bytes" => (new byte[1], new byte[3]),
+        "Duration" => (TimeSpan.FromDays(1), TimeSpan.FromDays(2)),
         _ => throw new ArgumentOutOfRangeException(nameof(subjectType), subjectType, null),
     };
 
@@ -273,8 +274,8 @@ public class ValueMatchExhaustivenessE2ETests
     /// </para>
     /// <para>
     /// WHAT THIS ROUTE RESTS ON, so a successor does not read it as more solid
-    /// than it is: <c>Year</c>, <c>Hour</c>, <c>Variant</c> and <c>Length</c>
-    /// are not members Trulic declares. Nothing types member access on a
+    /// than it is: <c>Year</c>, <c>Hour</c>, <c>Days</c>, <c>Variant</c> and
+    /// <c>Length</c> are not members Trulic declares. Nothing types member access on a
     /// built-in — <c>d.Nope</c> is equally analysis-clean and fails only as
     /// CS1061 — so each name reaches its host member unchecked, the same family
     /// as #677. These fixtures compile BECAUSE of that gap. Closing it would
@@ -301,6 +302,7 @@ public class ValueMatchExhaustivenessE2ETests
     [InlineData("Date", "Year")]
     [InlineData("Time", "Hour")]
     [InlineData("DateTime", "Year")]
+    [InlineData("Duration", "Days")]
     [InlineData("Uuid", "Variant")]
     [InlineData("Bytes", "Length")]
     public void OpaqueSubject_ReachesTheSynthesisedThrow(string subjectType, string member)

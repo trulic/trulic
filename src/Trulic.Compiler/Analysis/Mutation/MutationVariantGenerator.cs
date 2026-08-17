@@ -159,10 +159,12 @@ internal static class MutationVariantGenerator
     };
 
     // The base types arithmetic swaps accept: the scalar numerics whose `+ - * /`
-    // all type identically. Quantity-flavored built-ins (Weight, Duration, …)
-    // are deliberately OUT — their arithmetic is unit-ruled, so a swap's
-    // validity cannot be claimed from the base type alone. Declining them costs
-    // variants, never soundness.
+    // all type identically. Quantity-flavored built-ins (Weight, Quantity, …)
+    // are deliberately OUT. Their arithmetic is unit-ruled, so a swap's
+    // validity cannot be claimed from the base type alone. Duration is out for
+    // a stronger reason. Only `+` and `-` are defined over it. A swap to `*` or
+    // `/` is refused by TRULIC2107, and produces no variant.
+    // Declining them costs variants, never soundness.
     private static bool IsScalarNumeric(string? baseType) => baseType
         is "Integer" or "Int32" or "Int64" or "Byte" or "Decimal" or "Money";
 

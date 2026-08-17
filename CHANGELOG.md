@@ -143,6 +143,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`Duration` is a real value type** (part of #675). It emits as `TimeSpan`,
+  so `pure Cutoff(now: DateTime, inactivity: Duration): DateTime` compiles —
+  before this it analysed clean and failed at emit with **CS0246**, and a policy
+  constant such as "180 days of inactivity" had to live in the host. A
+  `Duration` literal is a string in either of two spellings, and a leading `P`
+  decides which: an **ISO 8601** duration (`"P180D"`, `"PT1H30M"`, `"P1DT2H"`)
+  or **.NET `TimeSpan`** text (`"180.00:00:00"`, `"01:30:00"`). `"P1Y"` and
+  `"P1M"` are **`TRULIC2108`** — a month is 28 to 31 days depending on where it
+  starts, so no `TimeSpan` denotes one — and so is a text with no `:`, because
+  `TimeSpan.Parse("5")` reads five as five DAYS. The accepted set is one method
+  the compiler and the generated boundary parser both call, so a text a host may
+  pass in is a text an author may write down; at the boundary a `Duration` also
+  takes a host `System.TimeSpan`, and anything else is `InvalidFormat`.
+  **Six arithmetic combinations** are defined: `DateTime ± Duration` yields a
+  `DateTime`, `Duration ± Duration` a `Duration`, `DateTime - DateTime` the
+  `Duration` between them, and two `Duration` values order. Everything else over
+  a `DateTime` or a `Duration` is **`TRULIC2107`**. That refusal removes a
+  silent wrong answer rather than a capability: `Duration * Integer` COMPILED,
+  because C# converts the `long` to a `double` implicitly and `TimeSpan` defines
+  `operator *(TimeSpan, double)`, so a window was scaled through a conversion the
+  domain never stated. The rest reached the author as a raw CS0019 naming a C#
+  type the source does not spell. Temporal arithmetic is **guarded**, like the
+  integer types: an overflow throws and never wraps. `Duration` is now an
+  `Opaque` match subject beside `Date` and `Time`, and `.text` renders it in the
+  .NET spelling, which parses back to the same value. Proof discharge over a
+  `Duration` is deferred (#782): a rule over a window verifies by execution, and
+  the SMT tier declines it.
+
 - **A group-and-rank rule is expressible, and a proof about a truncated list
   discharges** (#729, #637, ADR-0026, ADR-0027, ADR-0028). #729 measured a whole
   rule class out of reach because three language gaps combined; each was

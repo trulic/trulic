@@ -14,7 +14,7 @@ between versions; `Code` is the handle to branch on.
 | Code | Meaning |
 |---|---|
 | `MissingRequired` | A required field is absent from the input. |
-| `InvalidFormat` | A value is present but is not the expected primitive shape (e.g. a string where a number was expected, an unparseable date). |
+| `InvalidFormat` | A value is present but is not the expected primitive shape (e.g. a string where a number was expected, an unparseable date, or a `Duration` text outside the two accepted spellings — see below). |
 | `MissingTimeZone` | A `DateTime` value is well-formed and the zone is the one part it does not carry, so it names no instant and supplying the zone is enough: a host `System.DateTime` with `Kind.Unspecified` or `Kind.Local`, or a text giving a date and a time of day but no `Z` and no offset (#724). A text with no time of day is `InvalidFormat`. |
 | `OutOfRange` | A value is present and well-formed but outside the type's `check`-defined range. |
 | `InvalidLength` | A string or list length is outside the permitted bounds. |
@@ -74,6 +74,19 @@ carrying no time of day is therefore `InvalidFormat`, not `MissingTimeZone` —
 `2026-06-11` and `2026-06-11+02:00` alike name a day rather than a moment, and
 `2026-06-11Z` matches no accepted format, so advising a zone there would send a
 host to a second refusal.
+
+## `Duration` at the boundary
+
+A `Duration` takes a host `System.TimeSpan`, or text in either spelling §3.1
+accepts: an ISO 8601 duration (`P180D`, `PT1H30M`) or .NET `TimeSpan` text
+(`180.00:00:00`). Anything else is `InvalidFormat` — including `P1Y` and `P1M`,
+which are well-formed ISO 8601 and still name no fixed number of ticks.
+
+`Duration` gets no dedicated code. `InvalidFormat` already means "present, and
+not the expected primitive shape", and that is the whole of this refusal: unlike
+`MissingTimeZone`, there is no part the host can supply to turn one of these
+texts into an accepted one. The boundary and the compiler call ONE method, so a
+text a host may pass in is a text an author may write down.
 
 ## Relationship to the spec
 

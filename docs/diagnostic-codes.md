@@ -129,6 +129,8 @@
 | TRULIC2104 | TransitionNameCapturesEmittedType |
 | TRULIC2105 | InstantLiteralWithoutOffset |
 | TRULIC2106 | ImplicitRendering |
+| TRULIC2107 | UndefinedTemporalArithmetic |
+| TRULIC2108 | DurationLiteralNotADuration |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

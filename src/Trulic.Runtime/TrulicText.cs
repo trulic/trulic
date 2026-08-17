@@ -103,6 +103,11 @@ public static class TrulicText
     {
         DateTime => "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF",
         Guid => "d",
+        // `c` is the invariant round-trip spelling, and one of the two
+        // Duration literal spellings. The text parses back to the same value
+        // through TrulicDuration. Pinned by
+        // TrulicDurationTests.TheRenderedText_ParsesBackToTheSameValue.
+        TimeSpan => "c",
         _ => value.GetType().FullName switch
         {
             "System.DateOnly" => "yyyy-MM-dd",

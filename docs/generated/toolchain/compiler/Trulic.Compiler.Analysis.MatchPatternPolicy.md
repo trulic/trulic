@@ -18,9 +18,9 @@
 
 The scalar class a literal pattern or a subject type belongs to.
 Opaque is the built-in scalar family with a known lowering and no
-literal spelling at all (Date, Time, DateTime, Uuid, Bytes):
-open domains a match must still close, and domains no literal pattern
-can ever hit. Unclassified is the decline: outside the closed
+CONSTANT-PATTERN spelling: Date, Time, DateTime, Duration, Uuid and
+Bytes. They are open domains a match must still close, and domains no
+literal pattern can ever hit. Unclassified is the decline: outside the closed
 vocabulary this table reasons over — a union, a shape, an entity, a
 generic instantiation (Option, Result, List, Map), an error type, a
 built-in name with no lowering to read, or any user-declared name.
@@ -73,14 +73,16 @@ Opaque because CsType emits DateOnly, which has no constant-pattern
 spelling. Bytes (byte[]) and Byte (the 8-bit scalar) are one letter
 apart and a different class.
 
-The DECLINES are decisions. Money, Duration, Quantity, Sku, Email,
-Weight, Length and Volume have no CsType row, so they emit as an
-undeclared C# name (#675) and nothing determines whether a literal
-could match one; ExternFault is an error record, not a scalar.
+The DECLINES are decisions. Money, Quantity, Sku, Email, Weight,
+Length and Volume have no CsType row. They emit as an undeclared C#
+name (#675), and nothing determines whether a literal could match
+one. ExternFault is an error record, not a scalar. Duration left
+this block when it gained its row. It emits TimeSpan, which has no
+constant-pattern spelling, so it is Opaque with Date and Time.
 
-The test for all eight is the WILDCARD-ONLY match: a Money subject is
-CS0246 with `match m { _ => 0 }` alone, before any literal is involved,
-so refusing its literal arms would give a false reason for a program
+The test for the remaining seven is the WILDCARD-ONLY match. A Money
+subject is CS0246 with `match m { _ => 0 }` alone, before any literal.
+Refusing its literal arms would give a false reason for a program
 broken elsewhere. Decimal and Date are the controls — their
 wildcard-only programs compile clean and only their literal arms fail,
 which is why this function classifies both.
@@ -103,13 +105,13 @@ through unnoticed.
   - `"DateTime"` == ScalarClass.Opaque
   - `"Uuid"` == ScalarClass.Opaque
   - `"Bytes"` == ScalarClass.Opaque
+  - `"Duration"` == ScalarClass.Opaque
   - `"Void"` == ScalarClass.Unclassified
   - `"Option"` == ScalarClass.Unclassified
   - `"List"` == ScalarClass.Unclassified
   - `"Invoice"` == ScalarClass.Unclassified
 - **The declined built-ins, so a decline is a decision** _[verified]_
   - `"Money"` == ScalarClass.Unclassified
-  - `"Duration"` == ScalarClass.Unclassified
   - `"Quantity"` == ScalarClass.Unclassified
   - `"Sku"` == ScalarClass.Unclassified
   - `"Email"` == ScalarClass.Unclassified
@@ -143,7 +145,7 @@ the decline is total on both axes, so widening the vocabulary can only
 turn declines into answers, never flip an answer. An Integral literal
 over a Fractional subject is Compatible: `match d { 1 => … }` over a
 Decimal is a legal constant pattern. An Opaque subject admits no literal
-at all: Date, Time, DateTime, Uuid and Bytes have no
+at all: Date, Time, DateTime, Duration, Uuid and Bytes have no
 constant-pattern spelling, so every classified literal over one can
 never match.
 

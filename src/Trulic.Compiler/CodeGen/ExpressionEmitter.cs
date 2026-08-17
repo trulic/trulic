@@ -988,8 +988,6 @@ public static class ExpressionEmitter
     /// </summary>
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
-        const string Invariant = "System.Globalization.CultureInfo.InvariantCulture";
-        var instantStyles = Analysis.HostInstantFormats.RenderCSharpStyles();
         // Applied without typing the VALUE, which this method cannot do — and
         // it does not need to. Every hop's conversion is emitted in both
         // directions (`Flag`→`Bit` and `Bit`→`Flag`), so writing the hops out
@@ -1008,28 +1006,11 @@ public static class ExpressionEmitter
                 coerced = $"({CommonEmitter.ResolveType(chain[i])})({coerced})";
             return coerced;
         }
-        if (targetType is not null && value is LiteralExpr { Kind: LiteralKind.String } strLit)
+        if (targetType is not null
+            && value is LiteralExpr { Kind: LiteralKind.String } strLit
+            && CommonEmitter.EmitStringLiteralScalar(targetType.Name, EmitLiteral(strLit)) is { } scalar)
         {
-            switch (targetType.Name)
-            {
-                case "Uuid": return $"new Guid({EmitLiteral(strLit)})";
-                // The literal has already been refused unless it carries its own
-                // offset (TRULIC2105), so `AssumeUniversal` never applies and no
-                // zone comes from the machine. `AdjustToUniversal` puts the
-                // value at offset zero, which is where every generated ingress
-                // puts one — so a `+02:00` literal and its `Z` spelling are the
-                // same stored value, not merely the same instant.
-                //
-                // This is non-exact `Parse`, so it accepts MORE text than
-                // `HostInstantFormats.Classify` does. That asymmetry is safe
-                // only because analysis is the gate: no literal reaches here
-                // without matching the zoned set. It must not be read as the
-                // accepted-format rule.
-                case "DateTime":
-                    return $"DateTimeOffset.Parse({EmitLiteral(strLit)}, {Invariant}, {instantStyles})";
-                case "Date": return $"DateOnly.Parse({EmitLiteral(strLit)}, {Invariant})";
-                case "Time": return $"TimeOnly.Parse({EmitLiteral(strLit)}, {Invariant})";
-            }
+            return scalar;
         }
         // `None` alone emits the untyped `default` literal, which only
         // compiles where the context supplies a target type. Only callers
