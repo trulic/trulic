@@ -3,7 +3,9 @@
 ## Rationale
 
 > The ABI contract for scalar types: which C# type each Trulic scalar
-> emits as. Integer is the 64-bit default with Int64 its explicit-width
+> emits as. DayOfWeek and Zone state their namespace: System carries a
+> type named DayOfWeek, and every emitted file uses both namespaces.
+> Integer is the 64-bit default with Int64 its explicit-width
 > spelling and Int32 the narrow option; Instant carries an offset by
 > design (DateTimeOffset), and DateTime carries none (System.DateTime
 > with Kind.Unspecified); Duration is a fixed number of ticks
@@ -36,6 +38,8 @@ The C# type a Trulic scalar type name emits as.
   - `"Date"` == "DateOnly"
   - `"Time"` == "TimeOnly"
   - `"Duration"` == "TimeSpan"
+  - `"DayOfWeek"` == "Trulic.Runtime.DayOfWeek"
+  - `"Zone"` == "Trulic.Runtime.Zone"
   - `"Void"` == "void"
   - `"Bytes"` == "byte[]"
   - `"Invoice"` == "Invoice"

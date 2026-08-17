@@ -79,8 +79,11 @@ Trulic code lives in three tiers with distinct stability and import rules. Keepi
 | **Pattern templates** | Copy-ready pure-Trulic domain modules — `money.trulic` first. Copied into the adopter's domain and owned from that moment; the verification travels with the source. | `patterns/`. | Not imported — copied. | None once copied; the template itself compiles and verifies in CI. |
 | **Examples** | Teaching artifacts under `Examples.*`. | `examples/`. | **No** — a non-`Examples.*` module importing `Examples.*` is rejected (`TRULIC2051`). | None; examples track best practice and may change freely. |
 
-The intrinsics gain `Zone` in #795
-([ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)).
+`Zone` is an intrinsic: it needs typechecker support, and its rules come
+from a release `Trulic.Runtime` embeds rather than from the host
+([ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)). The
+release is vendored with `src/Trulic.Runtime/Tzdb/pack-tzdb.py`, and the
+emitted verification manifest names the version.
 
 **Where does X go?**
 

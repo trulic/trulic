@@ -198,6 +198,7 @@ public class TemporalArithmeticGridTests
         "Duration" => "\"180.00:00:00\"",
         "Bytes" => "Bytes.FromHex(\"00ff\")",
         "DayOfWeek" => "DayOfWeek.Sunday",
+        "Zone" => "Zone.Utc",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No sample value"),
     };
 

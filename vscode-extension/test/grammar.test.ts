@@ -236,8 +236,18 @@ describe("grammar coverage (drift regression)", () => {
   });
 
   // ADR-0029: `Instant` names the timeline point, and `DateTime` names a
-  // zoneless `Date` and `Time`. Both are primitives, so both highlight.
-  it.each(["Instant", "DateTime", "Date", "Time", "Duration"])(
+  // zoneless `Date` and `Time`. `Zone` names the rules a projection is taken
+  // under, and `DayOfWeek` the day a `Date` falls on. All are primitives, so
+  // all highlight.
+  it.each([
+    "Instant",
+    "DateTime",
+    "Date",
+    "Time",
+    "Duration",
+    "Zone",
+    "DayOfWeek",
+  ])(
     "highlights the '%s' primitive type",
     (name) => {
       const lines = tokenize(`x: ${name}`);

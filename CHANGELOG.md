@@ -9,6 +9,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed (breaking)
 
+- **BREAKING: `Zone`, `DayOfWeek` and the civil components** (#795, ADR-0029).
+  A rule that asks "is this Sunday after 02:00 in Stockholm" had to compute the
+  answer in the host and pass it in. It now states the question.
+  **`Zone` is a new built-in scalar.** It mirrors `Locale` in intent: the caller
+  names the value, and the machine never supplies it. It does not mirror its
+  shape — Unicode closes the locale set, nothing closes the zone set, so no
+  `match` is written over a zone. Three constructors carry the surface.
+  `Zone.Utc` and `Zone.FixedOffset(hours, minutes)` are total and read no
+  bundled data. `Zone.Of("Europe/Stockholm")` takes a string literal, checked
+  against the bundled release at compile time as the new **`TRULIC2110`**.
+  **`at.in(zone)` projects an `Instant` onto a zoneless `DateTime`**, and it is
+  total. The components then hang off `Date`, `Time` and `DateTime`, because
+  those types carry no zone and need none: `Date` gains `.Year`, `.Month`,
+  `.Day`, `.DayOfWeek`, `.DayOfYear`, `.startOfMonth`, `.endOfMonth` and
+  `.daysInMonth`; `Time` gains `.Hour`, `.Minute` and `.Second`; `DateTime`
+  gains `.Date`, `.Time` and `.startOfDay`. So a rule names its zone one time
+  rather than one time for each component. `.in` on a zoneless receiver is the
+  new **`TRULIC2111`**.
+  **`DayOfWeek` is a new built-in closed union** of seven variants, laid out
+  like `Locale` in `Trulic.Runtime`. It emits as `Trulic.Runtime.DayOfWeek`,
+  because `System` carries a type of that name.
+  **`in` becomes a member name.** The keyword already lexed, and no parser rule
+  read it. The language server now colours every keyword a member position
+  accepts as a member rather than as a keyword, which also corrects `.map`,
+  `.exists` and `.forall`.
+  **`Trulic.Runtime` ships an IANA time zone release and reads no host zone
+  data.** The host reads zone rules from the operating system and names zones
+  differently on each platform, so two machines disagree while both rules stay
+  `pure`. Purity closes the ambient-zone hole; it does not close the
+  data-version hole. `System.TimeZoneInfo` therefore joins the purity denylist,
+  and the release version is recorded in the emitted verification manifest and
+  in the `proof-status.json` sidecar, whose schema is now committed at
+  `docs/spec/proof-status.schema.json`. So a discharged proof names the data
+  behind it.
+  **§10.5 `BusinessCalendar` is removed.** ADR-0029 withdrew it: holidays are
+  domain data, and a host supplies a holiday calendar as a `List`.
+
 - **BREAKING: the time type set is `Instant`, `Date`, `Time`, `DateTime` and
   `Duration`** (#794, ADR-0029). `DateTime` named one exact point in time, and
   the name said it carried a date. Every reader had to learn that it did not.

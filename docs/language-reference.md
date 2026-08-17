@@ -648,13 +648,55 @@ Example C# mapping:
 | `DateTime`  | `System.DateTime`, `Kind.Unspecified` | A `Date` and a `Time`. It names no zone, so it is a label rather than a point on the timeline. |
 | `Duration`  | `TimeSpan`             | A fixed number of ticks — a window, never a calendar span. Two literal spellings, and the arithmetic below. |
 | `Uuid`      | `Guid`                 | Canonical RFC 4122.                                |
+| `Zone`      | `Trulic.Runtime.Zone`  | Zone rules, from the bundled release. A scalar, not a union — nothing closes the zone set, so no `match` is written over one. Three constructors, below. |
+| `DayOfWeek` | `Trulic.Runtime.DayOfWeek` | The day a `Date` falls on. A built-in closed union of seven variants, matched by variant name. |
 
 **An instant is not a label.** `Instant` names one point on the timeline, and it
 always knows its offset. `DateTime` names a day and a time of day. A reader
-places it in some zone the value does not carry. `Zone` and the conversions between
-the two arrive in #795;
+places it in some zone the value does not carry.
 [ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md) records the
 whole model.
+
+**One projection carries the zone.** `at.in(zone)` takes an `Instant` and gives
+the `DateTime` it reads as in that zone. It is total: every point on the
+timeline has one label in every zone.
+
+```trulic ignore
+pure InDeletionWindow(at: Instant, zone: Zone): Boolean {
+  let local = at.in(zone);
+  return local.Date.DayOfWeek == DayOfWeek.Sunday
+      && local.Time >= Time("02:00:00");
+}
+```
+
+The zone appears one time for each rule. It does not appear one time for each
+component, because a `Date` and a `Time` carry a calendar label already.
+
+| Receiver | Members |
+| :--- | :--- |
+| `Date` | `.Year` `.Month` `.Day` `.DayOfWeek` `.DayOfYear` `.startOfMonth` `.endOfMonth` `.daysInMonth` |
+| `Time` | `.Hour` `.Minute` `.Second` |
+| `DateTime` | `.Date` `.Time` `.startOfDay` |
+
+`.in` on a `Date`, a `Time` or a `DateTime` is `TRULIC2111`: those types carry
+no zone already, so a projection over one names nothing.
+
+**A `Zone` arrives as a parameter**, and three constructors build one.
+
+| Constructor | Reads the bundled release | Notes |
+| :--- | :--- | :--- |
+| `Zone.Utc` | no | Coordinated Universal Time. A value, so it takes no parentheses. |
+| `Zone.FixedOffset(hours, minutes)` | no | Total and machine-independent. A negative zone states both parts negative. |
+| `Zone.Of("Europe/Stockholm")` | yes | Takes a string LITERAL. A text the release does not carry is `TRULIC2110`, with the release named. |
+
+**The zone data is bundled and versioned.** The host reads zone rules from the
+operating system, and it names zones differently on each platform, so two
+machines disagree while both rules stay `pure`. Purity closes the ambient-zone
+hole; it does not close the data-version hole. `Trulic.Runtime` therefore ships
+an IANA release and reads no host zone data, `System.TimeZoneInfo` is on the
+purity denylist, and the release version is recorded in the emitted
+verification manifest and in the `proof-status.json` sidecar. So a discharged
+proof names the data behind it.
 
 **Every time type has a literal spelling**, and each one matches what `.text`
 prints. So the text a value renders to is the text that spells it back.
@@ -4589,14 +4631,6 @@ Conversions between `Bytes` and `String`: `Encoding.ToHex`/`Encoding.FromHex`, `
 The stdlib contains only what an adopter cannot author: extern modules (ADR-0015). Pure-Trulic domain modules — Money first — ship as maintained **templates** under `patterns/` instead. Copy `patterns/money.trulic` into your domain, rename the module, and adjust the decision points marked in the file (signedness, remainder rule, minor-unit scale). Copying is a supported distribution mode, not drift risk: the verification travels with the source — the copied file carries its `check`s, verify rows, and allocation-conservation verifies, and your own build discharges them from the moment of copy.
 
 The Money template provides currency-guarded `Add`/`Subtract`/`Multiply` and comparisons (`LessThan`/`GreaterThan` reject `CurrencyMismatch` rather than answering `false`), plus `Allocate`/`AllocateEvenly` — largest-remainder distribution at the minor-unit scale that never loses or invents a unit. There is deliberately no scalar `Divide`: dividing money is almost always allocation.
-
-## 10.5 BusinessCalendar (Proposed Backing: Nager.Date)
-
-Safe date calculation logic.
-
-**[ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)
-withdraws this section.** Holidays are domain data, not language. A host
-supplies a holiday calendar as a `List`. A tier under #793 removes the section.
 
 ---
 
