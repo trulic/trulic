@@ -1290,14 +1290,20 @@ public static class DiagnosticCodes
     public const string DurationLiteralNotADuration = "TRULIC2108";
 
     /// <summary>
-    /// A string literal in a <c>DateTime</c> position carries a zone (ADR-0029).
+    /// A string literal in a <c>DateTime</c> position is outside the accepted
+    /// zoneless texts (ADR-0029).
     /// <para>
     /// A <c>DateTime</c> is a <c>Date</c> and a <c>Time</c>, and it holds no
     /// zone. It lowers to <c>System.DateTime</c> with
-    /// <c>DateTimeKind.Unspecified</c>. A literal that states an offset states
-    /// a part the value drops, so the author would read one instant in the
-    /// source and get another in the store. An <c>Instant</c> is the type that
-    /// keeps the offset.
+    /// <c>DateTimeKind.Unspecified</c>.
+    /// </para>
+    /// <para>
+    /// The message separates the two failures, the way TRULIC2105 does for the
+    /// mirror rule. A literal that STATES A ZONE states a part the value drops,
+    /// so the author would read one instant in the source and get another in
+    /// the store; the remedy names <c>Instant</c>, the type that keeps the
+    /// offset. A text that names no date and time at all is outside the
+    /// accepted formats, and the remedy names the shape to write.
     /// </para>
     /// <para>
     /// The accepted set is the zoneless half of <c>HostInstantFormats</c>, the

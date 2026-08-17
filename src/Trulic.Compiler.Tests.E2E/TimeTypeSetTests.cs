@@ -108,6 +108,10 @@ public class TimeTypeSetTests
     [InlineData("DateTime", "2026-01-01T09:30", null)]
     [InlineData("DateTime", "2026-01-01T00:00:00Z", DiagnosticCodes.ZonedDateTimeLiteral)]
     [InlineData("DateTime", "2026-01-01T09:30:00+02:00", DiagnosticCodes.ZonedDateTimeLiteral)]
+    // Neither refusal is only about the zone. A text that names no date and
+    // time at all reaches the same code with the other explanation.
+    [InlineData("DateTime", "not a date", DiagnosticCodes.ZonedDateTimeLiteral)]
+    [InlineData("Instant", "not a date", DiagnosticCodes.InstantLiteralWithoutOffset)]
     public void ALiteralSpelling_IsRefusedExactlyWhenItsZoneDisagreesWithItsType(
         string type, string text, string? expectedCode)
     {
@@ -162,6 +166,33 @@ public class TimeTypeSetTests
 
         Assert.Equal([DiagnosticCodes.ZonedDateTimeLiteral], spelled);
         Assert.Equal([DiagnosticCodes.ZonedDateTimeLiteral], declared);
+    }
+
+    /// <summary>
+    /// Each refusal carries TWO explanations, and they must not collapse into
+    /// one: the remedy for a stated zone is a different edit from the remedy
+    /// for a text that names no date and time. A message that gave one answer
+    /// for both would send half its readers to the wrong fix.
+    /// </summary>
+    [Theory]
+    [InlineData("DateTime", "2026-01-01T00:00:00Z", "not a date", "remove the 'Z'")]
+    [InlineData("Instant", "2026-01-01T09:30", "not a date", "add 'Z'")]
+    public void EachRefusal_NamesWhichOfTheTwoQuestionsFailed(
+        string type, string wellFormed, string nonsense, string wellFormedRemedy)
+    {
+        var first = Assert.Single(Diagnostics(
+            $"module Test.Two\npure A(): {type} {{ return {type}(\"{wellFormed}\"); }}"),
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                 && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        var second = Assert.Single(Diagnostics(
+            $"module Test.Two\npure A(): {type} {{ return {type}(\"{nonsense}\"); }}"),
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                 && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+
+        Assert.Equal(first.Code, second.Code);
+        Assert.Contains(wellFormedRemedy, first.Message, StringComparison.Ordinal);
+        Assert.Contains("outside the accepted", second.Message, StringComparison.Ordinal);
+        Assert.NotEqual(first.Message, second.Message);
     }
 
     // -------------------------------------------------------------------------
