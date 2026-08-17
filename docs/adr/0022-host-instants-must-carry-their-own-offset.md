@@ -17,6 +17,11 @@ This ADR records a decision. It does not describe the current tree. The remedy
 lands in the pull requests that close #724. Each rule below names the surface
 that will carry it.
 
+**ADR-0029 supersedes this ADR in part.** The ingress rules below stay. The
+projection rule and the name `DateTime` do not: `DateTime` becomes a zoneless
+`Date` and `Time`, and the timeline point becomes `Instant`. Read each rule
+below over the instant type, whatever its name.
+
 ## Decision
 
 **The offset comes from the value. Never from the machine.**
@@ -77,6 +82,10 @@ value never carried.
 ### The projection rule is separate
 
 `Date` and `Time` taken from a `DateTimeOffset` read the **UTC** component.
+
+ADR-0029 supersedes this rule. A projection takes a named `Zone`, through
+`Instant.in(zone)`. The rule below stands until the pull requests that close
+#795 land.
 
 This does **not** follow from the rule above, and the ADR must not claim that it
 does. Both the civil component and the UTC component come from the value, so
@@ -192,6 +201,8 @@ Every literal in `examples/`, `probes/`, `stdlib/`, and `docs/` already carries
 
 ## Related
 
+- **ADR-0029** — the replacement time model. It keeps the ingress rules above.
+  It supersedes the projection rule and the name `DateTime`.
 - **#724** — the reported defect and its four sites.
 - **#471** — culture determinism, closed. The same class of defect on the locale
   axis. It chose invariant parsing over refusal. A culture-sensitive format

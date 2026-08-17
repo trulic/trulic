@@ -1,0 +1,220 @@
+---
+status: accepted
+date: 2026-08-17
+---
+
+# Replace the time model with `Instant`, a zoneless `DateTime`, and `Zone`
+
+Trulic's time types are a rename of the host's time types (#793). The host set
+grew by history. It is not a model of time.
+
+`DateTime` is the clearest fault. [§3.1](../language-reference.md) says the type
+is one exact point in time. The name says the type carries a date and a time.
+ADR-0022 spends most of its length on that gap. #724, #739, #782 and #783 all
+follow from it.
+
+So this ADR does not add a calendar to the present type set. It replaces the
+type set.
+
+This ADR records a decision. It does not describe the current tree. The remedy
+lands in the pull requests that close #794 to #798. This ADR changes no
+reference text, because the types do not exist yet.
+
+## Decision
+
+**Seven types carry the model. Each name says what the value denotes.**
+
+| Trulic | Denotes | Host |
+| :--- | :--- | :--- |
+| `Instant` | a point on the universal timeline | `DateTimeOffset`, offset zero |
+| `Date` | a calendar day, no zone | `DateOnly` |
+| `Time` | a time of day, no zone | `TimeOnly` |
+| `DateTime` | a `Date` and a `Time`, no zone | `System.DateTime`, `Kind.Unspecified` |
+| `Duration` | exact elapsed time | `TimeSpan` |
+| `Period` | years, months and days | a `Trulic.Runtime` struct |
+| `Zone` | zone rules, from a bundled TZDB | a `Trulic.Runtime` type |
+
+The set separates two pairs that the host merges.
+
+**An instant is not a label.** An instant is a point on the timeline. A
+`DateTime` is a human label with no zone. One name serves both today, and
+ADR-0022 works around that.
+
+**A duration is not a period.** "90 minutes" is a fixed tick count. "1 month" is
+not. The host uses `TimeSpan` for the first. It hangs the second off
+`DateTime.AddMonths`, and Trulic copies that today. The split turns "31 January
+plus 1 month" into a question about `Period`. Today it is a trap inside `+`.
+
+## Why the rename
+
+`DateTime` denotes an instant, and the name says otherwise. An author who reads
+`DateTime` believes the value carries a date. #724, #739, #782 and #783 each
+start from that belief.
+
+A source-compatible fix does not exist. Every compatible option keeps a name
+that lies. So the rename is the fix.
+
+## Why `Instant` and a zoneless `DateTime`
+
+Prior art does not agree on a name for the zoneless compound.
+
+| Library | Zoneless day and time | Timeline point |
+| :--- | :--- | :--- |
+| Joda-Time, java.time, Noda Time | `LocalDateTime` | `Instant` |
+| Temporal | `PlainDateTime` | `Instant` |
+| chrono | `NaiveDateTime` | — |
+| jiff | `civil::DateTime` | `Timestamp` |
+| Abseil | `CivilSecond` | `Time` |
+| C++20 `<chrono>` | `local_time` | `sys_time` |
+
+Trulic needs none of these words. `Date` and `Time` are zoneless already. So the
+compound is `DateTime` — a `Date` and a `Time`. `Instant` takes the timeline
+role. Each name then says what it means.
+
+`Local` is refused outright. `DateTimeKind.Local` names the machine zone, and
+ADR-0022 bans that zone. A Trulic `LocalDateTime` beside a host `Kind.Local` in
+one file would mislead every reader.
+
+## Two conversions carry the design
+
+**Down to a label is total.** `Instant.in(Zone)` always gives a `DateTime`.
+
+```trulic ignore
+pure InDeletionWindow(at: Instant, zone: Zone): Boolean {
+  let local = at.in(zone);
+  return local.Date.DayOfWeek == DayOfWeek.Sunday
+      && local.Time >= Time("02:00");
+}
+```
+
+The zone appears one time for each rule. It does not appear one time for each
+component. `Date.Year`, `Date.Month`, `Date.Day` and `Date.DayOfWeek` take no
+zone, because a `Date` carries a calendar label already.
+
+**Up to the timeline rejects.** `DateTime.at(Zone)` declares two rejection
+kinds, and a rule that converts upward declares the same two.
+
+```trulic ignore
+pure StartOfBillingDay(d: Date, zone: Zone): Instant
+  rejects SkippedByDaylightSaving, AmbiguousByDaylightSaving
+```
+
+A civil time inside a spring-forward gap never happened. A civil time inside an
+autumn overlap happened two times. `.atEarlier(zone)` and `.atLater(zone)` stay
+total for an author who states a policy.
+
+## Why a rejection is stronger than an option value
+
+Prior art returns an option value, or it takes a disambiguation flag. A caller
+can ignore that value. A test suite need never exercise it.
+
+Trulic makes the demonstration mandatory. Contract Rejection Obligations force a
+`verify` row for each declared rejection kind
+([design-philosophy §5](../design-philosophy.md)). A function that declares
+`rejects AmbiguousByDaylightSaving` cannot ship without a row that produces it.
+The author must write down a real overlap instant. The author must also write
+down the expected answer. The build fails without that row.
+
+Two more facts follow from the language, and a library gives neither.
+
+**The clock is unreachable by construction.** A `pure` function cannot reach
+`Moment` at all (ADR-0011). "This rule does not depend on now" is a
+compiler-checked fact.
+
+**The zone is unreachable by construction.** A `Zone` arrives as a parameter, so
+the compiler proves the zone did not come from the machine. The signature also
+renders into the doc artifact. A business reader then sees which zone
+"Sunday 02:00" means.
+
+## The SMT sort split
+
+| Name | SMT sort | Result |
+| :--- | :--- | :--- |
+| `Instant`, `Duration` | `IntSort` | timeline arithmetic discharges |
+| `Date` | `IntSort` | day counting discharges |
+| `Time` | `IntSort` | comparison discharges |
+| `Period`, `Zone` | `Uninterpreted` | month work and zone work refuse |
+
+The unit is one tick, which is 100 nanoseconds. The epoch is
+`1970-01-01T00:00:00Z`. `Instant` counts ticks from the epoch. `Duration` counts
+ticks. `Date` counts days from the epoch day. `Time` counts ticks from midnight.
+
+Timeline arithmetic is linear integer arithmetic, so it discharges. Civil
+conversion and zone conversion are not linear integer arithmetic, so they
+refuse. The refusal follows [design-philosophy §6](../design-philosophy.md),
+*Refuse Rather Than Pretend*.
+
+`SmtEncodingPolicy.trulic` holds the mapping. Each of these six names falls to
+`Uninterpreted` there today.
+
+## The zone data is bundled and versioned
+
+Purity closes the ambient-zone hole. It does not close the data-version hole.
+Two machines with different zone data disagree, and both rules stay pure.
+
+The host reads zone data from the operating system. It also uses a different
+identifier set on each platform. So Trulic bundles a TZDB, versions it, and
+records the version in the verification manifest. A discharged proof then names
+the data it was discharged against.
+
+ADR-0026 accepted the host Unicode tables for NFC. That acceptance does not
+transfer here. A case-mapping difference changes a grouping key in appearance
+only. A zone-data difference changes which day a payment falls on.
+
+## Withdrawn by this decision
+
+- **`ZonedDate`.** §3.1 maps it to `DateTimeOffset`, and `docs/architecture.md`
+  lists it as a compiler intrinsic. The language carries no zone and offers no
+  operation on it. `SymbolTable.BuiltInTypeNames` does not hold the name either,
+  so no module resolves a field of that type. It is a promise the language does
+  not keep.
+- **§10.5 `BusinessCalendar`, and Nager.Date as its backing.** Holidays are
+  domain data, not language. A host supplies a holiday calendar as a `List`.
+  ADR-0015 draws the same boundary: the stdlib holds only what an adopter cannot
+  author. An adopter's holidays are never the library's.
+- **Noda Time as a swappable backend (#24).** The ABI is the design. Trulic
+  takes the bundled-data answer and the strictness answer. It does not take the
+  backend.
+
+## Consequences
+
+- The change breaks the language surface, the host ABI, and every committed
+  sample. Trulic is before 1.0, and the model is wrong at the root. So the break
+  is accepted, and no tier ships a compatibility shim.
+- Each tier adds a BREAKING entry under `[Unreleased]` in `CHANGELOG.md`. Each
+  tier also adds a migration note to the usage guide.
+- §3.1, §10.5 and ADR-0022 are rewritten in the pull requests that change the
+  behaviour.
+- ADR-0022 keeps its ingress rules. This ADR supersedes its projection rule and
+  its `DateTime` naming.
+- The CI zone matrix in ADR-0022 keeps running. It gains a machine with an older
+  TZDB.
+- #782's skipped test is retired. It then asserts discharge for `Instant` and
+  `Duration` arithmetic.
+- A new probe pins a daylight-saving gap and an overlap, in both directions.
+- `probes/739-untyped-member-access-reads-machine/` keeps its classification, or
+  it moves with #739. It does not move silently.
+- `Period` and `Zone` live in `Trulic.Runtime`, which targets netstandard2.0.
+  Both must compile there, and the bundled TZDB must load there (ADR-0018).
+- The tiers land in #794, #795, #796, #797 and #798, in that order.
+
+## Related
+
+- **ADR-0022** — host instants must carry their own offset. Its ingress rules
+  stay. Its projection rule and its `DateTime` naming are superseded in part
+  here.
+- **ADR-0026** — case mapping with an explicit locale. `Zone` mirrors the
+  `Locale` precedent: the caller names the value, and the machine never supplies
+  it. The host-table acceptance does not transfer.
+- **ADR-0011** — capabilities are required host-supplied parameters. `Moment`
+  stays unreachable from a `pure` function through that rule.
+- **ADR-0007** — no floating-point types. It keeps the numeric surface narrow,
+  so proofs discharge. The sort split above applies that rule to time.
+- **ADR-0015** — the stdlib boundary. It withdraws `BusinessCalendar`.
+- **ADR-0018** — the checked-in stage-0 snapshot. It bounds what the runtime
+  types may use.
+- **#783** — the measurement behind this decision. It counted 394 occurrences
+  across 10 of 57 rule files, in one brownfield .NET adoption.
+- **#782** — the proof question. The sort split above answers it.
+- **#739** — untyped member access. It stays open, because it reaches `String`,
+  `Decimal` and `Uuid` too.

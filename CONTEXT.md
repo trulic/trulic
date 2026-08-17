@@ -252,6 +252,8 @@ _Avoid_: live indicator, inline marker, verify status icon.
 
 **"DateTime"** — overloaded between three types. (a) The Trulic type `DateTime`, a strict UTC point in time. (b) The host type `System.DateTime`, which carries a `Kind` and no offset. (c) The host type `System.DateTimeOffset`, which the Trulic type maps to. The three are not interchangeable. ADR-0022 decides that a host `System.DateTime` is refused at the boundary unless its `Kind` is `Utc`. Qualify as *Trulic `DateTime`* or *host `System.DateTime`* when a sentence names both worlds. The capability **Moment** is a frozen instant, never a synonym for either. Prefer *instant* for the concept when no type is meant.
 
+ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. **`Instant`** then names the timeline point, and **`DateTime`** names a zoneless `Date` and `Time`. **`Duration`** stays exact elapsed time, **`Period`** names years, months and days, and **`Zone`** names bundled zone rules. `ZonedDate` is withdrawn. Use the ADR-0029 names for a decision or a plan. Use the names above for the tree as it stands, and say which one a sentence means.
+
 ## Example dialogue
 
 > **Maintainer A:** The new `Refund` transition on `Order` rejects with `RefundError.AlreadyShipped`, but I don't see that variant declared on the function. Build is going to fail.
