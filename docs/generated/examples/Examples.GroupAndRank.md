@@ -88,7 +88,7 @@ A key's running total, or zero when the key is not yet present.
 - **an absent key totals zero** _[verified]_
   - `(Map<String, Integer> {}, "a")` == 0
 - **a present key reads its total** _[verified]_
-  - `(Map<String, Integer> { : 7 }, "a")` == 7
+  - `(Map<String, Integer> { "a": 7 }, "a")` == 7
 
 ### `pure Accumulate(acc: Map<String, Integer>, row: MediaImpression): Map<String, Integer>`
 
@@ -97,7 +97,7 @@ One row folded into the running totals.
 **Verified behaviors:**
 
 - **adds to the key's running total** _[verified]_
-  - `(Map<String, Integer> { : 1 }, Row("A", 4))` == Map<String, Integer> { : 5 }
+  - `(Map<String, Integer> { "a": 1 }, Row("A", 4))` == Map<String, Integer> { "a": 5 }
 
 ### `pure Totals(rows: List<MediaImpression>): Map<String, Integer>`
 
@@ -111,7 +111,7 @@ sharing one key order.
 **Verified behaviors:**
 
 - **sums the two spellings into one entry** _[verified]_
-  - `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]` == Map<String, Integer> { : 100 }
+  - `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]` == Map<String, Integer> { "aftonbladet.se": 100 }
 - **drops the rows that do not count** _[verified]_
   - `[Row("expressen.se", 0), Row("long tail", 500)]` == Map<String, Integer> {}
 

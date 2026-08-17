@@ -1,6 +1,6 @@
 ---
 name: adoption-wave
-description: Run one wave of adopting Trulic into a host codebase — port a rule, prove it, mutate it, and turn every surprise into a filed or fixed defect. Use when the user asks for the next adoption wave, asks to port a rule module to Trulic, or when the toolchain behaves unexpectedly mid-adoption.
+description: Run one wave of adopting Trulic into a host codebase — port a rule, prove it, mutate it, render its docs, and turn every surprise into a filed or fixed defect. Use when the user asks for the next adoption wave, asks to port a rule module to Trulic, or when the toolchain behaves unexpectedly mid-adoption.
 ---
 
 # Adoption wave
@@ -78,7 +78,31 @@ compile mutate --input <domain> --write-baseline mutation-baseline.json
 compile mutate --input <domain> --fail-on-new mutation-baseline.json
 ```
 
-### 5. Close the wave
+**Never re-baseline on a red gate without first checking the ratio and the
+survivor list.** The gate keys on the Logic Hash, which moves when the
+compiler's AST schema changes and not only when the rule does — a toolchain
+upgrade flipped it red on 8 of 27 declarations with byte-identical sources
+(trulic#774). Regenerating restores green either way, so the one-line remedy
+looks identical whether nothing changed or a real gap just arrived. Confirm the
+distinguished ratio and the survivor list are unchanged first; then it is a
+version artifact and the refresh is safe.
+
+### 5. Document
+
+```
+compile docs --input <domain> --output <docs-dir> --deterministic --include-mermaid
+```
+
+Run this last, so the page renders the wave's final state — pinning rows included — and commit the output. Regenerating every wave makes the diff the doc review: a rule whose logic changed and whose page did not is a finding. Keep the flags identical from wave to wave; a run deletes what an earlier run emitted and no longer produces, so dropping one quietly removes committed pages.
+
+Always-current documentation derived from the source is the claim the adoption is testing, and only a rendered page tests it. Read the page as the domain reader who inherited the retired scenarios, not as the author who just wrote the module:
+
+- **Everything the wave added renders.** A declaration that renders empty, or does not render at all, is a Trulic defect — `AGENTS.md` names the doc emitters and the artifact schema every user-visible construct must reach. Report it; do not reshape the module to please the renderer.
+- **The prose survived the port.** `rationale` carries why, `///` carries what, and `verify` titles carry the sentences comments cannot (#742, #754). A page of bare signatures means the port left the domain knowledge behind in the host.
+- **Claim status is honest.** `compile docs` discharges the claims and annotates each one (#407), and it exits 0 whatever they say — the badge on the page is the signal, never the exit code. A row that is not verified, on a rule the wave calls done, is a finding rather than a rendering artifact.
+- **`fulfills` links resolve** against the `trackers` template in `trulic.json` — an unconfigured prefix warns — and the wave's ids reach the generated `REQUIREMENTS.md`. Traceability is what retiring a BDD suite gives up, and that register is what returns it.
+
+### 6. Close the wave
 
 Write the wave's section in the findings file: scope, counts, what the toolchain found that review would not have, and every defect with its destination. Then update the blocker table and the next-waves queue.
 
@@ -95,5 +119,6 @@ A wave is done when all of these hold:
 - `compile verify` is green, and its count is recorded.
 - The host suite is green, and its count is recorded.
 - `compile mutate` has run, every addressable survivor has a pinning row, and each remaining survivor is recorded with its bucket.
+- The docs are regenerated and committed, every declaration the wave added renders with its prose, and every claim's rendered status matches the wave's own result.
 - Every surprise is shrunk to a minimal reproducer, measured for scale, checked against the tracker, and then filed or fixed.
 - The findings file names this wave's scope, defects, and the updated queue.

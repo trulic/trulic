@@ -402,6 +402,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Test Explorer groups a Trulic row by module and then by declaration**
+  (ADR-0025). A run over 308 rows drew `<Empty Namespace>`, `<Empty Class>`
+  and `.` above every row. `VerificationNodes` set no
+  `TestMethodIdentifierProperty`. Visual Studio therefore had no namespace and
+  no type to group by, so it invented three placeholder levels. Every node
+  kind now carries the property: the discovered and executed `verify` rows,
+  the undischarged `proof` and `conjecture` rows, and the discovery problems.
+  `TargetFunction` is module-qualified, and a declaration name holds no dot,
+  so the last dot splits the two. `Fixture.Alpha.Compute` becomes the
+  namespace `Fixture.Alpha` and the type `Compute`. A row that names no module
+  groups under `Trulic.Testing` — a host-injected entry as `Untargeted`, a
+  manifest that would not load as `Discovery`. `MethodName` is the manifest's
+  stable row identifier, so the tree's leaf label is unchanged. Navigation is
+  unchanged too: the platform serializes the method identifier to
+  `location.type` and `location.method`, and the file location to
+  `location.file` and `location.line-start`. Neither property overwrites the
+  other, and MSTest publishes both on every node it reports.
 - **One list type reaches the emitted surface, and `length` is an intrinsic in
   both owners** (#728). `filter`, `map` and `sort` materialized their LINQ
   result as `ImmutableList`, while every other list-valued position emitted
@@ -426,7 +443,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nineteen, which is what its own prose already claimed.
   `IntrinsicVocabularyConvergenceTests` reads the two sets from their separate
   subjects and fails on any future disagreement.
-
 - **The parenthesis grid states its properties instead of storing 11,177 lines
   of golden.** The golden pinned every character of 2,585 cells, and a failure
   printed near 400 KB with no usable diff. A diff nobody reads gets

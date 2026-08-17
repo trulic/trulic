@@ -56,6 +56,15 @@ Supporting decisions:
   module-qualified, so it resolves the collision that `VerifyEntry.Name` alone
   allows. The Logic Hash is never folded in — it changes on every logic edit,
   which would orphan a row's history.
+- **The tree groups by module, then declaration.**
+  `TestMethodIdentifierProperty` gives the IDE the namespace and the type it
+  groups rows by. Without it Visual Studio invents `<Empty Namespace>` and
+  `<Empty Class>` levels. `TargetFunction` is module-qualified, and a
+  declaration name holds no dot, so the last dot splits the two. A row that
+  names no module groups under `Trulic.Testing`. The property does not move
+  navigation: the platform serializes it to `location.type` and
+  `location.method`, beside the file location's own `location.file` and
+  `location.line-start`.
 - **Failure detail is a string, not an exception.** A synthesized exception
   carries a C# stack that points away from the `.trulic` file. A failed row
   renders file, line, column, block title, expected, actual, and the trace. An

@@ -84,7 +84,6 @@
 673-literal-in-destructuring-payload
 673-shape-shadowing-builtin-name
 675-builtin-scalar-without-abi-row
-675-duration-without-abi-row
 676-negative-minvalue-literal
 677-builtin-type-name-as-call-head
 678-table-cell-literal-typing
@@ -107,4 +106,6 @@
 731-field-named-after-element-type
 739-untyped-member-access-reads-machine
 743-transition-verify-rejects-unresolved
-789-mismatched-scalar-equality
+781-map-literal-param-key
+781-map-literal-union-key
+784-empty-list-fold-seed

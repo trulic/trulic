@@ -108,6 +108,20 @@ public class TrulicExpressionFormatterTests
     public void Construct_Empty() =>
         Assert.Equal("Point {}", Roundtrip("Point { }"));
 
+    /// <summary>
+    /// A map entry keeps its key as an expression and leaves <c>Path</c> empty
+    /// (#729). Rendering the path alone deletes the key, so a reader of the
+    /// generated docs saw <c>Map&lt;String, Integer&gt; { : 1 }</c> — a map
+    /// with no keys, in the one surface that exists to be read.
+    /// </summary>
+    [Theory]
+    [InlineData("Map<String, Integer> { \"a\": 1 }", "Map<String, Integer> { \"a\": 1 }")]
+    [InlineData("Map<String, Integer> { \"a\": 1, \"b\": 2 }", "Map<String, Integer> { \"a\": 1, \"b\": 2 }")]
+    [InlineData("Map<Integer, Decimal> { 1: 1.0 }", "Map<Integer, Decimal> { 1: 1.0 }")]
+    [InlineData("Map<String, Integer> { }", "Map<String, Integer> {}")]
+    public void MapLiteral_KeepsItsKeys(string source, string expected) =>
+        Assert.Equal(expected, Roundtrip(source));
+
     [Fact]
     public void Construct_DottedFieldPath() =>
         Assert.Equal(

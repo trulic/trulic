@@ -32,7 +32,13 @@ internal static class TrulicExpressionFormatter
         SomeExpr some => $"Some({Format(some.Value)})",
         NoneExpr => "None",
         ListExpr list => $"[{string.Join(", ", list.Elements.Select(Format))}]",
-        FieldAssignment fa => $"{string.Join(".", fa.Path)}: {Format(fa.Value)}",
+        // A map entry carries its key as an expression and leaves `Path` empty
+        // (#729), so joining the path alone renders `{ : 1 }` — a map with its
+        // keys deleted, in the XML summary and in `compile docs` alike. The
+        // formatter and DocBuilder already read `Key`; this renderer did not.
+        FieldAssignment fa => fa.Key is { } key
+            ? $"{Format(key)}: {Format(fa.Value)}"
+            : $"{string.Join(".", fa.Path)}: {Format(fa.Value)}",
         IndexedFieldAssignment ifa => FormatIndexedFieldAssignment(ifa),
         _ => $"<{node.GetType().Name}>",
     };
