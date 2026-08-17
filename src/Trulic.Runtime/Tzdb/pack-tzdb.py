@@ -2,15 +2,25 @@
 """Packs an IANA time zone database release into `tzdb.bin`.
 
 Trulic.Runtime reads no operating-system zone data (ADR-0029). This script
-runs at vendor time, not at build time and not at run time. It reads the
-compiled TZif files of one tzdata release and writes the compact, versioned
-blob that `Trulic.Runtime.Tzdb.ZoneDatabase` loads from its own assembly.
+runs at vendor time, not at build time and not at run time.
 
 Usage:
-    python3 pack-tzdb.py <zoneinfo-dir> <version> <output.bin>
+    python3 pack-tzdb.py <tzdata.zi> <output.bin>
 
-The version comes from the release, for example "2025b". Read it from the
-`# version` line of `tzdata.zi`, or from the `+VERSION` file.
+The input is the release's own `tzdata.zi` — the compact source form IANA
+distributes, which carries every Zone AND every Link, `backward` included.
+This script compiles it with `zic`, the IANA reference compiler, into a
+throwaway directory and packs that.
+
+It does NOT walk a live `/usr/share/zoneinfo`. A live tree carries `localtime`
+and `posixrules`, which are machine state rather than release data, and a
+distribution may split the `backward` links into a separate package — so a blob
+vendored from one names a zone set that no release defines. `Zone.Of` is a
+COMPILE-TIME check, so the identifier set decides which programs compile.
+
+The version is READ from the release's `# version` line, never passed in. A
+version a caller types is a label that can disagree with the bytes, and
+ADR-0029's whole mechanism is that a discharged proof names the data behind it.
 
 Format of `tzdb.bin`, all integers little-endian:
 
@@ -40,13 +50,17 @@ weekday. Kind 1 is `Jn` and kind 2 is `n`: the int16 holds the day number and
 the bytes are zero.
 
 Two zones with identical rules share one block, which is most of the
-compression before DEFLATE ever runs.
+compression before DEFLATE ever runs. A Link therefore costs an identifier and
+nothing else.
 """
 
 import os
 import re
+import shutil
 import struct
+import subprocess
 import sys
+import tempfile
 import zlib
 
 TZIF_MAGIC = b"TZif"
@@ -190,8 +204,27 @@ def encode(rows, posix):
     return bytes(out)
 
 
-SKIP_SUFFIXES = (".tab", ".zi", ".list", ".sh")
-SKIP_NAMES = {"+VERSION", "leapseconds", "leap-seconds.list", "posixrules"}
+# `zic` writes only TZif files plus, when asked, `posixrules`. Nothing else
+# should appear; anything that does is not release data and is refused rather
+# than skipped, so a surprise cannot ride along unnoticed.
+SKIP_NAMES = {"posixrules"}
+
+VERSION_RE = re.compile(r"^#\s*version\s+(?P<version>\S+)\s*$", re.MULTILINE)
+
+
+def read_version(source):
+    """The release the `.zi` file states. Refuses rather than guessing."""
+    with open(source, "r", encoding="utf-8") as handle:
+        head = handle.read(4096)
+    match = VERSION_RE.search(head)
+    if match is None:
+        raise ValueError("%s states no `# version` line" % source)
+    return match.group("version")
+
+
+def compile_release(source, into):
+    """Compile the release with `zic`, the IANA reference compiler."""
+    subprocess.run(["zic", "-d", into, source], check=True)
 
 
 def collect(root):
@@ -199,21 +232,33 @@ def collect(root):
         for name in sorted(files):
             path = os.path.join(directory, name)
             zone = os.path.relpath(path, root).replace(os.sep, "/")
-            if name in SKIP_NAMES or zone.endswith(SKIP_SUFFIXES):
+            if name in SKIP_NAMES:
                 continue
+            if os.path.islink(path):
+                raise ValueError("unexpected symbolic link %r" % zone)
             with open(path, "rb") as handle:
                 data = handle.read()
             if not data.startswith(TZIF_MAGIC):
-                continue
+                raise ValueError("%r is not a TZif file" % zone)
             yield zone, data
 
 
 def main(argv):
-    if len(argv) != 4:
+    if len(argv) != 3:
         sys.stderr.write(__doc__)
         return 2
-    root, version, output = argv[1], argv[2], argv[3]
+    source, output = argv[1], argv[2]
 
+    version = read_version(source)
+    root = tempfile.mkdtemp(prefix="trulic-tzdb-")
+    try:
+        compile_release(source, root)
+        return pack(root, version, output)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def pack(root, version, output):
     blocks = []
     by_content = {}
     zones = []

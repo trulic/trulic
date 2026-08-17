@@ -1090,9 +1090,9 @@ host types and their rules. Every ADR-0022 ingress rule follows `Instant`.
 ### 17.2 Zones: the host stops pre-computing the calendar
 
 ADR-0029 added `Zone`, `DayOfWeek` and the civil components. Before them a rule
-that asked "is this Sunday after 02:00 in Stockholm" could not read a calendar
-at all, so the host computed the answer and passed it in as a parameter. The
-rule is now stated in Trulic, and the zone is stated with it.
+could not read a calendar at all. So the host computed "is this Sunday after
+02:00 in Stockholm" and passed the answer in as a parameter. The rule now
+states the question, and it states the zone with it.
 
 | Before | After | Why |
 | :--- | :--- | :--- |
@@ -1131,12 +1131,12 @@ already.
    signature, so "Sunday 02:00" names a zone.
 
 **Your zone answers come from Trulic, not from the machine.** The runtime
-embeds an IANA release and reads no operating-system zone data, so two machines
-that run one build agree. `System.TimeZoneInfo` is on the purity denylist, so
-an `extern` cannot reach past the bundled set. The release version is recorded
-in the emitted verification manifest and in `proof-status.json`. Expect that
-version to move when the toolchain does, and expect a rule near a transition
-date to move with it.
+embeds an IANA release and reads no operating-system zone data. So two machines
+that run one build agree. Seven host routes to the machine's zone are on the
+purity denylist. An `extern` therefore cannot reach past the bundled set. The
+release version is recorded in the emitted verification manifest and in
+`proof-status.json`. Expect that version to move when the toolchain does.
+Expect a rule near a transition date to move with it.
 
 ## Next Steps
 

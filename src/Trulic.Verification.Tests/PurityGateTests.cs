@@ -116,6 +116,15 @@ public class PurityGateTests : IDisposable
     // stay pure. Trulic ships its own release (#795, ADR-0029).
     [InlineData("host-zone-data", "return System.Text.Encoding.UTF8.GetBytes(System.TimeZoneInfo.Local.Id);", "System.TimeZoneInfo")]
     [InlineData("host-zone-lookup", "return System.Text.Encoding.UTF8.GetBytes(System.TimeZoneInfo.FindSystemTimeZoneById(\"UTC\").Id);", "System.TimeZoneInfo")]
+    // Six routes turn a value into another value using the machine's zone, and
+    // none of them names a zone in the source text. Each was ALLOWED while only
+    // the named API was banned (#795, ADR-0029).
+    [InlineData("zone-to-local-time", "return System.BitConverter.GetBytes(new System.DateTime(2026, 1, 1).ToLocalTime().Ticks);", "ToLocalTime")]
+    [InlineData("zone-to-universal-time", "return System.BitConverter.GetBytes(new System.DateTime(2026, 1, 1).ToUniversalTime().Ticks);", "ToUniversalTime")]
+    [InlineData("zone-offset-to-local-time", "return System.BitConverter.GetBytes(System.DateTimeOffset.UnixEpoch.ToLocalTime().Ticks);", "ToLocalTime")]
+    [InlineData("zone-local-date-time", "return System.BitConverter.GetBytes(System.DateTimeOffset.UnixEpoch.LocalDateTime.Ticks);", "LocalDateTime")]
+    [InlineData("zone-local-kind", "return System.BitConverter.GetBytes((int)System.DateTimeKind.Local);", "Local")]
+    [InlineData("zone-implicit-promotion", "System.DateTimeOffset o = new System.DateTime(2026, 1, 1); return System.BitConverter.GetBytes(o.Ticks);", "DateTimeOffset")]
     public void ImpureApi_FiresTrulic3011_NamingTheApi(string _, string body, string expectedSymbolFragment)
     {
         var run = RunWithImpl("Bytes", body);

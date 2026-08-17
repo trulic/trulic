@@ -627,7 +627,7 @@ internal static class VariantDomains
     /// passes `compile check` silently.
     /// </summary>
     internal static VariantDomain LocaleDomain() =>
-        BuiltInUnion("Locale", "Invariant", "Turkic", "Lithuanian");
+        BuiltInUnion(typeof(Runtime.Locale));
 
     /// <summary>
     /// The <c>DayOfWeek</c> built-in's domain (#795, ADR-0029): the seven days
@@ -637,9 +637,7 @@ internal static class VariantDomains
     /// exhaustiveness-checked and a missing arm passes `compile check`.
     /// </summary>
     internal static VariantDomain DayOfWeekDomain() =>
-        BuiltInUnion(
-            "DayOfWeek",
-            "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday");
+        BuiltInUnion(typeof(Runtime.DayOfWeek));
 
     /// <summary>
     /// Every built-in UNION, so a consumer registers the set rather than one
@@ -649,6 +647,11 @@ internal static class VariantDomains
     internal static IReadOnlyList<VariantDomain> BuiltInUnionDomains { get; } =
         [LocaleDomain(), DayOfWeekDomain()];
 
+    /// <summary>The built-in union NAMES, so a gate can cross them without
+    /// reaching for the domains themselves.</summary>
+    internal static IReadOnlyList<string> BuiltInUnionDomainNames { get; } =
+        BuiltInUnionDomains.Select(d => d.Name).ToList();
+
     /// <summary>Whether <paramref name="name"/> names a built-in union. Read by
     /// the emitter, which states a built-in union's C# name through the scalar
     /// ABI and every other owner as written.</summary>
@@ -656,16 +659,41 @@ internal static class VariantDomains
         name is not null
         && BuiltInUnionDomains.Any(d => string.Equals(d.Name, name, StringComparison.Ordinal));
 
-    private static VariantDomain BuiltInUnion(string name, params string[] variants) =>
-        new(
-            name,
+    /// <summary>
+    /// The domain of a built-in union, READ from the runtime type a
+    /// <c>match</c> over it actually binds against.
+    /// <para>
+    /// Derived rather than written down, and that is a soundness matter. A
+    /// hand-written list diverged in both directions with nothing to notice:
+    /// an extra name let no test fail, and a MISSING name let a `match` with
+    /// that arm absent pass exhaustiveness, compile, and throw
+    /// <c>InvalidOperationException</c> on the day it named. The nested
+    /// <c>Variants</c> records are the same subject the emitted switch matches,
+    /// so there is nothing left to drift.
+    /// </para>
+    /// <para>
+    /// Ordered by metadata token, which is source order, so a diagnostic that
+    /// lists missing variants reads in the order an author wrote them.
+    /// </para>
+    /// </summary>
+    private static VariantDomain BuiltInUnion(Type unionType)
+    {
+        var variants = unionType.GetNestedType("Variants")
+            ?? throw new InvalidOperationException(
+                $"the built-in union {unionType.Name} carries no `Variants` holder");
+
+        return new VariantDomain(
+            unionType.Name,
             IsError: false,
-            variants
-                .Select(v => new UnionVariant(v, [], null, new SourceLocation(0, 0)))
+            variants.GetNestedTypes()
+                .Where(v => unionType.IsAssignableFrom(v))
+                .OrderBy(v => v.MetadataToken)
+                .Select(v => new UnionVariant(v.Name, [], null, new SourceLocation(0, 0)))
                 .ToList())
         {
             DeclaringModule = BuiltInModule,
         };
+    }
 
     /// <summary>The <c>ExternFault</c> built-in's domain: <c>Unexpected</c>
     /// with its extern/exception/detail payload. Exposed so module-scoped

@@ -679,7 +679,8 @@ component, because a `Date` and a `Time` carry a calendar label already.
 | `DateTime` | `.Date` `.Time` `.startOfDay` |
 
 `.in` on a `Date`, a `Time` or a `DateTime` is `TRULIC2111`: those types carry
-no zone already, so a projection over one names nothing.
+no zone already, so a projection over one names nothing. `.in` with a number of
+arguments other than one is `TRULIC2112`.
 
 **A `Zone` arrives as a parameter**, and three constructors build one.
 
@@ -689,14 +690,25 @@ no zone already, so a projection over one names nothing.
 | `Zone.FixedOffset(hours, minutes)` | no | Total and machine-independent. A negative zone states both parts negative. |
 | `Zone.Of("Europe/Stockholm")` | yes | Takes a string LITERAL. A text the release does not carry is `TRULIC2110`, with the release named. |
 
+**The surface is closed.** Those three spellings are all a module may write.
+Every other member of `Zone` is `TRULIC2110`. That refusal is load-bearing
+rather than tidiness. `Zone` is a built-in type name, so no other diagnostic
+reports a member of it. The runtime type also carries public members that
+emitted code calls. A module that reached one of those would pass analysis,
+pass the host compiler, and fail at run time.
+
 **The zone data is bundled and versioned.** The host reads zone rules from the
-operating system, and it names zones differently on each platform, so two
+operating system. It also names zones differently on each platform. So two
 machines disagree while both rules stay `pure`. Purity closes the ambient-zone
-hole; it does not close the data-version hole. `Trulic.Runtime` therefore ships
-an IANA release and reads no host zone data, `System.TimeZoneInfo` is on the
-purity denylist, and the release version is recorded in the emitted
+hole. It does not close the data-version hole. `Trulic.Runtime` therefore ships
+an IANA release and reads no host zone data. Seven host routes to the machine's
+zone are on the purity denylist. The release version is recorded in the emitted
 verification manifest and in the `proof-status.json` sidecar. So a discharged
 proof names the data behind it.
+
+Only the identifiers the release defines exist. That includes the `backward`
+aliases, so `Zone.Of("US/Eastern")` and `Zone.Of("Asia/Calcutta")` both
+compile.
 
 **Every time type has a literal spelling**, and each one matches what `.text`
 prints. So the text a value renders to is the text that spells it back.
@@ -2131,10 +2143,11 @@ analyzer error with a "did you mean" suggestion, not a silent alternate name.
 
 **Note**: See section 3.9 for comprehensive details on `List<T>` and `Map<K, V>` as part of the generic type system.
 
-The table below is the complete intrinsic member set, generated from the
+The table below is the complete INTRINSIC member set, generated from the
 compiler's `IntrinsicMemberCalls` and pinned against it — a new intrinsic that
 is not documented here (or a documented one that is not implemented) fails the
-build.
+build. The civil components of §3.1 are not intrinsics and are not listed here:
+each hangs off one time type rather than applying to every receiver.
 
 Two rows reach past collections. `length` also counts a `String` in code
 points, and `text` is the invariant rendering of **any** value; §3.1.2

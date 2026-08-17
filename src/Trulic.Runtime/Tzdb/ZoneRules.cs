@@ -101,8 +101,20 @@ internal sealed class PosixRule
             : utcSeconds >= start || utcSeconds < end;
     }
 
-    private static int YearOf(long localSeconds) =>
-        CivilEpoch.Utc.AddSeconds(localSeconds).Year;
+    /// <summary>
+    /// The year a local count falls in, saturating at the representable range.
+    /// The transition table's first row starts at the far past, so a count
+    /// outside `DateTime` arrives here on the timeline's own ends and must not
+    /// throw — the projection is total.
+    /// </summary>
+    private static int YearOf(long localSeconds)
+    {
+        const long MinSeconds = -62135596800;   // 0001-01-01T00:00:00Z
+        const long MaxSeconds = 253402300799;   // 9999-12-31T23:59:59Z
+        if (localSeconds <= MinSeconds) return 1;
+        if (localSeconds >= MaxSeconds) return 9999;
+        return CivilEpoch.Utc.AddSeconds(localSeconds).Year;
+    }
 }
 
 /// <summary>One boundary of a POSIX rule: which day of a year, and at what

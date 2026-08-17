@@ -56,4 +56,5 @@ public abstract record DayOfWeek
 
     /// <summary>Sunday.</summary>
     public static readonly DayOfWeek Sunday = new Variants.Sunday();
+
 }

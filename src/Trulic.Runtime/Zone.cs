@@ -18,8 +18,8 @@ namespace Trulic.Runtime;
 /// Three constructors carry the whole surface. <see cref="Utc"/> and
 /// <see cref="FixedOffset"/> are total, and neither reads the bundled
 /// database. <see cref="Of"/> names a release zone, and
-/// <see cref="ZoneDataProvenanceTests"/> pins that the data comes from this
-/// assembly rather than from the operating system.
+/// <c>ZoneDataProvenanceTests</c> pins that the data comes from this assembly
+/// rather than from the operating system.
 /// </para>
 /// </summary>
 public sealed class Zone : IEquatable<Zone>
@@ -44,21 +44,63 @@ public sealed class Zone : IEquatable<Zone>
     public static Zone Utc { get; } = new("UTC", null, 0);
 
     /// <summary>
-    /// A zone whose offset never changes. Total, machine-independent, and it
-    /// reads no bundled data — so a rule that states an offset outright never
-    /// depends on a release.
+    /// A zone whose offset never changes. Total over the offsets it accepts,
+    /// machine-independent, and it reads no bundled data — so a rule that
+    /// states an offset outright never depends on a release.
     /// <para>
-    /// A negative zone states both parts negative: <c>FixedOffset(-3, -30)</c>
-    /// is three hours and thirty minutes behind UTC.
+    /// <paramref name="minutes"/> is the MINUTES PART, so it stays inside an
+    /// hour. A negative zone states both parts negative:
+    /// <c>FixedOffset(-3, -30)</c> is three hours and thirty minutes behind
+    /// UTC.
+    /// </para>
+    /// <para>
+    /// Each rule below is enforced rather than only written down. A caller who
+    /// wrote <c>(0, 90)</c> meaning ninety minutes used to get <c>+01:30</c> —
+    /// a plausible wrong answer, which is worse than a refusal — and
+    /// <c>(-3, 30)</c> silently meant <c>-02:30</c>.
     /// </para>
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The minutes part is outside an hour, the two parts disagree in sign, or
+    /// the offset is outside the range -14:00 to +14:00.
+    /// </exception>
     public static Zone FixedOffset(long hours, long minutes)
     {
+        if (minutes <= -60 || minutes >= 60)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(minutes),
+                minutes,
+                $"A zone offset of {hours}h {minutes}m states {minutes} for the minutes part, "
+                + "and a minutes part stays inside an hour.");
+        }
+        if ((hours > 0 && minutes < 0) || (hours < 0 && minutes > 0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(minutes),
+                minutes,
+                $"A zone offset of {hours}h {minutes}m mixes signs. A zone behind UTC states "
+                + "both parts negative, as in -3h -30m.");
+        }
+
+        // The HOURS are range-checked before anything is multiplied. Checking
+        // the product instead let `long` arithmetic wrap past the guard:
+        // measured, `FixedOffset(long.MaxValue, 0)` read as -01:00 and answered
+        // — a silently wrong zone through a guard that reads sound.
+        if (hours < -14 || hours > 14)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(hours),
+                hours,
+                $"A zone offset of {hours}h {minutes}m is outside the range -14:00 to +14:00.");
+        }
+
         var seconds = (hours * 3600) + (minutes * 60);
         if (seconds < -14 * 3600 || seconds > 14 * 3600)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(hours),
+                hours,
                 $"A zone offset of {hours}h {minutes}m is outside the range -14:00 to +14:00.");
         }
         return new Zone(FormatOffset((int)seconds), null, (int)seconds);
@@ -74,14 +116,27 @@ public sealed class Zone : IEquatable<Zone>
 
     /// <summary>
     /// The zone <paramref name="id"/> names, for a caller that has already
-    /// established the release carries it.
+    /// established the release carries it. Throws when it does not.
     /// <para>
-    /// Emitted code calls this one. A Trulic <c>Zone.Of("…")</c> takes a string
-    /// LITERAL, and <c>ZoneConstructorAnalyzer</c> checks that literal against
-    /// the bundled release at compile time. So the failure this throws on
-    /// cannot arrive from a program that compiled.
+    /// This member is part of the HOST ABI, not of the Trulic surface. Emitted
+    /// code calls it, and it is public only because that code lives in another
+    /// assembly. A Trulic module cannot reach it: <c>ZoneConstructors</c> owns
+    /// the three spellings a module may write, and
+    /// <c>ZoneConstructorAnalyzer</c> refuses every other member of
+    /// <c>Zone</c>.
+    /// </para>
+    /// <para>
+    /// That refusal is what keeps the throw unreachable from Trulic, and it is
+    /// load-bearing rather than tidiness. <c>Zone</c> is a built-in type name,
+    /// so no other analyzer reports a member of it — a module writing
+    /// <c>Zone.Named("Not/AZone")</c> would otherwise pass analysis, pass
+    /// Roslyn, and throw at run time.
+    /// <c>ZoneSurfaceRefusalTests.TheRuntimeEntryPoint_IsUnreachableFromTrulic</c>
+    /// executes that case.
     /// </para>
     /// </summary>
+    /// <exception cref="ArgumentException">The bundled release carries no such
+    /// zone.</exception>
     public static Zone Named(string id) =>
         Of(id) ?? throw new ArgumentException(
             $"The bundled time zone database ({ZoneDatabase.Version}) carries no zone '{id}'.",
@@ -93,13 +148,29 @@ public sealed class Zone : IEquatable<Zone>
 
     /// <summary>
     /// The civil label <paramref name="instant"/> carries here: a date and a
-    /// time, with no zone. Total — every point on the timeline has one label
-    /// in every zone.
+    /// time, with no zone. TOTAL — every point on the timeline has one label in
+    /// every zone, and this throws for none of them.
+    /// <para>
+    /// The two ends of the timeline are why the arithmetic saturates rather
+    /// than adding. A host <c>DateTimeOffset</c> reaches
+    /// <c>DateTime.MaxValue</c>, which brownfield code writes as a "no expiry"
+    /// sentinel, and the label east of it does not exist — so an offset added
+    /// there used to throw through a rule that passed every gate. The label at
+    /// the end of the representable range is the honest answer, and it keeps
+    /// the totality three surfaces state.
+    /// </para>
     /// </summary>
-    public DateTime Project(DateTimeOffset instant) =>
-        DateTime.SpecifyKind(
-            instant.UtcDateTime.AddSeconds(OffsetSecondsAt(instant)),
-            DateTimeKind.Unspecified);
+    public DateTime Project(DateTimeOffset instant)
+    {
+        // The offset is bounded by ±14 hours for a fixed zone and by the
+        // release for a named one, so the multiplication cannot overflow; only
+        // the sum can leave the representable range.
+        var shifted = instant.UtcDateTime.Ticks
+            + (OffsetSecondsAt(instant) * TimeSpan.TicksPerSecond);
+        if (shifted < DateTime.MinValue.Ticks) shifted = DateTime.MinValue.Ticks;
+        else if (shifted > DateTime.MaxValue.Ticks) shifted = DateTime.MaxValue.Ticks;
+        return new DateTime(shifted, DateTimeKind.Unspecified);
+    }
 
     private int OffsetSecondsAt(DateTimeOffset instant) =>
         _rules is null

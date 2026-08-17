@@ -107,6 +107,13 @@ public static class CSharpEmitter
         ExpressionEmitter.SetScalarLiteralSpellings(spellings);
         ExpressionEmitter.SetScalarLiteralOperandTypes(operands);
         ExpressionEmitter.SetTemporalMemberShapes(timeComponents);
+        // A module that declares its own `DayOfWeek` owns the name, so its
+        // variants emit against the declared union (#795).
+        var reboundBuiltIns =
+            Analysis.VariantDomains.ReboundBuiltInNames(
+                module, Analysis.UfcsRewriter.BuildModuleLookup(allModules ?? [module]));
+        ExpressionEmitter.SetReboundBuiltInNames(reboundBuiltIns);
+        CommonEmitter.SetReboundBuiltInNames(reboundBuiltIns);
         // #645: register the module's OWN type aliases, so a value entering a
         // multi-hop chain gets each hop's conversion spelled out. Local only —
         // an intermediate hop is written into this module's file, and only a

@@ -111,6 +111,20 @@ internal static class PurityGate
             foreach (var node in root.DescendantNodes())
             {
                 cancellationToken.ThrowIfCancellationRequested();
+
+                // A zone-less value PROMOTED to an instant takes the machine's
+                // offset, and the compiler inserts that conversion — there is
+                // no name for tier 1 to resolve, so the denylist cannot reach
+                // it (#724, #795). The other six host-zone routes are named
+                // symbols and sit in `BannedSymbols.txt`.
+                if (node is ExpressionSyntax promoted && IsAmbientZonePromotion(model, promoted))
+                {
+                    Report(node, "System.DateTimeOffset",
+                        "extern implementation converts a zone-less 'System.DateTime' to a "
+                        + "'System.DateTimeOffset', which takes the offset from the machine's "
+                        + "zone. State the offset, or take the value as a capability.");
+                }
+
                 switch (node)
                 {
                     case StackAllocArrayCreationExpressionSyntax:
@@ -173,6 +187,24 @@ internal static class PurityGate
     /// analysis to catch it is disproportionate, and constant lookup tables
     /// (crypto S-boxes) are the common, legitimate shape (ADR-0005).
     /// </summary>
+    /// <summary>
+    /// Whether an expression is a zone-less value being promoted to an instant.
+    /// <para>
+    /// The compiler INSERTS this conversion, so it carries no name for tier 1
+    /// to resolve and the denylist cannot express it. The offset comes from
+    /// the machine's zone, and nothing in the source text says so.
+    /// </para>
+    /// </summary>
+    private static bool IsAmbientZonePromotion(SemanticModel model, ExpressionSyntax expression)
+    {
+        var info = model.GetTypeInfo(expression);
+        if (info.Type is null || info.ConvertedType is null) return false;
+        if (SymbolEqualityComparer.Default.Equals(info.Type, info.ConvertedType)) return false;
+
+        return info.Type.ToDisplayString() == "System.DateTime"
+            && info.ConvertedType.ToDisplayString() == "System.DateTimeOffset";
+    }
+
     private static bool IsMutableStatic(FieldDeclarationSyntax field)
     {
         var mods = field.Modifiers;

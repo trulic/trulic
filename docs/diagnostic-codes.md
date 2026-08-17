@@ -134,6 +134,7 @@
 | TRULIC2109 | ZonedDateTimeLiteral |
 | TRULIC2110 | InvalidZoneConstructor |
 | TRULIC2111 | ProjectionReceiverIsNotAnInstant |
+| TRULIC2112 | ProjectionArity |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

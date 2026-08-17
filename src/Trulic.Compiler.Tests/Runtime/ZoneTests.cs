@@ -62,6 +62,134 @@ public class ZoneTests
         Assert.Contains($"{hours}h {minutes}m", thrown.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// `minutes` is the MINUTES PART, so it stays inside an hour. A caller who
+    /// wrote 90 meaning ninety minutes used to get +01:30 — a plausible wrong
+    /// answer, which is worse than a refusal.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 60)]
+    [InlineData(0, 90)]
+    [InlineData(0, -60)]
+    [InlineData(1, 120)]
+    public void FixedOffset_WithAMinutesPartOutsideAnHour_Throws(int hours, int minutes)
+    {
+        var thrown = Assert.Throws<ArgumentOutOfRangeException>(
+            () => Zone.FixedOffset(hours, minutes));
+
+        Assert.Equal("minutes", thrown.ParamName);
+        Assert.Contains("stays inside an hour", thrown.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A zone behind UTC states both parts negative. Mixed signs used to mean
+    /// something the documentation never promised: `(-3, 30)` was -02:30.
+    /// </summary>
+    [Theory]
+    [InlineData(-3, 30)]
+    [InlineData(3, -30)]
+    [InlineData(-1, 1)]
+    public void FixedOffset_WithMixedSigns_Throws(int hours, int minutes)
+    {
+        var thrown = Assert.Throws<ArgumentOutOfRangeException>(
+            () => Zone.FixedOffset(hours, minutes));
+
+        Assert.Equal("minutes", thrown.ParamName);
+        Assert.Contains("mixes signs", thrown.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The range guard runs BEFORE the multiplication. Checking the product
+    /// instead let `long` arithmetic wrap past it: `FixedOffset(long.MaxValue,
+    /// 0)` read as -01:00 and answered, through a guard that reads sound.
+    /// </summary>
+    [Theory]
+    [InlineData(long.MaxValue, 0)]
+    [InlineData(long.MinValue, 0)]
+    [InlineData(2562047788015215L, 0)]
+    [InlineData(-2562047788015215L, 0)]
+    public void FixedOffset_WhoseProductWouldOverflow_Throws(long hours, long minutes)
+    {
+        var thrown = Assert.Throws<ArgumentOutOfRangeException>(
+            () => Zone.FixedOffset(hours, minutes));
+
+        Assert.Equal("hours", thrown.ParamName);
+        Assert.Contains("-14:00 to +14:00", thrown.Message, StringComparison.Ordinal);
+    }
+
+    // -------------------------------------------------------------------------
+    // The projection is TOTAL, including at the ends of the timeline
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Every point on the timeline has one label in every zone, and the two
+    /// ENDS are where that claim used to fail. A host `DateTimeOffset` reaches
+    /// `MaxValue` — brownfield code writes it as a "no expiry" sentinel — and
+    /// the label east of it does not exist, so the offset threw through a rule
+    /// that passed every gate.
+    /// </summary>
+    [Theory]
+    [InlineData("Pacific/Kiritimati")]
+    [InlineData("America/New_York")]
+    [InlineData("Etc/GMT-14")]
+    [InlineData("Etc/GMT+12")]
+    [InlineData("Europe/Stockholm")]
+    public void Project_IsTotalAtBothEndsOfTheTimeline(string id)
+    {
+        var zone = Zone.Of(id)!;
+
+        Assert.Equal(DateTime.MaxValue.Date, zone.Project(DateTimeOffset.MaxValue).Date);
+        Assert.Equal(DateTime.MinValue.Date, zone.Project(DateTimeOffset.MinValue).Date);
+    }
+
+    /// <summary>
+    /// A stated offset reaches the same ends, and so does every hour of the
+    /// last and first representable day — the window the saturation covers is
+    /// as wide as the offset.
+    /// </summary>
+    [Theory]
+    [InlineData(14, 0)]
+    [InlineData(-12, 0)]
+    [InlineData(0, 0)]
+    public void Project_IsTotalOverAStatedOffset(int hours, int minutes)
+    {
+        var zone = Zone.FixedOffset(hours, minutes);
+
+        foreach (var hour in Enumerable.Range(0, 24))
+        {
+            var late = DateTimeOffset.MaxValue.AddHours(-hour);
+            var early = DateTimeOffset.MinValue.AddHours(hour);
+
+            Assert.InRange(zone.Project(late), DateTime.MinValue, DateTime.MaxValue);
+            Assert.InRange(zone.Project(early), DateTime.MinValue, DateTime.MaxValue);
+        }
+    }
+
+    /// <summary>
+    /// Saturation applies ONLY where the label leaves the range. An instant one
+    /// day inside each end still shifts by the whole offset, so the fix did not
+    /// quietly clamp the ordinary case.
+    /// </summary>
+    [Fact]
+    public void Project_AwayFromTheEnds_ShiftsByTheWholeOffset()
+    {
+        var zone = Zone.FixedOffset(14, 0);
+        var at = new DateTimeOffset(9999, 12, 30, 0, 0, 0, TimeSpan.Zero);
+
+        Assert.Equal(new DateTime(9999, 12, 30, 14, 0, 0), zone.Project(at));
+    }
+
+    /// <summary>A zero part carries no sign, so it pairs with either.</summary>
+    [Theory]
+    [InlineData(0, -30, "-00:30")]
+    [InlineData(-5, 0, "-05:00")]
+    [InlineData(0, 30, "+00:30")]
+    [InlineData(5, 0, "+05:00")]
+    public void FixedOffset_WithAZeroPart_IsAccepted(int hours, int minutes, string id)
+    {
+        Assert.Equal(id, Zone.FixedOffset(hours, minutes).Id);
+    }
+
     // -------------------------------------------------------------------------
     // The bundled release
     // -------------------------------------------------------------------------

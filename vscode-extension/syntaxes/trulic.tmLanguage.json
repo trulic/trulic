@@ -1231,6 +1231,18 @@
           "match": "\\b(entity)\\b"
         },
         {
+          "comment": "A MEMBER position. The parser accepts a few keyword lexemes after a dot (`.map`, `.exists`, and `.in` since ADR-0029), and the civil components are member names that read like types (`local.Date.DayOfWeek`). Matched before the keyword and primitive-type rules, so a member colours as a member in both highlighters.",
+          "match": "(\\.)\\s*([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.trulic"
+            },
+            "2": {
+              "name": "variable.other.member.trulic"
+            }
+          }
+        },
+        {
           "name": "keyword.control.trulic",
           "match": "\\b(if|else|match|table|return|reject|rejects|check|because|forall|exists|foreach|in|with|emit|emits|where)\\b"
         },
@@ -1375,6 +1387,18 @@
               "match": ","
             }
           ]
+        },
+        {
+          "comment": "A MEMBER position. The parser accepts a few keyword lexemes after a dot (`.map`, `.exists`, and `.in` since ADR-0029), and the civil components are member names that read like types (`local.Date.DayOfWeek`). Matched before the keyword and primitive-type rules, so a member colours as a member in both highlighters.",
+          "match": "(\\.)\\s*([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.trulic"
+            },
+            "2": {
+              "name": "variable.other.member.trulic"
+            }
+          }
         },
         {
           "name": "support.type.primitive.trulic",

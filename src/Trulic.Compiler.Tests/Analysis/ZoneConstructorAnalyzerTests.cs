@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// Every refusal branch of <c>TRULIC2110</c>, and the silence around them
+/// (#795, ADR-0029).
+/// <para>
+/// <c>Zone</c> is a built-in type name, so no other diagnostic reports a member
+/// of it. Each branch below is therefore the only thing between a wrong
+/// spelling and the emitter, and a band-2 error cannot be suppressed — so an
+/// over-fire costs a legal program outright.
+/// </para>
+/// </summary>
+public class ZoneConstructorAnalyzerTests
+{
+    // -------------------------------------------------------------------------
+    // The refusal branches, each asserting the code, the offending symbol, and
+    // an accurate location
+    // -------------------------------------------------------------------------
+
+    [Theory]
+    // A constructor written as a value.
+    [InlineData("Zone.FixedOffset", "'Zone.FixedOffset' is a constructor, not a value")]
+    [InlineData("Zone.Of", "'Zone.Of' is a constructor, not a value")]
+    // A value written as a call.
+    [InlineData("Zone.Utc()", "'Zone.Utc' is a value, not a function")]
+    // The wrong argument count.
+    [InlineData("Zone.FixedOffset(1)", "'Zone.FixedOffset' takes 2 arguments, and this call gives 1 argument")]
+    [InlineData("Zone.FixedOffset(1, 2, 3)", "'Zone.FixedOffset' takes 2 arguments, and this call gives 3 arguments")]
+    [InlineData("Zone.Of()", "'Zone.Of' takes 1 argument, and this call gives 0 arguments")]
+    [InlineData("Zone.Of(\"a\", \"b\")", "'Zone.Of' takes 1 argument, and this call gives 2 arguments")]
+    // A computed argument, which names a run-time parse.
+    [InlineData("Zone.Of(id)", "requires a string literal argument")]
+    // A zone the release does not carry.
+    [InlineData("Zone.Of(\"Mars/Olympus\")", "names no zone of the bundled time zone database")]
+    // A member the surface does not offer.
+    [InlineData("Zone.Named(\"UTC\")", "'Zone.Named' is not part of the `Zone` surface")]
+    [InlineData("Zone.Project(1)", "'Zone.Project' is not part of the `Zone` surface")]
+    [InlineData("Zone.Anything", "'Zone.Anything' is not part of the `Zone` surface")]
+    public void AWrongSpelling_IsRefused_NamingTheSymbolAndItsPlace(string expression, string fragment)
+    {
+        var refusal = Assert.Single(Refusals(expression));
+
+        Assert.Equal(DiagnosticCodes.InvalidZoneConstructor, refusal.Code);
+        Assert.Equal(DiagnosticSeverity.Error, refusal.Severity);
+        Assert.Contains(fragment, refusal.Message, StringComparison.Ordinal);
+        // The subject sits on line 4 of the fixture below, after the `{`.
+        Assert.Equal(4, refusal.Location.Line);
+        Assert.True(refusal.Location.Column > 0, "the column is not populated");
+    }
+
+    /// <summary>
+    /// The refusal that names an unknown member also names every spelling the
+    /// language DOES offer, because an author reaching it has no other way to
+    /// learn the surface.
+    /// </summary>
+    [Fact]
+    public void TheUnknownMemberRefusal_NamesTheWholeSurface()
+    {
+        var message = Assert.Single(Refusals("Zone.Named(\"UTC\")")).Message;
+
+        foreach (var constructor in ZoneConstructors.All)
+            Assert.Contains($"'Zone.{constructor.Name}'", message, StringComparison.Ordinal);
+    }
+
+    // -------------------------------------------------------------------------
+    // The suggestion — an EVIDENCED one, or none
+    // -------------------------------------------------------------------------
+
+    [Theory]
+    // Case alone.
+    [InlineData("europe/stockholm", "Europe/Stockholm")]
+    [InlineData("UtC", "UTC")]
+    // A separator alone.
+    [InlineData("America/New York", "America/New_York")]
+    [InlineData("America/New-York", "America/New_York")]
+    // The last segment alone, in either direction.
+    [InlineData("Stockholm", "Europe/Stockholm")]
+    [InlineData("Europe/Stockholmm", "Europe/Stockholm")]
+    [InlineData("Europe/Stockhol", "Europe/Stockholm")]
+    public void AMistypedZone_IsOfferedTheOneItEvidences(string written, string expected)
+    {
+        var message = Assert.Single(Refusals($"Zone.Of(\"{written}\")")).Message;
+
+        Assert.Contains($"Did you mean '{expected}'?", message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A guess with no evidence is worse than no suggestion, so a text that
+    /// names nothing in particular gets the bare refusal.
+    /// </summary>
+    [Theory]
+    [InlineData("Mars/Olympus")]
+    [InlineData("")]
+    [InlineData("Not a zone at all")]
+    // `Eastern` is the last segment of two bundled zones, so nothing
+    // determines which the author meant — and the one-character rule is not
+    // reached, because no area was stated.
+    [InlineData("Eastern")]
+    // `Central` is the same shape, and `Easter` alone names a real zone's leaf
+    // one character away, which is not evidence for `Eastern`.
+    [InlineData("Central")]
+    public void AZoneThatEvidencesNothing_IsOfferedNoSuggestion(string written)
+    {
+        var message = Assert.Single(Refusals($"Zone.Of(\"{written}\")")).Message;
+
+        Assert.DoesNotContain("Did you mean", message, StringComparison.Ordinal);
+        Assert.Contains(
+            Trulic.Runtime.Tzdb.ZoneDatabase.Version, message, StringComparison.Ordinal);
+    }
+
+    // -------------------------------------------------------------------------
+    // Silence
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Every legal spelling stays silent. Derived from the owner, so a
+    /// constructor added later is covered with no edit here.
+    /// </summary>
+    [Fact]
+    public void EveryLegalSpelling_IsSilent()
+    {
+        var legal = ZoneConstructors.All
+            .Select(c => c.IsValue
+                ? $"Zone.{c.Name}"
+                : c.Name == "Of"
+                    ? "Zone.Of(\"Europe/Stockholm\")"
+                    : $"Zone.{c.Name}({string.Join(", ", Enumerable.Repeat("1", c.Arity))})")
+            .ToArray();
+
+        Assert.Equal(ZoneConstructors.All.Count, legal.Length);
+        foreach (var expression in legal)
+            Assert.Empty(Refusals(expression));
+    }
+
+    /// <summary>
+    /// A module that DECLARES its own <c>Zone</c> owns the name, of any
+    /// declaration kind. Refusing its members would refuse a legal program
+    /// through a non-overridable error — the tier-1 defect (#794) arriving
+    /// here.
+    /// </summary>
+    [Theory]
+    [InlineData("shape Zone {\n  Label: String\n}")]
+    [InlineData("union Zone {\n  Utc\n  Local\n}")]
+    [InlineData("type Zone: String")]
+    [InlineData("pure Zone(t: String): String { return t; }")]
+    public void ADeclarationOfTheName_OwnsIt(string declaration)
+    {
+        var module = TrulicParser.Parse(
+            $"module Test.OwnZone\n{declaration}\npure F(): Boolean {{ return Zone.Anything == 1; }}");
+
+        Assert.Empty(ZoneConstructorAnalyzer.Analyze(module, [module]));
+    }
+
+    /// <summary>
+    /// A member path on an unrelated receiver is untouched, so the analyzer
+    /// keys on the built-in name rather than on the segment shape.
+    /// </summary>
+    [Theory]
+    [InlineData("Other.Named(\"x\")")]
+    [InlineData("Other.Anything")]
+    public void AnUnrelatedOwner_IsUntouched(string expression)
+    {
+        Assert.Empty(Refusals(expression));
+    }
+
+    private static List<Diagnostic> Refusals(string expression)
+    {
+        var module = TrulicParser.Parse(
+            "module Test.Zones\n"
+            + "pure Rule(id: String): Boolean\n"
+            + "{\n"
+            + $"  return TrulicText.Of({expression}) == \"x\";\n"
+            + "}");
+
+        return ZoneConstructorAnalyzer.Analyze(module, [module]).ToList();
+    }
+}

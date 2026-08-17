@@ -1348,6 +1348,22 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ProjectionReceiverIsNotAnInstant = "TRULIC2111";
 
+    /// <summary>
+    /// <c>.in</c> is written with a number of arguments other than one (#795,
+    /// ADR-0029).
+    /// <para>
+    /// The projection takes exactly one <c>Zone</c>. <c>in</c> is a reserved
+    /// intrinsic member name, so the unknown-member diagnostic never sees it
+    /// and nothing else stands between a wrong argument count and the emitter.
+    /// </para>
+    /// <para>
+    /// Reported whatever the receiver is, because an argument count is
+    /// syntactic: it is known even where the receiver's type is not. So this
+    /// fires on a receiver TRULIC2111 declines to judge.
+    /// </para>
+    /// </summary>
+    public const string ProjectionArity = "TRULIC2112";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

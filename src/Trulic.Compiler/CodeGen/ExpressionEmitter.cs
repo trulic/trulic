@@ -386,6 +386,25 @@ public static class ExpressionEmitter
         string.Format(
             System.Globalization.CultureInfo.InvariantCulture, shape, receiver, argument ?? "");
 
+    /// <summary>
+    /// The BUILT-IN names this module's scope rebinds to a declaration of its
+    /// own (#795). A module may declare <c>union DayOfWeek</c>, and its
+    /// variants must then emit against the declared union rather than against
+    /// the runtime type — otherwise exhaustiveness and emission disagree about
+    /// one program.
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyCollection<string>? _reboundBuiltIns;
+
+    /// <summary>Registers the set above. Null clears it.</summary>
+    public static void SetReboundBuiltInNames(IReadOnlyCollection<string>? names) =>
+        _reboundBuiltIns = names;
+
+    /// <summary>The C# name of a variant owner, declining for a name this
+    /// module rebinds.</summary>
+    private static string MapVariantOwner(string ownerName) =>
+        CommonEmitter.MapVariantOwner(ownerName, _reboundBuiltIns);
+
     /// <summary>The scalar this call spells a literal of, or null.</summary>
     private static (string TypeName, LiteralExpr Literal)? LiteralSpellingOf(CallExpr call) =>
         _literalSpellings is { } spellings
@@ -1179,10 +1198,10 @@ public static class ExpressionEmitter
         // dispatches (and a constrained string alias resolves via its implicit
         // conversion to string).
         // A time component — `local.Date`, `d.DayOfWeek`, `t.Hour` (#795,
-        // ADR-0029). Ordered FIRST among the member forms, because a
-        // passthrough would emit a host member with the wrong type: `.Date` on
-        // a host `DateTime` gives another `DateTime`, and `.DayOfWeek` gives
-        // the host enumeration rather than the Trulic union.
+        // ADR-0029). Ordered FIRST among the member forms. A passthrough emits
+        // a host member with the wrong type: `.Date` on a host `DateTime`
+        // gives another `DateTime`, and `.DayOfWeek` gives the host
+        // enumeration.
         MemberAccessExpr component when TemporalShapeOf(component, 0) is { } shape
             => FormatTemporal(shape, Emit(component.Object)),
         MemberAccessExpr { MemberName: "length" } ma => $"TrulicString.Length({Emit(ma.Object)})",
@@ -1824,6 +1843,16 @@ public static class ExpressionEmitter
     /// emits the empty argument list it emitted before this was a table, so a
     /// mis-arity call keeps failing at the host compiler rather than here.</summary>
     private static string SoleArgument(IReadOnlyList<string> args) => args.Count == 1 ? args[0] : "";
+
+    /// <summary>
+    /// The <c>(head, member)</c> pairs this emitter lowers as compile-time
+    /// constructors, read from the table itself. Published so a gate can cross
+    /// them against the vocabulary Analysis refuses from —
+    /// <c>ZoneConstructorSurfaceTests</c> is that gate, and the two sides come
+    /// from different files so neither can drift silently.
+    /// </summary>
+    internal static IReadOnlyCollection<(string Head, string Member)> IntrinsicConstructorNames { get; } =
+        new ReadOnlyCollection<(string, string)>([.. IntrinsicConstructors.Keys]);
 
     /// <summary>The compile-time constructor this call names, or <c>null</c>.</summary>
     private static IntrinsicConstructor? IntrinsicConstructorFor(CallExpr call) =>
@@ -2514,7 +2543,7 @@ public static class ExpressionEmitter
         // `System.DayOfWeek` in every emitted file (#795).
         QualifiedIdentifierExpr qid =>
             string.Join(
-                ".", qid.Parts.Skip(1).Prepend(CommonEmitter.MapVariantOwner(qid.Parts[0]))),
+                ".", qid.Parts.Skip(1).Prepend(MapVariantOwner(qid.Parts[0]))),
         LiteralExpr lit => EmitLiteral(lit),
         BinaryExpr { Operator: ">=" } bin => $">= {Emit(bin.Right)}",
         BinaryExpr { Operator: "<=" } bin => $"<= {Emit(bin.Right)}",
@@ -2605,7 +2634,7 @@ public static class ExpressionEmitter
         if (resolved.Fields.Count != call.Arguments.Count) return null;
 
         var typeName =
-            $"{CommonEmitter.MapVariantOwner(resolved.OwnerName)}.Variants.{resolved.VariantName}";
+            $"{MapVariantOwner(resolved.OwnerName)}.Variants.{resolved.VariantName}";
         return resolved.Fields.Count == 0
             ? typeName
             : EmitPropertyPattern(
@@ -2714,7 +2743,7 @@ public static class ExpressionEmitter
                 ordered.Add(EmitCoerced(value, f.Type));
             }
             if (allFound)
-                return $"{CommonEmitter.MapVariantOwner(vf.OwnerName)}.{vf.VariantName}"
+                return $"{MapVariantOwner(vf.OwnerName)}.{vf.VariantName}"
                     + $"({string.Join(", ", ordered)})";
         }
 

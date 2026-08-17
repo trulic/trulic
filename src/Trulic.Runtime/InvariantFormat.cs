@@ -21,6 +21,10 @@ internal static class InvariantFormat
             // different byte strings render identically, and a failing verify row
             // reports an actual and an expected that read the same (ADR-0020).
             byte[] bytes => Hex(bytes),
+            // A built-in union is a record, and a record renders itself as
+            // `Thursday { }`. A domain string wants the variant name, so the
+            // two closed built-in unions render as one (#795, ADR-0029).
+            DayOfWeek or Locale => value.GetType().Name,
             IFormattable f => f.ToString(format, provider ?? CultureInfo.InvariantCulture),
             _ => value.ToString() ?? string.Empty,
         };

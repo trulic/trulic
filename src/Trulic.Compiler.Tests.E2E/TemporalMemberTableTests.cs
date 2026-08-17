@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Every row of <c>TemporalMembers</c>, run through the emitter rather than
+/// restated (#795, ADR-0029).
+/// <para>
+/// The axis is DERIVED from the table itself, so a member added later is
+/// executed here with no edit. Three rows — <c>Date.Month</c>,
+/// <c>Time.Minute</c> and <c>Time.Second</c> — were reached by no test, probe,
+/// example or doc snippet before this existed, and a row lowering to the wrong
+/// host member would have shipped green.
+/// </para>
+/// <para>
+/// Compiling is not enough. <c>.Date</c> on a host <c>System.DateTime</c> gives
+/// another <c>System.DateTime</c>, so a wrong lowering can compile and answer
+/// wrongly. Every row is EXECUTED against one instant whose components are all
+/// distinct.
+/// </para>
+/// </summary>
+public class TemporalMemberTableTests
+{
+    /// <summary>
+    /// 2026-02-11T23:30:17Z read in Stockholm is 2026-02-12T00:30:17 — a
+    /// Thursday, day 43 of a 28-day month. Every component differs from every
+    /// other, so a row lowering to a NEIGHBOURING host member fails rather than
+    /// coinciding.
+    /// </summary>
+    private const string Instant = "2026-02-11T23:30:17Z";
+
+    private static readonly Dictionary<string, string> Expected = new(StringComparer.Ordinal)
+    {
+        ["Instant.in"] = "2026-02-12T00:30:17",
+        ["Date.Year"] = "2026",
+        ["Date.Month"] = "2",
+        ["Date.Day"] = "12",
+        ["Date.DayOfYear"] = "43",
+        ["Date.DayOfWeek"] = "Thursday",
+        ["Date.startOfMonth"] = "2026-02-01",
+        ["Date.endOfMonth"] = "2026-02-28",
+        ["Date.daysInMonth"] = "28",
+        ["Time.Hour"] = "0",
+        ["Time.Minute"] = "30",
+        ["Time.Second"] = "17",
+        ["DateTime.Date"] = "2026-02-12",
+        ["DateTime.Time"] = "00:30:17",
+        ["DateTime.startOfDay"] = "2026-02-12T00:00:00",
+    };
+
+    /// <summary>The Trulic expression that reaches one row, from the projection
+    /// outward. Derived from the row's RECEIVER, so nothing is hand-listed
+    /// twice.</summary>
+    private static string ExpressionFor(TemporalMembers.Member member) => member.Receiver switch
+    {
+        "Instant" => $"at.in(zone)",
+        "DateTime" => $"at.in(zone).{member.Name}",
+        "Date" => $"at.in(zone).Date.{member.Name}",
+        "Time" => $"at.in(zone).Time.{member.Name}",
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(member), member.Receiver, "no expression shape for this receiver"),
+    };
+
+    public static TheoryData<string, string> Rows()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var member in TemporalMembers.All)
+            data.Add(member.Receiver, member.Name);
+        return data;
+    }
+
+    /// <summary>
+    /// Every row analyses clean, compiles, and answers. The expected value is
+    /// written down in THIS file while the row list comes from the table, so
+    /// the two sides come from different places.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Rows))]
+    public void EveryRow_LowersAndAnswers(string receiver, string name)
+    {
+        var member = TemporalMembers.Of(receiver, name)!.Value;
+        var key = $"{receiver}.{name}";
+
+        Assert.True(Expected.ContainsKey(key), $"no expected value for the '{key}' row");
+
+        Assert.Equal(Expected[key], Answer(ExpressionFor(member), Expected[key]));
+    }
+
+    /// <summary>
+    /// The expectation table covers the row table EXACTLY. Without this a row
+    /// added to the table and not here would fail one cell above with a
+    /// message about a missing expectation, and a STALE expectation for a
+    /// removed row would never be noticed at all.
+    /// </summary>
+    [Fact]
+    public void TheExpectations_CoverTheTableExactly()
+    {
+        var rows = TemporalMembers.All
+            .Select(m => $"{m.Receiver}.{m.Name}")
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.NotEmpty(rows);
+        Assert.Equal(rows, Expected.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>
+    /// The receivers the table answers for are exactly the four time types, so
+    /// <see cref="ExpressionFor"/> covers the axis rather than sampling it.
+    /// </summary>
+    [Fact]
+    public void TheReceivers_AreTheFourTimeTypes()
+    {
+        Assert.Equal(
+            ["Date", "DateTime", "Instant", "Time"],
+            TemporalMembers.ReceiverTypes.OrderBy(r => r, StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>
+    /// Runs one component through the whole pipeline and renders the answer as
+    /// text, so one harness serves every result type the table produces.
+    /// </summary>
+    private static string Answer(string expression, string expected)
+    {
+        // The verify row carries the SAME expectation the assertion below
+        // reads, so the row is discharged by the pipeline and the answer is
+        // read back through reflection — two independent readings of one
+        // stated value.
+        var module = TrulicParser.Parse(
+            "module Test.Components\n"
+            + "pure Read(at: Instant, zone: Zone): String\n"
+            + $"  verify \"the component reads as stated\" {{\n"
+            + $"    (Instant(\"{Instant}\"), Zone.Of(\"Europe/Stockholm\")) == \"{expected}\"\n"
+            + "  }\n"
+            + "{\n"
+            + $"  return ({expression}).text;\n"
+            + "}");
+
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        var errors = analysis.Diagnostics
+            .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"  {d.Code}: {d.Message}")
+            .ToList();
+        Assert.True(
+            errors.Count == 0,
+            $"'{expression}' reported analysis errors:\n" + string.Join("\n", errors));
+
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var compilation = CSharpCompilation.Create(
+            "Components_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var stream = new MemoryStream();
+        var result = compilation.Emit(stream);
+        Assert.True(
+            result.Success,
+            $"'{expression}' emitted C# that does not compile:\n" + string.Join(
+                "\n",
+                result.Diagnostics
+                    .Where(d => d.Severity == DiagnosticSeverity.Error)
+                    .Select(d => "  " + d.GetMessage())));
+
+        var read = Assembly.Load(stream.ToArray())
+            .GetType("Test.Components.ComponentsFunctions")!
+            .GetMethod("Read", BindingFlags.Public | BindingFlags.Static)!;
+
+        return (string)read.Invoke(
+            null,
+            [
+                DateTimeOffset.Parse(Instant, System.Globalization.CultureInfo.InvariantCulture),
+                Trulic.Runtime.Zone.Of("Europe/Stockholm"),
+            ])!;
+    }
+}

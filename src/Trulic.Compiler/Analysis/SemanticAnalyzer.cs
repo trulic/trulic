@@ -98,7 +98,7 @@ public sealed class SemanticAnalyzer
         // whether that text names a zone — so a misspelt zone fails the build
         // rather than throwing from a rule that passed every gate.
         foreach (var module in modules)
-            AddModuleDiagnostics(module.Name, ZoneConstructorAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, ZoneConstructorAnalyzer.Analyze(module, modules));
 
         // Phase 0.2: reserve the variant name 'Variants' (TRULIC2058). Codegen
         // nests each variant's backing record in a 'Variants' holder, so a

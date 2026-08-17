@@ -224,6 +224,7 @@ override Trulic.Runtime.Zone.Equals(object? obj) -> bool
 override Trulic.Runtime.Zone.GetHashCode() -> int
 override Trulic.Runtime.Zone.ToString() -> string!
 static Trulic.Runtime.Zone.FixedOffset(long hours, long minutes) -> Trulic.Runtime.Zone!
+static Trulic.Runtime.Zone.Named(string! id) -> Trulic.Runtime.Zone!
 static Trulic.Runtime.Zone.Of(string! id) -> Trulic.Runtime.Zone?
 static Trulic.Runtime.Zone.Utc.get -> Trulic.Runtime.Zone!
 static Trulic.Runtime.Zone.operator !=(Trulic.Runtime.Zone? left, Trulic.Runtime.Zone? right) -> bool
@@ -235,4 +236,3 @@ static Trulic.Runtime.Tzdb.ZoneDatabase.Contains(string! id) -> bool
 static Trulic.Runtime.Tzdb.ZoneDatabase.Ids.get -> System.Collections.Generic.IReadOnlyList<string!>!
 static Trulic.Runtime.Tzdb.ZoneDatabase.Rules(string! id) -> Trulic.Runtime.Tzdb.ZoneRules?
 static Trulic.Runtime.Tzdb.ZoneDatabase.Version.get -> string!
-static Trulic.Runtime.Zone.Named(string! id) -> Trulic.Runtime.Zone!

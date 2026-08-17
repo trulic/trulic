@@ -64,7 +64,42 @@ public static class CommonEmitter
     /// (checked arithmetic) at the emit sites in ExpressionEmitter.
     /// </summary>
     public static string MapType(string trulicType) =>
-        TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(trulicType);
+        RebindsBuiltInUnion(trulicType)
+            ? trulicType
+            : TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(trulicType);
+
+    /// <summary>
+    /// The BUILT-IN names the module being emitted rebinds to a declaration of
+    /// its own. Registered beside the other emit-time maps.
+    /// </summary>
+    [System.ThreadStatic]
+    private static System.Collections.Generic.IReadOnlyCollection<string>? _reboundBuiltIns;
+
+    /// <summary>Registers the set above. Null clears it.</summary>
+    public static void SetReboundBuiltInNames(
+        System.Collections.Generic.IReadOnlyCollection<string>? names) => _reboundBuiltIns = names;
+
+    /// <summary>
+    /// Whether this module declares its own type of a BUILT-IN UNION's name, in
+    /// which case the scalar ABI does not apply to it.
+    /// <para>
+    /// Scoped to the built-in unions — <c>Locale</c> and <c>DayOfWeek</c> —
+    /// because those are the names this tier gave an ABI row. A module may
+    /// legally declare <c>union DayOfWeek</c>, and exhaustiveness then answers
+    /// from the DECLARED union; mapping the type position to the runtime type
+    /// while the arms match the declared one made the two halves disagree about
+    /// one program (CS8121).
+    /// </para>
+    /// <para>
+    /// The wider family — a module's own <c>union Boolean</c> reaching
+    /// <c>bool</c> — is #653 and is deliberately NOT changed here. This tier
+    /// must not ADD an instance; it does not undertake to close the family.
+    /// </para>
+    /// </summary>
+    private static bool RebindsBuiltInUnion(string name) =>
+        _reboundBuiltIns is { } rebound
+        && rebound.Contains(name)
+        && Analysis.VariantDomains.IsBuiltInUnionName(name);
 
     /// <summary>
     /// The C# name of a segment that owns a VARIANT — the head of
@@ -77,13 +112,21 @@ public static class CommonEmitter
     /// and every other owner is emitted as written.
     /// </para>
     /// <para>
-    /// Mapping every owner would take a module's own <c>union Boolean</c> to
-    /// <c>bool</c> — the shadowing defect #653 records, reached from a new
-    /// direction.
+    /// <paramref name="reboundNames"/> is what makes the rule a DECLARATION
+    /// question rather than a name question. A module may declare its own
+    /// <c>union DayOfWeek</c>, and exhaustiveness answers from that declared
+    /// union — so mapping the name to the runtime type would make the analyzer
+    /// and the emitter disagree about one program. A name test alone did
+    /// exactly that: it is #653 one name over, with the emit half worse than
+    /// the precedent.
     /// </para>
     /// </summary>
-    public static string MapVariantOwner(string ownerName) =>
-        Analysis.VariantDomains.IsBuiltInUnionName(ownerName) ? MapType(ownerName) : ownerName;
+    public static string MapVariantOwner(
+        string ownerName, System.Collections.Generic.IReadOnlyCollection<string>? reboundNames) =>
+        Analysis.VariantDomains.IsBuiltInUnionName(ownerName)
+        && reboundNames?.Contains(ownerName) != true
+            ? TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(ownerName)
+            : ownerName;
 
     /// <summary>
     /// The scalars a STRING literal spells, with the C# expression that builds

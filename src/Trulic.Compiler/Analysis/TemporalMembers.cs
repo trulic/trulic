@@ -23,9 +23,8 @@ namespace Trulic.Compiler.Analysis;
 /// restating it.
 /// </para>
 /// <para>
-/// A DECLARED member wins. A module may declare <c>shape Date { Year: … }</c>,
-/// and <see cref="ExpressionTypes.ResolveMember"/> asks the declaration index
-/// first.
+/// A DECLARED member wins. A module may declare <c>shape Date</c> with its own
+/// <c>Year</c>. So the declaration index is asked first.
 /// </para>
 /// </summary>
 public static class TemporalMembers

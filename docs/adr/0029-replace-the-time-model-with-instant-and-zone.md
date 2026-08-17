@@ -210,8 +210,11 @@ only. A zone-data difference changes which day a payment falls on.
   removes one refusal. #794 measured this and corrected the sentence.
 - ADR-0022 keeps its ingress rules. This ADR supersedes its projection rule and
   its `DateTime` naming.
-- The CI zone matrix in ADR-0022 keeps running. It gains a machine with an older
-  TZDB.
+- The CI zone matrix in ADR-0022 keeps running. It gains no machine with an
+  older TZDB: #795 measured that the runtime cannot reach host zone data at
+  all, and `ZoneDataProvenanceTests` states that as an IL fact over the whole
+  assembly. A second runner samples one alternative; the IL walk closes the
+  question.
 - #782's skipped test is retired. It then asserts discharge for `Instant` and
   `Duration` arithmetic.
 - A new probe pins a daylight-saving gap and an overlap, in both directions.

@@ -39,4 +39,5 @@ public abstract record Locale
     /// <summary>The Lithuanian tailoring, which keeps the dot on a lowercased
     /// <c>i</c> under an accent.</summary>
     public static readonly Locale Lithuanian = new Variants.Lithuanian();
+
 }

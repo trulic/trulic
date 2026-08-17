@@ -10,8 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed (breaking)
 
 - **BREAKING: `Zone`, `DayOfWeek` and the civil components** (#795, ADR-0029).
-  A rule that asks "is this Sunday after 02:00 in Stockholm" had to compute the
-  answer in the host and pass it in. It now states the question.
+  A rule could not read a calendar. The host computed "is this Sunday after
+  02:00 in Stockholm" and passed the answer in. The rule now states the
+  question.
   **`Zone` is a new built-in scalar.** It mirrors `Locale` in intent: the caller
   names the value, and the machine never supplies it. It does not mirror its
   shape — Unicode closes the locale set, nothing closes the zone set, so no
@@ -26,7 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.daysInMonth`; `Time` gains `.Hour`, `.Minute` and `.Second`; `DateTime`
   gains `.Date`, `.Time` and `.startOfDay`. So a rule names its zone one time
   rather than one time for each component. `.in` on a zoneless receiver is the
-  new **`TRULIC2111`**.
+  new **`TRULIC2111`**, and `.in` with the wrong number of arguments is the new
+  **`TRULIC2112`**.
+  **The `Zone` surface is closed.** Those three constructors are all a module
+  may write, and every other member is `TRULIC2110`. `Zone` is a built-in type
+  name, so no other diagnostic reports a member of it, and the runtime type
+  carries public members that exist only for emitted code.
   **`DayOfWeek` is a new built-in closed union** of seven variants, laid out
   like `Locale` in `Trulic.Runtime`. It emits as `Trulic.Runtime.DayOfWeek`,
   because `System` carries a type of that name.
@@ -45,6 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   behind it.
   **§10.5 `BusinessCalendar` is removed.** ADR-0029 withdrew it: holidays are
   domain data, and a host supplies a holiday calendar as a `List`.
+  Of the three #783 rules #795 names, `WeeklyDeletionWindowRule` ports in
+  substance and is committed as
+  `probes/795-zone-projection-across-a-transition/`. The other two are not
+  ported here: both also need month arithmetic, which arrives in #796.
 
 - **BREAKING: the time type set is `Instant`, `Date`, `Time`, `DateTime` and
   `Duration`** (#794, ADR-0029). `DateTime` named one exact point in time, and

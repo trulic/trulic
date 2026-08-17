@@ -118,3 +118,4 @@
 795-projection-on-a-zoneless-receiver
 795-unknown-zone-identifier
 795-zone-projection-across-a-transition
+795-zone-runtime-entry-point

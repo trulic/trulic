@@ -66,7 +66,24 @@ T:System.Security.Cryptography.ChaCha20Poly1305
 # differently on each platform, so two machines disagree while both rules stay
 # pure. Trulic ships its own release and records the version in the
 # verification manifest, so an extern must not reach past it (#795, ADR-0029).
+#
+# SEVEN routes reach the machine's zone, not one. The named API is the obvious
+# route; the other six turn a value into another value using the ambient zone,
+# and none of them mentions a zone in the source text. `AmbientZone.IsRead`
+# reads the same seven for the emitted-code gates, and
+# `AmbientZoneDenylistTests` crosses the two, so extending one extends the
+# other.
 T:System.TimeZoneInfo
+M:System.DateTime.ToLocalTime
+M:System.DateTime.ToUniversalTime
+M:System.DateTimeOffset.ToLocalTime
+P:System.DateTimeOffset.LocalDateTime
+F:System.DateTimeKind.Local
+# A zone-less value promoted to an instant takes the machine's offset, and
+# neither spelling names a zone: `new DateTimeOffset(dateTime)` and the
+# implicit conversion the compiler inserts (#724).
+M:System.DateTimeOffset.#ctor(System.DateTime)
+M:System.DateTimeOffset.op_Implicit(System.DateTime)~System.DateTimeOffset
 
 # --- Ambient locale (non-determinism across environments) ---
 P:System.Globalization.CultureInfo.CurrentCulture
