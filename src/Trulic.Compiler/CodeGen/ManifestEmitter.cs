@@ -239,6 +239,15 @@ public static class ManifestEmitter
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"internal static class {EmittedTypeNames.ManifestClass}");
         sb.AppendLine("{");
+        // The bundled zone release these entries were generated against (#795,
+        // ADR-0029). Purity closes the ambient-zone hole; it does not close the
+        // data-version hole, so a discharged proof names the data behind it.
+        sb.AppendLine("    /// <summary>The bundled time zone release this manifest was built");
+        sb.AppendLine("    /// against (ADR-0029).</summary>");
+        sb.AppendLine(
+            "    public const string ZoneDataVersion = \""
+            + Runtime.Tzdb.ZoneDatabase.Version + "\";");
+        sb.AppendLine();
         sb.AppendLine("    public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]");
         sb.AppendLine("    {");
 

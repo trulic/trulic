@@ -61,6 +61,13 @@ T:System.Security.Cryptography.AesGcm
 T:System.Security.Cryptography.AesCcm
 T:System.Security.Cryptography.ChaCha20Poly1305
 
+# --- Host zone data (non-determinism across environments) ---
+# The host reads zone rules from the operating system, and it names zones
+# differently on each platform, so two machines disagree while both rules stay
+# pure. Trulic ships its own release and records the version in the
+# verification manifest, so an extern must not reach past it (#795, ADR-0029).
+T:System.TimeZoneInfo
+
 # --- Ambient locale (non-determinism across environments) ---
 P:System.Globalization.CultureInfo.CurrentCulture
 P:System.Globalization.CultureInfo.CurrentUICulture

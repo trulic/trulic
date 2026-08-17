@@ -111,6 +111,11 @@ public class PurityGateTests : IDisposable
     [InlineData("random", "return System.BitConverter.GetBytes(new System.Random().Next());", "System.Random")]
     [InlineData("environment", "return System.Text.Encoding.UTF8.GetBytes(System.Environment.MachineName);", "System.Environment")]
     [InlineData("crypto-rng", "var b = new byte[4]; System.Security.Cryptography.RandomNumberGenerator.Fill(b); return b;", "RandomNumberGenerator")]
+    // The host reads zone rules from the operating system and names zones
+    // differently on each platform, so two machines disagree while both rules
+    // stay pure. Trulic ships its own release (#795, ADR-0029).
+    [InlineData("host-zone-data", "return System.Text.Encoding.UTF8.GetBytes(System.TimeZoneInfo.Local.Id);", "System.TimeZoneInfo")]
+    [InlineData("host-zone-lookup", "return System.Text.Encoding.UTF8.GetBytes(System.TimeZoneInfo.FindSystemTimeZoneById(\"UTC\").Id);", "System.TimeZoneInfo")]
     public void ImpureApi_FiresTrulic3011_NamingTheApi(string _, string body, string expectedSymbolFragment)
     {
         var run = RunWithImpl("Bytes", body);
