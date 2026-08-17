@@ -166,16 +166,23 @@ public static class TemporalMembers
                 if (!scope.TryGetValue(path.Parts[0], out var current)) return;
                 for (var i = 1; i < path.Parts.Count; i++)
                 {
-                    var receiver = analysis.ResolveBaseTypeName(current);
-                    var declared = ExpressionTypes.ResolveMember(current, path.Parts[i], analysis);
-                    if (Of(receiver, path.Parts[i]) is { Arity: 0 } member && declared is null)
+                    // A DECLARED member wins, and the question is asked of the
+                    // declaration index rather than of
+                    // `ExpressionTypes.ResolveMember` — that one answers from
+                    // this table too, so it can never report "nothing declares
+                    // this" for a component and every segment would lower
+                    // verbatim.
+                    if (analysis.MemberDeclaredTypeName(current, path.Parts[i]) is null
+                        && Of(analysis.ResolveBaseTypeName(current), path.Parts[i])
+                            is { Arity: 0 } member)
                     {
                         shapes[new Site(path.Location, path.End, i)] = member.Shape;
                         current = member.Result;
                         continue;
                     }
-                    if (declared is null) return;
-                    current = declared;
+                    var next = ExpressionTypes.ResolveMember(current, path.Parts[i], analysis);
+                    if (next is null) return;
+                    current = next;
                 }
                 return;
             }
