@@ -6,14 +6,17 @@
 > type name is discharged under. Integer widths share the unbounded Int
 > sort; Decimal and Money encode as Real (Money's currency tag rides on
 > the Trulic type system, so the day-one encoder reasons about the
-> amount only); everything else — strings, shapes, traits, lists — is a
-> per-name uninterpreted sort. Alongside it, the #367 equality contract:
-> which declared equality (§3.7.5) the encoder expands at an `==` site,
-> so an entity compares by its identity projection and a position the
-> encoder cannot express refuses instead of discharging.
+> amount only); List encodes as a sequence, so length and slicing carry
+> (#729, ADR-0028); everything else — strings, shapes, traits, maps — is
+> a per-name uninterpreted sort. Alongside it, the #367 equality
+> contract: which declared equality (§3.7.5) the encoder expands at an
+> `==` site, so an entity compares by its identity projection and a
+> position the encoder cannot express refuses instead of discharging.
+> A wider sort is not a wider equality: a sequence has a structural `=`
+> in Z3 and still answers Inexpressible below.
 > The encoder calls the functions generated from this module; widening
-> the mapping (datatype encodings for unions, sequence theory for
-> lists) means changing this file.
+> the mapping (datatype encodings for unions, an element-typed sequence)
+> means changing this file.
 
 ## Unions
 
