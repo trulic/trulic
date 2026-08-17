@@ -27,6 +27,7 @@ public static class TypeMappingPolicyFunctions
     ///   <item><description>Scalar ABI mapping: &quot;DateTime&quot; == &quot;DateTimeOffset&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Date&quot; == &quot;DateOnly&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Time&quot; == &quot;TimeOnly&quot;</description></item>
+    ///   <item><description>Scalar ABI mapping: &quot;Duration&quot; == &quot;TimeSpan&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Void&quot; == &quot;void&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Bytes&quot; == &quot;byte[]&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Invoice&quot; == &quot;Invoice&quot;</description></item>
@@ -37,7 +38,7 @@ public static class TypeMappingPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 33 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        #line 36 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
         return name switch
         {
             "Integer" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 0, "long"),
@@ -50,9 +51,10 @@ public static class TypeMappingPolicyFunctions
             "DateTime" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 7, "DateTimeOffset"),
             "Date" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 8, "DateOnly"),
             "Time" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 9, "TimeOnly"),
-            "Void" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 10, "void"),
-            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 11, "byte[]"),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 12, name),
+            "Duration" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 10, "TimeSpan"),
+            "Void" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 11, "void"),
+            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 12, "byte[]"),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 13, name),
         };
         #line default
     }

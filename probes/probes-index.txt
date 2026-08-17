@@ -84,6 +84,7 @@
 673-literal-in-destructuring-payload
 673-shape-shadowing-builtin-name
 675-builtin-scalar-without-abi-row
+675-duration-without-abi-row
 676-negative-minvalue-literal
 677-builtin-type-name-as-call-head
 678-table-cell-literal-typing

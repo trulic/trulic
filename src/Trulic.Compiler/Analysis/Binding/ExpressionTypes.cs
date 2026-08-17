@@ -113,12 +113,22 @@ internal static class ExpressionTypes
             {
                 var leftBase = BaseTypeOf(b.Left, scope, analysis);
                 var rightBase = BaseTypeOf(b.Right, scope, analysis);
+                var temporal = ClassifyTemporalArithmetic(b.Operator, leftBase, rightBase);
+                if (temporal.IsTemporal)
+                    return Synthesised(temporal.Result, analysis);
                 if (IsRealBase(leftBase)) return Synthesised(leftBase, analysis);
                 if (IsRealBase(rightBase)) return Synthesised(rightBase, analysis);
                 return Synthesised(leftBase ?? rightBase, analysis);
             }
             case UnaryExpr { Operator: "-" } neg:
-                return Synthesised(BaseTypeOf(neg.Operand, scope, analysis), analysis);
+            {
+                var operandBase = BaseTypeOf(neg.Operand, scope, analysis);
+                // A negated instant or window is refused (TRULIC2107), so the
+                // binder must not type one: `-d` denotes nothing this language
+                // defines, and answering `Duration` would let a consumer reason
+                // over a value no rule produces.
+                return IsTemporalBase(operandBase) ? null : Synthesised(operandBase, analysis);
+            }
             // Relational, equality and logical operators yield Boolean whatever
             // their operands are, so the result type is known even when the
             // operands are not. Deliberately the BASE primitive and not a
@@ -235,6 +245,75 @@ internal static class ExpressionTypes
     // an Integer operand.
     private static bool IsRealBase(string? baseType) =>
         baseType is "Decimal" or "Money";
+
+    /// <summary>An instant or a window: the two bases temporal arithmetic is
+    /// defined over.</summary>
+    public static bool IsTemporalBase(string? baseType) =>
+        baseType is "DateTime" or "Duration";
+
+    /// <summary>
+    /// What an arithmetic operator over two base primitives denotes when a
+    /// temporal operand is involved.
+    /// </summary>
+    /// <param name="IsTemporal">
+    /// Whether this operand pair is temporal arithmetic's question at all. When
+    /// false, nothing here applies and the ordinary numeric rules answer.
+    /// </param>
+    /// <param name="Result">
+    /// The base primitive the expression denotes, or null when the combination
+    /// is REFUSED. A refusal is not "unknown": it is a positive statement that
+    /// no value of any type is denoted.
+    /// </param>
+    public readonly record struct TemporalArithmeticFit(bool IsTemporal, string? Result);
+
+    /// <summary>
+    /// The temporal arithmetic table, and the SINGLE owner of it: the binder
+    /// types an expression from it and the analyzer refuses from it, so the
+    /// type a consumer reads and the refusal an author sees can never disagree.
+    /// <para>
+    /// Four rows and their inverse are defined. An instant plus or minus a
+    /// window is an instant; a window plus or minus a window is a window; and
+    /// the difference of two instants is a window, which is the operation a
+    /// policy constant is usually derived from.
+    /// </para>
+    /// <para>
+    /// Everything else with a temporal operand is REFUSED, and refusing is the
+    /// point rather than a gap. C# converts a <c>long</c> to a <c>double</c>
+    /// implicitly, so <c>TimeSpan * Integer</c> would COMPILE and lose
+    /// precision on the way, and <c>Duration + DateTime</c> would be a raw
+    /// CS0019 from generated code. Neither is an answer in this language's
+    /// vocabulary. Multiplying or scaling a window belongs to whatever spec
+    /// defines the unit, which #675 declines to invent.
+    /// </para>
+    /// <para>
+    /// A <c>String</c> operand is NOT this table's question: <c>String + T</c>
+    /// is TRULIC2106's, and a second refusal on the same expression would name
+    /// two causes for one fault.
+    /// </para>
+    /// </summary>
+    public static TemporalArithmeticFit ClassifyTemporalArithmetic(
+        string op, string? left, string? right)
+    {
+        if (!IsTemporalBase(left) && !IsTemporalBase(right))
+            return new TemporalArithmeticFit(false, null);
+        if (left is null || right is null)
+            return new TemporalArithmeticFit(false, null);
+        if (left is "String" || right is "String")
+            return new TemporalArithmeticFit(false, null);
+
+        var result = (op, left, right) switch
+        {
+            ("+", "DateTime", "Duration") => "DateTime",
+            ("-", "DateTime", "Duration") => "DateTime",
+            ("+", "Duration", "Duration") => "Duration",
+            ("-", "Duration", "Duration") => "Duration",
+            ("-", "DateTime", "DateTime") => "Duration",
+            ("<" or "<=" or ">" or ">=", "Duration", "Duration") => "Boolean",
+            ("<" or "<=" or ">" or ">=", "DateTime", "DateTime") => "Boolean",
+            _ => null,
+        };
+        return new TemporalArithmeticFit(true, result);
+    }
 
     /// <summary>
     /// Resolve a member of <paramref name="objType"/>. An owner-qualified

@@ -67,6 +67,100 @@ public static class CommonEmitter
         TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(trulicType);
 
     /// <summary>
+    /// The scalars a STRING literal spells, and the C# expression that builds
+    /// one from that literal — <c>{0}</c> is the emitted C# literal.
+    /// <para>
+    /// One table with two consumers: <c>ExpressionEmitter</c> builds the value,
+    /// and <c>ManifestEmitter</c> casts both sides of a verify comparison to
+    /// the host type through <see cref="StringLiteralHostType"/>. They used to
+    /// carry a row list each, so a scalar could gain a literal spelling in one
+    /// and not the other. The HOST TYPE is never spelled here — it is read from
+    /// <see cref="MapType"/>, the scalar ABI.
+    /// </para>
+    /// </summary>
+    private static readonly System.Collections.Generic.Dictionary<string, string> StringLiteralScalars =
+        new(System.StringComparer.Ordinal)
+        {
+            ["Uuid"] = "new Guid({0})",
+            // The literal has already been refused unless it carries its own
+            // offset (TRULIC2105), so `AssumeUniversal` never applies and no
+            // zone comes from the machine. `AdjustToUniversal` puts the value at
+            // offset zero, which is where every generated ingress puts one — so
+            // a `+02:00` literal and its `Z` spelling are the same stored value,
+            // not merely the same instant.
+            //
+            // This is non-exact `Parse`, so it accepts MORE text than
+            // `HostInstantFormats.Classify` does. That asymmetry is safe only
+            // because analysis is the gate: no literal reaches here without
+            // matching the zoned set. It must not be read as the accepted-format
+            // rule.
+            ["DateTime"] = "DateTimeOffset.Parse({0}, " + InvariantCulture + ", {1})",
+            ["Date"] = "DateOnly.Parse({0}, " + InvariantCulture + ")",
+            ["Time"] = "TimeOnly.Parse({0}, " + InvariantCulture + ")",
+            // The one row whose parse is EXACTLY the accepted set: the literal
+            // rule and the boundary parser both call this method, so no text
+            // reaches a TimeSpan through a looser reading.
+            ["Duration"] = "TrulicDuration.Parse({0})",
+        };
+
+    private const string InvariantCulture = "System.Globalization.CultureInfo.InvariantCulture";
+
+    /// <summary>
+    /// The scalars a string literal spells. Published so a gate can DERIVE the
+    /// set from the owner rather than scrape it out of a consumer's source.
+    /// </summary>
+    public static System.Collections.Generic.IEnumerable<string> StringLiteralScalarNames =>
+        StringLiteralScalars.Keys;
+
+    /// <summary>
+    /// The C# type a string literal in a <paramref name="trulicType"/> position
+    /// lowers to, or null when no string literal spells that type.
+    /// </summary>
+    public static string? StringLiteralHostType(string? trulicType) =>
+        trulicType is not null && StringLiteralScalars.ContainsKey(trulicType)
+            ? MapType(trulicType)
+            : null;
+
+    /// <summary>
+    /// The C# expression that builds a <paramref name="trulicType"/> value from
+    /// the emitted string literal <paramref name="csLiteral"/>, or null when no
+    /// string literal spells that type.
+    /// </summary>
+    public static string? EmitStringLiteralScalar(string? trulicType, string csLiteral) =>
+        trulicType is not null && StringLiteralScalars.TryGetValue(trulicType, out var shape)
+            ? string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                shape, csLiteral, Analysis.HostInstantFormats.RenderCSharpStyles())
+            : null;
+
+    /// <summary>
+    /// Whether <paramref name="csType"/> is a host type the scalar ABI produces
+    /// — DERIVED from <see cref="MapType"/> over the built-in vocabulary rather
+    /// than restated, so a scalar that gains a row cannot be missed here.
+    /// <para>
+    /// A name with no ABI row maps to itself, so it is not in this image: that
+    /// is what keeps <c>Byte</c> out, and it is the difference between "this
+    /// name lowers to a host primitive" and "this name happens to spell one".
+    /// </para>
+    /// </summary>
+    public static bool IsHostScalarType(string csType) => HostScalarTypes.Contains(csType);
+
+    private static readonly System.Collections.Generic.HashSet<string> HostScalarTypes =
+        BuildHostScalarTypes();
+
+    private static System.Collections.Generic.HashSet<string> BuildHostScalarTypes()
+    {
+        var set = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var name in Analysis.SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true))
+        {
+            var mapped = MapType(name);
+            if (!string.Equals(mapped, name, System.StringComparison.Ordinal))
+                set.Add(mapped);
+        }
+        return set;
+    }
+
+    /// <summary>
     /// Resolves a TypeRef to its C# string representation. When
     /// <paramref name="context"/> is supplied, a reference to a trait name
     /// resolves to its emitted interface (<c>Billable</c> → <c>IBillable</c>).

@@ -1152,6 +1152,7 @@ public class ValueMatchExhaustivenessTests
     [InlineData("String")]
     [InlineData("Bytes")]
     [InlineData("Date")]
+    [InlineData("Duration")]
     public void HexLiteral_OverANonIntegralSubject_Fires(string subjectType)
     {
         Assert.Single(TypeMismatches($$"""
@@ -1191,9 +1192,11 @@ public class ValueMatchExhaustivenessTests
     // -----------------------------------------------------------------------
 
     [Theory]
-    // `Byte` is one letter from `Bytes` and a different class. `Money` and
-    // `Duration` are NOT here: neither has a CsType row, so both decline with
-    // the other unmapped names (see BuiltInScalarClassTests).
+    // `Byte` is one letter from `Bytes` and a different class. `Money` is NOT
+    // here: it has no CsType row, so it declines with the other unmapped names
+    // (see BuiltInScalarClassTests). `Duration` gained a row in #675 and is
+    // Opaque, which admits no literal at all — it belongs with the Opaque names
+    // below, not with a class that admits one literal kind and refuses another.
     [InlineData("Byte", "true")]
     [InlineData("Byte", "\"a\"")]
     public void NewlyClassifiedBuiltIn_RefusesTheWrongLiteral(string subjectType, string literal)
@@ -1258,10 +1261,10 @@ public class ValueMatchExhaustivenessTests
     // The DECLINED built-ins, asserted as declines rather than left to chance.
     // None has a row in the emitter's scalar ABI — each emits as an undeclared
     // C# name (#675) — so nothing determines whether a literal could match, and
-    // a non-overridable error would be spent on invented semantics.
+    // a non-overridable error would be spent on invented semantics. `Duration`
+    // left this list when #675 gave it a row.
     // `BuiltInScalarClassTests` keeps this list and the policy's together.
     [InlineData("Money")]
-    [InlineData("Duration")]
     [InlineData("Quantity")]
     [InlineData("Sku")]
     [InlineData("Email")]
@@ -1357,12 +1360,13 @@ public class ValueMatchExhaustivenessTests
     // Every Opaque name, so the row is pinned across the family and not on
     // Date alone. This tier asserts only that TRULIC2102 FIRES. That each of
     // these programs also COMPILES and reaches the throw is asserted where it
-    // can be — the same five names run through emit, compile and execute in
+    // can be — the same six names run through emit, compile and execute in
     // ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
     // Neither half is sufficient alone, and this is the half that cannot see
     // its own program failing to compile.
     [InlineData("Time", "Hour")]
     [InlineData("DateTime", "Year")]
+    [InlineData("Duration", "Days")]
     [InlineData("Uuid", "Variant")]
     [InlineData("Bytes", "Length")]
     public void OpaqueSubject_UnclosedMatch_FiresForEveryOpaqueName(

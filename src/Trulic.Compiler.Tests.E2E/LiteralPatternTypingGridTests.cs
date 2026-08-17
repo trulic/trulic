@@ -27,8 +27,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The subject axis is the built-in scalars that have a row in
 /// <c>TypeMappingPolicy.CsType</c>. The others (<c>Money</c>, <c>Quantity</c>,
-/// <c>Sku</c>, <c>Email</c>, <c>Weight</c>, <c>Length</c>, <c>Volume</c>,
-/// <c>Duration</c>) emit as an undeclared C# name — CS0246 for every literal
+/// <c>Sku</c>, <c>Email</c>, <c>Weight</c>, <c>Length</c>, <c>Volume</c>)
+/// emit as an undeclared C# name — CS0246 for every literal
 /// alike — so Roslyn has no opinion to compare against and the policy declines
 /// them. That correspondence is checked in both directions by
 /// <see cref="ClassifiedExactlyWhenTheSubjectCompiles"/>, so this list cannot
@@ -80,6 +80,7 @@ public class LiteralPatternTypingGridTests
         ("Time", "Time(\"10:00:00\")"),
         ("DateTime", "DateTime(\"2026-01-01T00:00:00Z\")"),
         ("Uuid", "Uuid(\"00000000-0000-0000-0000-000000000000\")"),
+        ("Duration", "Duration(\"P180D\")"),
         ("Bytes", "Bytes.Empty"),
     ];
 
@@ -970,9 +971,10 @@ public class LiteralPatternTypingGridTests
     /// The fixture carries no literal at all, only a wildcard, so nothing here
     /// can fail for a pattern reason. That is what separates "the subject type
     /// does not exist" from "the literal cannot match", and it is what
-    /// disqualified <c>Money</c> and <c>Duration</c> — both classified from a
-    /// real table that does not govern emission (<c>SortFamily</c>, §3.1) while
-    /// <c>CsType</c> has no row for either.
+    /// disqualified <c>Money</c> — classified from a real table that does not
+    /// govern emission (<c>SortFamily</c>) while <c>CsType</c> has no row for
+    /// it. <c>Duration</c> was the same case until #675 gave it a row, and it
+    /// moved to the measured axis in that commit rather than by re-argument.
     /// </para>
     /// <para>
     /// This also turns the subject axis's exclusion list from prose into data
@@ -1018,7 +1020,7 @@ public class LiteralPatternTypingGridTests
         // The names the subject axis excludes, as data rather than prose.
         foreach (var name in new[]
                  {
-                     "Money", "Duration", "Quantity", "Sku",
+                     "Money", "Quantity", "Sku",
                      "Email", "Weight", "Length", "Volume",
                  })
         {

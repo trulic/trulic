@@ -943,6 +943,7 @@ public sealed partial class TypeChecker
         requiredType = ResolveContainerShape(requiredType, origin);
 
         CheckInstantLiteral(value, requiredType, position, origin);
+        CheckDurationLiteral(value, requiredType, position, origin);
 
         // CONTAINER ELEMENT POSITIONS (PR #624 review, round 5). The emitter
         // COERCES a literal into its declared ELEMENT type — `EmitCoerced`
@@ -1806,6 +1807,57 @@ public sealed partial class TypeChecker
             DiagnosticCodes.InstantLiteralWithoutOffset,
             $"Literal \"{text}\" cannot be a `DateTime` — the declared type of {position}. " +
             $"A `DateTime` is one exact instant and takes its offset from the value: {explanation}.",
+            DiagnosticSeverity.Error,
+            literal.Location));
+    }
+
+    /// <summary>
+    /// The <c>Duration</c>-literal rule (#675).
+    /// <para>
+    /// A string literal in a <c>Duration</c> position lowers to a
+    /// <c>TimeSpan</c>, the way a <c>Date</c> / <c>Time</c> / <c>DateTime</c>
+    /// literal lowers to its own host type. Two spellings are accepted and a
+    /// leading <c>P</c> separates them, so no text has two readings.
+    /// </para>
+    /// <para>
+    /// The accepted set is <see cref="Trulic.Runtime.TrulicDuration"/> — the
+    /// same METHOD the boundary parser calls, not a second table that agrees
+    /// with it — so a text the boundary refuses cannot compile as a literal.
+    /// The refusal separates a calendar span, which no <c>TimeSpan</c> denotes,
+    /// from a text that names no duration at all.
+    /// </para>
+    /// </summary>
+    private void CheckDurationLiteral(
+        AstNode value, TypeRef requiredType, string position, ModuleDecl? origin)
+    {
+        if (value is not LiteralExpr { Kind: LiteralKind.String } literal)
+            return;
+        if (!string.Equals(ResolveScalarBaseName(requiredType, origin), "Duration", StringComparison.Ordinal))
+            return;
+
+        var text = literal.RawValue;
+        var verdict = Trulic.Runtime.TrulicDuration.Classify(text);
+        if (verdict is Trulic.Runtime.TrulicDuration.Verdict.Iso
+            or Trulic.Runtime.TrulicDuration.Verdict.DotNet)
+        {
+            return;
+        }
+
+        // The calendar branch names the reason rather than the shape: `P1M` is
+        // well-formed ISO 8601 and still denotes no fixed number of ticks, so
+        // "outside the accepted formats" would send the author to fix spelling
+        // that is already correct.
+        var explanation =
+            verdict == Trulic.Runtime.TrulicDuration.Verdict.CalendarSpan
+                ? "a year and a month are not fixed lengths — a month is 28, 29, 30 or 31 days " +
+                  "depending on where it starts — so write the span in days, hours, minutes or seconds"
+                : "write an ISO 8601 duration such as \"P180D\", \"PT1H30M\" or \"P1DT2H\", " +
+                  "or .NET TimeSpan text such as \"180.00:00:00\" or \"01:30:00\"";
+
+        _diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.DurationLiteralNotADuration,
+            $"Literal \"{text}\" cannot be a `Duration` — the declared type of {position}. " +
+            $"A `Duration` is a fixed number of ticks: {explanation}.",
             DiagnosticSeverity.Error,
             literal.Location));
     }

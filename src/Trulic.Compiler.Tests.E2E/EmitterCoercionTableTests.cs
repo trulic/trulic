@@ -59,7 +59,7 @@ public class EmitterCoercionTableTests
                   return 1;
                 }
                 """),
-        new("Uuid / DateTime / Date / Time", "string literal", "declined",
+        new("Uuid / DateTime / Date / Time / Duration", "string literal", "declined",
             "a string literal is not a variant reference; the target is not a union"),
         new("any T", "untyped None", "declined",
             "`None` lowers to `default(T)` and places no variant"),
@@ -175,10 +175,17 @@ public class EmitterCoercionTableTests
             foreach (Capture c in m.Groups["n"].Captures)
                 names.Add(c.Value);
         }
-        // The string-literal row keys on `targetType.Name` in a switch rather
-        // than a property pattern; count it by its case labels.
-        foreach (Match m in Regex.Matches(body, @"case ""(?<n>Uuid|DateTime|Date|Time)"":"))
-            names.Add(m.Groups["n"].Value);
+        // The string-literal row's SET moved to CommonEmitter, where the
+        // manifest emitter reads it too. Derive it from that owner rather than
+        // scraping it back out of this body — the reason it moved is that two
+        // consumers had a list each. What is checked HERE is that the body
+        // still routes to the owner: a deleted call would otherwise drop the
+        // whole set silently, which is the same blindness this gate exists for.
+        if (Regex.IsMatch(body, @"CommonEmitter\.EmitStringLiteralScalar"))
+        {
+            foreach (var name in CommonEmitter.StringLiteralScalarNames)
+                names.Add(name);
+        }
         // The alias-chain row keys on the target's alias CHAIN rather than on
         // any one name (#645), so it has no `Name:` test to find; derive it
         // from the walk it calls.
@@ -186,7 +193,7 @@ public class EmitterCoercionTableTests
             names.Add("AliasChain");
 
         var enumerated = new SortedSet<string>(
-            ["Uuid", "DateTime", "Date", "Time", "Bytes", "List", "Option",
+            ["Uuid", "DateTime", "Date", "Time", "Duration", "Bytes", "List", "Option",
              "Integer", "Int64", "Int32", "Decimal", "AliasChain"], StringComparer.Ordinal);
 
         Assert.True(names.SetEquals(enumerated),
