@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted (projection rule and `DateTime` naming superseded by ADR-0029)
 date: 2026-08-13
 ---
 
@@ -18,9 +18,9 @@ lands in the pull requests that close #724. Each rule below names the surface
 that will carry it.
 
 **ADR-0029 supersedes this ADR in part.** The ingress rules below stay. The
-projection rule and the name `DateTime` do not: `DateTime` becomes a zoneless
-`Date` and `Time`, and the timeline point becomes `Instant`. Read each rule
-below over the instant type, whatever its name.
+projection rule and the name `DateTime` do not. `DateTime` becomes a zoneless
+`Date` and `Time`. The timeline point becomes `Instant`. Read each rule below
+over the instant type, whatever its name.
 
 ## Decision
 
@@ -84,7 +84,7 @@ value never carried.
 `Date` and `Time` taken from a `DateTimeOffset` read the **UTC** component.
 
 ADR-0029 supersedes this rule. A projection takes a named `Zone`, through
-`Instant.in(zone)`. The rule below stands until the pull requests that close
+`Instant.in(zone)`. The rule above stands until the pull requests that close
 #795 land.
 
 This does **not** follow from the rule above, and the ADR must not claim that it

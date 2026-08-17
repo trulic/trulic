@@ -17,8 +17,9 @@ So this ADR does not add a calendar to the present type set. It replaces the
 type set.
 
 This ADR records a decision. It does not describe the current tree. The remedy
-lands in the pull requests that close #794 to #798. This ADR changes no
-reference text, because the types do not exist yet.
+lands in the pull requests that close #794 to #798. Each surface that restates
+the model gains a marker here. No surface is rewritten here, because the types
+do not exist yet.
 
 ## Decision
 
@@ -91,6 +92,12 @@ The zone appears one time for each rule. It does not appear one time for each
 component. `Date.Year`, `Date.Month`, `Date.Day` and `Date.DayOfWeek` take no
 zone, because a `Date` carries a calendar label already.
 
+`.in` costs one grammar change. `in` lexes to `TokenKind.In` today, and no
+parser rule reads that kind. `Parser.ParseMemberName` admits four keyword names
+after a dot: `Map`, `Some`, `Exists` and `Forall`. So `.in(zone)` needs
+`TokenKind.In` in that same allowlist. The widening is cheap, because
+`TokenKind.In` has no other consumer. #795 carries it.
+
 **Up to the timeline rejects.** `DateTime.at(Zone)` declares two rejection
 kinds, and a rule that converts upward declares the same two.
 
@@ -110,7 +117,8 @@ can ignore that value. A test suite need never exercise it.
 
 Trulic makes the demonstration mandatory. Contract Rejection Obligations force a
 `verify` row for each declared rejection kind
-([design-philosophy §5](../design-philosophy.md)). A function that declares
+([design-philosophy §5](../design-philosophy.md), *Logic Completeness via
+Contract-Based Verification Obligations*). A function that declares
 `rejects AmbiguousByDaylightSaving` cannot ship without a row that produces it.
 The author must write down a real overlap instant. The author must also write
 down the expected answer. The build fails without that row.
@@ -128,23 +136,30 @@ renders into the doc artifact. A business reader then sees which zone
 
 ## The SMT sort split
 
-| Name | SMT sort | Result |
-| :--- | :--- | :--- |
-| `Instant`, `Duration` | `IntSort` | timeline arithmetic discharges |
-| `Date` | `IntSort` | day counting discharges |
-| `Time` | `IntSort` | comparison discharges |
-| `Period`, `Zone` | `Uninterpreted` | month work and zone work refuse |
+| Name | SMT sort | Unit | Result |
+| :--- | :--- | :--- | :--- |
+| `Instant` | `IntSort` | ticks from the epoch | timeline arithmetic discharges |
+| `Duration` | `IntSort` | ticks | timeline arithmetic discharges |
+| `Date` | `IntSort` | days from the epoch day | day counting discharges |
+| `Time` | `IntSort` | ticks from midnight | comparison discharges |
+| `DateTime` | `IntSort` | ticks from the epoch day at midnight | ordering and `Duration` arithmetic discharge |
+| `Period` | `Uninterpreted` | — | month work refuses |
+| `Zone` | `Uninterpreted` | — | zone work refuses |
 
-The unit is one tick, which is 100 nanoseconds. The epoch is
-`1970-01-01T00:00:00Z`. `Instant` counts ticks from the epoch. `Duration` counts
-ticks. `Date` counts days from the epoch day. `Time` counts ticks from midnight.
+One tick is 100 nanoseconds. The epoch is `1970-01-01T00:00:00Z`, and the epoch
+day is `1970-01-01`.
+
+A `DateTime` is a `Date` and a `Time`, and both take `IntSort`. So the compound
+takes `IntSort` as well. Its count is a civil encoding, and it names no zone.
+Ordering over it is linear. A `Duration` added to a zoneless label reads no zone
+and no daylight-saving rule, so that stays linear too.
 
 Timeline arithmetic is linear integer arithmetic, so it discharges. Civil
 conversion and zone conversion are not linear integer arithmetic, so they
 refuse. The refusal follows [design-philosophy §6](../design-philosophy.md),
 *Refuse Rather Than Pretend*.
 
-`SmtEncodingPolicy.trulic` holds the mapping. Each of these six names falls to
+`SmtEncodingPolicy.trulic` holds the mapping. Each of these seven names falls to
 `Uninterpreted` there today.
 
 ## The zone data is bundled and versioned
@@ -183,8 +198,9 @@ only. A zone-data difference changes which day a payment falls on.
   is accepted, and no tier ships a compatibility shim.
 - Each tier adds a BREAKING entry under `[Unreleased]` in `CHANGELOG.md`. Each
   tier also adds a migration note to the usage guide.
-- §3.1, §10.5 and ADR-0022 are rewritten in the pull requests that change the
-  behaviour.
+- §3.1, §10.5, `docs/architecture.md` and ADR-0022 carry a marker to this ADR.
+  The pull requests that change the behaviour rewrite them.
+- `.in(zone)` needs one grammar change, stated above. #795 carries it.
 - ADR-0022 keeps its ingress rules. This ADR supersedes its projection rule and
   its `DateTime` naming.
 - The CI zone matrix in ADR-0022 keeps running. It gains a machine with an older

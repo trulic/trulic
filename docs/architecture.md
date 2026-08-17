@@ -79,6 +79,11 @@ Trulic code lives in three tiers with distinct stability and import rules. Keepi
 | **Pattern templates** | Copy-ready pure-Trulic domain modules — `money.trulic` first. Copied into the adopter's domain and owned from that moment; the verification travels with the source. | `patterns/`. | Not imported — copied. | None once copied; the template itself compiles and verifies in CI. |
 | **Examples** | Teaching artifacts under `Examples.*`. | `examples/`. | **No** — a non-`Examples.*` module importing `Examples.*` is rejected (`TRULIC2051`). | None; examples track best practice and may change freely. |
 
+**[ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)
+supersedes the intrinsic time names above.** `DateTime` becomes a zoneless
+`Date` and `Time`, and the intrinsics gain `Instant`, `Period` and `Zone`.
+`ZonedDate` is withdrawn. #794 and #795 carry the rewrite.
+
 **Where does X go?**
 
 1. Does X need parser or typechecker support to exist? → **intrinsic**.
