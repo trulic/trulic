@@ -4561,6 +4561,10 @@ The Money template provides currency-guarded `Add`/`Subtract`/`Multiply` and com
 
 Safe date calculation logic.
 
+**[ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)
+withdraws this section.** Holidays are domain data, not language. A host
+supplies a holiday calendar as a `List`. A tier under #793 removes the section.
+
 ---
 
 ## Appendix A: Planned Constructs
