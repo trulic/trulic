@@ -205,7 +205,9 @@ only. A zone-data difference changes which day a payment falls on.
 - `.in(zone)` needs one grammar change, stated above. #795 carries it.
 - `MissingTimeZone` narrows to `Instant`. A zoneless `DateTime` field takes a
   host `Kind.Unspecified` value, so the boundary accepts that value. ADR-0022
-  refuses it today, for every time-typed field.
+  refuses that value at the instant field alone. A `Date` field and a `Time`
+  field always accepted every `Kind`, and they keep doing so. So the narrowing
+  removes one refusal. #794 measured this and corrected the sentence.
 - ADR-0022 keeps its ingress rules. This ADR supersedes its projection rule and
   its `DateTime` naming.
 - The CI zone matrix in ADR-0022 keeps running. It gains a machine with an older

@@ -115,10 +115,11 @@ public class TimeTypeSetTests
     public void ALiteralSpelling_IsRefusedExactlyWhenItsZoneDisagreesWithItsType(
         string type, string text, string? expectedCode)
     {
-        var module = TrulicParser.Parse($$"""
+        var source = $$"""
             module Test.Zones
             pure Value(): {{type}} { return {{type}}("{{text}}"); }
-            """);
+            """;
+        var module = TrulicParser.Parse(source);
         var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
             .Where(d => d.Code != DiagnosticCodes.MissingHappyPathVerification)
@@ -134,9 +135,11 @@ public class TimeTypeSetTests
         Assert.Equal(expectedCode, hit.Code);
         Assert.Contains(text, hit.Message, StringComparison.Ordinal);
         Assert.Contains($"`{type}`", hit.Message, StringComparison.Ordinal);
-        // Line 2 is the function; the literal sits inside the return.
+        // Line 2 is the function, and the fixture is a generated one-liner, so
+        // the literal's column is computable rather than merely non-trivial.
         Assert.Equal(2, hit.Location.Line);
-        Assert.True(hit.Location.Column > 1, "the refusal points at the literal, not at the line start");
+        var line = source.Split('\n')[1];
+        Assert.Equal(line.IndexOf($"\"{text}\"", StringComparison.Ordinal) + 1, hit.Location.Column);
     }
 
     /// <summary>
@@ -244,6 +247,68 @@ public class TimeTypeSetTests
         Assert.Equal(2, hit.Location.Line);
     }
 
+    /// <summary>
+    /// The remedy names the types the author WROTE. A zoneless <c>DateTime</c>
+    /// reaches this table against a <c>Duration</c>, and no instant is written
+    /// there, so a remedy that named one would send the author to a type the
+    /// source never mentions.
+    /// <para>
+    /// Each advised comparison also has to LAND. The named type is always a
+    /// temporal operand, and both of those order against themselves.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("a: DateTime, b: Duration", "a >= b", "A `Duration` and a `DateTime`", "Instant")]
+    [InlineData("a: Date, b: Duration", "a < b", "A `Duration` and a `Date`", "Instant")]
+    [InlineData("a: Instant, b: Duration", "a >= b", "An `Instant` and a `Duration`", "DateTime")]
+    public void TheComparisonRemedy_NamesTheOperandsTheAuthorWrote(
+        string parameters, string body, string expectedPhrase, string absentType)
+    {
+        var hit = Assert.Single(
+            Diagnostics($$"""
+                module Test.Remedy
+                pure Op({{parameters}}): Boolean { return {{body}}; }
+                """),
+            d => d.Code == DiagnosticCodes.UndefinedTemporalArithmetic);
+
+        Assert.Contains(expectedPhrase, hit.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain($"`{absentType}`", hit.Message, StringComparison.Ordinal);
+        Assert.Equal(2, hit.Location.Line);
+    }
+
+    /// <summary>
+    /// A zoneless <c>DateTime</c> takes NO arithmetic in this tier, so
+    /// <c>DateTime + Duration</c> is refused. ADR-0029's sort table gives the
+    /// type <c>Duration</c> arithmetic, so #796 to #798 will meet this and must
+    /// decide it rather than rediscover it.
+    /// <para>
+    /// Ordering is a different answer: neither operand of
+    /// <c>DateTime &lt; DateTime</c> is a temporal base, so the rule never
+    /// reaches it and the host operator decides. That is exactly how
+    /// <c>Date</c> and <c>Time</c> already behave.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("a: DateTime, b: Duration", "a + b", true)]
+    [InlineData("a: DateTime, b: Duration", "a - b", true)]
+    [InlineData("a: DateTime, b: DateTime", "a < b", false)]
+    [InlineData("a: DateTime, b: DateTime", "a >= b", false)]
+    public void ZonelessArithmetic_IsRefusedAndOrderingIsNot(
+        string parameters, string body, bool refused)
+    {
+        var codes = Codes($$"""
+            module Test.Zoneless
+            pure Op({{parameters}}): Boolean { let r = {{body}}; return r == r; }
+            """);
+
+        if (refused)
+        {
+            Assert.Equal([DiagnosticCodes.UndefinedTemporalArithmetic], codes);
+            return;
+        }
+        Assert.Empty(codes);
+    }
+
     // -------------------------------------------------------------------------
     // A literal target-types as a comparison operand (#794's second scope item).
     // -------------------------------------------------------------------------
@@ -295,17 +360,28 @@ public class TimeTypeSetTests
     /// target-typing a literal must not widen the operator set the rule guards.
     /// </summary>
     [Theory]
-    [InlineData("a: Instant, d: Duration", "a >= d")]
-    [InlineData("a: Instant, d: Duration", "d + a")]
-    [InlineData("d: Duration, n: Integer", "d * n")]
-    public void AGenuineMixup_StillReportsTheTemporalRefusal(string parameters, string body)
+    [InlineData("a: Instant, d: Duration", "a >= d", "Instant", "Duration")]
+    [InlineData("a: Instant, d: Duration", "d + a", "Duration", "Instant")]
+    [InlineData("d: Duration, n: Integer", "d * n", "Duration", "Integer")]
+    public void AGenuineMixup_StillReportsTheTemporalRefusal(
+        string parameters, string body, string left, string right)
     {
-        Assert.Contains(
-            DiagnosticCodes.UndefinedTemporalArithmetic,
-            Codes($$"""
-                module Test.Mixup
-                pure Op({{parameters}}): Boolean { let r = {{body}}; return r == r; }
-                """));
+        var source = $$"""
+            module Test.Mixup
+            pure Op({{parameters}}): Boolean { let r = {{body}}; return r == r; }
+            """;
+
+        // The WHOLE set, so a second refusal firing alongside fails here.
+        Assert.Equal([DiagnosticCodes.UndefinedTemporalArithmetic], Codes(source));
+
+        var hit = Assert.Single(
+            Diagnostics(source), d => d.Code == DiagnosticCodes.UndefinedTemporalArithmetic);
+        // The message names the offending operation, with both operand types.
+        Assert.Contains($"`{left} ", hit.Message, StringComparison.Ordinal);
+        Assert.Contains($" {right}`", hit.Message, StringComparison.Ordinal);
+        Assert.Equal(2, hit.Location.Line);
+        Assert.Equal(source.Split('\n')[1].IndexOf(body, StringComparison.Ordinal) + 1,
+            hit.Location.Column);
     }
 
     /// <summary>
@@ -314,15 +390,27 @@ public class TimeTypeSetTests
     /// waives one.
     /// </summary>
     [Theory]
-    [InlineData("Duration", "\"P1M\"", DiagnosticCodes.DurationLiteralNotADuration)]
-    [InlineData("Instant", "\"2026-01-01T09:30\"", DiagnosticCodes.InstantLiteralWithoutOffset)]
-    [InlineData("DateTime", "\"2026-01-01T09:30:00Z\"", DiagnosticCodes.ZonedDateTimeLiteral)]
-    public void ALiteralOperandWithBadText_KeepsItsOwnRefusal(string type, string literal, string code)
+    [InlineData("Duration", "P1M", DiagnosticCodes.DurationLiteralNotADuration)]
+    [InlineData("Instant", "2026-01-01T09:30", DiagnosticCodes.InstantLiteralWithoutOffset)]
+    [InlineData("DateTime", "2026-01-01T09:30:00Z", DiagnosticCodes.ZonedDateTimeLiteral)]
+    public void ALiteralOperandWithBadText_KeepsItsOwnRefusal(string type, string text, string code)
     {
-        Assert.Contains(code, Codes($$"""
+        var body = $"return v >= \"{text}\";";
+        var source = $$"""
             module Test.BadOperand
-            pure Compare(v: {{type}}): Boolean { return v >= {{literal}}; }
-            """));
+            pure Compare(v: {{type}}): Boolean { {{body}} }
+            """;
+
+        // The WHOLE set: the text rule fires, and TRULIC2107 does NOT.
+        Assert.Equal([code], Codes(source));
+
+        var hit = Assert.Single(Diagnostics(source), d => d.Code == code);
+        // The message names the offending literal and the type it answers to.
+        Assert.Contains(text, hit.Message, StringComparison.Ordinal);
+        Assert.Contains($"`{type}`", hit.Message, StringComparison.Ordinal);
+        Assert.Equal(2, hit.Location.Line);
+        Assert.Equal(source.Split('\n')[1].IndexOf($"\"{text}\"", StringComparison.Ordinal) + 1,
+            hit.Location.Column);
     }
 
     // -------------------------------------------------------------------------
@@ -349,11 +437,169 @@ public class TimeTypeSetTests
     // A zoneless text in a zoneless position is the accepted case.
     [InlineData("pure F(): DateTime { return DateTime(\"2026-01-01T09:30\"); }")]
     [InlineData("pure F(a: DateTime): Boolean { return a >= \"2026-01-01T09:30\"; }")]
-    // A dotted head is a call or a member path, never a literal spelling.
+    // A user declaration of the same name owns that call.
     [InlineData("pure DateTime(t: String): String { return t; }\npure F(): String { return DateTime(\"2026-01-01T00:00:00Z\"); }")]
     public void TheNewRules_StaySilentOnLegalPrograms(string body)
     {
         Assert.Empty(Codes("module Test.Silence\n" + body));
+    }
+
+    /// <summary>
+    /// A DECLARATION of a scalar's name owns every call to it, whatever kind of
+    /// declaration it is. The literal spelling must decline, because reading
+    /// the call as a literal refuses a legal program through a non-overridable
+    /// error. TRULIC2105, TRULIC2108 and TRULIC2109 are all band 2, so
+    /// <c>trulic.json</c> cannot silence one.
+    /// <para>
+    /// The AXIS is the declaration KIND, crossed with all three codes. A
+    /// predicate that answers "can I resolve this call's return type" declines
+    /// for a <c>rejects</c>-bearing function, for an <c>extern</c>, for a
+    /// generic return and for an ambiguity-poisoned name. Every one of those
+    /// declines would then read as "nothing declares this name".
+    /// </para>
+    /// <para>
+    /// The argument text is DELIBERATELY no value of the scalar. A valid text
+    /// makes this assertion vacuous: the wrongly-applied rule finds nothing to
+    /// refuse, and the defect stays invisible until emission.
+    /// <see cref="ADeclaredCallee_IsStillCalledInTheEmittedCode"/> covers the
+    /// other half.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("Instant")]
+    [InlineData("DateTime")]
+    [InlineData("Duration")]
+    public void ADeclarationOfAScalarsName_OwnsTheCall(string type)
+    {
+        // A plain function.
+        Assert.Empty(Codes($$"""
+            module Test.Owned
+            pure {{type}}(t: String): String { return t; }
+            pure F(): String { return {{type}}("nope"); }
+            """));
+
+        // A `rejects`-bearing function. Its call is Result-shaped, so no return
+        // type indexes for it. The caller declares the same rejection, which
+        // auto-propagates and needs no `match`.
+        Assert.Empty(Codes($$"""
+            module Test.Owned
+            error TextError { Bad(Text: String) }
+            pure {{type}}(t: String): String
+              rejects TextError
+              check t.length > 0 rejects TextError.Bad(t)
+            { return t; }
+            pure F(): String
+              rejects TextError
+            { return {{type}}("nope"); }
+            """));
+
+        // A GENERIC return type is never indexed either.
+        Assert.Empty(Codes($$"""
+            module Test.Owned
+            pure {{type}}(t: String): Option<String> { return Some(t); }
+            pure F(): Option<String> { return {{type}}("nope"); }
+            """));
+
+        // A type ALIAS. Nothing indexes it as a function at all, and
+        // `Alias(value)` is the legitimate alias-constructor spelling.
+        Assert.Empty(Codes($$"""
+            module Test.Owned
+            type {{type}}: String
+            pure F(): {{type}} { return {{type}}("nope"); }
+            """));
+    }
+
+    /// <summary>
+    /// The <c>extern</c> arm of the axis above. An extern module is its own
+    /// file, so it cannot ride the theory's single-module fixture.
+    /// </summary>
+    [Theory]
+    [InlineData("Instant")]
+    [InlineData("DateTime")]
+    [InlineData("Duration")]
+    public void AnExternDeclarationOfAScalarsName_OwnsTheCall(string type)
+    {
+        var module = TrulicParser.Parse($$"""
+            extern module Test.Ext impl "Ext.impl.cs"
+            public extern {{type}}(t: String): String
+              verify "the host implements it" {
+                ("nope") == "nope"
+              }
+            """);
+        // A bare extern's synthetic rejection is `ExternFault`; declaring it
+        // auto-propagates the call.
+        var caller = TrulicParser.Parse($$"""
+            module Test.ExtCaller
+            import Test.Ext
+            pure F(): String
+              rejects ExternFault
+            { return {{type}}("nope"); }
+            """);
+
+        Assert.Empty(SemanticAnalyzer.Analyze([module, caller]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Where(d => d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => d.Code)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray());
+    }
+
+    /// <summary>
+    /// The second failure mode, which <c>compile check</c> cannot see: the
+    /// emitter replaces the call to the module's own function with a literal
+    /// parse. The program then compiles clean and computes something else, or
+    /// it fails at Roslyn with the user's <c>rejects</c> contract erased from
+    /// the call site. So the claim is checked at emit, and it names the callee.
+    /// </summary>
+    [Theory]
+    [InlineData("Instant", "2026-01-01T00:00:00Z")]
+    [InlineData("DateTime", "2026-01-01T09:30")]
+    [InlineData("Duration", "P180D")]
+    public void ADeclaredCallee_IsStillCalledInTheEmittedCode(string type, string text)
+    {
+        var source = $$"""
+            module Test.Owned
+
+            error TextError {
+              Bad(Text: String)
+            }
+
+            pure {{type}}(t: String): String
+              rejects TextError
+              check t.length > 0 rejects TextError.Bad(t)
+              verify "the declaration answers for its own name" {
+                ("{{text}}") == "{{text}}"
+              }
+              verify "the rejection" {
+                ("") rejects TextError.Bad
+              }
+            { return t; }
+
+            pure Use(): String
+              rejects TextError
+              verify "the call reaches the declaration" {
+                () == "{{text}}"
+              }
+            { return {{type}}("{{text}}"); }
+            """;
+
+        var outcome = InvariantClassifier.ClassifySources([("Owned.trulic", source)]);
+        Assert.True(outcome.Status == "clean",
+            $"a declared `{type}` is '{outcome.Render()}'.\n" + outcome.Detail);
+
+        // The emitted body must CALL the declaration, never a parse of the text.
+        var emitted = string.Join("\n", CSharpEmitter.Emit(TrulicParser.Parse(source))
+            .Select(e => e.SourceText));
+        Assert.Contains($"{type}(\"{text}\")", emitted, StringComparison.Ordinal);
+        Assert.DoesNotContain($"Parse(\"{text}\"", emitted, StringComparison.Ordinal);
+
+        foreach (var entry in RunnableRows(source))
+        {
+            var ctx = new RecordingRunContext();
+            entry.Run(ctx);
+            Assert.True(ctx.Outcome == VerifyOutcome.Pass,
+                $"{entry.Name}: {ctx.Outcome} actual={ctx.Actual} expected={ctx.Expected}");
+        }
     }
 
     /// <summary>

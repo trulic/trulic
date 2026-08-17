@@ -321,13 +321,14 @@ public static class ExpressionEmitter
 
     /// <summary>
     /// The string literals a comparison target-types against its other operand,
-    /// keyed by source location (#794). Built by
-    /// <c>Analysis.ScalarLiteralOperands.EmitMaps</c> from the REWRITTEN module —
-    /// the tree this emitter lowers — and read by <see cref="EmitBinary"/>.
+    /// keyed by source location (#794).
+    /// <c>Analysis.ScalarLiteralOperands.EmitMaps</c> builds it from the
+    /// REWRITTEN module, which is the tree this emitter lowers.
+    /// <see cref="EmitBinary"/> reads it.
     /// <para>
-    /// Keyed by location rather than by node, because the rewrites between
-    /// analysis and emission rebuild nodes and reference identity does not
-    /// survive them. Two literals cannot share one location.
+    /// Keyed by location rather than by node. The rewrites between analysis and
+    /// emission rebuild nodes, so reference identity does not survive. Two
+    /// literals cannot share one location.
     /// </para>
     /// </summary>
     [System.ThreadStatic]
@@ -339,11 +340,12 @@ public static class ExpressionEmitter
         _literalOperandTypes = typesByLocation;
 
     /// <summary>
-    /// The literal SPELLINGS the module carries — <c>Instant("…")</c> and its
-    /// siblings — keyed by the call's source location (ADR-0029). Built by
-    /// <c>Analysis.ScalarLiteralOperands.EmitMaps</c>, which can resolve names:
-    /// a module that DECLARES <c>pure DateTime(t: String)</c> owns that call,
-    /// and this emitter cannot tell the two apart on its own.
+    /// The literal SPELLINGS the module carries, keyed by the call's source
+    /// location (ADR-0029). <c>Instant("…")</c> and its siblings.
+    /// <c>Analysis.ScalarLiteralOperands.EmitMaps</c> builds it, because that
+    /// method can resolve names. A module that DECLARES
+    /// <c>pure DateTime(t: String)</c> owns that call, and this emitter cannot
+    /// tell the two apart.
     /// </summary>
     [System.ThreadStatic]
     private static IReadOnlyDictionary<SourceLocation, string>? _literalSpellings;
@@ -1644,8 +1646,8 @@ public static class ExpressionEmitter
 
     /// <summary>
     /// An operand, with a target-typed string literal lowered to the scalar it
-    /// denotes (#794). Everything else emits as it always did — the map holds
-    /// only the literals the binder positively typed.
+    /// denotes (#794). The map holds only the literals the binder typed
+    /// positively, so every other operand takes the ordinary path.
     /// </summary>
     private static string EmitOperand(AstNode operand)
     {
@@ -1853,7 +1855,7 @@ public static class ExpressionEmitter
 
         // The literal spellings — `Instant("…")`, `Date("…")`, `Time("…")`,
         // `DateTime("…")`, `Duration("…")`, `Uuid("…")` (ADR-0029). Lowered
-        // through the same table a target-typed string literal uses, so the two
+        // through the same table a target-typed string literal uses. So the two
         // spellings of one value emit the same C#.
         if (LiteralSpellingOf(call) is { } spelling
             && CommonEmitter.EmitStringLiteralScalar(

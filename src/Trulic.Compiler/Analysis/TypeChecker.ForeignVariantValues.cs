@@ -393,12 +393,12 @@ public sealed partial class TypeChecker
                 // `ManifestEmitter` lowers it into `var __expected = …` through
                 // the same `ExpressionEmitter.EmitCoerced` as a return. Reading
                 // only the INPUTS left that position uncovered, which is the
-                // blindness `ExpressionRootEnumerator` documents — and a
-                // an `Instant` literal in a verify row is the position #724 calls
+                // blindness `ExpressionRootEnumerator` documents — and an
+                // `Instant` literal in a verify row is the position #724 calls
                 // the worse half of the defect.
                 //
-                // ONLY the literal-text rule runs here. TRULIC2099 DECLINES on this
-                // side deliberately and by measurement (see
+                // ONLY the literal-text rule runs here. TRULIC2099 DECLINES on
+                // this side deliberately and by measurement (see
                 // `VerifyExpectationSide_ForeignVariant_Declines_WithEvidence`):
                 // a foreign variant lowers to object equality, COMPILES, and
                 // fails the row at run time, which is the verification tier's
@@ -957,10 +957,10 @@ public sealed partial class TypeChecker
         //
         // The emitter's coercion table is enumerated exhaustively here — its
         // other rows carry no union element type and are declined by
-        // construction: a string literal into Uuid/Instant/DateTime/Date/Time and an
-        // untyped `None` into `default(T)` place no variant; a list literal
-        // into `Bytes` lowers to `byte[]`, whose element type is never a
-        // union. `Map` has no literal form to coerce. `EmitterCoercionTable`
+        // construction: a string literal into Uuid/Instant/DateTime/Date/Time
+        // and an untyped `None` into `default(T)` place no variant; a list
+        // literal into `Bytes` lowers to `byte[]`, whose element type is never
+        // a union. `Map` has no literal form to coerce. `EmitterCoercionTable`
         // (E2E) pins that enumeration so a new coercion row shows up as a
         // missing cell rather than as another leaked CS id.
         if (requiredType.TypeArgs.Count == 1)

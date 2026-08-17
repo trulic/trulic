@@ -162,7 +162,7 @@ public static class ManifestEmitter
         }
         ExpressionEmitter.SetConstructFieldTypes(fieldRegistry);
         // ADR-0029 and #794: a verify row lowers through the same
-        // ExpressionEmitter as a function body, so it needs the same literal
+        // ExpressionEmitter as a function body. So it needs the same literal
         // spellings and target-typed operands.
         var (rowSpellings, rowOperands) =
             Analysis.ScalarLiteralOperands.EmitMaps(module, [module, .. importedModules]);

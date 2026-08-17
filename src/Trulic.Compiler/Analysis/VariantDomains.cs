@@ -965,6 +965,50 @@ internal static class VariantDomains
         return rebound;
     }
 
+    /// <summary>
+    /// The built-in names a DECLARATION claims in <paramref name="owner"/>'s
+    /// scope, of any declaration kind — a function included.
+    /// <see cref="ReboundBuiltInNames"/> answers for TYPE declarations only,
+    /// because its consumers ask about a rebound type.
+    /// <para>
+    /// This one answers "may I read this bare name as the built-in?". A
+    /// function claims the call spelling, so a consumer that lowers
+    /// <c>DateTime("…")</c> to a literal must decline here
+    /// (<see cref="ScalarLiteralConstructors"/>). The question is CLAIMED or
+    /// not, never "which declaration", so an ambiguous name declines too.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyCollection<string> DeclarationClaimedBuiltInNames(
+        ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        var claimed = new HashSet<string>(StringComparer.Ordinal);
+
+        void Scan(ModuleDecl source, IReadOnlyList<string>? selected)
+        {
+            foreach (var decl in source.Declarations)
+            {
+                var name = DeclaredTypeName(decl) ?? (decl as FunctionDecl)?.Name;
+                if (name is null) continue;
+                if (selected is not null && !selected.Contains(name)) continue;
+                if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
+                    claimed.Add(name);
+            }
+        }
+
+        Scan(owner, null);
+        foreach (var import in owner.Imports)
+        {
+            if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
+                || ReferenceEquals(imported, owner))
+            {
+                continue;
+            }
+            Scan(imported, import.TypeList.Count > 0 ? import.TypeList : null);
+        }
+
+        return claimed;
+    }
+
     /// <summary>The type name a declaration binds, or null when it binds none
     /// (a function, a projection). Kept beside <see cref="BindsTypeName"/>
     /// rather than folded into it so a new type-carrying declaration kind is a

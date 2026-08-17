@@ -527,10 +527,10 @@ public sealed class SemanticAnalyzer
                 ImplicitRenderingAnalyzer.Analyze(module, rewrittenModules));
 
         // Phase 24: literal spellings (ADR-0029). `Instant("…")` and its
-        // siblings carry a text, and the text answers to the same accepted set
-        // as a literal in a declared position. Runs on the rewritten AST for
-        // the same reason phase 23 does — the spelling lowers wherever an
-        // expression lowers.
+        // siblings carry a text. That text answers to the same accepted set as
+        // a literal in a declared position. Runs on the rewritten AST for the
+        // same reason phase 23 does: the spelling lowers wherever an expression
+        // lowers.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 ScalarLiteralSpellingAnalyzer.Analyze(module, rewrittenModules));

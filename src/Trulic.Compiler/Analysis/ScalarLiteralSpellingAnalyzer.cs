@@ -5,8 +5,8 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Checks the TEXT of a string literal that names its own scalar, in the two
-/// positions the declared-type walk in <c>TypeChecker</c> cannot see.
+/// Checks the TEXT of a string literal that names its own scalar. It covers
+/// the two positions the declared-type walk in <c>TypeChecker</c> cannot see.
 /// <list type="bullet">
 /// <item>A literal SPELLING — <c>Instant("2026-01-01")</c> and its siblings
 /// (ADR-0029). The head names the type.</item>
@@ -16,7 +16,7 @@ namespace Trulic.Compiler.Analysis;
 /// <para>
 /// The verdict comes from <see cref="ScalarLiteralTextRules"/>, the same owner
 /// the declared-type walk reads. A text refused in a field position is refused
-/// in both of these, with the same code and the same words. Without this pass
+/// in both of these. The code and the words are the same. Without this pass
 /// each would be a route into a value the boundary parser refuses.
 /// </para>
 /// </summary>
@@ -59,8 +59,8 @@ public static class ScalarLiteralSpellingAnalyzer
     {
         var refusal = ScalarLiteralTextRules.Check(
             typeName, literal.RawValue, position, literal.Location);
-        // One expression can be enumerated twice (a `check` clause reached
-        // through two code roots), so the location de-duplicates.
+        // A `check` clause reaches two code roots, so one expression can be
+        // enumerated twice. The location de-duplicates it.
         if (refusal is not null && seen.Add(literal.Location))
             diagnostics.Add(refusal);
     }

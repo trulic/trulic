@@ -43,6 +43,51 @@ public class HostInstantConversionSilenceTests
         """);
 
     /// <summary>
+    /// A zoneless <c>DateTime</c> parameter takes a host <c>System.DateTime</c>
+    /// of ANY <c>Kind</c> (ADR-0029). <c>MissingTimeZone</c> narrows to
+    /// <c>Instant</c>, and this rule narrows with it.
+    /// <para>
+    /// The DIRECT call path is the half a boundary parser never sees, so the
+    /// analyzer's silence here is the only thing that states it. No
+    /// <c>SpecifyKind</c> is written, and none is needed.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("DateTimeKind.Unspecified")]
+    [InlineData("DateTimeKind.Local")]
+    [InlineData("DateTimeKind.Utc")]
+    public void ZonelessDateTimeArgument_IsSilent(string kind) => AssertSilent($$"""
+        using System;
+        using Host.Domain;
+
+        public static class HostCode
+        {
+            public static bool Run(DateTime stored)
+            {
+                var label = DateTime.SpecifyKind(stored, {{kind}});
+                return DomainFunctions.OpensBefore(label, label);
+            }
+        }
+        """);
+
+    /// <summary>
+    /// A zoneless <c>DateTime</c> field on a generated constructor takes the
+    /// same value. The constructor is public, so a host reaches it without
+    /// passing a boundary parser.
+    /// </summary>
+    [Fact]
+    public void ZonelessDateTimeConstructorArgument_IsSilent() => AssertSilent("""
+        using System;
+        using Host.Domain;
+
+        public static class HostCode
+        {
+            public static Opening Run(DateTime stored)
+                => new Opening("o-1", stored);
+        }
+        """);
+
+    /// <summary>
     /// The host's own unrelated code. The same implicit conversion is legal
     /// there — the rule is about a Trulic instant, not about
     /// <c>System.DateTime</c>.

@@ -98,10 +98,10 @@ public static class CSharpEmitter
         ExpressionEmitter.SetConstructFieldTypes(constructFieldTypes);
         // ADR-0029 and #794: the literal spellings, and the string literals a
         // comparison target-types against its other operand. Read off the
-        // REWRITTEN module, which is the tree lowered below, so the locations
+        // REWRITTEN module, which is the tree lowered below. So the locations
         // the maps hold are the ones the emitter sees. Both are built where
-        // names RESOLVE — a module that declares a callable named `DateTime`
-        // owns that call, and this emitter cannot tell the two apart.
+        // names RESOLVE, because a module may declare a callable named
+        // `DateTime` and own that call.
         var (spellings, operands) =
             Analysis.ScalarLiteralOperands.EmitMaps(module, allModules ?? [module]);
         ExpressionEmitter.SetScalarLiteralSpellings(spellings);

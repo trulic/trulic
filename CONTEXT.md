@@ -254,7 +254,7 @@ _Avoid_: live indicator, inline marker, verify status icon.
 
 **"DateTime"** — overloaded between two types, and they are not interchangeable. (a) The Trulic type `DateTime`, a `Date` and a `Time` with no zone. (b) The host type `System.DateTime`, which carries a `Kind` and no offset. The Trulic type maps to the host one with `Kind.Unspecified`. Qualify as *Trulic `DateTime`* or *host `System.DateTime`* when a sentence names both worlds.
 
-ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794 landed the type set above: `Instant`, the zoneless `DateTime`, and the literal spellings. `ZonedDate` is withdrawn. **`Period`** (years, months and days) and **`Zone`** (bundled zone rules) arrive in #795 to #798, so use those two names for a decision or a plan rather than for the tree.
+ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794 landed the type set above: `Instant`, the zoneless `DateTime`, and the literal spellings. `ZonedDate` is withdrawn. **`Period`** (years, months and days) and **`Zone`** (bundled zone rules) arrive in #795 to #798. Use those two names for a decision or a plan, never for the tree.
 
 ## Example dialogue
 

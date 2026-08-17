@@ -60,9 +60,9 @@ split is what makes the mapping total and deterministic: every failure has
 exactly one code.
 
 `MissingTimeZone` separates two structural refusals a host must tell apart. An
-`Instant` coercion reports `MissingTimeZone` only when the zone is the one part
-the value does not supply — the case a host fixes with
-`DateTime.SpecifyKind(value, DateTimeKind.Utc)` or by emitting an offset.
+`Instant` coercion reports `MissingTimeZone` only when the zone is the one
+part the value does not supply. A host fixes that case with
+`DateTime.SpecifyKind(value, DateTimeKind.Utc)`, or by emitting an offset.
 Anything else it cannot read is `InvalidFormat`, including a text outside the
 accepted instant formats. So the code names the part the host must supply, and
 never blames the zone for an unrelated defect. The refusal is a soundness floor,
@@ -71,8 +71,8 @@ so no `trulic.json` key lowers it.
 `MissingTimeZone` applies to an `Instant` field only
 ([ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)). A
 zoneless `DateTime` field takes the host `Kind.Unspecified` value, because that
-is the value shape it denotes; a text or a `System.DateTimeOffset` that states a
-zone is `InvalidFormat` there.
+is the value shape it denotes. A text that states a zone is `InvalidFormat`
+there. So is a `System.DateTimeOffset`.
 
 The code also promises that its remedy **works**: every text it fires on is an
 accepted text with the zone removed, so supplying the zone is enough. A text

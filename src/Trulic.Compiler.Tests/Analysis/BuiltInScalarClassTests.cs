@@ -62,7 +62,7 @@ public class BuiltInScalarClassTests
             ["Instant"] = (ScalarClass.Opaque, "DateTimeOffset — no CONSTANT-pattern spelling"),
             ["DateTime"] = (ScalarClass.Opaque, "System.DateTime — no CONSTANT-pattern spelling"),
             ["Uuid"] = (ScalarClass.Opaque, "Guid — no CONSTANT-pattern spelling"),
-            ["Duration"] = (ScalarClass.Opaque, "TimeSpan — no constant-pattern spelling"),
+            ["Duration"] = (ScalarClass.Opaque, "TimeSpan — no CONSTANT-pattern spelling"),
             ["Bytes"] = (ScalarClass.Opaque, "byte[] — one letter from Byte, and a different class"),
 
             // The declines, each with the reason the policy states.

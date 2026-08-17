@@ -5,30 +5,29 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// Whether a string literal's TEXT names a value of the scalar it is written
-/// for — the single owner of that question.
+/// for. The single owner of that question.
 /// <para>
 /// Two positions ask it. A target-typed position asks through the value-flow
-/// walk in <c>TypeChecker</c>: a field initializer, a <c>verify</c> row, an
+/// walk in <c>TypeChecker</c>: a field, a <c>verify</c> row, an
 /// <c>example</c>, a call argument. A literal SPELLING asks through
-/// <see cref="ScalarLiteralConstructors"/>: <c>Instant("…")</c> and its
-/// siblings. One owner, so the two spellings of one value accept exactly the
-/// same texts and refuse with the same words.
+/// <see cref="ScalarLiteralConstructors"/>. One owner, so the two spellings of
+/// one value accept the same texts and refuse with the same words.
 /// </para>
 /// <para>
 /// Each accepted set is the table the BOUNDARY parser matches, never a second
-/// table that agrees with it: <see cref="HostInstantFormats"/> for the two
-/// date-and-time types, and <c>TrulicDuration.Classify</c> for the window. So a
-/// text the boundary refuses cannot compile as a literal either.
+/// table that agrees with it. <see cref="HostInstantFormats"/> answers for the
+/// two date-and-time types, and <c>TrulicDuration.Classify</c> for the window.
+/// So a text the boundary refuses cannot compile as a literal either.
 /// </para>
 /// </summary>
 public static class ScalarLiteralTextRules
 {
     /// <summary>
     /// The refusal for <paramref name="text"/> written as a
-    /// <paramref name="typeName"/>, or <c>null</c> when the text names a value
-    /// of that type. <paramref name="position"/> completes the sentence
-    /// "Literal … cannot be a `T` — …", so a caller states WHY that type
-    /// applies: a declared type, or the type the spelling names.
+    /// <paramref name="typeName"/>. Null when the text names a value of that
+    /// type. <paramref name="position"/> completes the sentence "Literal …
+    /// cannot be a `T` — …". So a caller states WHY that type applies: a
+    /// declared type, or the type the spelling names.
     /// </summary>
     public static Diagnostic? Check(
         string typeName, string text, string position, SourceLocation location) => typeName switch
@@ -36,10 +35,9 @@ public static class ScalarLiteralTextRules
         "Instant" => CheckInstant(text, position, location),
         "DateTime" => CheckZonelessDateTime(text, position, location),
         "Duration" => CheckDuration(text, position, location),
-        // Date, Time and Uuid parse their own texts, and a bad one is a host
-        // parse throw rather than a wrong VALUE. They are deliberately absent:
-        // this owner refuses only where accepting would produce a value the
-        // author did not write.
+        // Date, Time and Uuid are deliberately absent. A bad text there is a
+        // host parse throw rather than a wrong VALUE. This owner refuses only
+        // where accepting would produce a value nobody wrote.
         _ => null,
     };
 
@@ -49,11 +47,10 @@ public static class ScalarLiteralTextRules
         if (verdict == HostInstantFormats.Verdict.Zoned)
             return null;
 
-        // The ZoneMissing branch advises a remedy that must LAND: every zoneless
-        // format is a zoned one with the designator removed, so appending 'Z'
-        // produces an accepted text. A bare date is deliberately not classified
-        // here — `2026-06-11Z` matches no zoned format, so this advice would
-        // fail and earn the author a second refusal.
+        // The ZoneMissing remedy must LAND. Every zoneless format is a zoned
+        // one with the designator removed, so appending 'Z' is enough. A bare
+        // date is not classified here, because `2026-06-11Z` matches no zoned
+        // format and the advice would fail.
         var explanation = verdict == HostInstantFormats.Verdict.ZoneMissing
             ? "it gives a date and a time, and the zone is the only part missing — add 'Z' " +
               "for UTC, or an offset such as '+02:00'"

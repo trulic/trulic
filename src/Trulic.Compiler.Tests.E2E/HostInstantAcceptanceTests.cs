@@ -136,6 +136,47 @@ public sealed class HostInstantAcceptanceTests
     }
 
     /// <summary>
+    /// A zoneless field refuses a host <c>System.DateTimeOffset</c>. That value
+    /// STATES an offset, and storing it here would drop one the host supplied.
+    /// The 0.4 parse-result contract says so, and this is the only gate on that
+    /// sentence — the type test in <c>TryDateTime</c> would otherwise pass it
+    /// by accident.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(-5)]
+    public void ZonelessDateTimeField_RefusesADateTimeOffset(int offsetHours)
+    {
+        var (ok, errors, _) = Parse("Civil", new Dictionary<string, object?>
+        {
+            ["Label"] = new DateTimeOffset(2026, 6, 11, 9, 30, 0, TimeSpan.FromHours(offsetHours)),
+        });
+
+        Assert.False(ok);
+        Assert.Equal("InvalidFormat", Assert.Single(errors, e => e.Path == "Label").Code);
+    }
+
+    /// <summary>
+    /// The mirror of the row above, as one biconditional: an <c>Instant</c>
+    /// field ACCEPTS the same value. So the two fields disagree by design
+    /// rather than by an accident of which type test runs first.
+    /// </summary>
+    [Fact]
+    public void OneDateTimeOffset_IsAcceptedByInstant_AndRefusedByDateTime()
+    {
+        var value = new DateTimeOffset(2026, 6, 11, 11, 30, 0, TimeSpan.FromHours(2));
+
+        var instant = Parse("Event", EventInput(value));
+        Assert.True(instant.IsSuccess, Describe(instant.Errors));
+        Assert.Equal(Instant, Member<DateTimeOffset>(instant.Value!, "When"));
+
+        var civil = Parse("Civil", new Dictionary<string, object?> { ["Label"] = value });
+        Assert.False(civil.IsSuccess);
+        Assert.Equal("InvalidFormat", Assert.Single(civil.Errors, e => e.Path == "Label").Code);
+    }
+
+    /// <summary>
     /// A zoneless field refuses the text that states a zone, so no offset is
     /// dropped in silence. This is TRULIC2109's run-time half.
     /// </summary>

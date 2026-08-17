@@ -650,14 +650,14 @@ Example C# mapping:
 | `Uuid`      | `Guid`                 | Canonical RFC 4122.                                |
 
 **An instant is not a label.** `Instant` names one point on the timeline, and it
-always knows its offset. `DateTime` names a day and a time of day that a reader
-places in some zone the value does not carry. `Zone` and the conversions between
+always knows its offset. `DateTime` names a day and a time of day. A reader
+places it in some zone the value does not carry. `Zone` and the conversions between
 the two arrive in #795;
 [ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md) records the
 whole model.
 
 **Every time type has a literal spelling**, and each one matches what `.text`
-prints, so the text a value renders to is the text that spells it back.
+prints. So the text a value renders to is the text that spells it back.
 
 | Type | Literal |
 | :--- | :--- |
@@ -668,11 +668,12 @@ prints, so the text a value renders to is the text that spells it back.
 | `Duration` | `Duration("P180D")` |
 
 A bare string literal spells the same value wherever the position states the
-type: a field, a `verify` row, an `example`, a call argument, and either operand
-of a comparison. Write the spelling where no position states it.
+type. That is a field, a `verify` row, an `example` and a call argument. Either
+operand of a comparison states it too. Write the spelling where no position
+does.
 
 **Host instants: the offset comes from the value, never from the machine.** An
-`Instant` is one exact point in time, so a boundary parser accepts a host value
+`Instant` is one exact point in time. So a boundary parser accepts a host value
 only when that value carries its own offset. The rule is one line, and
 [ADR-0022](adr/0022-host-instants-must-carry-their-own-offset.md) records why it
 refuses instead of repairing.
@@ -711,23 +712,23 @@ text never stated; calling it a missing zone would advise adding `Z`, which no
 accepted format matches.
 
 `MissingTimeZone` belongs to `Instant` alone. A `Date`, a `Time` or a
-`DateTime` field is not a point on the timeline, so this rule condemns no value
-there: a `System.DateTime` is accepted under every `Kind`, because reading its
+`DateTime` field is not a point on the timeline. So this rule condemns no value
+there. A `System.DateTime` is accepted under every `Kind`, because reading its
 date or its time part applies no offset. A `System.DateTimeOffset` gives its
-**UTC** date and time, which is the same instant the `Instant` row denotes.
+**UTC** date and time. That is the same instant the `Instant` row denotes.
 
 **A zoneless `DateTime` field takes the value an `Instant` field refuses.** A
 host `System.DateTime` with `Kind.Unspecified` is exactly what that type
 denotes, so the boundary stores it and drops the `Kind`. It refuses a text that
-states a zone, and it refuses a `System.DateTimeOffset`, for the mirror reason:
-keeping either would drop an offset the host stated.
+states a zone, and it refuses a `System.DateTimeOffset`. Keeping either would
+drop an offset the host stated.
 
 **An `Instant` literal obeys the same rule.** A literal in Trulic source is text,
 so it must carry its own offset too. `"2026-01-01T00:00:00Z"` and
 `"2026-01-01T02:00:00+02:00"` compile; `"2026-01-01T00:00:00"` and
 `"2026-01-01"` are `TRULIC2105`, and so is any text outside the accepted instant
-formats above. A `DateTime` literal is the mirror: a text that states a zone is
-`TRULIC2109`, and the remedy is to remove the zone or to write an `Instant`.
+formats above. A `DateTime` literal is the mirror. A text that states a zone is
+`TRULIC2109`. Remove the zone, or write an `Instant`.
 The compiler matches the same closed format set the boundary parser matches, so
 a text a host may pass in is a text an author may write down.
 The refusal is a soundness floor: a literal in a `verify` row that took its
@@ -809,7 +810,7 @@ refusal is what keeps the host from supplying one: C# converts a `long` to a
 the way. Write `Instant + Duration` rather than `Duration + Instant`.
 
 A string literal on either side of a comparison reads as the other operand's
-type, so `window >= "180.00:00:00"` states one `Duration` against another. A
+type. So `window >= "180.00:00:00"` states one `Duration` against another. A
 literal whose text is no value of that type keeps its own refusal.
 
 Temporal arithmetic is guarded, like the integer types: an overflow **throws**
@@ -2796,7 +2797,7 @@ Both sides are read, never inferred: the subject contributes the type its alias 
 | `1.5` | `Integer` | **`TRULIC2101`** — a decimal literal can never match an integral subject |
 | `1.5` | `Byte` | **`TRULIC2101`** |
 
-So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever an integer literal does (`0xFF` over an `Integer` or a `Byte`; over a `Boolean` or a `String` it is refused). `Date`, `Time`, `Instant`, `DateTime`, `Uuid` and `Bytes` have no CONSTANT-pattern spelling — a C# `case` label needs a compile-time constant, and none of those host types has one — so every literal pattern over one is refused, and the message asks for a **guard** (`_ when …`) or a wildcard rather than for a literal the language cannot write. Their literal SPELLINGS (`Instant("…")` and the rest) are values, not constants, so they spell a guard rather than a pattern.
+So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever an integer literal does (`0xFF` over an `Integer` or a `Byte`; over a `Boolean` or a `String` it is refused). `Date`, `Time`, `Instant`, `DateTime`, `Uuid` and `Bytes` have no CONSTANT-pattern spelling. A C# `case` label needs a compile-time constant, and none of those host types has one. So every literal pattern over one is refused. The message asks for a **guard** (`_ when …`) or a wildcard instead. Their literal SPELLINGS (`Instant("…")` and the rest) are values rather than constants. So a spelling writes a guard, never a pattern.
 
 **A comparison pattern is a remedy only for the NUMERIC classes.** A relational pattern lowers to a relational C# pattern, which applies to ordered primitives alone, so it compiles over an `Integer`, a `Byte` or a `Decimal` and nowhere else. Measured, per class:
 

@@ -1317,11 +1317,8 @@ internal static class __TrulicParseSupport
         value = default; return false;
     }
 
-    // A `DateTime` is a `Date` and a `Time` and names no zone (ADR-0029).
-    // Kind.Unspecified is therefore the value shape this field ACCEPTS —
-    // the shape an instant field refuses as MissingTimeZone. A value that
-    // carries a zone is refused here for the mirror reason: keeping it
-    // would drop the offset the host stated.
+    // A `DateTime` names a `Date` and a `Time`, and no zone (ADR-0029).
+    // So Kind.Unspecified is the shape it takes, and a stated zone is refused.
     internal static bool TryDateTime(object? raw, out System.DateTime value)
     {
         raw = Unwrap(raw);

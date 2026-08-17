@@ -97,9 +97,8 @@ public static class TemporalArithmeticAnalyzer
         List<Diagnostic> diagnostics)
     {
         // Through the operand-pair owner, so a target-typed string literal
-        // arrives as the scalar it denotes (#794). Reading the literal's own
-        // type here refused `d >= "180.00:00:00"` as a mixup of two types the
-        // author never wrote, and the message named the wrong bug.
+        // arrives as the scalar it denotes (#794). Its own String type would
+        // name a mixup of two types the author never wrote.
         var (left, right) = ExpressionTypes.OperandBaseTypes(node, scope, analysis);
         var fit = ExpressionTypes.ClassifyTemporalArithmetic(node.Operator, left, right);
         if (!fit.IsTemporal || fit.Result is not null)
@@ -169,13 +168,42 @@ public static class TemporalArithmeticAnalyzer
         ("*" or "/" or "%", _, _) =>
             "Scaling a window needs a unit rule this language does not define (#675). "
             + "Add or subtract `Duration` values instead",
-        ("<" or "<=" or ">" or ">=", _, _) =>
-            "An instant and a window are not on one scale. Compare two `Instant` values, "
-            + "or two `Duration` values",
+        ("<" or "<=" or ">" or ">=", _, _) => ComparisonRemedy(left, right),
         _ =>
             "The defined operations are `Instant + Duration`, `Instant - Duration`, "
             + "`Duration + Duration`, `Duration - Duration` and `Instant - Instant`",
     };
+
+    /// <summary>
+    /// What to compare instead, naming the types the author WROTE. A zoneless
+    /// <c>DateTime</c> reaches this table against a <c>Duration</c>, and no
+    /// instant is written there. So the remedy must not name one.
+    /// <para>
+    /// The named type is always a temporal operand, which is why the advice
+    /// LANDS. <c>Instant</c> and <c>Duration</c> each order against themselves
+    /// as a defined row. Naming the other operand could advise a comparison the
+    /// host refuses, such as two <c>Uuid</c> values.
+    /// </para>
+    /// </summary>
+    private static string ComparisonRemedy(string left, string right)
+    {
+        var leftTemporal = ExpressionTypes.IsTemporalBase(left);
+        if (leftTemporal && ExpressionTypes.IsTemporalBase(right))
+        {
+            return $"{Article(left, capital: true)} `{left}` and {Article(right)} `{right}` are "
+                + $"not on one scale. Compare two `{left}` values, or two `{right}` values";
+        }
+        var temporal = leftTemporal ? left : right;
+        var other = leftTemporal ? right : left;
+        return $"{Article(temporal, capital: true)} `{temporal}` and {Article(other)} `{other}` "
+            + $"are not on one scale. Compare two `{temporal}` values";
+    }
+
+    private static string Article(string typeName, bool capital = false)
+    {
+        var vowel = typeName.Length > 0 && "AEIOU".IndexOf(typeName[0]) >= 0;
+        return capital ? (vowel ? "An" : "A") : (vowel ? "an" : "a");
+    }
 
     private static string? BaseTypeOf(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)

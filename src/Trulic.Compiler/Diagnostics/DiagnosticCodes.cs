@@ -1299,11 +1299,11 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// The message separates the two failures, the way TRULIC2105 does for the
-    /// mirror rule. A literal that STATES A ZONE states a part the value drops,
-    /// so the author would read one instant in the source and get another in
-    /// the store; the remedy names <c>Instant</c>, the type that keeps the
-    /// offset. A text that names no date and time at all is outside the
-    /// accepted formats, and the remedy names the shape to write.
+    /// mirror rule. A literal that STATES A ZONE states a part the value drops.
+    /// The author would then read one instant in the source and get another in
+    /// the store. That remedy names <c>Instant</c>, the type that keeps the
+    /// offset. A text that names no date and time is outside the accepted
+    /// formats. That remedy names the shape to write.
     /// </para>
     /// <para>
     /// The accepted set is the zoneless half of <c>HostInstantFormats</c>, the

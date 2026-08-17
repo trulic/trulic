@@ -11,16 +11,14 @@ namespace Trulic.Compiler.Analysis;
 /// <c>Time("09:30:00")</c>, <c>DateTime("2026-01-01T09:30")</c>,
 /// <c>Duration("P180D")</c> and <c>Uuid("…")</c> (ADR-0029).
 /// <para>
-/// Each spelling matches what <c>.text</c> already prints, so the text a value
-/// renders to is the text that spells it back. Before this, the shape parsed,
-/// analysed clean, and emitted a call to a name nothing declares (#677).
+/// Each spelling matches what <c>.text</c> prints. So the text a value renders
+/// to is the text that spells it back.
 /// </para>
 /// <para>
-/// The NAME SET is read from <see cref="CodeGen.CommonEmitter.StringLiteralScalarNames"/>
-/// — the table that decides what a string literal lowers to in a target-typed
-/// position — so the constructor spelling and the target-typed spelling can
-/// never name different types. A scalar that gains a lowering gains a
-/// constructor with no second edit.
+/// The NAME SET is read from
+/// <see cref="CodeGen.CommonEmitter.StringLiteralScalarNames"/>, the table that
+/// decides what a string literal lowers to. A scalar that gains a lowering
+/// gains a constructor with no second edit.
 /// </para>
 /// </summary>
 public static class ScalarLiteralConstructors
@@ -32,34 +30,46 @@ public static class ScalarLiteralConstructors
             System.StringComparer.Ordinal);
 
     /// <summary>
-    /// The scalar this call spells a literal of, with the literal it carries —
-    /// or <c>null</c> when the call is not a literal spelling.
+    /// The scalar this call spells a literal of, with the literal it carries.
+    /// Null when the call is not a literal spelling.
     /// <para>
     /// A BARE identifier head only. A dotted head is a member path or a
-    /// qualified call, and reading its last segment would claim
-    /// <c>Lib.Instant(x)</c> is a literal on the strength of a name. The single
-    /// argument must be a STRING LITERAL: a computed argument names a run-time
-    /// parse, which is the boundary parser's job and not a literal's.
+    /// qualified call. Reading its last segment would claim
+    /// <c>Lib.Instant(x)</c> is a literal. The single argument must be a STRING
+    /// LITERAL, because a computed argument names a run-time parse.
     /// </para>
     /// <para>
-    /// A DECLARED callable of the same name WINS, and that decline is not
-    /// optional. Nothing stops a module from declaring
+    /// A DECLARATION of the same name WINS, of any kind. A module may declare
     /// <c>pure DateTime(t: String): String</c>, and reading that call as a
-    /// literal refuses a legal program through a non-overridable error — found
-    /// by this rule's silence corpus. So <paramref name="analysis"/> is asked
-    /// wherever a caller has it, and a caller that cannot resolve names must
-    /// read a map built where one could (<see cref="Map"/>).
+    /// literal refuses a legal program. The error is non-overridable, so the
+    /// decline is not optional.
+    /// </para>
+    /// <para>
+    /// The question asked is
+    /// <see cref="ModuleAnalysis.DeclarationClaimsBuiltInName"/>, never
+    /// <c>CallReturnTypeName</c>. The second one declines for a
+    /// <c>rejects</c>-bearing function, an <c>extern</c>, a generic return and
+    /// an ambiguous name. Reading those declines as "nothing declares this
+    /// name" is a decline that returns an answer.
+    /// <c>TimeTypeSetTests.ADeclarationOfAScalarsName_OwnsTheCall</c> crosses
+    /// the declaration kinds, and
+    /// <c>TimeTypeSetTests.ADeclaredCallee_IsStillCalledInTheEmittedCode</c>
+    /// takes the same shapes to emission.
+    /// </para>
+    /// <para>
+    /// <paramref name="analysis"/> is REQUIRED. A caller that cannot resolve
+    /// names reads <see cref="ScalarLiteralOperands.EmitMaps"/> instead.
     /// </para>
     /// </summary>
     internal static (string TypeName, LiteralExpr Literal)? Classify(
-        CallExpr call, ModuleAnalysis? analysis = null)
+        CallExpr call, ModuleAnalysis analysis)
     {
         if (call is null) return null;
+        if (analysis is null) return null;
         if (call.Target is not IdentifierExpr head) return null;
         if (!Names.Contains(head.Name)) return null;
         if (call.Arguments.Count != 1) return null;
-        if (analysis is not null && analysis.CallReturnTypeName(call.Target) is not null)
-            return null;
+        if (analysis.DeclarationClaimsBuiltInName(head.Name)) return null;
         return call.Arguments[0] is LiteralExpr { Kind: LiteralKind.String } literal
             ? (head.Name, literal)
             : null;
@@ -70,8 +80,8 @@ public static class ScalarLiteralConstructors
 
     /// <summary>
     /// Every literal spelling in <paramref name="module"/>, over every
-    /// expression <see cref="ExpressionRootEnumerator"/> enumerates — the
-    /// executable roots PLUS the <c>verify</c> / <c>proof</c> /
+    /// expression <see cref="ExpressionRootEnumerator"/> enumerates. That is
+    /// the executable roots PLUS the <c>verify</c> / <c>proof</c> /
     /// <c>conjecture</c> rows, <c>example</c> values and <c>@Tag(…)</c>
     /// arguments. The question is "what text will be lowered".
     /// </summary>
@@ -85,9 +95,9 @@ public static class ScalarLiteralConstructors
 
     /// <summary>
     /// <see cref="Collect(ModuleDecl, IReadOnlyList{ModuleDecl})"/> over an
-    /// analysis the caller already built. A caller that needs both this and
-    /// <see cref="ScalarLiteralOperands"/> pays for one build, not two —
-    /// <see cref="ScalarLiteralOperands.EmitMaps"/> is that caller.
+    /// analysis the caller already built.
+    /// <see cref="ScalarLiteralOperands.EmitMaps"/> needs this and the operand
+    /// walk, and pays for one build.
     /// </summary>
     internal static IReadOnlyList<Spelling> Collect(ModuleDecl module, ModuleAnalysis analysis)
     {

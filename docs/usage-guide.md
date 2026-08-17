@@ -1047,19 +1047,38 @@ and the name said it carried a date. Now `Instant` names the point, and
 | `pure Gap(): Duration { return "00:15:00"; }` | unchanged, and `d >= "00:15:00"` also works | A string literal now reads as the other operand's type in a comparison. |
 | `Date("2026-01-01")` emitted an undefined name | `Date("2026-01-01")` is a literal | Every time type has a literal spelling, matching what `.text` prints. |
 
+**The compiler cannot find your leftovers. Read this first.**
+
+`DateTime` is still a built-in name. A field you leave unrenamed keeps
+compiling, and it now means a zoneless label with a different host type. So the
+rename is a MECHANICAL edit you do first, and the compiler checks what is left
+afterwards.
+
+Three codes catch SOME leftovers. `TRULIC2107` catches arithmetic over the
+renamed pair. `TRULIC2109` catches a zoned literal in a `DateTime` position.
+Your host build reports `CS1503` where a `DateTimeOffset` meets the new
+`System.DateTime`.
+
+**A leftover with none of those is silent.** A bare field, with no arithmetic
+and no literal, reaching no host seam you compile. It changes meaning and
+reports nothing. Rename by hand, and count.
+
 **Do this, in order.**
 
-1. Rename every `DateTime` field, parameter and return type that means a point
-   in time to `Instant`. That is every one of them: no zoneless type existed.
-2. Compile. `compile check` reports `TRULIC2001` for any name you missed.
-3. Look at each host seam that feeds an `Instant`. Nothing changed there: the
+1. Count the occurrences first. `grep -c 'DateTime' *.trulic` gives the number
+   you must account for.
+2. Rename EVERY `DateTime` to `Instant`, mechanically. Before this release no
+   zoneless type existed, so every occurrence meant a point in time.
+3. Compile, and read the three codes above. `TRULIC2001` catches `ZonedDate`,
+   which no program could name anyway.
+4. Look at each host seam that feeds an `Instant`. Nothing changed there. The
    value must still carry its own offset, and `MissingTimeZone` still names the
    refusal.
-4. Where a value is a label rather than a point — an opening time written on a
-   contract, a local timestamp a report prints — declare it `DateTime` and
-   remove the `DateTime.SpecifyKind` call at the seam. The boundary now accepts
-   the host `Kind.Unspecified` value there.
-5. A `DateTime` literal must state no zone. A zone in one is `TRULIC2109`.
+5. Now put `DateTime` back where a value is a LABEL rather than a point. An
+   opening time on a contract, or a local timestamp a report prints. Remove the
+   `DateTime.SpecifyKind` call at that seam, because the boundary accepts the
+   host `Kind.Unspecified` value there.
+6. A `DateTime` literal must state no zone. A zone in one is `TRULIC2109`.
 
 **What did not change.** `Date`, `Time` and `Duration` keep their names, their
 host types and their rules. Every ADR-0022 ingress rule follows `Instant`.

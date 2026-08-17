@@ -95,11 +95,10 @@ public static class CommonEmitter
             // matching the zoned set. It must not be read as the accepted-format
             // rule.
             ["Instant"] = "DateTimeOffset.Parse({0}, " + InvariantCulture + ", {1})",
-            // A `DateTime` names a `Date` and a `Time` and no zone, so it parses
-            // under `DateTimeStyles.None`: no style flag reads the machine, and
-            // the value keeps `DateTimeKind.Unspecified`. Analysis refuses a
-            // literal that carries a zone (TRULIC2109), so no designator reaches
-            // this parse.
+            // A `DateTime` names a `Date` and a `Time` and no zone, so it
+            // parses under `DateTimeStyles.None`. No style flag reads the
+            // machine, and the value keeps `DateTimeKind.Unspecified`.
+            // TRULIC2109 refuses a literal that carries a zone.
             ["DateTime"] = "System.DateTime.Parse({0}, " + InvariantCulture
                 + ", System.Globalization.DateTimeStyles.None)",
             ["Date"] = "DateOnly.Parse({0}, " + InvariantCulture + ")",

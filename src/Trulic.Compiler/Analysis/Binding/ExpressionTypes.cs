@@ -257,23 +257,21 @@ internal static class ExpressionTypes
 
     /// <summary>
     /// The string literal a comparison target-types against its OTHER operand,
-    /// with the scalar it reads as — or <c>null</c> when neither operand is
-    /// such a literal (#794).
+    /// with the scalar it reads as. Null when neither operand is such a literal
+    /// (#794).
     /// <para>
-    /// A numeric literal has always target-typed here: <c>x &gt;= 1</c> over a
-    /// <c>Decimal</c> reads <c>1</c> as a number. A string literal did not, so
-    /// <c>d &gt;= "180.00:00:00"</c> over a <c>Duration</c> was refused as a
-    /// mixup of two types the author never wrote. The same literal already
-    /// target-types in a <c>verify</c> row, a shape field, an <c>example</c>
-    /// and a call argument.
+    /// A numeric literal target-types here: <c>x &gt;= 1</c> over a
+    /// <c>Decimal</c> reads <c>1</c> as a number. A string literal reads the
+    /// same way, so <c>d &gt;= "180.00:00:00"</c> over a <c>Duration</c> states
+    /// one window against another.
     /// </para>
     /// <para>
     /// POSITIVE determination on the other operand. The scalar must be one a
-    /// string literal SPELLS (<see cref="ScalarLiteralConstructors.Names"/> —
-    /// read from the emitter's own lowering table), and it must not itself be a
-    /// literal: two string literals name no type to read. So this never turns
-    /// <c>String == String</c> into something else, and never invents a target
-    /// the emitter cannot lower.
+    /// string literal SPELLS (<see cref="ScalarLiteralConstructors.Names"/>,
+    /// read from the emitter's own lowering table). It must not itself be a
+    /// literal, because two string literals name no type to read. So this never
+    /// touches <c>String == String</c>, and never invents a target the emitter
+    /// cannot lower.
     /// </para>
     /// </summary>
     public static ScalarLiteralOperands.TargetTypedLiteral? TargetTypedLiteralOperand(
@@ -297,10 +295,10 @@ internal static class ExpressionTypes
     }
 
     /// <summary>
-    /// The two operand base types a binary expression reasons over, with a
-    /// target-typed string literal read as the scalar it denotes. Every
+    /// The two operand base types a binary expression reasons over. A
+    /// target-typed string literal reads as the scalar it denotes. Every
     /// consumer of an operand pair asks HERE, so the analyzer's refusal and the
-    /// binder's type cannot disagree about which literal is which type.
+    /// binder's type cannot disagree.
     /// </summary>
     public static (string? Left, string? Right) OperandBaseTypes(
         BinaryExpr node,

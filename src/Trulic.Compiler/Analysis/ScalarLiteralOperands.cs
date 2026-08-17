@@ -8,30 +8,29 @@ namespace Trulic.Compiler.Analysis;
 /// <summary>
 /// The string literals a comparison target-types against the OTHER operand
 /// (#794). <c>d &gt;= "180.00:00:00"</c> over a <c>Duration</c> reads the
-/// literal as a <c>Duration</c>, the way <c>x &gt;= 1</c> over a
-/// <c>Decimal</c> has always read <c>1</c> as a number.
+/// literal as a <c>Duration</c>. <c>x &gt;= 1</c> over a <c>Decimal</c> reads
+/// <c>1</c> as a number the same way.
 /// <para>
-/// The literal already target-types in a <c>verify</c> row, a shape field, an
+/// The literal target-types in a <c>verify</c> row, a shape field, an
 /// <c>example</c> and a call argument. Only the binary operand missed, so this
-/// removes an inconsistency rather than adding a capability. The zero-argument
-/// <c>pure</c> returning the constant stays the better style; it is no longer
-/// the only spelling that works.
+/// removes an inconsistency. A zero-argument <c>pure</c> returning the constant
+/// stays the better style.
 /// </para>
 /// <para>
 /// Three consumers read this one collector. <c>TemporalArithmeticAnalyzer</c>
-/// takes the effective operand type, so it stops refusing a pair that is not a
-/// mixup. <c>ScalarLiteralSpellingAnalyzer</c> takes the literal, so a text
-/// outside the accepted set keeps its own refusal here. The emitters take the
-/// map, so the literal lowers to the scalar rather than to a C# string.
+/// takes the effective operand type, so it refuses only a real mixup.
+/// <c>ScalarLiteralSpellingAnalyzer</c> takes the literal, so a text outside
+/// the accepted set keeps its refusal. The emitters take the map, so the
+/// literal lowers to the scalar.
 /// </para>
 /// </summary>
 public static class ScalarLiteralOperands
 {
     /// <summary>
-    /// The operators a literal operand target-types under. Relational lowers
-    /// to the host operator, and equality lowers through
-    /// <c>TrulicEquality.AreEqual&lt;T&gt;</c>; a string operand against a
-    /// scalar one leaves both of those with no answer.
+    /// The operators a literal operand target-types under. Relational lowers to
+    /// the host operator, and equality lowers through
+    /// <c>TrulicEquality.AreEqual&lt;T&gt;</c>. A string operand against a
+    /// scalar one leaves both with no answer.
     /// </summary>
     private static readonly HashSet<string> Operators =
         new(System.StringComparer.Ordinal) { "==", "!=", "<", "<=", ">", ">=" };
@@ -41,8 +40,8 @@ public static class ScalarLiteralOperands
 
     /// <summary>
     /// Every target-typed literal operand in <paramref name="module"/>, over
-    /// every expression <see cref="ExpressionRootEnumerator"/> enumerates —
-    /// the executable roots PLUS the <c>verify</c> / <c>proof</c> /
+    /// every expression <see cref="ExpressionRootEnumerator"/> enumerates. That
+    /// is the executable roots PLUS the <c>verify</c> / <c>proof</c> /
     /// <c>conjecture</c> rows, <c>example</c> values and <c>@Tag(…)</c>
     /// arguments. The question is "what text will be lowered".
     /// </summary>
@@ -84,13 +83,13 @@ public static class ScalarLiteralOperands
     }
 
     /// <summary>
-    /// Both location maps an emitter registers, over ONE analysis build: the
-    /// literal spellings keyed by their call, and the target-typed literal
-    /// operands keyed by their literal.
+    /// Both location maps an emitter registers, over ONE analysis build. The
+    /// literal spellings key on their call, and the target-typed operands key
+    /// on their literal.
     /// <para>
     /// Keyed by LOCATION rather than by node, which is what an emitter can
-    /// match: the rewrites between analysis and emission rebuild nodes, so
-    /// reference identity does not survive them. Two literals cannot share one
+    /// match. The rewrites between analysis and emission rebuild nodes, so
+    /// reference identity does not survive. Two literals cannot share one
     /// location.
     /// </para>
     /// </summary>
