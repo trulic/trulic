@@ -646,7 +646,7 @@ Example C# mapping:
 | `Time`      | `TimeOnly`             | Time of day only.                                  |
 | `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time. A host value must carry its own offset — see the acceptance rule below. |
 | `ZonedDate` | `DateTimeOffset`       | Date+Time+Zone (for user scheduling).              |
-| `Duration`  | `TimeSpan`             | Precise time span.                                 |
+| `Duration`  | `TimeSpan`             | A fixed number of ticks — a window, never a calendar span. Two literal spellings, and the arithmetic below. |
 | `Uuid`      | `Guid`                 | Canonical RFC 4122.                                |
 
 **Host instants: the offset comes from the value, never from the machine.** A
@@ -720,6 +720,68 @@ generated code runs — the analyzer shipped with the source generator refuses t
 conversion where it happens. And an instant that reaches storage only through a
 **type parameter** — `Box<DateTime>` over `shape Box<T> { Item: T }` — keeps the
 offset it arrived with, because the generic definition cannot normalize a `T`.
+
+**A `Duration` is a window, not a calendar span.** It lowers to a `TimeSpan`,
+which is a fixed number of ticks. A month is 28, 29, 30 or 31 days depending on
+where it starts, so no `TimeSpan` denotes one.
+
+A `Duration` literal is a string, in either of two spellings. A leading `P`
+selects the ISO 8601 reading and anything else selects the .NET one, so no text
+has two readings.
+
+| Literal | Reads as |
+| :------ | :------- |
+| `"P180D"` | 180 days |
+| `"PT1H30M"` | 1 hour 30 minutes |
+| `"P1DT2H"` | 1 day 2 hours |
+| `"180.00:00:00"` | 180 days |
+| `"01:30:00"` | 1 hour 30 minutes |
+
+The ISO reading takes days, hours, minutes and seconds, with at least one
+component and a fractional second no finer than a tick. `"P1Y"` and `"P1M"` are
+`TRULIC2108`: a year and a month are not fixed lengths, and any value the
+compiler chose for one would be invented. `"P2W"` is refused too — `"P14D"`
+says the same thing.
+
+The .NET reading is the invariant round-trip format, `[-][d.]hh:mm:ss[.fffffff]`,
+and the text must carry a `:`. `"5"` is refused although `TimeSpan.Parse` reads
+it as five days, which no author writing a bare number intends. Every other text
+is `TRULIC2108`, and the message names both accepted spellings.
+
+`.text` renders a `Duration` in the .NET spelling, so the rendered text parses
+back to the same value.
+
+The accepted set is one table, matched by the compiler and called by the
+generated boundary parser, so a text a host may pass in is a text an author may
+write down. A boundary value is accepted as a host `System.TimeSpan` or as text
+in either spelling; anything else is the parse code `InvalidFormat`
+([`docs/parse-codes.md`](parse-codes.md)).
+
+**Temporal arithmetic.** Six combinations are defined, and every other operator
+over a `DateTime` or a `Duration` is `TRULIC2107`.
+
+| Expression | Result |
+| :--------- | :----- |
+| `DateTime + Duration` | `DateTime` |
+| `DateTime - Duration` | `DateTime` |
+| `Duration + Duration` | `Duration` |
+| `Duration - Duration` | `Duration` |
+| `DateTime - DateTime` | `Duration` |
+| `Duration` compared to `Duration` with `<`, `<=`, `>`, `>=` | `Boolean` |
+
+`Duration * Integer`, `Duration / Integer`, `Duration + Integer`,
+`Duration + DateTime`, `Duration - DateTime` and `-Duration` are refused.
+Scaling a window needs a unit rule the language does not define (#675), and the
+refusal is what keeps the host from supplying one: C# converts a `long` to a
+`double` implicitly, so `Duration * Integer` would compile and lose precision on
+the way. Write `DateTime + Duration` rather than `Duration + DateTime`.
+
+Temporal arithmetic is guarded, like the integer types: an overflow **throws**
+and never wraps. `Duration + Duration` and `Duration - Duration` raise
+`OverflowException` at the `TimeSpan` range end, and `DateTime + Duration` raises
+`ArgumentOutOfRangeException` outside the representable instant range. The two
+differ because the host's do; both are pinned by
+`DurationEmitRuleTests.TemporalOverflow_ThrowsAndNeverWraps`.
 
 There is no `float` / `double`. `Decimal` is the only fractional type, because
 IEEE 754 cannot be soundly encoded against the narrow SMT tier — admitting it
@@ -2720,7 +2782,7 @@ match d {                    // d: Date
 
 The same holds for a `String` or a `Boolean` subject: `_ when s == "x"` compiles where `>= "x"` does not.
 
-Anything outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, and the built-in names with no host mapping in the scalar ABI — `Money`, `Duration`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` have nothing to read a literal spelling from. `Money` and `Duration` are the two §3.1 above documents a host type for; the ABI table carries a row for neither, so a subject of either fails to compile before any pattern is considered. The rule reads the ABI table, because that is the table emission uses.
+Anything outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, and the built-in names with no host mapping in the scalar ABI — `Money`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` have nothing to read a literal spelling from. `Money` is the one name §3.1 above documents a host type for while the ABI table carries no row, so a subject of it fails to compile before any pattern is considered. `Duration` was in that class until it gained its row; it is now an opaque subject like `Date`, and a literal over it is refused rather than skipped. The rule reads the ABI table, because that is the table emission uses.
 
 A subject's declared type propagates through the constructs that carry one, so all of these are typed and checked:
 

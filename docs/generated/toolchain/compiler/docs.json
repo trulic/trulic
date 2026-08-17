@@ -12,7 +12,7 @@
       "unions": [
         {
           "name": "ScalarClass",
-          "docs": "The scalar class a literal pattern or a subject type belongs to.\nOpaque is the built-in scalar family with a known lowering and no\nliteral spelling at all (Date, Time, DateTime, Uuid, Bytes):\nopen domains a match must still close, and domains no literal pattern\ncan ever hit. Unclassified is the decline: outside the closed\nvocabulary this table reasons over — a union, a shape, an entity, a\ngeneric instantiation (Option, Result, List, Map), an error type, a\nbuilt-in name with no lowering to read, or any user-declared name.",
+          "docs": "The scalar class a literal pattern or a subject type belongs to.\nOpaque is the built-in scalar family with a known lowering and no\nCONSTANT-PATTERN spelling (Date, Time, DateTime, Duration, Uuid, Bytes):\nopen domains a match must still close, and domains no literal pattern\ncan ever hit. Unclassified is the decline: outside the closed\nvocabulary this table reasons over — a union, a shape, an entity, a\ngeneric instantiation (Option, Result, List, Map), an error type, a\nbuilt-in name with no lowering to read, or any user-declared name.",
           "variants": [
             {
               "name": "Bool"
@@ -71,7 +71,7 @@
       "functions": [
         {
           "name": "ClassOfType",
-          "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST: every name outside the built-in\nscalar vocabulary falls through to Unclassified rather than being\nenumerated as a decline.\n\nEach row is READ from what the name lowers to, and specifically from\nCsType, the only table this policy consults because it is the one that\ndecides what the emitter writes. Byte is Integral because CsType emits\n`Byte` and a numeric constant pattern against it compiles; Date is\nOpaque because CsType emits DateOnly, which has no constant-pattern\nspelling. Bytes (byte[]) and Byte (the 8-bit scalar) are one letter\napart and a different class.\n\nThe DECLINES are decisions. Money, Duration, Quantity, Sku, Email,\nWeight, Length and Volume have no CsType row, so they emit as an\nundeclared C# name (#675) and nothing determines whether a literal\ncould match one; ExternFault is an error record, not a scalar.\n\nThe test for all eight is the WILDCARD-ONLY match: a Money subject is\nCS0246 with `match m { _ => 0 }` alone, before any literal is involved,\nso refusing its literal arms would give a false reason for a program\nbroken elsewhere. Decimal and Date are the controls — their\nwildcard-only programs compile clean and only their literal arms fail,\nwhich is why this function classifies both.\nBuiltInScalarClassTests derives its axis from\nSymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall\nthrough unnoticed.",
+          "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST: every name outside the built-in\nscalar vocabulary falls through to Unclassified rather than being\nenumerated as a decline.\n\nEach row is READ from what the name lowers to, and specifically from\nCsType, the only table this policy consults because it is the one that\ndecides what the emitter writes. Byte is Integral because CsType emits\n`Byte` and a numeric constant pattern against it compiles; Date is\nOpaque because CsType emits DateOnly, which has no constant-pattern\nspelling. Bytes (byte[]) and Byte (the 8-bit scalar) are one letter\napart and a different class.\n\nThe DECLINES are decisions. Money, Quantity, Sku, Email, Weight,\nLength and Volume have no CsType row, so they emit as an undeclared\nC# name (#675) and nothing determines whether a literal could match\none; ExternFault is an error record, not a scalar. Duration left\nthis block when it gained its row: it emits TimeSpan, which has no\nconstant-pattern spelling, so it is Opaque with Date and Time.\n\nThe test for the remaining seven is the WILDCARD-ONLY match: a Money\nsubject is CS0246 with `match m { _ => 0 }` alone, before any literal,\nso refusing its literal arms would give a false reason for a program\nbroken elsewhere. Decimal and Date are the controls — their\nwildcard-only programs compile clean and only their literal arms fail,\nwhich is why this function classifies both.\nBuiltInScalarClassTests derives its axis from\nSymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall\nthrough unnoticed.",
           "kind": "pure",
           "returns": "ScalarClass",
           "params": [
@@ -195,6 +195,15 @@
                 },
                 {
                   "inputs": [
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Opaque"
+                  }
+                },
+                {
+                  "inputs": [
                     "\"Void\""
                   ],
                   "expected": {
@@ -238,15 +247,6 @@
                 {
                   "inputs": [
                     "\"Money\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ScalarClass.Unclassified"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Duration\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -396,7 +396,7 @@
         },
         {
           "name": "ClassifyLiteralPattern",
-          "docs": "The verdict for a literal pattern of class `literal` against a subject\nof class `subject`. Undetermined whenever either side is Unclassified —\nthe decline is total on both axes, so widening the vocabulary can only\nturn declines into answers, never flip an answer. An Integral literal\nover a Fractional subject is Compatible: `match d { 1 => … }` over a\nDecimal is a legal constant pattern. An Opaque subject admits no literal\nat all: Date, Time, DateTime, Uuid and Bytes have no\nconstant-pattern spelling, so every classified literal over one can\nnever match.\n\nThe verify block below is the WHOLE 6x6 cross, not a sample: a partial\nlisting cannot notice a catch-all row moving a bucket.\nScalarClassCrossProductTests derives the axis from the union's own\nvariants and pins the per-outcome counts.\n\nCompatible means the CLASSES agree, not that the arm will match. A\nliteral outside the subject's host range is a second question with a\nsecond answer, rather than per-width classes squaring this table.",
+          "docs": "The verdict for a literal pattern of class `literal` against a subject\nof class `subject`. Undetermined whenever either side is Unclassified —\nthe decline is total on both axes, so widening the vocabulary can only\nturn declines into answers, never flip an answer. An Integral literal\nover a Fractional subject is Compatible: `match d { 1 => … }` over a\nDecimal is a legal constant pattern. An Opaque subject admits no literal\nat all: Date, Time, DateTime, Duration, Uuid and Bytes have no\nconstant-pattern spelling, so every classified literal over one can\nnever match.\n\nThe verify block below is the WHOLE 6x6 cross, not a sample: a partial\nlisting cannot notice a catch-all row moving a bucket.\nScalarClassCrossProductTests derives the axis from the union's own\nvariants and pins the per-outcome counts.\n\nCompatible means the CLASSES agree, not that the arm will match. A\nliteral outside the subject's host range is a second question with a\nsecond answer, rather than per-width classes squaring this table.",
           "kind": "pure",
           "returns": "LiteralPatternFit",
           "params": [
@@ -1193,7 +1193,7 @@
     {
       "name": "Trulic.Compiler.CodeGen.TypeMappingPolicy",
       "isExtern": false,
-      "rationale": "The ABI contract for scalar types: which C# type each Trulic scalar\nemits as. Integer is the 64-bit default with Int64 its explicit-width\nspelling and Int32 the narrow option; DateTime carries an offset by\ndesign (DateTimeOffset); an unmapped name passes through unchanged —\nit names a user-declared shape, entity, union, or alias. Generic\ncomposition (Option, Result, List, Map) and trait-interface renaming\nstay in the emitter; this table decides only the scalar vocabulary.\nCompiled into Trulic.Compiler through the checked-in bootstrap\nsnapshot (ADR-0018).",
+      "rationale": "The ABI contract for scalar types: which C# type each Trulic scalar\nemits as. Integer is the 64-bit default with Int64 its explicit-width\nspelling and Int32 the narrow option; DateTime carries an offset by\ndesign (DateTimeOffset); Duration is a fixed number of ticks\n(TimeSpan), so it names a window and never a calendar span; an\nunmapped name passes through unchanged —\nit names a user-declared shape, entity, union, or alias. Generic\ncomposition (Option, Result, List, Map) and trait-interface renaming\nstay in the emitter; this table decides only the scalar vocabulary.\nCompiled into Trulic.Compiler through the checked-in bootstrap\nsnapshot (ADR-0018).",
       "imports": [],
       "tags": [],
       "types": [],
@@ -1307,6 +1307,15 @@
                   "expected": {
                     "kind": "equality",
                     "value": "\"TimeOnly\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"TimeSpan\""
                   }
                 },
                 {
@@ -1687,6 +1696,26 @@
                   "inputs": [
                     "2",
                     "\"TRULIC2101\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "\"TRULIC2107\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "\"TRULIC2108\""
                   ],
                   "expected": {
                     "kind": "equality",

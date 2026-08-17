@@ -5,7 +5,9 @@
 > The ABI contract for scalar types: which C# type each Trulic scalar
 > emits as. Integer is the 64-bit default with Int64 its explicit-width
 > spelling and Int32 the narrow option; DateTime carries an offset by
-> design (DateTimeOffset); an unmapped name passes through unchanged —
+> design (DateTimeOffset); Duration is a fixed number of ticks
+> (TimeSpan), so it names a window and never a calendar span; an
+> unmapped name passes through unchanged —
 > it names a user-declared shape, entity, union, or alias. Generic
 > composition (Option, Result, List, Map) and trait-interface renaming
 > stay in the emitter; this table decides only the scalar vocabulary.
@@ -31,6 +33,7 @@ The C# type a Trulic scalar type name emits as.
   - `"DateTime"` == "DateTimeOffset"
   - `"Date"` == "DateOnly"
   - `"Time"` == "TimeOnly"
+  - `"Duration"` == "TimeSpan"
   - `"Void"` == "void"
   - `"Bytes"` == "byte[]"
   - `"Invoice"` == "Invoice"
