@@ -1195,7 +1195,7 @@ public class ValueMatchExhaustivenessTests
     // `Byte` is one letter from `Bytes` and a different class. `Money` is NOT
     // here: it has no CsType row, so it declines with the other unmapped names
     // (see BuiltInScalarClassTests). `Duration` gained a row in #675 and is
-    // Opaque, which admits no literal at all — it belongs with the Opaque names
+    // Opaque, which admits no literal at all. It belongs with the Opaque names
     // below, not with a class that admits one literal kind and refuses another.
     [InlineData("Byte", "true")]
     [InlineData("Byte", "\"a\"")]
@@ -1259,9 +1259,9 @@ public class ValueMatchExhaustivenessTests
 
     [Theory]
     // The DECLINED built-ins, asserted as declines rather than left to chance.
-    // None has a row in the emitter's scalar ABI — each emits as an undeclared
-    // C# name (#675) — so nothing determines whether a literal could match, and
-    // a non-overridable error would be spent on invented semantics. `Duration`
+    // None has a row in the emitter's scalar ABI. Each emits as an undeclared
+    // C# name (#675), so nothing determines whether a literal could match. A
+    // non-overridable error would be spent on invented semantics. `Duration`
     // left this list when #675 gave it a row.
     // `BuiltInScalarClassTests` keeps this list and the policy's together.
     [InlineData("Money")]

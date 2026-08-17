@@ -36,11 +36,11 @@ public class BuiltInScalarClassTests
     /// which no constant pattern can spell.
     /// <para>
     /// `Money` is why the source has to be that table and not another one. It
-    /// was justified from <c>SmtEncodingPolicy.SortFamily</c>'s <c>RealSort</c>
-    /// — a real table that does not decide emission. <c>CsType</c> has no row
-    /// for it, so it falls through to its own spelling and a subject of it is
-    /// CS0246 with a WILDCARD-ONLY match, broken before any literal is
-    /// involved. It declines with the other unmapped names.
+    /// was justified from <c>SmtEncodingPolicy.SortFamily</c>'s <c>RealSort</c>,
+    /// a real table that does not decide emission. <c>CsType</c> has no row for
+    /// it, so it falls through to its own spelling. A subject of it is CS0246
+    /// with a WILDCARD-ONLY match, broken before any literal. It declines with
+    /// the other unmapped names.
     /// <para>
     /// `Duration` was the same case until #675 gave it a row. It now reads
     /// <c>TimeSpan</c> off <c>CsType</c> like every other classified name.

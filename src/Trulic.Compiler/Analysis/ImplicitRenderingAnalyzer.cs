@@ -24,10 +24,10 @@ namespace Trulic.Compiler.Analysis;
 /// types. An implicit <c>ToString()</c> picks a format the domain never chose,
 /// which is the same fault as reading a zone the value never carried, and that
 /// fault does not depend on which type is on the right. A list of
-/// culture-sensitive types would also be a gate needing manual extension: the
-/// §3.1 table still names <c>Money</c> and <c>ZonedDate</c> with no ABI row,
-/// and <c>Duration</c> gaining one (#675) is exactly the day an enumerated
-/// list would have missed. <c>Boolean</c>, <c>Uuid</c> and <c>Bytes</c> render the same text
+/// culture-sensitive types would also be a gate needing manual extension. The
+/// §3.1 table still names <c>Money</c> and <c>ZonedDate</c> with no ABI row.
+/// <c>Duration</c> gaining one (#675) is exactly the day an enumerated list
+/// would have missed. <c>Boolean</c>, <c>Uuid</c> and <c>Bytes</c> render the same text
 /// in every culture and are refused anyway: <c>"True"</c> and
 /// <c>"System.Byte[]"</c> are still formats the domain never chose.</para>
 ///

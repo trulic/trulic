@@ -20,9 +20,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// documents, carried past analysis through emit, Roslyn and EXECUTION (#675).
 ///
 /// <para>TRULIC2108 and TRULIC2107 are new non-overridable errors, so the
-/// corpus is no evidence about them: it holds only code written before the
-/// rules, and none of it names a <c>Duration</c> at all. The SILENCE cases are
-/// therefore written out here, and each one is run — a silence assertion over a
+/// corpus is no evidence about them. It holds only code written before the
+/// rules, and none of it names a <c>Duration</c>. The SILENCE cases are
+/// therefore written out here, and each one is RUN. A silence assertion over a
 /// program that does not compile proves nothing.</para>
 /// </summary>
 public class DurationEmitRuleTests
@@ -33,8 +33,8 @@ public class DurationEmitRuleTests
 
     /// <summary>
     /// Both accepted spellings, in a position that RUNS. The ISO and the .NET
-    /// text of one window must produce one value, which is the claim that makes
-    /// two spellings safe rather than merely tolerated.
+    /// text of one window must produce one value. That claim is what makes two
+    /// spellings safe rather than merely tolerated.
     /// </summary>
     [Theory]
     [InlineData("P180D", 180, 0, 0, 0)]
@@ -59,8 +59,8 @@ public class DurationEmitRuleTests
     }
 
     /// <summary>
-    /// The two spellings of one window are one value. Written as a Trulic
-    /// program rather than asserted over the parser, because the claim is about
+    /// The two spellings of one window are one value. It is written as a
+    /// Trulic program rather than asserted over the parser. The claim is about
     /// what the EMITTER lowers each literal to.
     /// </summary>
     [Fact]
@@ -94,10 +94,10 @@ public class DurationEmitRuleTests
     }
 
     /// <summary>
-    /// A <c>Duration</c> literal in every position the value-flow walk reaches
-    /// — a parameter default, a shape field, a call argument, a verify input —
-    /// stays silent and compiles. A rule that fired in one of these would refuse
-    /// a legal program with no way to suppress it.
+    /// A <c>Duration</c> literal stays silent and compiles in every position
+    /// the value-flow walk reaches. Those are a shape field, an example, a call
+    /// argument and a verify input. A rule that fired in one of them would
+    /// refuse a legal program, with no way to suppress it.
     /// </summary>
     [Fact]
     public void TheAcceptedSpellings_AreSilentInEveryValuePosition()
@@ -173,10 +173,10 @@ public class DurationEmitRuleTests
     }
 
     /// <summary>
-    /// §3.1 promises guarded arithmetic for the integer types, and this states
-    /// the temporal answer: an overflow THROWS, never wraps. The exception type
-    /// differs by operation because the host's does — pinned rather than
-    /// smoothed over, because a host catching the wrong one catches nothing.
+    /// §3.1 promises guarded arithmetic for the integer types. This states the
+    /// temporal answer: an overflow THROWS, and never wraps. The exception type
+    /// differs by operation, because the host's does. It is pinned rather than
+    /// smoothed over: a host catching the wrong one catches nothing.
     /// </summary>
     [Fact]
     public void TemporalOverflow_ThrowsAndNeverWraps()
@@ -199,9 +199,9 @@ public class DurationEmitRuleTests
         Assert.IsType<OverflowException>(
             Throws(assembly, type, "Remaining", TimeSpan.MinValue, tick));
 
-        // DateTime + Duration lands outside the representable instant range,
-        // which DateTimeOffset reports as an argument fault rather than an
-        // arithmetic one.
+        // DateTime + Duration lands outside the representable instant range.
+        // DateTimeOffset reports that as an argument fault, not an arithmetic
+        // one.
         Assert.IsType<ArgumentOutOfRangeException>(
             Throws(assembly, type, "Later", DateTimeOffset.MaxValue, TimeSpan.FromDays(1)));
     }
@@ -226,8 +226,8 @@ public class DurationEmitRuleTests
     }
 
     /// <summary>
-    /// Every other refusal names BOTH accepted spellings, so an author who
-    /// wrote either form by mistake reads the one they wanted.
+    /// Every other refusal names BOTH accepted spellings. An author who wrote
+    /// either form by mistake then reads the one they wanted.
     /// </summary>
     [Theory]
     [InlineData("5")]
@@ -245,8 +245,8 @@ public class DurationEmitRuleTests
     }
 
     /// <summary>
-    /// The refusal is LOCATED at the literal and names the position, which is
-    /// what lets an author find it in a module with several Duration fields.
+    /// The refusal is LOCATED at the literal, and it names the position. That
+    /// is what finds it in a module with several <c>Duration</c> fields.
     /// </summary>
     [Fact]
     public void TheRefusal_IsLocatedAtTheLiteralAndNamesThePosition()
@@ -274,12 +274,14 @@ public class DurationEmitRuleTests
     }
 
     /// <summary>
-    /// THE PROPERTY THAT TIES THE TWO SIDES: a text the compile-time rule
-    /// accepts is a text the generated boundary parser accepts, and a text it
-    /// refuses is one the boundary refuses. Both sides call one method, so this
-    /// asserts the routing rather than an agreement between two tables — and it
-    /// runs the EMITTED parser, which is the half a compiler-side assertion
-    /// cannot see.
+    /// THE PROPERTY THAT TIES THE TWO SIDES. A text the compile-time rule
+    /// accepts is a text the generated boundary parser accepts. A text it
+    /// refuses is one the boundary refuses.
+    /// <para>
+    /// Both sides call one method, so this asserts the ROUTING rather than an
+    /// agreement between two tables. It also runs the EMITTED parser, which is
+    /// the half a compiler-side assertion cannot see.
+    /// </para>
     /// </summary>
     [Fact]
     public void TheBoundaryParser_AcceptsExactlyWhatTheLiteralRuleAccepts()

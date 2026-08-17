@@ -1815,14 +1815,14 @@ public sealed partial class TypeChecker
     /// The <c>Duration</c>-literal rule (#675).
     /// <para>
     /// A string literal in a <c>Duration</c> position lowers to a
-    /// <c>TimeSpan</c>, the way a <c>Date</c> / <c>Time</c> / <c>DateTime</c>
-    /// literal lowers to its own host type. Two spellings are accepted and a
-    /// leading <c>P</c> separates them, so no text has two readings.
+    /// <c>TimeSpan</c>. A <c>Date</c>, <c>Time</c> or <c>DateTime</c> literal
+    /// lowers to its own host type the same way. Two spellings are accepted,
+    /// and a leading <c>P</c> separates them, so no text has two readings.
     /// </para>
     /// <para>
-    /// The accepted set is <see cref="Trulic.Runtime.TrulicDuration"/> — the
-    /// same METHOD the boundary parser calls, not a second table that agrees
-    /// with it — so a text the boundary refuses cannot compile as a literal.
+    /// The accepted set is <see cref="Trulic.Runtime.TrulicDuration"/>. It is
+    /// the same METHOD the boundary parser calls, not a second table that
+    /// agrees with it. A text the boundary refuses cannot compile as a literal.
     /// The refusal separates a calendar span, which no <c>TimeSpan</c> denotes,
     /// from a text that names no duration at all.
     /// </para>
@@ -1843,9 +1843,9 @@ public sealed partial class TypeChecker
             return;
         }
 
-        // The calendar branch names the reason rather than the shape: `P1M` is
-        // well-formed ISO 8601 and still denotes no fixed number of ticks, so
-        // "outside the accepted formats" would send the author to fix spelling
+        // The calendar branch names the reason rather than the shape. `P1M` is
+        // well-formed ISO 8601 and still denotes no fixed number of ticks.
+        // "Outside the accepted formats" would send the author to fix spelling
         // that is already correct.
         var explanation =
             verdict == Trulic.Runtime.TrulicDuration.Verdict.CalendarSpan

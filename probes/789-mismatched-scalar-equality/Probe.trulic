@@ -2,8 +2,8 @@ module Probe.MismatchedScalarEquality
 
 // #789. `==` over two DIFFERENT scalar types is analysis-clean and emits C#
 // that does not compile. The emitter lowers every `==` through
-// TrulicEquality.AreEqual<T>, one generic method with one type parameter, so
-// two unrelated operand types leave T with no inference and the emitted call
+// TrulicEquality.AreEqual<T>, one generic method with one type parameter. Two
+// unrelated operand types leave T with no inference, so the emitted call
 // fails.
 //
 // Measured while giving Duration an ABI row (#675). The Duration pair is what
@@ -11,9 +11,9 @@ module Probe.MismatchedScalarEquality
 // Duration's. It predates the row and holds across the whole scalar
 // vocabulary, so #675 deliberately left it alone.
 //
-// The refusal this needs is not one row. It needs a legal-pair table — which
-// widenings `==` admits, and where Integer and Int64 stay nominally distinct —
-// plus a silence corpus over every pair that must stay quiet.
+// The refusal this needs is not one row. It needs a legal-pair table: which
+// widenings `==` admits, and where Integer and Int64 stay nominally distinct.
+// It also needs a silence corpus over every pair that must stay quiet.
 pure SameWindow(a: Duration, b: Integer): Boolean
   verify "the shape of the signature, not its values" {
     ("180.00:00:00", 42) == false

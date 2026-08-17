@@ -12,16 +12,16 @@ namespace Trulic.Compiler.Analysis;
 ///
 /// <para>The table is <see cref="ExpressionTypes.ClassifyTemporalArithmetic"/>,
 /// which the binder also types from. One owner, so the type a consumer reads
-/// and the refusal an author sees cannot disagree — a rule of its own here
-/// would be a second reading of the same question.</para>
+/// and the refusal an author sees cannot disagree. A rule of its own here would
+/// be a second reading of the same question.</para>
 ///
 /// <para>Refusing is what this rule buys, and each refused shape fails
-/// differently without it. <c>Duration * Integer</c> COMPILES: C# converts the
-/// <c>long</c> to a <c>double</c> implicitly and <c>TimeSpan</c> defines
-/// <c>operator *(TimeSpan, double)</c>, so the value survives an unstated
+/// differently without it. <c>Duration * Integer</c> COMPILES. C# converts the
+/// <c>long</c> to a <c>double</c> implicitly, and <c>TimeSpan</c> defines
+/// <c>operator *(TimeSpan, double)</c>. The value survives an unstated
 /// conversion. <c>Duration + DateTime</c>, <c>Duration - DateTime</c> and
-/// <c>Duration + Integer</c> reach the author as CS0019 from generated code,
-/// which names a C# type nothing in the source spells. Both are answers the
+/// <c>Duration + Integer</c> reach the author as CS0019 from generated code.
+/// That names a C# type nothing in the source spells. Both are answers the
 /// language never gave.</para>
 ///
 /// <para>Positive determination on BOTH operands. An operand the binder cannot
@@ -31,18 +31,18 @@ namespace Trulic.Compiler.Analysis;
 public static class TemporalArithmeticAnalyzer
 {
     /// <summary>
-    /// The operators this rule answers for. Equality is deliberately absent:
-    /// <c>==</c> lowers through <c>TrulicEquality.AreEqual</c>, which is one
-    /// mechanism for every type, so a temporal operand raises no question there.
+    /// The operators this rule answers for. Equality is deliberately absent.
+    /// <c>==</c> lowers through <c>TrulicEquality.AreEqual</c>, one mechanism
+    /// for every type. A temporal operand raises no question there.
     /// </summary>
     private static readonly HashSet<string> Operators =
         new(System.StringComparer.Ordinal) { "+", "-", "*", "/", "%", "<", "<=", ">", ">=" };
 
     /// <summary>
-    /// Walks every expression <see cref="ExpressionRootEnumerator"/> enumerates
-    /// — the executable roots PLUS <c>verify</c> / <c>proof</c> /
+    /// Walks every expression <see cref="ExpressionRootEnumerator"/> enumerates.
+    /// That is the executable roots PLUS the <c>verify</c> / <c>proof</c> /
     /// <c>conjecture</c> rows, <c>example</c> values and <c>@Tag(…)</c>
-    /// arguments — because the question is "what text will be lowered".
+    /// arguments. The question is "what text will be lowered".
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
@@ -118,9 +118,9 @@ public static class TemporalArithmeticAnalyzer
             node.Location));
     }
 
-    // `rounded /` carries a rounding mode, and division is refused for every
-    // temporal pair, so the mode never gets to matter. Reported through the
-    // same code so an author sees one rule rather than two spellings of it.
+    // `rounded /` carries a rounding mode. Division is refused for every
+    // temporal pair, so the mode never gets to matter. It reports through the
+    // same code, so an author sees one rule rather than two spellings of it.
     private static void CheckRoundedDivision(
         RoundedDivisionExpr node,
         IReadOnlyDictionary<string, string> scope,

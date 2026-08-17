@@ -27,15 +27,15 @@ public static class MatchPatternPolicyFunctions
     /// apart and a different class.
     /// 
     /// The DECLINES are decisions. Money, Quantity, Sku, Email, Weight,
-    /// Length and Volume have no CsType row, so they emit as an undeclared
-    /// C# name (#675) and nothing determines whether a literal could match
-    /// one; ExternFault is an error record, not a scalar. Duration left
-    /// this block when it gained its row: it emits TimeSpan, which has no
+    /// Length and Volume have no CsType row. They emit as an undeclared C#
+    /// name (#675), and nothing determines whether a literal could match
+    /// one. ExternFault is an error record, not a scalar. Duration left
+    /// this block when it gained its row. It emits TimeSpan, which has no
     /// constant-pattern spelling, so it is Opaque with Date and Time.
     /// 
-    /// The test for the remaining seven is the WILDCARD-ONLY match: a Money
-    /// subject is CS0246 with `match m { _ =&gt; 0 }` alone, before any literal,
-    /// so refusing its literal arms would give a false reason for a program
+    /// The test for the remaining seven is the WILDCARD-ONLY match. A Money
+    /// subject is CS0246 with `match m { _ =&gt; 0 }` alone, before any literal.
+    /// Refusing its literal arms would give a false reason for a program
     /// broken elsewhere. Decimal and Date are the controls — their
     /// wildcard-only programs compile clean and only their literal arms fail,
     /// which is why this function classifies both.

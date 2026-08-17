@@ -6,10 +6,9 @@ namespace Trulic.Compiler.Tests.Runtime;
 
 /// <summary>
 /// <c>TrulicDuration</c> is the single owner of "which texts name a
-/// <c>Duration</c>", read by the compiler's literal rule and called by the
-/// generated boundary parser. Both accepted spellings and every refusal are
-/// pinned here, because a set that only one side measures is a set that can
-/// drift.
+/// <c>Duration</c>". The compiler's literal rule reads it, and the generated
+/// boundary parser calls it. Both accepted spellings and every refusal are
+/// pinned here. A set only one side measures is a set that can drift.
 /// </summary>
 public class TrulicDurationTests
 {
@@ -43,7 +42,7 @@ public class TrulicDurationTests
 
     /// <summary>
     /// A fractional second is exact to a tick and no finer. An eighth digit is
-    /// REFUSED rather than rounded away: silently dropping it would return a
+    /// REFUSED rather than rounded away. Dropping it silently would return a
     /// value the text does not name.
     /// </summary>
     [Fact]
@@ -59,9 +58,9 @@ public class TrulicDurationTests
     }
 
     /// <summary>
-    /// A year or a month is not a fixed number of ticks — <c>P1M</c> is 28, 29,
-    /// 30 or 31 days depending on where it starts — so no <c>TimeSpan</c>
-    /// denotes one and the verdict says which refusal it is.
+    /// A year or a month is not a fixed number of ticks. <c>P1M</c> is 28, 29,
+    /// 30 or 31 days, depending on where it starts. No <c>TimeSpan</c> denotes
+    /// one, and the verdict says which refusal it is.
     /// </summary>
     [Theory]
     [InlineData("P1Y")]
@@ -89,8 +88,8 @@ public class TrulicDurationTests
 
     /// <summary>
     /// <c>TimeSpan.TryParseExact("5", "c", …)</c> succeeds and reads 5 as FIVE
-    /// DAYS. An author who writes a bare number means none of the readings that
-    /// answer is one of, so the colon is required on top of the format.
+    /// DAYS. An author who writes a bare number intends no such reading. The
+    /// colon is therefore required on top of the format.
     /// </summary>
     [Theory]
     [InlineData("5")]
@@ -127,9 +126,9 @@ public class TrulicDurationTests
     }
 
     /// <summary>
-    /// The ISO reading composes in TICKS, so a value larger than
-    /// <see cref="TimeSpan.MaxValue"/> is refused rather than wrapping into a
-    /// small — or negative — duration.
+    /// The ISO reading composes in TICKS. A value larger than
+    /// <see cref="TimeSpan.MaxValue"/> is refused, rather than wrapping into a
+    /// small or negative duration.
     /// </summary>
     [Fact]
     public void AnIsoDurationBeyondTimeSpanRange_IsRefused()
@@ -142,7 +141,7 @@ public class TrulicDurationTests
     }
 
     /// <summary>
-    /// The two spellings never compete: a leading <c>P</c> selects ISO and
+    /// The two spellings never compete. A leading <c>P</c> selects ISO, and
     /// anything else selects the .NET form, so no text has two readings.
     /// </summary>
     [Fact]
@@ -200,8 +199,8 @@ public class TrulicDurationTests
 
     /// <summary>
     /// The set is a function of the VALUE alone, like every other rule in this
-    /// tier: no ambient culture reaches it. A culture whose number and time
-    /// separators differ is the one that would show a leak.
+    /// tier. No ambient culture reaches it. A culture whose number and time
+    /// separators differ would show a leak.
     /// </summary>
     [Fact]
     public void TheAcceptedSet_DoesNotDependOnTheAmbientCulture()

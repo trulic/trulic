@@ -176,11 +176,11 @@ public class EmitterCoercionTableTests
                 names.Add(c.Value);
         }
         // The string-literal row's SET moved to CommonEmitter, where the
-        // manifest emitter reads it too. Derive it from that owner rather than
-        // scraping it back out of this body — the reason it moved is that two
-        // consumers had a list each. What is checked HERE is that the body
-        // still routes to the owner: a deleted call would otherwise drop the
-        // whole set silently, which is the same blindness this gate exists for.
+        // manifest emitter reads it too. It is derived from that owner rather
+        // than scraped back out of this body. It moved because two consumers
+        // each held a list. What is checked HERE is that the body still ROUTES
+        // to the owner. A deleted call would otherwise drop the whole set
+        // silently, which is the blindness this gate exists for.
         if (Regex.IsMatch(body, @"CommonEmitter\.EmitStringLiteralScalar"))
         {
             foreach (var name in CommonEmitter.StringLiteralScalarNames)

@@ -267,23 +267,23 @@ internal static class ExpressionTypes
     public readonly record struct TemporalArithmeticFit(bool IsTemporal, string? Result);
 
     /// <summary>
-    /// The temporal arithmetic table, and the SINGLE owner of it: the binder
-    /// types an expression from it and the analyzer refuses from it, so the
-    /// type a consumer reads and the refusal an author sees can never disagree.
+    /// The temporal arithmetic table, and the SINGLE owner of it. The binder
+    /// types an expression from it, and the analyzer refuses from it. The type
+    /// a consumer reads and the refusal an author sees can never disagree.
     /// <para>
     /// Four rows and their inverse are defined. An instant plus or minus a
-    /// window is an instant; a window plus or minus a window is a window; and
-    /// the difference of two instants is a window, which is the operation a
+    /// window is an instant. A window plus or minus a window is a window. The
+    /// difference of two instants is a window, and that is the operation a
     /// policy constant is usually derived from.
     /// </para>
     /// <para>
     /// Everything else with a temporal operand is REFUSED, and refusing is the
     /// point rather than a gap. C# converts a <c>long</c> to a <c>double</c>
-    /// implicitly, so <c>TimeSpan * Integer</c> would COMPILE and lose
-    /// precision on the way, and <c>Duration + DateTime</c> would be a raw
-    /// CS0019 from generated code. Neither is an answer in this language's
-    /// vocabulary. Multiplying or scaling a window belongs to whatever spec
-    /// defines the unit, which #675 declines to invent.
+    /// implicitly, so <c>Duration * Integer</c> would COMPILE and lose
+    /// precision on the way. <c>Duration + DateTime</c> would be a raw CS0019
+    /// from generated code. Neither is an answer in this language's vocabulary.
+    /// Scaling a window belongs to whatever spec defines the unit, and #675
+    /// declines to invent one.
     /// </para>
     /// <para>
     /// A <c>String</c> operand is NOT this table's question: <c>String + T</c>
@@ -300,7 +300,7 @@ internal static class ExpressionTypes
             return new TemporalArithmeticFit(false, null);
         // `String + T` is TRULIC2106's, so this table declines it and one fault
         // keeps one cause. Every OTHER operator over a String operand is this
-        // table's — nothing else refuses it, and the author would otherwise
+        // table's. Nothing else refuses those, and the author would otherwise
         // read a CS0019 naming a C# type the source never spelled.
         if (op == "+" && (left is "String" || right is "String"))
             return new TemporalArithmeticFit(false, null);

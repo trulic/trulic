@@ -1255,13 +1255,12 @@ public static class DiagnosticCodes
     /// An arithmetic or ordering operator over a <c>DateTime</c> or a
     /// <c>Duration</c> that the language does not define (#675).
     /// <para>
-    /// Six combinations are defined: an instant plus or minus a window, a
-    /// window plus or minus a window, the difference of two instants, and an
-    /// ordering of two operands of one type. Everything else is refused here
-    /// rather than left to the host. C# converts a <c>long</c> to a
-    /// <c>double</c> implicitly, so <c>Duration * Integer</c> COMPILES and
-    /// loses precision, and the rest reach the author as a raw CS0019 from
-    /// generated code.
+    /// Six combinations are defined. An instant takes a window added or
+    /// subtracted. A window takes a window added or subtracted. Two instants
+    /// subtract to a window. Two operands of one type order. Everything else is
+    /// refused here rather than left to the host. C# converts a <c>long</c> to
+    /// a <c>double</c> implicitly, so <c>Duration * Integer</c> COMPILES and
+    /// loses precision. The rest reach the author as a raw CS0019.
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable. A knob here would either restore the
@@ -1274,18 +1273,18 @@ public static class DiagnosticCodes
     /// A string literal in a <c>Duration</c> position is outside the accepted
     /// texts (#675).
     /// <para>
-    /// Two spellings are accepted and a leading <c>P</c> separates them: an ISO
-    /// 8601 duration (<c>P180D</c>, <c>PT1H30M</c>) and .NET <c>TimeSpan</c>
-    /// text (<c>180.00:00:00</c>). A year or a month designator is refused
-    /// separately, because no <c>TimeSpan</c> denotes a calendar span; a text
-    /// with no <c>:</c> is refused because <c>TimeSpan.Parse("5")</c> reads 5
-    /// as five days.
+    /// Two spellings are accepted, and a leading <c>P</c> separates them. One
+    /// is an ISO 8601 duration (<c>P180D</c>, <c>PT1H30M</c>). The other is
+    /// .NET <c>TimeSpan</c> text (<c>180.00:00:00</c>). A year or month
+    /// designator is refused separately, because no <c>TimeSpan</c> denotes a
+    /// calendar span. A text with no <c>:</c> is refused too: <c>TimeSpan.Parse("5")</c>
+    /// reads 5 as five days.
     /// </para>
     /// <para>
     /// The accepted set is <c>TrulicDuration</c>, the same one the boundary
-    /// parser calls, so a text the boundary refuses cannot compile as a
-    /// literal. Hard error, band-2 non-overridable: the alternative is a value
-    /// the author did not write.
+    /// parser calls. A text the boundary refuses cannot compile as a literal.
+    /// Hard error, band-2 non-overridable: the alternative is a value the
+    /// author did not write.
     /// </para>
     /// </summary>
     public const string DurationLiteralNotADuration = "TRULIC2108";

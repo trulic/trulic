@@ -8,52 +8,54 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// Temporal arithmetic, crossed mechanically (#675). The operand-type pair is
-/// the discriminator the fix keys on, so it is a grid dimension in the same
-/// round — crossed against the operator axis rather than sampled.
+/// the discriminator the fix keys on. It is therefore a grid dimension in the
+/// same round, crossed against the operator axis rather than sampled.
 /// <para>
-/// CLEAN IS THE DEFAULT for the combinations §3.1 documents; every other cell
+/// CLEAN IS THE DEFAULT for the combinations §3.1 documents. Every other cell
 /// with a temporal operand must be REFUSED in Trulic vocabulary. Neither half
-/// may be an emit-time CS error, and that is what the classifier measures: it
-/// runs analysis, then Roslyn, so a cell that analyses clean and fails to
-/// compile is a third outcome this grid can see and name.
+/// may be an emit-time CS error. That is what the classifier measures: it runs
+/// analysis, then Roslyn. A cell that analyses clean and fails to compile is a
+/// third outcome this grid can see and name.
 /// </para>
 /// <para>
-/// The type axis is DERIVED from the scalar ABI — every built-in whose name
-/// lowers to a different C# type, minus <c>Void</c>, which no parameter takes.
-/// A scalar that gains an ABI row therefore crosses every operator here
-/// automatically. The EXPECTED side is written down below, in this file, so
-/// the two sides come from different places: reading the same policy on both
-/// would assert a tautology.
+/// The type axis is DERIVED from the scalar ABI. A scalar that gains an ABI row
+/// crosses every operator here automatically. The EXPECTED side is written down
+/// below, in this file, so the two sides come from different places. Reading the
+/// same policy on both would assert a tautology.
 /// </para>
 /// </summary>
 public class TemporalArithmeticGridTests
 {
     /// <summary>
-    /// The operand types, derived from the scalar ABI. A name with no row maps
-    /// to itself and is excluded — it emits as a C# type nothing declares, so
-    /// every cell over it would be CS0246 and say nothing about arithmetic.
+    /// The operand types: the built-in vocabulary, filtered to the names the
+    /// scalar ABI lowers to a different host type.
+    /// <para>
+    /// Read from <c>CommonEmitter.HostMappedScalarNames</c>, which walks the
+    /// vocabulary itself. A hand-written seed filtered by the same predicate
+    /// only looks derived. It can return no more than a subset of the seed. A
+    /// name that gains an ABI row therefore stays invisible until someone
+    /// edits the list.
+    /// </para>
+    /// <para>
+    /// A name with no row maps to itself and is excluded. It emits as a C# type
+    /// nothing declares. Every cell over it would be CS0246, and would say
+    /// nothing about arithmetic.
+    /// </para>
     /// </summary>
-    private static readonly string[] Types = BuildTypeAxis();
-
-    private static string[] BuildTypeAxis() =>
-        new[]
-            {
-                "Integer", "Int64", "Int32", "Decimal", "String", "Boolean",
-                "Uuid", "DateTime", "Date", "Time", "Bytes", "Duration", "Byte", "Void",
-                "Money", "Quantity",
-            }
-            .Where(n => !string.Equals(CommonEmitter.MapType(n), n, StringComparison.Ordinal))
-            .Where(n => !string.Equals(n, "Void", StringComparison.Ordinal))
-            .OrderBy(n => n, StringComparer.Ordinal)
-            .ToArray();
+    private static readonly string[] Types =
+        CommonEmitter.HostMappedScalarNames.OrderBy(n => n, StringComparer.Ordinal).ToArray();
 
     /// <summary>
-    /// The arithmetic and ordering operators the language HAS. Equality is out:
-    /// it lowers through <c>TrulicEquality.AreEqual</c>, one mechanism for every
-    /// type, so a temporal operand raises no question there. <c>%</c> is out
-    /// because the lexer has no such token — measured: a fixture using it fails
-    /// to parse, which is why <c>CommonEmitter.MapOperator</c> carrying a row
-    /// for it is not evidence that the language does.
+    /// The arithmetic and ordering operators the language HAS.
+    /// <para>
+    /// Equality is out. It lowers through <c>TrulicEquality.AreEqual</c>, one
+    /// mechanism for every type, so a temporal operand raises no question there.
+    /// </para>
+    /// <para>
+    /// <c>%</c> is out because the lexer has no such token. Measured: a fixture
+    /// using it fails to parse. <c>CommonEmitter.MapOperator</c> carries a row
+    /// for it, and that row is not evidence that the language does.
+    /// </para>
     /// </summary>
     private static readonly string[] Operators =
         ["+", "-", "*", "/", "<", "<=", ">", ">="];
@@ -122,13 +124,13 @@ public class TemporalArithmeticGridTests
     }
 
     /// <summary>
-    /// What the cell must be. Three rules, in order: a documented combination
-    /// is clean; <c>String + T</c> belongs to TRULIC2106, whose refusal is
-    /// about rendering rather than about time; everything else with a temporal
-    /// operand is TRULIC2107.
+    /// What the cell must be. Three rules apply, in order. A documented
+    /// combination is clean. <c>String + T</c> belongs to TRULIC2106, whose
+    /// refusal is about rendering rather than about time. Everything else with
+    /// a temporal operand is TRULIC2107.
     /// <para>
     /// A <c>/</c> cell carries TRULIC2053 as well, and that is not this rule's
-    /// doing: every division needs a zero guard, whatever it divides. It is
+    /// doing. Every division needs a zero guard, whatever it divides. It is
     /// pinned rather than filtered, so a cell that stopped drawing it is a
     /// visible change.
     /// </para>
@@ -138,7 +140,7 @@ public class TemporalArithmeticGridTests
         if (Documented.Contains(id))
             return "clean";
         // ONE cause for one fault. `String + Duration` renders the Duration
-        // under the ambient culture, which is TRULIC2106's claim and not this
+        // under the ambient culture. That is TRULIC2106's claim, not this
         // rule's, so the temporal rule declines and the cell keeps one code.
         var code = op == "+" && (left == "String" || right == "String")
             ? DiagnosticCodes.ImplicitRendering
@@ -154,10 +156,12 @@ public class TemporalArithmeticGridTests
     /// refusal is one diagnostic rather than two spellings of one.
     /// <para>
     /// The <c>verify</c> row makes each cell a program the pipeline would
-    /// actually run — without one every cell is TRULIC3001 and the grid
-    /// measures the missing verification instead of the arithmetic. Its claim
-    /// is about the SHAPE of the signature: <c>r == r</c> holds for whatever
-    /// the operator denotes, so no sample can move the answer.
+    /// actually run. Without one, every cell is TRULIC3001, and the grid
+    /// measures the missing verification instead of the arithmetic.
+    /// </para>
+    /// <para>
+    /// Its claim is about the SHAPE of the signature. <c>r == r</c> holds for
+    /// whatever the operator denotes, so no sample can move the answer.
     /// </para>
     /// </summary>
     private static string Fixture(string left, string op, string right) => $$"""
@@ -211,26 +215,40 @@ public class TemporalArithmeticGridTests
     }
 
     /// <summary>
-    /// The type axis is not vacuous, and it contains the two operands the whole
+    /// The type axis is not vacuous, and it carries the two operands the whole
     /// grid is about. A derivation that silently returned nothing would make
     /// every theory above pass with no cells at all.
+    /// <para>
+    /// The exclusions are checked against names the vocabulary REALLY holds, so
+    /// each one exercises the filter. <c>Money</c> and <c>Quantity</c> are
+    /// advertised with no ABI row. <c>Byte</c> is the sharper case. It has no
+    /// row either, and its name happens to spell a real BCL type. It is
+    /// excluded for having no row, not for being unspellable.
+    /// </para>
     /// </summary>
     [Fact]
     public void TheTypeAxis_IsDerivedAndCarriesBothTemporalOperands()
     {
         Assert.Contains("DateTime", Types);
         Assert.Contains("Duration", Types);
-        // A name with no ABI row emits as an undeclared C# type, so it cannot
-        // be an operand cell — that exclusion is the derivation working.
+        // A name with no ABI row emits as an undeclared C# type. It cannot be
+        // an operand cell, and that exclusion is the derivation working.
         Assert.DoesNotContain("Money", Types);
         Assert.DoesNotContain("Quantity", Types);
+        Assert.DoesNotContain("Byte", Types);
+
+        // The axis is the vocabulary filtered, never a seed list filtered. A
+        // name the vocabulary omits cannot appear, whatever the ABI says.
+        // `Void` HAS an ABI row (`void`) and is not a built-in type name.
+        // Measured: it is absent for that reason, not by a special case here.
         Assert.DoesNotContain("Void", Types);
+        Assert.Equal("void", CommonEmitter.MapType("Void"));
     }
 
     /// <summary>
     /// Every documented combination names a cell the grid generates. A renamed
     /// operator or type would otherwise turn a pinned-clean cell into an
-    /// unwatched one, which is the failure mode a baseline exists to prevent.
+    /// unwatched one. That is the failure mode a baseline exists to prevent.
     /// </summary>
     [Fact]
     public void EveryDocumentedCombination_NamesACellTheGridGenerates()
@@ -246,10 +264,10 @@ public class TemporalArithmeticGridTests
     }
 
     /// <summary>
-    /// Unary negation is the operator axis's one-operand end, and it is where
-    /// the two temporal types fail differently without a rule: <c>-DateTime</c>
-    /// is CS0023 and <c>-Duration</c> COMPILES, because <c>TimeSpan</c> defines
-    /// a negation this language never gave it.
+    /// Unary negation is the operator axis's one-operand end. Without a rule
+    /// the two temporal types fail differently there. <c>-DateTime</c> is
+    /// CS0023. <c>-Duration</c> COMPILES, because <c>TimeSpan</c> defines a
+    /// negation this language never gave it.
     /// </summary>
     [Theory]
     [InlineData("DateTime")]
@@ -274,9 +292,9 @@ public class TemporalArithmeticGridTests
     }
 
     /// <summary>
-    /// A <c>rounded /</c> carries a rounding mode, and division is refused for
-    /// every temporal pair, so the mode never gets to matter. Reported through
-    /// the same code so the author sees one rule.
+    /// A <c>rounded /</c> carries a rounding mode. Division is refused for
+    /// every temporal pair, so the mode never gets to matter. It reports
+    /// through the same code, so the author sees one rule.
     /// </summary>
     [Fact]
     public void RoundedDivision_OverAWindow_IsRefused()
@@ -300,7 +318,7 @@ public class TemporalArithmeticGridTests
 
     /// <summary>
     /// The refusal an author reads must name a remedy that COMPILES. Each
-    /// message's advised shape is emitted here and put through Roslyn, so the
+    /// message's advised shape is emitted here and put through Roslyn. The
     /// advice cannot drift into a row the table does not define.
     /// </summary>
     [Theory]

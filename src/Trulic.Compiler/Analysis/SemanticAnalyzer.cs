@@ -527,10 +527,10 @@ public sealed class SemanticAnalyzer
                 ImplicitRenderingAnalyzer.Analyze(module, rewrittenModules));
 
         // Phase 24: temporal arithmetic (#675, TRULIC2107). Six combinations of
-        // DateTime and Duration are defined; the rest either compile through an
+        // DateTime and Duration are defined. The rest either compile through an
         // implicit host conversion the domain never stated, or reach the author
-        // as a CS0019 naming a C# type the source does not spell. Runs after
-        // phase 23 so `String + Duration` keeps ONE cause.
+        // as a raw CS0019. Runs after phase 23, so `String + Duration` keeps
+        // ONE cause.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 TemporalArithmeticAnalyzer.Analyze(module, rewrittenModules));

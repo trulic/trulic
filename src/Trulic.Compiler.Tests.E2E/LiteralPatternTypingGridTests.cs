@@ -971,10 +971,10 @@ public class LiteralPatternTypingGridTests
     /// The fixture carries no literal at all, only a wildcard, so nothing here
     /// can fail for a pattern reason. That is what separates "the subject type
     /// does not exist" from "the literal cannot match", and it is what
-    /// disqualified <c>Money</c> — classified from a real table that does not
-    /// govern emission (<c>SortFamily</c>) while <c>CsType</c> has no row for
-    /// it. <c>Duration</c> was the same case until #675 gave it a row, and it
-    /// moved to the measured axis in that commit rather than by re-argument.
+    /// disqualified <c>Money</c>. It is classified from a real table that does
+    /// not govern emission (<c>SortFamily</c>), and <c>CsType</c> has no row
+    /// for it. <c>Duration</c> was the same case until #675 gave it a row. It moved
+    /// to the measured axis in that commit, rather than by re-argument.
     /// </para>
     /// <para>
     /// This also turns the subject axis's exclusion list from prose into data

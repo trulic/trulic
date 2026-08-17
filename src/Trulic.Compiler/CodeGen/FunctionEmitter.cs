@@ -422,10 +422,10 @@ public static class FunctionEmitter
 
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="resolvedCSharpType"/> is eligible
-    /// as an extension-method receiver — everything the scalar ABI does NOT
-    /// lower a built-in name to. Asking the ABI's image rather than restating
-    /// it means a scalar that gains a row stops being a receiver in the same
-    /// commit; the list this replaced had to be edited by hand.
+    /// as an extension-method receiver. That is everything the scalar ABI does
+    /// NOT lower a built-in name to. Asking the ABI's image rather than
+    /// restating it means a scalar that gains a row stops being a receiver in
+    /// the same commit. The list this replaced had to be edited by hand.
     /// </summary>
     private static bool IsEligibleForThisModifier(string resolvedCSharpType) =>
         !CommonEmitter.IsHostScalarType(resolvedCSharpType);

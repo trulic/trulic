@@ -6,15 +6,16 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// <c>Duration</c> gained a scalar ABI row in #675 and stays on the
-/// UNINTERPRETED sort family with <c>ByValue</c> equality. That split is the
-/// deferral #782 owns, and it is the whole point of the deferral: a rule over a
-/// window RUNS and is verified by execution, while the same rule cannot be
-/// PROVED: the encoder has no arithmetic over an uninterpreted sort, and says
-/// so (TRULIC3007).
+/// <c>Duration</c> gained a scalar ABI row in #675. It stays on the
+/// UNINTERPRETED sort family, with <c>ByValue</c> equality.
 /// <para>
-/// Both halves are asserted, because either alone reads as the wrong story: a
-/// decline on its own looks like <c>Duration</c> is unusable, and a passing
+/// That split is the deferral #782 owns. A rule over a window RUNS, and
+/// execution verifies it. The same rule cannot be PROVED. The encoder has no
+/// arithmetic over an uninterpreted sort, and it says so (TRULIC3007).
+/// </para>
+/// <para>
+/// Both halves are asserted here. Either half alone reads as the wrong story.
+/// A decline on its own looks like <c>Duration</c> is unusable. A passing
 /// verify on its own hides that the proof tier declines.
 /// </para>
 /// </summary>
@@ -66,9 +67,8 @@ public class DurationProofDischargeTests : IDisposable
         var run = Run();
         var dump = Dump(run);
 
-        // The ONLY error is the undischarged proof. If anything else refused,
-        // the passing verify row below would be a claim about a different
-        // program than the one #782 is about.
+        // The ONLY error is the undischarged proof. Another refusal would make
+        // the passing verify row below a claim about a different program.
         var errors = run.Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
             .Select(d => d.Code)
@@ -86,10 +86,10 @@ public class DurationProofDischargeTests : IDisposable
         var run = Run();
         var proof = Single(run, "the_cutoff_is_never_after");
 
-        // Unverified, not Failed: the encoder declines to STATE the obligation
+        // Unverified, not Failed. The encoder declines to STATE the obligation
         // rather than finding a counterexample. #782 owns turning this into
-        // Verified, and until it does the decline must stay visible — a Failed
-        // here would claim the rule is wrong, which it is not.
+        // Verified. Until it does, the decline must stay visible. A Failed here
+        // would claim the rule is wrong, and it is not.
         Assert.Equal(VerificationState.Unverified, proof.State);
         Assert.Contains("expected arithmetic operand", proof.Message!, StringComparison.Ordinal);
     }

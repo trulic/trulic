@@ -1123,7 +1123,7 @@ public static class ManifestEmitter
             LiteralKind.Decimal => "decimal",
             LiteralKind.Integer => "decimal",
             LiteralKind.Boolean => "bool",
-            // A string literal spells a handful of scalars beside String; the
+            // A string literal spells a handful of scalars beside String. The
             // set and each host type come from CommonEmitter, the same table
             // ExpressionEmitter builds the value from. Anything else a string
             // literal reaches is text.
