@@ -20,6 +20,12 @@ union SmtSort {
   IntSort
   RealSort
   BoolSort
+  /// A Z3 sequence, which carries length and slicing. `List` moves here so
+  /// `take` and `drop` discharge rather than reporting undischarged (#729,
+  /// ADR-0028). The ELEMENT stays opaque: no claim this encoder discharges
+  /// reads an element, and equality at `List` is still Inexpressible below,
+  /// so two lists are never related whatever they hold.
+  SeqSort
   Uninterpreted
 }
 
@@ -34,6 +40,8 @@ pure SortFamily(typeName: String): SmtSort
     ("Money") == SmtSort.RealSort
     ("String") == SmtSort.Uninterpreted
     ("Invoice") == SmtSort.Uninterpreted
+    ("List") == SmtSort.SeqSort
+    ("Map") == SmtSort.Uninterpreted
   }
 {
   return match typeName {
@@ -43,6 +51,7 @@ pure SortFamily(typeName: String): SmtSort
     "Boolean" => SmtSort.BoolSort
     "Decimal" => SmtSort.RealSort
     "Money" => SmtSort.RealSort
+    "List" => SmtSort.SeqSort
     _ => SmtSort.Uninterpreted
   };
 }
@@ -168,18 +177,26 @@ pure UndeclaredEquality(typeName: String): EqualityEncoding
 /// `=` is exact. A name left on the uninterpreted family is a container,
 /// envelope, union, trait, or type parameter whose declared equality the
 /// encoder has no fields to expand.
+///
+/// A sequence is the third case: it carries length and slicing, and NOT
+/// equality. Z3 would happily equate two sequences of the same sort, and the
+/// element sort is opaque and shared, so that answer would relate two lists
+/// whose Trulic types differ. Refusing keeps the sort change to the claims it
+/// was made for (#729, ADR-0028).
 pure PrimitiveEquality(sort: SmtSort): EqualityEncoding
   verify "Primitive sorts compare by value" {
     (SmtSort.IntSort) == EqualityEncoding.ByValue
     (SmtSort.RealSort) == EqualityEncoding.ByValue
     (SmtSort.BoolSort) == EqualityEncoding.ByValue
     (SmtSort.Uninterpreted) == EqualityEncoding.Inexpressible
+    (SmtSort.SeqSort) == EqualityEncoding.Inexpressible
   }
 {
   return match sort {
     SmtSort.IntSort => EqualityEncoding.ByValue
     SmtSort.RealSort => EqualityEncoding.ByValue
     SmtSort.BoolSort => EqualityEncoding.ByValue
+    SmtSort.SeqSort => EqualityEncoding.Inexpressible
     SmtSort.Uninterpreted => EqualityEncoding.Inexpressible
   };
 }
