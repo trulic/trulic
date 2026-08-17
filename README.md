@@ -1,6 +1,6 @@
 # Trulic: Domain Logic DSL
 
-<img src="logo.svg" alt="Trulic logo" width="96" align="left" />
+<img src="logo.png" alt="Trulic logo" width="96" align="left" />
 
 <!-- mutation-score:start -->
 [![Mutation score](https://img.shields.io/badge/mutation-69.2%25-yellow)](https://github.com/trulic/trulic/actions/workflows/mutation.yml)
