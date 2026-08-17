@@ -181,3 +181,12 @@ static readonly Trulic.Runtime.Locale.Lithuanian -> Trulic.Runtime.Locale!
 static readonly Trulic.Runtime.Locale.Turkic -> Trulic.Runtime.Locale!
 static Trulic.Runtime.TrulicCase.ToLower(string! value, Trulic.Runtime.Locale! locale) -> string!
 static Trulic.Runtime.TrulicCase.ToUpper(string! value, Trulic.Runtime.Locale! locale) -> string!
+Trulic.Runtime.TrulicDuration
+Trulic.Runtime.TrulicDuration.Verdict
+Trulic.Runtime.TrulicDuration.Verdict.CalendarSpan = 2 -> Trulic.Runtime.TrulicDuration.Verdict
+Trulic.Runtime.TrulicDuration.Verdict.DotNet = 1 -> Trulic.Runtime.TrulicDuration.Verdict
+Trulic.Runtime.TrulicDuration.Verdict.Iso = 0 -> Trulic.Runtime.TrulicDuration.Verdict
+Trulic.Runtime.TrulicDuration.Verdict.NotADuration = 3 -> Trulic.Runtime.TrulicDuration.Verdict
+static Trulic.Runtime.TrulicDuration.Classify(string? text) -> Trulic.Runtime.TrulicDuration.Verdict
+static Trulic.Runtime.TrulicDuration.Parse(string! text) -> System.TimeSpan
+static Trulic.Runtime.TrulicDuration.TryParse(string? text, out System.TimeSpan value) -> bool
