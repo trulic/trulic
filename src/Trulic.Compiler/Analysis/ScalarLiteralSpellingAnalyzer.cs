@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -32,16 +31,11 @@ public static class ScalarLiteralSpellingAnalyzer
         var diagnostics = new List<Diagnostic>();
         var seen = new HashSet<SourceLocation>();
 
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var spelling in ScalarLiteralConstructors.Collect(module, allModules))
         {
-            foreach (var node in Descendants(root.Node))
-            {
-                if (node is not CallExpr call) continue;
-                if (ScalarLiteralConstructors.Classify(call) is not { } spelling) continue;
-                Refuse(
-                    diagnostics, seen, spelling.TypeName, spelling.Literal,
-                    $"the type the `{spelling.TypeName}` literal names");
-            }
+            Refuse(
+                diagnostics, seen, spelling.TypeName, spelling.Literal,
+                $"the type the `{spelling.TypeName}` literal names");
         }
 
         foreach (var operand in ScalarLiteralOperands.Collect(module, allModules))
@@ -67,13 +61,5 @@ public static class ScalarLiteralSpellingAnalyzer
         // through two code roots), so the location de-duplicates.
         if (refusal is not null && seen.Add(literal.Location))
             diagnostics.Add(refusal);
-    }
-
-    private static IEnumerable<AstNode> Descendants(AstNode root)
-    {
-        yield return root;
-        foreach (var child in AstWalk.Children(root))
-            foreach (var descendant in Descendants(child))
-                yield return descendant;
     }
 }

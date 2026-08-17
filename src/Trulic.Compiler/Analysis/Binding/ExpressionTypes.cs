@@ -139,7 +139,7 @@ internal static class ExpressionTypes
             // A literal SPELLING denotes a value of the scalar it names —
             // `Instant("…")` is an `Instant` (ADR-0029). Classified before the
             // callee lookup, because nothing declares a function of that name.
-            case CallExpr spelling when ScalarLiteralConstructors.Classify(spelling) is { } hit:
+            case CallExpr spelling when ScalarLiteralConstructors.Classify(spelling, analysis) is { } hit:
                 return Synthesised(hit.TypeName, analysis);
             case CallExpr call:
                 // The callee's DECLARED return type. Null for anything that is

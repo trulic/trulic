@@ -339,6 +339,30 @@ public static class ExpressionEmitter
         _literalOperandTypes = typesByLocation;
 
     /// <summary>
+    /// The literal SPELLINGS the module carries — <c>Instant("…")</c> and its
+    /// siblings — keyed by the call's source location (ADR-0029). Built by
+    /// <c>Analysis.ScalarLiteralConstructors.Map</c>, which can resolve names:
+    /// a module that DECLARES <c>pure DateTime(t: String)</c> owns that call,
+    /// and this emitter cannot tell the two apart on its own.
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<SourceLocation, string>? _literalSpellings;
+
+    /// <summary>Registers the map above. Null clears it.</summary>
+    public static void SetScalarLiteralSpellings(
+        IReadOnlyDictionary<SourceLocation, string>? typesByLocation) =>
+        _literalSpellings = typesByLocation;
+
+    /// <summary>The scalar this call spells a literal of, or null.</summary>
+    private static (string TypeName, LiteralExpr Literal)? LiteralSpellingOf(CallExpr call) =>
+        _literalSpellings is { } spellings
+        && spellings.TryGetValue(call.Location, out var typeName)
+        && call.Arguments.Count == 1
+        && call.Arguments[0] is LiteralExpr { Kind: LiteralKind.String } literal
+            ? (typeName, literal)
+            : null;
+
+    /// <summary>
     /// The type aliases the emitting module DECLARES ITSELF, keyed by simple
     /// name, holding the base type as WRITTEN — one hop, not the terminal. The
     /// chain walk below is the only consumer, and it needs the intermediate
@@ -1808,7 +1832,7 @@ public static class ExpressionEmitter
     /// </summary>
     private static bool IsIntrinsicallyLowered(CallExpr call) =>
         IntrinsicConstructorFor(call) is not null
-        || Analysis.ScalarLiteralConstructors.Classify(call) is not null
+        || LiteralSpellingOf(call) is not null
         || call.Target switch
         {
             QualifiedIdentifierExpr { Parts.Count: >= 2 } dotted
@@ -1831,7 +1855,7 @@ public static class ExpressionEmitter
         // `DateTime("…")`, `Duration("…")`, `Uuid("…")` (ADR-0029). Lowered
         // through the same table a target-typed string literal uses, so the two
         // spellings of one value emit the same C#.
-        if (Analysis.ScalarLiteralConstructors.Classify(call) is { } spelling
+        if (LiteralSpellingOf(call) is { } spelling
             && CommonEmitter.EmitStringLiteralScalar(
                 spelling.TypeName, EmitLiteral(spelling.Literal)) is { } literalValue)
         {

@@ -295,6 +295,35 @@ public class TimeTypeSetTests
     }
 
     // -------------------------------------------------------------------------
+    // Silence corpus. TRULIC2109 is a non-overridable band-2 error, so an
+    // over-fire refuses a legal program with no way to suppress it.
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Legal programs the new rules must stay quiet on. Each one carries a text
+    /// that LOOKS like a case the rules refuse, and each is refused for no
+    /// reason: the position states a different type, or no type at all.
+    /// </summary>
+    [Theory]
+    // An instant text in an `Instant` position stays legal — the rule keys on
+    // the declared type, never on the shape of the text.
+    [InlineData("pure F(): Instant { return Instant(\"2026-01-01T00:00:00Z\"); }")]
+    [InlineData("pure F(a: Instant): Boolean { return a >= \"2026-01-01T00:00:00Z\"; }")]
+    // A plain String holds any text at all. Neither rule reaches it.
+    [InlineData("pure F(): String { return \"2026-01-01T00:00:00Z\"; }")]
+    [InlineData("pure F(s: String): Boolean { return s >= \"2026-01-01T00:00:00Z\"; }")]
+    [InlineData("pure F(s: String): Boolean { return s == \"2026-01-01T09:30\"; }")]
+    // Two string literals name no type to read, so the operand rule declines.
+    [InlineData("pure F(): Boolean { return \"2026-01-01T00:00:00Z\" == \"2026-01-01T09:30\"; }")]
+    // A zoneless text in a zoneless position is the accepted case.
+    [InlineData("pure F(): DateTime { return DateTime(\"2026-01-01T09:30\"); }")]
+    [InlineData("pure F(a: DateTime): Boolean { return a >= \"2026-01-01T09:30\"; }")]
+    // A dotted head is a call or a member path, never a literal spelling.
+    [InlineData("pure DateTime(t: String): String { return t; }\npure F(): String { return DateTime(\"2026-01-01T00:00:00Z\"); }")]
+    public void TheNewRules_StaySilentOnLegalPrograms(string body)
+    {
+        Assert.Empty(Codes("module Test.Silence\n" + body));
+    }
 
     /// <summary>
     /// The verify rows an emitted module carries, ready to run. Analysis must

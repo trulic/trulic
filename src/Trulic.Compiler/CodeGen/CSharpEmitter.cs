@@ -101,6 +101,11 @@ public static class CSharpEmitter
         // below, so the locations the map holds are the ones EmitBinary sees.
         ExpressionEmitter.SetScalarLiteralOperandTypes(
             Analysis.ScalarLiteralOperands.Map(module, allModules ?? [module]));
+        // ADR-0029: the literal spellings. A module that DECLARES a callable of
+        // the same name owns that call, and this map is built where names
+        // resolve, so the emitter never has to guess from the head alone.
+        ExpressionEmitter.SetScalarLiteralSpellings(
+            Analysis.ScalarLiteralConstructors.Map(module, allModules ?? [module]));
         // #645: register the module's OWN type aliases, so a value entering a
         // multi-hop chain gets each hop's conversion spelled out. Local only —
         // an intermediate hop is written into this module's file, and only a

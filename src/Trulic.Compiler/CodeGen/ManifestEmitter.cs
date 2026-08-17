@@ -165,6 +165,8 @@ public static class ManifestEmitter
         // function body, so it needs the same target-typed literal operands.
         ExpressionEmitter.SetScalarLiteralOperandTypes(
             Analysis.ScalarLiteralOperands.Map(module, [module, .. importedModules]));
+        ExpressionEmitter.SetScalarLiteralSpellings(
+            Analysis.ScalarLiteralConstructors.Map(module, [module, .. importedModules]));
         // #645: the module's own type aliases, for the same reason a verify row
         // needs the field registry — a row's input is coerced to the
         // parameter's declared type through the same EmitCoerced. Local only;
