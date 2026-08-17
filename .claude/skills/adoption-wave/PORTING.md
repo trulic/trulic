@@ -69,6 +69,24 @@ Writing these during the port costs minutes. Discovering them from mutation outp
 
 `///` attaches to declarations and to shape, union, and error fields. It does not attach to `example`, `verify`, or transition arrows (#742), and a `//` comment inside a `verify` block is relocated into the function body by the formatter (#754). Until those land, carry the sentence in the block's title string — several narrowly-titled `verify` blocks read better than one broad block with comments anyway, and the titles reach the generated docs.
 
+## Keep domain claims out of the seam tests
+
+**If it can be written as a `verify` row, it is not a seam test.** The seam-test file holds only what the `.trulic` file structurally cannot say.
+
+This is not tidiness. `compile mutate`'s oracle is `verify` rows and nothing else — the host suite is invisible to it — so a domain claim written as a host test silently weakens the only instrument that measures whether the specification constrains anything.
+
+What legitimately belongs there, measured across 47 seam tests in one port (70% were permanent, and none of these five kinds ever goes away):
+
+- **The host type is weaker than the domain type.** A union flattened onto `(Enum, T?)`, an `Option` projected to a nullable, a field the domain proves always present that the record declares optional. The compiler cannot check the narrowing; a test must.
+- **Parsing and classification** — a taxonomy string, a URL, a meta-field. A DSL that owned these would be worse.
+- **Representation width** — a `double` feed against a counted domain.
+- **Sentinel resolution** — and note a sentinel is a property of a *column*, not of a type, so one shared conversion cannot serve two columns that disagree.
+- **The instant contract** — ADR-0022 refuses an offset-less host value rather than guessing, which pushes a decision about stored data onto the adopter. That test is the feature working, not a workaround.
+
+The rest is blocker-shaped and disappears when the blocker closes: enum adapters (#353), duration windows (#675), tuple mapping.
+
+Audit the file when a wave closes, and check each candidate against the row it supposedly duplicates — **read the body, not the name.** An audit done from test names alone put the misplaced share three times too high, and deleting on it would have cost real coverage.
+
 ## Trace requirements as you go
 
 `fulfills("SPEC-n")` links a rule to the requirement it satisfies, and the generated docs render it as a link when `trulic.json` carries a `trackers` template. Retiring a BDD suite gives up traceability; this is what returns it.
