@@ -84,8 +84,8 @@ value never carried.
 `Date` and `Time` taken from a `DateTimeOffset` read the **UTC** component.
 
 ADR-0029 supersedes this rule. A projection takes a named `Zone`, through
-`Instant.in(zone)`. The rule above stands until the pull requests that close
-#795 land.
+`Instant.in(zone)`. The projection rule stated at the head of this section
+stands until #795 lands.
 
 This does **not** follow from the rule above, and the ADR must not claim that it
 does. Both the civil component and the UTC component come from the value, so

@@ -68,6 +68,11 @@ accepted instant formats. So the code names the part the host must supply, and
 never blames the zone for an unrelated defect. The refusal is a soundness floor,
 so no `trulic.json` key lowers it.
 
+**[ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md) narrows
+this code.** `MissingTimeZone` will apply to an `Instant` field only. A zoneless
+`DateTime` field will take a host `Kind.Unspecified` value. The code itself does
+not change, and this section holds until #794 and #795 land.
+
 The code also promises that its remedy **works**: every text it fires on is an
 accepted text with the zone removed, so supplying the zone is enough. A text
 carrying no time of day is therefore `InvalidFormat`, not `MissingTimeZone` —

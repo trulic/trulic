@@ -81,8 +81,8 @@ Trulic code lives in three tiers with distinct stability and import rules. Keepi
 
 **[ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)
 supersedes the intrinsic time names above.** `DateTime` becomes a zoneless
-`Date` and `Time`, and the intrinsics gain `Instant`, `Period` and `Zone`.
-`ZonedDate` is withdrawn. #794 and #795 carry the rewrite.
+`Date` and `Time`, and the intrinsics gain `Instant` and `Zone`. `ZonedDate` is
+withdrawn. #794 and #795 carry the rewrite.
 
 **Where does X go?**
 

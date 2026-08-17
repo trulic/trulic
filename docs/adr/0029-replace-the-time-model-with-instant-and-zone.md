@@ -17,9 +17,9 @@ So this ADR does not add a calendar to the present type set. It replaces the
 type set.
 
 This ADR records a decision. It does not describe the current tree. The remedy
-lands in the pull requests that close #794 to #798. Each surface that restates
-the model gains a marker here. No surface is rewritten here, because the types
-do not exist yet.
+lands in the pull requests that close #794 to #798. §3.1, §10.5,
+`docs/parse-codes.md`, `docs/architecture.md`, `CONTEXT.md` and ADR-0022 gain a
+marker here. This ADR rewrites none of them, because the types do not exist yet.
 
 ## Decision
 
@@ -95,8 +95,9 @@ zone, because a `Date` carries a calendar label already.
 `.in` costs one grammar change. `in` lexes to `TokenKind.In` today, and no
 parser rule reads that kind. `Parser.ParseMemberName` admits four keyword names
 after a dot: `Map`, `Some`, `Exists` and `Forall`. So `.in(zone)` needs
-`TokenKind.In` in that same allowlist. The widening is cheap, because
-`TokenKind.In` has no other consumer. #795 carries it.
+`TokenKind.In` in that same allowlist. `SemanticTokensHandler` also reads
+`TokenKind.In`, as a keyword. So `.in(zone)` would colour as a keyword, not as
+a member. #795 carries both changes.
 
 **Up to the timeline rejects.** `DateTime.at(Zone)` declares two rejection
 kinds, and a rule that converts upward declares the same two.
@@ -198,9 +199,13 @@ only. A zone-data difference changes which day a payment falls on.
   is accepted, and no tier ships a compatibility shim.
 - Each tier adds a BREAKING entry under `[Unreleased]` in `CHANGELOG.md`. Each
   tier also adds a migration note to the usage guide.
-- §3.1, §10.5, `docs/architecture.md` and ADR-0022 carry a marker to this ADR.
-  The pull requests that change the behaviour rewrite them.
+- §3.1, §10.5, `docs/parse-codes.md`, `docs/architecture.md`, `CONTEXT.md` and
+  ADR-0022 carry a marker to this ADR. The pull requests that change the
+  behaviour rewrite them.
 - `.in(zone)` needs one grammar change, stated above. #795 carries it.
+- `MissingTimeZone` narrows to `Instant`. A zoneless `DateTime` field takes a
+  host `Kind.Unspecified` value, so the boundary accepts that value. ADR-0022
+  refuses it today, for every time-typed field.
 - ADR-0022 keeps its ingress rules. This ADR supersedes its projection rule and
   its `DateTime` naming.
 - The CI zone matrix in ADR-0022 keeps running. It gains a machine with an older
