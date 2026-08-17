@@ -1065,8 +1065,8 @@ reports nothing. Rename by hand, and count.
 
 **Do this, in order.**
 
-1. Count the occurrences first. `grep -c 'DateTime' *.trulic` gives the number
-   you must account for.
+1. Count the occurrences first. `grep -ro 'DateTime' --include='*.trulic' .`
+   piped to `wc -l` gives the number you must account for.
 2. Rename EVERY `DateTime` to `Instant`, mechanically. Before this release no
    zoneless type existed, so every occurrence meant a point in time.
 3. Compile, and read the three codes above. `TRULIC2001` catches `ZonedDate`,
