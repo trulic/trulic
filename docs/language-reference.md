@@ -649,6 +649,12 @@ Example C# mapping:
 | `Duration`  | `TimeSpan`             | A fixed number of ticks — a window, never a calendar span. Two literal spellings, and the arithmetic below. |
 | `Uuid`      | `Guid`                 | Canonical RFC 4122.                                |
 
+**[ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)
+supersedes the `DateTime` row and the `ZonedDate` row.** `DateTime` becomes a
+zoneless `Date` and `Time`, and `Instant` takes the timeline role. `ZonedDate`
+is withdrawn. #794 and #795 carry the rewrite. The table above describes the
+tree as it stands.
+
 **Host instants: the offset comes from the value, never from the machine.** A
 `DateTime` is one exact instant, so a boundary parser accepts a host value only
 when that value carries its own offset. The rule is one line, and
@@ -4554,6 +4560,10 @@ The Money template provides currency-guarded `Add`/`Subtract`/`Multiply` and com
 ## 10.5 BusinessCalendar (Proposed Backing: Nager.Date)
 
 Safe date calculation logic.
+
+**[ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)
+withdraws this section.** Holidays are domain data, not language. A host
+supplies a holiday calendar as a `List`. A tier under #793 removes the section.
 
 ---
 
