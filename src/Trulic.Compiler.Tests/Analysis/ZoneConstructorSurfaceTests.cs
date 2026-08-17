@@ -1,6 +1,10 @@
 using System;
 using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -62,19 +66,102 @@ public class ZoneConstructorSurfaceTests
     }
 
     /// <summary>
-    /// The runtime type carries public members the language does not offer,
-    /// because emitted code lives in another assembly and calls them. Naming
-    /// them here states which members the analyzer must keep refusing — and
-    /// <c>Named</c> is the one that reaches a run-time throw rather than a
-    /// Roslyn error.
+    /// EVERY public member the runtime type carries, derived rather than
+    /// listed. Emitted code lives in another assembly, so those members are
+    /// public; the language offers three of them and refuses the rest.
+    /// <para>
+    /// Derived because a hand-written list probed with <c>GetMethod</c> could
+    /// not see a PROPERTY at all — <c>Zone.Utc.Id</c> reached one, and the gate
+    /// that was supposed to notice was blind to it by construction.
+    /// </para>
+    /// </summary>
+    public static TheoryData<string> PublicRuntimeMembers()
+    {
+        var data = new TheoryData<string>();
+        foreach (var name in typeof(Trulic.Runtime.Zone)
+            .GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static
+                | BindingFlags.DeclaredOnly)
+            .Where(m => m.MemberType is MemberTypes.Method or MemberTypes.Property)
+            .Select(m => m.Name)
+            .Where(n => !n.StartsWith("get_", StringComparison.Ordinal)
+                && !n.StartsWith("set_", StringComparison.Ordinal)
+                && !n.StartsWith("op_", StringComparison.Ordinal)
+                && n is not ("Equals" or "GetHashCode" or "ToString"))
+            .Distinct(StringComparer.Ordinal))
+        {
+            data.Add(name);
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// Every public runtime member is either one the surface NAMES, or one the
+    /// analyzer REFUSES. Asserted by running the analyzer rather than by
+    /// reading the list, so the claim is about behaviour.
     /// </summary>
     [Theory]
-    [InlineData("Named")]
-    [InlineData("Project")]
-    [InlineData("OffsetAt")]
-    public void APublicRuntimeMember_IsNotPartOfTheLanguageSurface(string member)
+    [MemberData(nameof(PublicRuntimeMembers))]
+    public void APublicRuntimeMember_IsEitherNamedBySurface_OrRefused(string member)
     {
-        Assert.NotNull(typeof(Trulic.Runtime.Zone).GetMethod(member));
-        Assert.Null(ZoneConstructors.Named(member));
+        var refusals = Refusals($"Zone.{member}");
+
+        if (ZoneConstructors.Named(member) is not null)
+        {
+            // A constructor written in its own form is silent; the wrong form
+            // has its own rows in ZoneConstructorAnalyzerTests.
+            return;
+        }
+
+        var refusal = Assert.Single(refusals);
+        Assert.Equal(DiagnosticCodes.InvalidZoneConstructor, refusal.Code);
+        Assert.Contains(member, refusal.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The host ABI is reached through a longer path too. `Zone.Utc.Id`
+    /// compiled and answered, because the analyzer matched a two-part path
+    /// only.
+    /// </summary>
+    [Theory]
+    [InlineData("Zone.Utc.Id")]
+    [InlineData("Zone.Utc.Whatever")]
+    [InlineData("Zone.Of(\"UTC\").Id")]
+    public void APathThroughAZone_IsRefused(string expression)
+    {
+        var refusal = Assert.Single(
+            Refusals(expression), d => d.Message.Contains("offers none", StringComparison.Ordinal));
+
+        Assert.Equal(DiagnosticCodes.InvalidZoneConstructor, refusal.Code);
+    }
+
+    private static List<Diagnostic> Refusals(string expression)
+    {
+        var module = TrulicParser.Parse(
+            "module Test.Surface\n"
+            + "pure Rule(): Boolean\n"
+            + "{\n"
+            + $"  return TrulicText.Of({expression}) == \"x\";\n"
+            + "}");
+
+        return ZoneConstructorAnalyzer.Analyze(module, [module]).ToList();
+    }
+
+    /// <summary>
+    /// The derivation is not vacuous, and it reaches the two members that
+    /// matter: <c>Named</c> throws at run time, and <c>Id</c> is a PROPERTY the
+    /// old probe could not see.
+    /// </summary>
+    [Fact]
+    public void TheDerivedMemberSet_ReachesTheHostAbi()
+    {
+        var members = PublicRuntimeMembers()
+            .Cast<object[]>()
+            .Select(row => (string)row[0])
+            .ToArray();
+
+        Assert.Contains("Named", members);
+        Assert.Contains("Id", members);
+        Assert.Contains("Project", members);
+        Assert.Contains("OffsetAt", members);
     }
 }

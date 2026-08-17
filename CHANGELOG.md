@@ -40,8 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read it. The language server now colours every keyword a member position
   accepts as a member rather than as a keyword, which also corrects `.map`,
   `.exists` and `.forall`.
-  **`Trulic.Runtime` ships an IANA time zone release and reads no host zone
-  data.** The host reads zone rules from the operating system and names zones
+  **`Trulic.Runtime` ships IANA release 2025b and reads no host zone data.**
+  Every identifier the release defines exists, and that includes the `backward`
+  aliases — `Zone.Of("US/Eastern")` and `Zone.Of("Asia/Calcutta")` both compile.
+  The committed `zone-identifiers.txt` is the whole set. The host reads zone rules from the operating system and names zones
   differently on each platform, so two machines disagree while both rules stay
   `pure`. Purity closes the ambient-zone hole; it does not close the
   data-version hole. `System.TimeZoneInfo` therefore joins the purity denylist,

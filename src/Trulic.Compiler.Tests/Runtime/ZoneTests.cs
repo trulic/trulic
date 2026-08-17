@@ -318,6 +318,34 @@ public class ZoneTests
         Assert.Equal(id, TrulicText.Of(Zone.Of(id)));
     }
 
+    /// <summary>
+    /// The three rows §3.1.2 gained for the built-in types that have no literal
+    /// spelling. Each renders a DECISION rather than the host default: a record
+    /// prints `Sunday { }` on its own, which is the shape §3.1.2 names as what
+    /// must not happen.
+    /// </summary>
+    [Fact]
+    public void AWeekdayAndALocaleRenderAsTheirVariantName()
+    {
+        Assert.Equal("Sunday", TrulicText.Of(Trulic.Runtime.DayOfWeek.Sunday));
+        Assert.Equal("Wednesday", TrulicText.Of(Trulic.Runtime.DayOfWeek.Wednesday));
+        Assert.Equal("Turkic", TrulicText.Of(Locale.Turkic));
+        Assert.Equal("Invariant", TrulicText.Of(Locale.Invariant));
+    }
+
+    /// <summary>
+    /// The rendering stops at the built-in unions, and §3.1.2 says so. A
+    /// user-declared record still prints the host default, which is what makes
+    /// extending it a separate decision rather than a detail.
+    /// </summary>
+    [Fact]
+    public void ADeclaredRecordStillRendersThroughTheHostDefault()
+    {
+        Assert.Equal("Active { }", TrulicText.Of(new Active()));
+    }
+
+    private sealed record Active;
+
     [Fact]
     public void AStatedOffsetRendersAsThatOffset()
     {

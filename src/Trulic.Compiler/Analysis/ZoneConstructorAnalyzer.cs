@@ -67,8 +67,16 @@ public static class ZoneConstructorAnalyzer
                 ValidateCall(target.Parts[1], call, diagnostics);
                 skip = target;
                 break;
-            case QualifiedIdentifierExpr { Parts.Count: 2 } value when value.Parts[0] == Owner:
+            case QualifiedIdentifierExpr { Parts.Count: >= 2 } value when value.Parts[0] == Owner:
                 ValidateValue(value, diagnostics);
+                break;
+            // A member read off a CONSTRUCTED zone — `Zone.Of("UTC").Id`. The
+            // parser gives this shape rather than a dotted name, because the
+            // call breaks the name up, so the path rule above cannot see it.
+            case MemberAccessExpr { Object: CallExpr { Target: QualifiedIdentifierExpr
+                    { Parts.Count: 2 } constructed } } read
+                when constructed.Parts[0] == Owner:
+                diagnostics.Add(Refuse(MemberOfAZone($"{string.Join(".", constructed.Parts)}(…).{read.MemberName}"), read.Location));
                 break;
         }
 
@@ -80,6 +88,17 @@ public static class ZoneConstructorAnalyzer
     private static void ValidateValue(QualifiedIdentifierExpr value, List<Diagnostic> diagnostics)
     {
         var member = value.Parts[1];
+
+        // A path that CONTINUES past the constructor reads a member of the
+        // runtime type. `Zone.Utc.Id` compiled and answered, and
+        // `Zone.Utc.Whatever` was analysis-clean then Roslyn-red. Nothing in
+        // the surface carries a member, so the whole path is refused.
+        if (value.Parts.Count > 2)
+        {
+            diagnostics.Add(Refuse(MemberOfAZone(string.Join(".", value.Parts)), value.Location));
+            return;
+        }
+
         if (ZoneConstructors.Named(member) is { IsValue: true }) return;
 
         diagnostics.Add(Refuse(
@@ -254,6 +273,15 @@ public static class ZoneConstructorAnalyzer
         }
         return true;
     }
+
+    /// <summary>
+    /// The refusal for a path that reads a member OFF a zone. The runtime type
+    /// carries public members because emitted code lives in another assembly,
+    /// and the language offers none of them.
+    /// </summary>
+    private static string MemberOfAZone(string path) =>
+        $"'{path}' reads a member of a `Zone`, and a `Zone` offers none. Pass the zone to "
+        + "`.in(zone)`, which is the one projection it has.";
 
     private static Diagnostic Refuse(string message, SourceLocation location) =>
         new(DiagnosticCodes.InvalidZoneConstructor, message, DiagnosticSeverity.Error, location);

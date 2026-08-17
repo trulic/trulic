@@ -1,5 +1,14 @@
 # proof-status schema changelog
 
+The schema is `docs/spec/proof-status.schema.json`, and it describes the
+sidecar `compile proof export-cache` writes. External consumers read the
+committed file, and CI diffs it, so the shape is a contract.
+
+**When the shape changes**: bump `schemaVersion` in the schema, add an entry
+below, and update `ProofStatusSidecarSchemaTests` — it pins the version literal
+and asserts a bijection between the schema's properties and what the writer
+emits, so a change with no bump fails the build.
+
 ## 0.2
 
 Adds `zoneDataVersion`, the bundled IANA time zone release a discharge ran

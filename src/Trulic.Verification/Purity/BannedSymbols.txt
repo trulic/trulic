@@ -79,11 +79,13 @@ M:System.DateTime.ToUniversalTime
 M:System.DateTimeOffset.ToLocalTime
 P:System.DateTimeOffset.LocalDateTime
 F:System.DateTimeKind.Local
-# A zone-less value promoted to an instant takes the machine's offset, and
-# neither spelling names a zone: `new DateTimeOffset(dateTime)` and the
-# implicit conversion the compiler inserts (#724).
-M:System.DateTimeOffset.#ctor(System.DateTime)
-M:System.DateTimeOffset.op_Implicit(System.DateTime)~System.DateTimeOffset
+# The seventh route — a zone-less value PROMOTED to an instant, which takes the
+# machine's offset — is not expressible here, and the gate owns it in tier 2b
+# instead. Two entries were tried and both were inert: matching drops the
+# signature (`StripSignature`), so `#ctor(System.DateTime)` would ban every
+# `DateTimeOffset` constructor including the legal two-argument one; and the
+# implicit conversion the compiler inserts has no name for tier 1 to resolve.
+# An entry that cannot fire is worse than none, because a reader counts it.
 
 # --- Ambient locale (non-determinism across environments) ---
 P:System.Globalization.CultureInfo.CurrentCulture

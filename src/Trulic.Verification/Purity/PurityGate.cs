@@ -113,11 +113,13 @@ internal static class PurityGate
                 cancellationToken.ThrowIfCancellationRequested();
 
                 // A zone-less value PROMOTED to an instant takes the machine's
-                // offset, and the compiler inserts that conversion — there is
-                // no name for tier 1 to resolve, so the denylist cannot reach
-                // it (#724, #795). The other six host-zone routes are named
-                // symbols and sit in `BannedSymbols.txt`.
-                if (node is ExpressionSyntax promoted && IsAmbientZonePromotion(model, promoted))
+                // offset (#724, #795). BOTH spellings live here rather than in
+                // the denylist: the compiler INSERTS the implicit conversion,
+                // so tier 1 has no name to resolve, and the explicit
+                // constructor cannot be banned by name because matching drops
+                // the signature and would take the legal two-argument form with
+                // it. The other six host-zone routes are named symbols.
+                if (IsAmbientZonePromotion(model, node, cancellationToken))
                 {
                     Report(node, "System.DateTimeOffset",
                         "extern implementation converts a zone-less 'System.DateTime' to a "
@@ -181,23 +183,35 @@ internal static class PurityGate
     }
 
     /// <summary>
-    /// A static field that is neither <c>const</c> nor <c>readonly</c>. The
-    /// <c>readonly</c>-over-a-mutable-reference case (e.g. mutating a
-    /// <c>static readonly byte[]</c>) is intentionally not flagged — escape
-    /// analysis to catch it is disproportionate, and constant lookup tables
-    /// (crypto S-boxes) are the common, legitimate shape (ADR-0005).
-    /// </summary>
-    /// <summary>
-    /// Whether an expression is a zone-less value being promoted to an instant.
+    /// Whether a node promotes a zone-less value to an instant, which takes the
+    /// offset from the machine's zone.
     /// <para>
-    /// The compiler INSERTS this conversion, so it carries no name for tier 1
-    /// to resolve and the denylist cannot express it. The offset comes from
-    /// the machine's zone, and nothing in the source text says so.
+    /// Two spellings, and the denylist can express neither. The compiler
+    /// INSERTS the implicit conversion, so it carries no name for tier 1 to
+    /// resolve. The explicit one-argument constructor has a name, but matching
+    /// drops the signature — banning it would take the legal
+    /// <c>new DateTimeOffset(value, offset)</c> with it.
     /// </para>
     /// </summary>
-    private static bool IsAmbientZonePromotion(SemanticModel model, ExpressionSyntax expression)
+    private static bool IsAmbientZonePromotion(
+        SemanticModel model, SyntaxNode node, CancellationToken cancellationToken)
     {
-        var info = model.GetTypeInfo(expression);
+        // The explicit constructor, in both its named and target-typed forms.
+        if (node is BaseObjectCreationExpressionSyntax creation)
+        {
+            var constructed = model.GetSymbolInfo(creation, cancellationToken).Symbol;
+            if (constructed is IMethodSymbol { MethodKind: MethodKind.Constructor } ctor
+                && ctor.ContainingType.ToDisplayString() == "System.DateTimeOffset"
+                && ctor.Parameters.Length == 1
+                && ctor.Parameters[0].Type.ToDisplayString() == "System.DateTime")
+            {
+                return true;
+            }
+        }
+
+        // The conversion the compiler inserts.
+        if (node is not ExpressionSyntax expression) return false;
+        var info = model.GetTypeInfo(expression, cancellationToken);
         if (info.Type is null || info.ConvertedType is null) return false;
         if (SymbolEqualityComparer.Default.Equals(info.Type, info.ConvertedType)) return false;
 
@@ -205,6 +219,13 @@ internal static class PurityGate
             && info.ConvertedType.ToDisplayString() == "System.DateTimeOffset";
     }
 
+    /// <summary>
+    /// A static field that is neither <c>const</c> nor <c>readonly</c>. The
+    /// <c>readonly</c>-over-a-mutable-reference case (e.g. mutating a
+    /// <c>static readonly byte[]</c>) is intentionally not flagged — escape
+    /// analysis to catch it is disproportionate, and constant lookup tables
+    /// (crypto S-boxes) are the common, legitimate shape (ADR-0005).
+    /// </summary>
     private static bool IsMutableStatic(FieldDeclarationSyntax field)
     {
         var mods = field.Modifiers;

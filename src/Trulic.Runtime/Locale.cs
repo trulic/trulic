@@ -14,7 +14,7 @@ namespace Trulic.Runtime;
 /// fourth variant would have to come from Unicode adding one.
 /// </para>
 /// </summary>
-public abstract record Locale
+public abstract record Locale : IBuiltInVariant
 {
     private Locale() { }
 
@@ -39,5 +39,4 @@ public abstract record Locale
     /// <summary>The Lithuanian tailoring, which keeps the dot on a lowercased
     /// <c>i</c> under an accent.</summary>
     public static readonly Locale Lithuanian = new Variants.Lithuanian();
-
 }

@@ -17,7 +17,7 @@ namespace Trulic.Runtime;
 /// <c>TypeMappingPolicy.CsType</c> holds that mapping.
 /// </para>
 /// </summary>
-public abstract record DayOfWeek
+public abstract record DayOfWeek : IBuiltInVariant
 {
     private DayOfWeek() { }
 
@@ -56,5 +56,4 @@ public abstract record DayOfWeek
 
     /// <summary>Sunday.</summary>
     public static readonly DayOfWeek Sunday = new Variants.Sunday();
-
 }

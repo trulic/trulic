@@ -11,7 +11,7 @@ namespace Trulic.Runtime;
 /// invalid-state case is a typed, matchable variant named <c>InvalidState</c>,
 /// never a stringly-typed sentinel.
 /// </summary>
-public abstract record InvalidStateError
+public abstract record InvalidStateError : IBuiltInVariant
 {
     private InvalidStateError() { }
 

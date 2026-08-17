@@ -964,8 +964,7 @@ return s.Label + " @ " + s.At.text
 ```
 
 `.text` is a function of the **value alone** — no ambient culture, no ambient
-time zone — and for every type with a Trulic literal spelling it produces that
-spelling, so the text parses back to the same value through the boundary parser:
+time zone:
 
 | Type | `.text` |
 | :--- | :--- |
@@ -977,10 +976,26 @@ spelling, so the text parses back to the same value through the boundary parser:
 | `Uuid` | canonical RFC 4122 |
 | `Bytes` | lowercase hex |
 | `String` | the value itself |
+| `Zone` | the identifier the zone was built from — `Europe/Stockholm`, `UTC`, or `+05:30` |
+| `DayOfWeek` | the variant name — `Sunday` |
+| `Locale` | the variant name — `Turkic` |
 
-That round trip is what makes each format a decision rather than a preference:
-`.text` emits the same spellings §3.1 accepts, so a value can leave the domain
-as text and come back without a format being agreed anywhere else.
+**Every type with a Trulic LITERAL SPELLING round-trips.** `.text` emits the
+same spelling §3.1 accepts, so a value leaves the domain as text and comes back
+with no format agreed anywhere else. That round trip is what makes each of
+those formats a decision rather than a preference.
+
+The last three rows render, and they do not round-trip. None of the three has a
+literal spelling: a `Zone` is built by a constructor, and a weekday or a locale
+is named by a variant reference. Each rendering is still a decision, because the
+language declares all three types and states what they print. `InvalidStateError`
+follows the same rule and prints `InvalidState`.
+
+**A user-declared union renders through the host default**, and prints
+`Active { }` rather than `Active`. So does a module's OWN union that takes a
+built-in union's name. The rendering stops there because a change would move
+`.text` in every existing program, which is its own decision rather than a
+detail of this table.
 
 **Case mapping is explicit about its locale: `.toLower` / `.toUpper`.** Comparison
 is ordinal and stays so, but a domain that must treat `"Aftonbladet.se"` and

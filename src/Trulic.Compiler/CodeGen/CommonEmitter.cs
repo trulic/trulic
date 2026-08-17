@@ -64,7 +64,7 @@ public static class CommonEmitter
     /// (checked arithmetic) at the emit sites in ExpressionEmitter.
     /// </summary>
     public static string MapType(string trulicType) =>
-        RebindsBuiltInUnion(trulicType)
+        RebindsANameThisTierMapped(trulicType)
             ? trulicType
             : TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(trulicType);
 
@@ -80,26 +80,34 @@ public static class CommonEmitter
         System.Collections.Generic.IReadOnlyCollection<string>? names) => _reboundBuiltIns = names;
 
     /// <summary>
-    /// Whether this module declares its own type of a BUILT-IN UNION's name, in
-    /// which case the scalar ABI does not apply to it.
+    /// The built-in names THIS TIER gave a scalar-ABI row: <c>Zone</c> and
+    /// <c>DayOfWeek</c> (#795, ADR-0029). Neither had one before it.
     /// <para>
-    /// Scoped to the built-in unions — <c>Locale</c> and <c>DayOfWeek</c> —
-    /// because those are the names this tier gave an ABI row. A module may
-    /// legally declare <c>union DayOfWeek</c>, and exhaustiveness then answers
-    /// from the DECLARED union; mapping the type position to the runtime type
-    /// while the arms match the declared one made the two halves disagree about
-    /// one program (CS8121).
+    /// A module may legally declare a type of either name, and every consumer
+    /// then answers from the DECLARATION — exhaustiveness reads the declared
+    /// union, and a declared shape's members are its own. Mapping the type
+    /// position to the runtime type while the rest of the pipeline reads the
+    /// declaration makes the halves disagree about one program: measured,
+    /// CS8121 for a union, CS1061 for a shape or an entity, CS0029 for an
+    /// alias.
     /// </para>
     /// <para>
-    /// The wider family — a module's own <c>union Boolean</c> reaching
-    /// <c>bool</c> — is #653 and is deliberately NOT changed here. This tier
-    /// must not ADD an instance; it does not undertake to close the family.
+    /// Scoped to these two names ON PURPOSE. <c>Instant</c>, <c>Date</c>,
+    /// <c>Boolean</c> and the rest behave the same way and predate this tier —
+    /// that is #653, and closing the family is its own change. The rule here is
+    /// narrower: a tier must not ADD an instance of a known defect family.
+    /// <c>ZoneRebindScopeTests</c> pins both halves of that decision.
     /// </para>
     /// </summary>
-    private static bool RebindsBuiltInUnion(string name) =>
+    internal static readonly System.Collections.Generic.IReadOnlyCollection<string>
+        NamesThisTierMapped = new[] { "Zone", "DayOfWeek" };
+
+    /// <summary>Whether this module declares its own type of one of those
+    /// names, in which case the scalar ABI does not apply to it.</summary>
+    private static bool RebindsANameThisTierMapped(string name) =>
         _reboundBuiltIns is { } rebound
         && rebound.Contains(name)
-        && Analysis.VariantDomains.IsBuiltInUnionName(name);
+        && NamesThisTierMapped.Contains(name);
 
     /// <summary>
     /// The C# name of a segment that owns a VARIANT — the head of
@@ -127,6 +135,11 @@ public static class CommonEmitter
         && reboundNames?.Contains(ownerName) != true
             ? TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(ownerName)
             : ownerName;
+
+    /// <summary>The BUILT-IN names the module being emitted rebinds, for a gate
+    /// that has to know what was registered.</summary>
+    internal static System.Collections.Generic.IReadOnlyCollection<string>? ReboundBuiltInNames =>
+        _reboundBuiltIns;
 
     /// <summary>
     /// The scalars a STRING literal spells, with the C# expression that builds

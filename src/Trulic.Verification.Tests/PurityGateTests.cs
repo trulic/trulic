@@ -125,6 +125,11 @@ public class PurityGateTests : IDisposable
     [InlineData("zone-local-date-time", "return System.BitConverter.GetBytes(System.DateTimeOffset.UnixEpoch.LocalDateTime.Ticks);", "LocalDateTime")]
     [InlineData("zone-local-kind", "return System.BitConverter.GetBytes((int)System.DateTimeKind.Local);", "Local")]
     [InlineData("zone-implicit-promotion", "System.DateTimeOffset o = new System.DateTime(2026, 1, 1); return System.BitConverter.GetBytes(o.Ticks);", "DateTimeOffset")]
+    // The same promotion written out. The denylist cannot express it: matching
+    // drops the signature, so banning the constructor by name would take the
+    // legal two-argument form with it.
+    [InlineData("zone-explicit-promotion", "return System.BitConverter.GetBytes(new System.DateTimeOffset(new System.DateTime(2026, 1, 1)).Ticks);", "DateTimeOffset")]
+    [InlineData("zone-target-typed-promotion", "System.DateTimeOffset o = new(new System.DateTime(2026, 1, 1)); return System.BitConverter.GetBytes(o.Ticks);", "DateTimeOffset")]
     public void ImpureApi_FiresTrulic3011_NamingTheApi(string _, string body, string expectedSymbolFragment)
     {
         var run = RunWithImpl("Bytes", body);

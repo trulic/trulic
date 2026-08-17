@@ -113,35 +113,94 @@ public class ZoneSurfaceRefusalTests
     }
 
     /// <summary>
-    /// A module that DECLARES its own `Zone` owns the name, so the constructor
-    /// analyzer must decline rather than refuse the module's own member. This
-    /// is the tier-1 lesson (#794) applied to the new analyzer.
+    /// A module that DECLARES its own <c>Zone</c> owns the name, in EVERY
+    /// declaration form and in every tier.
+    /// <para>
+    /// This tier gave <c>Zone</c> a scalar-ABI row, and it had none before. So
+    /// a declared <c>Zone</c> had its type position mapped to the runtime type
+    /// while the rest of the pipeline read the declaration — measured, CS8121
+    /// for a union, CS1061 for a shape or an entity, CS0029 for an alias. Each
+    /// case analysed clean and failed at Roslyn, which is a NEW instance of
+    /// #653 added by the tier whose theme is closing such holes.
+    /// </para>
+    /// <para>
+    /// The earlier version of this test asserted only that no TRULIC2110 was
+    /// reported, and it passed through all of that. Building the module is what
+    /// makes the claim mean something.
+    /// </para>
     /// </summary>
-    [Fact]
-    public void ADeclaredZone_OwnsItsOwnMembers()
+    [Theory]
+    [InlineData("""
+        shape Zone {
+          Label: String
+
+          example Utc {
+            Label: "UTC"
+          }
+        }
+
+        pure LabelOf(): String
+          verify "the module's own zone" {
+            () == "UTC"
+          }
+        {
+          return Zone.Utc.Label;
+        }
+        """)]
+    [InlineData("""
+        entity Zone {
+          Id: Uuid
+          Label: String
+
+          example Utc {
+            Id: "11111111-1111-1111-1111-111111111111"
+            Label: "UTC"
+          }
+        }
+
+        pure LabelOf(): String
+          verify "the module's own zone" {
+            () == "UTC"
+          }
+        {
+          return Zone.Utc.Label;
+        }
+        """)]
+    [InlineData("""
+        union Zone {
+          Utc
+          Stated
+        }
+
+        pure LabelOf(z: Zone): String
+          verify "the module's own zone" {
+            (Zone.Utc) == "utc"
+            (Zone.Stated) == "stated"
+          }
+        {
+          return match z {
+            Utc => "utc"
+            Stated => "stated"
+          };
+        }
+        """)]
+    [InlineData("""
+        type Zone: String
+
+        pure LabelOf(z: Zone): String
+          verify "the module's own zone" {
+            ("UTC") == "UTC"
+          }
+        {
+          return z;
+        }
+        """)]
+    public void ADeclaredZone_OwnsItsOwnMembers(string declaration)
     {
-        var module = TrulicParser.Parse(
-            """
-            module Test.OwnZone
+        var module = TrulicParser.Parse("module Test.OwnZone\n\n" + declaration);
 
-            shape Zone {
-              Label: String
-
-              example Utc {
-                Label: "UTC"
-              }
-            }
-
-            pure LabelOf(): String
-              verify "the module's own zone" {
-                () == "UTC"
-              }
-            {
-              return Zone.Utc.Label;
-            }
-            """);
-
-        Assert.DoesNotContain(Errors(module), d => d.Code == DiagnosticCodes.InvalidZoneConstructor);
+        Assert.Empty(Errors(module));
+        Assert.True(Compiles(module), "a module's own `Zone` must emit against its own declaration");
     }
 
     /// <summary>
