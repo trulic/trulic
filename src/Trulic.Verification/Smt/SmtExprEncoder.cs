@@ -569,9 +569,15 @@ internal sealed class SmtExprEncoder
             "Z3's sequence theory has no reverse, and a recursive definition over an unbounded "
             + "sequence returns unknown — which reports unverified and fails the build rather "
             + "than declining (ADR-0028)",
+        // Says what the encoder ACTUALLY does before saying why widening it
+        // would not help. Naming the array first described a model this
+        // encoder does not build — the same mistake as a refusal that named
+        // the Z3 sort `Seq` where the user wrote `List`.
         "keys" or "values" =>
-            "a Z3 array is a total function with no enumerable domain, so no term yields the "
-            + "finite list this member returns (ADR-0028)",
+            "a `Map` encodes as an uninterpreted sort — an opaque value with no structure — so "
+            + "no term yields the finite list this member returns. Encoding it as a Z3 array "
+            + "would not help: an array is a total function with no enumerable domain "
+            + "(ADR-0028)",
         "toLower" or "toUpper" =>
             "`String` is an uninterpreted sort and no case-mapping axioms exist, so the encoder "
             + "could only relate two mappings when their inputs are already equal — which refuses "

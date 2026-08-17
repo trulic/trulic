@@ -21,8 +21,10 @@ not `Verified`, so the boundary is committed rather than incidental.
 Z3's sequence theory has no reverse primitive. A recursive definition over an
 unbounded sequence is the only route, and it commonly returns `unknown`.
 
-Z3 arrays are total functions with no enumerable domain, so no term yields the
-finite key list that `keys` and `values` must produce.
+A `Map` stays on the uninterpreted family — an opaque value with no structure —
+so no term yields the finite key list that `keys` and `values` must produce.
+Encoding it as a Z3 array, the obvious widening, would not change that: arrays
+are total functions with no enumerable domain.
 
 `String` is an uninterpreted sort. Even with string theory, no case-mapping
 axioms exist, so `toLower` can only be an uninterpreted function. Then

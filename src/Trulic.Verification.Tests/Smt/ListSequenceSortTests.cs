@@ -288,6 +288,18 @@ pure Backwards(xs: List<Integer>): Integer
         AssertRefused(r);
     }
 
+    /// <summary>
+    /// The refusal must describe the encoding this encoder actually builds.
+    /// <para>
+    /// It claimed a `Map` was a Z3 ARRAY. It is not — the policy answers
+    /// <c>SortFamily("Map") == Uninterpreted</c>, pinned by its own verify row
+    /// — so the message explained a model that does not exist. That is the same
+    /// defect as a refusal naming the Z3 sort <c>Seq</c> where the user wrote
+    /// <c>List</c>, which this change also fixes, and nothing caught either one
+    /// because asserting <c>Refused</c> alone never reads the reason. This
+    /// assertion is why the pair cannot drift apart again.
+    /// </para>
+    /// </summary>
     [Fact]
     public void Refuses_Keys()
     {
@@ -303,6 +315,7 @@ pure KeyCount(m: Map<String, Integer>): Integer
 }
 ");
         AssertRefused(r);
+        Assert.Contains("uninterpreted", r.Detail!, StringComparison.Ordinal);
     }
 
     [Fact]
