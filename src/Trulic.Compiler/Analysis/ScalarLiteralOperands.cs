@@ -44,18 +44,10 @@ public static class ScalarLiteralOperands
     /// is the executable roots PLUS the <c>verify</c> / <c>proof</c> /
     /// <c>conjecture</c> rows, <c>example</c> values and <c>@Tag(…)</c>
     /// arguments. The question is "what text will be lowered".
-    /// </summary>
-    public static IReadOnlyList<TargetTypedLiteral> Collect(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
-    {
-        if (module is null) throw new System.ArgumentNullException(nameof(module));
-        if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
-        return Collect(module, ModuleAnalysis.Build(module, allModules));
-    }
-
-    /// <summary>
-    /// <see cref="Collect(ModuleDecl, IReadOnlyList{ModuleDecl})"/> over an
-    /// analysis the caller already built.
+    /// <para>
+    /// The caller supplies the analysis, because every consumer already holds
+    /// one.
+    /// </para>
     /// </summary>
     internal static IReadOnlyList<TargetTypedLiteral> Collect(
         ModuleDecl module, ModuleAnalysis analysis)

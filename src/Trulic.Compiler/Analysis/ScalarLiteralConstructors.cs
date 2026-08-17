@@ -84,20 +84,11 @@ public static class ScalarLiteralConstructors
     /// the executable roots PLUS the <c>verify</c> / <c>proof</c> /
     /// <c>conjecture</c> rows, <c>example</c> values and <c>@Tag(…)</c>
     /// arguments. The question is "what text will be lowered".
-    /// </summary>
-    public static IReadOnlyList<Spelling> Collect(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
-    {
-        if (module is null) throw new System.ArgumentNullException(nameof(module));
-        if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
-        return Collect(module, ModuleAnalysis.Build(module, allModules));
-    }
-
-    /// <summary>
-    /// <see cref="Collect(ModuleDecl, IReadOnlyList{ModuleDecl})"/> over an
-    /// analysis the caller already built.
-    /// <see cref="ScalarLiteralOperands.EmitMaps"/> needs this and the operand
-    /// walk, and pays for one build.
+    /// <para>
+    /// The caller supplies the analysis, because every consumer already holds
+    /// one. <see cref="ScalarLiteralOperands.EmitMaps"/> needs this walk and
+    /// the operand walk, and pays for one build.
+    /// </para>
     /// </summary>
     internal static IReadOnlyList<Spelling> Collect(ModuleDecl module, ModuleAnalysis analysis)
     {
