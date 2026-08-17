@@ -1,0 +1,38 @@
+module Probe
+
+union Wrapper {
+  Wrapped(V: Decimal)
+  Empty
+}
+
+/// Control: a user union's payload binding resolves inside a block-bodied arm.
+pure UserBlock(w: Wrapper): Decimal
+  verify "user union, block arm" {
+    (Wrapper.Wrapped(3.0)) == 3.0
+    (Wrapper.Empty) == 0.0
+  }
+{
+  match w {
+    Wrapped(v) => {
+      return v;
+    }
+    Empty => return 0.0
+  };
+}
+
+/// Under test: the same shape over `Option` refuses with TRULIC2002 on `v`.
+/// The single-expression arm spelling passes analysis and fails Roslyn instead
+/// (probes/637-option-subject-match).
+pure OptionBlock(x: Option<Decimal>): Decimal
+  verify "option, block arm" {
+    (Some(3.0)) == 3.0
+    (None) == 0.0
+  }
+{
+  match x {
+    Some(v) => {
+      return v;
+    }
+    None => return 0.0
+  };
+}

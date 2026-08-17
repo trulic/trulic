@@ -483,6 +483,166 @@ public class CollectionMapIntrinsicsE2ETests
         Assert.Equal(2, (int)method.Invoke(null, [TrulicMap.Of(("a", 1), ("b", 2))])!);
     }
 
+    /// <summary>
+    /// <c>.length</c> over a list-producing intrinsic's result — the #728 shape.
+    /// The grid pins that these COMPILE; this pins the count they return, so a
+    /// materialization that loses or duplicates elements fails here rather than
+    /// passing as "it compiles now".
+    /// </summary>
+    [Theory]
+    [InlineData("items.filter(x => x > 0)", 2)]
+    [InlineData("items.map(x => x + 1)", 3)]
+    [InlineData("items.sort(x => x)", 3)]
+    [InlineData("items.filter(x => x > 0).map(x => x + 1)", 2)]
+    public void Length_OnListProducingIntrinsicResult_ReturnsElementCount(
+        string receiver, int expected)
+    {
+        var asm = CompileToAssembly($$"""
+            module Test.Coll
+            pure Direct(items: List<Int32>): Int32
+            {
+              return {{receiver}}.length;
+            }
+
+            pure Bound(items: List<Int32>): Int32
+            {
+              let ys = {{receiver}};
+              return ys.length;
+            }
+
+            pure CallForm(items: List<Int32>): Int32
+            {
+              return {{receiver}}.length();
+            }
+            """);
+
+        var input = TrulicList.Of(-1, 2, 3);
+
+        foreach (var name in new[] { "Direct", "Bound", "CallForm" })
+            Assert.Equal(expected, (int)GetFunction(asm, "Test.Coll", name).Invoke(null, [input])!);
+    }
+
+    /// <summary>
+    /// One list type appears in the emitted surface — #728's second acceptance
+    /// criterion, stated as a property over the emitted text.
+    /// <para>
+    /// Asserting the RETURNED value's type cannot state this: a declared return
+    /// type applies the implicit conversion, so the call hands back a
+    /// <c>TrulicList</c> whichever type the intrinsic produced. The type split
+    /// is only observable where no declared type coerces it — an intermediate
+    /// <c>var</c> binding — and it is the emitted text that says so.
+    /// <c>ImmutableDictionary</c> stays legal: the boundary parsers emit it, and
+    /// no intrinsic dispatches on it.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void EmittedSurface_CarriesNoImmutableList()
+    {
+        var emitted = CSharpEmitter.Emit(TrulicParser.Parse("""
+            module Test.Coll
+            pure Bound(items: List<Int32>): Int32
+            {
+              let ys = items.filter(x => x > 0);
+              let zs = ys.map(x => x + 1);
+              let ws = zs.sort(x => x);
+              return ws.length;
+            }
+
+            pure Nested(items: List<Int32>): List<Int32>
+            {
+              return items.filter(x => x > 0).map(x => x + 1).sort(x => x);
+            }
+            """)).ToList();
+
+        Assert.NotEmpty(emitted);
+        foreach (var file in emitted)
+        {
+            Assert.DoesNotContain("ImmutableList", file.SourceText, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// The CALL spelling of <c>.length</c> on each receiver the member accepts.
+    /// <c>ExpressionEmitter</c> has carried a branch for this form throughout,
+    /// but <c>length</c> was absent from <c>IntrinsicMemberCalls</c>, so the
+    /// unknown-member-call analyzer refused the program before the branch could
+    /// run (#728).
+    /// </summary>
+    [Fact]
+    public void LengthCallForm_OnEveryReceiver_ReturnsTheSameCountAsTheMemberForm()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure ListSize(items: List<Int32>): Int32
+            {
+              return items.length();
+            }
+
+            pure MapSize(m: Map<String, Int32>): Int32
+            {
+              return m.length();
+            }
+
+            pure TextSize(s: String): Int32
+            {
+              return s.length();
+            }
+            """);
+
+        Assert.Equal(3, (int)GetFunction(asm, "Test.Coll", "ListSize")
+            .Invoke(null, [TrulicList.Of(1, 2, 3)])!);
+        Assert.Equal(2, (int)GetFunction(asm, "Test.Coll", "MapSize")
+            .Invoke(null, [TrulicMap.Of(("a", 1), ("b", 2))])!);
+        Assert.Equal(4, (int)GetFunction(asm, "Test.Coll", "TextSize")
+            .Invoke(null, ["café"])!);
+    }
+
+    /// <summary>
+    /// `.text` is the other built-in projection (#724), and it carried the same
+    /// vocabulary split as `.length`: the emitter lowers both spellings, but
+    /// `text` was absent from <c>IntrinsicMemberCalls</c>, so the analyzer
+    /// refused the CALL form on every receiver — and suggested `get`, which
+    /// renders nothing. Both spellings must produce the one rendering.
+    /// </summary>
+    [Fact]
+    public void TextCallForm_MatchesTheMemberForm()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure ListMember(items: List<Int32>): String
+            {
+              return items.text;
+            }
+
+            pure ListCall(items: List<Int32>): String
+            {
+              return items.text();
+            }
+
+            pure NumberCall(n: Integer): String
+            {
+              return n.text();
+            }
+
+            pure FlagCall(b: Boolean): String
+            {
+              return b.text();
+            }
+            """);
+
+        var input = TrulicList.Of(1, 2, 3);
+        var member = (string)GetFunction(asm, "Test.Coll", "ListMember").Invoke(null, [input])!;
+        var call = (string)GetFunction(asm, "Test.Coll", "ListCall").Invoke(null, [input])!;
+
+        Assert.Equal(member, call);
+        Assert.Equal("[1, 2, 3]", call);
+        Assert.Equal("-1234", (string)GetFunction(asm, "Test.Coll", "NumberCall")
+            .Invoke(null, [-1234L])!);
+        // Trulic's spelling, not the host's `True` (§3.1.2).
+        Assert.Equal("true", (string)GetFunction(asm, "Test.Coll", "FlagCall")
+            .Invoke(null, [true])!);
+    }
+
     // -----------------------------------------------------------------
     // List.Repeat — count-driven list construction.
     // -----------------------------------------------------------------
@@ -521,5 +681,297 @@ public class CollectionMapIntrinsicsE2ETests
         var method = GetFunction(asm, "Test.Coll", "Total");
 
         Assert.Equal(12.0m, (decimal)method.Invoke(null, [TrulicList.Of(1.0m, 2.0m, 3.0m)])!);
+    }
+
+    /// <summary>
+    /// `take` and `drop` are documented total, so the count is unrestricted and
+    /// the boundaries are the claim: past the length, at zero, and negative.
+    /// A `Take(int)` lowering would not survive the first row — an `Integer`
+    /// emits as `long` (#729).
+    /// </summary>
+    [Theory]
+    [InlineData(2L, new[] { 10, 20 })]
+    [InlineData(3L, new[] { 10, 20, 30 })]
+    [InlineData(99L, new[] { 10, 20, 30 })]
+    [InlineData(0L, new int[0])]
+    [InlineData(-1L, new int[0])]
+    [InlineData(long.MaxValue, new[] { 10, 20, 30 })]
+    public void Take_ClampsAtBothEnds(long count, int[] expected)
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure First(items: List<Int32>, n: Integer): List<Int32>
+            {
+              return items.take(n);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "First");
+        var result = (TrulicList<int>)method.Invoke(null, [TrulicList.Of(10, 20, 30), count])!;
+
+        Assert.Equal(TrulicList.Of(expected), result);
+    }
+
+    [Theory]
+    [InlineData(1L, new[] { 20, 30 })]
+    [InlineData(3L, new int[0])]
+    [InlineData(99L, new int[0])]
+    [InlineData(0L, new[] { 10, 20, 30 })]
+    [InlineData(-1L, new[] { 10, 20, 30 })]
+    [InlineData(long.MaxValue, new int[0])]
+    public void Drop_ClampsAtBothEnds(long count, int[] expected)
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Rest(items: List<Int32>, n: Integer): List<Int32>
+            {
+              return items.drop(n);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Rest");
+        var result = (TrulicList<int>)method.Invoke(null, [TrulicList.Of(10, 20, 30), count])!;
+
+        Assert.Equal(TrulicList.Of(expected), result);
+    }
+
+    /// <summary>
+    /// `sort` then `reverse` is the descending rank #729 needs. A negated key
+    /// gives it for a number and cannot for a `String`, which is why `reverse`
+    /// exists rather than a descending flag on `sort`.
+    /// </summary>
+    [Fact]
+    public void Reverse_ComposesWithSort_ForDescendingRankOnAStringKey()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Ranked(items: List<String>): List<String>
+            {
+              return items.sort(s => s).reverse();
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Ranked");
+        var input = TrulicList.Of("pear", "apple", "fig");
+        var result = (TrulicList<string>)method.Invoke(null, [input])!;
+
+        Assert.Equal(TrulicList.Of("pear", "fig", "apple"), result);
+    }
+
+    [Fact]
+    public void Reverse_OnTheEmptyList_IsTheEmptyList()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Flip(items: List<Int32>): List<Int32>
+            {
+              return items.reverse();
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Flip");
+        var result = (TrulicList<int>)method.Invoke(null, [TrulicList.Of<int>()])!;
+
+        Assert.Equal(TrulicList.Of<int>(), result);
+    }
+
+    /// <summary>
+    /// §3.12 promises `keys` in ASCENDING KEY ORDER, so the written order must
+    /// not reach the result. The literal here is written c, a, b for that
+    /// reason — an insertion-ordered store would pass a sorted-input test
+    /// (#431, #729).
+    /// </summary>
+    [Fact]
+    public void Keys_AscendByKey_NotByWrittenOrder()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Ks(): List<String>
+            {
+              return Map<String, Int32> { "c": 3, "a": 1, "b": 2 }.keys;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Ks");
+        var result = (TrulicList<string>)method.Invoke(null, [])!;
+
+        Assert.Equal(TrulicList.Of("a", "b", "c"), result);
+    }
+
+    /// <summary>`values` follows the SAME order, so a key and its value stay
+    /// aligned across the two projections — the only way to read a pair back
+    /// while `entries` is deferred for want of a tuple type (ADR-0027).</summary>
+    [Fact]
+    public void Values_FollowTheirKeys_NotTheWrittenOrder()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Vs(): List<Int32>
+            {
+              return Map<String, Int32> { "c": 3, "a": 1, "b": 2 }.values;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Vs");
+        var result = (TrulicList<int>)method.Invoke(null, [])!;
+
+        Assert.Equal(TrulicList.Of(1, 2, 3), result);
+    }
+
+    [Fact]
+    public void KeysAndValues_OnTheEmptyMap_AreEmpty()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Ks(m: Map<String, Int32>): List<String>
+            {
+              return m.keys;
+            }
+            pure Vs(m: Map<String, Int32>): List<Int32>
+            {
+              return m.values;
+            }
+            """);
+
+        var empty = new TrulicMap<string, int>();
+        Assert.Equal(TrulicList.Of<string>(),
+            (TrulicList<string>)GetFunction(asm, "Test.Coll", "Ks").Invoke(null, [empty])!);
+        Assert.Equal(TrulicList.Of<int>(),
+            (TrulicList<int>)GetFunction(asm, "Test.Coll", "Vs").Invoke(null, [empty])!);
+    }
+
+    /// <summary>Both spellings of each zero-argument Map member, since the
+    /// parenless one reached a verbatim member access before #729.</summary>
+    [Fact]
+    public void KeysAndValues_CarryBothSpellings()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure KsProp(m: Map<String, Int32>): List<String>
+            {
+              return m.keys;
+            }
+            pure KsCall(m: Map<String, Int32>): List<String>
+            {
+              return m.keys();
+            }
+            """);
+
+        var input = new TrulicMap<string, int>().Set("a", 1).Set("b", 2);
+        var expected = TrulicList.Of("a", "b");
+
+        Assert.Equal(expected, (TrulicList<string>)GetFunction(asm, "Test.Coll", "KsProp").Invoke(null, [input])!);
+        Assert.Equal(expected, (TrulicList<string>)GetFunction(asm, "Test.Coll", "KsCall").Invoke(null, [input])!);
+    }
+
+    /// <summary>
+    /// The rule #729 was filed for: a fold into a map, read back as a list.
+    /// The issue's claim was that grouping had "no expression in the language
+    /// at all", because no empty-map seed existed to fold into.
+    /// </summary>
+    [Fact]
+    public void FoldIntoAMap_ThenReadItBack_ExpressesGrouping()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Distinct(ms: List<String>): List<String>
+            {
+              return ms.fold(Map<String, Int32> { }, acc => m => acc.set(m, 1)).keys;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Distinct");
+        var input = TrulicList.Of("b", "a", "b", "c", "a");
+        var result = (TrulicList<string>)method.Invoke(null, [input])!;
+
+        Assert.Equal(TrulicList.Of("a", "b", "c"), result);
+    }
+
+    [Fact]
+    public void MapLiteral_LastWriteWinsOnADuplicateKey()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Dup(): Int32
+            {
+              return Map<String, Int32> { "a": 1, "a": 2 }.get("a").Value;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Dup");
+
+        Assert.Equal(2, (int)method.Invoke(null, [])!);
+    }
+
+    /// <summary>
+    /// The locale is an ARGUMENT, so the same input under two locales gives two
+    /// answers on one machine — which is the whole point: ambient culture is
+    /// banned, a named one is an ordinary input (#729, ADR-0026).
+    /// </summary>
+    [Theory]
+    [InlineData("Invariant", "I", "i")]
+    [InlineData("Turkic", "I", "\u0131")]
+    [InlineData("Lithuanian", "I", "i")]
+    [InlineData("Invariant", "AFTONBLADET.SE", "aftonbladet.se")]
+    public void ToLower_TakesItsLocaleFromTheArgument(string locale, string input, string expected)
+    {
+        var asm = CompileToAssembly($$"""
+            module Test.Case
+            pure Fold(s: String): String
+            {
+              return s.toLower(Locale.{{locale}});
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Case", "Fold");
+
+        Assert.Equal(expected, (string)method.Invoke(null, [input])!);
+    }
+
+    /// <summary>
+    /// The documented LIMIT of a case mapping. ADR-0026 says it does not merge
+    /// `ß` with `ss` and does not decompose `ﬀ`, because Trulic offers no case
+    /// fold. A future "fix" that swapped in a folding table would fail here,
+    /// which is the point: the limit is a decision, not an oversight.
+    /// </summary>
+    [Theory]
+    [InlineData("stra\u00dfe", "STRA\u00dfE")]
+    [InlineData("\ufb00", "\ufb00")]
+    public void ToUpper_IsACaseMapping_NotACaseFold(string input, string expected)
+    {
+        var asm = CompileToAssembly("""
+            module Test.Case
+            pure Up(s: String): String
+            {
+              return s.toUpper(Locale.Invariant);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Case", "Up");
+
+        Assert.Equal(expected, (string)method.Invoke(null, [input])!);
+    }
+
+    /// <summary>
+    /// The #729 grouping key: fold case-insensitively, so two spellings of one
+    /// media name land in one bucket. This is the rule the issue could not
+    /// write, in miniature.
+    /// </summary>
+    [Fact]
+    public void CaseInsensitiveGrouping_MergesTwoSpellingsIntoOneKey()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Case
+            pure Merge(ms: List<String>): List<String>
+            {
+              return ms.fold(Map<String, Int32> { }, acc => m => acc.set(m.toLower(Locale.Invariant), 1)).keys;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Case", "Merge");
+        var input = TrulicList.Of("Aftonbladet.se", "AFTONBLADET.SE", "expressen.se");
+        var result = (TrulicList<string>)method.Invoke(null, [input])!;
+
+        Assert.Equal(TrulicList.Of("aftonbladet.se", "expressen.se"), result);
     }
 }

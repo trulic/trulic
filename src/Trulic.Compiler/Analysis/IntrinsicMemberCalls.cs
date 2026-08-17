@@ -21,7 +21,10 @@ public static class IntrinsicMemberCalls
         "add", "contains", "containsKey", "get", "set",
         "map", "filter", "sort", "split",
         "fold", "reduce", "any", "exists", "some", "all", "forall", "every",
-        "head", "firstOrNone",
+        "head", "firstOrNone", "length", "text",
+        "take", "drop", "reverse",
+        "keys", "values",
+        "toLower", "toUpper",
     };
 
     /// <summary>
@@ -46,7 +49,31 @@ public static class IntrinsicMemberCalls
         "any", "exists", "some", "all", "forall", "every",
     };
 
-    // Read-only VIEWS over the two sets, initialized after them (static field
+    /// <summary>
+    /// The intrinsics that take no argument, so a receiver alone names the
+    /// whole projection and the parentheses are optional: <c>xs.head</c> means
+    /// <c>xs.head()</c>.
+    /// <para>
+    /// Owned here, beside the name list, for the reason the Boolean set is: the
+    /// emitter must answer "does this parenless member access lower as an
+    /// intrinsic", and that is this question. Every other intrinsic needs an
+    /// argument — a predicate, a key selector, a seed, a count — so a parenless
+    /// spelling of one names no complete operation and stays an ordinary member
+    /// access.
+    /// </para>
+    /// <para>
+    /// Membership is not free-form: <c>ZeroArityAreAllReserved</c> pins every
+    /// name here as an intrinsic, and the receiver grid crosses the parenless
+    /// spelling of each against every receiver shape.
+    /// </para>
+    /// </summary>
+    private static readonly HashSet<string> ZeroArity = new(StringComparer.Ordinal)
+    {
+        "head", "firstOrNone", "length", "text", "reverse",
+        "keys", "values",
+    };
+
+    // Read-only VIEWS over the sets, initialized after them (static field
     // initializers run in textual order). Exposing the backing HashSet as
     // IReadOnlyCollection lets any caller cast it back and mutate the
     // vocabulary that decides emit behaviour, process-wide — the interface is
@@ -57,6 +84,9 @@ public static class IntrinsicMemberCalls
 
     private static readonly ReadOnlyCollection<string> BooleanResultsView =
         new(BooleanResults.ToList());
+
+    private static readonly ReadOnlyCollection<string> ZeroArityView =
+        new(ZeroArity.ToList());
 
     /// <summary>Returns true if <paramref name="name"/> is a reserved intrinsic member-call name.</summary>
     public static bool IsReserved(string name) => Names.Contains(name);
@@ -73,6 +103,18 @@ public static class IntrinsicMemberCalls
     /// every one of them against the emitted C# rather than trusting the set.
     /// </summary>
     public static IReadOnlyCollection<string> BooleanResultNames => BooleanResultsView;
+
+    /// <summary>
+    /// Returns true if <paramref name="name"/> names an intrinsic that takes no
+    /// argument, so a parenless member access spells the whole projection.
+    /// </summary>
+    public static bool ZeroArgument(string? name) => name is not null && ZeroArity.Contains(name);
+
+    /// <summary>
+    /// The zero-argument intrinsic names, so a test can cross the parenless
+    /// spelling of every one of them rather than trusting the set.
+    /// </summary>
+    public static IReadOnlyCollection<string> ZeroArgumentNames => ZeroArityView;
 
     /// <summary>
     /// All intrinsic member-call names, exposed as "did you mean?" candidates

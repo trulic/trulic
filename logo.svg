@@ -1,13 +1,7 @@
 <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-    <style>
-        :root {
-            --c-primary: #7C3AED;
-            --c-secondary: #10B981;
-        }
-    </style>
-    <polygon points="5,25 95,25 85,38 15,38" fill="var(--c-primary)"></polygon>
-    <rect x="20" y="50" width="60" height="10" fill="var(--c-primary)" rx="1"></rect>
-    <rect x="35" y="38" width="12" height="57" fill="var(--c-secondary)"></rect>
-    <rect x="53" y="38" width="12" height="57" fill="var(--c-secondary)"></rect>
-    <rect x="47" y="50" width="6" height="10" fill="var(--c-primary)"></rect>
+    <polygon points="5,25 95,25 85,38 15,38" fill="#7C3AED"></polygon>
+    <rect x="20" y="50" width="60" height="10" fill="#7C3AED" rx="1"></rect>
+    <rect x="35" y="38" width="12" height="57" fill="#10B981"></rect>
+    <rect x="53" y="38" width="12" height="57" fill="#10B981"></rect>
+    <rect x="47" y="50" width="6" height="10" fill="#7C3AED"></rect>
 </svg>

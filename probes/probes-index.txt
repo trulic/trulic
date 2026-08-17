@@ -99,4 +99,10 @@
 718-namespace-using-ignores-import-list
 722-byte-list-literal-argument
 724-string-plus-datetime-renders-by-machine
+725-option-block-arm-binding
+728-filter-length-chain
+728-length-on-filter-result
+729-option-match
+731-field-named-after-element-type
 739-untyped-member-access-reads-machine
+743-transition-verify-rejects-unresolved

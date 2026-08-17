@@ -375,4 +375,26 @@ public class RuntimeAbiTests
         Assert.Equal("true", TrulicText.Of(true));
         Assert.Equal("false", TrulicText.Of(false));
     }
+
+    /// <summary>
+    /// The empty results of `take` and `drop` are the CACHED empty array, not a
+    /// fresh one per call. A review asked for `Enumerable.Empty` on the ground
+    /// that the collection expression `[]` allocates; it does not — an empty
+    /// collection expression targeting <see cref="IEnumerable{T}"/> lowers to
+    /// `Array.Empty`. Reference equality is the observable, so the claim is
+    /// settled here rather than by reading IL (#769 review).
+    /// </summary>
+    [Fact]
+    public void TruncationEmptyResults_AreTheCachedEmpty_NotAFreshAllocation()
+    {
+        var source = TrulicList.Of(1, 2, 3);
+
+        // Only the branches that RETURN the empty collection expression are
+        // compared. `drop(99)` over three elements hands back a Skip iterator
+        // that happens to yield nothing, which is a different object by design.
+        Assert.Same(source.TrulicTake(0), source.TrulicTake(-5));
+        Assert.Same(source.TrulicDrop(long.MaxValue), source.TrulicDrop(int.MaxValue));
+        // And the two members agree on which empty they hand back.
+        Assert.Same(source.TrulicTake(0), source.TrulicDrop(long.MaxValue));
+    }
 }

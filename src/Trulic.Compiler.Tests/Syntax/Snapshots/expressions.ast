@@ -418,11 +418,15 @@ ModuleDecl @1:1-70:3
                     Right: LiteralExpr @50:40-50:41
                       Kind: Integer
                       RawValue: "1"
+                  Key: <null>
+                  IsMapEntry: false
                 [1] FieldAssignment @50:43-50:52
                   Path: ["Height"]
                   Value: LiteralExpr @50:51-50:52
                     Kind: Integer
                     RawValue: "0"
+                  Key: <null>
+                  IsMapEntry: false
               TrailingComma: false
         TrailingExpr: <null>
       Doc: <null>

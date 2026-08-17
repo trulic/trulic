@@ -516,6 +516,14 @@ internal static class VariantDomains
         // The entry's ModuleName is the DECLARING module: an import registers the
         // source table's own entry, so it travels with the declaration rather
         // than naming whoever imported it.
+        // A built-in union has no declaration to switch on — SymbolTable hands
+        // back a BuiltInMarker — so it is answered by name before the switch.
+        // Without this a `match` over a `Locale` subject resolved to no domain
+        // and TRULIC2077 stayed silent, while the same match over a DECLARED
+        // union named its missing variant (#729).
+        if (entry?.Declaration is BuiltInMarker && string.Equals(entry.Name, "Locale", StringComparison.Ordinal))
+            return LocaleDomain();
+
         return entry?.Declaration switch
         {
             UnionDecl unionDecl => new VariantDomain(unionDecl.Name, IsError: false, unionDecl.Variants)
@@ -604,6 +612,28 @@ internal static class VariantDomains
             _ => null,
         };
     }
+
+
+    /// <summary>
+    /// The <c>Locale</c> built-in's domain (#729, ADR-0026): the three case
+    /// tailorings Unicode defines. Registered beside
+    /// <see cref="ExternFaultDomain"/> for the same reason — it has no AST
+    /// declaration to enumerate, so without it a <c>match</c> over a
+    /// <c>Locale</c> subject is not exhaustiveness-checked, and a missing arm
+    /// passes `compile check` silently.
+    /// </summary>
+    internal static VariantDomain LocaleDomain() =>
+        new(
+            "Locale",
+            IsError: false,
+            [
+                new UnionVariant("Invariant", [], null, new SourceLocation(0, 0)),
+                new UnionVariant("Turkic", [], null, new SourceLocation(0, 0)),
+                new UnionVariant("Lithuanian", [], null, new SourceLocation(0, 0)),
+            ])
+        {
+            DeclaringModule = BuiltInModule,
+        };
 
     /// <summary>The <c>ExternFault</c> built-in's domain: <c>Unexpected</c>
     /// with its extern/exception/detail payload. Exposed so module-scoped
@@ -989,6 +1019,7 @@ internal static class VariantDomains
             }
         }
         domains.Add(ExternFaultDomain(scope));
+        domains.Add(LocaleDomain());
         return new VariantDomainIndex(domains);
     }
 
@@ -1006,6 +1037,7 @@ internal static class VariantDomains
         foreach (var m in scopeModules)
             AddDomains(domains, m, nameFilter: null, scope);
         domains.Add(ExternFaultDomain(scope));
+        domains.Add(LocaleDomain());
         return new VariantDomainIndex(domains);
     }
 

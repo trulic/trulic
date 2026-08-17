@@ -691,7 +691,8 @@ public class ExpressionEmitterTests
 
         Assert.Contains(".Select(", code);
         Assert.DoesNotContain(".Select()", code);
-        Assert.Contains(".ToImmutableList()", code);
+        Assert.Contains("TrulicList.From(", code);
+        Assert.DoesNotContain("ImmutableList", code);
     }
 
     [Fact]
@@ -709,7 +710,8 @@ public class ExpressionEmitterTests
 
         Assert.Contains(".Where(", code);
         Assert.DoesNotContain(".Where()", code);
-        Assert.Contains(".ToImmutableList()", code);
+        Assert.Contains("TrulicList.From(", code);
+        Assert.DoesNotContain("ImmutableList", code);
     }
 
     [Fact]

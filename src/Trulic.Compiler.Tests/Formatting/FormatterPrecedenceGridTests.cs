@@ -561,6 +561,9 @@ public class FormatterPrecedenceGridTests
                 + "ParseTypeRef; no expression production reads that slot",
             ["LetStatement.TypeAnnotation"] = "a `let` annotation names a TYPE, which the parser reads "
                 + "with ParseTypeRef; no expression production reads that slot",
+            ["FieldAssignment.Key"] = "a map entry's key is read only when the token IS a literal "
+                + "(Parser.IsMapEntryKey), and the key is then parsed at the ATOM level, so the slot "
+                + "holds a LiteralExpr and nothing lower-precedence; a literal never needs parentheses",
         }.AsReadOnly();
 
     private static List<Position> AllPositions() =>

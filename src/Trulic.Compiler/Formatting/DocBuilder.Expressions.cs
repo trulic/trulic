@@ -208,8 +208,13 @@ internal sealed partial class DocBuilder
         _ => true,
     };
 
+    /// <summary>A constructor field, or a map entry whose key is an expression
+    /// rather than a name (#729). Without the key branch the entry printed as
+    /// <c>{ : 2 }</c> — a format that silently deletes the key.</summary>
     private Doc BuildFieldAssignment(FieldAssignment fa) =>
-        Doc.Concat(T(string.Join(".", fa.Path) + ": "), Expr(fa.Value));
+        fa.Key is { } key
+            ? Doc.Concat(Expr(key), T(": "), Expr(fa.Value))
+            : Doc.Concat(T(string.Join(".", fa.Path) + ": "), Expr(fa.Value));
 
     /// <summary>A deep-path assignment whose segments may carry an indexer,
     /// e.g. <c>Items[0].Qty: value</c> (v0.3). Segments join with <c>.</c> and

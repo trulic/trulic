@@ -2075,6 +2075,390 @@
       "projections": []
     },
     {
+      "name": "Examples.GroupAndRank",
+      "isExtern": false,
+      "rationale": "A group-and-rank rule: sum a measure per key, drop the rows that do not\ncount, rank the result, and keep the top few.\n\nThis shape was inexpressible before #729. Grouping needs a map to fold\ninto, ranking needs a descending order that a negated key cannot give a\nString, and a top-N cut needs a bounded truncation. Each of the three was\nmissing, so the whole class of rule was out of reach rather than merely\nawkward.\n\nThe rule is ported from a .NET rule set, where the grouping key was folded\nwith a culture-sensitive ToLower. Here the locale is named, so the merge\nmeans the same thing on every machine.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "errors": [],
+      "shapes": [
+        {
+          "name": "MediaImpression",
+          "docs": "One media channel's measured traffic.",
+          "fields": [
+            {
+              "name": "Media",
+              "type": "String"
+            },
+            {
+              "name": "Impressions",
+              "type": "Integer"
+            },
+            {
+              "name": "Clicks",
+              "type": "Integer"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        }
+      ],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Placeholder",
+          "docs": "The placeholder row a reporting feed uses for everything it could not\nattribute. It is not a media channel, so it never ranks.",
+          "kind": "pure",
+          "returns": "String",
+          "params": [],
+          "verifications": [
+            {
+              "name": "the placeholder key",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"long tail\""
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Row",
+          "docs": "A row, built from the two fields the ranking reads. Keeps the verify rows\nbelow short enough to read as claims rather than as construction.",
+          "kind": "pure",
+          "returns": "MediaImpression",
+          "params": [
+            {
+              "name": "media",
+              "type": "String"
+            },
+            {
+              "name": "impressions",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "carries its media and impressions",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"svd.se\"",
+                    "10"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MediaImpression { Media: \"svd.se\", Impressions: 10, Clicks: 0 }"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "GroupingKey",
+          "docs": "The grouping key: the media name, case-folded under an explicit locale so\ntwo spellings of one channel merge.\n\nThe fold is INSIDE the rule because it IS the key. A host cannot pre-fold\nit without already knowing how the rule groups.",
+          "kind": "pure",
+          "returns": "String",
+          "params": [
+            {
+              "name": "row",
+              "type": "MediaImpression"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "two spellings of one channel share a key",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Row(\"Aftonbladet.se\", 1)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"aftonbladet.se\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "Row(\"AFTONBLADET.SE\", 1)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"aftonbladet.se\""
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Counts",
+          "docs": "Whether a row counts toward the ranking: it must carry impressions, and it\nmust not be the placeholder.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "row",
+              "type": "MediaImpression"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "a zero-impression row does not count",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Row(\"expressen.se\", 0)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "the placeholder does not count, whatever its case",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Row(\"Long Tail\", 90)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "an ordinary row counts",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Row(\"expressen.se\", 90)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "TotalFor",
+          "docs": "A key's running total, or zero when the key is not yet present.\n\n`get` returns an `Option`, consumed by `match` (§3.9.6).",
+          "kind": "pure",
+          "returns": "Integer",
+          "params": [
+            {
+              "name": "totals",
+              "type": "Map<String, Integer>"
+            },
+            {
+              "name": "key",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "an absent key totals zero",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Map<String, Integer> {}",
+                    "\"a\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "a present key reads its total",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Map<String, Integer> { : 7 }",
+                    "\"a\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "7"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Accumulate",
+          "docs": "One row folded into the running totals.",
+          "kind": "pure",
+          "returns": "Map<String, Integer>",
+          "params": [
+            {
+              "name": "acc",
+              "type": "Map<String, Integer>"
+            },
+            {
+              "name": "row",
+              "type": "MediaImpression"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "adds to the key's running total",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Map<String, Integer> { : 1 }",
+                    "Row(\"A\", 4)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Map<String, Integer> { : 5 }"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Totals",
+          "docs": "Impressions summed per grouping key.\n\nThe fold seeds an empty map and reads it back through `keys`. `entries` is\nabsent because an entry is a key beside a value and Trulic has no tuple\ntype, so the two projections are read separately and stay aligned by\nsharing one key order.",
+          "kind": "pure",
+          "returns": "Map<String, Integer>",
+          "params": [
+            {
+              "name": "rows",
+              "type": "List<MediaImpression>"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "sums the two spellings into one entry",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[Row(\"Aftonbladet.se\", 40), Row(\"AFTONBLADET.SE\", 60)]"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Map<String, Integer> { : 100 }"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "drops the rows that do not count",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[Row(\"expressen.se\", 0), Row(\"long tail\", 500)]"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Map<String, Integer> {}"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "TopMedia",
+          "docs": "The top `n` media keys by impressions, best first.\n\n`sort` is ascending and its key here is a String, which cannot be negated\ninto a descending order — which is why `reverse` exists rather than a\ndescending flag. `take` is total, so a request for more than there are\nyields everything rather than a defect.",
+          "kind": "pure",
+          "returns": "List<String>",
+          "params": [
+            {
+              "name": "rows",
+              "type": "List<MediaImpression>"
+            },
+            {
+              "name": "n",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "ranks descending and cuts to the top n",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[Row(\"sv\", 10), Row(\"Ab\", 40), Row(\"AB\", 60), Row(\"ex\", 50)]",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "[\"ab\", \"ex\"]"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "a cut past the end keeps everything",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[Row(\"sv\", 10)]",
+                    "99"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "[\"sv\"]"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "a cut at zero keeps nothing",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[Row(\"sv\", 10)]",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "[]"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
       "name": "Examples.MutationStrengthened",
       "isExtern": false,
       "rationale": "The strengthened half of the mutation-analysis worked pair\n(ADR-0019): the boundary row `(20) == 5` distinguishes the\nrelational variant `>` -> `>=` that\nExamples.MutationUnderConstrained cannot separate — under the\nvariant a 20 kg parcel takes the bulk rate, so the row fails and\nthe oracle has done its job.",

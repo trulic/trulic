@@ -28,6 +28,9 @@ public sealed class SymbolTable
         "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Byte",
         "Date", "Time", "DateTime", "Uuid", "Duration",
         "Money", "Quantity", "Sku", "Email", "Bytes", "ExternFault",
+        // The locale a case mapping is taken under (#729, ADR-0026). A built-in
+        // union: closed by Unicode, so no module declares it.
+        "Locale",
         "Weight", "Length", "Volume"
     };
 

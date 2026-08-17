@@ -580,7 +580,31 @@ public sealed partial class Parser
 
     private List<FieldAssignment> ParseConstructFields(out bool trailingComma)
     {
-        var fields = ParseCommaSepTrailing(ParseFieldAssignmentInternal, TokenKind.RBrace, out trailingComma);
+        var fields = ParseCommaSepTrailing(
+            () => ParseFieldAssignmentInternal(allowMapEntry: true), TokenKind.RBrace, out trailingComma);
+
+        // A block is a map literal or a constructor, never both. Mixing them
+        // has no meaning — a map has no field named `B`, and a shape has no
+        // key `"a"` — and left to reach codegen the mix crashed the compiler
+        // outright, because the emitter took the map path from the FIRST entry
+        // and then read a null key off a named field. Rejected here, where the
+        // shape of the block is still visible, rather than by a diagnostic that
+        // would have to re-derive it.
+        var entries = 0;
+        for (var i = 0; i < fields.Count; i++)
+            if (fields[i].IsMapEntry) entries++;
+
+        if (entries > 0 && entries < fields.Count)
+        {
+            var offender = fields.Find(f => !f.IsMapEntry) ?? fields[0];
+            throw Error(
+                "a block mixes map entries with constructor fields",
+                Current,
+                label: "the block starts as one and continues as the other",
+                help: $"write a map as `Map<K, V> {{ \"key\": value }}` or a value as "
+                    + $"`Type {{ {string.Join(".", offender.Path)}: value }}` — not both in one block");
+        }
+
         return fields;
     }
 
@@ -623,6 +647,14 @@ public sealed partial class Parser
         if (TokenAt(i).Kind == TokenKind.RBrace)
             return true; // empty constructor
 
+        // Map entry: <literal> : — the map-literal spelling (#729). A literal
+        // cannot start a block statement, so committing here costs no other
+        // parse. Only a literal key is recognised: an arbitrary expression key
+        // would need unbounded lookahead to tell `{ a: 1 }` (a field) from
+        // `{ a: 1 }` (a key named `a`), and the field reading is the older one.
+        if (IsMapEntryKey(TokenAt(i).Kind))
+            return TokenAt(i + 1).Kind == TokenKind.Colon;
+
         // Field path: AnyName (.AnyName)* :
         if (!IsAnyName(TokenAt(i).Kind))
             return false;
@@ -631,6 +663,12 @@ public sealed partial class Parser
             i += 2;
         return TokenAt(i).Kind == TokenKind.Colon;
     }
+
+    /// <summary>The literal kinds a map key may be written as. Deliberately
+    /// narrow: a key is a value, and these are the values a literal spells.</summary>
+    private static bool IsMapEntryKey(TokenKind kind) =>
+        kind is TokenKind.StringLiteral or TokenKind.IntegerLiteral
+            or TokenKind.DecimalLiteral or TokenKind.HexLiteral;
 
     private Token TokenAt(int index) =>
         index < _tokens.Count ? _tokens[index] : _tokens[_tokens.Count - 1];
@@ -820,9 +858,30 @@ public sealed partial class Parser
     // -------------------------------------------------------------------------
 
     /// <summary>Parses <c>Path.To.Field: expr</c>.</summary>
-    internal FieldAssignment ParseFieldAssignmentInternal()
+    internal FieldAssignment ParseFieldAssignmentInternal() =>
+        ParseFieldAssignmentInternal(allowMapEntry: false);
+
+    /// <param name="allowMapEntry">
+    /// Whether a literal-keyed entry is legal here. True only inside a
+    /// constructor block, which is where a map literal is written. A `with`
+    /// block updates NAMED fields, so a literal there stays the error it was
+    /// (<c>WithBlock_FieldNameNotAName_Fails</c>).
+    /// </param>
+    private FieldAssignment ParseFieldAssignmentInternal(bool allowMapEntry)
     {
         var loc = Loc;
+
+        // Map entry: <literal> : <expr>. The key is parsed as a primary rather
+        // than a full expression, so a `:` cannot be swallowed by an operator
+        // and the entry boundary stays where the reader sees it (#729).
+        if (allowMapEntry && IsMapEntryKey(Kind))
+        {
+            var key = ParsePrimaryAtom();
+            Expect(TokenKind.Colon, "between the map key and its value");
+            var entryValue = ParseExpr();
+            return Spanned(new FieldAssignment([], entryValue, loc) { Key = key });
+        }
+
         var path = ParseDottedNamePath();
         Expect(TokenKind.Colon, "between the field name and its value");
         var value = ParseExpr();
