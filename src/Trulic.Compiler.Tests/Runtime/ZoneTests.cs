@@ -178,6 +178,26 @@ public class ZoneTests
         Assert.True(Zone.FixedOffset(2, 0) == Zone.FixedOffset(2, 0));
     }
 
+    /// <summary>
+    /// `.text` renders a zone as the identifier it was built from, so a
+    /// diagnostic and a domain string name the same zone.
+    /// </summary>
+    [Theory]
+    [InlineData("Europe/Stockholm")]
+    [InlineData("UTC")]
+    public void AZoneRendersAsItsIdentifier(string id)
+    {
+        Assert.Equal(id, TrulicText.Of(Zone.Of(id)));
+    }
+
+    [Fact]
+    public void AStatedOffsetRendersAsThatOffset()
+    {
+        Assert.Equal("+05:30", TrulicText.Of(Zone.FixedOffset(5, 30)));
+        Assert.Equal("-03:30", TrulicText.Of(Zone.FixedOffset(-3, -30)));
+        Assert.Equal("UTC", TrulicText.Of(Zone.Utc));
+    }
+
     [Fact]
     public void TheSevenWeekdays_AreTheWholeUnion()
     {
