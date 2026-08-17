@@ -1469,6 +1469,25 @@ public class LexerTests
         Assert.Equal(" says \"a \\\" and a }\" here ", text.Value);
     }
 
+    /// <summary>
+    /// The language has no <c>%</c>. <c>CommonEmitter.MapOperator</c> carries a
+    /// row for one, and that row is not evidence the language does.
+    /// <para>
+    /// <c>TemporalArithmeticAnalyzer</c> keeps <c>%</c> in its operator set on
+    /// purpose, for the day the lexer gains the token. This test is what says
+    /// that day has not come, so the claim is re-measured rather than restated.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void PercentSign_DoesNotLex()
+    {
+        var result = Lexer.Tokenize("a % b");
+
+        Assert.NotEmpty(result.Diagnostics);
+        Assert.Contains("Unexpected character", result.Diagnostics[0].Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(result.Tokens, t => t.Value == "%");
+    }
+
     [Fact]
     public void Rationale_BodyWithCrlfAndLoneCr_TracksLines()
     {

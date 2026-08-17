@@ -75,6 +75,27 @@ public class TrulicDurationTests
     }
 
     /// <summary>
+    /// The calendar verdict claims a REASON: this length is not fixed. It may
+    /// therefore fire only on a text that really names years or months.
+    /// <para>
+    /// A designator with no digit run in front of it names nothing. <c>PXM</c>
+    /// is not a duration at all. Blaming the month's length there would answer
+    /// a question its author did not ask.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("PXM")]
+    [InlineData("PM")]
+    [InlineData("PY")]
+    [InlineData("P-1M")]
+    [InlineData("P1.5Y")]
+    public void AMalformedDatePart_IsNotACalendarSpan(string text)
+    {
+        Assert.Equal(TrulicDuration.Verdict.NotADuration, TrulicDuration.Classify(text));
+        Assert.False(TrulicDuration.TryParse(text, out _));
+    }
+
+    /// <summary>
     /// The minutes in <c>PT1M</c> sit AFTER the <c>T</c>, so the calendar rule
     /// must not read them as months. One letter decides the whole verdict.
     /// </summary>

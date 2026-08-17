@@ -34,6 +34,12 @@ public static class TemporalArithmeticAnalyzer
     /// The operators this rule answers for. Equality is deliberately absent.
     /// <c>==</c> lowers through <c>TrulicEquality.AreEqual</c>, one mechanism
     /// for every type. A temporal operand raises no question there.
+    /// <para>
+    /// <c>%</c> is deliberate and unreachable today. No <c>%</c> lexes, which
+    /// <c>LexerTests.PercentSign_DoesNotLex</c> re-measures. <c>TimeSpan</c>
+    /// defines no <c>%</c> either. This row therefore refuses a temporal one
+    /// the day the token lands, instead of letting it emit CS0019 first.
+    /// </para>
     /// </summary>
     private static readonly HashSet<string> Operators =
         new(System.StringComparer.Ordinal) { "+", "-", "*", "/", "%", "<", "<=", ">", ">=" };

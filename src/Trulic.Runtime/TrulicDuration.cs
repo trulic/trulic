@@ -45,8 +45,15 @@ public static class TrulicDuration
     /// designator. Matching it separates "this length is not fixed" from "this
     /// is not a duration at all". The refusal then names the reason. The date
     /// part ends at the <c>T</c>, so <c>PT1M</c>'s minutes do not match here.
+    /// <para>
+    /// The whole date part must be well formed. A designator counts only with a
+    /// digit run in front of it. That is what keeps the verdict's claim TRUE.
+    /// <c>PXM</c> names no months, so blaming the month's length would answer a
+    /// question its author did not ask. Pinned by
+    /// <c>TrulicDurationTests.AMalformedDatePart_IsNotACalendarSpan</c>.
+    /// </para>
     /// </summary>
-    internal const string IsoCalendarPattern = @"^P[^T]*[YM]";
+    internal const string IsoCalendarPattern = @"^P(?:\d+[YMD])*\d+[YM](?:\d+[YMD])*(?:T|$)";
 
     /// <summary>
     /// The .NET <c>TimeSpan</c> format. <c>c</c> is the invariant round-trip

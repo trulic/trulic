@@ -236,6 +236,9 @@ public class DurationEmitRuleTests
     [InlineData("P2W")]
     [InlineData("2026-01-01")]
     [InlineData("")]
+    // A designator with no digit run in front of it. It reads like a calendar
+    // span and names none, so the message must NOT blame the month's length.
+    [InlineData("PXM")]
     public void AnyOtherRefusal_NamesBothAcceptedSpellings(string literal)
     {
         var diagnostic = SingleRefusal(literal);
@@ -298,7 +301,7 @@ public class DurationEmitRuleTests
         string[] texts =
         [
             "P180D", "PT1H30M", "P1DT2H", "180.00:00:00", "01:30:00",
-            "P1Y", "P1M", "P2W", "5", "180", "1 day", "2026-01-01", "", "PT",
+            "P1Y", "P1M", "P2W", "PXM", "5", "180", "1 day", "2026-01-01", "", "PT",
         ];
 
         foreach (var text in texts)

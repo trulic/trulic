@@ -52,9 +52,11 @@ public class TemporalArithmeticGridTests
     /// mechanism for every type, so a temporal operand raises no question there.
     /// </para>
     /// <para>
-    /// <c>%</c> is out because the lexer has no such token. Measured: a fixture
-    /// using it fails to parse. <c>CommonEmitter.MapOperator</c> carries a row
-    /// for it, and that row is not evidence that the language does.
+    /// <c>%</c> is out because the lexer has no such token, which
+    /// <c>LexerTests.PercentSign_DoesNotLex</c> re-measures.
+    /// <c>CommonEmitter.MapOperator</c> carries a row for it, and that row is
+    /// not evidence that the language does. The analyzer keeps <c>%</c> in its
+    /// own set for the day the token lands.
     /// </para>
     /// </summary>
     private static readonly string[] Operators =
