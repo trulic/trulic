@@ -2299,7 +2299,7 @@
               "assertions": [
                 {
                   "inputs": [
-                    "Map<String, Integer> { : 7 }",
+                    "Map<String, Integer> { \"a\": 7 }",
                     "\"a\""
                   ],
                   "expected": {
@@ -2333,12 +2333,12 @@
               "assertions": [
                 {
                   "inputs": [
-                    "Map<String, Integer> { : 1 }",
+                    "Map<String, Integer> { \"a\": 1 }",
                     "Row(\"A\", 4)"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "Map<String, Integer> { : 5 }"
+                    "value": "Map<String, Integer> { \"a\": 5 }"
                   }
                 }
               ]
@@ -2367,7 +2367,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "Map<String, Integer> { : 100 }"
+                    "value": "Map<String, Integer> { \"aftonbladet.se\": 100 }"
                   }
                 }
               ]
