@@ -51,13 +51,21 @@ public static class ScalarLiteralOperands
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
+        return Collect(module, ModuleAnalysis.Build(module, allModules));
+    }
 
+    /// <summary>
+    /// <see cref="Collect(ModuleDecl, IReadOnlyList{ModuleDecl})"/> over an
+    /// analysis the caller already built.
+    /// </summary>
+    internal static IReadOnlyList<TargetTypedLiteral> Collect(
+        ModuleDecl module, ModuleAnalysis analysis)
+    {
         var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
         if (roots.Count == 0) return [];
 
         var found = new List<TargetTypedLiteral>();
         var seen = new HashSet<SourceLocation>();
-        var analysis = ModuleAnalysis.Build(module, allModules);
         foreach (var root in roots)
         {
             foreach (var site in BoundSites.Collect(root.Node, root.Scope, analysis, [], IsCandidate))
@@ -76,18 +84,31 @@ public static class ScalarLiteralOperands
     }
 
     /// <summary>
-    /// <see cref="Collect"/> keyed by the literal's source location, which is
-    /// what an emitter can match: the rewrites between analysis and emission
-    /// rebuild nodes, so reference identity does not survive them. Two literals
-    /// cannot share one location.
+    /// Both location maps an emitter registers, over ONE analysis build: the
+    /// literal spellings keyed by their call, and the target-typed literal
+    /// operands keyed by their literal.
+    /// <para>
+    /// Keyed by LOCATION rather than by node, which is what an emitter can
+    /// match: the rewrites between analysis and emission rebuild nodes, so
+    /// reference identity does not survive them. Two literals cannot share one
+    /// location.
+    /// </para>
     /// </summary>
-    public static IReadOnlyDictionary<SourceLocation, string> Map(
+    public static (IReadOnlyDictionary<SourceLocation, string> Spellings,
+                   IReadOnlyDictionary<SourceLocation, string> Operands) EmitMaps(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
-        var map = new Dictionary<SourceLocation, string>();
-        foreach (var hit in Collect(module, allModules))
-            map[hit.Literal.Location] = hit.TypeName;
-        return map;
+        if (module is null) throw new System.ArgumentNullException(nameof(module));
+        if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
+
+        var analysis = ModuleAnalysis.Build(module, allModules);
+        var spellings = new Dictionary<SourceLocation, string>();
+        foreach (var hit in ScalarLiteralConstructors.Collect(module, analysis))
+            spellings[hit.Call.Location] = hit.TypeName;
+        var operands = new Dictionary<SourceLocation, string>();
+        foreach (var hit in Collect(module, analysis))
+            operands[hit.Literal.Location] = hit.TypeName;
+        return (spellings, operands);
     }
 
     private static bool IsCandidate(AstNode node) =>

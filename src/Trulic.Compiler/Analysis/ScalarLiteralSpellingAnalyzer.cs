@@ -31,14 +31,16 @@ public static class ScalarLiteralSpellingAnalyzer
         var diagnostics = new List<Diagnostic>();
         var seen = new HashSet<SourceLocation>();
 
-        foreach (var spelling in ScalarLiteralConstructors.Collect(module, allModules))
+        var analysis = ModuleAnalysis.Build(module, allModules);
+
+        foreach (var spelling in ScalarLiteralConstructors.Collect(module, analysis))
         {
             Refuse(
                 diagnostics, seen, spelling.TypeName, spelling.Literal,
                 $"the type the `{spelling.TypeName}` literal names");
         }
 
-        foreach (var operand in ScalarLiteralOperands.Collect(module, allModules))
+        foreach (var operand in ScalarLiteralOperands.Collect(module, analysis))
         {
             Refuse(
                 diagnostics, seen, operand.TypeName, operand.Literal,

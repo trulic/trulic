@@ -65,41 +65,37 @@ public static class ScalarLiteralConstructors
             : null;
     }
 
-    /// <summary>
-    /// Every literal spelling in <paramref name="module"/>, keyed by the CALL's
-    /// source location, over every expression
-    /// <see cref="ExpressionRootEnumerator"/> enumerates.
-    /// <para>
-    /// Keyed by location rather than by node, because the rewrites between
-    /// analysis and emission rebuild nodes and reference identity does not
-    /// survive them. Two calls cannot share one location.
-    /// </para>
-    /// </summary>
-    public static IReadOnlyDictionary<SourceLocation, string> Map(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
-    {
-        var map = new Dictionary<SourceLocation, string>();
-        foreach (var hit in Collect(module, allModules))
-            map[hit.Call.Location] = hit.TypeName;
-        return map;
-    }
-
     /// <summary>One spelling: the scalar it names, its literal, and its call.</summary>
     public readonly record struct Spelling(string TypeName, LiteralExpr Literal, CallExpr Call);
 
-    /// <inheritdoc cref="Map"/>
+    /// <summary>
+    /// Every literal spelling in <paramref name="module"/>, over every
+    /// expression <see cref="ExpressionRootEnumerator"/> enumerates — the
+    /// executable roots PLUS the <c>verify</c> / <c>proof</c> /
+    /// <c>conjecture</c> rows, <c>example</c> values and <c>@Tag(…)</c>
+    /// arguments. The question is "what text will be lowered".
+    /// </summary>
     public static IReadOnlyList<Spelling> Collect(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
+        return Collect(module, ModuleAnalysis.Build(module, allModules));
+    }
 
+    /// <summary>
+    /// <see cref="Collect(ModuleDecl, IReadOnlyList{ModuleDecl})"/> over an
+    /// analysis the caller already built. A caller that needs both this and
+    /// <see cref="ScalarLiteralOperands"/> pays for one build, not two —
+    /// <see cref="ScalarLiteralOperands.EmitMaps"/> is that caller.
+    /// </summary>
+    internal static IReadOnlyList<Spelling> Collect(ModuleDecl module, ModuleAnalysis analysis)
+    {
         var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
         if (roots.Count == 0) return [];
 
         var found = new List<Spelling>();
         var seen = new HashSet<SourceLocation>();
-        var analysis = ModuleAnalysis.Build(module, allModules);
         foreach (var root in roots)
         {
             foreach (var node in Descendants(root.Node))

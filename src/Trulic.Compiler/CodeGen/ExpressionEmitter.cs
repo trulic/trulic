@@ -322,7 +322,7 @@ public static class ExpressionEmitter
     /// <summary>
     /// The string literals a comparison target-types against its other operand,
     /// keyed by source location (#794). Built by
-    /// <c>Analysis.ScalarLiteralOperands.Map</c> from the REWRITTEN module —
+    /// <c>Analysis.ScalarLiteralOperands.EmitMaps</c> from the REWRITTEN module —
     /// the tree this emitter lowers — and read by <see cref="EmitBinary"/>.
     /// <para>
     /// Keyed by location rather than by node, because the rewrites between
@@ -341,7 +341,7 @@ public static class ExpressionEmitter
     /// <summary>
     /// The literal SPELLINGS the module carries — <c>Instant("…")</c> and its
     /// siblings — keyed by the call's source location (ADR-0029). Built by
-    /// <c>Analysis.ScalarLiteralConstructors.Map</c>, which can resolve names:
+    /// <c>Analysis.ScalarLiteralOperands.EmitMaps</c>, which can resolve names:
     /// a module that DECLARES <c>pure DateTime(t: String)</c> owns that call,
     /// and this emitter cannot tell the two apart on its own.
     /// </summary>
