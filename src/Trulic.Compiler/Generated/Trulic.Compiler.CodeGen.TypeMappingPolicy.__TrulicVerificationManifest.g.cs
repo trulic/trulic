@@ -12,6 +12,10 @@ namespace Trulic.Compiler.CodeGen.TypeMappingPolicy.Verification;
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal static class __TrulicVerificationManifest
 {
+    /// <summary>The bundled time zone release this manifest was built
+    /// against (ADR-0029).</summary>
+    public const string ZoneDataVersion = "2025b";
+
     public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]
     {
         new VerifyEntry(
