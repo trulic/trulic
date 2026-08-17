@@ -1,0 +1,327 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Temporal arithmetic, crossed mechanically (#675). The operand-type pair is
+/// the discriminator the fix keys on, so it is a grid dimension in the same
+/// round — crossed against the operator axis rather than sampled.
+/// <para>
+/// CLEAN IS THE DEFAULT for the combinations §3.1 documents; every other cell
+/// with a temporal operand must be REFUSED in Trulic vocabulary. Neither half
+/// may be an emit-time CS error, and that is what the classifier measures: it
+/// runs analysis, then Roslyn, so a cell that analyses clean and fails to
+/// compile is a third outcome this grid can see and name.
+/// </para>
+/// <para>
+/// The type axis is DERIVED from the scalar ABI — every built-in whose name
+/// lowers to a different C# type, minus <c>Void</c>, which no parameter takes.
+/// A scalar that gains an ABI row therefore crosses every operator here
+/// automatically. The EXPECTED side is written down below, in this file, so
+/// the two sides come from different places: reading the same policy on both
+/// would assert a tautology.
+/// </para>
+/// </summary>
+public class TemporalArithmeticGridTests
+{
+    /// <summary>
+    /// The operand types, derived from the scalar ABI. A name with no row maps
+    /// to itself and is excluded — it emits as a C# type nothing declares, so
+    /// every cell over it would be CS0246 and say nothing about arithmetic.
+    /// </summary>
+    private static readonly string[] Types = BuildTypeAxis();
+
+    private static string[] BuildTypeAxis() =>
+        new[]
+            {
+                "Integer", "Int64", "Int32", "Decimal", "String", "Boolean",
+                "Uuid", "DateTime", "Date", "Time", "Bytes", "Duration", "Byte", "Void",
+                "Money", "Quantity",
+            }
+            .Where(n => !string.Equals(CommonEmitter.MapType(n), n, StringComparison.Ordinal))
+            .Where(n => !string.Equals(n, "Void", StringComparison.Ordinal))
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToArray();
+
+    /// <summary>
+    /// The arithmetic and ordering operators the language HAS. Equality is out:
+    /// it lowers through <c>TrulicEquality.AreEqual</c>, one mechanism for every
+    /// type, so a temporal operand raises no question there. <c>%</c> is out
+    /// because the lexer has no such token — measured: a fixture using it fails
+    /// to parse, which is why <c>CommonEmitter.MapOperator</c> carrying a row
+    /// for it is not evidence that the language does.
+    /// </summary>
+    private static readonly string[] Operators =
+        ["+", "-", "*", "/", "<", "<=", ">", ">="];
+
+    /// <summary>
+    /// The temporal operands. A cell is this grid's business exactly when one
+    /// of its two types is here.
+    /// </summary>
+    private static readonly string[] Temporal = ["DateTime", "Duration"];
+
+    /// <summary>
+    /// The operations §3.1 documents, written down rather than read back from
+    /// the policy. Everything else with a temporal operand is refused.
+    /// </summary>
+    private static readonly HashSet<string> Documented = new(StringComparer.Ordinal)
+    {
+        "DateTime|+|Duration",
+        "DateTime|-|Duration",
+        "Duration|+|Duration",
+        "Duration|-|Duration",
+        "DateTime|-|DateTime",
+        "Duration|<|Duration", "Duration|<=|Duration", "Duration|>|Duration", "Duration|>=|Duration",
+        "DateTime|<|DateTime", "DateTime|<=|DateTime", "DateTime|>|DateTime", "DateTime|>=|DateTime",
+    };
+
+    public static TheoryData<string, string, string> Cells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var left in Types)
+        foreach (var right in Types)
+        {
+            if (!Temporal.Contains(left, StringComparer.Ordinal)
+                && !Temporal.Contains(right, StringComparer.Ordinal))
+            {
+                continue;
+            }
+            foreach (var op in Operators)
+                data.Add(left, op, right);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void Cell_IsEitherDocumentedAndClean_OrRefusedInTrulicVocabulary(
+        string left, string op, string right)
+    {
+        var id = $"{left}|{op}|{right}";
+        var expected = Expectation(id, left, op, right);
+
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", Fixture(left, op, right))]);
+
+        var parts = expected.Split(' ');
+        Assert.True(outcome.Status == parts[0],
+            $"Cell '{id}' is '{outcome.Render()}' but expected '{expected}'.\n"
+            + "A documented combination must analyse cleanly AND emit C# Roslyn accepts; "
+            + "every other combination with a temporal operand must be refused in Trulic "
+            + "vocabulary, never left as a CS error.\n" + outcome.Detail);
+
+        var expectedCodes = parts.Skip(1).OrderBy(c => c, StringComparer.Ordinal).ToList();
+        var actualCodes = outcome.DiagnosticCodes.OrderBy(c => c, StringComparer.Ordinal).ToList();
+        Assert.True(expectedCodes.SequenceEqual(actualCodes, StringComparer.Ordinal),
+            $"Cell '{id}' produced [{string.Join(", ", actualCodes)}] but expected "
+            + $"[{string.Join(", ", expectedCodes)}].\n{outcome.Detail}");
+    }
+
+    /// <summary>
+    /// What the cell must be. Three rules, in order: a documented combination
+    /// is clean; <c>String + T</c> belongs to TRULIC2106, whose refusal is
+    /// about rendering rather than about time; everything else with a temporal
+    /// operand is TRULIC2107.
+    /// <para>
+    /// A <c>/</c> cell carries TRULIC2053 as well, and that is not this rule's
+    /// doing: every division needs a zero guard, whatever it divides. It is
+    /// pinned rather than filtered, so a cell that stopped drawing it is a
+    /// visible change.
+    /// </para>
+    /// </summary>
+    private static string Expectation(string id, string left, string op, string right)
+    {
+        if (Documented.Contains(id))
+            return "clean";
+        // ONE cause for one fault. `String + Duration` renders the Duration
+        // under the ambient culture, which is TRULIC2106's claim and not this
+        // rule's, so the temporal rule declines and the cell keeps one code.
+        var code = op == "+" && (left == "String" || right == "String")
+            ? DiagnosticCodes.ImplicitRendering
+            : DiagnosticCodes.UndefinedTemporalArithmetic;
+        return op == "/"
+            ? $"rejected {DiagnosticCodes.DivisionByZeroNotGuarded} {code}"
+            : $"rejected {code}";
+    }
+
+    /// <summary>
+    /// One expression, bound to a <c>let</c> and then used, so no cell can pass
+    /// by the emitted local being unreachable. The operator appears once, so a
+    /// refusal is one diagnostic rather than two spellings of one.
+    /// <para>
+    /// The <c>verify</c> row makes each cell a program the pipeline would
+    /// actually run — without one every cell is TRULIC3001 and the grid
+    /// measures the missing verification instead of the arithmetic. Its claim
+    /// is about the SHAPE of the signature: <c>r == r</c> holds for whatever
+    /// the operator denotes, so no sample can move the answer.
+    /// </para>
+    /// </summary>
+    private static string Fixture(string left, string op, string right) => $$"""
+        module Test.TemporalGrid
+
+        pure Op(a: {{left}}, b: {{right}}): Boolean
+          verify "the shape of the signature, not its values" {
+            ({{Sample(left)}}, {{Sample(right)}}) == true
+          }
+        {
+          let r = a {{op}} b;
+          return r == r;
+        }
+        """;
+
+    /// <summary>
+    /// A value of each operand type, in the spelling a <c>verify</c> input
+    /// takes. Written down here rather than derived, so this file supplies one
+    /// side of the measurement and the pipeline the other.
+    /// </summary>
+    private static string Sample(string type) => type switch
+    {
+        "Boolean" => "true",
+        "Integer" or "Int64" or "Int32" => "42",
+        "Decimal" => "1.50",
+        "String" => "\"abc\"",
+        "Uuid" => "\"11111111-1111-1111-1111-111111111111\"",
+        "Date" => "\"2026-01-20\"",
+        "Time" => "\"12:00:00\"",
+        "DateTime" => "\"2026-01-20T12:00:00Z\"",
+        "Duration" => "\"180.00:00:00\"",
+        "Bytes" => "Bytes.FromHex(\"00ff\")",
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No sample value"),
+    };
+
+    /// <summary>
+    /// Every type the derived axis offers has a sample. A name that gained an
+    /// ABI row fails HERE, naming itself, rather than throwing out of a cell.
+    /// </summary>
+    [Fact]
+    public void EveryTypeOnTheAxis_HasASampleValue()
+    {
+        var missing = Types.Where(t =>
+        {
+            try { Sample(t); return false; }
+            catch (ArgumentOutOfRangeException) { return true; }
+        }).ToList();
+
+        Assert.True(missing.Count == 0,
+            "Operand type(s) with no sample value: " + string.Join(", ", missing));
+    }
+
+    /// <summary>
+    /// The type axis is not vacuous, and it contains the two operands the whole
+    /// grid is about. A derivation that silently returned nothing would make
+    /// every theory above pass with no cells at all.
+    /// </summary>
+    [Fact]
+    public void TheTypeAxis_IsDerivedAndCarriesBothTemporalOperands()
+    {
+        Assert.Contains("DateTime", Types);
+        Assert.Contains("Duration", Types);
+        // A name with no ABI row emits as an undeclared C# type, so it cannot
+        // be an operand cell — that exclusion is the derivation working.
+        Assert.DoesNotContain("Money", Types);
+        Assert.DoesNotContain("Quantity", Types);
+        Assert.DoesNotContain("Void", Types);
+    }
+
+    /// <summary>
+    /// Every documented combination names a cell the grid generates. A renamed
+    /// operator or type would otherwise turn a pinned-clean cell into an
+    /// unwatched one, which is the failure mode a baseline exists to prevent.
+    /// </summary>
+    [Fact]
+    public void EveryDocumentedCombination_NamesACellTheGridGenerates()
+    {
+        var ids = Cells()
+            .Select(row => string.Join("|", row.Select(v => (string)v!)))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var orphans = Documented.Where(k => !ids.Contains(k))
+            .OrderBy(k => k, StringComparer.Ordinal).ToList();
+        Assert.True(orphans.Count == 0,
+            "Documented names cells the grid does not generate:\n  " + string.Join("\n  ", orphans));
+    }
+
+    /// <summary>
+    /// Unary negation is the operator axis's one-operand end, and it is where
+    /// the two temporal types fail differently without a rule: <c>-DateTime</c>
+    /// is CS0023 and <c>-Duration</c> COMPILES, because <c>TimeSpan</c> defines
+    /// a negation this language never gave it.
+    /// </summary>
+    [Theory]
+    [InlineData("DateTime")]
+    [InlineData("Duration")]
+    public void NegatingATemporalOperand_IsRefused(string type)
+    {
+        var outcome = InvariantClassifier.ClassifySources([("Neg.trulic", $$"""
+            module Test.TemporalNeg
+
+            pure Op(a: {{type}}): Boolean
+              verify "the shape of the signature, not its values" {
+                ({{Sample(type)}}) == true
+              }
+            {
+              let r = -a;
+              return r == r;
+            }
+            """)]);
+
+        Assert.Equal("rejected", outcome.Status);
+        Assert.Equal([DiagnosticCodes.UndefinedTemporalArithmetic], outcome.DiagnosticCodes);
+    }
+
+    /// <summary>
+    /// A <c>rounded /</c> carries a rounding mode, and division is refused for
+    /// every temporal pair, so the mode never gets to matter. Reported through
+    /// the same code so the author sees one rule.
+    /// </summary>
+    [Fact]
+    public void RoundedDivision_OverAWindow_IsRefused()
+    {
+        var outcome = InvariantClassifier.ClassifySources([("Rounded.trulic", """
+            module Test.TemporalRounded
+
+            pure Op(a: Duration, b: Integer): Boolean
+              verify "the shape of the signature, not its values" {
+                ("180.00:00:00", 42) == true
+              }
+            {
+              let r = a / b rounded HalfUp to 2;
+              return r == r;
+            }
+            """)]);
+
+        Assert.Equal("rejected", outcome.Status);
+        Assert.Contains(DiagnosticCodes.UndefinedTemporalArithmetic, outcome.DiagnosticCodes);
+    }
+
+    /// <summary>
+    /// The refusal an author reads must name a remedy that COMPILES. Each
+    /// message's advised shape is emitted here and put through Roslyn, so the
+    /// advice cannot drift into a row the table does not define.
+    /// </summary>
+    [Theory]
+    [InlineData("Duration", "+", "DateTime", "DateTime", "+", "Duration")]
+    [InlineData("Duration", "-", "DateTime", "DateTime", "-", "Duration")]
+    [InlineData("DateTime", "+", "DateTime", "DateTime", "-", "DateTime")]
+    [InlineData("Duration", "*", "Integer", "Duration", "+", "Duration")]
+    public void EachRemedy_NamesACombinationThatCompiles(
+        string left, string op, string right,
+        string remedyLeft, string remedyOp, string remedyRight)
+    {
+        var refused = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", Fixture(left, op, right))]);
+        Assert.Equal("rejected", refused.Status);
+        Assert.Equal([DiagnosticCodes.UndefinedTemporalArithmetic], refused.DiagnosticCodes);
+
+        var remedy = InvariantClassifier.ClassifySources(
+            [("Remedy.trulic", Fixture(remedyLeft, remedyOp, remedyRight))]);
+        Assert.True(remedy.Status == "clean",
+            $"The remedy `{remedyLeft} {remedyOp} {remedyRight}` is '{remedy.Render()}', so the "
+            + $"refusal of `{left} {op} {right}` advises a program that does not work.\n"
+            + remedy.Detail);
+    }
+}

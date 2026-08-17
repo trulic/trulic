@@ -298,7 +298,11 @@ internal static class ExpressionTypes
             return new TemporalArithmeticFit(false, null);
         if (left is null || right is null)
             return new TemporalArithmeticFit(false, null);
-        if (left is "String" || right is "String")
+        // `String + T` is TRULIC2106's, so this table declines it and one fault
+        // keeps one cause. Every OTHER operator over a String operand is this
+        // table's — nothing else refuses it, and the author would otherwise
+        // read a CS0019 naming a C# type the source never spelled.
+        if (op == "+" && (left is "String" || right is "String"))
             return new TemporalArithmeticFit(false, null);
 
         var result = (op, left, right) switch
