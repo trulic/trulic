@@ -142,6 +142,7 @@ pure UndeclaredEquality(typeName: String): EqualityEncoding
     ("Weight") == EqualityEncoding.ByValue
     ("Length") == EqualityEncoding.ByValue
     ("Volume") == EqualityEncoding.ByValue
+    ("Zone") == EqualityEncoding.ByValue
   }
   verify "Numeric and boolean names reach a primitive sort" {
     ("Integer") == EqualityEncoding.ByValue
@@ -155,6 +156,7 @@ pure UndeclaredEquality(typeName: String): EqualityEncoding
     ("Option") == EqualityEncoding.Inexpressible
     ("Result") == EqualityEncoding.Inexpressible
     ("OrderStatus") == EqualityEncoding.Inexpressible
+    ("DayOfWeek") == EqualityEncoding.Inexpressible
     ("T") == EqualityEncoding.Inexpressible
   }
 {
@@ -174,6 +176,7 @@ pure UndeclaredEquality(typeName: String): EqualityEncoding
     "Weight" => EqualityEncoding.ByValue
     "Length" => EqualityEncoding.ByValue
     "Volume" => EqualityEncoding.ByValue
+    "Zone" => EqualityEncoding.ByValue
     _ => PrimitiveEquality(SortFamily(typeName))
   };
 }

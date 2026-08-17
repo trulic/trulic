@@ -30,7 +30,7 @@ public static class TypeMappingPolicyFunctions
     ///   <item><description>Scalar ABI mapping: &quot;Time&quot; == &quot;TimeOnly&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Duration&quot; == &quot;TimeSpan&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;DayOfWeek&quot; == &quot;Trulic.Runtime.DayOfWeek&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Zone&quot; == &quot;Zone&quot;</description></item>
+    ///   <item><description>Scalar ABI mapping: &quot;Zone&quot; == &quot;Trulic.Runtime.Zone&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Void&quot; == &quot;void&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Bytes&quot; == &quot;byte[]&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Invoice&quot; == &quot;Invoice&quot;</description></item>
@@ -41,7 +41,7 @@ public static class TypeMappingPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 41 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        #line 42 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
         return name switch
         {
             "Integer" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 0, "long"),
@@ -57,9 +57,10 @@ public static class TypeMappingPolicyFunctions
             "Time" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 10, "TimeOnly"),
             "Duration" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 11, "TimeSpan"),
             "DayOfWeek" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 12, "Trulic.Runtime.DayOfWeek"),
-            "Void" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 13, "void"),
-            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 14, "byte[]"),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 15, name),
+            "Zone" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 13, "Trulic.Runtime.Zone"),
+            "Void" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 14, "void"),
+            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 15, "byte[]"),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 16, name),
         };
         #line default
     }
