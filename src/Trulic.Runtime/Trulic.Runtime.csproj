@@ -21,4 +21,11 @@
     <AdditionalFiles Include="PublicAPI.Shipped.txt" />
     <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The bundled time zone database (ADR-0029). The runtime reads zone
+         rules from this resource and never from the operating system, so two
+         machines that run one build agree. Vendored with Tzdb/pack-tzdb.py. -->
+    <EmbeddedResource Include="Tzdb\tzdb.bin" LogicalName="Trulic.Runtime.Tzdb.tzdb.bin" />
+    <None Include="Tzdb\pack-tzdb.py" />
+  </ItemGroup>
 </Project>
