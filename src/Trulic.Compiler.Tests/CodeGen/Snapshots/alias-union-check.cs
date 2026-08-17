@@ -432,9 +432,9 @@ internal static class __TrulicParseSupport
 
     // System.TimeSpan exists on netstandard2.0, unlike DateOnly and
     // TimeOnly, so this helper needs no conditional splice. The accepted
-    // texts come from Trulic.Runtime rather than from a set rendered
-    // here: the compiler's literal rule calls the same method, so a text
-    // this refuses cannot compile as a literal.
+    // texts come from Trulic.Runtime, not from a set rendered here. The
+    // compiler's literal rule calls the same method, so a text this
+    // refuses cannot compile as a literal.
     internal static bool TryDuration(object? raw, out System.TimeSpan value)
     {
         raw = Unwrap(raw);
