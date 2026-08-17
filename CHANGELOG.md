@@ -9,6 +9,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed (breaking)
 
+- **BREAKING: the time type set is `Instant`, `Date`, `Time`, `DateTime` and
+  `Duration`** (#794, ADR-0029). `DateTime` named one exact point in time, and
+  the name said it carried a date. Every reader had to learn that it did not.
+  So the type set is replaced rather than patched.
+  **`Instant` now names the point on the universal timeline.** It keeps the
+  `System.DateTimeOffset` host mapping, and it keeps every ADR-0022 ingress
+  rule. **`DateTime` now names a `Date` and a `Time` with no zone.** It maps to
+  `System.DateTime` with `Kind.Unspecified`. **`ZonedDate` is withdrawn**; it
+  was never a name a program could write, so this removes a promise the
+  language did not keep. Rename every `DateTime` that means a point in time to
+  `Instant`. The usage guide carries a migration table.
+  **`MissingTimeZone` narrows to `Instant`.** A zoneless `DateTime` field
+  ACCEPTS the host `Kind.Unspecified` value an `Instant` field refuses, and it
+  stores the value with `Kind.Unspecified`. It refuses a text or a
+  `System.DateTimeOffset` that states a zone, for the mirror reason: keeping
+  either would drop an offset the host stated. The parse-result contract moves
+  to 0.4.
+  **Every time type gains a literal spelling** — `Instant("2026-01-01T00:00:00Z")`,
+  `Date("2026-01-01")`, `Time("09:30:00")`, `DateTime("2026-01-01T09:30")` and
+  `Duration("P180D")`. Each matches what `.text` prints, so the text a value
+  renders to is the text that spells it back. Each used to emit a call to a
+  name nothing declares (#677). A `DateTime` literal that states a zone is the
+  new **`TRULIC2109`**.
+  **`TRULIC2107` names `Instant`** in its message and in its remedies.
+  **A string literal now target-types as a comparison operand.**
+  `window >= "180.00:00:00"` over a `Duration` reads the literal as a
+  `Duration`, the way `x >= 1` over a `Decimal` has always read `1` as a
+  number. The literal already target-typed in a `verify` row, a shape field, an
+  `example` and a call argument; only the binary operand missed, and the
+  refusal it produced described a mixup the author never wrote. A genuine
+  mixup — `Instant >= Duration` — still reports `TRULIC2107`.
+  A literal PATTERN over a time type stays refused. A C# `case` label needs a
+  compile-time constant, and none of these host types has one, so §7 keeps its
+  CS9135 row. `probes/794-time-literal-in-pattern-position/` holds the
+  measurement.
+
 - **BREAKING: a `DateTime` literal must carry its own offset, and a `String`
   concatenates only with a `String`** (#724, ADR-0022). The emit-time half of
   the same rule: the offset comes from the value, never from the machine.

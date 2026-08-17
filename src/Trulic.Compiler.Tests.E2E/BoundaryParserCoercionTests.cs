@@ -12,8 +12,8 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// Boundary-hardening coverage for the emitted <c>__TrulicParseSupport</c>
-/// coercion helpers: untyped temporal inputs (a <see cref="DateTime"/> where a
-/// <c>DateTime</c>/<c>Date</c>/<c>Time</c> field is declared), out-of-range and
+/// coercion helpers: untyped temporal inputs (a <see cref="System.DateTime"/> where an
+/// <c>Instant</c>/<c>Date</c>/<c>Time</c> field is declared), out-of-range and
 /// non-finite floating-point inputs on a <c>Decimal</c> field (which must yield
 /// <c>InvalidFormat</c> rather than throw <see cref="OverflowException"/>), and
 /// value-type / non-generic dictionaries that satisfy neither generic dictionary
@@ -25,7 +25,7 @@ public sealed class BoundaryParserCoercionTests
         module Test.Coercion
 
         shape Event {
-          When: DateTime
+          When: Instant
           Day: Date
           At: Time
           Price: Decimal

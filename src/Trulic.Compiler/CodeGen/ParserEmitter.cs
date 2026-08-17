@@ -815,7 +815,8 @@ public static class ParserEmitter
             "String" => ("TryString", "string"),
             "Boolean" => ("TryBool", "bool"),
             "Uuid" => ("TryGuid", "System.Guid"),
-            "DateTime" => ("TryDateTimeOffset", "System.DateTimeOffset"),
+            "Instant" => ("TryDateTimeOffset", "System.DateTimeOffset"),
+            "DateTime" => ("TryDateTime", "System.DateTime"),
             "Date" => ("TryDateOnly", "System.DateOnly"),
             "Time" => ("TryTimeOnly", "System.TimeOnly"),
             "Duration" => ("TryDuration", "System.TimeSpan"),
@@ -1090,6 +1091,23 @@ public static class ParserEmitter
                     // a host can act on.
                     if (System.DateTimeOffset.TryParseExact(s, ZonelessInstantFormats, System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out _)) code = "MissingTimeZone";
                     value = default; return false;
+                }
+                value = default; return false;
+            }
+
+            // A `DateTime` is a `Date` and a `Time` and names no zone (ADR-0029).
+            // Kind.Unspecified is therefore the value shape this field ACCEPTS —
+            // the shape an instant field refuses as MissingTimeZone. A value that
+            // carries a zone is refused here for the mirror reason: keeping it
+            // would drop the offset the host stated.
+            internal static bool TryDateTime(object? raw, out System.DateTime value)
+            {
+                raw = Unwrap(raw);
+                if (raw is System.DateTime dt) { value = System.DateTime.SpecifyKind(dt, System.DateTimeKind.Unspecified); return true; }
+                if (raw is string s
+                    && System.DateTime.TryParseExact(s, ZonelessInstantFormats, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p))
+                {
+                    value = System.DateTime.SpecifyKind(p, System.DateTimeKind.Unspecified); return true;
                 }
                 value = default; return false;
             }

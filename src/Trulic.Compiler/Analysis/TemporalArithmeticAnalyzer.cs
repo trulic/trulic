@@ -7,7 +7,7 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Refuses arithmetic and ordering over <c>DateTime</c> and <c>Duration</c>
+/// Refuses arithmetic and ordering over <c>Instant</c> and <c>Duration</c>
 /// that §3.1 does not define (#675).
 ///
 /// <para>The table is <see cref="ExpressionTypes.ClassifyTemporalArithmetic"/>,
@@ -19,7 +19,7 @@ namespace Trulic.Compiler.Analysis;
 /// differently without it. <c>Duration * Integer</c> COMPILES. C# converts the
 /// <c>long</c> to a <c>double</c> implicitly, and <c>TimeSpan</c> defines
 /// <c>operator *(TimeSpan, double)</c>. The value survives an unstated
-/// conversion. <c>Duration + DateTime</c>, <c>Duration - DateTime</c> and
+/// conversion. <c>Duration + Instant</c>, <c>Duration - Instant</c> and
 /// <c>Duration + Integer</c> reach the author as CS0019 from generated code.
 /// That names a C# type nothing in the source spells. Both are answers the
 /// language never gave.</para>
@@ -96,8 +96,11 @@ public static class TemporalArithmeticAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        var left = BaseTypeOf(node.Left, scope, analysis);
-        var right = BaseTypeOf(node.Right, scope, analysis);
+        // Through the operand-pair owner, so a target-typed string literal
+        // arrives as the scalar it denotes (#794). Reading the literal's own
+        // type here refused `d >= "180.00:00:00"` as a mixup of two types the
+        // author never wrote, and the message named the wrong bug.
+        var (left, right) = ExpressionTypes.OperandBaseTypes(node, scope, analysis);
         var fit = ExpressionTypes.ClassifyTemporalArithmetic(node.Operator, left, right);
         if (!fit.IsTemporal || fit.Result is not null)
             return;
@@ -118,7 +121,7 @@ public static class TemporalArithmeticAnalyzer
 
         diagnostics.Add(Refuse(
             $"`-{operand}`",
-            operand == "DateTime"
+            operand == "Instant"
                 ? "an instant has no negation. Subtract two instants for the window between them"
                 : "a window is not signed here. Subtract the shorter `Duration` from the longer one",
             node.Location));
@@ -156,22 +159,22 @@ public static class TemporalArithmeticAnalyzer
     /// </summary>
     private static string Remedy(string op, string left, string right) => (op, left, right) switch
     {
-        ("+", "Duration", "DateTime") =>
-            "An instant carries the window, not the other way round — write `DateTime + Duration`",
-        ("-", "Duration", "DateTime") =>
-            "Subtracting an instant from a window denotes nothing — write `DateTime - Duration` "
-            + "for the earlier instant, or `DateTime - DateTime` for the window between two",
-        ("+" or "-", "DateTime", "DateTime") =>
+        ("+", "Duration", "Instant") =>
+            "An instant carries the window, not the other way round — write `Instant + Duration`",
+        ("-", "Duration", "Instant") =>
+            "Subtracting an instant from a window denotes nothing — write `Instant - Duration` "
+            + "for the earlier instant, or `Instant - Instant` for the window between two",
+        ("+" or "-", "Instant", "Instant") =>
             "Two instants subtract to the `Duration` between them; they do not add",
         ("*" or "/" or "%", _, _) =>
             "Scaling a window needs a unit rule this language does not define (#675). "
             + "Add or subtract `Duration` values instead",
         ("<" or "<=" or ">" or ">=", _, _) =>
-            "An instant and a window are not on one scale. Compare two `DateTime` values, "
+            "An instant and a window are not on one scale. Compare two `Instant` values, "
             + "or two `Duration` values",
         _ =>
-            "The defined operations are `DateTime + Duration`, `DateTime - Duration`, "
-            + "`Duration + Duration`, `Duration - Duration` and `DateTime - DateTime`",
+            "The defined operations are `Instant + Duration`, `Instant - Duration`, "
+            + "`Duration + Duration`, `Duration - Duration` and `Instant - Instant`",
     };
 
     private static string? BaseTypeOf(

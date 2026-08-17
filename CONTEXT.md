@@ -250,9 +250,11 @@ _Avoid_: live indicator, inline marker, verify status icon.
 
 **"Validation"** — overloaded between (a) the in-language `check` predicate (rejects on first failure), and (b) the host-side boundary parser (which may accumulate errors). The first lives inside the domain core; the second never does.
 
-**"DateTime"** — overloaded between three types. (a) The Trulic type `DateTime`, a strict UTC point in time. (b) The host type `System.DateTime`, which carries a `Kind` and no offset. (c) The host type `System.DateTimeOffset`, which the Trulic type maps to. The three are not interchangeable. ADR-0022 decides that a host `System.DateTime` is refused at the boundary unless its `Kind` is `Utc`. Qualify as *Trulic `DateTime`* or *host `System.DateTime`* when a sentence names both worlds. The capability **Moment** is a frozen instant, never a synonym for either. Prefer *instant* for the concept when no type is meant.
+**"Instant"** — the Trulic type that names one point on the universal timeline. It maps to the host `System.DateTimeOffset` at offset zero. ADR-0022 decides that a host `System.DateTime` is refused for an `Instant` field unless its `Kind` is `Utc`. The capability **Moment** is a frozen instant, never a synonym for the type. Prefer *instant* for the concept when no type is meant.
 
-ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. **`Instant`** then names the timeline point, and **`DateTime`** names a zoneless `Date` and `Time`. **`Duration`** stays exact elapsed time, **`Period`** names years, months and days, and **`Zone`** names bundled zone rules. `ZonedDate` is withdrawn. Use the ADR-0029 names for a decision or a plan. Use the names above for the tree as it stands. Say which of the two a sentence means.
+**"DateTime"** — overloaded between two types, and they are not interchangeable. (a) The Trulic type `DateTime`, a `Date` and a `Time` with no zone. (b) The host type `System.DateTime`, which carries a `Kind` and no offset. The Trulic type maps to the host one with `Kind.Unspecified`. Qualify as *Trulic `DateTime`* or *host `System.DateTime`* when a sentence names both worlds.
+
+ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794 landed the type set above: `Instant`, the zoneless `DateTime`, and the literal spellings. `ZonedDate` is withdrawn. **`Period`** (years, months and days) and **`Zone`** (bundled zone rules) arrive in #795 to #798, so use those two names for a decision or a plan rather than for the tree.
 
 ## Example dialogue
 

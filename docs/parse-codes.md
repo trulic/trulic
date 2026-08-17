@@ -15,7 +15,7 @@ between versions; `Code` is the handle to branch on.
 |---|---|
 | `MissingRequired` | A required field is absent from the input. |
 | `InvalidFormat` | A value is present but is not the expected primitive shape (e.g. a string where a number was expected, an unparseable date, or a `Duration` text outside the two accepted spellings — see below). |
-| `MissingTimeZone` | A `DateTime` value is well-formed and the zone is the one part it does not carry, so it names no instant and supplying the zone is enough: a host `System.DateTime` with `Kind.Unspecified` or `Kind.Local`, or a text giving a date and a time of day but no `Z` and no offset (#724). A text with no time of day is `InvalidFormat`. |
+| `MissingTimeZone` | An `Instant` value is well-formed and the zone is the one part it does not carry, so it names no instant and supplying the zone is enough: a host `System.DateTime` with `Kind.Unspecified` or `Kind.Local`, or a text giving a date and a time of day but no `Z` and no offset (#724). A text with no time of day is `InvalidFormat`. This code belongs to `Instant` alone (ADR-0029): a zoneless `DateTime` field ACCEPTS the same host value, because that is the value shape it denotes. |
 | `OutOfRange` | A value is present and well-formed but outside the type's `check`-defined range. |
 | `InvalidLength` | A string or list length is outside the permitted bounds. |
 | `EmptyList` | A required non-empty list is empty. |
@@ -59,8 +59,8 @@ they come from a `check` predicate's rejection kind via the mapping above. This
 split is what makes the mapping total and deterministic: every failure has
 exactly one code.
 
-`MissingTimeZone` separates two structural refusals a host must tell apart. A
-`DateTime` coercion reports `MissingTimeZone` only when the zone is the one part
+`MissingTimeZone` separates two structural refusals a host must tell apart. An
+`Instant` coercion reports `MissingTimeZone` only when the zone is the one part
 the value does not supply — the case a host fixes with
 `DateTime.SpecifyKind(value, DateTimeKind.Utc)` or by emitting an offset.
 Anything else it cannot read is `InvalidFormat`, including a text outside the
@@ -68,10 +68,11 @@ accepted instant formats. So the code names the part the host must supply, and
 never blames the zone for an unrelated defect. The refusal is a soundness floor,
 so no `trulic.json` key lowers it.
 
-**[ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md) narrows
-this code.** `MissingTimeZone` will apply to an `Instant` field only. A zoneless
-`DateTime` field will take a host `Kind.Unspecified` value. The code itself does
-not change, and this section holds until #794 and #795 land.
+`MissingTimeZone` applies to an `Instant` field only
+([ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)). A
+zoneless `DateTime` field takes the host `Kind.Unspecified` value, because that
+is the value shape it denotes; a text or a `System.DateTimeOffset` that states a
+zone is `InvalidFormat` there.
 
 The code also promises that its remedy **works**: every text it fires on is an
 accepted text with the zone removed, so supplying the zone is enough. A text

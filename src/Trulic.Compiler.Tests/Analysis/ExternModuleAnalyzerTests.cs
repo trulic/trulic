@@ -291,7 +291,7 @@ public class ExternModuleAnalyzerTests
 
             extern Sha256(data: Bytes): Bytes
 
-            contextual Now(): DateTime
+            contextual Now(): Instant
               using [Moment] {
               return Moment;
             }

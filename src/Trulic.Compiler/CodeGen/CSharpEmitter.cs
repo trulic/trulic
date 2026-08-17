@@ -96,6 +96,11 @@ public static class CSharpEmitter
             }
         }
         ExpressionEmitter.SetConstructFieldTypes(constructFieldTypes);
+        // #794: the string literals a comparison target-types against its other
+        // operand. Read off the REWRITTEN module, which is the tree lowered
+        // below, so the locations the map holds are the ones EmitBinary sees.
+        ExpressionEmitter.SetScalarLiteralOperandTypes(
+            Analysis.ScalarLiteralOperands.Map(module, allModules ?? [module]));
         // #645: register the module's OWN type aliases, so a value entering a
         // multi-hop chain gets each hop's conversion spelled out. Local only —
         // an intermediate hop is written into this module's file, and only a

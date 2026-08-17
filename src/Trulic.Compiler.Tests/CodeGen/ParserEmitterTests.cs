@@ -264,7 +264,8 @@ public class ParserEmitterTests
         ("Txt", "String", "TryString"),
         ("Flag", "Boolean", "TryBool"),
         ("Id", "Uuid", "TryGuid"),
-        ("At", "DateTime", "TryDateTimeOffset"),
+        ("At", "Instant", "TryDateTimeOffset"),
+        ("Label", "DateTime", "TryDateTime"),
         ("Day", "Date", "TryDateOnly"),
         ("Clock", "Time", "TryTimeOnly"),
         ("Raw", "Bytes", "TryBytes"),
@@ -285,16 +286,18 @@ public class ParserEmitterTests
     /// <summary>
     /// Pins the whole binding a scalar field lowers to, not the helper's name:
     /// the call, the assignment, and — the part #724 found untested — the code
-    /// the refusal reports. Only <c>DateTime</c> reads its code out of the
+    /// the refusal reports. Only <c>Instant</c> reads its code out of the
     /// helper, because only it distinguishes a missing zone from a malformed
-    /// value (#724); every other refusal is <c>InvalidFormat</c>.
+    /// value (#724); every other refusal is <c>InvalidFormat</c>. A zoneless
+    /// <c>DateTime</c> ACCEPTS the value an instant calls MissingTimeZone
+    /// (ADR-0029), so it carries no second code.
     /// </summary>
     [Theory]
     [MemberData(nameof(ScalarCoercions))]
     public void ScalarField_LowersToItsHelperCall_AndItsRefusalCode(string field, string type, string helper)
     {
         var every = Type(EmitAll(EveryScalar()), "Every");
-        var isInstant = type == "DateTime";
+        var isInstant = type == "Instant";
         var outs = isInstant ? "out var __v_0, out var __code_0" : "out var __v_0";
         var code = isInstant ? "__code_0" : "\"InvalidFormat\"";
 

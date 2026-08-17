@@ -708,7 +708,7 @@ public class CodeGenCompilationTests
             module Test.Mixed
             type Money: Decimal
             union Status { Active }
-            trait Auditable { CreatedAt: DateTime }
+            trait Auditable { CreatedAt: Instant }
             error SomeError { Bad(Reason: String) }
             tag Public
             pure Add(a: Integer, b: Integer): Integer
@@ -757,7 +757,7 @@ public class CodeGenCompilationTests
             union InvoiceStatus {
               Draft
               Sent
-              Paid(PaidAt: DateTime)
+              Paid(PaidAt: Instant)
             }
 
             pure CalculateTotal(qty: Integer, price: Decimal): Decimal
@@ -1267,8 +1267,8 @@ public class CodeGenCompilationTests
             module Test.Projections
 
             union MyEvent {
-              Created(At: DateTime)
-              Updated(At: DateTime)
+              Created(At: Instant)
+              Updated(At: Instant)
             }
 
             shape Counter {
@@ -1998,7 +1998,7 @@ public class CodeGenCompilationTests
 
             shape Blob {
               Data: Bytes
-              At: DateTime
+              At: Instant
               Key: Uuid
             }
 
@@ -2033,12 +2033,12 @@ public class CodeGenCompilationTests
             }
 
             union AccountEvent {
-              Opened(At: DateTime)
+              Opened(At: Instant)
               Glitched
             }
 
             shape Activity {
-              LastAt: DateTime
+              LastAt: Instant
               Count: Integer
             }
 

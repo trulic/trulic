@@ -1179,7 +1179,7 @@ public class TypeCheckerTests
             shape Holder {
               Items: List<Integer>
               Index: Map<String, Integer>
-              Maybe: Option<DateTime>
+              Maybe: Option<Instant>
               Nested: List<Map<String, List<Integer>>>
             }
             pure Parse(raw: String): Result<Integer, ParseError> {

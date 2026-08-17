@@ -67,7 +67,8 @@ public class DeclaredEqualityGateTests : IDisposable
         ["Uuid"] = "\"11111111-1111-1111-1111-111111111111\"",
         ["Date"] = "\"2026-01-20\"",
         ["Time"] = "\"12:00:00\"",
-        ["DateTime"] = "\"2026-01-20T12:00:00Z\"",
+        ["Instant"] = "\"2026-01-20T12:00:00Z\"",
+        ["DateTime"] = "\"2026-01-20T12:00\"",
         ["Duration"] = "\"180.00:00:00\"",
         ["Bytes"] = "Bytes.FromHex(\"00ff\")",
     };

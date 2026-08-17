@@ -104,12 +104,12 @@ internal static class MatrixCells
                 module Matrix.Cell
 
                 shape Event {
-                  At: DateTime
+                  At: Instant
 
                   example Sample { At: "{{text}}" }
                 }
 
-                pure Stamp(): DateTime
+                pure Stamp(): Instant
                   verify "stamps" {
                     () == "{{text}}"
                   }
@@ -121,7 +121,7 @@ internal static class MatrixCells
 
         foreach (var (axis, field, operand, legal) in new[]
         {
-            ("instant", "At: DateTime", "s.At", false),
+            ("instant", "At: Instant", "s.At", false),
             ("date", "At: Date", "s.At", false),
             ("decimal", "At: Decimal", "s.At", false),
             ("integer", "At: Integer", "s.At", false),
@@ -131,7 +131,7 @@ internal static class MatrixCells
             // The EXPLICIT replacement, crossed on the same axis as the
             // refusals: a rule that stopped firing once `.text` existed would
             // be the worse outcome, so both live in one family.
-            ("text-of-instant", "At: DateTime", "s.At.text", true),
+            ("text-of-instant", "At: Instant", "s.At.text", true),
             ("text-of-decimal", "At: Decimal", "s.At.text", true),
             ("text-of-boolean", "At: Boolean", "s.At.text", true),
         })
@@ -159,7 +159,7 @@ internal static class MatrixCells
     /// the matrix requires does not itself decide the cell.</summary>
     private static string MatrixSample(string field) => field switch
     {
-        "At: DateTime" => "\"2026-01-01T00:00:00Z\"",
+        "At: Instant" => "\"2026-01-01T00:00:00Z\"",
         "At: Date" => "\"2026-01-01\"",
         "At: Decimal" => "1.5",
         "At: Boolean" => "true",

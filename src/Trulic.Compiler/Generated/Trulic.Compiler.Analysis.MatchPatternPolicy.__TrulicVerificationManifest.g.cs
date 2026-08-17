@@ -20,7 +20,7 @@ internal static class __TrulicVerificationManifest
             Line: 85,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -50,7 +50,7 @@ internal static class __TrulicVerificationManifest
             Line: 86,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -80,7 +80,7 @@ internal static class __TrulicVerificationManifest
             Line: 87,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -110,7 +110,7 @@ internal static class __TrulicVerificationManifest
             Line: 88,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -140,7 +140,7 @@ internal static class __TrulicVerificationManifest
             Line: 89,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -170,7 +170,7 @@ internal static class __TrulicVerificationManifest
             Line: 90,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -200,7 +200,7 @@ internal static class __TrulicVerificationManifest
             Line: 91,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -230,7 +230,7 @@ internal static class __TrulicVerificationManifest
             Line: 92,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -260,7 +260,7 @@ internal static class __TrulicVerificationManifest
             Line: 93,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -290,7 +290,37 @@ internal static class __TrulicVerificationManifest
             Line: 94,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassOfType("Instant");
+                    var __actual = __result;
+                    var __expected = ScalarClass.Opaque;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"),
+        new VerifyEntry(
+            Name: "ClassOfType_Scalar_classes_of_type_names_Case11",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 95,
+            Column: 5,
+            Block: "Scalar classes of type names",
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -315,12 +345,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"),
         new VerifyEntry(
-            Name: "ClassOfType_Scalar_classes_of_type_names_Case11",
+            Name: "ClassOfType_Scalar_classes_of_type_names_Case12",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 95,
+            Line: 96,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -345,12 +375,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"),
         new VerifyEntry(
-            Name: "ClassOfType_Scalar_classes_of_type_names_Case12",
+            Name: "ClassOfType_Scalar_classes_of_type_names_Case13",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 96,
+            Line: 97,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -375,12 +405,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"),
         new VerifyEntry(
-            Name: "ClassOfType_Scalar_classes_of_type_names_Case13",
+            Name: "ClassOfType_Scalar_classes_of_type_names_Case14",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 97,
+            Line: 98,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -405,12 +435,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"),
         new VerifyEntry(
-            Name: "ClassOfType_Scalar_classes_of_type_names_Case14",
+            Name: "ClassOfType_Scalar_classes_of_type_names_Case15",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 98,
+            Line: 99,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -435,12 +465,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"),
         new VerifyEntry(
-            Name: "ClassOfType_Scalar_classes_of_type_names_Case15",
+            Name: "ClassOfType_Scalar_classes_of_type_names_Case16",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 99,
+            Line: 100,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -465,12 +495,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"),
         new VerifyEntry(
-            Name: "ClassOfType_Scalar_classes_of_type_names_Case16",
+            Name: "ClassOfType_Scalar_classes_of_type_names_Case17",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 100,
+            Line: 101,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -495,12 +525,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"),
         new VerifyEntry(
-            Name: "ClassOfType_Scalar_classes_of_type_names_Case17",
+            Name: "ClassOfType_Scalar_classes_of_type_names_Case18",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 101,
+            Line: 102,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -527,10 +557,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 104,
+            Line: 105,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -557,10 +587,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 105,
+            Line: 106,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -587,10 +617,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 106,
+            Line: 107,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -617,10 +647,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 107,
+            Line: 108,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -647,10 +677,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 108,
+            Line: 109,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -677,10 +707,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 109,
+            Line: 110,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -707,10 +737,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 110,
+            Line: 111,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -737,10 +767,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 111,
+            Line: 112,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 12220849756595724373UL,
+            LogicHash: 9671220934100633276UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -767,7 +797,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 138,
+            Line: 140,
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 1757960303164089339UL,
@@ -797,7 +827,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 139,
+            Line: 141,
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 1757960303164089339UL,
@@ -827,7 +857,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 140,
+            Line: 142,
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 1757960303164089339UL,
@@ -857,7 +887,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 141,
+            Line: 143,
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 1757960303164089339UL,
@@ -887,7 +917,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 142,
+            Line: 144,
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 1757960303164089339UL,
@@ -917,7 +947,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 143,
+            Line: 145,
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 1757960303164089339UL,
@@ -947,7 +977,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 176,
+            Line: 178,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -977,7 +1007,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 177,
+            Line: 179,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1007,7 +1037,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 178,
+            Line: 180,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1037,7 +1067,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 179,
+            Line: 181,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1067,7 +1097,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 180,
+            Line: 182,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1097,7 +1127,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 181,
+            Line: 183,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1127,7 +1157,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 182,
+            Line: 184,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1157,7 +1187,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 183,
+            Line: 185,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1187,7 +1217,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 184,
+            Line: 186,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1217,7 +1247,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 185,
+            Line: 187,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1247,7 +1277,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case11",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 186,
+            Line: 188,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1277,7 +1307,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case12",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 187,
+            Line: 189,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1307,7 +1337,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case13",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 188,
+            Line: 190,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1337,7 +1367,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case14",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 189,
+            Line: 191,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1367,7 +1397,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case15",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 190,
+            Line: 192,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1397,7 +1427,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case16",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 191,
+            Line: 193,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1427,7 +1457,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case17",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 192,
+            Line: 194,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1457,7 +1487,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case18",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 193,
+            Line: 195,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1487,7 +1517,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case19",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 194,
+            Line: 196,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1517,7 +1547,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case20",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 195,
+            Line: 197,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1547,7 +1577,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case21",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 196,
+            Line: 198,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1577,7 +1607,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case22",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 197,
+            Line: 199,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1607,7 +1637,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case23",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 198,
+            Line: 200,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1637,7 +1667,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case24",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 199,
+            Line: 201,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1667,7 +1697,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case25",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 200,
+            Line: 202,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1697,7 +1727,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case26",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 201,
+            Line: 203,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1727,7 +1757,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case27",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 202,
+            Line: 204,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1757,7 +1787,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case28",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 203,
+            Line: 205,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1787,7 +1817,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case29",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 204,
+            Line: 206,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1817,7 +1847,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case30",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 205,
+            Line: 207,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1847,7 +1877,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case31",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 206,
+            Line: 208,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1877,7 +1907,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case32",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 207,
+            Line: 209,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1907,7 +1937,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case33",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 208,
+            Line: 210,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1937,7 +1967,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case34",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 209,
+            Line: 211,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1967,7 +1997,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case35",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 210,
+            Line: 212,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -1997,7 +2027,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case36",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 211,
+            Line: 213,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
@@ -2027,7 +2057,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 242,
+            Line: 244,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -2057,7 +2087,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 243,
+            Line: 245,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -2087,7 +2117,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 244,
+            Line: 246,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -2117,7 +2147,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 245,
+            Line: 247,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -2147,7 +2177,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 246,
+            Line: 248,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -2177,7 +2207,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 247,
+            Line: 249,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -2207,7 +2237,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "RemediesFor_Which_remedies_compile_per_subject_class_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 280,
+            Line: 282,
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 12173113599337507639UL,
@@ -2237,7 +2267,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "RemediesFor_Which_remedies_compile_per_subject_class_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 281,
+            Line: 283,
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 12173113599337507639UL,
@@ -2267,7 +2297,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "RemediesFor_Which_remedies_compile_per_subject_class_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 282,
+            Line: 284,
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 12173113599337507639UL,
@@ -2297,7 +2327,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "RemediesFor_Which_remedies_compile_per_subject_class_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 283,
+            Line: 285,
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 12173113599337507639UL,
@@ -2327,7 +2357,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "RemediesFor_Which_remedies_compile_per_subject_class_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 284,
+            Line: 286,
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 12173113599337507639UL,
@@ -2357,7 +2387,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "RemediesFor_Which_remedies_compile_per_subject_class_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 285,
+            Line: 287,
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 12173113599337507639UL,

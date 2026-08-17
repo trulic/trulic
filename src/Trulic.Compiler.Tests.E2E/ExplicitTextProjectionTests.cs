@@ -52,7 +52,7 @@ public class ExplicitTextProjectionTests
           D: Decimal
           B: Boolean
           U: Uuid
-          At: DateTime
+          At: Instant
           Day: Date
           Clock: Time
           Blob: Bytes
@@ -263,7 +263,7 @@ public class ExplicitTextProjectionTests
 
             shape Stamped {
               Label: String
-              At: DateTime
+              At: Instant
             }
 
             """;

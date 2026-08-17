@@ -131,6 +131,7 @@
 | TRULIC2106 | ImplicitRendering |
 | TRULIC2107 | UndefinedTemporalArithmetic |
 | TRULIC2108 | DurationLiteralNotADuration |
+| TRULIC2109 | ZonedDateTimeLiteral |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

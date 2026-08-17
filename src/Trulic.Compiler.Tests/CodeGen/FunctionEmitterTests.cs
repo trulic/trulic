@@ -191,7 +191,7 @@ public class FunctionEmitterTests
     {
         var code = EmitFunction("""
             module Test.F
-            pure Transform(id: Uuid, name: String, active: Boolean, ts: DateTime): String {
+            pure Transform(id: Uuid, name: String, active: Boolean, ts: Instant): String {
               return name;
             }
             """);

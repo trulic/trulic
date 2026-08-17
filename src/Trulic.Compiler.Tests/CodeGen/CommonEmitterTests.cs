@@ -13,7 +13,8 @@ public class CommonEmitterTests
     [InlineData("String", "string")]
     [InlineData("Boolean", "bool")]
     [InlineData("Uuid", "Guid")]
-    [InlineData("DateTime", "DateTimeOffset")]
+    [InlineData("Instant", "DateTimeOffset")]
+    [InlineData("DateTime", "System.DateTime")]
     [InlineData("Date", "DateOnly")]
     [InlineData("Time", "TimeOnly")]
     [InlineData("Void", "void")]
@@ -47,7 +48,7 @@ public class CommonEmitterTests
     [Fact]
     public void ResolveType_OptionOfT_UsesOption()
     {
-        var typeRef = new TypeRef("Option", [TypeRef.Simple("DateTime")], new SourceLocation(0, 0));
+        var typeRef = new TypeRef("Option", [TypeRef.Simple("Instant")], new SourceLocation(0, 0));
         Assert.Equal("Option<DateTimeOffset>", CommonEmitter.ResolveType(typeRef));
     }
 
@@ -79,7 +80,7 @@ public class CommonEmitterTests
     [Fact]
     public void ResolveType_NestedGenerics()
     {
-        var inner = new TypeRef("Option", [TypeRef.Simple("DateTime")], new SourceLocation(0, 0));
+        var inner = new TypeRef("Option", [TypeRef.Simple("Instant")], new SourceLocation(0, 0));
         var outer = new TypeRef("List", [inner], new SourceLocation(0, 0));
         Assert.Equal("TrulicList<Option<DateTimeOffset>>", CommonEmitter.ResolveType(outer));
     }

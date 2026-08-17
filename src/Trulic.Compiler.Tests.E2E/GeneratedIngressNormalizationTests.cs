@@ -32,7 +32,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>Kind.Unspecified</c> host <c>System.DateTime</c>: that value is already
 /// the wrong instant before any generated code runs, and the analyzer in the
 /// generator package refuses the conversion where it happens. And an instant
-/// reached through a TYPE PARAMETER — <c>Batch&lt;DateTime&gt;</c> over
+/// reached through a TYPE PARAMETER — <c>Batch&lt;Instant&gt;</c> over
 /// <c>shape Batch&lt;T&gt; { Items: List&lt;T&gt; }</c> — is not normalized,
 /// because the generic definition cannot name <c>ToUniversalTime</c> on a
 /// <c>T</c>. That gap is pinned by
@@ -144,33 +144,33 @@ public class GeneratedIngressNormalizationTests
     private const string Fixture = """
         module Test.Ingress
 
-        type Stamp: DateTime
+        type Stamp: Instant
 
         shape Stamped {
           Label: String
-          At: DateTime
-          Maybe: Option<DateTime>
-          Many: List<DateTime>
-          Keyed: Map<String, DateTime>
+          At: Instant
+          Maybe: Option<Instant>
+          Many: List<Instant>
+          Keyed: Map<String, Instant>
         }
 
         entity Booking {
           Id: Uuid
-          At: DateTime
+          At: Instant
         }
 
         union Status {
           Draft
-          Ready(At: DateTime)
+          Ready(At: Instant)
         }
 
-        pure Echo(at: DateTime): DateTime
+        pure Echo(at: Instant): Instant
           verify "echo" { ("2026-06-11T09:30:00Z") == "2026-06-11T09:30:00Z" }
         {
           return at;
         }
 
-        contextual Now(): DateTime
+        contextual Now(): Instant
           using [Moment]
           verify "now" { (moment: "2026-06-11T09:30:00Z") == "2026-06-11T09:30:00Z" }
         {
@@ -180,7 +180,7 @@ public class GeneratedIngressNormalizationTests
         entity Job {
           Id: Uuid
           State: JobState
-          At: DateTime
+          At: Instant
 
           example Started {
             Id: "00000000-0000-0000-0000-000000000001"
@@ -189,7 +189,7 @@ public class GeneratedIngressNormalizationTests
           }
 
           transitions on State {
-            Finish(at: DateTime) {
+            Finish(at: Instant) {
               Running => Done
                 with { At: at }
             }

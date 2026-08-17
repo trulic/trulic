@@ -653,14 +653,14 @@ public class DocumentationJsonEmitterTests
             module Test.Generics
 
             shape Audit {
-              CreatedAt: DateTime
-              UpdatedAt: Option<DateTime>
+              CreatedAt: Instant
+              UpdatedAt: Option<Instant>
             }
             """);
         var doc = ParseJson(json);
         var fields = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0].GetProperty("fields");
-        Assert.Equal("DateTime", fields[0].GetProperty("type").GetString());
-        Assert.Equal("Option<DateTime>", fields[1].GetProperty("type").GetString());
+        Assert.Equal("Instant", fields[0].GetProperty("type").GetString());
+        Assert.Equal("Option<Instant>", fields[1].GetProperty("type").GetString());
     }
 
     [Fact]

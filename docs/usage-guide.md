@@ -27,6 +27,8 @@ This guide walks through Trulic's features in the order you will typically use t
   - [15.2 Time-Based Rules and Scheduled Triggers](#152-time-based-rules-and-scheduled-triggers)
   - [15.3 Accumulating Boundary Validation](#153-accumulating-boundary-validation)
 - [16. Authoring & Refactoring](#16-authoring--refactoring)
+- [17. Migrations](#17-migrations)
+  - [17.1 The time types: `DateTime` becomes `Instant`](#171-the-time-types-datetime-becomes-instant)
 
 ---
 
@@ -449,8 +451,8 @@ Contextual functions remain deterministic — the same inputs always produce the
 
 ```trulic ignore
 union OrderEvent {
-  OrderSubmitted(OrderId: Uuid, CustomerId: Uuid, At: DateTime)
-  PaymentCaptured(OrderId: Uuid, Amount: Money, At: DateTime)
+  OrderSubmitted(OrderId: Uuid, CustomerId: Uuid, At: Instant)
+  PaymentCaptured(OrderId: Uuid, Amount: Money, At: Instant)
 }
 
 contextual SubmitOrder(order: Order): Order
@@ -485,7 +487,7 @@ shape CustomerDashboard {
   CustomerId: Uuid
   OrdersSubmitted: Integer
   TotalPaid: Money
-  LastActivityAt: Option<DateTime>
+  LastActivityAt: Option<Instant>
 }
 
 projection CustomerDashboard handles OrderEvent {
@@ -724,7 +726,7 @@ The canonical pattern splits the rule across two surfaces:
 
 #### What Trulic owns
 
-1. **A predicate function** — `pure <Action>ShouldFire(entity: T, now: DateTime): Boolean` — answering "is this entity due for this rule right now?"
+1. **A predicate function** — `pure <Action>ShouldFire(entity: T, now: Instant): Boolean` — answering "is this entity due for this rule right now?"
 2. **The transition itself** — the existing `pure` function or `transitions` block that performs the state change when the rule fires.
 
 #### What the host owns
@@ -739,7 +741,7 @@ The canonical pattern splits the rule across two surfaces:
 shape Trial {
   Id: Uuid
   Status: TrialStatus
-  ActivatedAt: DateTime
+  ActivatedAt: Instant
   Plan: Plan
 
   example Active {
@@ -759,7 +761,7 @@ shape Trial {
 
 union TrialStatus { Active, Expired, Cancelled }
 
-pure TrialShouldExpire(trial: Trial, now: DateTime): Boolean {
+pure TrialShouldExpire(trial: Trial, now: Instant): Boolean {
   return trial.Status == TrialStatus.Active
       && now >= trial.ActivatedAt + 30.days;
 }
@@ -1024,6 +1026,43 @@ The guard condition is negated (`>= 10` → `< 10`), a leading `let` the guard c
 Apply it from the editor with the **Convert to precondition check** quick-fix, or across a tree with `compile fix` (in place by default, or `--check` to list what would change). Either path reprints the file canonically. The suggestion is opt-in: every `TRULIC6xxx` code is overridable — including to `none` — via the `diagnostics` section of `trulic.json`.
 
 ---
+
+## 17. Migrations
+
+A migration section states what a breaking change asks you to do. Each one
+names the release that carries it and the ADR that decided it.
+
+### 17.1 The time types: `DateTime` becomes `Instant`
+
+ADR-0029 replaced the time type set. `DateTime` named one exact point in time,
+and the name said it carried a date. Now `Instant` names the point, and
+`DateTime` names a `Date` and a `Time` with no zone.
+
+| Before | After | Why |
+| :--- | :--- | :--- |
+| `At: DateTime` (a point in time) | `At: Instant` | The type kept its meaning and its `System.DateTimeOffset` host mapping. Only the name moved. |
+| *no such type* | `Label: DateTime` | A `Date` and a `Time` with no zone. It maps to `System.DateTime` with `Kind.Unspecified`. |
+| `When: ZonedDate` | *withdrawn* | No program could name it. `SymbolTable` never held it. |
+| `at + span` over `DateTime` | `at + span` over `Instant` | The arithmetic table moved with the name. `TRULIC2107` names `Instant` now. |
+| `pure Gap(): Duration { return "00:15:00"; }` | unchanged, and `d >= "00:15:00"` also works | A string literal now reads as the other operand's type in a comparison. |
+| `Date("2026-01-01")` emitted an undefined name | `Date("2026-01-01")` is a literal | Every time type has a literal spelling, matching what `.text` prints. |
+
+**Do this, in order.**
+
+1. Rename every `DateTime` field, parameter and return type that means a point
+   in time to `Instant`. That is every one of them: no zoneless type existed.
+2. Compile. `compile check` reports `TRULIC2001` for any name you missed.
+3. Look at each host seam that feeds an `Instant`. Nothing changed there: the
+   value must still carry its own offset, and `MissingTimeZone` still names the
+   refusal.
+4. Where a value is a label rather than a point — an opening time written on a
+   contract, a local timestamp a report prints — declare it `DateTime` and
+   remove the `DateTime.SpecifyKind` call at the seam. The boundary now accepts
+   the host `Kind.Unspecified` value there.
+5. A `DateTime` literal must state no zone. A zone in one is `TRULIC2109`.
+
+**What did not change.** `Date`, `Time` and `Duration` keep their names, their
+host types and their rules. Every ADR-0022 ingress rule follows `Instant`.
 
 ## Next Steps
 

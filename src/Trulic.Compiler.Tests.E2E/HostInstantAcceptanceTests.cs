@@ -27,18 +27,22 @@ public sealed class HostInstantAcceptanceTests
         module Test.Instant
 
         shape Event {
-          When: DateTime
+          When: Instant
           Day: Date
           At: Time
         }
 
-        type Stamp: DateTime
+        type Stamp: Instant
 
         shape Batch<T> {
           Items: List<T>
         }
 
-        type Stamps: Batch<DateTime>
+        type Stamps: Batch<Instant>
+
+        shape Civil {
+          Label: DateTime
+        }
         """;
 
     private static readonly Assembly Compiled = CompileFixture();
@@ -85,6 +89,74 @@ public sealed class HostInstantAcceptanceTests
 
         Assert.False(ok);
         Assert.Equal("MissingTimeZone", Assert.Single(errors, e => e.Path == "When").Code);
+    }
+
+    // -------------------------------------------------------------------------
+    // MissingTimeZone narrows to `Instant` (ADR-0029). A zoneless `DateTime`
+    // field ACCEPTS the exact host value an instant field refuses, because
+    // Kind.Unspecified is what that type denotes. Both directions run over one
+    // Kind axis, so a rule that widened again fails here.
+    // -------------------------------------------------------------------------
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void ZonelessDateTimeField_AcceptsEveryHostKind(DateTimeKind kind)
+    {
+        var (ok, errors, value) = Parse("Civil", new Dictionary<string, object?>
+        {
+            ["Label"] = new DateTime(2026, 6, 11, 9, 30, 0, kind),
+        });
+
+        Assert.True(ok, Describe(errors));
+        var label = Member<DateTime>(value!, "Label");
+        Assert.Equal(new DateTime(2026, 6, 11, 9, 30, 0), label);
+        // The stored value states no zone, whatever the host stated. A Kind
+        // that survived would make the field an instant wearing another name.
+        Assert.Equal(DateTimeKind.Unspecified, label.Kind);
+    }
+
+    /// <summary>
+    /// The narrowing, asserted as one biconditional over one value: the SAME
+    /// host <c>Kind.Unspecified</c> value is refused by an <c>Instant</c> field
+    /// and accepted by a <c>DateTime</c> field. Two separate theories could
+    /// both pass while the two fields shared one rule.
+    /// </summary>
+    [Fact]
+    public void OneUnspecifiedValue_IsRefusedByInstant_AndAcceptedByDateTime()
+    {
+        var value = new DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Unspecified);
+
+        var instant = Parse("Event", EventInput(value));
+        Assert.False(instant.IsSuccess);
+        Assert.Equal("MissingTimeZone", Assert.Single(instant.Errors, e => e.Path == "When").Code);
+
+        var civil = Parse("Civil", new Dictionary<string, object?> { ["Label"] = value });
+        Assert.True(civil.IsSuccess, Describe(civil.Errors));
+        Assert.Equal(value, Member<DateTime>(civil.Value!, "Label"));
+    }
+
+    /// <summary>
+    /// A zoneless field refuses the text that states a zone, so no offset is
+    /// dropped in silence. This is TRULIC2109's run-time half.
+    /// </summary>
+    [Theory]
+    [InlineData("2026-06-11T09:30:00Z", false)]
+    [InlineData("2026-06-11T09:30:00+02:00", false)]
+    [InlineData("2026-06-11T09:30", true)]
+    [InlineData("2026-06-11 09:30", true)]
+    [InlineData("not a date", false)]
+    public void ZonelessDateTimeField_AcceptsAText_ExactlyWhenItStatesNoZone(string text, bool accepted)
+    {
+        var (ok, errors, value) = Parse("Civil", new Dictionary<string, object?> { ["Label"] = text });
+
+        Assert.Equal(accepted, ok);
+        if (!accepted)
+        {
+            Assert.Equal("InvalidFormat", Assert.Single(errors, e => e.Path == "Label").Code);
+            return;
+        }
+        Assert.Equal(new DateTime(2026, 6, 11, 9, 30, 0), Member<DateTime>(value!, "Label"));
+        Assert.Equal(DateTimeKind.Unspecified, Member<DateTime>(value!, "Label").Kind);
     }
 
     [Fact]

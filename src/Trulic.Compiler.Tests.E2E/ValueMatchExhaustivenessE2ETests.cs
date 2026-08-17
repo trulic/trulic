@@ -248,8 +248,9 @@ public class ValueMatchExhaustivenessE2ETests
     {
         "Date" => (new DateOnly(1, 5, 20), new DateOnly(2026, 5, 20)),
         "Time" => (new TimeOnly(1, 0), new TimeOnly(2, 0)),
-        "DateTime" => (new DateTimeOffset(new DateTime(1, 5, 20), TimeSpan.Zero),
-                       new DateTimeOffset(new DateTime(2026, 5, 20), TimeSpan.Zero)),
+        "Instant" => (new DateTimeOffset(new DateTime(1, 5, 20), TimeSpan.Zero),
+                      new DateTimeOffset(new DateTime(2026, 5, 20), TimeSpan.Zero)),
+        "DateTime" => (new DateTime(1, 5, 20), new DateTime(2026, 5, 20)),
         // Guid.Variant reads the variant field, not a whole byte: this pair is
         // 1 and 0, checked in the assertion below rather than assumed.
         "Uuid" => (Guid.Parse("11111111-1111-1111-1111-111111111111"), Guid.Empty),
@@ -301,6 +302,7 @@ public class ValueMatchExhaustivenessE2ETests
     // which the analyzer tier cannot see.
     [InlineData("Date", "Year")]
     [InlineData("Time", "Hour")]
+    [InlineData("Instant", "Year")]
     [InlineData("DateTime", "Year")]
     [InlineData("Duration", "Days")]
     [InlineData("Uuid", "Variant")]

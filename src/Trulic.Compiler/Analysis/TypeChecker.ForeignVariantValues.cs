@@ -394,10 +394,10 @@ public sealed partial class TypeChecker
                 // the same `ExpressionEmitter.EmitCoerced` as a return. Reading
                 // only the INPUTS left that position uncovered, which is the
                 // blindness `ExpressionRootEnumerator` documents — and a
-                // `DateTime` literal in a verify row is the position #724 calls
+                // an `Instant` literal in a verify row is the position #724 calls
                 // the worse half of the defect.
                 //
-                // ONLY the instant rule runs here. TRULIC2099 DECLINES on this
+                // ONLY the literal-text rule runs here. TRULIC2099 DECLINES on this
                 // side deliberately and by measurement (see
                 // `VerifyExpectationSide_ForeignVariant_Declines_WithEvidence`):
                 // a foreign variant lowers to object equality, COMPILES, and
@@ -436,7 +436,7 @@ public sealed partial class TypeChecker
     /// </summary>
     private static TypeRef? CapabilityTypeOf(string name) => name switch
     {
-        "moment" or "Moment" => TypeRef.Simple("DateTime"),
+        "moment" or "Moment" => TypeRef.Simple("Instant"),
         "causeId" or "CauseId" => TypeRef.Simple("Uuid"),
         _ => null,
     };
@@ -942,8 +942,7 @@ public sealed partial class TypeChecker
         // name, so an alias whose chain ends in a CONTAINER never reached it.
         requiredType = ResolveContainerShape(requiredType, origin);
 
-        CheckInstantLiteral(value, requiredType, position, origin);
-        CheckDurationLiteral(value, requiredType, position, origin);
+        CheckScalarLiteralText(value, requiredType, position, origin);
 
         // CONTAINER ELEMENT POSITIONS (PR #624 review, round 5). The emitter
         // COERCES a literal into its declared ELEMENT type — `EmitCoerced`
@@ -958,7 +957,7 @@ public sealed partial class TypeChecker
         //
         // The emitter's coercion table is enumerated exhaustively here — its
         // other rows carry no union element type and are declined by
-        // construction: a string literal into Uuid/DateTime/Date/Time and an
+        // construction: a string literal into Uuid/Instant/DateTime/Date/Time and an
         // untyped `None` into `default(T)` place no variant; a list literal
         // into `Bytes` lowers to `byte[]`, whose element type is never a
         // union. `Map` has no literal form to coerce. `EmitterCoercionTable`
@@ -1760,106 +1759,23 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>
-    /// The <c>DateTime</c>-literal half of "the offset comes from the value,
-    /// never from the machine" (the ADR "Host instants must carry their own
-    /// offset").
-    /// <para>
-    /// A string literal in a <c>DateTime</c> position lowers to
-    /// <c>DateTimeOffset.Parse</c>, whose <c>DateTimeStyles</c> default assumes
-    /// the MACHINE's zone for offset-less text. A literal in a <c>verify</c> row
-    /// or an <c>example</c> therefore denoted a different instant on a different
-    /// machine, which is the worse half of #724: the tool that promises a
-    /// machine-independent answer produced a machine-dependent one.
-    /// </para>
-    /// <para>
-    /// The accepted set is <see cref="HostInstantFormats"/> — the same table the
-    /// boundary parser matches — so a text the boundary refuses cannot compile
-    /// as a literal either. The refusal names which of the two questions failed:
-    /// a well-formed text missing only its zone, or a text that is no instant
-    /// at all.
-    /// </para>
+    /// The literal-TEXT rules for a target-typed position, read from
+    /// <see cref="ScalarLiteralTextRules"/> — the one owner the literal
+    /// SPELLING (<c>Instant("…")</c>) reads too. The position supplies the
+    /// declared type; the owner supplies the verdict and the words.
     /// </summary>
-    private void CheckInstantLiteral(
+    private void CheckScalarLiteralText(
         AstNode value, TypeRef requiredType, string position, ModuleDecl? origin)
     {
         if (value is not LiteralExpr { Kind: LiteralKind.String } literal)
             return;
-        if (!string.Equals(ResolveScalarBaseName(requiredType, origin), "DateTime", StringComparison.Ordinal))
+        var baseName = ResolveScalarBaseName(requiredType, origin);
+        if (baseName is null)
             return;
-
-        var text = literal.RawValue;
-        var verdict = HostInstantFormats.Classify(text);
-        if (verdict == HostInstantFormats.Verdict.Zoned)
-            return;
-
-        // The ZoneMissing branch advises a remedy that must LAND: every zoneless
-        // format is a zoned one with the designator removed, so appending 'Z'
-        // produces an accepted text. A bare date is deliberately not classified
-        // here — `2026-06-11Z` matches no zoned format, so this advice would
-        // fail and earn the author a second refusal.
-        var explanation = verdict == HostInstantFormats.Verdict.ZoneMissing
-            ? "it gives a date and a time, and the zone is the only part missing — add 'Z' " +
-              "for UTC, or an offset such as '+02:00'"
-            : "it is outside the accepted ISO 8601 instant formats — write a date, a time, " +
-              "and a zone, as in '2026-01-01T00:00:00Z'";
-
-        _diagnostics.Add(new Diagnostic(
-            DiagnosticCodes.InstantLiteralWithoutOffset,
-            $"Literal \"{text}\" cannot be a `DateTime` — the declared type of {position}. " +
-            $"A `DateTime` is one exact instant and takes its offset from the value: {explanation}.",
-            DiagnosticSeverity.Error,
-            literal.Location));
-    }
-
-    /// <summary>
-    /// The <c>Duration</c>-literal rule (#675).
-    /// <para>
-    /// A string literal in a <c>Duration</c> position lowers to a
-    /// <c>TimeSpan</c>. A <c>Date</c>, <c>Time</c> or <c>DateTime</c> literal
-    /// lowers to its own host type the same way. Two spellings are accepted,
-    /// and a leading <c>P</c> separates them, so no text has two readings.
-    /// </para>
-    /// <para>
-    /// The accepted set is <see cref="Trulic.Runtime.TrulicDuration"/>. It is
-    /// the same METHOD the boundary parser calls, not a second table that
-    /// agrees with it. A text the boundary refuses cannot compile as a literal.
-    /// The refusal separates a calendar span, which no <c>TimeSpan</c> denotes,
-    /// from a text that names no duration at all.
-    /// </para>
-    /// </summary>
-    private void CheckDurationLiteral(
-        AstNode value, TypeRef requiredType, string position, ModuleDecl? origin)
-    {
-        if (value is not LiteralExpr { Kind: LiteralKind.String } literal)
-            return;
-        if (!string.Equals(ResolveScalarBaseName(requiredType, origin), "Duration", StringComparison.Ordinal))
-            return;
-
-        var text = literal.RawValue;
-        var verdict = Trulic.Runtime.TrulicDuration.Classify(text);
-        if (verdict is Trulic.Runtime.TrulicDuration.Verdict.Iso
-            or Trulic.Runtime.TrulicDuration.Verdict.DotNet)
-        {
-            return;
-        }
-
-        // The calendar branch names the reason rather than the shape. `P1M` is
-        // well-formed ISO 8601 and still denotes no fixed number of ticks.
-        // "Outside the accepted formats" would send the author to fix spelling
-        // that is already correct.
-        var explanation =
-            verdict == Trulic.Runtime.TrulicDuration.Verdict.CalendarSpan
-                ? "a year and a month are not fixed lengths — a month is 28, 29, 30 or 31 days " +
-                  "depending on where it starts — so write the span in days, hours, minutes or seconds"
-                : "write an ISO 8601 duration such as \"P180D\", \"PT1H30M\" or \"P1DT2H\", " +
-                  "or .NET TimeSpan text such as \"180.00:00:00\" or \"01:30:00\"";
-
-        _diagnostics.Add(new Diagnostic(
-            DiagnosticCodes.DurationLiteralNotADuration,
-            $"Literal \"{text}\" cannot be a `Duration` — the declared type of {position}. " +
-            $"A `Duration` is a fixed number of ticks: {explanation}.",
-            DiagnosticSeverity.Error,
-            literal.Location));
+        var refusal = ScalarLiteralTextRules.Check(
+            baseName, literal.RawValue, $"the declared type of {position}", literal.Location);
+        if (refusal is not null)
+            _diagnostics.Add(refusal);
     }
 
     /// <summary>The type an INDEX into <paramref name="container"/> yields —

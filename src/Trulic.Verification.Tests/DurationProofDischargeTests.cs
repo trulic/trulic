@@ -43,7 +43,7 @@ public class DurationProofDischargeTests : IDisposable
     private const string Source = """
         module Test.Cutoff
 
-        pure Cutoff(now: DateTime, inactivity: Duration): DateTime
+        pure Cutoff(now: Instant, inactivity: Duration): Instant
           verify "180 days before the reference instant" {
             ("2026-08-01T00:00:00Z", "180.00:00:00") == "2026-02-02T00:00:00Z"
           }

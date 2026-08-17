@@ -20,8 +20,8 @@ public class ProjectionEmitterTests
             module Test.P
 
             union MyEvent {
-              Created(At: DateTime)
-              Updated(At: DateTime)
+              Created(At: Instant)
+              Updated(At: Instant)
             }
 
             shape Counter {
@@ -57,7 +57,7 @@ public class ProjectionEmitterTests
             module Test.P
 
             union MyEvent {
-              Created(At: DateTime)
+              Created(At: Instant)
             }
 
             shape Counter {
@@ -126,7 +126,7 @@ public class ProjectionEmitterTests
             module Test.P
 
             union MyEvent {
-              Created(At: DateTime)
+              Created(At: Instant)
             }
 
             shape Counter {
@@ -155,7 +155,7 @@ public class ProjectionEmitterTests
             module Test.P
 
             union MyEvent {
-              Created(At: DateTime)
+              Created(At: Instant)
             }
 
             shape Dashboard {

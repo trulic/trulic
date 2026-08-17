@@ -18,8 +18,8 @@
 
 The scalar class a literal pattern or a subject type belongs to.
 Opaque is the built-in scalar family with a known lowering and no
-CONSTANT-PATTERN spelling: Date, Time, DateTime, Duration, Uuid and
-Bytes. They are open domains a match must still close, and domains no
+CONSTANT-PATTERN spelling: Date, Time, Instant, DateTime, Duration, Uuid
+and Bytes. They are open domains a match must still close, and domains no
 literal pattern can ever hit. Unclassified is the decline: outside the closed
 vocabulary this table reasons over — a union, a shape, an entity, a
 generic instantiation (Option, Result, List, Map), an error type, a
@@ -102,6 +102,7 @@ through unnoticed.
   - `"String"` == ScalarClass.Text
   - `"Date"` == ScalarClass.Opaque
   - `"Time"` == ScalarClass.Opaque
+  - `"Instant"` == ScalarClass.Opaque
   - `"DateTime"` == ScalarClass.Opaque
   - `"Uuid"` == ScalarClass.Opaque
   - `"Bytes"` == ScalarClass.Opaque
@@ -145,7 +146,7 @@ the decline is total on both axes, so widening the vocabulary can only
 turn declines into answers, never flip an answer. An Integral literal
 over a Fractional subject is Compatible: `match d { 1 => … }` over a
 Decimal is a legal constant pattern. An Opaque subject admits no literal
-at all: Date, Time, DateTime, Duration, Uuid and Bytes have no
+at all: Date, Time, Instant, DateTime, Duration, Uuid and Bytes have no
 constant-pattern spelling, so every classified literal over one can
 never match.
 

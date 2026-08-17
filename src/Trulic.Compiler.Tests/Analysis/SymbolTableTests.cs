@@ -120,6 +120,7 @@ public class SymbolTableTests
     [InlineData("String")]
     [InlineData("Boolean")]
     [InlineData("Uuid")]
+    [InlineData("Instant")]
     [InlineData("DateTime")]
     [InlineData("Money")]
     [InlineData("Bytes")]

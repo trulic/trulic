@@ -19,7 +19,7 @@ public class TraitEmitterTests
         var code = EmitTrait("""
             module Test.T
             trait Auditable {
-              CreatedAt: DateTime
+              CreatedAt: Instant
             }
             """);
 
@@ -33,8 +33,8 @@ public class TraitEmitterTests
         var code = EmitTrait("""
             module Test.T
             trait Auditable {
-              CreatedAt: DateTime
-              UpdatedAt: DateTime
+              CreatedAt: Instant
+              UpdatedAt: Instant
               CreatedBy: String
             }
             """);
@@ -116,7 +116,7 @@ public class TraitEmitterTests
             module Test.T
             /// Marks an entity as auditable with timestamps.
             trait Auditable {
-              CreatedAt: DateTime
+              CreatedAt: Instant
             }
             """);
 
@@ -136,7 +136,7 @@ public class TraitEmitterTests
               Count: Integer
               Price: Decimal
               Active: Boolean
-              CreatedAt: DateTime
+              CreatedAt: Instant
               BirthDate: Date
               StartTime: Time
             }

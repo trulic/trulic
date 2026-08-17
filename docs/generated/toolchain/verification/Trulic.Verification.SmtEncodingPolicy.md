@@ -107,6 +107,7 @@ else falls to its sort family.
   - `"Uuid"` == EqualityEncoding.ByValue
   - `"Date"` == EqualityEncoding.ByValue
   - `"Time"` == EqualityEncoding.ByValue
+  - `"Instant"` == EqualityEncoding.ByValue
   - `"DateTime"` == EqualityEncoding.ByValue
   - `"Duration"` == EqualityEncoding.ByValue
   - `"Byte"` == EqualityEncoding.ByValue

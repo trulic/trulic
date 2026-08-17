@@ -253,8 +253,8 @@ public class VerificationRuntimeBenchmarks
         module Bench.Projections
 
         union AccountEvent {
-          Deposited(Amount: Decimal, At: DateTime)
-          Withdrawn(Amount: Decimal, At: DateTime)
+          Deposited(Amount: Decimal, At: Instant)
+          Withdrawn(Amount: Decimal, At: Instant)
           Frozen(Reason: String)
         }
 
@@ -262,7 +262,7 @@ public class VerificationRuntimeBenchmarks
           Balance: Decimal
           Deposits: Integer
           Withdrawals: Integer
-          LastActivityAt: Option<DateTime>
+          LastActivityAt: Option<Instant>
         }
 
         projection AccountSummary handles AccountEvent {

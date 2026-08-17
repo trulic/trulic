@@ -311,6 +311,23 @@ internal static class __TrulicParseSupport
         value = default; return false;
     }
 
+    // A `DateTime` is a `Date` and a `Time` and names no zone (ADR-0029).
+    // Kind.Unspecified is therefore the value shape this field ACCEPTS —
+    // the shape an instant field refuses as MissingTimeZone. A value that
+    // carries a zone is refused here for the mirror reason: keeping it
+    // would drop the offset the host stated.
+    internal static bool TryDateTime(object? raw, out System.DateTime value)
+    {
+        raw = Unwrap(raw);
+        if (raw is System.DateTime dt) { value = System.DateTime.SpecifyKind(dt, System.DateTimeKind.Unspecified); return true; }
+        if (raw is string s
+            && System.DateTime.TryParseExact(s, ZonelessInstantFormats, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p))
+        {
+            value = System.DateTime.SpecifyKind(p, System.DateTimeKind.Unspecified); return true;
+        }
+        value = default; return false;
+    }
+
     private const System.Globalization.DateTimeStyles InstantStyles =
         System.Globalization.DateTimeStyles.AllowWhiteSpaces | System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal;
 
@@ -775,6 +792,23 @@ internal static class __TrulicParseSupport
         value = default; return false;
     }
 
+    // A `DateTime` is a `Date` and a `Time` and names no zone (ADR-0029).
+    // Kind.Unspecified is therefore the value shape this field ACCEPTS —
+    // the shape an instant field refuses as MissingTimeZone. A value that
+    // carries a zone is refused here for the mirror reason: keeping it
+    // would drop the offset the host stated.
+    internal static bool TryDateTime(object? raw, out System.DateTime value)
+    {
+        raw = Unwrap(raw);
+        if (raw is System.DateTime dt) { value = System.DateTime.SpecifyKind(dt, System.DateTimeKind.Unspecified); return true; }
+        if (raw is string s
+            && System.DateTime.TryParseExact(s, ZonelessInstantFormats, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p))
+        {
+            value = System.DateTime.SpecifyKind(p, System.DateTimeKind.Unspecified); return true;
+        }
+        value = default; return false;
+    }
+
     private const System.Globalization.DateTimeStyles InstantStyles =
         System.Globalization.DateTimeStyles.AllowWhiteSpaces | System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal;
 
@@ -1207,6 +1241,23 @@ internal static class __TrulicParseSupport
             // a host can act on.
             if (System.DateTimeOffset.TryParseExact(s, ZonelessInstantFormats, System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out _)) code = "MissingTimeZone";
             value = default; return false;
+        }
+        value = default; return false;
+    }
+
+    // A `DateTime` is a `Date` and a `Time` and names no zone (ADR-0029).
+    // Kind.Unspecified is therefore the value shape this field ACCEPTS —
+    // the shape an instant field refuses as MissingTimeZone. A value that
+    // carries a zone is refused here for the mirror reason: keeping it
+    // would drop the offset the host stated.
+    internal static bool TryDateTime(object? raw, out System.DateTime value)
+    {
+        raw = Unwrap(raw);
+        if (raw is System.DateTime dt) { value = System.DateTime.SpecifyKind(dt, System.DateTimeKind.Unspecified); return true; }
+        if (raw is string s
+            && System.DateTime.TryParseExact(s, ZonelessInstantFormats, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p))
+        {
+            value = System.DateTime.SpecifyKind(p, System.DateTimeKind.Unspecified); return true;
         }
         value = default; return false;
     }

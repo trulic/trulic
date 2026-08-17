@@ -114,6 +114,7 @@ TRULIC2105	InstantLiteralWithoutOffset
 TRULIC2106	ImplicitRendering
 TRULIC2107	UndefinedTemporalArithmetic
 TRULIC2108	DurationLiteralNotADuration
+TRULIC2109	ZonedDateTimeLiteral
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

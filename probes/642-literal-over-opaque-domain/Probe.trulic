@@ -1,6 +1,6 @@
 module Probe.LiteralOverOpaqueDomain
 
-// #642, the OPAQUE half of the subject axis. Date/Time/DateTime/Uuid/Bytes have
+// #642, the OPAQUE half of the subject axis. Date/Time/Instant/Uuid/Bytes have
 // no literal spelling at all, so every literal pattern over one can never match.
 // A scalar vocabulary that covers only Bool/Integer/Decimal/String declines
 // here, and this arm reaches Roslyn as a constant pattern against Guid.

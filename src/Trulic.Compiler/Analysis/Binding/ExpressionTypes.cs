@@ -111,8 +111,7 @@ internal static class ExpressionTypes
             }
             case BinaryExpr { Operator: "+" or "-" or "*" } b:
             {
-                var leftBase = BaseTypeOf(b.Left, scope, analysis);
-                var rightBase = BaseTypeOf(b.Right, scope, analysis);
+                var (leftBase, rightBase) = OperandBaseTypes(b, scope, analysis);
                 var temporal = ClassifyTemporalArithmetic(b.Operator, leftBase, rightBase);
                 if (temporal.IsTemporal)
                     return Synthesised(temporal.Result, analysis);
@@ -137,6 +136,11 @@ internal static class ExpressionTypes
             case BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" }:
             case UnaryExpr { Operator: "!" }:
                 return Synthesised("Boolean", analysis);
+            // A literal SPELLING denotes a value of the scalar it names —
+            // `Instant("…")` is an `Instant` (ADR-0029). Classified before the
+            // callee lookup, because nothing declares a function of that name.
+            case CallExpr spelling when ScalarLiteralConstructors.Classify(spelling) is { } hit:
+                return Synthesised(hit.TypeName, analysis);
             case CallExpr call:
                 // The callee's DECLARED return type. Null for anything that is
                 // not a resolvable, non-generic, unambiguous function spelling —
@@ -249,7 +253,69 @@ internal static class ExpressionTypes
     /// <summary>An instant or a window: the two bases temporal arithmetic is
     /// defined over.</summary>
     public static bool IsTemporalBase(string? baseType) =>
-        baseType is "DateTime" or "Duration";
+        baseType is "Instant" or "Duration";
+
+    /// <summary>
+    /// The string literal a comparison target-types against its OTHER operand,
+    /// with the scalar it reads as — or <c>null</c> when neither operand is
+    /// such a literal (#794).
+    /// <para>
+    /// A numeric literal has always target-typed here: <c>x &gt;= 1</c> over a
+    /// <c>Decimal</c> reads <c>1</c> as a number. A string literal did not, so
+    /// <c>d &gt;= "180.00:00:00"</c> over a <c>Duration</c> was refused as a
+    /// mixup of two types the author never wrote. The same literal already
+    /// target-types in a <c>verify</c> row, a shape field, an <c>example</c>
+    /// and a call argument.
+    /// </para>
+    /// <para>
+    /// POSITIVE determination on the other operand. The scalar must be one a
+    /// string literal SPELLS (<see cref="ScalarLiteralConstructors.Names"/> —
+    /// read from the emitter's own lowering table), and it must not itself be a
+    /// literal: two string literals name no type to read. So this never turns
+    /// <c>String == String</c> into something else, and never invents a target
+    /// the emitter cannot lower.
+    /// </para>
+    /// </summary>
+    public static ScalarLiteralOperands.TargetTypedLiteral? TargetTypedLiteralOperand(
+        BinaryExpr node,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis analysis)
+    {
+        if (node is null) return null;
+        if (!ScalarLiteralOperands.IsTargetTypingOperator(node.Operator)) return null;
+
+        var leftIsLiteral = node.Left is LiteralExpr { Kind: LiteralKind.String };
+        var rightIsLiteral = node.Right is LiteralExpr { Kind: LiteralKind.String };
+        if (leftIsLiteral == rightIsLiteral) return null;
+
+        var literal = (LiteralExpr)(leftIsLiteral ? node.Left : node.Right);
+        var other = leftIsLiteral ? node.Right : node.Left;
+        var baseType = BaseTypeOf(other, scope, analysis);
+        return baseType is not null && ScalarLiteralConstructors.Names.Contains(baseType)
+            ? new ScalarLiteralOperands.TargetTypedLiteral(literal, baseType)
+            : null;
+    }
+
+    /// <summary>
+    /// The two operand base types a binary expression reasons over, with a
+    /// target-typed string literal read as the scalar it denotes. Every
+    /// consumer of an operand pair asks HERE, so the analyzer's refusal and the
+    /// binder's type cannot disagree about which literal is which type.
+    /// </summary>
+    public static (string? Left, string? Right) OperandBaseTypes(
+        BinaryExpr node,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis analysis)
+    {
+        if (node is null) return (null, null);
+        var left = BaseTypeOf(node.Left, scope, analysis);
+        var right = BaseTypeOf(node.Right, scope, analysis);
+        if (TargetTypedLiteralOperand(node, scope, analysis) is not { } hit)
+            return (left, right);
+        return ReferenceEquals(node.Left, hit.Literal)
+            ? (hit.TypeName, right)
+            : (left, hit.TypeName);
+    }
 
     /// <summary>
     /// What an arithmetic operator over two base primitives denotes when a
@@ -280,7 +346,7 @@ internal static class ExpressionTypes
     /// Everything else with a temporal operand is REFUSED, and refusing is the
     /// point rather than a gap. C# converts a <c>long</c> to a <c>double</c>
     /// implicitly, so <c>Duration * Integer</c> would COMPILE and lose
-    /// precision on the way. <c>Duration + DateTime</c> would be a raw CS0019
+    /// precision on the way. <c>Duration + Instant</c> would be a raw CS0019
     /// from generated code. Neither is an answer in this language's vocabulary.
     /// Scaling a window belongs to whatever spec defines the unit, and #675
     /// declines to invent one.
@@ -307,13 +373,13 @@ internal static class ExpressionTypes
 
         var result = (op, left, right) switch
         {
-            ("+", "DateTime", "Duration") => "DateTime",
-            ("-", "DateTime", "Duration") => "DateTime",
+            ("+", "Instant", "Duration") => "Instant",
+            ("-", "Instant", "Duration") => "Instant",
             ("+", "Duration", "Duration") => "Duration",
             ("-", "Duration", "Duration") => "Duration",
-            ("-", "DateTime", "DateTime") => "Duration",
+            ("-", "Instant", "Instant") => "Duration",
             ("<" or "<=" or ">" or ">=", "Duration", "Duration") => "Boolean",
-            ("<" or "<=" or ">" or ">=", "DateTime", "DateTime") => "Boolean",
+            ("<" or "<=" or ">" or ">=", "Instant", "Instant") => "Boolean",
             _ => null,
         };
         return new TemporalArithmeticFit(true, result);
