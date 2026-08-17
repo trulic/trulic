@@ -66,7 +66,7 @@ public class TemporalArithmeticGridTests
     /// The temporal operands. A cell is this grid's business exactly when one
     /// of its two types is here.
     /// </summary>
-    private static readonly string[] Temporal = ["DateTime", "Duration"];
+    private static readonly string[] Temporal = ["Instant", "Duration"];
 
     /// <summary>
     /// The operations §3.1 documents, written down rather than read back from
@@ -74,13 +74,13 @@ public class TemporalArithmeticGridTests
     /// </summary>
     private static readonly HashSet<string> Documented = new(StringComparer.Ordinal)
     {
-        "DateTime|+|Duration",
-        "DateTime|-|Duration",
+        "Instant|+|Duration",
+        "Instant|-|Duration",
         "Duration|+|Duration",
         "Duration|-|Duration",
-        "DateTime|-|DateTime",
+        "Instant|-|Instant",
         "Duration|<|Duration", "Duration|<=|Duration", "Duration|>|Duration", "Duration|>=|Duration",
-        "DateTime|<|DateTime", "DateTime|<=|DateTime", "DateTime|>|DateTime", "DateTime|>=|DateTime",
+        "Instant|<|Instant", "Instant|<=|Instant", "Instant|>|Instant", "Instant|>=|Instant",
     };
 
     public static TheoryData<string, string, string> Cells()
@@ -193,7 +193,8 @@ public class TemporalArithmeticGridTests
         "Uuid" => "\"11111111-1111-1111-1111-111111111111\"",
         "Date" => "\"2026-01-20\"",
         "Time" => "\"12:00:00\"",
-        "DateTime" => "\"2026-01-20T12:00:00Z\"",
+        "Instant" => "\"2026-01-20T12:00:00Z\"",
+        "DateTime" => "\"2026-01-20T12:00\"",
         "Duration" => "\"180.00:00:00\"",
         "Bytes" => "Bytes.FromHex(\"00ff\")",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No sample value"),
@@ -231,7 +232,7 @@ public class TemporalArithmeticGridTests
     [Fact]
     public void TheTypeAxis_IsDerivedAndCarriesBothTemporalOperands()
     {
-        Assert.Contains("DateTime", Types);
+        Assert.Contains("Instant", Types);
         Assert.Contains("Duration", Types);
         // A name with no ABI row emits as an undeclared C# type. It cannot be
         // an operand cell, and that exclusion is the derivation working.
@@ -267,12 +268,12 @@ public class TemporalArithmeticGridTests
 
     /// <summary>
     /// Unary negation is the operator axis's one-operand end. Without a rule
-    /// the two temporal types fail differently there. <c>-DateTime</c> is
+    /// the two temporal types fail differently there. <c>-Instant</c> is
     /// CS0023. <c>-Duration</c> COMPILES, because <c>TimeSpan</c> defines a
     /// negation this language never gave it.
     /// </summary>
     [Theory]
-    [InlineData("DateTime")]
+    [InlineData("Instant")]
     [InlineData("Duration")]
     public void NegatingATemporalOperand_IsRefused(string type)
     {
@@ -324,9 +325,9 @@ public class TemporalArithmeticGridTests
     /// advice cannot drift into a row the table does not define.
     /// </summary>
     [Theory]
-    [InlineData("Duration", "+", "DateTime", "DateTime", "+", "Duration")]
-    [InlineData("Duration", "-", "DateTime", "DateTime", "-", "Duration")]
-    [InlineData("DateTime", "+", "DateTime", "DateTime", "-", "DateTime")]
+    [InlineData("Duration", "+", "Instant", "Instant", "+", "Duration")]
+    [InlineData("Duration", "-", "Instant", "Instant", "-", "Duration")]
+    [InlineData("Instant", "+", "Instant", "Instant", "-", "Instant")]
     [InlineData("Duration", "*", "Integer", "Duration", "+", "Duration")]
     public void EachRemedy_NamesACombinationThatCompiles(
         string left, string op, string right,

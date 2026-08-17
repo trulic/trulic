@@ -320,6 +320,51 @@ public static class ExpressionEmitter
         _constructFieldTypes = fieldsByTypeName;
 
     /// <summary>
+    /// The string literals a comparison target-types against its other operand,
+    /// keyed by source location (#794).
+    /// <c>Analysis.ScalarLiteralOperands.EmitMaps</c> builds it from the
+    /// REWRITTEN module, which is the tree this emitter lowers.
+    /// <see cref="EmitBinary"/> reads it.
+    /// <para>
+    /// Keyed by location rather than by node. The rewrites between analysis and
+    /// emission rebuild nodes, so reference identity does not survive. Two
+    /// literals cannot share one location.
+    /// </para>
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<SourceLocation, string>? _literalOperandTypes;
+
+    /// <summary>Registers the map above. Null clears it.</summary>
+    public static void SetScalarLiteralOperandTypes(
+        IReadOnlyDictionary<SourceLocation, string>? typesByLocation) =>
+        _literalOperandTypes = typesByLocation;
+
+    /// <summary>
+    /// The literal SPELLINGS the module carries, keyed by the call's source
+    /// location (ADR-0029). <c>Instant("…")</c> and its siblings.
+    /// <c>Analysis.ScalarLiteralOperands.EmitMaps</c> builds it, because that
+    /// method can resolve names. A module that DECLARES
+    /// <c>pure DateTime(t: String)</c> owns that call, and this emitter cannot
+    /// tell the two apart.
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<SourceLocation, string>? _literalSpellings;
+
+    /// <summary>Registers the map above. Null clears it.</summary>
+    public static void SetScalarLiteralSpellings(
+        IReadOnlyDictionary<SourceLocation, string>? typesByLocation) =>
+        _literalSpellings = typesByLocation;
+
+    /// <summary>The scalar this call spells a literal of, or null.</summary>
+    private static (string TypeName, LiteralExpr Literal)? LiteralSpellingOf(CallExpr call) =>
+        _literalSpellings is { } spellings
+        && spellings.TryGetValue(call.Location, out var typeName)
+        && call.Arguments.Count == 1
+        && call.Arguments[0] is LiteralExpr { Kind: LiteralKind.String } literal
+            ? (typeName, literal)
+            : null;
+
+    /// <summary>
     /// The type aliases the emitting module DECLARES ITSELF, keyed by simple
     /// name, holding the base type as WRITTEN — one hop, not the terminal. The
     /// chain walk below is the only consumer, and it needs the intermediate
@@ -972,8 +1017,8 @@ public static class ExpressionEmitter
     /// <summary>
     /// Emits an expression, coercing a literal whose target type is a
     /// built-in that has no implicit conversion from the literal's C# type:
-    /// a string literal into a <c>Uuid</c>/<c>DateTime</c>/<c>Date</c>/
-    /// <c>Time</c>, a list literal into <c>Bytes</c>, or a list literal into
+    /// a string literal into a <c>Uuid</c>/<c>Instant</c>/<c>DateTime</c>/
+    /// <c>Date</c>/<c>Time</c>, a list literal into <c>Bytes</c>, or one into
     /// a declared <c>List&lt;T&gt;</c> (the element type is emitted explicitly
     /// so an empty literal compiles and integer elements land at the declared
     /// width — #502). Date/time parses pass <c>InvariantCulture</c> so the
@@ -1573,8 +1618,8 @@ public static class ExpressionEmitter
 
     private static string EmitBinary(BinaryExpr bin)
     {
-        var left = Emit(bin.Left);
-        var right = Emit(bin.Right);
+        var left = EmitOperand(bin.Left);
+        var right = EmitOperand(bin.Right);
         var op = CommonEmitter.MapOperator(bin.Operator);
         // C# has no `==` for an unconstrained type parameter (#738), and a
         // reference one for `byte[]` (#723). The helper applies declared
@@ -1597,6 +1642,23 @@ public static class ExpressionEmitter
         if (bin.Operator is "+" or "-" or "*")
             return $"checked({left} {op} {right})";
         return $"({left} {op} {right})";
+    }
+
+    /// <summary>
+    /// An operand, with a target-typed string literal lowered to the scalar it
+    /// denotes (#794). The map holds only the literals the binder typed
+    /// positively, so every other operand takes the ordinary path.
+    /// </summary>
+    private static string EmitOperand(AstNode operand)
+    {
+        if (operand is LiteralExpr { Kind: LiteralKind.String } literal
+            && _literalOperandTypes is { } types
+            && types.TryGetValue(literal.Location, out var trulicType)
+            && CommonEmitter.EmitStringLiteralScalar(trulicType, EmitLiteral(literal)) is { } scalar)
+        {
+            return scalar;
+        }
+        return Emit(operand);
     }
 
     private static string EmitUnary(UnaryExpr un)
@@ -1772,6 +1834,7 @@ public static class ExpressionEmitter
     /// </summary>
     private static bool IsIntrinsicallyLowered(CallExpr call) =>
         IntrinsicConstructorFor(call) is not null
+        || LiteralSpellingOf(call) is not null
         || call.Target switch
         {
             QualifiedIdentifierExpr { Parts.Count: >= 2 } dotted
@@ -1789,6 +1852,17 @@ public static class ExpressionEmitter
         // the shared table so the propagation guard reads the same answer.
         if (IntrinsicConstructorFor(call) is { } intrinsic)
             return intrinsic.Lower([.. call.Arguments.Select(Emit)]);
+
+        // The literal spellings — `Instant("…")`, `Date("…")`, `Time("…")`,
+        // `DateTime("…")`, `Duration("…")`, `Uuid("…")` (ADR-0029). Lowered
+        // through the same table a target-typed string literal uses. So the two
+        // spellings of one value emit the same C#.
+        if (LiteralSpellingOf(call) is { } spelling
+            && CommonEmitter.EmitStringLiteralScalar(
+                spelling.TypeName, EmitLiteral(spelling.Literal)) is { } literalValue)
+        {
+            return literalValue;
+        }
 
         // Property-style call syntax on the length intrinsic (`x.length()`):
         // the target already lowered to `TrulicString.Length(x)`, so appending

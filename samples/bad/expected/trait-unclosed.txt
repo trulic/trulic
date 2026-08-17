@@ -1,5 +1,5 @@
 error[TRULIC1001]: expected `}` to close trait `Auditable`, found end of file
-  --> trait-unclosed.trulic:4:23
+  --> trait-unclosed.trulic:4:22
   |
-4 |   CreatedAt: DateTime
-  |                      ^ expected `}` here
+4 |   CreatedAt: Instant
+  |                     ^ expected `}` here

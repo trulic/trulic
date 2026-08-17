@@ -74,15 +74,13 @@ Trulic code lives in three tiers with distinct stability and import rules. Keepi
 
 | Tier | What it is | Where | Importable from user code | Stability |
 |---|---|---|---|---|
-| **Compiler intrinsics** | Primitives that need parser/typechecker support — `Integer`, `String`, `Decimal`, `Bytes`, `Option`, `Result`, `List`, `Map`, `Uuid`, `Boolean`, `Date`, `Time`, `DateTime`, `ZonedDate`, `Duration`, `Byte`. | In the compiler; cannot be written in user syntax. | Always available; no `import`. | Hard-coded; changes go through the language reference and a compiler version bump. |
+| **Compiler intrinsics** | Primitives that need parser/typechecker support — `Integer`, `String`, `Decimal`, `Bytes`, `Option`, `Result`, `List`, `Map`, `Uuid`, `Boolean`, `Date`, `Time`, `Instant`, `DateTime`, `Duration`, `Byte`. | In the compiler; cannot be written in user syntax. | Always available; no `import`. | Hard-coded; changes go through the language reference and a compiler version bump. |
 | **Stdlib modules** | Extern modules shipped with the compiler under `Standard.*` — `Security`, `Encoding`. The stdlib contains only what an adopter cannot author: host-implemented, purity-gated primitives (ADR-0015). | `stdlib/`. | Yes, via `import Standard.…`. | Public-surface snapshot discipline (below). |
 | **Pattern templates** | Copy-ready pure-Trulic domain modules — `money.trulic` first. Copied into the adopter's domain and owned from that moment; the verification travels with the source. | `patterns/`. | Not imported — copied. | None once copied; the template itself compiles and verifies in CI. |
 | **Examples** | Teaching artifacts under `Examples.*`. | `examples/`. | **No** — a non-`Examples.*` module importing `Examples.*` is rejected (`TRULIC2051`). | None; examples track best practice and may change freely. |
 
-**[ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)
-supersedes the intrinsic time names above.** `DateTime` becomes a zoneless
-`Date` and `Time`, and the intrinsics gain `Instant` and `Zone`. `ZonedDate` is
-withdrawn. #794 and #795 carry the rewrite.
+The intrinsics gain `Zone` in #795
+([ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)).
 
 **Where does X go?**
 

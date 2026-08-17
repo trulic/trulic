@@ -239,7 +239,7 @@ public class DocumentSymbolHandlerTests
         var module = Parse("""
             module Test.Ctx
 
-            contextual Now(): DateTime using [Moment] {
+            contextual Now(): Instant using [Moment] {
                 return Moment;
             }
             """);

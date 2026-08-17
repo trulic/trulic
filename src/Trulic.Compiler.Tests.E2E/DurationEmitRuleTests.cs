@@ -113,7 +113,7 @@ public class DurationEmitRuleTests
               }
             }
 
-            pure Cutoff(now: DateTime, inactivity: Duration): DateTime
+            pure Cutoff(now: Instant, inactivity: Duration): Instant
               verify "180 days before the reference instant" {
                 ("2026-08-01T00:00:00Z", "180.00:00:00") == "2026-02-02T00:00:00Z"
               }
@@ -121,11 +121,11 @@ public class DurationEmitRuleTests
               return now - inactivity;
             }
 
-            pure CutoffFor(now: DateTime, policy: Policy): DateTime {
+            pure CutoffFor(now: Instant, policy: Policy): Instant {
               return Cutoff(now, policy.Inactivity);
             }
 
-            pure StandardCutoff(now: DateTime): DateTime {
+            pure StandardCutoff(now: Instant): Instant {
               return Cutoff(now, "PT1H30M");
             }
             """);
@@ -150,11 +150,11 @@ public class DurationEmitRuleTests
         var assembly = CompileAndLoad("""
             module Test.DurationArithmetic
 
-            pure Later(at: DateTime, span: Duration): DateTime { return at + span; }
-            pure Earlier(at: DateTime, span: Duration): DateTime { return at - span; }
+            pure Later(at: Instant, span: Duration): Instant { return at + span; }
+            pure Earlier(at: Instant, span: Duration): Instant { return at - span; }
             pure Total(a: Duration, b: Duration): Duration { return a + b; }
             pure Remaining(a: Duration, b: Duration): Duration { return a - b; }
-            pure Between(start: DateTime, end: DateTime): Duration { return end - start; }
+            pure Between(start: Instant, end: Instant): Duration { return end - start; }
             pure Longer(a: Duration, b: Duration): Boolean { return a > b; }
             """);
 
@@ -184,7 +184,7 @@ public class DurationEmitRuleTests
         var assembly = CompileAndLoad("""
             module Test.DurationOverflow
 
-            pure Later(at: DateTime, span: Duration): DateTime { return at + span; }
+            pure Later(at: Instant, span: Duration): Instant { return at + span; }
             pure Total(a: Duration, b: Duration): Duration { return a + b; }
             pure Remaining(a: Duration, b: Duration): Duration { return a - b; }
             """);

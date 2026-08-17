@@ -307,7 +307,7 @@ public class ExtractEngineTests
 
         entity Order {
           Id: Uuid
-          UpdatedAt: Option<DateTime>
+          UpdatedAt: Option<Instant>
         }
 
         contextual Touch(order: Order): Order

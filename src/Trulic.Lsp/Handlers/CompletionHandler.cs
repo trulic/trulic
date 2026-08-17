@@ -27,7 +27,7 @@ public static class CompletionProvider
     private static readonly string[] BuiltInTypeNames =
     [
         "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Byte",
-        "Date", "Time", "DateTime", "Uuid", "Duration", "Bytes",
+        "Date", "Time", "Instant", "DateTime", "Uuid", "Duration", "Bytes",
         "List", "Map", "Option", "Result"
     ];
 

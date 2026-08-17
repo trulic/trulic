@@ -114,7 +114,7 @@ public class UnionEmitterTests
         var code = EmitUnion("""
             module Test.U
             union OrderEvent {
-              OrderSubmitted(OrderId: Uuid, CustomerId: Uuid, At: DateTime)
+              OrderSubmitted(OrderId: Uuid, CustomerId: Uuid, At: Instant)
             }
             """);
 

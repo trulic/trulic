@@ -14,7 +14,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// The two emit-time halves of "the offset comes from the value, never from
 /// the machine" (the ADR "Host instants must carry their own offset"): a
-/// <c>DateTime</c> literal must carry its own offset
+/// <c>Instant</c> literal must carry its own offset
 /// (<see cref="DiagnosticCodes.InstantLiteralWithoutOffset"/>), and a
 /// <c>String</c> may not be concatenated with a value of another type
 /// (<see cref="DiagnosticCodes.ImplicitRendering"/>).
@@ -41,7 +41,7 @@ public class HostInstantEmitRuleTests
     /// </summary>
     public static TheoryData<string, object, int> CultureRenderings() => new()
     {
-        { "DateTime", new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), 7 },
+        { "Instant", new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), 7 },
         { "Date", new DateOnly(2026, 1, 1), 7 },
         { "Decimal", -1234.5m, 5 },
         { "Integer", -1234567L, 4 },
@@ -78,11 +78,11 @@ public class HostInstantEmitRuleTests
         Assert.Equal(expectedDistinct, seen.Count);
         Assert.Equal(
             expectedDistinct > 1,
-            trulicType is "DateTime" or "Date" or "Decimal" or "Integer" or "Time");
+            trulicType is "Instant" or "Date" or "Decimal" or "Integer" or "Time");
     }
 
     // -------------------------------------------------------------------------
-    // A `DateTime` literal must carry its own offset.
+    // An `Instant` literal must carry its own offset.
     // -------------------------------------------------------------------------
 
     /// <summary>
@@ -120,10 +120,10 @@ public class HostInstantEmitRuleTests
             module Test.Literal
 
             shape Event {
-              At: DateTime
+              At: Instant
             }
 
-            pure Fixed(): DateTime
+            pure Fixed(): Instant
               verify "fixed" {
                 () == "{{text}}"
               }
@@ -172,7 +172,7 @@ public class HostInstantEmitRuleTests
             var refusals = Analyze($$"""
                 module Test.Remedy
 
-                pure Fixed(): DateTime
+                pure Fixed(): Instant
                   verify "fixed" {
                     () == "{{zoned}}"
                   }
@@ -207,7 +207,7 @@ public class HostInstantEmitRuleTests
         var source = $$"""
             module Test.Literal
 
-            pure Fixed(): DateTime
+            pure Fixed(): Instant
               verify "fixed" {
                 () == "{{text}}"
               }
@@ -225,7 +225,7 @@ public class HostInstantEmitRuleTests
 
     /// <summary>
     /// The rule reaches every position the emitter coerces a literal into a
-    /// <c>DateTime</c>, because it rides the SAME (value, declared type) walk
+    /// <c>Instant</c>, because it rides the SAME (value, declared type) walk
     /// the emitter's coercion table answers to. Each position appears once
     /// refused and once legal, so the cell proves the rule reaches it AND that
     /// the legal spelling still compiles.
@@ -235,7 +235,7 @@ public class HostInstantEmitRuleTests
         {
             "construction field",
             """
-            shape Event { At: DateTime }
+            shape Event { At: Instant }
             pure Make(): Event { return Event { At: "@" }; }
             """
         },
@@ -243,7 +243,7 @@ public class HostInstantEmitRuleTests
             "example value",
             """
             shape Event {
-              At: DateTime
+              At: Instant
               example Sample { At: "@" }
             }
             """
@@ -251,7 +251,7 @@ public class HostInstantEmitRuleTests
         {
             "verify row input",
             """
-            pure Echo(at: DateTime): DateTime
+            pure Echo(at: Instant): Instant
               verify "echo" { ("@") == "@" }
             { return at; }
             """
@@ -259,34 +259,34 @@ public class HostInstantEmitRuleTests
         {
             "annotated let",
             """
-            pure Make(): DateTime { let a: DateTime = "@"; return a; }
+            pure Make(): Instant { let a: Instant = "@"; return a; }
             """
         },
         {
             "call argument",
             """
-            pure Echo(at: DateTime): DateTime { return at; }
-            pure Use(): DateTime { return Echo("@"); }
+            pure Echo(at: Instant): Instant { return at; }
+            pure Use(): Instant { return Echo("@"); }
             """
         },
         {
             "option element",
             """
-            shape Event { At: Option<DateTime> }
+            shape Event { At: Option<Instant> }
             pure Make(): Event { return Event { At: Some("@") }; }
             """
         },
         {
             "list element",
             """
-            shape Event { At: List<DateTime> }
+            shape Event { At: List<Instant> }
             pure Make(): Event { return Event { At: ["@"] }; }
             """
         },
         {
-            "alias over DateTime",
+            "alias over Instant",
             """
-            type Stamp: DateTime
+            type Stamp: Instant
             shape Event { At: Stamp }
             pure Make(): Event { return Event { At: "@" }; }
             """
@@ -294,7 +294,7 @@ public class HostInstantEmitRuleTests
         {
             "variant payload",
             """
-            union Status { Ready(At: DateTime) }
+            union Status { Ready(At: Instant) }
             pure Make(): Status { return Status.Ready("@"); }
             """
         },
@@ -321,7 +321,7 @@ public class HostInstantEmitRuleTests
     /// </summary>
     public static TheoryData<string, string, string> RenderedOperands() => new()
     {
-        { "DateTime", "At: DateTime", "s.At" },
+        { "Instant", "At: Instant", "s.At" },
         { "Date", "At: Date", "s.At" },
         { "Time", "At: Time", "s.At" },
         { "Decimal", "N: Decimal", "s.N" },
@@ -371,7 +371,7 @@ public class HostInstantEmitRuleTests
 
             shape Stamped {
               Label: String
-              At: DateTime
+              At: Instant
             }
 
             pure Render(s: Stamped): String
@@ -464,7 +464,7 @@ public class HostInstantEmitRuleTests
 
     /// <summary>
     /// Comparing instants and adding a <c>Duration</c>-shaped offset are not
-    /// renderings, and a `DateTime` that never meets a `String` stays silent.
+    /// renderings, and an `Instant` that never meets a `String` stays silent.
     /// </summary>
     [Fact]
     public void ComparingInstants_StaysLegal()
@@ -473,8 +473,8 @@ public class HostInstantEmitRuleTests
             module Test.Compare
 
             shape Window {
-              From: DateTime
-              To: DateTime
+              From: Instant
+              To: Instant
             }
 
             pure IsOrdered(w: Window): Boolean
@@ -526,7 +526,7 @@ public class HostInstantEmitRuleTests
 
     private static string Sample(string typeLabel) => typeLabel switch
     {
-        "DateTime" => "\"2026-01-01T00:00:00Z\"",
+        "Instant" => "\"2026-01-01T00:00:00Z\"",
         "Date" => "\"2026-01-01\"",
         "Time" => "\"09:30:00\"",
         "Decimal" => "1.5",

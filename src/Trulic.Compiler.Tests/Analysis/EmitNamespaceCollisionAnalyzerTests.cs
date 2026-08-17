@@ -245,7 +245,7 @@ public class EmitNamespaceCollisionAnalyzerTests
             }
 
             union OrderEvent {
-              Created(At: DateTime)
+              Created(At: Instant)
             }
 
             shape Order {

@@ -1854,11 +1854,11 @@ pure Greet(user: User): String
             module Test.Traits
 
             trait Taxable { Total: Decimal }
-            trait Auditable { UpdatedAt: DateTime }
+            trait Auditable { UpdatedAt: Instant }
 
             shape Invoice : Taxable, Auditable {
               InvoiceTotal: Decimal
-              LastModified: DateTime
+              LastModified: Instant
 
               implement Taxable {
                 Total = InvoiceTotal

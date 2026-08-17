@@ -35,18 +35,35 @@ internal static class HostCompilation
 
         shape Booking {
           Id: String
-          PlacedAt: DateTime
+          PlacedAt: Instant
+        }
+
+        // The zoneless half of ADR-0029. `MissingTimeZone` narrows to
+        // `Instant`, so a `DateTime` parameter takes a host System.DateTime of
+        // any Kind. The boundary parser cannot cover the DIRECT call path. So
+        // the analyzer's silence here is the only thing that states it.
+        shape Opening {
+          Id: String
+          Label: DateTime
+        }
+
+        pure OpensBefore(a: DateTime, b: DateTime): Boolean
+          verify "earlier is earlier" {
+            ("2026-01-01T09:30", "2026-01-01T17:00") == true
+          }
+        {
+          return a < b;
         }
 
         entity Reservation(Id) {
           Id: String
-          HeldUntil: DateTime
+          HeldUntil: Instant
           Status: Slot
 
           transitions on Status {
             using [Moment]
 
-            Extend(until: DateTime) {
+            Extend(until: Instant) {
               Held => Held
                 with { HeldUntil: until }
             }
@@ -70,13 +87,13 @@ internal static class HostCompilation
         }
 
         union Event {
-          Created(At: DateTime)
+          Created(At: Instant)
           Cancelled
         }
 
-        type Deadline: DateTime
+        type Deadline: Instant
 
-        pure Elapsed(at: DateTime, now: DateTime): Boolean
+        pure Elapsed(at: Instant, now: Instant): Boolean
           verify "later is later" {
             ("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z") == true
           }
@@ -84,7 +101,7 @@ internal static class HostCompilation
           return now >= at;
         }
 
-        contextual Stamp(label: String, at: DateTime): String
+        contextual Stamp(label: String, at: Instant): String
           using [Moment]
           verify "keeps the label" {
             ("ready", "2026-01-01T00:00:00Z") == "ready"

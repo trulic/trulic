@@ -209,7 +209,7 @@ public class EmitterCorrectnessTests
 
             shape Blob {
               Data: Bytes
-              At: DateTime
+              At: Instant
             }
 
             pure Make(): Blob {
@@ -268,11 +268,11 @@ public class EmitterCorrectnessTests
             module Test.Proj
 
             union AccountEvent {
-              Opened(At: DateTime)
+              Opened(At: Instant)
             }
 
             shape Activity {
-              LastAt: DateTime
+              LastAt: Instant
             }
 
             projection Activity handles AccountEvent {
@@ -306,7 +306,7 @@ public class EmitterCorrectnessTests
             }
 
             union AccountEvent {
-              Opened(At: DateTime)
+              Opened(At: Instant)
             }
 
             shape Activity {

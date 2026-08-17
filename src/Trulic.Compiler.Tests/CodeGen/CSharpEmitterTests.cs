@@ -70,7 +70,7 @@ public class CSharpEmitterTests
         var results = EmitAll("""
             module Test.Traits
             trait Auditable {
-              CreatedAt: DateTime
+              CreatedAt: Instant
             }
             """);
 
@@ -160,7 +160,7 @@ public class CSharpEmitterTests
             module Test.Naming
             type Money: Decimal
             union Status { Active }
-            trait Auditable { CreatedAt: DateTime }
+            trait Auditable { CreatedAt: Instant }
             error SomeError { Bad(Reason: String) }
             tag Public
             pure Add(a: Integer, b: Integer): Integer { return a + b; }
@@ -297,14 +297,14 @@ public class CSharpEmitterTests
     [Fact]
     public void ExampleWithBuiltinTypedField_CoercesLiteral()
     {
-        // String literals for `Uuid`/`DateTime` fields have no implicit C#
+        // String literals for `Uuid`/`Instant` fields have no implicit C#
         // conversion, so the example emitter wraps them at the field's type;
         // a `Bytes` field's list literal becomes a `byte[]`.
         var output = EmitCombined("""
             module Test.Coerce
             shape Record {
               Id: Uuid
-              At: DateTime
+              At: Instant
               Blob: Bytes
               example Sample {
                 Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
@@ -1139,7 +1139,7 @@ public class CSharpEmitterTests
             module Test.Hints
 
             union MyEvent {
-              Created(At: DateTime)
+              Created(At: Instant)
             }
 
             shape Dashboard {

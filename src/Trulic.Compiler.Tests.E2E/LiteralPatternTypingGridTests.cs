@@ -58,13 +58,10 @@ public class LiteralPatternTypingGridTests
     /// (<see cref="TheSampleValue_CannotInfluenceTheMeasurement"/>).
     /// </para>
     /// <para>
-    /// The samples are NOT auditable by emit-compiling them, and the reason is
-    /// worth recording so the next reader does not try: <c>Date("2026-01-01")</c>
-    /// and its siblings are calls whose head is a built-in TYPE NAME, which
-    /// analysis accepts and the emitter lowers verbatim (<b>#677</b>). Such a
-    /// gate would fail for a reason unrelated to whether the sample is a
-    /// well-typed value. The differential below answers the question this grid
-    /// actually needs — can the sample move the answer — uniformly.
+    /// <c>Date("2026-01-01")</c> and its siblings are LITERAL SPELLINGS
+    /// (ADR-0029). The emitter lowers each through the same table a
+    /// target-typed string literal reads. The differential below answers the
+    /// question this grid needs — can the sample move the answer — uniformly.
     /// </para>
     /// </summary>
     private static readonly (string Type, string Sample)[] Subjects =
@@ -78,7 +75,8 @@ public class LiteralPatternTypingGridTests
         ("String", "\"s\""),
         ("Date", "Date(\"2026-01-01\")"),
         ("Time", "Time(\"10:00:00\")"),
-        ("DateTime", "DateTime(\"2026-01-01T00:00:00Z\")"),
+        ("Instant", "Instant(\"2026-01-01T00:00:00Z\")"),
+        ("DateTime", "DateTime(\"2026-01-01T09:30:00\")"),
         ("Uuid", "Uuid(\"00000000-0000-0000-0000-000000000000\")"),
         ("Duration", "Duration(\"P180D\")"),
         ("Bytes", "Bytes.Empty"),

@@ -41,7 +41,7 @@ entity Order : Billable {
     Status: OrderStatus
     Total: Decimal
     Items: List<LineItem>
-    UpdatedAt: Option<DateTime>
+    UpdatedAt: Option<Instant>
 
     transitions on Status {
         using [Moment]

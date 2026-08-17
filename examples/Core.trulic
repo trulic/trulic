@@ -68,8 +68,8 @@ shape Flags {
 }
 
 shape Audit {
-  CreatedAt: DateTime
-  UpdatedAt: Option<DateTime>
+  CreatedAt: Instant
+  UpdatedAt: Option<Instant>
 
   example Initial {
     CreatedAt: "2026-01-01T00:00:00Z"

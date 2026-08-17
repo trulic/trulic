@@ -3,28 +3,32 @@ module Probe.BuiltinTypeNameAsCallHead
 // #677. A call whose head is a BUILT-IN type name passes semantic analysis and
 // is emitted verbatim. `UndefinedReferenceAnalyzer` accepts a bare call target
 // that `IsTypeName` resolves — which is right for an alias constructor
-// (`type Quantity: Integer` gives you `Quantity(5)`) and wrong for a built-in,
-// which has no constructor. `SymbolTable.ResolveType` synthesises a
-// BuiltInMarker for any built-in name, so the two are indistinguishable at
-// that call site.
+// (`type Quantity: Integer` gives you `Quantity(5)`) and wrong for a built-in
+// with no constructor. `SymbolTable.ResolveType` synthesises a BuiltInMarker
+// for any built-in name, so the two are indistinguishable at that call site.
 //
-// `Date("2026-01-01")` reads like a Date literal and is not one: it is a call
-// to a function nothing declares.
-pure Today(): Date
+// ADR-0029 closed HALF of this. Every scalar a string literal spells —
+// `Instant`, `Date`, `Time`, `DateTime`, `Duration` and `Uuid` — now lowers
+// `T("…")` through the same table a target-typed literal reads. Those forms
+// moved to `probes/794-time-type-literal-spellings/`, where they are clean.
+//
+// What stays broken is every OTHER built-in name. `Boolean` resolves to
+// System.Boolean through the emitted `using System;`, so the call is not
+// undefined and is non-invocable.
+pure Flag(): Boolean
   verify "the constructor" {
-    () == Date("2026-01-01")
+    () == Boolean("true")
   }
 {
-  return Date("2026-01-01");
+  return Boolean("true");
 }
 
-// The other lowering of the same defect: `DateTime` resolves to System.DateTime
-// through the emitted `using System;`, so the call is not undefined but
-// non-invocable.
-pure Epoch(): DateTime
+// The other lowering of the same defect: `Bytes` has an ABI row to `byte[]`,
+// which is not a name a call can take, so the emitted call is undefined.
+pure Empty(): Bytes
   verify "the constructor" {
-    () == DateTime("2026-01-01T00:00:00Z")
+    () == Bytes("")
   }
 {
-  return DateTime("2026-01-01T00:00:00Z");
+  return Bytes("");
 }

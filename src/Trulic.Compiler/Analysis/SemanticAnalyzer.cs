@@ -526,8 +526,17 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 ImplicitRenderingAnalyzer.Analyze(module, rewrittenModules));
 
-        // Phase 24: temporal arithmetic (#675, TRULIC2107). Six combinations of
-        // DateTime and Duration are defined. The rest either compile through an
+        // Phase 24: literal spellings (ADR-0029). `Instant("…")` and its
+        // siblings carry a text. That text answers to the same accepted set as
+        // a literal in a declared position. Runs on the rewritten AST for the
+        // same reason phase 23 does: the spelling lowers wherever an expression
+        // lowers.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                ScalarLiteralSpellingAnalyzer.Analyze(module, rewrittenModules));
+
+        // Phase 25: temporal arithmetic (#675, TRULIC2107). Six combinations of
+        // Instant and Duration are defined. The rest either compile through an
         // implicit host conversion the domain never stated, or reach the author
         // as a raw CS0019. Runs after phase 23, so `String + Duration` keeps
         // ONE cause.

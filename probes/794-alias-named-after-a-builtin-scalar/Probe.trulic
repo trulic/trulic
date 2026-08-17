@@ -1,0 +1,36 @@
+module Probe.AliasNamedAfterABuiltinScalar
+
+// PRE-EXISTING, and measured while reviewing #794. It reproduces byte for byte
+// at ae95279b with `type DateTime: String`, which was the built-in scalar name
+// before this tier renamed it.
+//
+// A declaration may shadow a built-in TYPE name. `TypeMappingPolicy.CsType`
+// keys on the NAME alone, so the emitter writes the BUILT-IN's ABI for a
+// position the module declared itself. The facade then passes the alias wrapper
+// where the built-in's host type is required, and Roslyn reports CS1503.
+//
+// `ModuleAnalysis.RebindsBuiltInName` exists for exactly this question, and the
+// type-mapping path never asks it.
+//
+// This is #653's family — a type declaration shadowing a built-in name passes
+// `compile check` and cannot emit — with a different mechanism. #653's repro is
+// `union Boolean`, and its failure is a `using System;` ambiguity (CS0104).
+// Here nothing is ambiguous: the mapper substitutes an ABI the module never
+// asked for. #653's stated remedy, refusing the declaration, closes both.
+//
+// The worse half is latent rather than shown here. A verify row's `"nope"`
+// target-types to the BUILT-IN and lowers to `DateTimeOffset.Parse("nope", …)`,
+// which throws at run time behind a green check. The facade's CS1503 stops the
+// build first, so a host that bypassed the facade would meet the throw instead.
+//
+// #794 measured this and declined to fix it: it needs its own differential
+// surface across every rebound built-in.
+type Instant: String
+
+pure Echo(v: Instant): Instant
+  verify "the alias carries a String" {
+    ("nope") == "nope"
+  }
+{
+  return v;
+}

@@ -161,6 +161,13 @@ public static class ManifestEmitter
             }
         }
         ExpressionEmitter.SetConstructFieldTypes(fieldRegistry);
+        // ADR-0029 and #794: a verify row lowers through the same
+        // ExpressionEmitter as a function body. So it needs the same literal
+        // spellings and target-typed operands.
+        var (rowSpellings, rowOperands) =
+            Analysis.ScalarLiteralOperands.EmitMaps(module, [module, .. importedModules]);
+        ExpressionEmitter.SetScalarLiteralSpellings(rowSpellings);
+        ExpressionEmitter.SetScalarLiteralOperandTypes(rowOperands);
         // #645: the module's own type aliases, for the same reason a verify row
         // needs the field registry — a row's input is coerced to the
         // parameter's declared type through the same EmitCoerced. Local only;

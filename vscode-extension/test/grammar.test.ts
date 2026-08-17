@@ -235,6 +235,20 @@ describe("grammar coverage (drift regression)", () => {
     expect(typeTexts).toContain("Bytes");
   });
 
+  // ADR-0029: `Instant` names the timeline point, and `DateTime` names a
+  // zoneless `Date` and `Time`. Both are primitives, so both highlight.
+  it.each(["Instant", "DateTime", "Date", "Time", "Duration"])(
+    "highlights the '%s' primitive type",
+    (name) => {
+      const lines = tokenize(`x: ${name}`);
+      const typeTexts = lines
+        .flat()
+        .filter((t) => t.scopes.includes("support.type.primitive.trulic"))
+        .map((t) => t.text.trim());
+      expect(typeTexts).toContain(name);
+    },
+  );
+
   it("highlights hex literals", () => {
     const lines = tokenize("let b = 0xDEADBEEF");
     const hexTexts = lines

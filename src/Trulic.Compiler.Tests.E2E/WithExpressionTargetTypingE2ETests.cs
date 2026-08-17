@@ -69,7 +69,8 @@ public class WithExpressionTargetTypingE2ETests
     [InlineData("Decimal", "[1.0]")]
     [InlineData("Integer", "[1]")]
     [InlineData("String", "[\"a\"]")]
-    [InlineData("DateTime", "[\"2026-01-01T00:00:00Z\"]")]
+    [InlineData("Instant", "[\"2026-01-01T00:00:00Z\"]")]
+    [InlineData("DateTime", "[\"2026-01-01T09:30:00\"]")]
     public void AnEmptyListLiteralInAWithFieldTakesItsElementTypeFromTheField(
         string fieldType, string exampleValue) =>
         CompileOrFail(Source(fieldType, exampleValue, "[]"));
@@ -82,7 +83,7 @@ public class WithExpressionTargetTypingE2ETests
     [Fact]
     public void APopulatedDateListInAWithFieldCoercesItsElements() =>
         CompileOrFail(Source(
-            "DateTime",
+            "Instant",
             "[\"2026-01-01T00:00:00Z\"]",
             "[\"2026-05-01T00:00:00Z\"]"));
 
@@ -93,7 +94,7 @@ public class WithExpressionTargetTypingE2ETests
             module Probe.WithTargetTyping
 
             shape S {
-              At: DateTime
+              At: Instant
 
               example E {
                 At: "2026-01-01T00:00:00Z"

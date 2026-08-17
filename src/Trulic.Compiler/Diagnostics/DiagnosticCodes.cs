@@ -1207,7 +1207,7 @@ public static class DiagnosticCodes
     public const string TransitionNameCapturesEmittedType = "TRULIC2104";
 
     /// <summary>
-    /// A string literal in a <c>DateTime</c> position does not carry its own
+    /// A string literal in an <c>Instant</c> position does not carry its own
     /// offset (#724). The literal lowers to <c>DateTimeOffset.Parse</c>, whose
     /// <c>DateTimeStyles</c> default reads the MACHINE's zone for offset-less
     /// text, so a literal in a <c>verify</c> row or an <c>example</c> denoted a
@@ -1252,7 +1252,7 @@ public static class DiagnosticCodes
     public const string ImplicitRendering = "TRULIC2106";
 
     /// <summary>
-    /// An arithmetic or ordering operator over a <c>DateTime</c> or a
+    /// An arithmetic or ordering operator over an <c>Instant</c> or a
     /// <c>Duration</c> that the language does not define (#675).
     /// <para>
     /// Six combinations are defined. An instant takes a window added or
@@ -1288,6 +1288,30 @@ public static class DiagnosticCodes
     /// </para>
     /// </summary>
     public const string DurationLiteralNotADuration = "TRULIC2108";
+
+    /// <summary>
+    /// A string literal in a <c>DateTime</c> position is outside the accepted
+    /// zoneless texts (ADR-0029).
+    /// <para>
+    /// A <c>DateTime</c> is a <c>Date</c> and a <c>Time</c>, and it holds no
+    /// zone. It lowers to <c>System.DateTime</c> with
+    /// <c>DateTimeKind.Unspecified</c>.
+    /// </para>
+    /// <para>
+    /// The message separates the two failures, the way TRULIC2105 does for the
+    /// mirror rule. A literal that STATES A ZONE states a part the value drops.
+    /// The author would then read one instant in the source and get another in
+    /// the store. That remedy names <c>Instant</c>, the type that keeps the
+    /// offset. A text that names no date and time is outside the accepted
+    /// formats. That remedy names the shape to write.
+    /// </para>
+    /// <para>
+    /// The accepted set is the zoneless half of <c>HostInstantFormats</c>, the
+    /// same closed table the boundary parser matches. Hard error, band-2
+    /// non-overridable: the alternative is a silent truncation.
+    /// </para>
+    /// </summary>
+    public const string ZonedDateTimeLiteral = "TRULIC2109";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

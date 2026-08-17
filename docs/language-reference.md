@@ -642,22 +642,39 @@ Example C# mapping:
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
 | `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.length` counts code points; all comparison is ordinal (§3.1.2). **Cannot be null.** |
 | `Bytes`     | `byte[]`               | Immutable binary data (the array is never mutated after construction). Equality is by CONTENT at every position, inside a declared type or as a bare operand of `==` (§3.7.5). No literal spelling — `0xDEADBEEF` is a hexadecimal *integer* (§3.1.1). |
-| `Date`      | `DateOnly`             | No time component.                                 |
-| `Time`      | `TimeOnly`             | Time of day only.                                  |
-| `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time. A host value must carry its own offset — see the acceptance rule below. |
-| `ZonedDate` | `DateTimeOffset`       | Date+Time+Zone (for user scheduling).              |
+| `Date`      | `DateOnly`             | A calendar day. No time, and no zone.              |
+| `Time`      | `TimeOnly`             | A time of day. No date, and no zone.               |
+| `Instant`   | `DateTimeOffset` (UTC) | One point on the universal timeline. A host value must carry its own offset — see the acceptance rule below. |
+| `DateTime`  | `System.DateTime`, `Kind.Unspecified` | A `Date` and a `Time`. It names no zone, so it is a label rather than a point on the timeline. |
 | `Duration`  | `TimeSpan`             | A fixed number of ticks — a window, never a calendar span. Two literal spellings, and the arithmetic below. |
 | `Uuid`      | `Guid`                 | Canonical RFC 4122.                                |
 
-**[ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)
-supersedes the `DateTime` row and the `ZonedDate` row.** `DateTime` becomes a
-zoneless `Date` and `Time`, and `Instant` takes the timeline role. `ZonedDate`
-is withdrawn. #794 and #795 carry the rewrite. The table above describes the
-tree as it stands.
+**An instant is not a label.** `Instant` names one point on the timeline, and it
+always knows its offset. `DateTime` names a day and a time of day. A reader
+places it in some zone the value does not carry. `Zone` and the conversions between
+the two arrive in #795;
+[ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md) records the
+whole model.
 
-**Host instants: the offset comes from the value, never from the machine.** A
-`DateTime` is one exact instant, so a boundary parser accepts a host value only
-when that value carries its own offset. The rule is one line, and
+**Every time type has a literal spelling**, and each one matches what `.text`
+prints. So the text a value renders to is the text that spells it back.
+
+| Type | Literal |
+| :--- | :--- |
+| `Instant` | `Instant("2026-01-01T00:00:00Z")` |
+| `Date` | `Date("2026-01-01")` |
+| `Time` | `Time("09:30:00")` |
+| `DateTime` | `DateTime("2026-01-01T09:30")` — a zone here is `TRULIC2109` |
+| `Duration` | `Duration("P180D")` |
+
+A bare string literal spells the same value wherever the position states the
+type. That is a field, a `verify` row, an `example` and a call argument. Either
+operand of a comparison states it too. Write the spelling where no position
+does.
+
+**Host instants: the offset comes from the value, never from the machine.** An
+`Instant` is one exact point in time. So a boundary parser accepts a host value
+only when that value carries its own offset. The rule is one line, and
 [ADR-0022](adr/0022-host-instants-must-carry-their-own-offset.md) records why it
 refuses instead of repairing.
 
@@ -694,17 +711,26 @@ names a day rather than a moment, and accepting it would invent a `00:00` the
 text never stated; calling it a missing zone would advise adding `Z`, which no
 accepted format matches.
 
-A `Date` or a `Time` field is not an instant, so this rule condemns no value
-there: a `System.DateTime` is accepted under every `Kind`, because reading its
-date or time part applies no offset. A `System.DateTimeOffset` gives its **UTC**
-date and time, which is the same instant the `DateTime` row denotes.
+`MissingTimeZone` belongs to `Instant` alone. A `Date`, a `Time` or a
+`DateTime` field is not a point on the timeline. So this rule condemns no value
+there. A `System.DateTime` is accepted under every `Kind`, because reading its
+date or its time part applies no offset. A `System.DateTimeOffset` gives its
+**UTC** date and time. That is the same instant the `Instant` row denotes.
 
-**A `DateTime` literal obeys the same rule.** A literal in Trulic source is text,
+**A zoneless `DateTime` field takes the value an `Instant` field refuses.** A
+host `System.DateTime` with `Kind.Unspecified` is exactly what that type
+denotes, so the boundary stores it and drops the `Kind`. It refuses a text that
+states a zone, and it refuses a `System.DateTimeOffset`. Keeping either would
+drop an offset the host stated.
+
+**An `Instant` literal obeys the same rule.** A literal in Trulic source is text,
 so it must carry its own offset too. `"2026-01-01T00:00:00Z"` and
 `"2026-01-01T02:00:00+02:00"` compile; `"2026-01-01T00:00:00"` and
 `"2026-01-01"` are `TRULIC2105`, and so is any text outside the accepted instant
-formats above. The compiler matches the same closed format set the boundary
-parser matches, so a text a host may pass in is a text an author may write down.
+formats above. A `DateTime` literal is the mirror. A text that states a zone is
+`TRULIC2109`. Remove the zone, or write an `Instant`.
+The compiler matches the same closed format set the boundary parser matches, so
+a text a host may pass in is a text an author may write down.
 The refusal is a soundness floor: a literal in a `verify` row that took its
 offset from the machine made the tool that promises a machine-independent answer
 produce a machine-dependent one, which is the worse half of the defect.
@@ -724,7 +750,7 @@ Two limits are deliberate. Normalization cannot repair a host `System.DateTime`
 with `Kind.Unspecified`, because that value is already the wrong instant before
 generated code runs — the analyzer shipped with the source generator refuses that
 conversion where it happens. And an instant that reaches storage only through a
-**type parameter** — `Box<DateTime>` over `shape Box<T> { Item: T }` — keeps the
+**type parameter** — `Box<Instant>` over `shape Box<T> { Item: T }` — keeps the
 offset it arrived with, because the generic definition cannot normalize a `T`.
 
 **A `Duration` is a window, not a calendar span.** It lowers to a `TimeSpan`,
@@ -764,27 +790,32 @@ in either spelling; anything else is the parse code `InvalidFormat`
 ([`docs/parse-codes.md`](parse-codes.md)).
 
 **Temporal arithmetic.** Six combinations are defined, and every other operator
-over a `DateTime` or a `Duration` is `TRULIC2107`.
+over an `Instant` or a `Duration` is `TRULIC2107`.
 
 | Expression | Result |
 | :--------- | :----- |
-| `DateTime + Duration` | `DateTime` |
-| `DateTime - Duration` | `DateTime` |
+| `Instant + Duration` | `Instant` |
+| `Instant - Duration` | `Instant` |
 | `Duration + Duration` | `Duration` |
 | `Duration - Duration` | `Duration` |
-| `DateTime - DateTime` | `Duration` |
+| `Instant - Instant` | `Duration` |
+| `Instant` compared to `Instant` with `<`, `<=`, `>`, `>=` | `Boolean` |
 | `Duration` compared to `Duration` with `<`, `<=`, `>`, `>=` | `Boolean` |
 
 `Duration * Integer`, `Duration / Integer`, `Duration + Integer`,
-`Duration + DateTime`, `Duration - DateTime` and `-Duration` are refused.
+`Duration + Instant`, `Duration - Instant` and `-Duration` are refused.
 Scaling a window needs a unit rule the language does not define (#675), and the
 refusal is what keeps the host from supplying one: C# converts a `long` to a
 `double` implicitly, so `Duration * Integer` would compile and lose precision on
-the way. Write `DateTime + Duration` rather than `Duration + DateTime`.
+the way. Write `Instant + Duration` rather than `Duration + Instant`.
+
+A string literal on either side of a comparison reads as the other operand's
+type. So `window >= "180.00:00:00"` states one `Duration` against another. A
+literal whose text is no value of that type keeps its own refusal.
 
 Temporal arithmetic is guarded, like the integer types: an overflow **throws**
 and never wraps. `Duration + Duration` and `Duration - Duration` raise
-`OverflowException` at the `TimeSpan` range end, and `DateTime + Duration` raises
+`OverflowException` at the `TimeSpan` range end, and `Instant + Duration` raises
 `ArgumentOutOfRangeException` outside the representable instant range. The two
 differ because the host's do; both are pinned by
 `DurationEmitRuleTests.TemporalOverflow_ThrowsAndNeverWraps`.
@@ -859,7 +890,7 @@ does not change how the value renders. Every other operand is `TRULIC2106`.
 The reason is the same one that governs an instant's offset. `label + at`
 compiled to an implicit host `ToString()` under the **ambient culture**, so one
 value produced different text on different machines: measured over seven
-cultures, one `DateTime` renders seven ways in three different calendars, a
+cultures, one `Instant` renders seven ways in three different calendars, a
 `Decimal` five ways and an `Integer` four. A `pure` function returned a
 machine-dependent answer. An implicit rendering also picks a format the domain
 never chose, which is why `Boolean`, `Uuid` and `Bytes` are refused as well even
@@ -884,7 +915,8 @@ spelling, so the text parses back to the same value through the boundary parser:
 
 | Type | `.text` |
 | :--- | :--- |
-| `DateTime` | `2026-01-01T00:00:00.0000000+00:00` (ISO 8601, offset zero) |
+| `Instant` | `2026-01-01T00:00:00.0000000+00:00` (ISO 8601, offset zero) |
+| `DateTime` | `2026-01-01T09:30:00` (ISO 8601, no zone) |
 | `Date` / `Time` | `2026-01-01` / `09:30:00` |
 | `Boolean` | `true` / `false` — Trulic's spelling, not the host's `True` |
 | `Integer` / `Decimal` | `-1234567` / `-1234.5` |
@@ -1123,7 +1155,7 @@ shape Order {
   Id: Uuid
   Status: OrderStatus
   Total: Money
-  PaidAt: Option<DateTime>
+  PaidAt: Option<Instant>
 
   // The Lifecycle Definition
   transitions on Status {
@@ -1634,7 +1666,7 @@ shape Invoice : Taxable {
     Id: Uuid
     Total: Money         // Satisfies Taxable.Total
     Country: CountryCode // Satisfies Taxable.Country
-    DueAt: DateTime
+    DueAt: Instant
 }
 ```
 
@@ -2150,7 +2182,7 @@ A projection is a **pure function** `(State, Event) -> State` that:
 shape UserDashboard {
   UserId: Uuid
   TotalSpend: Money
-  LastActive: Option<DateTime>
+  LastActive: Option<Instant>
 }
 
 projection UserDashboard handles OrderEvent {
@@ -2694,7 +2726,7 @@ Guards are pure functions of already-bound values. **Capability access (`Moment`
 module Docs.BookingNow
 
 union Slot {
-    Confirmed(At: DateTime)
+    Confirmed(At: Instant)
     Pending
 }
 
@@ -2765,7 +2797,7 @@ Both sides are read, never inferred: the subject contributes the type its alias 
 | `1.5` | `Integer` | **`TRULIC2101`** — a decimal literal can never match an integral subject |
 | `1.5` | `Byte` | **`TRULIC2101`** |
 
-So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever an integer literal does (`0xFF` over an `Integer` or a `Byte`; over a `Boolean` or a `String` it is refused). `Date`, `Time`, `DateTime`, `Uuid` and `Bytes` have no literal spelling, so every literal over one is refused, and the message asks for a **guard** (`_ when …`) or a wildcard rather than for a literal the language cannot write.
+So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever an integer literal does (`0xFF` over an `Integer` or a `Byte`; over a `Boolean` or a `String` it is refused). `Date`, `Time`, `Instant`, `DateTime`, `Uuid` and `Bytes` have no CONSTANT-pattern spelling. A C# `case` label needs a compile-time constant, and none of those host types has one. So every literal pattern over one is refused. The message asks for a **guard** (`_ when …`) or a wildcard instead. Their literal SPELLINGS (`Instant("…")` and the rest) are values rather than constants. So a spelling writes a guard, never a pattern.
 
 **A comparison pattern is a remedy only for the NUMERIC classes.** A relational pattern lowers to a relational C# pattern, which applies to ordered primitives alone, so it compiles over an `Integer`, a `Byte` or a `Decimal` and nowhere else. Measured, per class:
 
@@ -2775,7 +2807,7 @@ So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever a
 | `String` | compiles | **CS8781** | compiles | compiles |
 | `Integer`, `Byte`, … | compiles | compiles | compiles | compiles |
 | `Decimal` | compiles | compiles | compiles | compiles |
-| `Date`, `Time`, `DateTime`, `Uuid`, `Bytes` | *no spelling exists* | **CS9135** | compiles | compiles |
+| `Date`, `Time`, `Instant`, `DateTime`, `Uuid`, `Bytes` | *no constant spelling exists* | **CS9135** | compiles | compiles |
 
 So `TRULIC2101` names a comparison pattern only for the two numeric classes, and a **guard** plus a wildcard everywhere — those two compile for every subject. To discriminate on a value with no usable pattern form, guard on ordinary expression code and close the match:
 
@@ -3255,7 +3287,7 @@ You can update multiple nested paths in a single `with` block:
 ```trulic ignore
 shape AuditInfo {
   UpdatedBy: String
-  UpdatedAt: DateTime
+  UpdatedAt: Instant
 }
 
 shape Header {
@@ -3422,7 +3454,7 @@ Deep paths work with union payload fields:
 ```trulic ignore
 union OrderStatus {
   Draft
-  Confirmed(At: DateTime, By: UserId)
+  Confirmed(At: Instant, By: UserId)
 }
 
 // ✅ Allowed when Status is Confirmed variant

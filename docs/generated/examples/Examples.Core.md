@@ -76,8 +76,8 @@ GiftWrap: false
 
 | Field | Type | Tags | Description |
 |-------|------|------|-------------|
-| `CreatedAt` | `DateTime` | — | — |
-| `UpdatedAt` | `Option<DateTime>` | — | — |
+| `CreatedAt` | `Instant` | — | — |
+| `UpdatedAt` | `Option<Instant>` | — | — |
 
 **Example `Initial`**
 

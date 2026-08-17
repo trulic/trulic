@@ -82,7 +82,7 @@ public class ShapeEmitterTests
               Name: String
               Count: Integer
               Active: Boolean
-              CreatedAt: DateTime
+              CreatedAt: Instant
               Price: Decimal
             }
             """);
@@ -114,7 +114,7 @@ public class ShapeEmitterTests
         var code = EmitShape("""
             module Test.S
             shape Audit {
-              UpdatedAt: Option<DateTime>
+              UpdatedAt: Option<Instant>
             }
             """);
 
@@ -159,7 +159,7 @@ public class ShapeEmitterTests
 
             shape AuditInfo {
               CreatedBy: String
-              CreatedAt: DateTime
+              CreatedAt: Instant
             }
 
             shape Order : Auditable {

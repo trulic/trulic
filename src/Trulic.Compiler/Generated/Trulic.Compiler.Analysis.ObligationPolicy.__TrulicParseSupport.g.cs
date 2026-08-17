@@ -248,6 +248,20 @@ internal static class __TrulicParseSupport
         value = default; return false;
     }
 
+    // A `DateTime` names a `Date` and a `Time`, and no zone (ADR-0029).
+    // So Kind.Unspecified is the shape it takes, and a stated zone is refused.
+    internal static bool TryDateTime(object? raw, out System.DateTime value)
+    {
+        raw = Unwrap(raw);
+        if (raw is System.DateTime dt) { value = System.DateTime.SpecifyKind(dt, System.DateTimeKind.Unspecified); return true; }
+        if (raw is string s
+            && System.DateTime.TryParseExact(s, ZonelessInstantFormats, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p))
+        {
+            value = System.DateTime.SpecifyKind(p, System.DateTimeKind.Unspecified); return true;
+        }
+        value = default; return false;
+    }
+
     private const System.Globalization.DateTimeStyles InstantStyles =
         System.Globalization.DateTimeStyles.AllowWhiteSpaces | System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal;
 

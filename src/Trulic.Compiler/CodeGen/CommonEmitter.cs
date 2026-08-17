@@ -94,7 +94,13 @@ public static class CommonEmitter
             // because analysis is the gate: no literal reaches here without
             // matching the zoned set. It must not be read as the accepted-format
             // rule.
-            ["DateTime"] = "DateTimeOffset.Parse({0}, " + InvariantCulture + ", {1})",
+            ["Instant"] = "DateTimeOffset.Parse({0}, " + InvariantCulture + ", {1})",
+            // A `DateTime` names a `Date` and a `Time` and no zone, so it
+            // parses under `DateTimeStyles.None`. No style flag reads the
+            // machine, and the value keeps `DateTimeKind.Unspecified`.
+            // TRULIC2109 refuses a literal that carries a zone.
+            ["DateTime"] = "System.DateTime.Parse({0}, " + InvariantCulture
+                + ", System.Globalization.DateTimeStyles.None)",
             ["Date"] = "DateOnly.Parse({0}, " + InvariantCulture + ")",
             ["Time"] = "TimeOnly.Parse({0}, " + InvariantCulture + ")",
             // The one row whose parse is EXACTLY the accepted set. The literal
@@ -420,7 +426,7 @@ public static class CommonEmitter
     {
         if (type is null) throw new ArgumentNullException(nameof(type));
 
-        if (type is { Name: "DateTime", TypeArgs.Count: 0 })
+        if (type is { Name: "Instant", TypeArgs.Count: 0 })
             return $"{expr}.ToUniversalTime()";
 
         var element = type switch

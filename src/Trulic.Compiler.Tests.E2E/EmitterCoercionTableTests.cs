@@ -59,7 +59,7 @@ public class EmitterCoercionTableTests
                   return 1;
                 }
                 """),
-        new("Uuid / DateTime / Date / Time / Duration", "string literal", "declined",
+        new("Uuid / Instant / DateTime / Date / Time / Duration", "string literal", "declined",
             "a string literal is not a variant reference; the target is not a union"),
         new("any T", "untyped None", "declined",
             "`None` lowers to `default(T)` and places no variant"),
@@ -193,7 +193,7 @@ public class EmitterCoercionTableTests
             names.Add("AliasChain");
 
         var enumerated = new SortedSet<string>(
-            ["Uuid", "DateTime", "Date", "Time", "Duration", "Bytes", "List", "Option",
+            ["Uuid", "Instant", "DateTime", "Date", "Time", "Duration", "Bytes", "List", "Option",
              "Integer", "Int64", "Int32", "Decimal", "AliasChain"], StringComparer.Ordinal);
 
         Assert.True(names.SetEquals(enumerated),

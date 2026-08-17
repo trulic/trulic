@@ -131,6 +131,7 @@ pure UndeclaredEquality(typeName: String): EqualityEncoding
     ("Uuid") == EqualityEncoding.ByValue
     ("Date") == EqualityEncoding.ByValue
     ("Time") == EqualityEncoding.ByValue
+    ("Instant") == EqualityEncoding.ByValue
     ("DateTime") == EqualityEncoding.ByValue
     ("Duration") == EqualityEncoding.ByValue
     ("Byte") == EqualityEncoding.ByValue
@@ -162,6 +163,7 @@ pure UndeclaredEquality(typeName: String): EqualityEncoding
     "Uuid" => EqualityEncoding.ByValue
     "Date" => EqualityEncoding.ByValue
     "Time" => EqualityEncoding.ByValue
+    "Instant" => EqualityEncoding.ByValue
     "DateTime" => EqualityEncoding.ByValue
     "Duration" => EqualityEncoding.ByValue
     "Byte" => EqualityEncoding.ByValue

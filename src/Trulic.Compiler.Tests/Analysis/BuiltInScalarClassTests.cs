@@ -57,11 +57,12 @@ public class BuiltInScalarClassTests
             ["Byte"] = (ScalarClass.Integral, "System.Byte — 8-bit unsigned, §3.1"),
             ["Decimal"] = (ScalarClass.Fractional, "decimal"),
             ["String"] = (ScalarClass.Text, "string"),
-            ["Date"] = (ScalarClass.Opaque, "DateOnly — no literal spelling"),
-            ["Time"] = (ScalarClass.Opaque, "TimeOnly — no literal spelling"),
-            ["DateTime"] = (ScalarClass.Opaque, "DateTimeOffset — no literal spelling"),
-            ["Uuid"] = (ScalarClass.Opaque, "Guid — no literal spelling"),
-            ["Duration"] = (ScalarClass.Opaque, "TimeSpan — no constant-pattern spelling"),
+            ["Date"] = (ScalarClass.Opaque, "DateOnly — no CONSTANT-pattern spelling"),
+            ["Time"] = (ScalarClass.Opaque, "TimeOnly — no CONSTANT-pattern spelling"),
+            ["Instant"] = (ScalarClass.Opaque, "DateTimeOffset — no CONSTANT-pattern spelling"),
+            ["DateTime"] = (ScalarClass.Opaque, "System.DateTime — no CONSTANT-pattern spelling"),
+            ["Uuid"] = (ScalarClass.Opaque, "Guid — no CONSTANT-pattern spelling"),
+            ["Duration"] = (ScalarClass.Opaque, "TimeSpan — no CONSTANT-pattern spelling"),
             ["Bytes"] = (ScalarClass.Opaque, "byte[] — one letter from Byte, and a different class"),
 
             // The declines, each with the reason the policy states.

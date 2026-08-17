@@ -20,8 +20,8 @@
 
 ### `OrderEvent`
 
-- **`OrderSubmitted`(OrderId: Uuid, CustomerId: Uuid, At: DateTime)**
-- **`PaymentCaptured`(OrderId: Uuid, Amount: Money, At: DateTime)**
+- **`OrderSubmitted`(OrderId: Uuid, CustomerId: Uuid, At: Instant)**
+- **`PaymentCaptured`(OrderId: Uuid, Amount: Money, At: Instant)**
 - **`InventoryReserved`(Sku: String, Quantity: Quantity)**
 
 ## Errors
@@ -63,7 +63,7 @@ Total: 120.00
 | `CustomerId` | `Uuid` | — | — |
 | `OrdersSubmitted` | `Integer` | — | — |
 | `TotalPaid` | `Money` | — | — |
-| `LastActivityAt` | `Option<DateTime>` | — | — |
+| `LastActivityAt` | `Option<Instant>` | — | — |
 
 ### `PaymentLedger`
 

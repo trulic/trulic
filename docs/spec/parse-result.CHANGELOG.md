@@ -17,16 +17,40 @@ When the contract changes:
 3. Update `docs/parse-codes.md` if the error-code vocabulary changes.
 4. Add an entry below describing what changed and why.
 
-## 0.3 — 2026-08 (current)
+## 0.4 — 2026-08 (current)
+
+### 2026-08 — `Instant` and a zoneless `DateTime`; `MissingTimeZone` narrows (#794)
+
+Renames the instant type and gives `DateTime` a new meaning. **Breaking for
+hosts.** [ADR-0029](../adr/0029-replace-the-time-model-with-instant-and-zone.md)
+records the model.
+
+- **`Instant` is the timeline point.** It keeps every rule the 0.3 entry below
+  states, and it keeps `System.DateTimeOffset` as its host type. A field that
+  read `DateTime` before must read `Instant` now.
+- **`DateTime` is a `Date` and a `Time` with no zone.** It maps to
+  `System.DateTime` with `Kind.Unspecified`.
+- **`MissingTimeZone` narrows to `Instant`.** A `DateTime` field ACCEPTS the
+  host `Kind.Unspecified` value an `Instant` field refuses, because that value
+  is what the type denotes. The stored value always carries
+  `Kind.Unspecified`, whatever `Kind` the host supplied.
+- **A `DateTime` field refuses a stated zone.** A text with `Z` or an offset,
+  and a `System.DateTimeOffset`, both report `InvalidFormat`. Keeping either
+  would drop an offset the host stated.
+- **What a host must change** — rename the field type to `Instant` wherever the
+  value is a point in time. Where the value is a zoneless label, keep
+  `DateTime` and stop calling `DateTime.SpecifyKind`.
+
+## 0.3 — 2026-08
 
 ### 2026-08 — `MissingTimeZone`; a host instant must carry its own offset (#724)
 
-Adds one structural code to the vocabulary and narrows what a `DateTime`
+Adds one structural code to the vocabulary and narrows what an instant
 coercion accepts. **Breaking for hosts.** The ADR "Host instants must carry
 their own offset" records the rule and why it refuses instead of repairing.
 
 - **`MissingTimeZone`** — a new **structural** code. The parser reports it when
-  the zone is the one part a well-formed `DateTime` input does not supply. Every
+  the zone is the one part a well-formed instant input does not supply. Every
   other unreadable input stays `InvalidFormat`, so the code names the part a host
   has to add.
 - **Acceptance rule** — the offset comes from the value, never from the machine.

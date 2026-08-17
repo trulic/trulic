@@ -62,7 +62,7 @@ public class CodeGenExecutionTests
     {
         var asm = CompileToAssembly("""
             module Test.Cap
-            contextual Stamp(): DateTime
+            contextual Stamp(): Instant
               using [Moment]
             {
               return Moment;
@@ -87,7 +87,7 @@ public class CodeGenExecutionTests
     {
         var asm = CompileToAssembly("""
             module Test.Cap
-            contextual Stamp(): DateTime
+            contextual Stamp(): Instant
               using [Moment]
             {
               return Moment;

@@ -340,7 +340,7 @@ public class UndefinedReferenceAnalyzerTests
     {
         var diags = Analyze("""
             module Test.Undef
-            shape Stamp { At: DateTime }
+            shape Stamp { At: Instant }
             contextual MakeStamp(): Stamp
               using [Moment]
             {
@@ -394,7 +394,7 @@ public class UndefinedReferenceAnalyzerTests
             shape Order {
               Status: Status
               Total: Decimal
-              At: Option<DateTime>
+              At: Option<Instant>
               transitions on Status {
                 using [Moment]
                 Pay(amount: Decimal) {

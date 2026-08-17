@@ -829,7 +829,7 @@ public class SemanticAnalyzerTests
             module Test.Tags
 
             tag Audit {
-              At: DateTime
+              At: Instant
               By: Uuid
               Note: String
             }
@@ -839,7 +839,7 @@ public class SemanticAnalyzerTests
 
         var hits = result.Diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedTagFieldType).ToList();
         Assert.Equal(2, hits.Count);
-        Assert.Contains(hits, d => d.Message.Contains("At") && d.Message.Contains("DateTime"));
+        Assert.Contains(hits, d => d.Message.Contains("At") && d.Message.Contains("Instant"));
         Assert.Contains(hits, d => d.Message.Contains("By") && d.Message.Contains("Uuid"));
     }
 

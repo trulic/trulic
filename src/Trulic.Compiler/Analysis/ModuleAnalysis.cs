@@ -157,6 +157,10 @@ internal sealed class ModuleAnalysis
     // consumer resolves to the union rather than the built-in (#640 round 5).
     private readonly IReadOnlyCollection<string> _reboundBuiltInNames;
 
+    // The built-in names a DECLARATION of ANY kind claims here, a function
+    // included. `_reboundBuiltInNames` answers for type declarations only.
+    private readonly IReadOnlyCollection<string> _declarationClaimedBuiltInNames;
+
     private ModuleAnalysis(
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<string, TypeAliasDecl> aliases,
@@ -173,7 +177,8 @@ internal sealed class ModuleAnalysis
         IReadOnlyCollection<string> declaredAggregates,
         IReadOnlyCollection<string> declaredNonAggregates,
         IReadOnlyDictionary<string, string> callReturnTypes,
-        IReadOnlyCollection<string> reboundBuiltInNames)
+        IReadOnlyCollection<string> reboundBuiltInNames,
+        IReadOnlyCollection<string> declarationClaimedBuiltInNames)
     {
         FunctionsByName = functions;
         AliasesByName = aliases;
@@ -191,6 +196,7 @@ internal sealed class ModuleAnalysis
         _declaredNonAggregates = declaredNonAggregates;
         _callReturnTypes = callReturnTypes;
         _reboundBuiltInNames = reboundBuiltInNames;
+        _declarationClaimedBuiltInNames = declarationClaimedBuiltInNames;
     }
 
     /// <summary>
@@ -700,7 +706,8 @@ internal sealed class ModuleAnalysis
             withCallReturnTypes
                 ? BuildCallReturnTypes(module, byName, allModules)
                 : new Dictionary<string, string>(StringComparer.Ordinal),
-            VariantDomains.ReboundBuiltInNames(module, byName));
+            VariantDomains.ReboundBuiltInNames(module, byName),
+            VariantDomains.DeclarationClaimedBuiltInNames(module, byName));
     }
 
     /// <summary>
@@ -926,6 +933,24 @@ internal sealed class ModuleAnalysis
     /// non-overridable TRULIC2097 (and TRULIC2077) on legal code.
     /// </summary>
     public bool RebindsBuiltInName(string typeName) => _reboundBuiltInNames.Contains(typeName);
+
+    /// <summary>
+    /// Whether a DECLARATION of any kind claims the built-in name
+    /// <paramref name="name"/> in this scope. Any kind means a function or an
+    /// extern. It also means a type alias, a shape, an entity, a union, an
+    /// error, a trait or a tag.
+    /// <para>
+    /// The question is CLAIMED or not. It never says which declaration, so it
+    /// answers where <see cref="CallReturnTypeName"/> declines. That method
+    /// declines for a <c>rejects</c>-bearing or <c>extern</c> function, a
+    /// generic return, an emitting one, and an ambiguity-poisoned name. Each of
+    /// those declines is a declaration that EXISTS. So a consumer reading the
+    /// bare name as the BUILT-IN must decline too
+    /// (<see cref="ScalarLiteralConstructors"/>).
+    /// </para>
+    /// </summary>
+    public bool DeclarationClaimsBuiltInName(string name) =>
+        _declarationClaimedBuiltInNames.Contains(name);
 
     /// <summary>
     /// Whether a declaration of <paramref name="typeName"/> exists ANYWHERE in

@@ -18,9 +18,11 @@ lands in the pull requests that close #724. Each rule below names the surface
 that will carry it.
 
 **ADR-0029 supersedes this ADR in part.** The ingress rules below stay. The
-projection rule and the name `DateTime` do not. `DateTime` becomes a zoneless
-`Date` and `Time`. The timeline point becomes `Instant`. Read each rule below
-over the instant type, whatever its name.
+projection rule and the name `DateTime` do not. #794 renamed the timeline point
+to `Instant` and gave `DateTime` a zoneless meaning. Read each rule below over
+`Instant`. `MissingTimeZone` now belongs to that type alone: a zoneless
+`DateTime` field accepts the host `Kind.Unspecified` value an `Instant` field
+refuses.
 
 ## Decision
 

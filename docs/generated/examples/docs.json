@@ -482,11 +482,11 @@
           "fields": [
             {
               "name": "CreatedAt",
-              "type": "DateTime"
+              "type": "Instant"
             },
             {
               "name": "UpdatedAt",
-              "type": "Option<DateTime>"
+              "type": "Option<Instant>"
             }
           ],
           "examples": [
@@ -1277,7 +1277,7 @@
                 },
                 {
                   "name": "At",
-                  "type": "DateTime"
+                  "type": "Instant"
                 }
               ]
             },
@@ -1294,7 +1294,7 @@
                 },
                 {
                   "name": "At",
-                  "type": "DateTime"
+                  "type": "Instant"
                 }
               ]
             },
@@ -1414,7 +1414,7 @@
             },
             {
               "name": "LastActivityAt",
-              "type": "Option<DateTime>"
+              "type": "Option<Instant>"
             }
           ],
           "examples": [],

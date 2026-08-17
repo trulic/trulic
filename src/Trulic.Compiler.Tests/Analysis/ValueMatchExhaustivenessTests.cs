@@ -1365,6 +1365,7 @@ public class ValueMatchExhaustivenessTests
     // Neither half is sufficient alone, and this is the half that cannot see
     // its own program failing to compile.
     [InlineData("Time", "Hour")]
+    [InlineData("Instant", "Year")]
     [InlineData("DateTime", "Year")]
     [InlineData("Duration", "Days")]
     [InlineData("Uuid", "Variant")]

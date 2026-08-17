@@ -111,3 +111,7 @@
 781-map-literal-union-key
 784-empty-list-fold-seed
 789-mismatched-scalar-equality
+794-alias-constructor-never-emits
+794-alias-named-after-a-builtin-scalar
+794-time-literal-in-pattern-position
+794-time-type-literal-spellings

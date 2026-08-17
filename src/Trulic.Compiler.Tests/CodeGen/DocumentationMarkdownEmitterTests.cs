@@ -266,7 +266,7 @@ public class DocumentationMarkdownEmitterTests
             module Test.GenericRender
 
             shape Audit {
-              UpdatedAt: Option<DateTime>
+              UpdatedAt: Option<Instant>
               Events: List<Map<String, Integer>>
             }
 
@@ -276,7 +276,7 @@ public class DocumentationMarkdownEmitterTests
               return None;
             }
             """);
-        Assert.Contains("| `UpdatedAt` | `Option<DateTime>` |", md);
+        Assert.Contains("| `UpdatedAt` | `Option<Instant>` |", md);
         Assert.Contains("| `Events` | `List<Map<String, Integer>>` |", md);
         Assert.Contains("): Option<String>`", md);
     }
