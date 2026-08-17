@@ -70,8 +70,9 @@ public class CollectionIntrinsicReceiverGridTests
         // `containsKey` / `keys` / `values` a Map, and `in` an Instant, so none
         // is applicable to this grid's List receiver. Everything else is. The
         // Map read-back members are crossed against a Map receiver in
-        // CollectionMapIntrinsicsE2ETests instead (#729), and `in` against
-        // every receiver shape in ProjectionReceiverTests (#795).
+        // CollectionMapIntrinsicsE2ETests instead (#729), and `in` against the
+        // whole built-in vocabulary in ProjectionReceiverTests (compiler
+        // tests, #795).
         var notListMembers = new HashSet<string>(StringComparer.Ordinal)
         {
             "split", "toLower", "toUpper", "containsKey", "keys", "values", "in",
