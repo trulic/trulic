@@ -65,6 +65,10 @@ public class InvariantSweepTests
             ["#822"] = "a tag names no C# type and stands in a type position",
             ["#823"] = "a zero-arity intrinsic does not lower when the receiver path's root "
                        + "is a declaration name",
+            // The only row family whose emitted C# fails the PARSER, not the
+            // semantic pass. Nothing downstream of it compiles either.
+            ["#830"] = "the emitter writes a member name that is a C# keyword, so the file "
+                       + "does not parse",
         };
 
     /// <summary>

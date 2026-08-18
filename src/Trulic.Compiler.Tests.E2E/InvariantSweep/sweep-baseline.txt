@@ -12,7 +12,7 @@
 #   #810   69 cells  an intrinsic lowers on a receiver that has no such member
 #   #822    5 cells  a tag names no C# type and stands in a type position
 #   #823    3 cells  a zero-arity intrinsic does not lower when the receiver path's root is a declaration name
-#   #TODO    3 cells  (mechanism not stated)
+#   #830    3 cells  the emitter writes a member name that is a C# keyword, so the file does not parse
 #
 # The 6 member/{take,drop}/* rows are red because this grid writes every member
 # parenless. #810 lists both as compiling, and they do — with an argument.
@@ -54,9 +54,9 @@ member/get/bound-value | invariant-violation [CS1061] | #810
 member/get/call-result | invariant-violation [CS1061] | #810
 member/get/constructor-path | invariant-violation [CS1061] | #810
 member/head/constructor-path | invariant-violation [CS1061] | #823
-member/in/bound-value | invariant-violation [CS1001, CS1003] | #TODO
-member/in/call-result | invariant-violation [CS1001, CS1003] | #TODO
-member/in/constructor-path | invariant-violation [CS1001, CS1003] | #TODO
+member/in/bound-value | invariant-violation [CS1001, CS1003] | #830
+member/in/call-result | invariant-violation [CS1001, CS1003] | #830
+member/in/constructor-path | invariant-violation [CS1001, CS1003] | #830
 member/keys/bound-value | invariant-violation [CS1061] | #810
 member/keys/call-result | invariant-violation [CS1061] | #810
 member/keys/constructor-path | invariant-violation [CS1061] | #810
