@@ -66,8 +66,8 @@ classifies the directory as a whole. A fix that breaks the path one program
 covers then leaves the sweep green on the other.
 
 `ProbeCorpusTests.Probe_HoldsOneProgram_OrPinsAgreement` holds this rule. It
-counts the directory's **program roots**. This is the rule's only statement.
-The gate cites this section rather than repeating it.
+counts the directory's **programs**. This is the rule's only statement. The
+gate cites this section rather than repeating it.
 
 > A module is a **program root** when two facts hold. No other module in the
 > directory imports it. It also carries at least one expression the compiler
@@ -78,9 +78,21 @@ supplies vocabulary to the roots. That is the job of a module which is present
 but never imported. Such a module proves that its names do not reach the
 consumer.
 
-The gate refuses two things. Two or more program roots is one. Two or more
-modules with no program root and no single import closure is the other. One
-program root always passes, and so does a single declarations-only module.
+The gate counts **programs**, and a program root is one kind. The other is a
+connected component that no import root reaches. Such a component sits in an
+import cycle, because every member of it is imported.
+
+> **An orphan component is a program, full stop.** It counts whether or not it
+> carries code.
+
+The types-only exemption above is about a MODULE, and it does not reach here.
+An inert module emits nothing. A types-only cycle emits TRULIC2081, so the
+directory can pin that code while an unrelated program sits inside it.
+
+The gate then refuses three things. Two or more programs is one. Two or more
+modules with no program and no single import closure is another. One module
+name that two files both declare is the third. One program always passes, and
+so does a single declarations-only module.
 
 When a directory exists to pin that several spellings agree, record that in
 `expected.txt` with a reason:
@@ -102,10 +114,10 @@ a directory with fewer than two program roots.
 **The marker covers program roots, and only those.** The check needs a root's
 import closure to classify, and an import cycle has no root.
 
-Two qualifiers matter here. This rule applies to a **pinned** directory. It
-also applies only to a cycle that **carries code**, because only such a cycle
-counts as a program above. A pinned directory holding one is refused, the
-marker cannot rescue it, and you must split it.
+One qualifier matters here. This rule applies to a **pinned** directory. Such
+a directory holding an orphan cycle is refused, the marker cannot rescue it,
+and you must split it. An unpinned directory is judged by the program count
+above.
 
 ### Known gap
 

@@ -209,18 +209,29 @@ public class ProbeCorpusTests
         Assert.Contains("holds 2 programs", complaint, StringComparison.Ordinal);
         Assert.Contains("Z.C", complaint, StringComparison.Ordinal);
         // Every refusal names its modules. A cycle is named by its members.
-        Assert.Contains("cycle(P.A -> P.B)", complaint, StringComparison.Ordinal);
+        Assert.Contains("cycle(P.A, P.B)", complaint, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void OneProgramGate_IgnoresATypesOnlyCycle_BesideOneRoot()
+    public void OneProgramGate_RefusesATypesOnlyCycle_BesideOneRoot()
     {
+        // A types-only MODULE is inert vocabulary. A types-only CYCLE is not:
+        // it emits TRULIC2081. So the directory can pin that code while an
+        // unrelated program sits inside it. And 'rejected' is contains-matched,
+        // so the manifest still matches with the cycle present. Measured on PR
+        // #824: rejected [TRULIC3001] and rejected [TRULIC2081, TRULIC3001]
+        // both satisfy 'status: rejected TRULIC3001'. Every orphan component is
+        // therefore a program, whether or not it carries code.
         var dir = WriteProbe(
             ("P.A.trulic", "module P.A\nimport P.B\ntype Flag: Integer\n"),
             ("P.B.trulic", "module P.B\nimport P.A\ntype Mark: Integer\n"),
             ("Z.C.trulic", "module Z.C\npure Three(n: Integer): Integer { return n; }\n"));
 
-        Assert.Null(ProbeProgramRoots.Complaint("p", ProbeProgramRoots.Read(dir), null));
+        var complaint = ProbeProgramRoots.Complaint("p", ProbeProgramRoots.Read(dir), null);
+
+        Assert.Contains("holds 2 programs", complaint, StringComparison.Ordinal);
+        Assert.Contains("Z.C", complaint, StringComparison.Ordinal);
+        Assert.Contains("cycle(P.A, P.B)", complaint, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -241,7 +252,7 @@ public class ProbeCorpusTests
 
         var complaint = ProbeProgramRoots.Complaint("p", structure, "two spellings agree");
 
-        Assert.Contains("cycle(C.A -> C.B)", complaint, StringComparison.Ordinal);
+        Assert.Contains("cycle(C.A, C.B)", complaint, StringComparison.Ordinal);
         Assert.Contains("no root closure to classify", complaint, StringComparison.Ordinal);
     }
 
@@ -535,10 +546,10 @@ public class ProbeCorpusTests
 }
 
 /// <summary>The shape of one probe directory, as the one-program rule reads it.</summary>
-/// <param name="CycleGroups">Code-carrying modules no import root reaches.
-/// Each group is one connected component built around a cycle. It can also
-/// hold modules that hang off that cycle. The whole component counts as one
-/// program.</param>
+/// <param name="CycleGroups">Modules no import root reaches. Each group is one
+/// connected component built around a cycle. It can also hold modules that
+/// hang off that cycle. The whole component counts as one program, whether or
+/// not it carries code.</param>
 /// <param name="DuplicateModules">Module names two files in the directory both
 /// declare. The directory cannot be read as a graph until they differ.</param>
 internal sealed record ProbeStructure(
@@ -630,7 +641,7 @@ internal static class ProbeProgramRoots
 
     private static List<string> Named(ProbeStructure s) =>
         s.ProgramRoots
-            .Concat(s.CycleGroups.Select(g => $"cycle({string.Join(" -> ", g)})"))
+            .Concat(s.CycleGroups.Select(g => $"cycle({string.Join(", ", g)})"))
             .ToList();
 
     /// <summary>
@@ -725,9 +736,7 @@ internal static class ProbeProgramRoots
             reached.UnionWith(Closure(root, importsOf));
         var orphans = present.Where(name => !reached.Contains(name))
             .OrderBy(name => name, StringComparer.Ordinal).ToList();
-        var cycleGroups = Components(orphans, importsOf)
-            .Where(group => group.Any(carriesCode.Contains))
-            .ToList();
+        var cycleGroups = Components(orphans, importsOf);
 
         return new ProbeStructure(
             modules.Count, importRoots, programRoots, closures, cycleGroups, []);
