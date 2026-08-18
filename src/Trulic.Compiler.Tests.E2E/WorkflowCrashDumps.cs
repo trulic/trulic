@@ -34,9 +34,19 @@ internal static class WorkflowCrashDumps
     private const string RootMarker = "\u0001";
     private const string UnknownMarker = "\u0002";
 
-    /// <summary>The workspace, and only the workspace.</summary>
+    /// <summary>
+    /// The workspace, and only the workspace. Each form ends where it ends, so
+    /// a longer variable name is a different variable.
+    /// </summary>
+    /// <remarks>
+    /// A workflow context is case-insensitive, so that form carries
+    /// <c>(?i:...)</c>. A shell variable name is case-sensitive, so the other
+    /// two forms do not.
+    /// </remarks>
     private const string WorkspaceReference =
-        @"\$\{\{\s*github\.workspace\s*\}\}|\$\{?GITHUB_WORKSPACE\}?";
+        @"(?i:\$\{\{\s*github\.workspace\s*\}\})"
+        + @"|\$\{GITHUB_WORKSPACE\}"
+        + @"|\$GITHUB_WORKSPACE(?![A-Za-z0-9_])";
 
     /// <summary>
     /// Any workflow expression, including the workspace one. The body is lazy
@@ -210,8 +220,7 @@ internal static class WorkflowCrashDumps
         var resolved = Regex.Replace(
             JoinContinuations(WithoutShellComments(script)),
             WorkspaceReference,
-            RootMarker,
-            RegexOptions.IgnoreCase);
+            RootMarker);
 
         var text = Regex.Replace(resolved, AnyExpression, UnknownMarker);
 
@@ -304,7 +313,7 @@ internal static class WorkflowCrashDumps
             return true;
         }
 
-        var text = Regex.Replace(workingDirectory, WorkspaceReference, "", RegexOptions.IgnoreCase);
+        var text = Regex.Replace(workingDirectory, WorkspaceReference, "");
 
         return !Regex.IsMatch(text, AnyExpression) && Normalize(text).Length == 0;
     }
@@ -486,7 +495,7 @@ internal static class WorkflowCrashDumps
                 return null;
             }
 
-            var resolved = Regex.Replace(dumpName, WorkspaceReference, "", RegexOptions.IgnoreCase);
+            var resolved = Regex.Replace(dumpName, WorkspaceReference, "");
             if (Regex.IsMatch(resolved, AnyExpression))
             {
                 return null;
@@ -507,10 +516,39 @@ internal static class WorkflowCrashDumps
                 ? child as YamlMappingNode
                 : null;
 
-        private static string? Scalar(YamlMappingNode? node, string key) =>
-            node is not null && node.Children.TryGetValue(new YamlScalarNode(key), out var child)
-                ? (child as YamlScalarNode)?.Value
-                : null;
+        /// <summary>
+        /// Reads the value under a key. A scalar gives its text. A sequence
+        /// gives one line for each entry, which is how an upload path is often
+        /// written. Any other shape gives the unknown marker, never null.
+        /// </summary>
+        /// <remarks>
+        /// Null means the key is absent. A present key the reader cannot parse
+        /// must not look like a missing one. The gate would otherwise guess.
+        /// </remarks>
+        private static string? Scalar(YamlMappingNode? node, string key)
+        {
+            if (node is null || !node.Children.TryGetValue(new YamlScalarNode(key), out var child))
+            {
+                return null;
+            }
+
+            return child switch
+            {
+                YamlScalarNode scalar => scalar.Value ?? UnknownMarker,
+                YamlSequenceNode sequence => Lines(sequence),
+                _ => UnknownMarker,
+            };
+        }
+
+        /// <summary>
+        /// One line for each scalar entry. A non-scalar entry adds the unknown
+        /// marker, so a sequence the reader only partly understands still says so.
+        /// </summary>
+        private static string Lines(YamlSequenceNode sequence) =>
+            string.Join(
+                "\n",
+                sequence.Children.Select(entry =>
+                    entry is YamlScalarNode { Value: not null } scalar ? scalar.Value : UnknownMarker));
 
         private static IEnumerable<(string Key, YamlNode Node)> Entries(YamlMappingNode? node) =>
             node is null

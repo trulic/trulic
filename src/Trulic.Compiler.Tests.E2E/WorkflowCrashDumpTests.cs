@@ -375,6 +375,61 @@ public class WorkflowCrashDumpTests
             Report(yaml));
     }
 
+    /// <summary>
+    /// The workspace variable ends where its name ends. A longer name is a
+    /// different variable, and a path under it is not the workspace.
+    /// </summary>
+    [Fact]
+    public void AVariableWhoseNameExtendsTheWorkspaceName_IsReported()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: mkdir -p dumps",
+            "        run: mkdir -p $GITHUB_WORKSPACEdumps",
+            StringComparison.Ordinal);
+
+        Assert.Equal(NoCreate, Report(yaml));
+    }
+
+    [Fact]
+    public void AMalformedWorkspaceVariable_IsReported()
+    {
+        var yaml = CompleteJob.Replace(
+            "    runs-on: ubuntu-latest\n",
+            "    runs-on: ubuntu-latest\n    defaults:\n      run:\n"
+                + "        working-directory: \"${GITHUB_WORKSPACE\"\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(NoCreate, Report(yaml));
+    }
+
+    [Theory]
+    [InlineData("${GITHUB_WORKSPACE}/dumps")]
+    [InlineData("$GITHUB_WORKSPACE/dumps")]
+    public void AWellFormedWorkspaceVariableStillReadsAsRooted(string path)
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: mkdir -p dumps",
+            "        working-directory: src\n        run: mkdir -p " + path,
+            StringComparison.Ordinal);
+
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// A sequence is an ordinary spelling for an upload path. The gate reads
+    /// it rather than reporting an upload that is really there.
+    /// </summary>
+    [Fact]
+    public void AnUploadPathWrittenAsASequence_IsRead()
+    {
+        var yaml = CompleteJob.Replace(
+            "          path: |\n            dumps/**\n            **/*.dmp",
+            "          path: [dumps/**, '**/*.dmp']",
+            StringComparison.Ordinal);
+
+        Assert.Equal("", Report(yaml));
+    }
+
     [Fact]
     public void ADumpNameBuiltFromAnUnknownExpression_IsReported()
     {
@@ -856,6 +911,12 @@ public class WorkflowCrashDumpTests
                 + "after the last test step, on failure",
             Report(yaml));
     }
+
+
+
+
+
+
 
 
 
