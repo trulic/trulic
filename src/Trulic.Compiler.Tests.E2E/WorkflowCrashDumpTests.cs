@@ -66,8 +66,6 @@ public class WorkflowCrashDumpTests
     /// </remarks>
     private static readonly Dictionary<string, string[]> PinnedRows = new(StringComparer.Ordinal)
     {
-        ["Calls"] =
-            ["AnUploadThatRunsAfterAFailedStep_IsAccepted", "AnUploadThatSkipsFailedRuns_IsReported"],
         ["DefaultWorkingDirectory"] =
             ["AWorkingDirectoryOnTheWorkflow_IsReported", "AWorkingDirectoryOnTheJob_IsReported"],
         ["DirectoryOf"] =
@@ -76,8 +74,6 @@ public class WorkflowCrashDumpTests
             ["ABackslashContinuationDoesNotHideTheCommand"],
         ["Map"] =
             ["AnUploadPathInAnUnreadableShape_IsReported"],
-        ["Negates"] =
-            ["AnUploadThatRunsAfterAFailedStep_IsAccepted", "AnUploadThatSkipsFailedRuns_IsReported"],
         ["OneLine"] =
             ["AWorkflowThatIsNotValidYaml_IsReportedByName"],
         ["Parse"] =
@@ -90,6 +86,8 @@ public class WorkflowCrashDumpTests
             ["ProseThatNamesTheCommandDoesNotEnterTheJobSet", "AScriptFileHidesTheCommand_AndTheJobIsNotGated"],
         ["Scalar"] =
             ["AnUploadPathWrittenAsASequence_IsRead", "AnUploadPathInAnUnreadableShape_IsReported"],
+        ["IsTheUploadAction"] =
+            ["TheUploadActionAtAnyVersion_IsAccepted", "AnotherActionThatIsNotTheUpload_IsReported"],
         ["Uploads"] =
             ["AnUploadThatNamesTheDumpDirectory_IsAccepted", "AnUploadPathThatIsNotTheExactDirectory_IsReported"],
     };
@@ -436,15 +434,6 @@ public class WorkflowCrashDumpTests
             Report(yaml));
     }
 
-    [Fact]
-    public void MissingUploadStep_IsReported()
-    {
-        var yaml = CompleteJob.Replace(
-            "uses: actions/upload-artifact@v4", "uses: actions/cache@v4", StringComparison.Ordinal);
-
-        Assert.Equal(NoUpload, Report(yaml));
-    }
-
     /// <summary>
     /// An upload path must name the dump directory as a whole literal line. A
     /// path that ascends, or that sits elsewhere, names another place.
@@ -474,6 +463,32 @@ public class WorkflowCrashDumpTests
             "          path: |\n            dumps/**\n            **/*.dmp",
             "          path: \"" + path + "\"",
             StringComparison.Ordinal);
+
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// A longer action name is a different action, so a prefix does not count.
+    /// </summary>
+    [Theory]
+    [InlineData("actions/upload-artifact-extra@v1")]
+    [InlineData("myorg/upload-artifact@v4")]
+    [InlineData("actions/cache@v4")]
+    public void AnotherActionThatIsNotTheUpload_IsReported(string uses)
+    {
+        var yaml = CompleteJob.Replace(
+            "uses: actions/upload-artifact@v4", "uses: " + uses, StringComparison.Ordinal);
+
+        Assert.Equal(NoUpload, Report(yaml));
+    }
+
+    [Theory]
+    [InlineData("actions/upload-artifact@v4")]
+    [InlineData("actions/upload-artifact")]
+    public void TheUploadActionAtAnyVersion_IsAccepted(string uses)
+    {
+        var yaml = CompleteJob.Replace(
+            "uses: actions/upload-artifact@v4", "uses: " + uses, StringComparison.Ordinal);
 
         Assert.Equal("", Report(yaml));
     }
@@ -592,9 +607,10 @@ public class WorkflowCrashDumpTests
     [Theory]
     [InlineData("if: failure()")]
     [InlineData("if: always()")]
+    [InlineData("if: '!cancelled()'")]
+    [InlineData("if: ${{ failure() }}")]
+    [InlineData("if: ${{ always() }}")]
     [InlineData("if: ${{ !cancelled() }}")]
-    [InlineData("if: ${{ success() || failure() }}")]
-    [InlineData("if: ${{ cancelled() == False }}")]
     public void AnUploadThatRunsAfterAFailedStep_IsAccepted(string condition)
     {
         var yaml = CompleteJob.Replace("if: failure()", condition, StringComparison.Ordinal);
@@ -608,8 +624,10 @@ public class WorkflowCrashDumpTests
     [InlineData("if: ${{ !failure() }}")]
     [InlineData("if: ${{ !always() }}")]
     [InlineData("if: ${{ failure() == false }}")]
-    [InlineData("if: ${{ failure() == False }}")]
     [InlineData("if: ${{ cancelled() }}")]
+    [InlineData("if: ${{ ! failure() }}")]
+    [InlineData("if: ${{ !(failure()) }}")]
+    [InlineData("if: ${{ success() || failure() }}")]
     public void AnUploadThatSkipsFailedRuns_IsReported(string condition)
     {
         var yaml = CompleteJob.Replace("if: failure()", condition, StringComparison.Ordinal);

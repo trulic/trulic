@@ -41,6 +41,7 @@ internal static class WorkflowCrashDumps
 {
     private const string EnableKey = "DOTNET_DbgEnableMiniDump";
     private const string DumpNameKey = "DOTNET_DbgMiniDumpName";
+    private const string UploadAction = "actions/upload-artifact";
     private const string UnknownMarker = "\u0002";
 
     /// <summary>
@@ -188,12 +189,20 @@ internal static class WorkflowCrashDumps
         && step.Run.Trim().Equals("mkdir -p " + directory, StringComparison.Ordinal);
 
     /// <summary>
+    /// The action must be this one, at any version. A longer name is a
+    /// different action, so a prefix is not enough.
+    /// </summary>
+    private static bool IsTheUploadAction(string? uses) =>
+        uses is not null
+        && (uses.Equals(UploadAction, StringComparison.Ordinal)
+            || uses.StartsWith(UploadAction + "@", StringComparison.Ordinal));
+
+    /// <summary>
     /// An upload counts when it names the directory as a whole literal line,
     /// under a condition that survives a failure.
     /// </summary>
     private static bool Uploads(Step step, string directory) =>
-        step.Uses is not null
-        && step.Uses.StartsWith("actions/upload-artifact", StringComparison.Ordinal)
+        IsTheUploadAction(step.Uses)
         && RunsAfterAFailedStep(step.If)
         && step.Path is not null
         && step.Path.Split('\n')
@@ -202,34 +211,29 @@ internal static class WorkflowCrashDumps
                 || line.Equals(directory + "/**", StringComparison.Ordinal));
 
     /// <summary>
-    /// A step with no condition is skipped once an earlier step failed, so an
-    /// upload needs one. A negated call is not the call: <c>!failure()</c> is
-    /// exactly the condition that skips the upload when a dump exists.
+    /// The conditions the gate vouches for, each matched whole.
     /// </summary>
-    private static bool RunsAfterAFailedStep(string? condition)
+    /// <remarks>
+    /// A condition the gate cannot classify exactly is one it cannot vouch for,
+    /// so it is refused rather than read. A whitespace or bracket variant is
+    /// therefore refused too. Reading an expression properly needs #833.
+    /// </remarks>
+    private static readonly HashSet<string> ConditionsThatSurviveAFailure = new(StringComparer.Ordinal)
     {
-        if (condition is null)
-        {
-            return false;
-        }
-
-        var expression = Regex.Replace(condition, @"\$\{\{|\}\}", " ");
-
-        return Calls(expression, "failure")
-            || Calls(expression, "always")
-            || Negates(expression, "cancelled");
-    }
+        "failure()",
+        "always()",
+        "!cancelled()",
+        "${{ failure() }}",
+        "${{ always() }}",
+        "${{ !cancelled() }}",
+    };
 
     /// <summary>
-    /// Reports a call to the named function that no <c>!</c> negates, and that
-    /// no <c>== false</c> follows.
+    /// A step with no condition is skipped once an earlier step failed, so an
+    /// upload needs one the gate recognises.
     /// </summary>
-    private static bool Calls(string expression, string function) =>
-        Regex.IsMatch(expression, @"(?<![!\w])" + function + @"\s*\(\s*\)(?!\s*==\s*(?i:false))");
-
-    private static bool Negates(string expression, string function) =>
-        Regex.IsMatch(expression, @"!\s*" + function + @"\s*\(\s*\)")
-        || Regex.IsMatch(expression, function + @"\s*\(\s*\)\s*==\s*(?i:false)");
+    private static bool RunsAfterAFailedStep(string? condition) =>
+        condition is not null && ConditionsThatSurviveAFailure.Contains(condition.Trim());
 
     /// <summary>
     /// A backslash continuation splits one command over two lines, so the lines
