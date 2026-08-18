@@ -10,10 +10,9 @@
     <PackageTags>trulic;dsl;domain;codegen;tool</PackageTags>
     <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
     <!-- This packs as a tool, so no consumer's compiler ever reads its XML
-         docs. Shipping them adds about 1.09 MB, most of it the commentary of a
-         project that does not pack at all. The gate is unaffected: it is a
-         compile-time effect of GenerateDocumentationFile, and this drops only
-         the downstream copy. -->
+         docs. They are large next to the package and buy nothing here. The
+         gate is unaffected: it is a compile-time effect of
+         GenerateDocumentationFile, and this drops only the downstream copy. -->
     <PublishDocumentationFiles>false</PublishDocumentationFiles>
   </PropertyGroup>
   <ItemGroup>
