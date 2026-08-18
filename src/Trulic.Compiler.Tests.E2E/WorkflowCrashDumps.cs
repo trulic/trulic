@@ -22,6 +22,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <item>Each such job must upload that directory after its last test step.</item>
 /// </list>
 /// <para>
+/// <b>The gate checks that a create and an upload exist in the right order. It
+/// does not check where the create lands.</b> Every path is compared as exact
+/// literal text. A path needing resolution is refused and reported, never
+/// resolved. Verifying the location needs a real shell reader, and that is
+/// tracked separately.
+/// </para>
+/// <para>
 /// The reader sees only the commands a step spells out. A composite action
 /// (<c>uses: ./.github/actions/test</c>) hides its commands. A script file
 /// (<c>run: ./scripts/test.sh</c>) hides them too. A job that calls a reusable
@@ -34,35 +41,18 @@ internal static class WorkflowCrashDumps
 {
     private const string EnableKey = "DOTNET_DbgEnableMiniDump";
     private const string DumpNameKey = "DOTNET_DbgMiniDumpName";
-    private const string RootMarker = "\u0001";
     private const string UnknownMarker = "\u0002";
 
     /// <summary>
-    /// The workspace, and only the workspace. Each form must end at a path
-    /// separator, at whitespace, at a quote, or at the end of the value.
+    /// The one dump-name spelling the gate reads: the workspace, then one plain
+    /// directory segment, then a file name.
     /// </summary>
     /// <remarks>
-    /// Joining without a separator names a different directory. The shell
-    /// expands <c>${GITHUB_WORKSPACE}dumps</c> to a sibling of the workspace,
-    /// not to a child of it.
+    /// Any other spelling is refused. An absolute path, a nested directory, or
+    /// an expression the gate cannot resolve all fall outside this shape.
     /// </remarks>
-    /// <remarks>
-    /// A workflow context is case-insensitive, so that form carries
-    /// <c>(?i:...)</c>. A shell variable name is case-sensitive, so the other
-    /// two forms do not.
-    /// </remarks>
-    private const string WorkspaceReference =
-        @"(?:(?i:\$\{\{\s*github\.workspace\s*\}\})"
-        + @"|\$\{GITHUB_WORKSPACE\}"
-        + @"|\$GITHUB_WORKSPACE)"
-        + @"(?![A-Za-z0-9_])(?=[/\\\s""']|$)";
-
-    /// <summary>
-    /// Any workflow expression, including the workspace one. The body is lazy
-    /// over every character, so an inner brace cannot end the match early.
-    /// A value split across lines still matches, which <c>.</c> would not.
-    /// </summary>
-    private const string AnyExpression = @"\$\{\{[\s\S]*?\}\}";
+    private const string DumpNameShape =
+        @"^\$\{\{\s*github\.workspace\s*\}\}/([A-Za-z0-9_.\-]+)/[^/\\]+$";
 
     /// <summary>
     /// Reports one line for each job that runs <c>dotnet test</c> and cannot
@@ -98,7 +88,7 @@ internal static class WorkflowCrashDumps
             {
                 lines.AddRange(jobs.Select(job =>
                     Name(name, job) + " runs `dotnet test`, but " + DumpNameKey
-                    + " does not resolve to a directory"));
+                        + " does not name a directory the gate can read"));
                 continue;
             }
 
@@ -143,8 +133,8 @@ internal static class WorkflowCrashDumps
         Workflow.Parse(yaml).Jobs.Select(job => job.Name).ToList();
 
     /// <summary>
-    /// Reads the directory the crash-dump file name points at, relative to the
-    /// workspace. Returns <c>null</c> when crash dumps are off.
+    /// Reads the directory the crash-dump file name points at. Returns
+    /// <c>null</c> when crash dumps are off, or when the name has another shape.
     /// </summary>
     public static string? DumpDirectory(string yaml)
     {
@@ -154,7 +144,7 @@ internal static class WorkflowCrashDumps
     }
 
     /// <summary>
-    /// Names what a job misses. Both checks are reachability, not presence.
+    /// Names what a job misses. Both checks are order, not presence.
     /// The create must run before the first test step.
     /// The upload must run after the last test step.
     /// </summary>
@@ -163,16 +153,18 @@ internal static class WorkflowCrashDumps
         var directory = workflow.DumpDirectory!;
         var faults = new List<string>();
 
-        if (!Creates(job, workflow))
+        // A default working directory moves the create somewhere the gate
+        // cannot follow, so it is reported rather than resolved.
+        if (workflow.WorkingDirectory is not null || job.WorkingDirectory is not null)
         {
-            faults.Add("it does not create " + directory + "/ unconditionally before the first test step");
+            faults.Add("a default working directory is set, so the create cannot be read");
+        }
+        else if (!job.Steps.Take(job.FirstTestStep).Any(step => Creates(step, directory)))
+        {
+            faults.Add("no step before the first test step runs exactly `mkdir -p " + directory + "`");
         }
 
-        var uploads = job.Steps
-            .Skip(job.LastTestStep + 1)
-            .Any(step => UploadsDumps(step, directory));
-
-        if (!uploads)
+        if (!job.Steps.Skip(job.LastTestStep + 1).Any(step => Uploads(step, directory)))
         {
             faults.Add("it does not upload " + directory + "/ after the last test step, on failure");
         }
@@ -181,131 +173,33 @@ internal static class WorkflowCrashDumps
     }
 
     /// <summary>
-    /// A create counts when it always runs, and when it lands where the dump
-    /// path points. A create earlier in the first test step's own script also
-    /// counts. That step must carry no condition of its own.
+    /// A create counts when the step runs exactly the one command. That step
+    /// must carry no condition and no working directory of its own.
     /// </summary>
     /// <remarks>
-    /// The check is positional, not an execution check. It reads where the
-    /// create sits, not whether the shell reaches it. A create behind an
-    /// <c>if</c>, behind a <c>false &amp;&amp;</c>, or after an <c>exit</c>,
-    /// still counts.
+    /// The whole script must equal the command. Containment would count a
+    /// mention inside a quoted string. Reading through quoting is resolution,
+    /// and this gate does not resolve.
     /// </remarks>
-    private static bool Creates(Job job, Workflow workflow)
-    {
-        var earlier = job.Steps.Take(job.FirstTestStep);
-        if (earlier.Any(step => step.If is null && CreatesIn(step.Run, step, job, workflow)))
-        {
-            return true;
-        }
-
-        // A conditional test step may skip while a later test step still runs.
-        // Its create cannot cover the job.
-        var test = job.Steps[job.FirstTestStep];
-
-        return test.If is null && CreatesIn(BeforeTheTest(test.Run), test, job, workflow);
-    }
+    private static bool Creates(Step step, string directory) =>
+        step.If is null
+        && step.WorkingDirectory is null
+        && step.Run is not null
+        && step.Run.Trim().Equals("mkdir -p " + directory, StringComparison.Ordinal);
 
     /// <summary>
-    /// The part of a script before its first <c>dotnet test</c>. Shell comments
-    /// go first, so a comment naming the command cannot cut the part short.
+    /// An upload counts when it names the directory as a whole literal line,
+    /// under a condition that survives a failure.
     /// </summary>
-    private static string? BeforeTheTest(string? script)
-    {
-        if (script is null)
-        {
-            return null;
-        }
-
-        var joined = JoinContinuations(WithoutShellComments(script));
-        var match = Regex.Match(joined, @"\bdotnet\s+test\b");
-
-        return match.Success ? joined[..match.Index] : null;
-    }
-
-    private static bool CreatesIn(string? script, Step step, Job job, Workflow workflow)
-    {
-        if (script is null)
-        {
-            return false;
-        }
-
-        // An expression carries spaces, so each becomes a marker before the
-        // arguments split. Quoting must not hide a rooted path, and an unknown
-        // expression must not read as one.
-        var resolved = Regex.Replace(
-            JoinContinuations(WithoutShellComments(script)),
-            WorkspaceReference,
-            RootMarker);
-
-        var text = Regex.Replace(resolved, AnyExpression, UnknownMarker);
-
-        var workingDirectory = step.WorkingDirectory ?? job.WorkingDirectory ?? workflow.WorkingDirectory;
-
-        foreach (Match command in Regex.Matches(text, @"\bmkdir\b([^\r\n;&|]*)"))
-        {
-            foreach (var word in command.Groups[1].Value.Split(' ', '\t', StringSplitOptions.RemoveEmptyEntries))
-            {
-                if (word.StartsWith('-'))
-                {
-                    continue;
-                }
-
-                var argument = word.Replace("\"", "", StringComparison.Ordinal)
-                    .Replace("'", "", StringComparison.Ordinal);
-
-                if (argument.Contains(UnknownMarker, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                var rooted = argument.StartsWith(RootMarker, StringComparison.Ordinal);
-                var path = rooted ? argument[RootMarker.Length..] : argument;
-
-                if (!Normalize(path).Equals(workflow.DumpDirectory, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                if (rooted || IsWorkspaceRoot(workingDirectory))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private static bool UploadsDumps(Step step, string directory) =>
+    private static bool Uploads(Step step, string directory) =>
         step.Uses is not null
         && step.Uses.StartsWith("actions/upload-artifact", StringComparison.Ordinal)
         && RunsAfterAFailedStep(step.If)
         && step.Path is not null
-        && step.Path.Split('\n').Any(line => NamesTheDumpDirectory(line, directory));
-
-    /// <summary>
-    /// Reports whether one upload path names the dump directory at the
-    /// workspace root. It runs through the normalizer the create side uses.
-    /// </summary>
-    /// <remarks>
-    /// A path that ascends, or that sits under another directory, names a
-    /// different place. <c>../dumps</c> and <c>sub/dumps</c> are not the dump
-    /// directory, and neither is <c>**/dumps</c>.
-    /// </remarks>
-    private static bool NamesTheDumpDirectory(string line, string directory)
-    {
-        var text = Regex.Replace(line.Trim(), WorkspaceReference, "");
-        if (Regex.IsMatch(text, AnyExpression))
-        {
-            return false;
-        }
-
-        var normalized = Normalize(text);
-
-        return normalized.Equals(directory, StringComparison.Ordinal)
-            || normalized.StartsWith(directory + "/", StringComparison.Ordinal);
-    }
+        && step.Path.Split('\n')
+            .Select(line => line.Trim())
+            .Any(line => line.Equals(directory, StringComparison.Ordinal)
+                || line.Equals(directory + "/**", StringComparison.Ordinal));
 
     /// <summary>
     /// A step with no condition is skipped once an earlier step failed, so an
@@ -338,109 +232,15 @@ internal static class WorkflowCrashDumps
         || Regex.IsMatch(expression, function + @"\s*\(\s*\)\s*==\s*(?i:false)");
 
     /// <summary>
-    /// Reports whether a working directory resolves to the workspace root.
-    /// An unresolved expression is refused, because the gate cannot prove where
-    /// it lands. Every caller asking that question comes through here.
-    /// </summary>
-    private static bool IsWorkspaceRoot(string? workingDirectory)
-    {
-        if (workingDirectory is null)
-        {
-            return true;
-        }
-
-        var text = Regex.Replace(workingDirectory, WorkspaceReference, "");
-
-        return !Regex.IsMatch(text, AnyExpression) && Normalize(text).Length == 0;
-    }
-
-    /// <summary>
-    /// Resolves a path to its workspace-relative form. Only <c>.</c> and
-    /// <c>..</c> carry meaning. A <c>.</c> segment drops, and a <c>..</c>
-    /// segment ascends.
-    /// </summary>
-    /// <remarks>
-    /// An empty result means the workspace root, so an ascent must never
-    /// produce one. A bare <c>..</c> stays <c>..</c>, which no dump directory
-    /// can equal, and which is not the root.
-    /// </remarks>
-    private static string Normalize(string path)
-    {
-        var segments = new List<string>();
-
-        foreach (var segment in path.Trim().Replace('\\', '/').Split('/'))
-        {
-            if (segment.Length == 0 || segment.Equals(".", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (segment.Equals("..", StringComparison.Ordinal)
-                && segments.Count > 0
-                && !segments[^1].Equals("..", StringComparison.Ordinal))
-            {
-                segments.RemoveAt(segments.Count - 1);
-                continue;
-            }
-
-            segments.Add(segment);
-        }
-
-        return string.Join("/", segments);
-    }
-
-    private static string JoinContinuations(string script) =>
-        Regex.Replace(script, @"\\[ \t]*\r?\n[ \t]*", " ");
-
-    private static string WithoutShellComments(string script) =>
-        string.Join(
-            "\n",
-            script.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(StripShellComment));
-
-    /// <summary>
-    /// Cuts a shell line at the comment marker. A <c>#</c> inside quotes stays.
-    /// A <c>#</c> joined to the word before it stays too.
-    /// </summary>
-    private static string StripShellComment(string line)
-    {
-        var quote = '\0';
-
-        for (var index = 0; index < line.Length; index++)
-        {
-            var character = line[index];
-
-            if (quote != '\0')
-            {
-                if (character == quote)
-                {
-                    quote = '\0';
-                }
-
-                continue;
-            }
-
-            if (character is '\'' or '"')
-            {
-                quote = character;
-                continue;
-            }
-
-            if (character == '#' && (index == 0 || char.IsWhiteSpace(line[index - 1])))
-            {
-                return line[..index].TrimEnd();
-            }
-        }
-
-        return line;
-    }
-
-    /// <summary>
     /// A backslash continuation splits one command over two lines, so the lines
     /// join before the match. A commented-out command still counts: it adds a
     /// job to the gate, which fails loud rather than silent.
     /// </summary>
     private static bool RunsDotnetTest(string? script) =>
         script is not null && Regex.IsMatch(JoinContinuations(script), @"\bdotnet\s+test\b");
+
+    private static string JoinContinuations(string script) =>
+        Regex.Replace(script, @"\\[ \t]*\r?\n[ \t]*", " ");
 
     private sealed record Step(string? Uses, string? If, string? Run, string? Path, string? WorkingDirectory);
 
@@ -487,7 +287,6 @@ internal static class WorkflowCrashDumps
 
             var env = Map(root, "env");
             var enable = Scalar(env, EnableKey);
-            var namesTheSwitch = enable is not null;
             var enabled = enable is not null
                 && !enable.Equals("0", StringComparison.Ordinal)
                 && !enable.Equals("false", StringComparison.OrdinalIgnoreCase);
@@ -507,7 +306,7 @@ internal static class WorkflowCrashDumps
                 DefaultWorkingDirectory(root),
                 jobs,
                 null,
-                namesTheSwitch);
+                enable is not null);
         }
 
         /// <summary>The first line of a parser message, for one report line.</summary>
@@ -541,7 +340,8 @@ internal static class WorkflowCrashDumps
         }
 
         /// <summary>
-        /// The directory part of the dump file name, relative to the workspace.
+        /// The directory segment of the dump file name, or <c>null</c> when the
+        /// name has any other shape.
         /// </summary>
         private static string? DirectoryOf(string? dumpName)
         {
@@ -550,20 +350,15 @@ internal static class WorkflowCrashDumps
                 return null;
             }
 
-            var resolved = Regex.Replace(dumpName, WorkspaceReference, "");
-            if (Regex.IsMatch(resolved, AnyExpression))
+            var match = Regex.Match(dumpName, DumpNameShape);
+            if (!match.Success)
             {
                 return null;
             }
 
-            var segments = resolved
-                .Split('/', '\\')
-                .Where(segment => segment.Length > 0 && !segment.Equals(".", StringComparison.Ordinal))
-                .ToList();
+            var directory = match.Groups[1].Value;
 
-            // Both sides of the comparison run through one normalizer. A dot
-            // segment then cannot make two spellings of one path differ.
-            return segments.Count >= 2 ? Normalize(string.Join("/", segments[..^1])) : null;
+            return directory.Trim('.').Length == 0 ? null : directory;
         }
 
         private static YamlMappingNode? Map(YamlMappingNode? node, string key) =>
