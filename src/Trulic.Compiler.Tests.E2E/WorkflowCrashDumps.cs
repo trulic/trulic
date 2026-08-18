@@ -36,6 +36,15 @@ namespace Trulic.Compiler.Tests.E2E;
 /// because all three hide the command from every human reader. A called
 /// workflow in this directory is still gated as its own file.
 /// </para>
+/// <para>
+/// One reader is still a pattern: the <c>dotnet test</c> match that selects
+/// which jobs to gate. Every other reader classifies, and a classifier that
+/// cannot decide exactly refuses, because a false report is loud. A detector
+/// cannot use that rule. Refusing an ambiguous job would fire on every job
+/// that calls a script, including the many that run no tests. Under-detection
+/// drops a job, and over-detection gates one that then fails loudly. Neither
+/// can credit a job as covered, which is why the rule does not reach here.
+/// </para>
 /// </remarks>
 internal static class WorkflowCrashDumps
 {
