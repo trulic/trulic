@@ -6,6 +6,7 @@ using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime.Verification;
@@ -21,25 +22,15 @@ namespace Trulic.Compiler.Tests.E2E;
 /// only. A function that claims a scalar's name is the cell the two answers
 /// disagree on.
 /// <para>
-/// The two fixtures below differ in ONE line: the declaration.
-/// <see cref="ThePair_DiffersOnlyInTheDeclaration"/> holds that difference, so
-/// the pair cannot drift into two unrelated programs.
-/// </para>
-/// <para>
-/// The observation is a RUN, never emitted text. Both spellings name one span,
-/// so the built-in reading makes them equal. The declared function returns its
-/// argument, so the declaration reading makes them different text. One
-/// expression, two answers, and the emitted program reports which type it got.
+/// The two fixtures differ in ONE line: the declaration. One template with one
+/// insertion point holds that, and
+/// <see cref="ThePair_SitsOnTheCellTheTwoPredicatesDisagreeOn"/> pins the cell.
 /// </para>
 /// </summary>
 public class BuiltInNameOwnershipEmitDifferentialTests
 {
-    /// <summary>
-    /// The two texts name ONE span: 180 days as ISO 8601, and the same span as
-    /// .NET <c>TimeSpan</c> text. <c>ScalarLiteralTextRules</c> accepts both.
-    /// </summary>
-    private const string IsoSpelling = "P180D";
-    private const string HostSpelling = "180.00:00:00";
+    /// <summary>The built-in name the pair contends over.</summary>
+    private const string Scalar = "Duration";
 
     private const string Claim = """
         pure Duration(t: String): String
@@ -72,6 +63,7 @@ public class BuiltInNameOwnershipEmitDifferentialTests
     /// <summary>The row expression runs through <c>ManifestEmitter</c>.</summary>
     private const string ManifestRow = "the row reads both spellings as one span";
 
+    /// <summary>The declaration's own row, which passes under both readings.</summary>
     private const string DeclarationRow = "the declaration answers for its own name";
 
     private static string Source(bool claims) =>
@@ -108,28 +100,35 @@ public class BuiltInNameOwnershipEmitDifferentialTests
         Assert.Equal(VerifyOutcome.Pass, outcomes[DeclarationRow].Outcome);
         Assert.Equal(3, outcomes.Count);
 
-        // The run REPORTS the answer it computed, so the failure names the
-        // resolution rather than only the absence of a pass.
+        // The run REPORTS the answer it computed. So the failure names the
+        // resolution, rather than only the absence of a pass.
         Assert.Equal("False", outcomes[BodyRow].Actual);
         Assert.Equal("False", outcomes[ManifestRow].Actual);
     }
 
     /// <summary>
-    /// The pair is a DIFFERENTIAL, so the declaration must be its only
-    /// difference. Without this the two fixtures could drift apart and the
-    /// assertions above would compare two unrelated programs.
+    /// The pair must sit on the CELL the two predicates disagree on, which is
+    /// a function claiming a scalar's name. A declaration kind both collectors
+    /// record would leave the wrong predicate undetectable, and every
+    /// assertion above would still pass.
+    /// <para>
+    /// Both sides are read from the parsed fixture. So a drift to another
+    /// declaration kind fails here.
+    /// </para>
     /// </summary>
     [Fact]
-    public void ThePair_DiffersOnlyInTheDeclaration()
+    public void ThePair_SitsOnTheCellTheTwoPredicatesDisagreeOn()
     {
-        Assert.Equal(Source(claims: false), Source(claims: true).Replace(Claim, "", StringComparison.Ordinal));
-        Assert.Contains("pure Duration(", Claim, StringComparison.Ordinal);
+        var claiming = TrulicParser.Parse(Source(claims: true)).Declarations;
+        var builtIn = TrulicParser.Parse(Source(claims: false)).Declarations;
 
-        // Two texts, one span. A pair that used one text twice would agree
-        // under both resolutions and assert nothing.
-        Assert.NotEqual(IsoSpelling, HostSpelling);
-        foreach (var spelling in new[] { IsoSpelling, HostSpelling })
-            Assert.Contains($"Duration(\"{spelling}\")", Shared, StringComparison.Ordinal);
+        Assert.Equal(builtIn.Count + 1, claiming.Count);
+
+        // A FUNCTION is the whole disagreement. `ReboundBuiltInNames` reads
+        // `DeclaredTypeName`, which covers every declaration kind EXCEPT a
+        // function. A shape or an alias here would make both answers agree.
+        Assert.Single(claiming.OfType<FunctionDecl>(), f => f.Name == Scalar);
+        Assert.DoesNotContain(builtIn.OfType<FunctionDecl>(), f => f.Name == Scalar);
     }
 
     /// <summary>

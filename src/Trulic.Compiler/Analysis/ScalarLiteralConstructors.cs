@@ -61,8 +61,8 @@ public static class ScalarLiteralConstructors
     /// records TYPE declarations only and so misses the function that claims a
     /// scalar's name.
     /// <c>BuiltInNameOwnershipEmitDifferentialTests</c> runs one module pair
-    /// that differs only in the declaration, and pins BOTH answers: the
-    /// declaration owns the call, and the built-in owns it without one.
+    /// that differs only in the declaration. It pins both answers through a
+    /// verify ROW, which no other row reaches.
     /// </para>
     /// <para>
     /// <paramref name="analysis"/> is REQUIRED. A caller that cannot resolve
