@@ -189,7 +189,8 @@ public class WorkflowCrashDumpTests
             "'${{ github.workspace }}/dumps/coredump.%p.dmp'", "'coredump.%p.dmp'", StringComparison.Ordinal);
 
         Assert.Equal(
-            "ci.yml job 'suites' runs `dotnet test`, but DOTNET_DbgMiniDumpName names no directory",
+            "ci.yml job 'suites' runs `dotnet test`, but DOTNET_DbgMiniDumpName "
+                + "does not resolve to a directory",
             Report(yaml));
     }
 
@@ -322,6 +323,47 @@ public class WorkflowCrashDumpTests
             StringComparison.Ordinal);
 
         Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// Only the workspace expression is the workspace. Any other expression is
+    /// a path the gate cannot resolve, so it must refuse rather than guess.
+    /// </summary>
+    [Fact]
+    public void AnUnknownWorkingDirectoryExpression_IsReported()
+    {
+        var yaml = CompleteJob.Replace(
+            "    runs-on: ubuntu-latest\n",
+            "    runs-on: ubuntu-latest\n    defaults:\n      run:\n"
+                + "        working-directory: ${{ matrix.workdir }}\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(NoCreate, Report(yaml));
+    }
+
+    [Fact]
+    public void ACreatePathBuiltFromAnUnknownExpression_IsReported()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: mkdir -p dumps",
+            "        working-directory: src\n        run: mkdir -p \"${{ matrix.dir }}/dumps\"",
+            StringComparison.Ordinal);
+
+        Assert.Equal(NoCreate, Report(yaml));
+    }
+
+    [Fact]
+    public void ADumpNameBuiltFromAnUnknownExpression_IsReported()
+    {
+        var yaml = CompleteJob.Replace(
+            "'${{ github.workspace }}/dumps/coredump.%p.dmp'",
+            "'${{ env.DUMP_ROOT }}/dumps/coredump.%p.dmp'",
+            StringComparison.Ordinal);
+
+        Assert.Equal(
+            "ci.yml job 'suites' runs `dotnet test`, but DOTNET_DbgMiniDumpName "
+                + "does not resolve to a directory",
+            Report(yaml));
     }
 
     [Fact]

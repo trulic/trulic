@@ -32,7 +32,14 @@ internal static class WorkflowCrashDumps
     private const string EnableKey = "DOTNET_DbgEnableMiniDump";
     private const string DumpNameKey = "DOTNET_DbgMiniDumpName";
     private const string RootMarker = "\u0001";
-    private const string WorkspacePattern = @"\$\{\{[^}]*\}\}|\$\{?GITHUB_WORKSPACE\}?";
+    private const string UnknownMarker = "\u0002";
+
+    /// <summary>The workspace, and only the workspace.</summary>
+    private const string WorkspaceReference =
+        @"\$\{\{\s*github\.workspace\s*\}\}|\$\{?GITHUB_WORKSPACE\}?";
+
+    /// <summary>Any workflow expression, including the workspace one.</summary>
+    private const string AnyExpression = @"\$\{\{[^}]*\}\}";
 
     /// <summary>
     /// Reports one line for each job that runs <c>dotnet test</c> and cannot
@@ -61,7 +68,8 @@ internal static class WorkflowCrashDumps
             if (workflow.DumpDirectory is null)
             {
                 lines.AddRange(jobs.Select(job =>
-                    Name(name, job) + " runs `dotnet test`, but " + DumpNameKey + " names no directory"));
+                    Name(name, job) + " runs `dotnet test`, but " + DumpNameKey
+                    + " does not resolve to a directory"));
                 continue;
             }
 
@@ -192,10 +200,16 @@ internal static class WorkflowCrashDumps
             return false;
         }
 
-        // A workspace reference carries spaces, so it becomes a marker before the
-        // arguments split. Quoting must not hide a rooted path.
-        var text = Regex.Replace(
-            JoinContinuations(WithoutShellComments(script)), WorkspacePattern, RootMarker);
+        // An expression carries spaces, so each becomes a marker before the
+        // arguments split. Quoting must not hide a rooted path, and an unknown
+        // expression must not read as one.
+        var resolved = Regex.Replace(
+            JoinContinuations(WithoutShellComments(script)),
+            WorkspaceReference,
+            RootMarker,
+            RegexOptions.IgnoreCase);
+
+        var text = Regex.Replace(resolved, AnyExpression, UnknownMarker);
 
         var workingDirectory = step.WorkingDirectory ?? job.WorkingDirectory ?? workflow.WorkingDirectory;
 
@@ -210,6 +224,11 @@ internal static class WorkflowCrashDumps
 
                 var argument = word.Replace("\"", "", StringComparison.Ordinal)
                     .Replace("'", "", StringComparison.Ordinal);
+
+                if (argument.Contains(UnknownMarker, StringComparison.Ordinal))
+                {
+                    continue;
+                }
 
                 var rooted = argument.StartsWith(RootMarker, StringComparison.Ordinal);
                 var path = rooted ? argument[RootMarker.Length..] : argument;
@@ -269,9 +288,22 @@ internal static class WorkflowCrashDumps
         Regex.IsMatch(expression, @"!\s*" + function + @"\s*\(\s*\)")
         || Regex.IsMatch(expression, function + @"\s*\(\s*\)\s*==\s*(?i:false)");
 
-    private static bool IsWorkspaceRoot(string? workingDirectory) =>
-        workingDirectory is null
-        || Normalize(Regex.Replace(workingDirectory, WorkspacePattern, "")).Length == 0;
+    /// <summary>
+    /// Reports whether a working directory resolves to the workspace root.
+    /// An unresolved expression is refused, because the gate cannot prove where
+    /// it lands. Every caller asking that question comes through here.
+    /// </summary>
+    private static bool IsWorkspaceRoot(string? workingDirectory)
+    {
+        if (workingDirectory is null)
+        {
+            return true;
+        }
+
+        var text = Regex.Replace(workingDirectory, WorkspaceReference, "", RegexOptions.IgnoreCase);
+
+        return !Regex.IsMatch(text, AnyExpression) && Normalize(text).Length == 0;
+    }
 
     /// <summary>
     /// Resolves a path to its workspace-relative form. Only <c>.</c> and
@@ -450,7 +482,13 @@ internal static class WorkflowCrashDumps
                 return null;
             }
 
-            var segments = Regex.Replace(dumpName, WorkspacePattern, "")
+            var resolved = Regex.Replace(dumpName, WorkspaceReference, "", RegexOptions.IgnoreCase);
+            if (Regex.IsMatch(resolved, AnyExpression))
+            {
+                return null;
+            }
+
+            var segments = resolved
                 .Split('/', '\\')
                 .Where(segment => segment.Length > 0 && !segment.Equals(".", StringComparison.Ordinal))
                 .ToList();
