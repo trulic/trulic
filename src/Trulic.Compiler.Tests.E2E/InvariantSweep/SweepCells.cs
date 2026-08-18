@@ -40,16 +40,44 @@ internal static class SweepCells
     [
         ("name", SweepAxes.BuiltInTypeNames.Count * SweepAxes.DeclarationKinds.Count),
         ("position", SweepAxes.DeclarationKinds.Count * SweepAxes.TypePositions.Count),
-        ("receiver", ValueBearingKinds().Count * SweepAxes.ReceiverShapes.Count),
+        ("receiver",
+            (SweepAxes.DeclarationKinds.Count - ValueLessKinds.Count) * SweepAxes.ReceiverShapes.Count),
         ("member", SweepAxes.IntrinsicMemberNames.Count * SweepAxes.ReceiverShapes.Count),
     ];
 
     /// <summary>
-    /// The declaration kinds that name a type a value can have. A <c>tag</c> is
-    /// excluded because it names no type, so no receiver shape can spell one.
+    /// The declaration kinds the receiver family cannot cross, BY NAME with the
+    /// reason. Written out rather than computed from
+    /// <see cref="DeclarationKind.ValueFixtureExpression"/>. A computed
+    /// exclusion would shrink the expected count and the generator's output
+    /// together. Clearing one kind's value template would then narrow the grid
+    /// with the count gate still green.
+    /// </summary>
+    private static readonly Dictionary<string, string> ValueLessKinds =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["tag"] = "a tag names no type, so no receiver shape can spell a value of it",
+        };
+
+    /// <summary>
+    /// The declaration kinds that name a type a value can have. Every kind the
+    /// template layer cannot give a value to must be declared in
+    /// <see cref="ValueLessKinds"/> with its reason.
     /// </summary>
     private static List<DeclarationKind> ValueBearingKinds() =>
-        SweepAxes.DeclarationKinds.Where(k => k.ValueFixtureExpression is not null).ToList();
+        SweepAxes.DeclarationKinds.Where(k => !ValueLessKinds.ContainsKey(k.Name)).ToList();
+
+    /// <summary>
+    /// Every kind excluded by name must genuinely lack a value template. Every
+    /// kind with a value template must not be excluded. This is what keeps the
+    /// hand-written exclusion honest.
+    /// </summary>
+    public static IEnumerable<string> ValueLessKindDisagreements() =>
+        SweepAxes.DeclarationKinds
+            .Where(k => ValueLessKinds.ContainsKey(k.Name) != (k.ValueFixtureExpression is null))
+            .Select(k => ValueLessKinds.ContainsKey(k.Name)
+                ? $"'{k.Name}' is excluded as value-less but has a value template"
+                : $"'{k.Name}' has no value template and is not in ValueLessKinds");
 
     private const string Header = "module Sweep.Cell\n\n";
 
@@ -118,7 +146,16 @@ internal static class SweepCells
     {
         foreach (var kind in ValueBearingKinds())
         {
-            var value = kind.ValueFixtureExpression!("Subject");
+            // Not a null-forgiving dereference. A kind that lost its value
+            // template while staying out of ValueLessKinds NARROWS the grid.
+            // It must say so rather than throw a null reference.
+            var expression = kind.ValueFixtureExpression
+                ?? throw new InvalidOperationException(
+                    $"Declaration kind '{kind.Name}' has no value template, so the receiver "
+                    + "family cannot cross it. Give it one, or add it to "
+                    + "SweepCells.ValueLessKinds with the reason. Silently dropping it would "
+                    + "narrow the grid.");
+            var value = expression("Subject");
             var declaration = Header + kind.DeclareValueFixture("Subject") + "\n\n";
             foreach (var shape in SweepAxes.ReceiverShapes)
             {

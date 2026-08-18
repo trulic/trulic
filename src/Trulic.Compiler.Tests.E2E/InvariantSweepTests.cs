@@ -124,6 +124,12 @@ public class InvariantSweepTests
             .OrderBy(f => f, StringComparer.Ordinal).ToList();
         Assert.True(unexpected.Count == 0,
             "The generator produced families with no declared size:\n  " + string.Join("\n  ", unexpected));
+
+        var disagreements = SweepCells.ValueLessKindDisagreements()
+            .OrderBy(d => d, StringComparer.Ordinal).ToList();
+        Assert.True(disagreements.Count == 0,
+            "The receiver family's value-less exclusion no longer matches the templates:\n  "
+            + string.Join("\n  ", disagreements));
     }
 
     [Fact]
