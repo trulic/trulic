@@ -4,7 +4,7 @@ rationale {
   An alias over a timeline type passes `compile check` and does not compile.
 
   `ExpressionTypes.ClassifyTemporalArithmetic` reads the ALIAS-COLLAPSED base
-  names, so `Stamp - Stamp` types as a `Window` and the analyzer is happy. The
+  names, so `Stamp - Stamp` types as a `Duration` and the analyzer is happy. The
   emitter keeps the alias wrapper, and the host defines no operator over it. So
   the generated C# fails Roslyn, and the core invariant breaks.
 

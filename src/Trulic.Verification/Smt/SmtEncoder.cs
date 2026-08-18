@@ -77,11 +77,11 @@ internal sealed class SmtEncoder : IDisposable
     // widening the goal.
     //
     // The footing is the host type's REPRESENTATION, which is why this does not
-    // reopen ADR-0008. No bit pattern of `DateOnly`, `TimeOnly`,
-    // `System.DateTime` or `DateTimeOffset` lies outside the asserted range, and
-    // every emitted member normalizes an `Instant` parameter with
-    // `ToUniversalTime()` on entry (ADR-0022), so a clock time at `+14:00` whose
-    // clock ticks would overflow arrives as UTC ticks that cannot. An
+    // reopen ADR-0008. No value of `DateOnly`, `TimeOnly`, `System.DateTime` or
+    // `DateTimeOffset` lies outside the asserted range, and that fact alone
+    // carries the bound. Every emitted member also normalizes an `Instant`
+    // parameter with `ToUniversalTime()` on entry (ADR-0022), so the encoded
+    // ticks are UTC ticks. An
     // out-of-width `Integer` THROWS and is therefore a reachable defect ADR-0008
     // reconciles; an out-of-range `Date` is a value the host cannot represent at
     // all, so a counter-example there disproves nothing.

@@ -60,9 +60,10 @@ How the encoder compares two values of a Trulic type (§3.7.5).
 Sort family for a Trulic type name.
 
 The five timeline names carry an integer count. So timeline arithmetic is
-linear integer arithmetic, and it discharges (ADR-0029). `Instant` and
-`DateTime` count ticks from the epoch, and `Duration` counts ticks. `Date`
-counts days from the epoch day. `Time` counts ticks from midnight.
+linear integer arithmetic, and it discharges (ADR-0029). `Instant` counts
+ticks from the epoch. `DateTime` counts ticks from the epoch day at
+midnight, and it names no zone. `Duration` counts ticks. `Date` counts days
+from the epoch day. `Time` counts ticks from midnight.
 `CalendarDuration` and `Zone` fall to the default arm. Month work and zone
 work are not linear integer arithmetic.
 

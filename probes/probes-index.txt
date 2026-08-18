@@ -144,3 +144,4 @@
 796-rejecting-callee-timeline-arithmetic
 796-window-scaled-by-a-decimal
 796-zone-projection-argument-type
+834-parenless-intrinsic-on-its-own-receiver

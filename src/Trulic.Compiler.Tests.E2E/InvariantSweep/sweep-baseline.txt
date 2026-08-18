@@ -9,13 +9,18 @@
 #   #653   53 cells  a declaration shadows a built-in type name
 #   #661   10 cells  an alias shadows a built-in type name
 #   #711    3 cells  a trait-typed position emits an undefined C# type
-#   #810   69 cells  an intrinsic lowers on a receiver that has no such member
+#   #810   72 cells  an intrinsic lowers on a receiver that has no such member
 #   #822    5 cells  a tag names no C# type and stands in a type position
 #   #823    3 cells  a zero-arity intrinsic does not lower when the receiver path's root is a declaration name
 #   #830    3 cells  the emitter writes a member name that is a C# keyword, so the file does not parse
 #
 # The 6 member/{take,drop}/* rows are red because this grid writes every member
 # parenless. #810 lists both as compiling, and they do — with an argument.
+#
+# The 3 member/daysUntil/* rows are red in the parenless spelling only.
+# TRULIC2111 refuses the call spelling on a String receiver. So only the
+# parenless spelling reaches the emitter. #834 tracks that spelling, and it
+# covers the take and drop rows above.
 member/add/bound-value | invariant-violation [CS1061] | #810
 member/add/call-result | invariant-violation [CS1061] | #810
 member/add/constructor-path | invariant-violation [CS1061] | #810
@@ -31,6 +36,9 @@ member/contains/constructor-path | invariant-violation [CS1061] | #810
 member/containsKey/bound-value | invariant-violation [CS1061] | #810
 member/containsKey/call-result | invariant-violation [CS1061] | #810
 member/containsKey/constructor-path | invariant-violation [CS1061] | #810
+member/daysUntil/bound-value | invariant-violation [CS1061] | #810
+member/daysUntil/call-result | invariant-violation [CS1061] | #810
+member/daysUntil/constructor-path | invariant-violation [CS1061] | #810
 member/drop/bound-value | invariant-violation [CS1061] | #810
 member/drop/call-result | invariant-violation [CS1061] | #810
 member/drop/constructor-path | invariant-violation [CS1061] | #810

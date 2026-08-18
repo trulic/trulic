@@ -78,6 +78,11 @@ public class InvariantSweepTests
     [
         "The 6 member/{take,drop}/* rows are red because this grid writes every member",
         "parenless. #810 lists both as compiling, and they do — with an argument.",
+        "",
+        "The 3 member/daysUntil/* rows are red in the parenless spelling only.",
+        "TRULIC2111 refuses the call spelling on a String receiver. So only the",
+        "parenless spelling reaches the emitter. #834 tracks that spelling, and it",
+        "covers the take and drop rows above.",
     ];
 
     private static string SweepDir => Path.Combine(
@@ -423,7 +428,7 @@ public class InvariantSweepTests
         }
         text.AppendLine("#");
         foreach (var note in BaselineNotes)
-            text.AppendLine($"# {note}");
+            text.AppendLine($"#{(note.Length > 0 ? " " + note : string.Empty)}");
         foreach (var (key, issue) in rows)
             text.AppendLine($"{key} | {issue}");
         return text.ToString();

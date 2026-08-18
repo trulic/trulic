@@ -147,7 +147,7 @@ public class TemporalDomainTests : IDisposable
     /// term, and every node that builds a new term has to carry it. Reading the
     /// obligation at the <c>Int64</c> range made the direct row <c>Verified</c>,
     /// and dropping the tag at the ITE node made the other two <c>Verified</c>
-    /// one round later — same defect, one hop away. A callee whose body is an
+    /// — same defect, one hop away. A callee whose body is an
     /// <c>if</c> inlines to the same ITE, so the call row is not a duplicate of
     /// the <c>if</c> row: it also crosses the inlining boundary.
     /// </para>

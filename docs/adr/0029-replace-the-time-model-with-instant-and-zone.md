@@ -183,9 +183,9 @@ before `DateOnly.MinValue`.
 
 The footing is the host type's representation. No `DateOnly`, `TimeOnly`,
 `System.DateTime` or `DateTimeOffset` value lies outside the asserted range.
-Every emitted member also normalises an `Instant` parameter with
-`ToUniversalTime()` on entry (ADR-0022). So a clock time at `+14:00`, whose
-clock ticks would leave the range, arrives as UTC ticks that stay inside it.
+That fact alone carries the bound. Every emitted member also normalises an
+`Instant` parameter with `ToUniversalTime()` on entry (ADR-0022). So the
+encoded ticks are UTC ticks.
 ADR-0008 keeps `Integer` over ℤ, and that stays. An out-of-width `Integer`
 throws at run time, so it is a reachable defect the checked-overflow contract
 reconciles. An out-of-range `Date` is a value the host cannot represent.
