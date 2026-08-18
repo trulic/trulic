@@ -43,14 +43,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **`Trulic.Runtime` ships IANA release 2025b and reads no host zone data.**
   Every identifier the release defines exists, and that includes the `backward`
   aliases — `Zone.Of("US/Eastern")` and `Zone.Of("Asia/Calcutta")` both compile.
-  The committed `zone-identifiers.txt` is the whole set. The host reads zone rules from the operating system and names zones
-  differently on each platform, so two machines disagree while both rules stay
-  `pure`. Purity closes the ambient-zone hole; it does not close the
-  data-version hole. `System.TimeZoneInfo` therefore joins the purity denylist,
-  and the release version is recorded in the emitted verification manifest and
+  The whole set is pinned as a test golden at
+  `src/Trulic.Compiler.Tests/Runtime/zone-identifiers.txt`. The host reads zone
+  rules from the operating system and names zones differently on each platform.
+  So two machines disagree while both rules stay `pure`. Purity closes the
+  ambient-zone hole. It does not close the data-version hole.
+  `System.TimeZoneInfo` therefore joins the purity denylist. The release
+  version is recorded in the emitted verification manifest. It is also recorded
   in the `proof-status.json` sidecar, whose schema is now committed at
   `docs/spec/proof-status.schema.json`. So a discharged proof names the data
   behind it.
+  **`.text` on an `InvalidStateError` now prints `InvalidState`.** It printed
+  `InvalidState { }`. The rendering rule now reads a MARKER on the built-in
+  unions rather than a list of type names. The list had missed the third one.
+  The same rule serves `Result.ToString`, `Option.ToString`, `TrulicList`,
+  `TrulicMap` and `TrulicRender.Describe`. So a captured verify trace that
+  holds an `InvalidStateError` changes text for a program that did not
+  change.
+  **An `extern` that writes `new DateTimeOffset(dt)` over a zone-less
+  `System.DateTime` is now `TRULIC3011`.** The promotion takes the offset from
+  the machine's zone, so it passed the gate and returned a machine-dependent
+  answer. State the offset, or take the value as a capability.
   **§10.5 `BusinessCalendar` is removed.** ADR-0029 withdrew it: holidays are
   domain data, and a host supplies a holiday calendar as a `List`.
   Of the three #783 rules #795 names, `WeeklyDeletionWindowRule` ports in

@@ -702,7 +702,7 @@ operating system. It also names zones differently on each platform. So two
 machines disagree while both rules stay `pure`. Purity closes the ambient-zone
 hole. It does not close the data-version hole. `Trulic.Runtime` therefore ships
 an IANA release and reads no host zone data. Seven host routes to the machine's
-zone are on the purity denylist. The release version is recorded in the emitted
+zone are refused for an `extern`. The release version is recorded in the emitted
 verification manifest and in the `proof-status.json` sidecar. So a discharged
 proof names the data behind it.
 
@@ -981,21 +981,20 @@ time zone:
 | `Locale` | the variant name — `Turkic` |
 
 **Every type with a Trulic LITERAL SPELLING round-trips.** `.text` emits the
-same spelling §3.1 accepts, so a value leaves the domain as text and comes back
-with no format agreed anywhere else. That round trip is what makes each of
-those formats a decision rather than a preference.
+same spelling §3.1 accepts. So a value leaves the domain as text and comes back
+with no format agreed anywhere else. That round trip makes each of those
+formats a decision rather than a preference.
 
 The last three rows render, and they do not round-trip. None of the three has a
-literal spelling: a `Zone` is built by a constructor, and a weekday or a locale
-is named by a variant reference. Each rendering is still a decision, because the
-language declares all three types and states what they print. `InvalidStateError`
-follows the same rule and prints `InvalidState`.
+literal spelling. A `Zone` is built by a constructor. A weekday and a locale are
+named by a variant reference. Each rendering is still a decision, because the
+language declares all three types and states what they print.
+`InvalidStateError` follows the same rule and prints `InvalidState`.
 
 **A user-declared union renders through the host default**, and prints
 `Active { }` rather than `Active`. So does a module's OWN union that takes a
-built-in union's name. The rendering stops there because a change would move
-`.text` in every existing program, which is its own decision rather than a
-detail of this table.
+built-in union's name. The rendering stops there. A change would move `.text`
+in every existing program, and that is its own decision.
 
 **Case mapping is explicit about its locale: `.toLower` / `.toUpper`.** Comparison
 is ordinal and stays so, but a domain that must treat `"Aftonbladet.se"` and

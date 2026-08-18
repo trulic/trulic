@@ -14,15 +14,15 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <para>
 /// <c>ZoneConstructors</c> decides what <c>ZoneConstructorAnalyzer</c> ACCEPTS.
 /// <c>ExpressionEmitter.IntrinsicConstructors</c> decides what actually LOWERS.
-/// A constructor in the first and not the second passes analysis and emits a
-/// call to a host member that may not exist. A constructor in the second and
+/// A constructor in the first and not the second passes analysis. It then emits
+/// a call to a host member that may not exist. A constructor in the second and
 /// not the first is refused on a program the emitter could lower.
 /// </para>
 /// <para>
 /// The two sides are read from different files, so neither can drift without
 /// this failing. <c>ScalarLiteralClaimCorrespondenceTests</c> is the same shape
-/// for the literal spellings, and it exists because the equivalent gap was a
-/// shipped soundness defect.
+/// for the literal spellings. The equivalent gap there was a shipped soundness
+/// defect.
 /// </para>
 /// </summary>
 public class ZoneConstructorSurfaceTests
@@ -51,10 +51,9 @@ public class ZoneConstructorSurfaceTests
     }
 
     /// <summary>
-    /// The VALUE spelling has no entry in the emitter's constructor table — it
+    /// The VALUE spelling has no entry in the emitter's constructor table. It
     /// lowers through the scalar ABI as an ordinary qualified name. So it must
-    /// NOT appear there, and stating that keeps the sweep above honest about
-    /// what it covers.
+    /// NOT appear there. Stating that keeps the sweep above honest.
     /// </summary>
     [Fact]
     public void TheValueSpelling_IsNotACompileTimeConstructor()
@@ -71,8 +70,9 @@ public class ZoneConstructorSurfaceTests
     /// public; the language offers three of them and refuses the rest.
     /// <para>
     /// Derived because a hand-written list probed with <c>GetMethod</c> could
-    /// not see a PROPERTY at all — <c>Zone.Utc.Id</c> reached one, and the gate
-    /// that was supposed to notice was blind to it by construction.
+    /// not see a PROPERTY at all. <c>Zone.Utc.Id</c> reached one, and the gate
+    /// was blind to it by construction. A FIELD is the same blind spot one step
+    /// over, so the filter names all three.
     /// </para>
     /// </summary>
     public static TheoryData<string> PublicRuntimeMembers()
@@ -81,7 +81,8 @@ public class ZoneConstructorSurfaceTests
         foreach (var name in typeof(Trulic.Runtime.Zone)
             .GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static
                 | BindingFlags.DeclaredOnly)
-            .Where(m => m.MemberType is MemberTypes.Method or MemberTypes.Property)
+            .Where(m => m.MemberType is MemberTypes.Method or MemberTypes.Property
+                or MemberTypes.Field)
             .Select(m => m.Name)
             .Where(n => !n.StartsWith("get_", StringComparison.Ordinal)
                 && !n.StartsWith("set_", StringComparison.Ordinal)
@@ -129,9 +130,62 @@ public class ZoneConstructorSurfaceTests
     public void APathThroughAZone_IsRefused(string expression)
     {
         var refusal = Assert.Single(
-            Refusals(expression), d => d.Message.Contains("offers none", StringComparison.Ordinal));
+            Refusals(expression), d => d.Message.Contains("carries none", StringComparison.Ordinal));
 
         Assert.Equal(DiagnosticCodes.InvalidZoneConstructor, refusal.Code);
+    }
+
+    /// <summary>
+    /// Every declaration kind that can bind the name <c>Zone</c>, so a new one
+    /// crosses this automatically.
+    /// </summary>
+    public static TheoryData<string> Declarations()
+    {
+        var data = new TheoryData<string>();
+        data.Add("shape Zone {\n  Label: String\n}");
+        data.Add("entity Zone {\n  Id: Uuid\n  Label: String\n}");
+        data.Add("union Zone {\n  Utc\n  Local\n}");
+        data.Add("error Zone {\n  Bad\n}");
+        data.Add("type Zone: String");
+        data.Add("pure Zone(t: String): String { return t; }");
+        data.Add("extern Zone(t: String): String");
+        return data;
+    }
+
+    /// <summary>
+    /// WHO OWNS THE NAME has one answer, and the two halves must give it.
+    /// <para>
+    /// The emitter rebinds a TYPE declaration and registers what it rebound.
+    /// The analyzer declines for the owner it reads. A function of the name
+    /// silenced the analyzer while the emitter mapped every <c>Zone</c> path to
+    /// <c>Trulic.Runtime.Zone</c>: the gate was off over code that reached the
+    /// run-time entry point.
+    /// </para>
+    /// <para>
+    /// The two sides come from different subjects. One is what EMISSION
+    /// registered. The other is what the ANALYZER did on the same module. So
+    /// neither can drift without this failing.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Declarations))]
+    public void TheTwoHalves_AgreeOnWhoOwnsTheName(string declaration)
+    {
+        var module = TrulicParser.Parse(
+            $"module Test.OwnZone\n{declaration}\npure F(): Boolean {{ return Zone.Anything == 1; }}");
+
+        var analyzerDeclined = ZoneConstructorAnalyzer.Analyze(module, [module]).Count == 0;
+
+        CommonEmitter.SetReboundBuiltInNames(null);
+        _ = CSharpEmitter.Emit(module).ToList();
+        var emitterRebound = CommonEmitter.ReboundBuiltInNames?.Contains(Owner) == true;
+
+        Assert.True(
+            analyzerDeclined == emitterRebound,
+            $"The analyzer {(analyzerDeclined ? "declined" : "refused")} and the emitter "
+            + $"{(emitterRebound ? "rebound" : "did not rebind")} `{Owner}` for this "
+            + "declaration. Analyzer silence with no rebind leaves every `Zone` path bound to "
+            + "the runtime type with nothing watching it.");
     }
 
     private static List<Diagnostic> Refusals(string expression)

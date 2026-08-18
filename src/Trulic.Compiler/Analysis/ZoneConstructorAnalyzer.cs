@@ -26,9 +26,19 @@ namespace Trulic.Compiler.Analysis;
 /// unknown member re-opened exactly the failure the literal check closes.
 /// </para>
 /// <para>
-/// A module that DECLARES its own <c>Zone</c> owns the name, and this declines
-/// for it. Reading a declared type's example as a constructor is the tier-1
-/// defect (#794) arriving here.
+/// WHO OWNS THE HEAD TOKEN is one question, and the EMITTER answers it. It
+/// rebinds a TYPE declaration of the name, and nothing else. So this declines
+/// for a type declaration and for nothing else. A FUNCTION named <c>Zone</c>
+/// leaves the emitter mapping every <c>Zone</c> path to the runtime type.
+/// Declining for one turned this whole gate off over such code.
+/// </para>
+/// <para>
+/// A VALUE named <c>Zone</c> does not own the head either, for the same
+/// reason. So a path rooted on one is refused rather than passed. That refusal
+/// is truthful. The emitted head is <c>Trulic.Runtime.Zone</c>, so the program
+/// does not build. <c>Zone.Named("…")</c> under such a binding reached the
+/// run-time entry point. <c>probes/795-zone-bound-name/</c> records the emit
+/// half, which is the #693 family.
 /// </para>
 /// </summary>
 public static class ZoneConstructorAnalyzer
@@ -40,62 +50,96 @@ public static class ZoneConstructorAnalyzer
     {
         if (module is null) return [];
 
-        // A DECLARATION of the name WINS, of any kind. The question is CLAIMED
-        // or not, so an ambiguous name declines too.
-        var lookup = UfcsRewriter.BuildModuleLookup(allModules ?? [module]);
-        if (VariantDomains.DeclarationClaimedBuiltInNames(module, lookup).Contains(Owner))
+        var modules = allModules ?? [module];
+        var lookup = UfcsRewriter.BuildModuleLookup(modules);
+
+        // The EMITTER's question, asked from the emitter's own owner. It
+        // rebinds a TYPE declaration of the name and nothing else. Any other
+        // question here makes the two halves disagree about one program.
+        // `ZoneConstructorSurfaceTests.TheTwoHalves_AgreeOnWhoOwnsTheName`
+        // crosses every declaration kind against both answers.
+        if (VariantDomains.ReboundBuiltInNames(module, lookup).Contains(Owner))
             return [];
 
+        var analysis = ModuleAnalysis.Build(module, modules);
         var diagnostics = new List<Diagnostic>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
-            Walk(root.Node, diagnostics);
+            Walk(root.Node, BindsTheName(root, analysis), diagnostics);
         return diagnostics;
     }
 
     /// <summary>
-    /// The walk skips a CALL's own target, because that target is the
-    /// constructor's NAME rather than a value written on its own. Descending
-    /// into it would report every <c>Zone.Of("…")</c> twice.
+    /// Whether a VALUE named <c>Zone</c> is bound anywhere under this root. A
+    /// parameter, a field, a lambda parameter and a match-arm payload all
+    /// count. It changes the MESSAGE, never the verdict. The emitter maps the
+    /// head either way, so silence would leave a program the host rejects.
+    /// <para>
+    /// Read from the BINDER rather than from a site's typed scope. That scope
+    /// drops a lambda parameter, and an arm binding whose payload type will not
+    /// resolve. Both are a wrong "not bound". The message would then name the
+    /// wrong fault.
+    /// </para>
+    /// <para>
+    /// Per ROOT rather than per module. A binding in one function must not
+    /// re-word the refusal inside an unrelated one.
+    /// </para>
     /// </summary>
-    private static void Walk(AstNode node, List<Diagnostic> diagnostics)
+    private static bool BindsTheName(ExpressionRoot root, ModuleAnalysis analysis) =>
+        root.Scope.ContainsKey(Owner)
+        || BoundSites.BindersUnder(root.Node, root.Scope, analysis).Contains(Owner);
+
+    /// <summary>
+    /// The walk skips a CALL's own target. That target is the constructor's
+    /// NAME rather than a value written on its own. Descending into it would
+    /// report every <c>Zone.Of("…")</c> twice.
+    /// </summary>
+    private static void Walk(AstNode node, bool nameIsBound, List<Diagnostic> diagnostics)
     {
         AstNode? skip = null;
         switch (node)
         {
             case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } target } call
                 when target.Parts[0] == Owner:
-                ValidateCall(target.Parts[1], call, diagnostics);
+                if (nameIsBound)
+                    diagnostics.Add(Refuse(Collides(string.Join(".", target.Parts)), call.Location));
+                else
+                    ValidateCall(target.Parts[1], call, diagnostics);
                 skip = target;
                 break;
             case QualifiedIdentifierExpr { Parts.Count: >= 2 } value when value.Parts[0] == Owner:
-                ValidateValue(value, diagnostics);
+                ValidateValue(value, nameIsBound, diagnostics);
                 break;
             // A member read off a CONSTRUCTED zone — `Zone.Of("UTC").Id`. The
-            // parser gives this shape rather than a dotted name, because the
             // call breaks the name up, so the path rule above cannot see it.
             case MemberAccessExpr { Object: CallExpr { Target: QualifiedIdentifierExpr
                     { Parts.Count: 2 } constructed } } read
-                when constructed.Parts[0] == Owner:
+                when constructed.Parts[0] == Owner
+                    && !nameIsBound
+                    && !IntrinsicMemberCalls.IsReserved(read.MemberName):
                 diagnostics.Add(Refuse(MemberOfAZone($"{string.Join(".", constructed.Parts)}(…).{read.MemberName}"), read.Location));
                 break;
         }
 
         foreach (var child in AstWalk.Children(node))
             if (!ReferenceEquals(child, skip))
-                Walk(child, diagnostics);
+                Walk(child, nameIsBound, diagnostics);
     }
 
-    private static void ValidateValue(QualifiedIdentifierExpr value, List<Diagnostic> diagnostics)
+    private static void ValidateValue(
+        QualifiedIdentifierExpr value, bool nameIsBound, List<Diagnostic> diagnostics)
     {
         var member = value.Parts[1];
 
-        // A path that CONTINUES past the constructor reads a member of the
-        // runtime type. `Zone.Utc.Id` compiled and answered, and
-        // `Zone.Utc.Whatever` was analysis-clean then Roslyn-red. Nothing in
-        // the surface carries a member, so the whole path is refused.
+        if (nameIsBound)
+        {
+            diagnostics.Add(Refuse(Collides(string.Join(".", value.Parts)), value.Location));
+            return;
+        }
+
         if (value.Parts.Count > 2)
         {
-            diagnostics.Add(Refuse(MemberOfAZone(string.Join(".", value.Parts)), value.Location));
+            if (!ReadsOnlyIntrinsics(value)) diagnostics.Add(
+                Refuse(MemberOfAZone(string.Join(".", value.Parts)), value.Location));
             return;
         }
 
@@ -107,6 +151,20 @@ public static class ZoneConstructorAnalyzer
                 : Unknown(member),
             value.Location));
     }
+
+    /// <summary>
+    /// Whether a path past the constructor reads INTRINSICS only —
+    /// <c>Zone.Utc.text</c>, the rendering §3.12 gives every value.
+    /// <para>
+    /// An intrinsic name is not a member of the runtime type. It is the
+    /// language's own vocabulary. Every other receiver carries it without an
+    /// analysis error. So this refusal must not own it. The set is read from
+    /// <see cref="IntrinsicMemberCalls"/>. An enumeration here would go stale.
+    /// </para>
+    /// </summary>
+    private static bool ReadsOnlyIntrinsics(QualifiedIdentifierExpr value) =>
+        ZoneConstructors.Named(value.Parts[1]) is { IsValue: true }
+        && value.Parts.Skip(2).All(IntrinsicMemberCalls.IsReserved);
 
     private static void ValidateCall(string member, CallExpr call, List<Diagnostic> diagnostics)
     {
@@ -275,13 +333,34 @@ public static class ZoneConstructorAnalyzer
     }
 
     /// <summary>
-    /// The refusal for a path that reads a member OFF a zone. The runtime type
-    /// carries public members because emitted code lives in another assembly,
-    /// and the language offers none of them.
+    /// The refusal for a path that reads a member OFF a zone. Shaped like
+    /// <see cref="Unknown"/>: it names the wrong segment, lists every spelling
+    /// the language offers, and names the run-time route.
+    /// <para>
+    /// The runtime type carries public members because emitted code lives in
+    /// another assembly. The language offers none of them.
+    /// </para>
     /// </summary>
     private static string MemberOfAZone(string path) =>
-        $"'{path}' reads a member of a `Zone`, and a `Zone` offers none. Pass the zone to "
-        + "`.in(zone)`, which is the one projection it has.";
+        $"'{path}' reads a member of a `Zone`, and a `Zone` carries none. A `Zone` is built "
+        + "with " + string.Join(", ", ZoneConstructors.All.Select(Describe))
+        + ", and `.text` renders one. A zone chosen at run time arrives as a `Zone` "
+        + "parameter. To read a civil component, project an `Instant` with `.in(zone)`.";
+
+    /// <summary>
+    /// The refusal for a path rooted on a VALUE named <c>Zone</c>. The value
+    /// does not own the head: the emitter maps a qualified head through the
+    /// scalar ABI, so the emitted path starts at the runtime type.
+    /// <para>
+    /// Naming the collision is the whole point. The member message would send
+    /// the author to the zone surface. The fault is the name.
+    /// </para>
+    /// </summary>
+    private static string Collides(string path) =>
+        $"'{path}' starts at a value named `Zone`, and `Zone` is a built-in type name. The "
+        + "emitted code reads the built-in there, not the value. Rename the parameter, the "
+        + "field or the binding. A module that wants the name for itself DECLARES a type of "
+        + "it.";
 
     private static Diagnostic Refuse(string message, SourceLocation location) =>
         new(DiagnosticCodes.InvalidZoneConstructor, message, DiagnosticSeverity.Error, location);

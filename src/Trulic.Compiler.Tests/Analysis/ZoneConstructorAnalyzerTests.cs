@@ -141,8 +141,8 @@ public class ZoneConstructorAnalyzerTests
     }
 
     /// <summary>
-    /// A module that DECLARES its own <c>Zone</c> owns the name, of any
-    /// declaration kind. Refusing its members would refuse a legal program
+    /// A module that DECLARES a TYPE named <c>Zone</c> owns the name, in every
+    /// type-declaration kind. Refusing its members would refuse a legal program
     /// through a non-overridable error — the tier-1 defect (#794) arriving
     /// here.
     /// </summary>
@@ -150,13 +150,92 @@ public class ZoneConstructorAnalyzerTests
     [InlineData("shape Zone {\n  Label: String\n}")]
     [InlineData("union Zone {\n  Utc\n  Local\n}")]
     [InlineData("type Zone: String")]
-    [InlineData("pure Zone(t: String): String { return t; }")]
-    public void ADeclarationOfTheName_OwnsIt(string declaration)
+    public void ATypeDeclarationOfTheName_OwnsIt(string declaration)
     {
         var module = TrulicParser.Parse(
             $"module Test.OwnZone\n{declaration}\npure F(): Boolean {{ return Zone.Anything == 1; }}");
 
         Assert.Empty(ZoneConstructorAnalyzer.Analyze(module, [module]));
+    }
+
+    /// <summary>
+    /// A FUNCTION named <c>Zone</c> does NOT own the name. That difference is
+    /// what matters. The emitter rebinds a type declaration and nothing else.
+    /// So it maps every <c>Zone</c> path here to the runtime type. Silence
+    /// would leave that path un-gated.
+    /// <para>
+    /// <c>ZoneSurfaceRefusalTests.AFunctionNamedZone_DoesNotOwnTheName</c>
+    /// takes the same module to emission and asserts what the emitter binds.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("pure Zone(t: String): String { return t; }")]
+    [InlineData("extern Zone(t: String): String")]
+    public void AFunctionOfTheName_DoesNotOwnIt(string declaration)
+    {
+        var module = TrulicParser.Parse(
+            $"module Test.FnZone\n{declaration}\npure F(): Boolean {{ return Zone.Anything == 1; }}");
+
+        var refusal = Assert.Single(ZoneConstructorAnalyzer.Analyze(module, [module]));
+
+        Assert.Equal(DiagnosticCodes.InvalidZoneConstructor, refusal.Code);
+        Assert.Contains("Zone.Anything", refusal.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A VALUE named <c>Zone</c> does not own the head either. The refusal
+    /// names the COLLISION rather than the zone surface. The emitter maps a
+    /// qualified head through the scalar ABI. So the emitted path starts at the
+    /// runtime type, and the value is never read.
+    /// </summary>
+    [Theory]
+    // A parameter, which is the spelling an author reaches first.
+    [InlineData("pure F(Zone: String): Boolean { return Zone.Anything == 1; }")]
+    // A FIELD, which roots a path in a `check` with no parameter anywhere.
+    [InlineData("shape Holder {\n  Zone: String\n\n"
+        + "  check Zone.Anything == 1 rejects HolderError.Bad\n}")]
+    public void AValueOfTheName_IsRefusedAsACollision(string declaration)
+    {
+        var module = TrulicParser.Parse(
+            $"module Test.BoundZone\nerror HolderError {{\n  Bad\n}}\n{declaration}");
+
+        var refusal = Assert.Single(ZoneConstructorAnalyzer.Analyze(module, [module]));
+
+        Assert.Equal(DiagnosticCodes.InvalidZoneConstructor, refusal.Code);
+        Assert.Contains("built-in type name", refusal.Message, StringComparison.Ordinal);
+        // The zone-surface remedy would send the author to the wrong place.
+        Assert.DoesNotContain("carries none", refusal.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The intrinsic projections stay legal on a zone. An intrinsic name is the
+    /// language's vocabulary, not a member of the runtime type. §3.12 gives
+    /// <c>.text</c> to every value. Derived from the owner, so a new intrinsic
+    /// is covered with no edit here.
+    /// </summary>
+    [Fact]
+    public void AnIntrinsicOnAZone_IsSilent()
+    {
+        Assert.Contains("text", IntrinsicMemberCalls.All);
+
+        foreach (var intrinsic in IntrinsicMemberCalls.All)
+        {
+            Assert.Empty(Refusals($"Zone.Utc.{intrinsic}"));
+            Assert.Empty(Refusals($"Zone.Of(\"Europe/Stockholm\").{intrinsic}"));
+        }
+    }
+
+    /// <summary>
+    /// A member of the runtime type is still refused through the longer path.
+    /// So the exemption above admits intrinsics and nothing else.
+    /// </summary>
+    [Theory]
+    [InlineData("Zone.Utc.Id")]
+    [InlineData("Zone.Utc.Id.text")]
+    [InlineData("Zone.Of(\"UTC\").Id")]
+    public void AHostMemberThroughAPath_IsStillRefused(string expression)
+    {
+        Assert.Single(Refusals(expression));
     }
 
     /// <summary>

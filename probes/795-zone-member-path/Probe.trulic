@@ -1,0 +1,34 @@
+module Probe
+
+rationale {
+  Zone.Utc.Id reads a PROPERTY of the runtime type. It compiled and it
+  answered, because the refusal matched a two-part path only.
+
+  Zone is a built-in type name, so UndefinedReferenceAnalyzer reports no
+  member of it. The sibling probe pins the constructor spelling. This one pins
+  the path that continues PAST a constructor. That is the other route to the
+  host ABI (#795, ADR-0029).
+
+  Zone.Utc.text is the counter-case and it stays legal: `.text` is an
+  intrinsic of the language, not a member of the runtime type. §3.12 gives it
+  to every value.
+}
+
+/// A property of the runtime type, reached through a longer path.
+pure IdThroughAPath(): String
+  verify "unreachable — the path is refused" {
+    () == "UTC"
+  }
+{
+  return Zone.Utc.Id;
+}
+
+/// The same route through a CONSTRUCTED zone, which the parser gives a
+/// different shape.
+pure IdThroughAConstructedZone(): String
+  verify "unreachable — the path is refused" {
+    () == "Europe/Stockholm"
+  }
+{
+  return Zone.Of("Europe/Stockholm").Id;
+}

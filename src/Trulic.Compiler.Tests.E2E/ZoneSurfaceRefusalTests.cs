@@ -24,8 +24,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// shape: analysis-clean, and then Roslyn.
 /// </para>
 /// <para>
-/// Each case asserts the refusal AND that the program never reaches Roslyn, so
-/// a refusal that stopped firing would show up as a compile failure rather than
+/// Each case asserts the refusal AND that the program never reaches Roslyn. A
+/// refusal that stopped firing then shows up as a compile failure rather than
 /// as silence.
 /// </para>
 /// </summary>
@@ -40,8 +40,8 @@ public class ZoneSurfaceRefusalTests
     // `Zone` offers three constructors, and nothing else.
     [InlineData("Zone.Foo(1)", DiagnosticCodes.InvalidZoneConstructor)]
     // `Named` is the runtime entry point emitted code calls. It is not part of
-    // the language, and it EXISTS on the host type — so without a refusal this
-    // one compiles and quietly widens the surface.
+    // the language, and it EXISTS on the host type. Without a refusal this one
+    // compiles and quietly widens the surface.
     [InlineData("Zone.Named(\"UTC\")", DiagnosticCodes.InvalidZoneConstructor)]
     [InlineData("Zone.Utc()", DiagnosticCodes.InvalidZoneConstructor)]
     [InlineData("Zone.FixedOffset(1)", DiagnosticCodes.InvalidZoneConstructor)]
@@ -113,20 +113,148 @@ public class ZoneSurfaceRefusalTests
     }
 
     /// <summary>
+    /// <c>.text</c> renders a zone, and §3.12 gives it to every value. The
+    /// member refusal widened to a path of any length and swallowed it. The
+    /// same commit's reference table states the rendering.
+    /// <para>
+    /// EXECUTED rather than compiled. A refusal that stopped firing shows as a
+    /// compile failure. A rendering that changed does not. So this asserts the
+    /// text each spelling produces.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("Zone.Utc.text", "UTC")]
+    [InlineData("Zone.Of(\"Europe/Stockholm\").text", "Europe/Stockholm")]
+    [InlineData("Zone.FixedOffset(5, 30).text", "+05:30")]
+    [InlineData("zone.text", "UTC")]
+    public void TheRenderingOfAZone_IsLegalAndExecutes(string expression, string expected)
+    {
+        var module = TrulicParser.Parse(
+            "module Test.Rendered\n"
+            + "pure Rule(zone: Zone): String\n"
+            + $"  verify \"a zone renders\" {{\n"
+            + $"    (Zone.Utc) == \"{expected}\"\n"
+            + "  }\n"
+            + "{\n"
+            + $"  return {expression};\n"
+            + "}");
+
+        Assert.Empty(Errors(module));
+
+        var rule = Build(module).GetType("Test.Rendered.RenderedFunctions")!
+            .GetMethod("Rule", BindingFlags.Public | BindingFlags.Static)!;
+
+        Assert.Equal(expected, rule.Invoke(null, [Zone.Utc]));
+    }
+
+    /// <summary>
+    /// A FUNCTION named <c>Zone</c> does not own the name. The emitter rebinds
+    /// a TYPE declaration and nothing else, so it maps this module's
+    /// <c>Zone</c> path to the runtime type.
+    /// <para>
+    /// This case passed `compile check`, emitted
+    /// <c>Trulic.Runtime.Zone.Utc.Id</c>, built, and answered. The claim is
+    /// therefore asserted against the EMITTED TEXT as well as the refusal —
+    /// analyzer silence alone certified nothing here.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("Zone.Utc.Id")]
+    [InlineData("Zone.Named(\"Not/AZone\")")]
+    public void AFunctionNamedZone_DoesNotOwnTheName(string expression)
+    {
+        var module = TrulicParser.Parse(
+            "module Test.FnZone\n"
+            + "pure Zone(label: String): String { return label; }\n"
+            + "pure Rule(): String\n"
+            + "{\n"
+            + $"  return TrulicText.Of({expression});\n"
+            + "}");
+
+        var refusal = Assert.Single(
+            Errors(module), d => d.Code == DiagnosticCodes.InvalidZoneConstructor);
+        Assert.True(refusal.Location.Line > 0, "the line is not populated");
+
+        // The refusal is the only gate: the emitter binds the head to the
+        // runtime type, so the program builds and runs without it.
+        Assert.Contains(
+            "Trulic.Runtime.Zone",
+            string.Join("\n", CSharpEmitter.Emit(module).Select(e => e.SourceText)),
+            StringComparison.Ordinal);
+        Assert.True(Compiles(module), "the emitter no longer binds the built-in, so this "
+            + "test measures something else");
+    }
+
+    /// <summary>
+    /// A VALUE named <c>Zone</c> does not own the head either. The refusal says
+    /// so in the vocabulary of the collision. Without it the emitted head is the
+    /// runtime type. The member path then fails at Roslyn, and
+    /// <c>Zone.Named</c> reaches the run-time entry point through a program
+    /// that builds.
+    /// </summary>
+    [Theory]
+    [InlineData("Zone.Label", false)]
+    [InlineData("Zone.Named(\"Not/AZone\").Id", true)]
+    public void AValueNamedZone_IsRefusedAsACollision(string expression, bool wouldBuild)
+    {
+        var module = TrulicParser.Parse(
+            "module Test.BoundZone\n"
+            + "shape Holder {\n"
+            + "  Label: String\n"
+            + "}\n"
+            + "pure Rule(Zone: Holder): String\n"
+            + "{\n"
+            + $"  return TrulicText.Of({expression});\n"
+            + "}");
+
+        var refusal = Assert.Single(
+            Errors(module), d => d.Code == DiagnosticCodes.InvalidZoneConstructor);
+        Assert.Contains("built-in type name", refusal.Message, StringComparison.Ordinal);
+
+        // Both halves are stated, because they fail differently. One is caught
+        // by the host; the other is not, which is why silence was never an
+        // option here.
+        Assert.Equal(wouldBuild, Compiles(module));
+    }
+
+    /// <summary>
+    /// The same binding used as a BARE name is untouched, and it executes. So
+    /// the refusal above keys on the path rather than on the name.
+    /// </summary>
+    [Fact]
+    public void ABareValueNamedZone_IsUntouchedAndExecutes()
+    {
+        var module = TrulicParser.Parse(
+            "module Test.BareZone\n"
+            + "pure Rule(Zone: String): String\n"
+            + "  verify \"the value is read\" {\n"
+            + "    (\"kept\") == \"kept\"\n"
+            + "  }\n"
+            + "{\n"
+            + "  return Zone;\n"
+            + "}");
+
+        Assert.Empty(Errors(module));
+
+        var rule = Build(module).GetType("Test.BareZone.BareZoneFunctions")!
+            .GetMethod("Rule", BindingFlags.Public | BindingFlags.Static)!;
+
+        Assert.Equal("kept", rule.Invoke(null, ["kept"]));
+    }
+
+    /// <summary>
     /// A module that DECLARES its own <c>Zone</c> owns the name, in EVERY
     /// declaration form and in every tier.
     /// <para>
     /// This tier gave <c>Zone</c> a scalar-ABI row, and it had none before. So
-    /// a declared <c>Zone</c> had its type position mapped to the runtime type
-    /// while the rest of the pipeline read the declaration — measured, CS8121
-    /// for a union, CS1061 for a shape or an entity, CS0029 for an alias. Each
-    /// case analysed clean and failed at Roslyn, which is a NEW instance of
-    /// #653 added by the tier whose theme is closing such holes.
+    /// a declared <c>Zone</c> had its type position mapped to the runtime type.
+    /// The rest of the pipeline read the declaration. Each case analysed clean
+    /// and failed at Roslyn. That is a NEW instance of #653, added by the tier
+    /// whose theme is closing such holes.
     /// </para>
     /// <para>
-    /// The earlier version of this test asserted only that no TRULIC2110 was
-    /// reported, and it passed through all of that. Building the module is what
-    /// makes the claim mean something.
+    /// BUILDING the module is what makes the claim mean something. An assertion
+    /// that no TRULIC2110 was reported passes through all of it.
     /// </para>
     /// </summary>
     [Theory]
@@ -253,9 +381,21 @@ public class ZoneSurfaceRefusalTests
     /// proves the throw is real by calling the runtime entry point directly,
     /// then proves the refusal makes it unreachable from Trulic.
     /// </para>
+    /// <para>
+    /// The claim is over the DECLARATION CONTEXT as well as the member. A
+    /// function of the name silenced the gate while the emitter still bound the
+    /// runtime type. An <c>extern</c> is covered by
+    /// <c>ZoneConstructorSurfaceTests.TheTwoHalves_AgreeOnWhoOwnsTheName</c>
+    /// instead: its emitted C# needs a bound implementation, so step 3 below
+    /// cannot separate the refusal from that.
+    /// </para>
     /// </summary>
-    [Fact]
-    public void TheRuntimeEntryPoint_IsUnreachableFromTrulic()
+    [Theory]
+    // No declaration of the name at all.
+    [InlineData("")]
+    // A function of the name, which the emitter does not rebind.
+    [InlineData("pure Zone(t: String): String { return t; }")]
+    public void TheRuntimeEntryPoint_IsUnreachableFromTrulic(string declaration)
     {
         // 1. The throw is real, and it names the release.
         var thrown = Assert.Throws<ArgumentException>(() => Zone.Named("Not/AZone"));
@@ -267,6 +407,7 @@ public class ZoneSurfaceRefusalTests
         //    program never becomes an assembly to execute.
         var module = TrulicParser.Parse(
             "module Test.BackDoor\n"
+            + declaration + "\n"
             + "pure Rule(at: Instant): Integer\n"
             + "{\n"
             + "  return at.in(Zone.Named(\"Not/AZone\")).Date.Day;\n"
@@ -283,6 +424,30 @@ public class ZoneSurfaceRefusalTests
             Compiles(module),
             "the emitted C# no longer compiles, so this case is no longer the run-time tier "
             + "and the test above is measuring something else");
+    }
+
+    /// <summary>
+    /// The same entry point behind a VALUE of the name. It is refused as a
+    /// collision, so the message differs, and the run-time tier is the same:
+    /// the emitted head is the runtime type, and the program builds.
+    /// </summary>
+    [Fact]
+    public void TheRuntimeEntryPoint_IsUnreachableBehindABinding()
+    {
+        var module = TrulicParser.Parse(
+            "module Test.BackDoor\n"
+            + "pure Rule(at: Instant, Zone: String): Integer\n"
+            + "{\n"
+            + "  return at.in(Zone.Named(\"Not/AZone\")).Date.Day;\n"
+            + "}");
+
+        var refusal = Assert.Single(
+            Errors(module), d => d.Code == DiagnosticCodes.InvalidZoneConstructor);
+        Assert.Contains("built-in type name", refusal.Message, StringComparison.Ordinal);
+
+        Assert.True(
+            Compiles(module),
+            "the emitted C# no longer compiles, so this case is no longer the run-time tier");
     }
 
     /// <summary>

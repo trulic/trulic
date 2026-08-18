@@ -17,11 +17,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// refused one route while the IL reading named seven.
 /// </para>
 /// <para>
-/// BOTH halves are asserted by EXECUTION. An earlier version of this file
-/// asserted that a string was present in <c>BannedSymbols.txt</c>, and it
-/// passed while the entry it named could never fire — matching drops the
-/// signature, so the constructor entry was inert. A gate on a string certifies
-/// the string. Every row below runs the real gate over a real extern.
+/// BOTH halves are asserted by EXECUTION. A gate on a string certifies the
+/// string. Every row below runs the real gate over a real extern.
 /// </para>
 /// </summary>
 public class AmbientZoneDenylistTests : IDisposable
@@ -70,8 +67,8 @@ public class AmbientZoneDenylistTests : IDisposable
 
     /// <summary>
     /// Neither guard is vacuously strict. A pure extern that names the same
-    /// types is accepted, and an ordinary member of those types is not refused
-    /// by the predicate — so the sweeps above assert something.
+    /// types is accepted. An ordinary member of those types is not refused by
+    /// the predicate. So the sweeps above assert something.
     /// </summary>
     [Fact]
     public void AZoneFreeExtern_IsAccepted()

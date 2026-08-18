@@ -1132,8 +1132,8 @@ already.
 
 **Your zone answers come from Trulic, not from the machine.** The runtime
 embeds an IANA release and reads no operating-system zone data. So two machines
-that run one build agree. Seven host routes to the machine's zone are on the
-purity denylist. An `extern` therefore cannot reach past the bundled set. The
+that run one build agree. Seven host routes to the machine's zone are refused for
+an `extern`. An `extern` therefore cannot reach past the bundled set. The
 release version is recorded in the emitted verification manifest and in
 `proof-status.json`. Expect that version to move when the toolchain does.
 Expect a rule near a transition date to move with it.

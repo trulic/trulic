@@ -98,9 +98,9 @@ internal static class PurityGate
                         "or non-determinism through a capability, not an extern.");
             }
 
-            // Tier 2a — the `unsafe` keyword in any position (block, or a class /
-            // struct / method modifier), caught at the token level so a modifier
-            // can't slip past a statement-shaped check.
+            // Tier 2a — the `unsafe` keyword in any position. Caught at the
+            // token level, so a class, struct or method modifier cannot slip
+            // past a statement-shaped check.
             foreach (var token in root.DescendantTokens())
             {
                 if (token.IsKind(SyntaxKind.UnsafeKeyword))
@@ -114,11 +114,11 @@ internal static class PurityGate
 
                 // A zone-less value PROMOTED to an instant takes the machine's
                 // offset (#724, #795). BOTH spellings live here rather than in
-                // the denylist: the compiler INSERTS the implicit conversion,
-                // so tier 1 has no name to resolve, and the explicit
-                // constructor cannot be banned by name because matching drops
-                // the signature and would take the legal two-argument form with
-                // it. The other six host-zone routes are named symbols.
+                // the denylist. The compiler INSERTS the implicit conversion,
+                // so tier 1 has no name to resolve. The explicit constructor
+                // has a name. Banning it needs the bare `#ctor`, and that
+                // takes the legal two-argument form with it. The other six
+                // host-zone routes are named symbols.
                 if (IsAmbientZonePromotion(model, node, cancellationToken))
                 {
                     Report(node, "System.DateTimeOffset",
@@ -188,9 +188,9 @@ internal static class PurityGate
     /// <para>
     /// Two spellings, and the denylist can express neither. The compiler
     /// INSERTS the implicit conversion, so it carries no name for tier 1 to
-    /// resolve. The explicit one-argument constructor has a name, but matching
-    /// drops the signature — banning it would take the legal
-    /// <c>new DateTimeOffset(value, offset)</c> with it.
+    /// resolve. The explicit one-argument constructor has a name. Matching
+    /// drops the signature, so only the bare <c>#ctor</c> can fire. That entry
+    /// takes the legal <c>new DateTimeOffset(value, offset)</c> with it.
     /// </para>
     /// </summary>
     private static bool IsAmbientZonePromotion(
@@ -312,7 +312,15 @@ internal static class PurityGate
 
         using var stream = asm.GetManifestResourceStream(resourceName)!;
         using var reader = new StreamReader(stream);
+        return ReadBannedSymbols(reader);
+    }
 
+    /// <summary>
+    /// Parses the denylist. Internal so a gate can drive the real reader over
+    /// a synthetic entry. A gate on a string in the file certifies the string.
+    /// </summary>
+    internal static HashSet<string> ReadBannedSymbols(TextReader reader)
+    {
         var set = new HashSet<string>(StringComparer.Ordinal);
         string? line;
         while ((line = reader.ReadLine()) is not null)
@@ -323,7 +331,18 @@ internal static class PurityGate
             // Strip an optional trailing `; note` (BannedApiAnalyzers format).
             var semi = trimmed.IndexOf(';');
             if (semi >= 0) trimmed = trimmed.Substring(0, semi).Trim();
-            if (trimmed.Length > 0) set.Add(trimmed);
+            if (trimmed.Length == 0) continue;
+            // An entry is stored verbatim, and looked up by the STRIPPED doc
+            // id. So an entry carrying a signature can never fire. Refuse it
+            // rather than ship a line a reader counts as a rule.
+            if (trimmed.Contains('('))
+            {
+                throw new InvalidOperationException(
+                    $"BannedSymbols.txt entry '{trimmed}' carries a signature. Lookup strips "
+                    + "the signature, so this entry can never match. Write the member without "
+                    + "its parameter list, and accept that it bans every overload.");
+            }
+            set.Add(trimmed);
         }
         return set;
     }

@@ -83,20 +83,18 @@ public static class CommonEmitter
     /// The built-in names THIS TIER gave a scalar-ABI row: <c>Zone</c> and
     /// <c>DayOfWeek</c> (#795, ADR-0029). Neither had one before it.
     /// <para>
-    /// A module may legally declare a type of either name, and every consumer
-    /// then answers from the DECLARATION — exhaustiveness reads the declared
-    /// union, and a declared shape's members are its own. Mapping the type
-    /// position to the runtime type while the rest of the pipeline reads the
-    /// declaration makes the halves disagree about one program: measured,
-    /// CS8121 for a union, CS1061 for a shape or an entity, CS0029 for an
-    /// alias.
+    /// A module may legally declare a type of either name. Every consumer then
+    /// answers from the DECLARATION. Exhaustiveness reads the declared union,
+    /// and a declared shape's members are its own. So mapping the type position
+    /// to the runtime type makes the two halves disagree about one program.
     /// </para>
     /// <para>
     /// Scoped to these two names ON PURPOSE. <c>Instant</c>, <c>Date</c>,
-    /// <c>Boolean</c> and the rest behave the same way and predate this tier —
-    /// that is #653, and closing the family is its own change. The rule here is
+    /// <c>Boolean</c> and the rest behave the same way and predate this tier.
+    /// That is #653, and closing the family is its own change. The rule here is
     /// narrower: a tier must not ADD an instance of a known defect family.
-    /// <c>ZoneRebindScopeTests</c> pins both halves of that decision.
+    /// <c>ZoneSurfaceRefusalTests.ADeclaredZone_OwnsItsOwnMembers</c> and
+    /// <c>.ADeclaredDayOfWeek_EmitsAgainstTheDeclaredUnion</c> pin both halves.
     /// </para>
     /// </summary>
     internal static readonly System.Collections.Generic.IReadOnlyCollection<string>
@@ -120,13 +118,11 @@ public static class CommonEmitter
     /// and every other owner is emitted as written.
     /// </para>
     /// <para>
-    /// <paramref name="reboundNames"/> is what makes the rule a DECLARATION
-    /// question rather than a name question. A module may declare its own
-    /// <c>union DayOfWeek</c>, and exhaustiveness answers from that declared
-    /// union — so mapping the name to the runtime type would make the analyzer
-    /// and the emitter disagree about one program. A name test alone did
-    /// exactly that: it is #653 one name over, with the emit half worse than
-    /// the precedent.
+    /// <paramref name="reboundNames"/> makes this a DECLARATION question rather
+    /// than a name question. A module may declare its own
+    /// <c>union DayOfWeek</c>, and exhaustiveness answers from that union. So
+    /// mapping the name to the runtime type would make the analyzer and the
+    /// emitter disagree about one program.
     /// </para>
     /// </summary>
     public static string MapVariantOwner(
@@ -136,8 +132,9 @@ public static class CommonEmitter
             ? TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(ownerName)
             : ownerName;
 
-    /// <summary>The BUILT-IN names the module being emitted rebinds, for a gate
-    /// that has to know what was registered.</summary>
+    /// <summary>The BUILT-IN names the module being emitted rebinds. Read by
+    /// <c>ZoneConstructorSurfaceTests.TheTwoHalves_AgreeOnWhoOwnsTheName</c>,
+    /// which crosses this against the analyzer's own verdict.</summary>
     internal static System.Collections.Generic.IReadOnlyCollection<string>? ReboundBuiltInNames =>
         _reboundBuiltIns;
 

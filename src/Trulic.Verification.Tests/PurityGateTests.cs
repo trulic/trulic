@@ -557,4 +557,49 @@ public class PurityGateTests : IDisposable
         }
         finally { File.Delete(outside); }
     }
+
+    /// <summary>
+    /// The denylist reader refuses an entry that carries a signature.
+    /// <para>
+    /// An entry is stored VERBATIM, and the lookup key is the doc id with its
+    /// signature removed. So such an entry can never match. It reads as a rule
+    /// and is not one. This drives the real reader over a synthetic entry. A
+    /// gate on a string in the file certifies only the string.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void ADenylistEntryCarryingASignature_IsRefusedAtLoad()
+    {
+        var thrown = Assert.Throws<InvalidOperationException>(() =>
+            Purity.PurityGate.ReadBannedSymbols(
+                new StringReader("M:System.DateTimeOffset.#ctor(System.DateTime)")));
+
+        Assert.Contains("#ctor(System.DateTime)", thrown.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The signature-free spellings still load, so the guard above bites on the
+    /// signature rather than on the entry shape.
+    /// </summary>
+    [Fact]
+    public void ASignatureFreeEntry_Loads()
+    {
+        var loaded = Purity.PurityGate.ReadBannedSymbols(new StringReader(
+            "# a note\nT:System.TimeZoneInfo\nM:System.DateTimeOffset.#ctor ; banned\n"));
+
+        Assert.Equal(
+            new[] { "M:System.DateTimeOffset.#ctor", "T:System.TimeZoneInfo" },
+            loaded.OrderBy(e => e, StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>The SHIPPED denylist loads, so the guard is not a rule the
+    /// committed file already breaks.</summary>
+    [Fact]
+    public void TheShippedDenylist_Loads()
+    {
+        var run = RunWithImpl("Integer", "return 1;");
+
+        Assert.DoesNotContain(
+            run.Diagnostics, d => d.Code == DiagnosticCodes.ImpureExternImplementation);
+    }
 }
