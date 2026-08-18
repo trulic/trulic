@@ -1,11 +1,13 @@
-module TraitProbe
+module Probe
 
 rationale {
   A trait named Zone lands in C# as IZone. Nothing in the module then answers
   to the C# name Zone, so the emitted head still reads Trulic.Runtime.Zone.
 
-  The sibling module pins the tag half. The two kinds land under different
-  names, and neither takes the name it declares (#795, ADR-0029).
+  795-zone-tag-declaration pins the tag half. The two kinds land under
+  different names, and neither takes the name it declares (#795, ADR-0029).
+  One program in each directory, because expected.txt classifies the whole
+  directory.
 }
 
 trait Zone {
