@@ -1,11 +1,13 @@
+using System.IO;
+
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// Fails when a job runs <c>dotnet test</c> under an enabled crash-dump setting
 /// but cannot write or keep the dump. <c>DOTNET_DbgEnableMiniDump</c> has
 /// workflow scope, so a job that misses the mitigation crashes with no stack
-/// (#524, #806). The gate derives the job set from the workflow file, so a new
-/// <c>dotnet test</c> job crosses it with no edit here.
+/// (#524, #806). The gate derives the job set from the workflow file.
+/// A new <c>dotnet test</c> job crosses it with no edit here.
 /// </summary>
 public class WorkflowCrashDumpTests
 {
@@ -34,6 +36,22 @@ public class WorkflowCrashDumpTests
                     **/*.dmp
         """;
 
+    private const string NoCreate =
+        "ci.yml job 'suites' runs `dotnet test`, but it does not create dumps/ "
+        + "unconditionally before the first test step";
+
+    private const string NoUpload =
+        "ci.yml job 'suites' runs `dotnet test`, but it does not upload dumps/ "
+        + "after the last test step, on failure";
+
+    private static string Report(string yaml) =>
+        WorkflowCrashDumps.UncoveredJobReport([("ci.yml", yaml)]);
+
+    private static string CommittedWorkflow() =>
+        File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), ".github", "workflows", "dotnet-tests.yml"));
+
+    // ---- The committed workflows ---------------------------------------------
+
     [Fact]
     public void CommittedWorkflows_EveryDotnetTestJobCanProduceACrashDump()
     {
@@ -51,11 +69,7 @@ public class WorkflowCrashDumpTests
     [Fact]
     public void CommittedWorkflows_GiveTheGateAtLeastOneJobToCheck()
     {
-        var workflows = WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot());
-
-        Assert.NotEmpty(workflows);
-
-        var gated = WorkflowCrashDumps.GatedJobs(workflows);
+        var gated = WorkflowCrashDumps.GatedJobs(WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot()));
 
         Assert.True(
             gated.Count > 0,
@@ -63,10 +77,24 @@ public class WorkflowCrashDumpTests
                 + "asserts nothing. Restore the crash-dump env block, or delete both tests.");
     }
 
+    /// <summary>
+    /// Pins the parse, not the rule. A job the reader silently drops leaves the
+    /// rule green, so the reader must name every job the file declares.
+    /// </summary>
+    [Fact]
+    public void CommittedWorkflow_ParsesEveryJobItDeclares()
+    {
+        Assert.Equal(
+            ["suites", "timezone", "verification", "test", "benchmark-smoke", "no-solver-probe"],
+            WorkflowCrashDumps.JobNames(CommittedWorkflow()));
+    }
+
+    // ---- The dump directory --------------------------------------------------
+
     [Fact]
     public void CompleteJob_IsNotReported()
     {
-        Assert.Equal("", WorkflowCrashDumps.UncoveredJobReport([("ci.yml", CompleteJob)]));
+        Assert.Equal("", Report(CompleteJob));
     }
 
     [Fact]
@@ -77,7 +105,7 @@ public class WorkflowCrashDumpTests
         var renamed = CompleteJob.Replace(
             "/dumps/coredump.%p.dmp", "/crash/native/coredump.%p.dmp", StringComparison.Ordinal);
 
-        Assert.Equal("native", WorkflowCrashDumps.DumpDirectory(renamed));
+        Assert.Equal("crash/native", WorkflowCrashDumps.DumpDirectory(renamed));
     }
 
     [Fact]
@@ -96,50 +124,140 @@ public class WorkflowCrashDumpTests
             """;
 
         Assert.Null(WorkflowCrashDumps.DumpDirectory(absent));
-        Assert.Equal("", WorkflowCrashDumps.UncoveredJobReport([("ci.yml", absent)]));
+        Assert.Equal("", Report(absent));
         Assert.Empty(WorkflowCrashDumps.GatedJobs([("ci.yml", absent)]));
     }
 
-    [Fact]
-    public void MissingDirectoryStep_IsReported()
-    {
-        var yaml = CompleteJob.Replace("mkdir -p dumps", "echo skipped", StringComparison.Ordinal);
+    // ---- Presence is not reachability ----------------------------------------
 
-        Assert.Equal(
-            "ci.yml job 'suites' runs `dotnet test`, but it does not create dumps/",
-            WorkflowCrashDumps.UncoveredJobReport([("ci.yml", yaml)]));
+    [Fact]
+    public void CreateAfterTheTestStep_IsReported()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              suites:
+                steps:
+                  - name: Unit Tests
+                    run: dotnet test src/A/A.csproj
+
+                  - name: Create crash-dump directory
+                    run: mkdir -p dumps
+
+                  - name: Upload crash dumps
+                    if: failure()
+                    uses: actions/upload-artifact@v4
+                    with:
+                      path: dumps/**
+            """;
+
+        Assert.Equal(NoCreate, Report(yaml));
     }
 
     [Fact]
-    public void MissingUploadStep_IsReported()
+    public void ConditionalCreate_IsReported()
     {
         var yaml = CompleteJob.Replace(
-            "uses: actions/upload-artifact@v4", "uses: actions/cache@v4", StringComparison.Ordinal);
+            "      - name: Create crash-dump directory\n        run: mkdir -p dumps",
+            "      - name: Create crash-dump directory\n        if: runner.os == 'Windows'\n        run: mkdir -p dumps",
+            StringComparison.Ordinal);
 
-        Assert.Equal(
-            "ci.yml job 'suites' runs `dotnet test`, but it does not upload dumps/ on failure",
-            WorkflowCrashDumps.UncoveredJobReport([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(yaml));
     }
 
     [Fact]
-    public void UploadThatSkipsFailedRuns_IsReported()
+    public void JobWorkingDirectory_MovesTheCreateAndIsReported()
     {
-        var yaml = CompleteJob.Replace("if: failure()", "if: success()", StringComparison.Ordinal);
+        var yaml = CompleteJob.Replace(
+            "    runs-on: ubuntu-latest\n",
+            "    runs-on: ubuntu-latest\n    defaults:\n      run:\n        working-directory: src\n",
+            StringComparison.Ordinal);
 
-        Assert.Equal(
-            "ci.yml job 'suites' runs `dotnet test`, but it does not upload dumps/ on failure",
-            WorkflowCrashDumps.UncoveredJobReport([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(yaml));
     }
 
     [Fact]
-    public void UploadOfADifferentDirectory_IsReported()
+    public void StepWorkingDirectory_MovesTheCreateAndIsReported()
     {
-        var yaml = CompleteJob.Replace("dumps/**", "coverage/**", StringComparison.Ordinal);
+        var yaml = CompleteJob.Replace(
+            "        run: mkdir -p dumps",
+            "        working-directory: src\n        run: mkdir -p dumps",
+            StringComparison.Ordinal);
 
-        Assert.Equal(
-            "ci.yml job 'suites' runs `dotnet test`, but it does not upload dumps/ on failure",
-            WorkflowCrashDumps.UncoveredJobReport([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(yaml));
     }
+
+    [Fact]
+    public void ARootedCreatePathSurvivesAWorkingDirectory()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: mkdir -p dumps",
+            "        working-directory: src\n        run: mkdir -p \"${{ github.workspace }}/dumps\"",
+            StringComparison.Ordinal);
+
+        Assert.Equal("", Report(yaml));
+    }
+
+    [Fact]
+    public void UploadBeforeTheTestStep_IsReported()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              suites:
+                steps:
+                  - name: Create crash-dump directory
+                    run: mkdir -p dumps
+
+                  - name: Upload crash dumps
+                    if: failure()
+                    uses: actions/upload-artifact@v4
+                    with:
+                      path: dumps/**
+
+                  - name: Unit Tests
+                    run: dotnet test src/A/A.csproj
+            """;
+
+        Assert.Equal(NoUpload, Report(yaml));
+    }
+
+    [Fact]
+    public void AShellCommentDoesNotCreateTheDirectory()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              suites:
+                steps:
+                  - name: Create crash-dump directory
+                    run: |
+                      # mkdir -p dumps  (disabled while we investigate)
+                      echo skipped
+
+                  - name: Unit Tests
+                    run: dotnet test src/A/A.csproj
+
+                  - name: Upload crash dumps
+                    if: failure()
+                    uses: actions/upload-artifact@v4
+                    with:
+                      path: dumps/**
+            """;
+
+        Assert.Equal(NoCreate, Report(yaml));
+    }
+
+    // ---- Faults are named together -------------------------------------------
 
     [Fact]
     public void BothFaults_AreNamedOnOneLine()
@@ -158,8 +276,190 @@ public class WorkflowCrashDumpTests
 
         Assert.Equal(
             "ci.yml job 'timezone' runs `dotnet test`, but it does not create dumps/ "
-                + "and it does not upload dumps/ on failure",
-            WorkflowCrashDumps.UncoveredJobReport([("ci.yml", yaml)]));
+                + "unconditionally before the first test step and it does not upload dumps/ "
+                + "after the last test step, on failure",
+            Report(yaml));
+    }
+
+    [Fact]
+    public void MissingUploadStep_IsReported()
+    {
+        var yaml = CompleteJob.Replace(
+            "uses: actions/upload-artifact@v4", "uses: actions/cache@v4", StringComparison.Ordinal);
+
+        Assert.Equal(NoUpload, Report(yaml));
+    }
+
+    [Fact]
+    public void UploadOfADifferentDirectory_IsReported()
+    {
+        var yaml = CompleteJob.Replace("dumps/**", "coverage/**", StringComparison.Ordinal);
+
+        Assert.Equal(NoUpload, Report(yaml));
+    }
+
+    [Fact]
+    public void APathOnAnotherStepDoesNotCountAsTheDumpUpload()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              suites:
+                steps:
+                  - name: Create crash-dump directory
+                    run: mkdir -p dumps
+
+                  - name: Unit Tests
+                    run: dotnet test src/A/A.csproj
+
+                  - name: Upload coverage
+                    uses: actions/upload-artifact@v4
+                    with:
+                      name: coverage
+                      path: coverage/*.xml
+
+                  - name: Note the dumps
+                    if: failure()
+                    run: ls dumps
+            """;
+
+        Assert.Equal(NoUpload, Report(yaml));
+    }
+
+    // ---- Conditions that survive a failure -----------------------------------
+
+    [Theory]
+    [InlineData("if: failure()")]
+    [InlineData("if: always()")]
+    [InlineData("if: ${{ !cancelled() }}")]
+    [InlineData("if: ${{ success() || failure() }}")]
+    public void AnUploadThatRunsAfterAFailedStep_IsAccepted(string condition)
+    {
+        var yaml = CompleteJob.Replace("if: failure()", condition, StringComparison.Ordinal);
+
+        Assert.Equal("", Report(yaml));
+    }
+
+    [Theory]
+    [InlineData("if: success()")]
+    [InlineData("if: ${{ github.event_name == 'push' }}")]
+    public void AnUploadThatSkipsFailedRuns_IsReported(string condition)
+    {
+        var yaml = CompleteJob.Replace("if: failure()", condition, StringComparison.Ordinal);
+
+        Assert.Equal(NoUpload, Report(yaml));
+    }
+
+    [Fact]
+    public void AnUploadWithNoCondition_IsReported()
+    {
+        var yaml = CompleteJob.Replace("        if: failure()\n", "", StringComparison.Ordinal);
+
+        Assert.Equal(NoUpload, Report(yaml));
+    }
+
+    // ---- Spellings the reader must not lose ----------------------------------
+
+    [Fact]
+    public void ATrailingCommentDoesNotHideAJobOrItsSteps()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              timezone:  # the zone matrix
+                steps:  # sharded over three zones
+                  - name: E2E Tests
+                    run: dotnet test src/A/A.csproj
+            """;
+
+        Assert.Equal(["ci.yml job 'timezone'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Contains("job 'timezone'", Report(yaml), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AQuotedJobKeyIsStillAJob()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              suites:
+                steps:
+                  - name: Build
+                    run: dotnet build src/A/A.csproj
+
+              "timezone":
+                steps:
+                  - name: E2E Tests
+                    run: dotnet test src/A/A.csproj
+            """;
+
+        Assert.Equal(["suites", "timezone"], WorkflowCrashDumps.JobNames(yaml));
+        Assert.Equal(["ci.yml job 'timezone'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+    }
+
+    [Fact]
+    public void ABackslashContinuationDoesNotHideTheCommand()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              suites:
+                steps:
+                  - name: Unit Tests
+                    run: |
+                      dotnet \
+                        test src/A/A.csproj --no-build -c Release
+            """;
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+    }
+
+    [Fact]
+    public void ABareDashListItemIsStillAStep()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              suites:
+                steps:
+                  -
+                    name: Unit Tests
+                    run: dotnet test src/A/A.csproj
+            """;
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+    }
+
+    [Fact]
+    public void AFlowMappingIsStillAStep()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              suites:
+                steps:
+                  - { name: Unit Tests, run: dotnet test src/A/A.csproj }
+            """;
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
     }
 
     [Fact]
@@ -179,7 +479,7 @@ public class WorkflowCrashDumpTests
             """;
 
         Assert.Empty(WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
-        Assert.Equal("", WorkflowCrashDumps.UncoveredJobReport([("ci.yml", yaml)]));
+        Assert.Equal("", Report(yaml));
     }
 
     [Fact]
@@ -238,40 +538,8 @@ public class WorkflowCrashDumpTests
 
         Assert.Equal(
             "ci.yml job 'timezone' runs `dotnet test`, but it does not create dumps/ "
-                + "and it does not upload dumps/ on failure",
-            WorkflowCrashDumps.UncoveredJobReport([("ci.yml", yaml)]));
-    }
-
-    [Fact]
-    public void APathOnAnotherStepDoesNotCountAsTheDumpUpload()
-    {
-        var yaml = """
-            env:
-              DOTNET_DbgEnableMiniDump: '1'
-              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
-
-            jobs:
-              suites:
-                steps:
-                  - name: Create crash-dump directory
-                    run: mkdir -p dumps
-
-                  - name: Unit Tests
-                    run: dotnet test src/A/A.csproj
-
-                  - name: Upload coverage
-                    uses: actions/upload-artifact@v4
-                    with:
-                      name: coverage
-                      path: coverage/*.xml
-
-                  - name: Note the dumps
-                    if: failure()
-                    run: ls dumps
-            """;
-
-        Assert.Equal(
-            "ci.yml job 'suites' runs `dotnet test`, but it does not upload dumps/ on failure",
-            WorkflowCrashDumps.UncoveredJobReport([("ci.yml", yaml)]));
+                + "unconditionally before the first test step and it does not upload dumps/ "
+                + "after the last test step, on failure",
+            Report(yaml));
     }
 }

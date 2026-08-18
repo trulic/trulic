@@ -250,7 +250,8 @@ jobs:
 
       - name: Upload crash dumps
         # A zone name carries a slash, which an artifact name refuses, so the
-        # matrix index identifies the cell. The run's job list maps it back.
+        # matrix index names the cell. The index is positional: it maps to a
+        # zone only through the matrix order in this file at that run.
         if: failure()
         uses: actions/upload-artifact@v4
         with:
