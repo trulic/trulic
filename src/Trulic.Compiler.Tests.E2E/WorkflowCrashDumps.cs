@@ -129,11 +129,12 @@ internal static class WorkflowCrashDumps
             .ToList();
 
     /// <summary>
-    /// Reports whether the workflow names the crash-dump switch at all. Backs
-    /// the per-workflow guard against a gate that quietly stops checking.
+    /// Reports whether the env mapping carries the crash-dump switch. Backs the
+    /// per-workflow guard against a gate that quietly stops checking.
+    /// A mention in a comment is not a setting, so the parsed mapping decides.
     /// </summary>
     public static bool NamesTheCrashDumpSwitch(string yaml) =>
-        yaml.Contains(EnableKey, StringComparison.Ordinal);
+        Workflow.Parse(yaml).NamesTheSwitch;
 
     /// <summary>
     /// Names every job the workflow declares, in file order.
@@ -281,10 +282,30 @@ internal static class WorkflowCrashDumps
         && step.Uses.StartsWith("actions/upload-artifact", StringComparison.Ordinal)
         && RunsAfterAFailedStep(step.If)
         && step.Path is not null
-        && Regex.IsMatch(
-            step.Path,
-            @"(^|[\s/])" + Regex.Escape(directory) + @"(?![\w.\-])",
-            RegexOptions.Multiline);
+        && step.Path.Split('\n').Any(line => NamesTheDumpDirectory(line, directory));
+
+    /// <summary>
+    /// Reports whether one upload path names the dump directory at the
+    /// workspace root. It runs through the normalizer the create side uses.
+    /// </summary>
+    /// <remarks>
+    /// A path that ascends, or that sits under another directory, names a
+    /// different place. <c>../dumps</c> and <c>sub/dumps</c> are not the dump
+    /// directory, and neither is <c>**/dumps</c>.
+    /// </remarks>
+    private static bool NamesTheDumpDirectory(string line, string directory)
+    {
+        var text = Regex.Replace(line.Trim(), WorkspaceReference, "");
+        if (Regex.IsMatch(text, AnyExpression))
+        {
+            return false;
+        }
+
+        var normalized = Normalize(text);
+
+        return normalized.Equals(directory, StringComparison.Ordinal)
+            || normalized.StartsWith(directory + "/", StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// A step with no condition is skipped once an earlier step failed, so an
@@ -435,7 +456,8 @@ internal static class WorkflowCrashDumps
         string? DumpDirectory,
         string? WorkingDirectory,
         List<Job> Jobs,
-        string? Unreadable)
+        string? Unreadable,
+        bool NamesTheSwitch)
     {
         /// <summary>
         /// Reads a workflow with a real YAML parser. Comments, quoting, key
@@ -451,7 +473,7 @@ internal static class WorkflowCrashDumps
             catch (YamlException error)
             {
                 // A stack trace is not a refusal. The gate must name the file.
-                return new Workflow(false, null, null, [], OneLine(error.Message));
+                return new Workflow(false, null, null, [], OneLine(error.Message), false);
             }
 
             var root = stream.Documents.Count > 0
@@ -460,11 +482,12 @@ internal static class WorkflowCrashDumps
 
             if (root is null)
             {
-                return new Workflow(false, null, null, [], null);
+                return new Workflow(false, null, null, [], null, false);
             }
 
             var env = Map(root, "env");
             var enable = Scalar(env, EnableKey);
+            var namesTheSwitch = enable is not null;
             var enabled = enable is not null
                 && !enable.Equals("0", StringComparison.Ordinal)
                 && !enable.Equals("false", StringComparison.OrdinalIgnoreCase);
@@ -483,7 +506,8 @@ internal static class WorkflowCrashDumps
                 DirectoryOf(Scalar(env, DumpNameKey)),
                 DefaultWorkingDirectory(root),
                 jobs,
-                null);
+                null,
+                namesTheSwitch);
         }
 
         /// <summary>The first line of a parser message, for one report line.</summary>

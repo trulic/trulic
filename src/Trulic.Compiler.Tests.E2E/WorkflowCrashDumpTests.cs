@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
@@ -50,6 +51,110 @@ public class WorkflowCrashDumpTests
 
     private static string CommittedWorkflow() =>
         File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), ".github", "workflows", "dotnet-tests.yml"));
+
+    /// <summary>
+    /// Each member of the reader that matches text or reads a node. Each row
+    /// names the tests that pin what it understands and what it refuses.
+    /// </summary>
+    /// <remarks>
+    /// The left side is checked against the reader's source. This table can
+    /// therefore neither omit a member nor keep a stale one.
+    /// </remarks>
+    private static readonly Dictionary<string, string[]> PinnedRows = new(StringComparer.Ordinal)
+    {
+        ["BeforeTheTest"] =
+            ["ACreateInTheTestStepsOwnScript_IsAccepted", "ACreateAfterTheTestInTheSameScript_IsReported"],
+        ["Calls"] =
+            ["AnUploadThatRunsAfterAFailedStep_IsAccepted", "AnUploadThatSkipsFailedRuns_IsReported"],
+        ["CreatesIn"] =
+            ["ARootedCreatePathSurvivesAWorkingDirectory", "AnotherCommandThatMakesTheDirectory_IsReported"],
+        ["DefaultWorkingDirectory"] =
+            ["WorkflowWorkingDirectory_MovesTheCreateAndIsReported",
+             "JobWorkingDirectoryBelowSteps_MovesTheCreateAndIsReported"],
+        ["DirectoryOf"] =
+            ["DumpDirectory_ComesFromTheConfiguredDumpName", "ADumpNameWithNoDirectory_IsReported"],
+        ["IsWorkspaceRoot"] =
+            ["AWorkingDirectoryThatAscends_MovesTheCreateAndIsReported",
+             "AnUnknownWorkingDirectoryExpression_IsReported"],
+        ["JoinContinuations"] =
+            ["ABackslashContinuationDoesNotHideTheCommand"],
+        ["Map"] =
+            ["AnUploadPathInAnUnreadableShape_IsReported"],
+        ["NamesTheDumpDirectory"] =
+            ["AnUploadThatNamesTheDumpDirectory_IsAccepted",
+             "AnUploadOfADirectoryThatIsNotTheDumpDirectory_IsReported"],
+        ["Negates"] =
+            ["AnUploadThatRunsAfterAFailedStep_IsAccepted", "AnUploadThatSkipsFailedRuns_IsReported"],
+        ["Normalize"] =
+            ["ACreateNamingTheCurrentDirectory_IsAccepted",
+             "AWorkingDirectoryThatAscends_MovesTheCreateAndIsReported"],
+        ["OneLine"] =
+            ["AWorkflowThatIsNotValidYaml_IsReportedByName"],
+        ["Parse"] =
+            ["CommittedWorkflow_ParsesEveryJobItDeclares", "AWorkflowThatIsNotValidYaml_IsReportedByName"],
+        ["ReadSteps"] =
+            ["ABareDashListItemIsStillAStep", "AJobWhoseStepsAreNotASequence_IsNotGated"],
+        ["RunsAfterAFailedStep"] =
+            ["AnUploadWithNoCondition_IsReported", "AnUploadThatSkipsFailedRuns_IsReported"],
+        ["RunsDotnetTest"] =
+            ["ProseThatNamesTheCommandDoesNotEnterTheJobSet", "AScriptFileHidesTheCommand_AndTheJobIsNotGated"],
+        ["Scalar"] =
+            ["AnUploadPathWrittenAsASequence_IsRead", "AnUploadPathInAnUnreadableShape_IsReported"],
+        ["UploadsDumps"] =
+            ["MissingUploadStep_IsReported", "AnUploadOfADirectoryThatIsNotTheDumpDirectory_IsReported"],
+        ["WithoutShellComments"] =
+            ["AShellCommentDoesNotCreateTheDirectory", "AHashInsideQuotes_DoesNotHideTheCreate"],
+    };
+
+    private static string ReaderSource() =>
+        File.ReadAllText(Path.Combine(
+            GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "WorkflowCrashDumps.cs"));
+
+    /// <summary>
+    /// The enumeration is derived from the reader, not written beside it. A new
+    /// matcher must be pinned, and a row for a matcher that is gone must go.
+    /// </summary>
+    [Fact]
+    public void EveryMatcherInTheReaderHasAPinnedRow()
+    {
+        var matchers = WorkflowReaderSurface.MatchingMembers(ReaderSource());
+
+        var unpinned = matchers.Where(name => !PinnedRows.ContainsKey(name)).ToList();
+        Assert.True(
+            unpinned.Count == 0,
+            "These members of the reader match text or read a node, and no row pins them: "
+                + string.Join(", ", unpinned)
+                + ". Add a row to PinnedRows naming the tests that pin what each one "
+                + "understands and what it refuses.");
+
+        var stale = PinnedRows.Keys.Where(name => !matchers.Contains(name)).ToList();
+        Assert.True(
+            stale.Count == 0,
+            "These rows name a member the reader no longer has: " + string.Join(", ", stale)
+                + ". Remove the row, or restore the member.");
+    }
+
+    /// <summary>
+    /// A row that names a test which does not exist pins nothing.
+    /// </summary>
+    [Fact]
+    public void EveryPinnedRowNamesTestsThatExist()
+    {
+        var declared = typeof(WorkflowCrashDumpTests)
+            .GetMethods()
+            .Select(method => method.Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var missing = PinnedRows
+            .SelectMany(row => row.Value.Select(test => (row.Key, test)))
+            .Where(entry => !declared.Contains(entry.test))
+            .Select(entry => entry.Key + " -> " + entry.test)
+            .ToList();
+
+        Assert.True(
+            missing.Count == 0,
+            "These rows name a test this class does not declare: " + string.Join(", ", missing));
+    }
 
     // ---- The committed workflows ---------------------------------------------
 
@@ -446,6 +551,62 @@ public class WorkflowCrashDumpTests
             StringComparison.Ordinal);
 
         Assert.Equal(NoCreate, Report(yaml));
+    }
+
+    /// <summary>
+    /// An upload path must name the dump directory at the workspace root. A
+    /// path that ascends, or that sits under another directory, does not.
+    /// </summary>
+    [Theory]
+    [InlineData("../dumps/**")]
+    [InlineData("sub/dumps/**")]
+    [InlineData("**/dumps/**")]
+    public void AnUploadOfADirectoryThatIsNotTheDumpDirectory_IsReported(string path)
+    {
+        var yaml = CompleteJob.Replace(
+            "          path: |\n            dumps/**\n            **/*.dmp",
+            "          path: \"" + path + "\"",
+            StringComparison.Ordinal);
+
+        Assert.Equal(NoUpload, Report(yaml));
+    }
+
+    [Theory]
+    [InlineData("dumps")]
+    [InlineData("dumps/**")]
+    [InlineData("${{ github.workspace }}/dumps/**")]
+    public void AnUploadThatNamesTheDumpDirectory_IsAccepted(string path)
+    {
+        var yaml = CompleteJob.Replace(
+            "          path: |\n            dumps/**\n            **/*.dmp",
+            "          path: \"" + path + "\"",
+            StringComparison.Ordinal);
+
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// A mention of the switch is not a setting. The guard reads the parsed env
+    /// mapping, so a comment naming the key does not count.
+    /// </summary>
+    [Fact]
+    public void TheSwitchNamedOnlyInAComment_DoesNotCount()
+    {
+        var yaml = """
+            # This workflow does not set DOTNET_DbgEnableMiniDump anywhere.
+            jobs:
+              suites:
+                steps:
+                  - run: dotnet build src/A/A.csproj
+            """;
+
+        Assert.False(WorkflowCrashDumps.NamesTheCrashDumpSwitch(yaml));
+    }
+
+    [Fact]
+    public void TheSwitchSetInTheEnvMapping_Counts()
+    {
+        Assert.True(WorkflowCrashDumps.NamesTheCrashDumpSwitch(CompleteJob));
     }
 
     // ---- Each row of the enumeration in the class doc is pinned below -------
@@ -1062,4 +1223,5 @@ public class WorkflowCrashDumpTests
                 + "after the last test step, on failure",
             Report(yaml));
     }
+
 }
