@@ -535,8 +535,10 @@ public class ProbeCorpusTests
 }
 
 /// <summary>The shape of one probe directory, as the one-program rule reads it.</summary>
-/// <param name="CycleGroups">Code-carrying modules no import root reaches. Each
-/// group is one import cycle, and counts as one program.</param>
+/// <param name="CycleGroups">Code-carrying modules no import root reaches.
+/// Each group is one connected component built around a cycle. It can also
+/// hold modules that hang off that cycle. The whole component counts as one
+/// program.</param>
 /// <param name="DuplicateModules">Module names two files in the directory both
 /// declare. The directory cannot be read as a graph until they differ.</param>
 internal sealed record ProbeStructure(
@@ -782,7 +784,8 @@ internal static class ProbeProgramRoots
 }
 
 /// <summary>
-/// Parsed <c>expected.txt</c>: a status line and an issue line. The status
+/// Parsed <c>expected.txt</c>: a status line, an issue line, and an optional
+/// <c>agreement-pin:</c> line. The status
 /// line's codes depend on the status: <c>rejected</c> MUST pin the ONE
 /// refusing Trulic diagnostic that must be among the errors (a bare
 /// <c>rejected</c> would be satisfiable by any error); <c>invariant-violation</c>

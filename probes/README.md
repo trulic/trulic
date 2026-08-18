@@ -100,9 +100,12 @@ fails when the roots disagree, so it records a checked claim. It also fails on
 a directory with fewer than two program roots.
 
 **The marker covers program roots, and only those.** The check needs a root's
-import closure to classify, and an import cycle has no root. So a directory
-that holds a cycle beside its roots is refused, and the marker cannot rescue
-it. Split such a directory.
+import closure to classify, and an import cycle has no root.
+
+Two qualifiers matter here. This rule applies to a **pinned** directory. It
+also applies only to a cycle that **carries code**, because only such a cycle
+counts as a program above. A pinned directory holding one is refused, the
+marker cannot rescue it, and you must split it.
 
 ### Known gap
 
