@@ -22,7 +22,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// only. A function that claims a scalar's name is the cell the two answers
 /// disagree on.
 /// <para>
-/// The two fixtures differ in ONE line: the declaration. One template with one
+/// The two fixtures differ in the declaration. One template with one
 /// insertion point holds that, and
 /// <see cref="ThePair_SitsOnTheCellTheTwoPredicatesDisagreeOn"/> pins the cell.
 /// </para>
@@ -31,6 +31,15 @@ public class BuiltInNameOwnershipEmitDifferentialTests
 {
     /// <summary>The built-in name the pair contends over.</summary>
     private const string Scalar = "Duration";
+
+    /// <summary>
+    /// The two texts that name ONE span: 180 days as ISO 8601, and the same
+    /// span as .NET <c>TimeSpan</c> text. Both fixtures must carry both. One
+    /// text used twice compares equal under either reading, and the built-in
+    /// half then observes nothing.
+    /// </summary>
+    private const string IsoSpelling = "P180D";
+    private const string HostSpelling = "180.00:00:00";
 
     private const string Claim = """
         pure Duration(t: String): String
@@ -129,6 +138,14 @@ public class BuiltInNameOwnershipEmitDifferentialTests
         // function. A shape or an alias here would make both answers agree.
         Assert.Single(claiming.OfType<FunctionDecl>(), f => f.Name == Scalar);
         Assert.DoesNotContain(builtIn.OfType<FunctionDecl>(), f => f.Name == Scalar);
+
+        // Read from the GENERATED sources, never from the template. A drift
+        // that rewrites one spelling as it builds a fixture leaves the
+        // template carrying both.
+        Assert.NotEqual(IsoSpelling, HostSpelling);
+        foreach (var source in new[] { Source(claims: true), Source(claims: false) })
+            foreach (var spelling in new[] { IsoSpelling, HostSpelling })
+                Assert.Contains($"{Scalar}(\"{spelling}\")", source, StringComparison.Ordinal);
     }
 
     /// <summary>
