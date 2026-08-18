@@ -80,6 +80,11 @@ public class BuiltInNameOwnershipEmitDifferentialTests
     /// The row calls that declaration directly. So it says nothing about how a
     /// bare name resolves, and the seam's mutation leaves it green.
     /// </para>
+    /// <para>
+    /// To test this row, do not change the function body. That also changes
+    /// both spelling rows, and the test then fails before it reaches this one.
+    /// Isolate the row first.
+    /// </para>
     /// </summary>
     private const string DeclaredFunctionRow = "the declared function returns its argument";
 
@@ -117,8 +122,8 @@ public class BuiltInNameOwnershipEmitDifferentialTests
         Assert.Equal(VerifyOutcome.Pass, outcomes[DeclaredFunctionRow].Outcome);
         Assert.Equal(3, outcomes.Count);
 
-        // The run REPORTS the answer it computed. So the failure names the
-        // resolution, rather than only the absence of a pass.
+        // A row can report `Fail` for another reason. These pin the value the
+        // run computed.
         Assert.Equal("False", outcomes[BodyRow].Actual);
         Assert.Equal("False", outcomes[ManifestRow].Actual);
     }

@@ -57,12 +57,12 @@ public static class ScalarLiteralConstructors
     /// takes the same shapes to emission.
     /// </para>
     /// <para>
-    /// It is also never <see cref="ModuleAnalysis.RebindsBuiltInName"/>, which
-    /// records TYPE declarations only and so misses the function that claims a
-    /// scalar's name.
-    /// <c>BuiltInNameOwnershipEmitDifferentialTests</c> runs one module pair
-    /// that differs only in the declaration. It carries the call in a verify
-    /// ROW, so <c>ManifestEmitter</c> lowers it too.
+    /// It is also never <see cref="ModuleAnalysis.RebindsBuiltInName"/>. That
+    /// one records type declarations only. So it misses a function that claims
+    /// a scalar's name.
+    /// <c>BuiltInNameOwnershipEmitDifferentialTests</c> runs one module pair.
+    /// The pair differs only in the declaration. It carries the call in a
+    /// verify row, so <c>ManifestEmitter</c> lowers it too.
     /// </para>
     /// <para>
     /// <paramref name="analysis"/> is REQUIRED. A caller that cannot resolve
