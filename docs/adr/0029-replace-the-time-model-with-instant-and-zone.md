@@ -194,6 +194,10 @@ The range is asserted on the quantified inputs only, and never on a derived
 term. No timeline literal is encoded either, so these constants are the only
 concrete anchors a timeline proof has.
 
+A `forall` binding NAMES a parameter. So the parameter's declared type is the
+one the range is read from. A binding that re-spells that type does not retype
+the input.
+
 A timeline FIELD is not a quantified input. It is an uninterpreted projection,
 so it takes the same range as a domain axiom.
 

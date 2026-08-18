@@ -642,6 +642,14 @@ internal sealed class SmtEncoder : IDisposable
             // 64-bit, and `n + 1` in the body misses the Int32 overflow the
             // generated `checked int` throws on — a false Verified.
             _exprEncoder.SeedIntWidth(inputExpr, WidthForType(_function.Params[i].Type));
+            // The timeline travels with the term the same way the width does.
+            // So the two are seeded together. An earlier hop seeded a width and
+            // dropped the base type at `Ite`, and the obligation then read
+            // `Int64` (ADR-0029). `SeedBaseType` merges through
+            // `NarrowerDomain`, which keeps the narrower host range. So a
+            // second seed can only tighten an obligation.
+            _exprEncoder.SeedBaseType(
+                inputExpr, _analysis.ResolveBaseTypeName(_function.Params[i].Type.Name));
             callEnv.Bind(_function.Params[i].Name, inputExpr);
         }
         regions.Add(new DefectRegion(tupleStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
@@ -998,6 +1006,9 @@ internal sealed class SmtEncoder : IDisposable
             // seed that width so inlined arithmetic is checked at the callee's
             // width, not the caller argument's (ADR-0009).
             _exprEncoder.SeedIntWidth(argExpr, WidthForType(callee.Params[i].Type));
+            // Seeded beside the width, for the reason `EncodeAssertion` states.
+            _exprEncoder.SeedBaseType(
+                argExpr, _analysis.ResolveBaseTypeName(callee.Params[i].Type.Name));
             callEnv.Bind(callee.Params[i].Name, argExpr);
         }
 
@@ -1102,12 +1113,24 @@ internal sealed class SmtEncoder : IDisposable
         }
     }
 
+    // The PARAMETER owns the type, and a written binding type never overrides
+    // it. `EncodeAssertion` binds this constant into the enclosing function's
+    // parameter slot, so the parameter's declared type is the one the runtime
+    // computes with. Reading the binding's spelling instead retyped the input
+    // for the whole proof, and both directions were unsound. `forall (n:
+    // Instant)` over an `Integer` parameter assumed the `Instant` host range on
+    // a value that has none, so a false claim Verified. `forall (at: Integer)`
+    // over an `Instant` parameter widened the obligation back to `Int64`, so an
+    // unbounded shift Verified — the same defect this tier refuses when the
+    // binding is written without a type.
+    //
+    // A binding that names no parameter keeps its written type. That is the
+    // only case where the binding is the sole source.
     private TypeRef? ResolveBindingType(ForallBinding binding)
     {
-        if (binding.Type is not null) return binding.Type;
-        // Match by name against the enclosing function's parameters.
         var match = _function.Params.FirstOrDefault(p => p.Name == binding.Name);
-        return match?.Type;
+        if (match is not null) return match.Type;
+        return binding.Type;
     }
 
     private Sort SortForType(TypeRef typeRef)

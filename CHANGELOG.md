@@ -15,9 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no arithmetic for an uninterpreted sort, so the obligation reported
   `TRULIC3007` and the build failed.
   **`Instant`, `DateTime`, `Duration`, `Date` and `Time` now encode as whole
-  numbers.** `Instant` and `DateTime` count ticks from the 1970 epoch, and
-  `Duration` counts ticks. `Date` counts days from the epoch day, and `Time`
-  counts ticks from midnight. `CalendarDuration` and `Zone` stay uninterpreted,
+  numbers.** `Instant` counts ticks from the 1970 epoch. `DateTime` counts ticks
+  from the epoch day at midnight, and it names no zone. `Duration` counts ticks.
+  `Date` counts days from the epoch day, and `Time` counts ticks from midnight. `CalendarDuration` and `Zone` stay uninterpreted,
   because month work and zone work are not linear integer arithmetic.
   **The host range of a timeline type is read on BOTH sides of the discharge.**
   It restricts the quantified domain, so a difference of two dates cannot
@@ -27,7 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   range, and every emitted member normalises an `Instant` parameter with
   `ToUniversalTime()` on entry (ADR-0022). A timeline FIELD carries the range
   as a domain axiom, because a field read is a projection rather than a
-  quantified input.
+  quantified input. A `forall` binding NAMES a parameter, so the range comes
+  from the parameter's declared type. A binding that re-spells that type does
+  not retype the input.
   The range is also what a timeline RESULT is checked against, so an unbounded
   `Instant + Duration` refuses instead of promising defect-freedom. An
   `Instant` holds about 34 times less than an `Int64`, and `checked` does not
