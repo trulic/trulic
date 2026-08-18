@@ -157,7 +157,12 @@ internal static class SweepCells
                     + "family cannot cross it. Give it one, or add it to "
                     + "SweepCells.ValueLessKinds with the reason. Silently dropping it would "
                     + "narrow the grid. Currently excluded: "
-                    + string.Join("; ", ValueLessKinds.Select(e => $"{e.Key} — {e.Value}")) + ".");
+                    // Ordered by key. Dictionary enumeration order is an
+                    // implementation detail, and a reader compares this message
+                    // against the last one.
+                    + string.Join("; ", ValueLessKinds
+                        .OrderBy(e => e.Key, StringComparer.Ordinal)
+                        .Select(e => $"{e.Key} — {e.Value}")) + ".");
             var value = expression("Subject");
             var declaration = Header + kind.DeclareValueFixture("Subject") + "\n\n";
             foreach (var shape in SweepAxes.ReceiverShapes)
