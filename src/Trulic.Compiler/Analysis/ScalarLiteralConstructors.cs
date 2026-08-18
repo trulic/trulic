@@ -57,6 +57,14 @@ public static class ScalarLiteralConstructors
     /// takes the same shapes to emission.
     /// </para>
     /// <para>
+    /// It is also never <see cref="ModuleAnalysis.RebindsBuiltInName"/>, which
+    /// records TYPE declarations only and so misses the function that claims a
+    /// scalar's name.
+    /// <c>BuiltInNameOwnershipEmitDifferentialTests</c> runs one module pair
+    /// that differs only in the declaration, and pins BOTH answers: the
+    /// declaration owns the call, and the built-in owns it without one.
+    /// </para>
+    /// <para>
     /// <paramref name="analysis"/> is REQUIRED. A caller that cannot resolve
     /// names reads <see cref="ScalarLiteralOperands.EmitMaps"/> instead.
     /// </para>
