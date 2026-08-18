@@ -252,8 +252,11 @@ public class ProbeCorpusTests
 
         var complaint = ProbeProgramRoots.Complaint("p", structure, "two spellings agree");
 
-        Assert.Contains("cycle(C.A, C.B)", complaint, StringComparison.Ordinal);
         Assert.Contains("no root closure to classify", complaint, StringComparison.Ordinal);
+        // The complaint is about the programs that are NOT roots, so each
+        // list carries its own label. One list of both points at the wrong set.
+        Assert.Contains("Roots: P.One, P.Two.", complaint, StringComparison.Ordinal);
+        Assert.Contains("Not roots: cycle(C.A, C.B).", complaint, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -601,9 +604,12 @@ internal static class ProbeProgramRoots
             // here, rather than admitted a second time.
             if (s.ProgramCount != s.ProgramRoots.Count)
             {
+                // Name each list. The complaint is about the programs that
+                // are NOT roots. A reader must be able to see which those are.
                 return $"Probe '{probeName}' carries 'agreement-pin: {agreementPin}' but holds " +
-                       $"{s.ProgramCount} programs, of which {s.ProgramRoots.Count} are roots: " +
-                       $"{string.Join(", ", Named(s))}.\n" +
+                       $"{s.ProgramCount} programs, of which {s.ProgramRoots.Count} are roots.\n" +
+                       $"Roots: {string.Join(", ", s.ProgramRoots)}.\n" +
+                       $"Not roots: {string.Join(", ", Cycles(s))}.\n" +
                        "The pin claims the roots agree, and the check classifies each root's " +
                        "import closure. A program that is not a root has no root closure to " +
                        "classify. The pin cannot cover it, so split the directory.";
@@ -639,10 +645,11 @@ internal static class ProbeProgramRoots
         return null;
     }
 
+    private static List<string> Cycles(ProbeStructure s) =>
+        s.CycleGroups.Select(g => $"cycle({string.Join(", ", g)})").ToList();
+
     private static List<string> Named(ProbeStructure s) =>
-        s.ProgramRoots
-            .Concat(s.CycleGroups.Select(g => $"cycle({string.Join(", ", g)})"))
-            .ToList();
+        s.ProgramRoots.Concat(Cycles(s)).ToList();
 
     /// <summary>
     /// Why the marked directory's roots do not agree, or <c>null</c> when
