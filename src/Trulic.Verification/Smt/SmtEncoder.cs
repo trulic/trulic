@@ -71,10 +71,25 @@ internal sealed class SmtEncoder : IDisposable
     private readonly List<BoolExpr> _inputWidthBounds = new();
 
     // ADR-0029 host ranges for the timeline inputs. Unlike the width bounds
-    // these are assumed on the GOAL side too: a `Date` outside `DateOnly` is not
-    // a value that throws, it is a value that cannot be built, so a
-    // counter-example there disproves nothing. ADR-0008 keeps `Integer` over ℤ;
-    // a timeline domain is a fact about the type, like a refined alias `check`.
+    // these are assumed on the GOAL side, and defect-freedom inherits them from
+    // there — this list reaches the solver through `assumptions` alone, so
+    // dropping that one line refuses every timeline proof rather than merely
+    // widening the goal.
+    //
+    // The footing is the host type's REPRESENTATION, which is why this does not
+    // reopen ADR-0008. No bit pattern of `DateOnly`, `TimeOnly`,
+    // `System.DateTime` or `DateTimeOffset` lies outside the asserted range, and
+    // every emitted member normalizes an `Instant` parameter with
+    // `ToUniversalTime()` on entry (ADR-0022), so a clock time at `+14:00` whose
+    // clock ticks would overflow arrives as UTC ticks that cannot. An
+    // out-of-width `Integer` THROWS and is therefore a reachable defect ADR-0008
+    // reconciles; an out-of-range `Date` is a value the host cannot represent at
+    // all, so a counter-example there disproves nothing.
+    //
+    // Asserted only on universally-quantified constants (parameters and `forall`
+    // bindings), never on a derived term — a shifted instant is exactly what the
+    // obligation side must still check. And no timeline literal is encoded, so
+    // these constants are the only concrete anchors a timeline proof has.
     private readonly List<BoolExpr> _temporalDomainBounds = new();
 
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
@@ -235,6 +250,8 @@ internal sealed class SmtEncoder : IDisposable
         // goal is checked, so the proof holds iff the goal holds for every
         // input satisfying all of them.
         var assumptions = new List<BoolExpr>();
+        // Goal side AND, through `DischargeDefectFreedom(assumptions, …)`,
+        // defect-freedom side. One list, one place (ADR-0029).
         assumptions.AddRange(_temporalDomainBounds);
 
         if (proof.Where is not null)

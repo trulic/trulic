@@ -134,33 +134,37 @@ public class TemporalDomainTests : IDisposable
     }
 
     /// <summary>
-    /// The obligation side of the same table. The input side assumes the host
-    /// range, so this half must SPEND it: an `Instant` that a window moves past
-    /// `DateTime.MaxValue` throws `ArgumentOutOfRangeException`, and `checked`
-    /// does not see it — `DateTimeOffset.op_Addition` is not a checked operator.
-    /// Reading the obligation at the `Int64` range made this claim `Verified`
-    /// (#796). A one-day window against a sentinel then threw inside the proven
-    /// domain.
+    /// The obligation side of the same table, crossed by HOW the timeline term
+    /// reaches the <c>+</c> against WHETHER the proof bounds it.
+    /// <para>
+    /// The input side assumes the host range, so this half must SPEND it: an
+    /// <c>Instant</c> that a window moves past <c>DateTime.MaxValue</c> throws
+    /// <c>ArgumentOutOfRangeException</c>, and <c>checked</c> does not see it —
+    /// <c>DateTimeOffset.op_Addition</c> is not a checked operator.
+    /// </para>
+    /// <para>
+    /// The FEED axis exists because the timeline tag travels on the encoded
+    /// term, and every node that builds a new term has to carry it. Reading the
+    /// obligation at the <c>Int64</c> range made the direct row <c>Verified</c>,
+    /// and dropping the tag at the ITE node made the other two <c>Verified</c>
+    /// one round later — same defect, one hop away. A callee whose body is an
+    /// <c>if</c> inlines to the same ITE, so the call row is not a duplicate of
+    /// the <c>if</c> row: it also crosses the inlining boundary.
+    /// </para>
+    /// <para>
+    /// The BOUND axis is what keeps the refusal honest. Every unbounded row
+    /// refuses and every capped row discharges, so a change that simply refused
+    /// all timeline addition would fail here rather than look like a fix.
+    /// </para>
     /// </summary>
-    [Fact]
-    public void AShiftThatCanLeaveTheHostRange_IsRefused()
+    [Theory]
+    [InlineData("at")]
+    [InlineData("(if (a <= b) { at } else { other })")]
+    [InlineData("Pick(at, other, a, b)")]
+    public void AnUnboundedShift_IsRefused_HoweverTheInstantReachesTheOperator(string feed)
     {
-        var run = Run("""
-            module Test.Shift
+        var result = Single(Run(ShiftModule(feed, capped: false)), ShiftClaim);
 
-            pure Shift(at: Instant, a: Instant, b: Instant): Instant
-              verify "a zero window leaves the instant alone" {
-                ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
-              }
-              proof "shifting by a non-negative window never moves back" forall (at, a, b) where a <= b {
-                (at, a, b) >= at
-              }
-            {
-              return at + (b - a);
-            }
-            """);
-
-        var result = Single(run, "shifting_by_a_non_negative_window_never_moves_back");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Contains("overflow is reachable", result.Message!, StringComparison.Ordinal);
         // The hint names the timeline, not `Int64`. An author told to bound an
@@ -168,33 +172,53 @@ public class TemporalDomainTests : IDisposable
         Assert.Contains("Instant range", result.Message!, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// The refusal above is a real one, not a blanket. Cap the shift against
-    /// another `Instant` input and the same body discharges — the cap carries
-    /// the host range, so the sum inherits it.
-    /// </summary>
-    [Fact]
-    public void ACappedShift_StillDischarges()
+    [Theory]
+    [InlineData("at")]
+    [InlineData("(if (a <= b) { at } else { other })")]
+    [InlineData("Pick(at, other, a, b)")]
+    public void ACappedShift_StillDischarges_HoweverTheInstantReachesTheOperator(string feed)
     {
-        var run = Run("""
-            module Test.Capped
-
-            pure Shift(at: Instant, a: Instant, b: Instant, cap: Instant): Instant
-              verify "a zero window leaves the instant alone" {
-                ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2030-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
-              }
-              proof "a capped window never leaves the timeline" forall (at, a, b, cap) where ((a <= b) && ((at <= cap) && ((b - a) <= (cap - at)))) {
-                (at, a, b, cap) >= at
-              }
-            {
-              return at + (b - a);
-            }
-            """);
-
         Assert.Equal(
             VerificationState.Verified,
-            Single(run, "a_capped_window_never_leaves_the_timeline").State);
+            Single(Run(ShiftModule(feed, capped: true)), ShiftClaim).State);
     }
+
+    private const string ShiftClaim = "a_non_negative_window_never_moves_the_instant_back";
+
+    // `cap` bounds BOTH candidates, because the `if` and the call rows may
+    // select either one. The window then fits under the distance to the cap, so
+    // the sum stays inside the host range whichever branch runs.
+    private const string CapWhere =
+        "((a <= b) && ((at <= cap) && ((other <= cap) "
+        + "&& (((b - a) <= (cap - at)) && ((b - a) <= (cap - other))))))";
+
+    private static string ShiftModule(string feed, bool capped) => $$"""
+        module Test.Shift
+
+        pure Pick(at: Instant, other: Instant, a: Instant, b: Instant): Instant
+          verify "an ordered pair picks the first instant" {
+            ("2026-01-01T00:00:00Z", "2020-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
+          }
+        {
+          if (a <= b) {
+            return at;
+          } else {
+            return other;
+          }
+        }
+
+        pure Shift(at: Instant, other: Instant, a: Instant, b: Instant, cap: Instant): Instant
+          verify "a zero window leaves the instant alone" {
+            ("2026-01-01T00:00:00Z", "2020-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2030-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
+          }
+          proof "a non negative window never moves the instant back" forall (at, other, a, b, cap)
+              where {{(capped ? CapWhere : "a <= b")}} {
+            (at, other, a, b, cap) >= at
+          }
+        {
+          return {{feed}} + (b - a);
+        }
+        """;
 
     /// <summary>
     /// The obligation is keyed on the RESULT type. `Instant - Instant` yields a
@@ -280,6 +304,65 @@ public class TemporalDomainTests : IDisposable
         var result = Single(run, "the_day_gap_never_reaches_the_calendar_span");
         Assert.Equal(VerificationState.Failed, result.State);
     }
+
+    /// <summary>
+    /// A timeline FIELD carries the host range too. <c>AddTemporalDomainBound</c>
+    /// bounds parameters and <c>forall</c> bindings, and a field read is neither
+    /// — it is an uninterpreted projection. So this true claim reported
+    /// <c>Field_A = -3652059</c>, about ten thousand years before
+    /// <c>DateOnly.MinValue</c>. <c>Failed</c> is the worst state to be wrong
+    /// in: it tells an author a true rule is false, and names a date that does
+    /// not exist.
+    /// </summary>
+    [Fact]
+    public void AClaimOverTwoDateFields_DoesNotFailOnAnUnreachableDay()
+    {
+        var run = Run(FieldSpanModule(3652058));
+
+        Assert.Equal(
+            VerificationState.Verified,
+            Single(run, "the_day_gap_never_exceeds_the_bound").State);
+    }
+
+    /// <summary>
+    /// The field axiom bounds the domain, and it does not excuse a false claim
+    /// inside it. One day narrower than the span is false, and the endpoints the
+    /// counter-example names must be REAL day numbers — the epoch-relative
+    /// <c>DateOnly</c> bounds, not an arbitrary pair.
+    /// </summary>
+    [Fact]
+    public void AFieldClaimOneDayShortOfTheSpan_FailsWithRealEndpoints()
+    {
+        var run = Run(FieldSpanModule(3652057));
+
+        var result = Single(run, "the_day_gap_never_exceeds_the_bound");
+        Assert.Equal(VerificationState.Failed, result.State);
+        var min = DateOnly.MinValue.DayNumber - EpochDay;
+        var max = DateOnly.MaxValue.DayNumber - EpochDay;
+        Assert.Contains($"Field_A = {min}", result.Message!, StringComparison.Ordinal);
+        Assert.Contains($"Field_B = {max}", result.Message!, StringComparison.Ordinal);
+    }
+
+    private static string FieldSpanModule(int bound) => $$"""
+        module Test.FieldSpan
+
+        /// A window between two calendar days.
+        shape Window {
+          A: Date
+          B: Date
+        }
+
+        pure Span(w: Window): Integer
+          verify "one day apart" {
+            (Window { A: "2026-01-01", B: "2026-01-02" }) == 1
+          }
+          proof "the day gap never exceeds the bound" forall (w) {
+            (w) <= {{bound}}
+          }
+        {
+          return w.A.daysUntil(w.B);
+        }
+        """;
 
     /// <summary>
     /// A FALSE claim over a timeline row. The other tests here assert

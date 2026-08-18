@@ -177,10 +177,25 @@ the same table on both sides of the discharge.
 On the input side the range restricts the quantified domain. Without it a
 difference of two dates reads as an overflow no run can reach, and the
 defect-freedom side-condition refuses the obligation (ADR-0009). The goal side
-takes the same assumption. A claim true of every `Date` must not fail on a day
-number ten thousand years before `DateOnly.MinValue`. ADR-0008 keeps `Integer`
-over ℤ, and that stays: an out-of-width `Integer` throws at run time, while an
-out-of-range `Date` is a value the host cannot build.
+takes the same assumption, and defect-freedom then inherits it from there. A
+claim true of every `Date` must not fail on a day number ten thousand years
+before `DateOnly.MinValue`.
+
+The footing is the host type's representation. No `DateOnly`, `TimeOnly`,
+`System.DateTime` or `DateTimeOffset` value lies outside the asserted range.
+Every emitted member also normalises an `Instant` parameter with
+`ToUniversalTime()` on entry (ADR-0022). So a clock time at `+14:00`, whose
+clock ticks would leave the range, arrives as UTC ticks that stay inside it.
+ADR-0008 keeps `Integer` over ℤ, and that stays. An out-of-width `Integer`
+throws at run time, so it is a reachable defect the checked-overflow contract
+reconciles. An out-of-range `Date` is a value the host cannot represent.
+
+The range is asserted on the quantified inputs only, and never on a derived
+term. No timeline literal is encoded either, so these constants are the only
+concrete anchors a timeline proof has.
+
+A timeline FIELD is not a quantified input. It is an uninterpreted projection,
+so it takes the same range as a domain axiom.
 
 On the obligation side the range is what a timeline result is checked against.
 An `Instant` holds about 34 times less than an `Int64`, and `checked` does not
@@ -188,6 +203,11 @@ reach `DateTimeOffset.op_Addition`. So an unbounded `Instant + Duration` must
 refuse. The obligation reads the RESULT type, from the same table
 `TemporalArithmeticAnalyzer` reads. `Instant - Instant` therefore keeps the
 whole `Int64` range, because a `Duration` really does span it.
+
+The timeline travels with the encoded term, so every node that builds a term
+must carry it. A conditional does, and a callee whose body is an `if` inlines to
+that same conditional. `TemporalDomainTests` crosses the feed against the bound,
+so a node that drops the timeline fails there.
 
 ## The zone data is bundled and versioned
 

@@ -10,9 +10,11 @@ rationale {
   past `DateOnly.MaxValue`, which no run can supply.
 
   A true claim must not fail on a witness the type excludes. So the host range
-  is assumed on the goal side too. ADR-0008 keeps `Integer` over ℤ, and that is
-  a different question: an out-of-width `Integer` THROWS, while an out-of-range
-  `Date` cannot be built at all.
+  is assumed on the goal side too, and defect-freedom inherits it from there.
+  The footing is the host type's REPRESENTATION: no `DateOnly` value lies
+  outside the asserted range. ADR-0008 keeps `Integer` over ℤ, and that is a
+  different question: an out-of-width `Integer` THROWS, so it is a reachable
+  defect, while an out-of-range `Date` cannot be built at all.
 
   `TemporalDomainTests.AClaimOverTheWholeDateSpan_DoesNotFailOnAnUnreachableDay`
   gates the discharge, and its `...OneDayShortOfTheSpan_StillFails` twin gates

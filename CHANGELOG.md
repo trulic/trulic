@@ -22,12 +22,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **The host range of a timeline type is read on BOTH sides of the discharge.**
   It restricts the quantified domain, so a difference of two dates cannot
   overflow and a claim true of every `Date` does not fail on a day number the
-  type excludes. It is also what a timeline RESULT is checked against, so an
-  unbounded `Instant + Duration` refuses instead of promising defect-freedom.
-  An `Instant` holds about 34 times less than an `Int64`, and `checked` does
-  not reach `DateTimeOffset` addition. `Instant - Instant` keeps the whole
-  `Int64` range, because a `Duration` really does span it. The refusal hint
-  names the timeline, not `Int64`.
+  type excludes. The footing is the host type's representation: no `DateOnly`,
+  `TimeOnly`, `System.DateTime` or `DateTimeOffset` value lies outside the
+  range, and every emitted member normalises an `Instant` parameter with
+  `ToUniversalTime()` on entry (ADR-0022). A timeline FIELD carries the range
+  as a domain axiom, because a field read is a projection rather than a
+  quantified input.
+  The range is also what a timeline RESULT is checked against, so an unbounded
+  `Instant + Duration` refuses instead of promising defect-freedom. An
+  `Instant` holds about 34 times less than an `Int64`, and `checked` does not
+  reach `DateTimeOffset` addition. The timeline travels with the encoded term,
+  so an instant reaching the operator through an `if`, or through a callee
+  whose body is an `if`, is checked against the same range as a direct one.
+  `Instant - Instant` keeps the whole `Int64` range, because a `Duration`
+  really does span it. The refusal hint names the timeline, not `Int64`.
   A `proof` over `at.in(zone)` refuses, and the reason names the zone table
   rather than a Z3 sort.
   **`Date.daysUntil(Date)` counts calendar days.** It is total and exact. It is

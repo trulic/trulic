@@ -602,16 +602,23 @@ internal sealed class SmtExprEncoder
     }
 
     /// <summary>
-    /// Build a conditional (ITE) whose integer width is propagated from its
-    /// branches (ADR-0009): an <c>Int32</c> flowing through one branch keeps the
-    /// result 32-bit, so later arithmetic on it is checked at the right width
-    /// instead of defaulting to 64-bit and missing the overflow. Callers that
-    /// lower an if-statement to a value (SmtEncoder) route through here too.
+    /// Build a conditional (ITE) whose integer width AND timeline are propagated
+    /// from its branches (ADR-0009): an <c>Int32</c> flowing through one branch
+    /// keeps the result 32-bit, and an <c>Instant</c> flowing through one keeps
+    /// the result an <c>Instant</c>. Later arithmetic is then checked against the
+    /// right range instead of defaulting to the whole <c>Int64</c>. Callers that
+    /// lower an if-statement to a value (SmtEncoder) route through here too, and
+    /// a callee whose body is an <c>if</c> inlines to exactly this node — so a
+    /// timeline dropped here is dropped across a call boundary as well.
     /// </summary>
     public Expr Ite(BoolExpr cond, Expr thenBranch, Expr elseBranch)
     {
         var result = _ctx.MkITE(cond, thenBranch, elseBranch);
         SeedIntWidth(result, CombineWidth(WidthOf(thenBranch), WidthOf(elseBranch)));
+        // Seeding both branches merges through NarrowerDomain, which keeps the
+        // narrower host range — the sound direction for an obligation.
+        SeedBaseType(result, BaseTypeOf(thenBranch));
+        SeedBaseType(result, BaseTypeOf(elseBranch));
         return result;
     }
 
@@ -727,6 +734,20 @@ internal sealed class SmtExprEncoder
         if (nonNegative && app is ArithExpr sizeApp && _domainAxiomSeen.Add(app.ToString()))
         {
             _domainAxioms.Add(_ctx.MkGe(sizeApp, _ctx.MkInt(0)));
+        }
+
+        // A timeline FIELD carries its host range the same way a timeline
+        // PARAMETER does (ADR-0029). SmtEncoder bounds parameters and `forall`
+        // bindings only, so without this a true claim over two `Date` fields
+        // reported a counter-example ten thousand years before
+        // `DateOnly.MinValue` — a date the host cannot build (#796).
+        if (baseTypeName is not null
+            && SmtTypeMapping.TemporalDomain(baseTypeName) is { } fieldDomain
+            && app is ArithExpr timeApp
+            && _domainAxiomSeen.Add("temporal:" + app))
+        {
+            _domainAxioms.Add(_ctx.MkGe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Min)));
+            _domainAxioms.Add(_ctx.MkLe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Max)));
         }
         return app;
     }
