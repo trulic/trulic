@@ -43,7 +43,7 @@ public class BuiltInNameOwnershipEmitDifferentialTests
 
     private const string Claim = """
         pure Duration(t: String): String
-          verify "the declaration answers for its own name" {
+          verify "the declared function returns its argument" {
             ("P180D") == "P180D"
           }
         { return t; }
@@ -72,8 +72,11 @@ public class BuiltInNameOwnershipEmitDifferentialTests
     /// <summary>The row expression runs through <c>ManifestEmitter</c>.</summary>
     private const string ManifestRow = "the row reads both spellings as one span";
 
-    /// <summary>The declaration's own row, which passes under both readings.</summary>
-    private const string DeclarationRow = "the declaration answers for its own name";
+    /// <summary>
+    /// The declared function's own row. It calls that function directly, so it
+    /// says nothing about how a bare name resolves.
+    /// </summary>
+    private const string DeclaredFunctionRow = "the declared function returns its argument";
 
     private static string Source(bool claims) =>
         Shared.Replace("{CLAIM}", claims ? Claim : "", StringComparison.Ordinal);
@@ -106,7 +109,7 @@ public class BuiltInNameOwnershipEmitDifferentialTests
 
         Assert.Equal(VerifyOutcome.Fail, outcomes[BodyRow].Outcome);
         Assert.Equal(VerifyOutcome.Fail, outcomes[ManifestRow].Outcome);
-        Assert.Equal(VerifyOutcome.Pass, outcomes[DeclarationRow].Outcome);
+        Assert.Equal(VerifyOutcome.Pass, outcomes[DeclaredFunctionRow].Outcome);
         Assert.Equal(3, outcomes.Count);
 
         // The run REPORTS the answer it computed. So the failure names the
@@ -146,6 +149,30 @@ public class BuiltInNameOwnershipEmitDifferentialTests
         foreach (var source in new[] { Source(claims: true), Source(claims: false) })
             foreach (var spelling in new[] { IsoSpelling, HostSpelling })
                 Assert.Contains($"{Scalar}(\"{spelling}\")", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Two rows may legally share a name. The harness must refuse that rather
+    /// than fold them. An index assignment keeps the last row. An assertion on
+    /// the other one then reads the wrong outcome, and still passes.
+    /// </summary>
+    [Fact]
+    public void TwoRowsSharingAName_AreRefusedRatherThanFolded()
+    {
+        var source = """
+            module Test.Collision
+
+            pure F(): Boolean
+              verify "one name" {
+                () == true
+              }
+              verify "one name" {
+                () == true
+              }
+            { return true; }
+            """;
+
+        Assert.Throws<ArgumentException>(() => Run(source));
     }
 
     /// <summary>
@@ -195,7 +222,10 @@ public class BuiltInNameOwnershipEmitDifferentialTests
         {
             var context = new RecordingRunContext();
             entry.Run(context);
-            outcomes[entry.Block] = context;
+            // Add, never index-assign. Two rows sharing a name would
+            // otherwise overwrite silently. One assertion below would then
+            // read the other's outcome, and still pass.
+            outcomes.Add(entry.Block, context);
         }
         return outcomes;
     }
