@@ -642,14 +642,26 @@ internal sealed class SmtEncoder : IDisposable
             // 64-bit, and `n + 1` in the body misses the Int32 overflow the
             // generated `checked int` throws on — a false Verified.
             _exprEncoder.SeedIntWidth(inputExpr, WidthForType(_function.Params[i].Type));
-            // The timeline travels with the term the same way the width does.
-            // So the two are seeded together. An earlier hop seeded a width and
-            // dropped the base type at `Ite`, and the obligation then read
-            // `Int64` (ADR-0029). `SeedBaseType` merges through
-            // `NarrowerDomain`, which keeps the narrower host range. So a
-            // second seed can only tighten an obligation.
-            _exprEncoder.SeedBaseType(
-                inputExpr, _analysis.ResolveBaseTypeName(_function.Params[i].Type.Name));
+            // The SLOT owns the host range, and a row may write any expression
+            // into it. A `verify` row is emitted, so Roslyn rejects a row that
+            // fills a `long` slot with a `DateTimeOffset`. A `proof` row is
+            // never emitted, and the analyzer does not type-check it either. So
+            // a proof could put an `Instant` binding in an `Integer` slot, and
+            // the body then computed with a term carrying the `Instant` host
+            // range — a false `Verified` (ADR-0029).
+            var slotBase = _analysis.ResolveBaseTypeName(_function.Params[i].Type.Name);
+            var writtenBase = _exprEncoder.BaseTypeOf(inputExpr);
+            if (slotBase is not null && writtenBase is not null
+                && !string.Equals(slotBase, writtenBase, StringComparison.Ordinal)
+                && !Nullable.Equals(
+                    SmtTypeMapping.TemporalDomain(slotBase),
+                    SmtTypeMapping.TemporalDomain(writtenBase)))
+            {
+                throw new EncoderRefusalException(
+                    $"row input {i + 1} is a `{writtenBase}`, and parameter "
+                    + $"`{_function.Params[i].Name}` is a `{slotBase}`. The two carry "
+                    + "different host ranges");
+            }
             callEnv.Bind(_function.Params[i].Name, inputExpr);
         }
         regions.Add(new DefectRegion(tupleStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
@@ -1006,9 +1018,6 @@ internal sealed class SmtEncoder : IDisposable
             // seed that width so inlined arithmetic is checked at the callee's
             // width, not the caller argument's (ADR-0009).
             _exprEncoder.SeedIntWidth(argExpr, WidthForType(callee.Params[i].Type));
-            // Seeded beside the width, for the reason `EncodeAssertion` states.
-            _exprEncoder.SeedBaseType(
-                argExpr, _analysis.ResolveBaseTypeName(callee.Params[i].Type.Name));
             callEnv.Bind(callee.Params[i].Name, argExpr);
         }
 

@@ -62,9 +62,15 @@ public class ForallBindingTypeTests : IDisposable
     /// <summary>
     /// The obligation side, and the more dangerous direction. The function is
     /// byte-for-byte the unbounded shift this tier refuses. Only the binding is
-    /// re-spelled, and that read the obligation at the whole `Int64` — the
-    /// state the round-2 fix removed. A capped `at` does not cap the WINDOW, so
-    /// `at + (b - a)` still reaches past `DateTime.MaxValue`.
+    /// re-spelled, and that read the obligation at the whole `Int64`. A capped
+    /// `at` does not cap the WINDOW, so `at + (b - a)` still reaches past
+    /// `DateTime.MaxValue`.
+    /// <para>
+    /// This row is held by the resolver AND by the slot rule in
+    /// `ProofRowTypeTests`, so reverting either one alone leaves it green. It
+    /// earns its place as the end-to-end statement that this spelling must not
+    /// report `Verified`, not as the discriminator for one mechanism.
+    /// </para>
     /// </summary>
     [Fact]
     public void ABindingThatNamesInteger_DoesNotWidenAnInstantObligation()

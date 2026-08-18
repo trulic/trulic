@@ -27,9 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   range, and every emitted member normalises an `Instant` parameter with
   `ToUniversalTime()` on entry (ADR-0022). A timeline FIELD carries the range
   as a domain axiom, because a field read is a projection rather than a
-  quantified input. A `forall` binding NAMES a parameter, so the range comes
-  from the parameter's declared type. A binding that re-spells that type does
-  not retype the input.
+  quantified input. The SLOT a `proof` row fills owns the host range. A row
+  that writes an `Instant` into an `Integer` position is REFUSED, and so is a
+  comparison between two different host ranges. A `proof` row is never emitted,
+  so Roslyn does not type-check it the way it checks a `verify` row.
   The range is also what a timeline RESULT is checked against, so an unbounded
   `Instant + Duration` refuses instead of promising defect-freedom. An
   `Instant` holds about 34 times less than an `Int64`, and `checked` does not

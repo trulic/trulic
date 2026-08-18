@@ -1,0 +1,287 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+/// <summary>
+/// A `proof` row is never emitted, so nothing type-checks it (#796, ADR-0029).
+/// <para>
+/// A `verify` row reaches Roslyn, which rejects a row that fills a `long` slot
+/// with a `DateTimeOffset`. A `proof` row and a `where` clause reach neither
+/// Roslyn nor a type rule in the analyzer. Once a timeline name carries a HOST
+/// RANGE, a row could hand that range to a value that has none, and the proof
+/// reported `Verified`.
+/// </para>
+/// <para>
+/// The test is the host RANGE, not the type name. `Integer`, `Int32` and
+/// `Duration` carry no temporal domain, so they still meet.
+/// </para>
+/// </summary>
+public class ProofRowTypeTests : IDisposable
+{
+    private static readonly long InstantFloor =
+        DateTime.MinValue.Ticks - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+
+    /// <summary>
+    /// The row writes a correctly-typed binding into the WRONG slot. Both
+    /// bindings agree with their own parameters, so the binding resolver is
+    /// right and the slot is what disagrees. `Pick` returns `p`, and the claim
+    /// is about the `Instant` floor.
+    /// </summary>
+    [Fact]
+    public void ARowThatFillsAnIntegerSlotWithAnInstant_IsRefused()
+    {
+        var run = Run($$"""
+            module Test.SlotMismatch
+
+            pure Pick(p: Integer, q: Instant): Integer
+              verify "picks the integer" {
+                (5, "2026-01-01T00:00:00Z") == 5
+              }
+              proof "the integer slot gets the instant" forall (p: Integer, q: Instant) {
+                (q, q) >= {{InstantFloor}}
+              }
+            {
+              return p;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Refused,
+            Single(run, "the_integer_slot_gets_the_instant").State);
+    }
+
+    /// <summary>
+    /// The control for the row above. The same claim over the same function,
+    /// with each binding in its own slot, is FALSE and must say so. Without
+    /// this row a change that refused every such proof would look like a fix.
+    /// </summary>
+    [Fact]
+    public void ARowThatFillsEachSlotWithItsOwnBinding_StillReportsTheCounterExample()
+    {
+        var run = Run($$"""
+            module Test.SlotControl
+
+            pure Pick(p: Integer, q: Instant): Integer
+              verify "picks the integer" {
+                (5, "2026-01-01T00:00:00Z") == 5
+              }
+              proof "the integer slot gets the integer" forall (p: Integer, q: Instant) {
+                (p, q) >= {{InstantFloor}}
+              }
+            {
+              return p;
+            }
+            """);
+
+        var result = Single(run, "the_integer_slot_gets_the_integer");
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Contains(
+            (InstantFloor - 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            result.Message!,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A `forall` over a SUBSET of the parameters. The one binding fills the
+    /// first slot, which is not the parameter it names.
+    /// </summary>
+    [Fact]
+    public void ARowWhoseSubsetBindingFillsAnotherSlot_IsRefused()
+    {
+        var run = Run($$"""
+            module Test.SubsetSlot
+
+            pure Pick(p: Integer, q: Instant): Integer
+              verify "picks the integer" {
+                (5, "2026-01-01T00:00:00Z") == 5
+              }
+              proof "a subset binding fills the integer slot" forall (q: Instant) {
+                (q, q) >= {{InstantFloor}}
+              }
+            {
+              return p;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Refused,
+            Single(run, "a_subset_binding_fills_the_integer_slot").State);
+    }
+
+    /// <summary>
+    /// A binding that names NO parameter. Its written type is the only source,
+    /// which is why the resolver still reads it. The slot is what refuses.
+    /// </summary>
+    [Fact]
+    public void ABindingThatNamesNoParameter_IsRefusedAtTheSlot()
+    {
+        var run = Run($$"""
+            module Test.UnnamedBinding
+
+            pure Echo(n: Integer): Integer
+              verify "echo" {
+                (5) == 5
+              }
+              proof "an unnamed binding lends its range" forall (k: Instant) {
+                (k) >= {{InstantFloor}}
+              }
+            {
+              return n;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Refused,
+            Single(run, "an_unnamed_binding_lends_its_range").State);
+    }
+
+    /// <summary>
+    /// The alias spelling of the same route. `ResolveBaseTypeName` collapses
+    /// the alias, so the refusal reads the host range and not the written name.
+    /// </summary>
+    [Fact]
+    public void ABindingTypedByAnAliasOverATimeline_IsRefusedAtTheSlot()
+    {
+        var run = Run($$"""
+            module Test.AliasBinding
+
+            type Stamp: Instant
+
+            pure Echo(n: Integer): Integer
+              verify "echo" {
+                (5) == 5
+              }
+              proof "an alias lends its range" forall (k: Stamp) {
+                (k) >= {{InstantFloor}}
+              }
+            {
+              return n;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Refused,
+            Single(run, "an_alias_lends_its_range").State);
+    }
+
+    /// <summary>
+    /// The `where` clause reaches the same leak without touching a slot. The
+    /// row is correctly typed, and the antecedent equates the two parameters.
+    /// `==` took the FIRST non-null base type, which hid the disagreement.
+    /// </summary>
+    [Fact]
+    public void AWhereClauseThatEquatesTwoHostRanges_IsRefused()
+    {
+        var run = Run($$"""
+            module Test.WhereBridge
+
+            pure Echo(p: Integer, q: Instant): Integer
+              verify "echo" {
+                (5, "2026-01-01T00:00:00Z") == 5
+              }
+              proof "a where clause bridges the two ranges" forall (p: Integer, q: Instant) where p == q {
+                (p, q) >= {{InstantFloor}}
+              }
+            {
+              return p;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Refused,
+            Single(run, "a_where_clause_bridges_the_two_ranges").State);
+    }
+
+    /// <summary>
+    /// Silence. Two names that carry NO temporal domain still meet. `Int32` and
+    /// `Integer` differ as names, and a refusal keyed on the name would refuse
+    /// this legal proof.
+    /// </summary>
+    [Fact]
+    public void AComparisonOfTwoNonTemporalWidths_StillDischarges()
+    {
+        var run = Run("""
+            module Test.WidthMix
+
+            pure AtLeast(a: Int32, b: Integer): Boolean
+              verify "smoke" {
+                (1, 2) == false
+              }
+              proof "a value under another is not at least it" forall (a: Int32, b: Integer) where a < b {
+                (a, b) == false
+              }
+            {
+              return a >= b;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Verified,
+            Single(run, "a_value_under_another_is_not_at_least_it").State);
+    }
+
+    /// <summary>
+    /// Silence. A window is a `Duration`, which carries no temporal domain
+    /// because a `TimeSpan` spans the whole `Int64`. So a difference of two
+    /// instants still compares against one.
+    /// </summary>
+    [Fact]
+    public void AComparisonOfTwoWindows_StillDischarges()
+    {
+        var run = Run("""
+            module Test.WindowCompare
+
+            pure Ordered(a: Instant, b: Instant): Boolean
+              verify "smoke" {
+                ("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z") == true
+              }
+              proof "an ordered pair gives a window at or above zero" forall (a: Instant, b: Instant) where a <= b {
+                (a, b) == true
+              }
+            {
+              return (b - a) >= (a - a);
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Verified,
+            Single(run, "an_ordered_pair_gives_a_window_at_or_above_zero").State);
+    }
+
+    private readonly List<string> _dirs = new();
+
+    private VerifyRun Run(string source)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-rowtype-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        _dirs.Add(dir);
+        File.WriteAllText(Path.Combine(dir, "module.trulic"), source);
+        return VerifyRunner.Run(dir);
+    }
+
+    private static VerificationResult Single(VerifyRun run, string entryFragment)
+    {
+        var matches = run.Results
+            .Where(r => r.EntryName.Contains(entryFragment, StringComparison.Ordinal))
+            .ToList();
+        Assert.True(matches.Count == 1,
+            $"expected one result whose name carries '{entryFragment}':\n"
+            + string.Join("\n", run.Results.Select(r => $"  {r.EntryName} = {r.State} ({r.Message})")));
+        return matches[0];
+    }
+
+    public void Dispose()
+    {
+        foreach (var dir in _dirs)
+        {
+            try { Directory.Delete(dir, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        GC.SuppressFinalize(this);
+    }
+}
