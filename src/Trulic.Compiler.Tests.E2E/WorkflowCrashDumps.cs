@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="WorkflowCrashDumpTests"/>.
 /// </summary>
 /// <remarks>
-/// <para>Two rules, both derived from the files.</para>
+/// <para>Three rules, all derived from the files.</para>
 /// <list type="number">
 /// <item>A workflow with a <c>dotnet test</c> job must enable crash dumps.</item>
 /// <item>Each such job must create the dump directory before its first test
@@ -273,15 +273,39 @@ internal static class WorkflowCrashDumps
         workingDirectory is null
         || Normalize(Regex.Replace(workingDirectory, WorkspacePattern, "")).Length == 0;
 
+    /// <summary>
+    /// Resolves a path to its workspace-relative form. Only <c>.</c> and
+    /// <c>..</c> carry meaning. A <c>.</c> segment drops, and a <c>..</c>
+    /// segment ascends.
+    /// </summary>
+    /// <remarks>
+    /// An empty result means the workspace root, so an ascent must never
+    /// produce one. A bare <c>..</c> stays <c>..</c>, which no dump directory
+    /// can equal, and which is not the root.
+    /// </remarks>
     private static string Normalize(string path)
     {
-        var trimmed = path.Trim().Replace('\\', '/');
-        while (trimmed.StartsWith("./", StringComparison.Ordinal))
+        var segments = new List<string>();
+
+        foreach (var segment in path.Trim().Replace('\\', '/').Split('/'))
         {
-            trimmed = trimmed[2..];
+            if (segment.Length == 0 || segment.Equals(".", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (segment.Equals("..", StringComparison.Ordinal)
+                && segments.Count > 0
+                && !segments[^1].Equals("..", StringComparison.Ordinal))
+            {
+                segments.RemoveAt(segments.Count - 1);
+                continue;
+            }
+
+            segments.Add(segment);
         }
 
-        return trimmed.Trim('/').TrimEnd('.');
+        return string.Join("/", segments);
     }
 
     private static string JoinContinuations(string script) =>
@@ -428,10 +452,12 @@ internal static class WorkflowCrashDumps
 
             var segments = Regex.Replace(dumpName, WorkspacePattern, "")
                 .Split('/', '\\')
-                .Where(segment => segment.Length > 0)
+                .Where(segment => segment.Length > 0 && !segment.Equals(".", StringComparison.Ordinal))
                 .ToList();
 
-            return segments.Count >= 2 ? string.Join("/", segments[..^1]) : null;
+            // Both sides of the comparison run through one normalizer. A dot
+            // segment then cannot make two spellings of one path differ.
+            return segments.Count >= 2 ? Normalize(string.Join("/", segments[..^1])) : null;
         }
 
         private static YamlMappingNode? Map(YamlMappingNode? node, string key) =>

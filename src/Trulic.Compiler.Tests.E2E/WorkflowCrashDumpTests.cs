@@ -284,6 +284,35 @@ public class WorkflowCrashDumpTests
         Assert.Equal(NoCreate, Report(yaml));
     }
 
+    /// <summary>
+    /// An ascent is not the workspace root. A create under it lands outside the
+    /// workspace, while the dump path still points inside.
+    /// </summary>
+    [Fact]
+    public void AWorkingDirectoryThatAscends_MovesTheCreateAndIsReported()
+    {
+        var yaml = CompleteJob.Replace(
+            "    runs-on: ubuntu-latest\n",
+            "    runs-on: ubuntu-latest\n    defaults:\n      run:\n        working-directory: \"..\"\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(NoCreate, Report(yaml));
+    }
+
+    /// <summary>
+    /// A trailing dot segment names the same directory, so it must be accepted.
+    /// </summary>
+    [Fact]
+    public void ACreateNamingTheCurrentDirectory_IsAccepted()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: mkdir -p dumps",
+            "        run: mkdir -p dumps/.",
+            StringComparison.Ordinal);
+
+        Assert.Equal("", Report(yaml));
+    }
+
     [Fact]
     public void ARootedCreatePathSurvivesAWorkingDirectory()
     {
