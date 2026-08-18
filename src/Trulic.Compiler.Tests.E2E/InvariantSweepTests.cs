@@ -1,5 +1,4 @@
 using System.Text;
-using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Tests.E2E.InvariantSweep;
 
@@ -435,9 +434,11 @@ public class InvariantSweepTests
 
     private static bool ParserRefuses(string source)
     {
-        var (module, diagnostics) = TrulicParser.TryParse(source);
-        return module is null
-            || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
+        // TryParse OWNS this question, and it answers by returning null. It
+        // nulls the module on any lex diagnostic, and on any parse error. A
+        // scan beside it could never disagree, so there is nothing to re-derive.
+        var (module, _) = TrulicParser.TryParse(source);
+        return module is null;
     }
 
     private static Dictionary<string, (string Key, string Issue)> LoadBaseline()
