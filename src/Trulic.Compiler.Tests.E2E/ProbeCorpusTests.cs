@@ -9,7 +9,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// Sweeps the <c>probes/</c> corpus — verbatim repro modules captured from
 /// adversarial review rounds (#615) — and classifies each probe against the
-/// core invariant <em>"if <c>compile check</c> passes, the emitted C#\n/// compiles"</em>. The classification is asserted against the probe's
+/// core invariant <em>"if <c>compile check</c> passes, the emitted C#
+/// compiles"</em>. The classification is asserted against the probe's
 /// committed <c>expected.txt</c> <b>exactly, in both directions</b>
 /// (turnstile): a probe whose bug gets fixed flips classification and fails
 /// this sweep until the manifest records the fix, and a regression flips it
@@ -97,7 +98,7 @@ public class ProbeCorpusTests
     {
         var complaint = ProbeProgramRoots.Complaint("p", Structure(2, ["P.One", "P.Two"]), null);
 
-        Assert.Contains("holds 2 program roots: P.One, P.Two", complaint, StringComparison.Ordinal);
+        Assert.Contains("holds 2 programs: P.One, P.Two", complaint, StringComparison.Ordinal);
         Assert.Contains("agreement-pin: <reason>", complaint, StringComparison.Ordinal);
     }
 
@@ -123,7 +124,7 @@ public class ProbeCorpusTests
         // A type that emits uncompilable C# is a legal probe. It needs no
         // function, so one declarations-only module is not a complaint.
         Assert.Null(ProbeProgramRoots.Complaint(
-            "p", new ProbeStructure(1, ["A.Types"], [], Closures()), null));
+            "p", new ProbeStructure(1, ["A.Types"], [], Closures(), [], []), null));
     }
 
     [Fact]
@@ -161,8 +162,65 @@ public class ProbeCorpusTests
         var structure = ProbeProgramRoots.Read(dir);
 
         Assert.Equal(["P.One", "P.Two"], structure.ProgramRoots);
-        Assert.Contains("holds 2 program roots", ProbeProgramRoots.Complaint("p", structure, null),
+        Assert.Contains("holds 2 programs", ProbeProgramRoots.Complaint("p", structure, null),
             StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OneProgramGate_NamesTheModule_TwoFilesBothDeclare()
+    {
+        // The classifier handles this directory, so a probe pinning the
+        // duplicate-module diagnostic is a legal capture. The gate must
+        // complain in words rather than throw a key collision.
+        var dir = WriteProbe(
+            ("A1.trulic", "module A\npure One(n: Integer): Integer { return n; }\n"),
+            ("A2.trulic", "module A\npure Two(n: Integer): Integer { return n; }\n"));
+
+        var complaint = ProbeProgramRoots.Complaint("p", ProbeProgramRoots.Read(dir), null);
+
+        Assert.Contains("declares A in more than one file", complaint, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OneProgramGate_AcceptsAnImportCycle_AsOneProgram()
+    {
+        // A directory pinning the import-cycle diagnostic has no import root
+        // at all. Refusing it would make that probe unaddable.
+        var dir = WriteProbe(
+            ("P.A.trulic", "module P.A\nimport P.B\npure One(n: Integer): Integer { return n; }\n"),
+            ("P.B.trulic", "module P.B\nimport P.A\npure Two(n: Integer): Integer { return n; }\n"));
+        var structure = ProbeProgramRoots.Read(dir);
+
+        Assert.Empty(structure.ImportRoots);
+        Assert.Equal(1, structure.ProgramCount);
+        Assert.Null(ProbeProgramRoots.Complaint("p", structure, null));
+    }
+
+    [Fact]
+    public void OneProgramGate_RefusesACycle_BesideAnIndependentRoot()
+    {
+        var dir = WriteProbe(
+            ("P.A.trulic", "module P.A\nimport P.B\npure One(n: Integer): Integer { return n; }\n"),
+            ("P.B.trulic", "module P.B\nimport P.A\npure Two(n: Integer): Integer { return n; }\n"),
+            ("Z.C.trulic", "module Z.C\npure Three(n: Integer): Integer { return n; }\n"));
+
+        var complaint = ProbeProgramRoots.Complaint("p", ProbeProgramRoots.Read(dir), null);
+
+        Assert.Contains("holds 2 programs", complaint, StringComparison.Ordinal);
+        Assert.Contains("Z.C", complaint, StringComparison.Ordinal);
+        // Every refusal names its modules. A cycle is named by its members.
+        Assert.Contains("cycle(P.A -> P.B)", complaint, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OneProgramGate_IgnoresATypesOnlyCycle_BesideOneRoot()
+    {
+        var dir = WriteProbe(
+            ("P.A.trulic", "module P.A\nimport P.B\ntype Flag: Integer\n"),
+            ("P.B.trulic", "module P.B\nimport P.A\ntype Mark: Integer\n"),
+            ("Z.C.trulic", "module Z.C\npure Three(n: Integer): Integer { return n; }\n"));
+
+        Assert.Null(ProbeProgramRoots.Complaint("p", ProbeProgramRoots.Read(dir), null));
     }
 
     [Fact]
@@ -213,7 +271,7 @@ public class ProbeCorpusTests
     }
 
     private static ProbeStructure Structure(int moduleCount, IReadOnlyList<string> roots) =>
-        new(moduleCount, roots, roots, Closures(roots));
+        new(moduleCount, roots, roots, Closures(roots), [], []);
 
     private static Dictionary<string, IReadOnlyList<string>> Closures(
         IReadOnlyList<string>? roots = null)
@@ -443,11 +501,21 @@ public class ProbeCorpusTests
 }
 
 /// <summary>The shape of one probe directory, as the one-program rule reads it.</summary>
+/// <param name="CycleGroups">Code-carrying modules no import root reaches. Each
+/// group is one import cycle, and counts as one program.</param>
+/// <param name="DuplicateModules">Module names two files in the directory both
+/// declare. The directory cannot be read as a graph until they differ.</param>
 internal sealed record ProbeStructure(
     int ModuleCount,
     IReadOnlyList<string> ImportRoots,
     IReadOnlyList<string> ProgramRoots,
-    IReadOnlyDictionary<string, IReadOnlyList<string>> ClosureFiles);
+    IReadOnlyDictionary<string, IReadOnlyList<string>> ClosureFiles,
+    IReadOnlyList<IReadOnlyList<string>> CycleGroups,
+    IReadOnlyList<string> DuplicateModules)
+{
+    /// <summary>Every independent program the directory holds.</summary>
+    public int ProgramCount => ProgramRoots.Count + CycleGroups.Count;
+}
 
 /// <summary>
 /// The gate for the one-program rule. That rule, and the property defining a
@@ -466,6 +534,17 @@ internal static class ProbeProgramRoots
 {
     public static string? Complaint(string probeName, ProbeStructure s, string? agreementPin)
     {
+        // Two files declaring one module name leave no graph to read. Say so,
+        // rather than letting a dictionary throw a key collision that names
+        // neither the probe nor the files.
+        if (s.DuplicateModules.Count > 0)
+        {
+            return $"Probe '{probeName}' declares {string.Join(", ", s.DuplicateModules)} in more " +
+                   "than one file.\nThe one-program rule reads the directory's import graph, and " +
+                   "a repeated module name gives two nodes one identity. Rename one module. A " +
+                   "probe that pins the duplicate-module diagnostic belongs in its own directory.";
+        }
+
         if (agreementPin is not null)
         {
             return s.ProgramRoots.Count >= 2 ? null
@@ -474,24 +553,28 @@ internal static class ProbeProgramRoots
                   "agree; with one root there is no agreement to pin. Remove the line.";
         }
 
-        if (s.ProgramRoots.Count >= 2)
+        if (s.ProgramCount >= 2)
         {
-            return $"Probe '{probeName}' holds {s.ProgramRoots.Count} program roots: " +
-                   $"{string.Join(", ", s.ProgramRoots)}.\n" +
-                   "One expected.txt classifies one compilation, so independent roots mask each " +
-                   "other — a fix that breaks one leaves the sweep green on the other. Split the " +
-                   "directory into one probe for each root, or, when the directory exists to pin " +
-                   "that the roots agree, add an 'agreement-pin: <reason>' line to expected.txt.";
+            var named = s.ProgramRoots
+                .Concat(s.CycleGroups.Select(g => $"cycle({string.Join(" -> ", g)})"))
+                .ToList();
+            return $"Probe '{probeName}' holds {s.ProgramCount} programs: " +
+                   $"{string.Join(", ", named)}.\n" +
+                   "One expected.txt classifies one compilation, so independent programs mask " +
+                   "each other — a fix that breaks one leaves the sweep green on the other. " +
+                   "Split the directory into one probe for each program, or, when the directory " +
+                   "exists to pin that they agree, add an 'agreement-pin: <reason>' line to " +
+                   "expected.txt.";
         }
 
-        if (s.ProgramRoots.Count == 0 && s.ModuleCount >= 2 && s.ImportRoots.Count != 1)
+        if (s.ProgramCount == 0 && s.ImportRoots.Count >= 2)
         {
-            return $"Probe '{probeName}' holds {s.ModuleCount} modules, no program root, and " +
-                   $"{s.ImportRoots.Count} import roots: {string.Join(", ", s.ImportRoots)}.\n" +
+            return $"Probe '{probeName}' holds {s.ModuleCount} modules and no program root, " +
+                   $"under {s.ImportRoots.Count} import roots: " +
+                   $"{string.Join(", ", s.ImportRoots)}.\n" +
                    "A directory of pure declarations is a legal probe, but only when its modules " +
                    "form ONE import closure. Two or more import roots are two independent " +
-                   "programs. None at all is an import cycle this gate cannot read. Split the " +
-                   "directory, or import the shared modules.";
+                   "programs. Split the directory, or import the shared modules.";
         }
 
         return null;
@@ -529,6 +612,7 @@ internal static class ProbeProgramRoots
     {
         var modules = new List<Trulic.Compiler.Ast.ModuleDecl>();
         var fileOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        var duplicates = new List<string>();
         foreach (var file in Directory.GetFiles(probeDir, "*.trulic")
             .OrderBy(f => f, StringComparer.Ordinal))
         {
@@ -536,12 +620,21 @@ internal static class ProbeProgramRoots
             {
                 var module = TrulicParser.Parse(File.ReadAllText(file));
                 modules.Add(module);
-                fileOf[module.Name] = file;
+                if (!fileOf.TryAdd(module.Name, file))
+                    duplicates.Add(module.Name);
             }
             catch (ParseException ex)
             {
                 Assert.Fail($"Fixture '{file}' failed to PARSE: {ex.Message}");
             }
+        }
+
+        if (duplicates.Count > 0)
+        {
+            return new ProbeStructure(
+                modules.Count, [], [], new Dictionary<string, IReadOnlyList<string>>(), [],
+                duplicates.Distinct(StringComparer.Ordinal)
+                    .OrderBy(n => n, StringComparer.Ordinal).ToList());
         }
 
         var present = new HashSet<string>(modules.Select(m => m.Name), StringComparer.Ordinal);
@@ -571,7 +664,52 @@ internal static class ProbeProgramRoots
                 .Select(name => fileOf[name]).ToList(),
             StringComparer.Ordinal);
 
-        return new ProbeStructure(modules.Count, importRoots, programRoots, closures);
+        // A module no import root reaches sits in an import cycle. Every
+        // member is imported, so none is a root. Without this the whole cycle
+        // would be invisible to the count.
+        var reached = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var root in importRoots)
+            reached.UnionWith(Closure(root, importsOf));
+        var orphans = present.Where(name => !reached.Contains(name))
+            .OrderBy(name => name, StringComparer.Ordinal).ToList();
+        var cycleGroups = Components(orphans, importsOf)
+            .Where(group => group.Any(carriesCode.Contains))
+            .ToList();
+
+        return new ProbeStructure(
+            modules.Count, importRoots, programRoots, closures, cycleGroups, []);
+    }
+
+    private static List<IReadOnlyList<string>> Components(
+        IReadOnlyList<string> members, Dictionary<string, IReadOnlyList<string>> importsOf)
+    {
+        var pool = new HashSet<string>(members, StringComparer.Ordinal);
+        var groups = new List<IReadOnlyList<string>>();
+        foreach (var start in members)
+        {
+            if (!pool.Remove(start))
+                continue;
+            var group = new List<string> { start };
+            var pending = new Stack<string>();
+            pending.Push(start);
+            while (pending.Count > 0)
+            {
+                var here = pending.Pop();
+                var touching = importsOf[here]
+                    .Concat(pool.Where(other => importsOf[other].Contains(here)));
+                foreach (var next in touching.ToList())
+                {
+                    if (pool.Remove(next))
+                    {
+                        group.Add(next);
+                        pending.Push(next);
+                    }
+                }
+            }
+            group.Sort(StringComparer.Ordinal);
+            groups.Add(group);
+        }
+        return groups;
     }
 
     private static HashSet<string> Closure(
@@ -671,7 +809,8 @@ internal sealed record ProbeManifest(
                 // pinned code is contains-matched — NOT exact-set like the
                 // Roslyn fingerprint — because the diagnostic SET on an
                 // invalid program legitimately grows as other analyzers
-                // evolve; the probe's contract is "refused BY this\n// diagnostic", not "refused by exactly these".
+                // evolve; the probe's contract is "refused BY this
+                // diagnostic", not "refused by exactly these".
                 Assert.True(codes.Count == 1,
                     $"{path}: 'rejected' must pin exactly the one refusing diagnostic code " +
                     $"(\"rejected TRULIC2098\"); found '{string.Join(" ", codes)}'.");
