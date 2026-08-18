@@ -381,6 +381,69 @@ public class WorkflowCrashDumpTests
         Assert.Equal("", Report(yaml));
     }
 
+    /// <summary>
+    /// A conditional test step may skip while a later test step still runs.
+    /// Its create therefore cannot cover the job.
+    /// </summary>
+    [Fact]
+    public void ACreateInAConditionalTestStep_DoesNotCoverALaterTestStep()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              suites:
+                steps:
+                  - if: github.event_name == 'push'
+                    run: |
+                      mkdir -p dumps
+                      dotnet test src/A/A.csproj
+
+                  - run: dotnet test src/B/B.csproj
+
+                  - name: Upload crash dumps
+                    if: failure()
+                    uses: actions/upload-artifact@v4
+                    with:
+                      path: dumps/**
+            """;
+
+        Assert.Equal(NoCreate, Report(yaml));
+    }
+
+    /// <summary>
+    /// A shell comment naming the command must not cut the create out of the
+    /// part that runs before the test.
+    /// </summary>
+    [Fact]
+    public void AShellCommentNamingTheCommand_DoesNotHideTheCreate()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              suites:
+                steps:
+                  - name: Unit Tests
+                    run: |
+                      # we dotnet test below
+                      mkdir -p dumps
+                      dotnet test src/A/A.csproj
+
+                  - name: Upload crash dumps
+                    if: failure()
+                    uses: actions/upload-artifact@v4
+                    with:
+                      path: dumps/**
+            """;
+
+        Assert.Equal("", Report(yaml));
+    }
+
     [Fact]
     public void ACreateAfterTheTestInTheSameScript_IsReported()
     {
@@ -499,6 +562,8 @@ public class WorkflowCrashDumpTests
     [InlineData("if: ${{ !failure() }}")]
     [InlineData("if: ${{ !always() }}")]
     [InlineData("if: ${{ failure() == false }}")]
+    [InlineData("if: ${{ failure() == False }}")]
+    [InlineData("if: ${{ always() == FALSE }}")]
     [InlineData("if: ${{ cancelled() }}")]
     public void AnUploadThatSkipsFailedRuns_IsReported(string condition)
     {

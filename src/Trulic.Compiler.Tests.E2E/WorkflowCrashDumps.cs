@@ -32,7 +32,7 @@ internal static class WorkflowCrashDumps
 {
     private const string EnableKey = "DOTNET_DbgEnableMiniDump";
     private const string DumpNameKey = "DOTNET_DbgMiniDumpName";
-    private const string RootMarker = "";
+    private const string RootMarker = "\u0001";
     private const string WorkspacePattern = @"\$\{\{[^}]*\}\}|\$\{?GITHUB_WORKSPACE\}?";
 
     /// <summary>
@@ -146,8 +146,13 @@ internal static class WorkflowCrashDumps
     /// <summary>
     /// A create counts when it always runs, and when it lands where the dump
     /// path points. A create earlier in the first test step's own script also
-    /// counts. It shares that step's condition, and it runs first.
+    /// counts. That step must carry no condition of its own.
     /// </summary>
+    /// <remarks>
+    /// The check is positional, not an execution check. It reads where the
+    /// create sits, not whether the shell reaches it. A create behind an
+    /// <c>if</c> in the script, or after an <c>exit</c>, still counts.
+    /// </remarks>
     private static bool Creates(Job job, Workflow workflow)
     {
         var earlier = job.Steps.Take(job.FirstTestStep);
@@ -156,13 +161,16 @@ internal static class WorkflowCrashDumps
             return true;
         }
 
+        // A conditional test step may skip while a later test step still runs.
+        // Its create cannot cover the job.
         var test = job.Steps[job.FirstTestStep];
 
-        return CreatesIn(BeforeTheTest(test.Run), test, job, workflow);
+        return test.If is null && CreatesIn(BeforeTheTest(test.Run), test, job, workflow);
     }
 
     /// <summary>
-    /// The part of a script that runs before its first <c>dotnet test</c>.
+    /// The part of a script before its first <c>dotnet test</c>. Shell comments
+    /// go first, so a comment naming the command cannot cut the part short.
     /// </summary>
     private static string? BeforeTheTest(string? script)
     {
@@ -171,7 +179,7 @@ internal static class WorkflowCrashDumps
             return null;
         }
 
-        var joined = JoinContinuations(script);
+        var joined = JoinContinuations(WithoutShellComments(script));
         var match = Regex.Match(joined, @"\bdotnet\s+test\b");
 
         return match.Success ? joined[..match.Index] : null;
@@ -255,11 +263,11 @@ internal static class WorkflowCrashDumps
     /// no <c>== false</c> follows.
     /// </summary>
     private static bool Calls(string expression, string function) =>
-        Regex.IsMatch(expression, @"(?<![!\w])" + function + @"\s*\(\s*\)(?!\s*==\s*false)");
+        Regex.IsMatch(expression, @"(?<![!\w])" + function + @"\s*\(\s*\)(?!\s*==\s*(?i:false))");
 
     private static bool Negates(string expression, string function) =>
         Regex.IsMatch(expression, @"!\s*" + function + @"\s*\(\s*\)")
-        || Regex.IsMatch(expression, function + @"\s*\(\s*\)\s*==\s*false");
+        || Regex.IsMatch(expression, function + @"\s*\(\s*\)\s*==\s*(?i:false)");
 
     private static bool IsWorkspaceRoot(string? workingDirectory) =>
         workingDirectory is null
