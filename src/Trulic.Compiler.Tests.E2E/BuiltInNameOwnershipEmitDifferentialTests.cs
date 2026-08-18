@@ -73,8 +73,13 @@ public class BuiltInNameOwnershipEmitDifferentialTests
     private const string ManifestRow = "the row reads both spellings as one span";
 
     /// <summary>
-    /// The declared function's own row. It calls that function directly, so it
-    /// says nothing about how a bare name resolves.
+    /// The declared function's own row. <c>("P180D")</c> is the ARGUMENT list,
+    /// not a literal beside a literal. So the row calls the function, and it
+    /// reports <c>Fail</c> when the body stops echoing its argument.
+    /// <para>
+    /// The row calls that declaration directly. So it says nothing about how a
+    /// bare name resolves, and the seam's mutation leaves it green.
+    /// </para>
     /// </summary>
     private const string DeclaredFunctionRow = "the declared function returns its argument";
 
