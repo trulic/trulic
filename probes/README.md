@@ -132,8 +132,13 @@ diagnostic.** That repro needs two files declaring one module name, because a
 file holds exactly one module. The gate refuses every such directory, with no
 exemption, so no directory can pin that code. The refusal is the conservative
 choice. A repeated name gives two nodes one identity, so the import graph
-cannot say how many programs the directory holds. No probe needs this
-today either. Raise it when one does.
+cannot say how many programs the directory holds.
+
+Closing the gap needs no new exception. Count a duplicated name as **one**
+program, because the two files are one indistinguishable node. That is the rule
+already applied to an orphan component. Duplicates beside an independent root
+would then still be two programs, and still refused. No probe needs this today
+either. Raise it when one does.
 
 ## Capture rule
 
