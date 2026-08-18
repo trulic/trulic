@@ -23,18 +23,20 @@ namespace Trulic.Verification.Smt;
 ///         operands, which under the <c>Decimal</c>-as-<c>Real</c> encoding
 ///         would let the solver accept a model the runtime would round or
 ///         reject.</item>
-///   <item>The <see cref="RoundedDivisionExpr"/> form in any of its modes
-///         (<c>HalfUp</c>, <c>HalfEven</c>, <c>Floor</c>, <c>Ceiling</c>,
-///         <c>HalfDown</c>, <c>Truncate</c>, <c>Away</c>).</item>
+///   <item>The <see cref="RoundedDivisionExpr"/> form, in every mode but the
+///         exact whole-number division <see cref="ExactIntegerDivision"/>
+///         names (#807).</item>
 ///   <item>A function call whose target is not resolvable inside the visible
 ///         module — extern or imported functions the walk cannot inspect.</item>
 /// </list>
 ///
-/// <para>Detection runs purely on AST shape, with no type inference and no
-/// solver call. A future widening (interval analysis closing some <c>/</c>
-/// cases, fixed-point bit-vector tier accepting some <c>rounded</c> cases)
-/// can relax the predicate without changing its contract — the gate stays a
-/// pure AST walk, only the accept set grows.</para>
+/// <para>The walk runs before any solver call, and it reads the AST alone.
+/// One question needs a TYPE: whether a <c>rounded</c> division is over whole
+/// numbers (#807). That answer comes from the binder, over the same expression
+/// roots this walk covers. A future widening can relax the predicate without
+/// changing its contract. Interval analysis could close some <c>/</c> cases.
+/// A fixed-point bit-vector tier could accept more <c>rounded</c> cases. The
+/// gate stays solver-free, and only the accept set grows.</para>
 /// </summary>
 public static class ProofRefusalPredicate
 {

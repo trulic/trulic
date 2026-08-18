@@ -3213,7 +3213,7 @@ The proof discharge engine (§6.9) encodes `Decimal` and `Money` as Z3 `Real`. U
 
 **Whole-number division is the exception, and it is exact.** `n / k rounded Floor to 0` over `Integer`, `Int32` or `Int64` operands encodes to Z3's `Int` division. That division rounds toward negative infinity, exactly as the runtime does. The divisor must be a positive whole literal, because Z3's `div` agrees with the floor for a positive divisor only. There is no `%` token; the remainder is `n - (n / k rounded Floor to 0) * k`, and it discharges through the same encoding. Every other rounding mode over a whole number refuses, and so does a scale other than `to 0`.
 
-A refused proof reports `TRULIC3006` and produces the `refused` verification outcome (ADR-0002, §6.9.3). Refusal is by design, not a missing tier — the soundness gate runs as a pure AST walk before any solver invocation. Options when a proof is refused:
+A refused proof reports `TRULIC3006` and produces the `refused` verification outcome (ADR-0002, §6.9.3). Refusal is by design, not a missing tier. The soundness gate runs before any solver invocation, and it reads the source rather than a model. Options when a proof is refused:
 
 - Downgrade the claim to a `conjecture` if randomised sampling is enough evidence.
 - Rewrite the assertion to avoid the refused operator (e.g. multiply by the divisor instead of dividing).
