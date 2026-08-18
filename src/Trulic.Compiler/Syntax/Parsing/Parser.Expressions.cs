@@ -269,15 +269,21 @@ public sealed partial class Parser
 
     /// <summary>
     /// Keyword tokens that may appear as intrinsic method names after a dot
-    /// (<c>.map()</c>, <c>.some()</c>, <c>.exists()</c>, <c>.forall()</c>) —
-    /// accepted only with a lowercase lexeme.
+    /// (<c>.map()</c>, <c>.some()</c>, <c>.exists()</c>, <c>.forall()</c>,
+    /// <c>.in()</c>) — accepted only with a lowercase lexeme.
+    /// <para>
+    /// <c>in</c> joins the list for <c>at.in(zone)</c>, the projection from the
+    /// timeline to a civil label (ADR-0029). No parser rule reads
+    /// <see cref="TokenKind.In"/> anywhere else, so the lexeme is free in this
+    /// position.
+    /// </para>
     /// </summary>
     private string ParseMemberName()
     {
         if (IsAnyName(Kind))
             return Advance().Value;
 
-        if (Kind is TokenKind.Map or TokenKind.Some or TokenKind.Exists or TokenKind.Forall
+        if (KeywordMemberNames.Contains(Kind)
             && Current.Value.Length > 0 && char.IsLower(Current.Value[0]))
         {
             return Advance().Value;
@@ -288,6 +294,17 @@ public sealed partial class Parser
             Current,
             expected: ["Identifier"]);
     }
+
+    /// <summary>
+    /// The keyword token kinds a member position accepts. Published so the LSP
+    /// colours exactly these as members rather than as keywords, instead of
+    /// carrying a second list that drifts from this one.
+    /// </summary>
+    public static readonly IReadOnlyCollection<TokenKind> KeywordMemberNames =
+        new HashSet<TokenKind>
+        {
+            TokenKind.Map, TokenKind.Some, TokenKind.Exists, TokenKind.Forall, TokenKind.In,
+        };
 
     // -------------------------------------------------------------------------
     // Call arguments and lambdas

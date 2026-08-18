@@ -1,3 +1,6 @@
+using System;
+using System.Linq;
+using Trulic.Compiler.Syntax.Parsing;
 using Trulic.Lsp.Handlers;
 
 namespace Trulic.Lsp.Tests;
@@ -364,5 +367,66 @@ public class SemanticTokensHandlerTests
                 ch + length <= lines[line].Length,
                 $"token at line {line} col {ch} length {length} overruns the {lines[line].Length}-char line");
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // A keyword in a member position
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// The parser accepts a small set of keyword lexemes after a dot, and
+    /// `.in(zone)` joins it (ADR-0029). A member is not a keyword, so a member
+    /// position must not colour as one — otherwise `at.in(zone)` reads as
+    /// control flow in the editor.
+    /// <para>
+    /// The axis is DERIVED from the parser's own allow-list, so a keyword added
+    /// to that list is coloured here with no second edit.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void EveryKeywordAMemberPositionAccepts_ColoursAsAMember()
+    {
+        var lexemes = Parser.KeywordMemberNames
+            .Select(LexemeOf)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.NotEmpty(lexemes);
+
+        foreach (var lexeme in lexemes)
+        {
+            var source = "module T.M\npure F(): Boolean { return x." + lexeme + "(y); }";
+            var tokens = Tokenize(source);
+            var member = Single(tokens, lexeme);
+
+            Assert.Equal(TrulicSemanticTokenTypes.Function, member.Type);
+        }
+    }
+
+    /// <summary>
+    /// The same lexeme OUTSIDE a member position keeps its keyword colour, so
+    /// the reading above narrows nothing it should not.
+    /// </summary>
+    [Fact]
+    public void TheSameKeywordOutsideAMemberPosition_StaysAKeyword()
+    {
+        var tokens = Tokenize(
+            "module T.M\npure F(xs: List<Integer>): Boolean { return forall x in xs { x > 0 }; }");
+
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, Single(tokens, "in").Type);
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, Single(tokens, "forall").Type);
+    }
+
+    private static string LexemeOf(TokenKind kind) =>
+        Token.Keywords.First(pair => pair.Value == kind).Key;
+
+    /// <summary>The one encoded row whose token carries
+    /// <paramref name="lexeme"/>.</summary>
+    private static (int Line, int Char, int Length, int Type) Single(
+        IReadOnlyList<Token> tokens, string lexeme)
+    {
+        var subject = tokens.Single(t => t.Value == lexeme);
+        return Decode(SemanticTokensEncoder.Encode(tokens))
+            .Single(row => row.Line == subject.Line - 1 && row.Char == subject.Column - 1);
     }
 }

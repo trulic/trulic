@@ -111,6 +111,25 @@ public class PurityGateTests : IDisposable
     [InlineData("random", "return System.BitConverter.GetBytes(new System.Random().Next());", "System.Random")]
     [InlineData("environment", "return System.Text.Encoding.UTF8.GetBytes(System.Environment.MachineName);", "System.Environment")]
     [InlineData("crypto-rng", "var b = new byte[4]; System.Security.Cryptography.RandomNumberGenerator.Fill(b); return b;", "RandomNumberGenerator")]
+    // The host reads zone rules from the operating system and names zones
+    // differently on each platform, so two machines disagree while both rules
+    // stay pure. Trulic ships its own release (#795, ADR-0029).
+    [InlineData("host-zone-data", "return System.Text.Encoding.UTF8.GetBytes(System.TimeZoneInfo.Local.Id);", "System.TimeZoneInfo")]
+    [InlineData("host-zone-lookup", "return System.Text.Encoding.UTF8.GetBytes(System.TimeZoneInfo.FindSystemTimeZoneById(\"UTC\").Id);", "System.TimeZoneInfo")]
+    // Six routes turn a value into another value using the machine's zone, and
+    // none of them names a zone in the source text. Each was ALLOWED while only
+    // the named API was banned (#795, ADR-0029).
+    [InlineData("zone-to-local-time", "return System.BitConverter.GetBytes(new System.DateTime(2026, 1, 1).ToLocalTime().Ticks);", "ToLocalTime")]
+    [InlineData("zone-to-universal-time", "return System.BitConverter.GetBytes(new System.DateTime(2026, 1, 1).ToUniversalTime().Ticks);", "ToUniversalTime")]
+    [InlineData("zone-offset-to-local-time", "return System.BitConverter.GetBytes(System.DateTimeOffset.UnixEpoch.ToLocalTime().Ticks);", "ToLocalTime")]
+    [InlineData("zone-local-date-time", "return System.BitConverter.GetBytes(System.DateTimeOffset.UnixEpoch.LocalDateTime.Ticks);", "LocalDateTime")]
+    [InlineData("zone-local-kind", "return System.BitConverter.GetBytes((int)System.DateTimeKind.Local);", "Local")]
+    [InlineData("zone-implicit-promotion", "System.DateTimeOffset o = new System.DateTime(2026, 1, 1); return System.BitConverter.GetBytes(o.Ticks);", "DateTimeOffset")]
+    // The same promotion written out. The denylist cannot express it: matching
+    // drops the signature, so banning the constructor by name would take the
+    // legal two-argument form with it.
+    [InlineData("zone-explicit-promotion", "return System.BitConverter.GetBytes(new System.DateTimeOffset(new System.DateTime(2026, 1, 1)).Ticks);", "DateTimeOffset")]
+    [InlineData("zone-target-typed-promotion", "System.DateTimeOffset o = new(new System.DateTime(2026, 1, 1)); return System.BitConverter.GetBytes(o.Ticks);", "DateTimeOffset")]
     public void ImpureApi_FiresTrulic3011_NamingTheApi(string _, string body, string expectedSymbolFragment)
     {
         var run = RunWithImpl("Bytes", body);
@@ -537,5 +556,50 @@ public class PurityGateTests : IDisposable
                 d.Code == DiagnosticCodes.ExternImplFileNotFound && d.Message.Contains("symbolic link"));
         }
         finally { File.Delete(outside); }
+    }
+
+    /// <summary>
+    /// The denylist reader refuses an entry that carries a signature.
+    /// <para>
+    /// An entry is stored VERBATIM, and the lookup key is the doc id with its
+    /// signature removed. So such an entry can never match. It reads as a rule
+    /// and is not one. This drives the real reader over a synthetic entry. A
+    /// gate on a string in the file certifies only the string.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void ADenylistEntryCarryingASignature_IsRefusedAtLoad()
+    {
+        var thrown = Assert.Throws<InvalidOperationException>(() =>
+            Purity.PurityGate.ReadBannedSymbols(
+                new StringReader("M:System.DateTimeOffset.#ctor(System.DateTime)")));
+
+        Assert.Contains("#ctor(System.DateTime)", thrown.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The signature-free spellings still load, so the guard above bites on the
+    /// signature rather than on the entry shape.
+    /// </summary>
+    [Fact]
+    public void ASignatureFreeEntry_Loads()
+    {
+        var loaded = Purity.PurityGate.ReadBannedSymbols(new StringReader(
+            "# a note\nT:System.TimeZoneInfo\nM:System.DateTimeOffset.#ctor ; banned\n"));
+
+        Assert.Equal(
+            new[] { "M:System.DateTimeOffset.#ctor", "T:System.TimeZoneInfo" },
+            loaded.OrderBy(e => e, StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>The SHIPPED denylist loads, so the guard is not a rule the
+    /// committed file already breaks.</summary>
+    [Fact]
+    public void TheShippedDenylist_Loads()
+    {
+        var run = RunWithImpl("Integer", "return 1;");
+
+        Assert.DoesNotContain(
+            run.Diagnostics, d => d.Code == DiagnosticCodes.ImpureExternImplementation);
     }
 }

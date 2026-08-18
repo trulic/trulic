@@ -1557,6 +1557,15 @@
                     "kind": "equality",
                     "value": "EqualityEncoding.ByValue"
                   }
+                },
+                {
+                  "inputs": [
+                    "\"Zone\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
                 }
               ]
             },
@@ -1645,6 +1654,15 @@
                 {
                   "inputs": [
                     "\"OrderStatus\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.Inexpressible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"DayOfWeek\""
                   ],
                   "expected": {
                     "kind": "equality",

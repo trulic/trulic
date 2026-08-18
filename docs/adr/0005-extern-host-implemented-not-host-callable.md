@@ -70,9 +70,14 @@ ingested impl trees and rejects impurity as `TRULIC3011`. The model is a
   `System.Security.Cryptography` (the pure hashers stay usable; only the RNG
   types are banned) and `System.IO` (in-memory streams stay; only filesystem
   types are banned).
-- A small non-symbol complement flags what a symbol denylist cannot express:
-  `unsafe`/pointer/`stackalloc`/`fixed`, and **mutable static fields** (static
-  fields that are neither `const` nor `readonly`).
+- A small non-symbol complement flags what a symbol denylist cannot express.
+  It holds `unsafe`/pointer/`stackalloc`/`fixed`. It holds **mutable static
+  fields**, which are static fields that are neither `const` nor `readonly`.
+  It also holds the **zone promotion** of a zone-less value to an instant.
+  The promotion takes the machine's offset. It is the only host-zone route a
+  denylist entry cannot name. The compiler inserts one spelling. The other
+  needs a bare `#ctor`, and that takes the legal two-argument form with it
+  (#795, ADR-0029).
 - The **closed reference set** the pipeline already imposes (`TPA +
   Trulic.Runtime`) means a call into any third-party assembly does not resolve
   at all — impurity cannot be laundered through a NuGet package, because the

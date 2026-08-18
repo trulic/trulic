@@ -66,14 +66,16 @@ public class CollectionIntrinsicReceiverGridTests
     [Fact]
     public void Grid_CoversEveryListIntrinsic()
     {
-        // `split` / `toLower` / `toUpper` take a String receiver, and
-        // `containsKey` / `keys` / `values`
-        // a Map, so none is applicable to this grid's List receiver. Everything
-        // else is. The Map read-back members are crossed against a Map receiver
-        // in CollectionMapIntrinsicsE2ETests instead (#729).
+        // `split` / `toLower` / `toUpper` take a String receiver,
+        // `containsKey` / `keys` / `values` a Map, and `in` an Instant, so none
+        // is applicable to this grid's List receiver. Everything else is. The
+        // Map read-back members are crossed against a Map receiver in
+        // CollectionMapIntrinsicsE2ETests instead (#729), and `in` against the
+        // whole built-in vocabulary in ProjectionReceiverTests (compiler
+        // tests, #795).
         var notListMembers = new HashSet<string>(StringComparer.Ordinal)
         {
-            "split", "toLower", "toUpper", "containsKey", "keys", "values",
+            "split", "toLower", "toUpper", "containsKey", "keys", "values", "in",
         };
         // Each alias lowers through the identical emitter branch as the member
         // the axes already carry, so one representative of each family is the

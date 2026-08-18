@@ -1,0 +1,2 @@
+status: invariant-violation CS0104
+issue: #812

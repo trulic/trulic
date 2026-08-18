@@ -12,15 +12,19 @@ namespace Trulic.Compiler.CodeGen.TypeMappingPolicy.Verification;
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal static class __TrulicVerificationManifest
 {
+    /// <summary>The bundled time zone release this manifest was built
+    /// against (ADR-0029).</summary>
+    public const string ZoneDataVersion = "2025b";
+
     public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]
     {
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case1",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 21,
+            Line: 23,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 10727123683480302979UL,
+            LogicHash: 8325079198195715160UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -47,10 +51,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case2",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 22,
+            Line: 24,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 10727123683480302979UL,
+            LogicHash: 8325079198195715160UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -77,10 +81,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case3",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 23,
+            Line: 25,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 10727123683480302979UL,
+            LogicHash: 8325079198195715160UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -107,10 +111,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case4",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 24,
+            Line: 26,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 10727123683480302979UL,
+            LogicHash: 8325079198195715160UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -137,10 +141,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case5",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 25,
+            Line: 27,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 10727123683480302979UL,
+            LogicHash: 8325079198195715160UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -167,10 +171,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case6",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 26,
+            Line: 28,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 10727123683480302979UL,
+            LogicHash: 8325079198195715160UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -197,10 +201,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case7",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 27,
+            Line: 29,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 10727123683480302979UL,
+            LogicHash: 8325079198195715160UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -227,10 +231,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case8",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 28,
+            Line: 30,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 10727123683480302979UL,
+            LogicHash: 8325079198195715160UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -257,10 +261,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case9",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 29,
+            Line: 31,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 10727123683480302979UL,
+            LogicHash: 8325079198195715160UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -287,10 +291,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case10",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 30,
+            Line: 32,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 10727123683480302979UL,
+            LogicHash: 8325079198195715160UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -317,10 +321,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case11",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 31,
+            Line: 33,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 10727123683480302979UL,
+            LogicHash: 8325079198195715160UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -347,10 +351,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case12",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 32,
+            Line: 34,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 10727123683480302979UL,
+            LogicHash: 8325079198195715160UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -377,10 +381,70 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case13",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 33,
+            Line: 35,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 10727123683480302979UL,
+            LogicHash: 8325079198195715160UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.CsType("DayOfWeek");
+                    var __actual = __result;
+                    var __expected = "Trulic.Runtime.DayOfWeek";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
+        new VerifyEntry(
+            Name: "CsType_Scalar_ABI_mapping_Case14",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 36,
+            Column: 5,
+            Block: "Scalar ABI mapping",
+            LogicHash: 8325079198195715160UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.CsType("Zone");
+                    var __actual = __result;
+                    var __expected = "Trulic.Runtime.Zone";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
+        new VerifyEntry(
+            Name: "CsType_Scalar_ABI_mapping_Case15",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 37,
+            Column: 5,
+            Block: "Scalar ABI mapping",
+            LogicHash: 8325079198195715160UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -405,12 +469,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case14",
+            Name: "CsType_Scalar_ABI_mapping_Case16",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 34,
+            Line: 38,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 10727123683480302979UL,
+            LogicHash: 8325079198195715160UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -435,12 +499,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case15",
+            Name: "CsType_Scalar_ABI_mapping_Case17",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 35,
+            Line: 39,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 10727123683480302979UL,
+            LogicHash: 8325079198195715160UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);

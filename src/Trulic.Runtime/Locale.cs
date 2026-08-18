@@ -14,7 +14,7 @@ namespace Trulic.Runtime;
 /// fourth variant would have to come from Unicode adding one.
 /// </para>
 /// </summary>
-public abstract record Locale
+public abstract record Locale : IBuiltInVariant
 {
     private Locale() { }
 

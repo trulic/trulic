@@ -64,7 +64,81 @@ public static class CommonEmitter
     /// (checked arithmetic) at the emit sites in ExpressionEmitter.
     /// </summary>
     public static string MapType(string trulicType) =>
-        TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(trulicType);
+        OwnsANameThisTierMapped(trulicType)
+            ? trulicType
+            : TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(trulicType);
+
+    /// <summary>
+    /// The BUILT-IN names the module being emitted OWNS and lands in C# under.
+    /// Owned means declared by the module or by one of its direct imports.
+    /// Registered beside the other emit-time maps.
+    /// </summary>
+    [System.ThreadStatic]
+    private static System.Collections.Generic.IReadOnlyCollection<string>? _namesOwnedInCSharp;
+
+    /// <summary>Registers the set above. Null clears it.</summary>
+    public static void SetBuiltInNamesOwnedInCSharp(
+        System.Collections.Generic.IReadOnlyCollection<string>? names) => _namesOwnedInCSharp = names;
+
+    /// <summary>
+    /// The built-in names THIS TIER gave a scalar-ABI row: <c>Zone</c> and
+    /// <c>DayOfWeek</c> (#795, ADR-0029). Neither had one before it.
+    /// <para>
+    /// A module may legally declare a type of either name. Every consumer then
+    /// answers from the DECLARATION. Exhaustiveness reads the declared union,
+    /// and a declared shape's members are its own. So mapping the type position
+    /// to the runtime type makes the two halves disagree about one program.
+    /// </para>
+    /// <para>
+    /// Scoped to these two names ON PURPOSE. <c>Instant</c>, <c>Date</c>,
+    /// <c>Boolean</c> and the rest behave the same way and predate this tier.
+    /// That is #653's family, and #812 tracks this arm. A partial close would
+    /// make an imported <c>shape Zone</c> legal while an imported
+    /// <c>shape Boolean</c> stays broken. #653's scalar-ABI half needs its own
+    /// tier. There the built-in maps to <c>bool</c>, <c>string</c> or
+    /// <c>DateOnly</c>, and the user's shape is ignored entirely. The rule here is narrower: a tier must not ADD an
+    /// instance of a known defect family.
+    /// <c>ZoneSurfaceRefusalTests.ADeclaredZone_OwnsItsOwnMembers</c> and
+    /// <c>.ADeclaredDayOfWeek_EmitsAgainstTheDeclaredUnion</c> pin both halves.
+    /// <c>.ADeclarationTakingAnotherCSharpName_LeavesTheNameOnTheRuntimeType</c>
+    /// pins the declarations that take a different C# name.
+    /// </para>
+    /// </summary>
+    internal static readonly System.Collections.Generic.IReadOnlyCollection<string>
+        NamesThisTierMapped = new[] { "Zone", "DayOfWeek" };
+
+    /// <summary>Whether a type of one of those names takes the C# name too.
+    /// The module or one of its direct imports declares it. The scalar ABI does
+    /// not apply to such a name.</summary>
+    private static bool OwnsANameThisTierMapped(string name) =>
+        _namesOwnedInCSharp is { } owned
+        && owned.Contains(name)
+        && NamesThisTierMapped.Contains(name);
+
+    /// <summary>
+    /// The C# name of a segment that owns a VARIANT — the head of
+    /// <c>Union.Variants.Variant</c>.
+    /// <para>
+    /// A variant owner is a union, not a scalar, so the scalar ABI does not
+    /// apply to it. One family is the exception: a BUILT-IN union has a C# name
+    /// the ABI states, and <c>DayOfWeek</c> needs its namespace because
+    /// <c>System</c> carries a type of that name. So exactly those names map,
+    /// and every other owner is emitted as written.
+    /// </para>
+    /// <para>
+    /// <paramref name="ownedInCSharp"/> makes this a DECLARATION question rather
+    /// than a name question. A module may declare <c>union DayOfWeek</c>, or
+    /// import one, and exhaustiveness answers from that union. So
+    /// mapping the name to the runtime type would make the analyzer and the
+    /// emitter disagree about one program.
+    /// </para>
+    /// </summary>
+    public static string MapVariantOwner(
+        string ownerName, System.Collections.Generic.IReadOnlyCollection<string>? ownedInCSharp) =>
+        Analysis.VariantDomains.IsBuiltInUnionName(ownerName)
+        && ownedInCSharp?.Contains(ownerName) != true
+            ? TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(ownerName)
+            : ownerName;
 
     /// <summary>
     /// The scalars a STRING literal spells, with the C# expression that builds

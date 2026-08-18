@@ -521,8 +521,12 @@ internal static class VariantDomains
         // Without this a `match` over a `Locale` subject resolved to no domain
         // and TRULIC2077 stayed silent, while the same match over a DECLARED
         // union named its missing variant (#729).
-        if (entry?.Declaration is BuiltInMarker && string.Equals(entry.Name, "Locale", StringComparison.Ordinal))
-            return LocaleDomain();
+        if (entry?.Declaration is BuiltInMarker)
+        {
+            foreach (var builtIn in BuiltInUnionDomains)
+                if (string.Equals(entry.Name, builtIn.Name, StringComparison.Ordinal))
+                    return builtIn;
+        }
 
         return entry?.Declaration switch
         {
@@ -623,17 +627,73 @@ internal static class VariantDomains
     /// passes `compile check` silently.
     /// </summary>
     internal static VariantDomain LocaleDomain() =>
-        new(
-            "Locale",
+        BuiltInUnion(typeof(Runtime.Locale));
+
+    /// <summary>
+    /// The <c>DayOfWeek</c> built-in's domain (#795, ADR-0029): the seven days
+    /// the calendar closes the set at. Registered beside
+    /// <see cref="LocaleDomain"/> for the same reason — with no AST
+    /// declaration to enumerate, a <c>match</c> over a weekday is not
+    /// exhaustiveness-checked and a missing arm passes `compile check`.
+    /// </summary>
+    internal static VariantDomain DayOfWeekDomain() =>
+        BuiltInUnion(typeof(Runtime.DayOfWeek));
+
+    /// <summary>
+    /// Every built-in UNION, so a consumer registers the set rather than one
+    /// name at a time. <c>ExternFault</c> is absent because its variants depend
+    /// on the extern functions in scope.
+    /// </summary>
+    internal static IReadOnlyList<VariantDomain> BuiltInUnionDomains { get; } =
+        [LocaleDomain(), DayOfWeekDomain()];
+
+    /// <summary>The built-in union NAMES, so a gate can cross them without
+    /// reaching for the domains themselves.</summary>
+    internal static IReadOnlyList<string> BuiltInUnionDomainNames { get; } =
+        BuiltInUnionDomains.Select(d => d.Name).ToList();
+
+    /// <summary>Whether <paramref name="name"/> names a built-in union. Read by
+    /// the emitter, which states a built-in union's C# name through the scalar
+    /// ABI and every other owner as written.</summary>
+    public static bool IsBuiltInUnionName(string? name) =>
+        name is not null
+        && BuiltInUnionDomains.Any(d => string.Equals(d.Name, name, StringComparison.Ordinal));
+
+    /// <summary>
+    /// The domain of a built-in union, READ from the runtime type a
+    /// <c>match</c> over it actually binds against.
+    /// <para>
+    /// Derived rather than written down, and that is a soundness matter. A
+    /// hand-written list diverged in both directions with nothing to notice:
+    /// an extra name let no test fail, and a MISSING name let a `match` with
+    /// that arm absent pass exhaustiveness, compile, and throw
+    /// <c>InvalidOperationException</c> on the day it named. The nested
+    /// <c>Variants</c> records are the same subject the emitted switch matches,
+    /// so there is nothing left to drift.
+    /// </para>
+    /// <para>
+    /// Ordered by metadata token, which is source order, so a diagnostic that
+    /// lists missing variants reads in the order an author wrote them.
+    /// </para>
+    /// </summary>
+    private static VariantDomain BuiltInUnion(Type unionType)
+    {
+        var variants = unionType.GetNestedType("Variants")
+            ?? throw new InvalidOperationException(
+                $"the built-in union {unionType.Name} carries no `Variants` holder");
+
+        return new VariantDomain(
+            unionType.Name,
             IsError: false,
-            [
-                new UnionVariant("Invariant", [], null, new SourceLocation(0, 0)),
-                new UnionVariant("Turkic", [], null, new SourceLocation(0, 0)),
-                new UnionVariant("Lithuanian", [], null, new SourceLocation(0, 0)),
-            ])
+            variants.GetNestedTypes()
+                .Where(v => unionType.IsAssignableFrom(v))
+                .OrderBy(v => v.MetadataToken)
+                .Select(v => new UnionVariant(v.Name, [], null, new SourceLocation(0, 0)))
+                .ToList())
         {
             DeclaringModule = BuiltInModule,
         };
+    }
 
     /// <summary>The <c>ExternFault</c> built-in's domain: <c>Unexpected</c>
     /// with its extern/exception/detail payload. Exposed so module-scoped
@@ -934,9 +994,40 @@ internal static class VariantDomains
     /// instead. Derived from the declarations rather than from a hand-written
     /// list of primitives, so a new built-in needs no edit here.
     /// </para>
+    /// <para>
+    /// A <c>trait</c> and a <c>tag</c> rebind the TRULIC name here, and neither
+    /// takes the C# name. <see cref="BuiltInNamesOwnedInCSharp"/> answers that
+    /// second question for the consumer that needs it.
+    /// </para>
     /// </summary>
     internal static IReadOnlyCollection<string> ReboundBuiltInNames(
-        ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+        ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
+        BuiltInNamesDeclared(owner, moduleLookup, static _ => true);
+
+    /// <summary>
+    /// The built-in type names <paramref name="owner"/>'s scope rebinds AND
+    /// takes the C# name of. A consumer reasoning about what the HOST resolves
+    /// asks this one.
+    /// <para>
+    /// A <c>trait Zone</c> lands as <c>IZone</c> and a <c>tag Zone</c> as
+    /// <c>ZoneAttribute</c>. So nothing in the emitted code answers to
+    /// <c>Zone</c>, and a bare <c>Zone</c> there still reaches
+    /// <c>Trulic.Runtime.Zone</c> (#795, ADR-0029).
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyCollection<string> BuiltInNamesOwnedInCSharp(
+        ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
+        BuiltInNamesDeclared(owner, moduleLookup, TakesTheCSharpName);
+
+    /// <summary>Whether a declaration lands in C# under the very name it
+    /// declares.</summary>
+    internal static bool TakesTheCSharpName(AstNode declaration) =>
+        DeclaredTypeName(declaration) is { } name
+        && CodeGen.EmittedTypeNames.ForDeclaration(declaration) == name;
+
+    private static HashSet<string> BuiltInNamesDeclared(
+        ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        Func<AstNode, bool> admit)
     {
         var rebound = new HashSet<string>(StringComparer.Ordinal);
 
@@ -945,6 +1036,7 @@ internal static class VariantDomains
             foreach (var decl in source.Declarations)
             {
                 if (DeclaredTypeName(decl) is not { } name) continue;
+                if (!admit(decl)) continue;
                 if (selected is not null && !selected.Contains(name)) continue;
                 if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
                     rebound.Add(name);
@@ -1013,7 +1105,7 @@ internal static class VariantDomains
     /// (a function, a projection). Kept beside <see cref="BindsTypeName"/>
     /// rather than folded into it so a new type-carrying declaration kind is a
     /// one-line addition in an obvious place.</summary>
-    private static string? DeclaredTypeName(AstNode declaration) => declaration switch
+    internal static string? DeclaredTypeName(AstNode declaration) => declaration switch
     {
         ShapeDecl s => s.Name,
         EntityDecl e => e.Name,
@@ -1063,7 +1155,7 @@ internal static class VariantDomains
             }
         }
         domains.Add(ExternFaultDomain(scope));
-        domains.Add(LocaleDomain());
+        domains.AddRange(BuiltInUnionDomains);
         return new VariantDomainIndex(domains);
     }
 
@@ -1081,7 +1173,7 @@ internal static class VariantDomains
         foreach (var m in scopeModules)
             AddDomains(domains, m, nameFilter: null, scope);
         domains.Add(ExternFaultDomain(scope));
-        domains.Add(LocaleDomain());
+        domains.AddRange(BuiltInUnionDomains);
         return new VariantDomainIndex(domains);
     }
 

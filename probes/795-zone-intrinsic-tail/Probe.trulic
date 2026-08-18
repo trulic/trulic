@@ -1,0 +1,46 @@
+module Probe
+
+rationale {
+  Zone.Utc.length passes analysis and emits
+  TrulicString.Length(Trulic.Runtime.Zone.Utc), which Roslyn refuses with
+  CS1503. Zone.Utc.in emits Trulic.Runtime.Zone.Utc.in, and `in` is a C#
+  keyword.
+
+  The exemption read the INTRINSIC set, which answers "does the emitter
+  special-case this name for some receiver". The question a Zone needs is
+  "does this name lower without reading the receiver's type". Only `.text`
+  does. The wider set admitted more names, and
+  EveryIntrinsicOnAZone_IsSilentOrRefused crosses every one (#795, ADR-0029).
+
+  A second segment past the rendering is the same defect one step over, on the
+  PATH spelling. The emitter lowers the last segment of a qualified name alone,
+  so Zone.Utc.text.length reads `.text` as a host member. A constructor call
+  keeps its receiver, so Zone.Of("UTC").text.length is legal.
+}
+
+/// A collection intrinsic over a zone.
+pure LengthOfAZone(): Integer
+  verify "unreachable — the member is refused" {
+    () == 0
+  }
+{
+  return Zone.Utc.length;
+}
+
+/// A reserved keyword in member position, which the lexer splits off the path.
+pure ProjectionOffAZone(): String
+  verify "unreachable — the member is refused" {
+    () == "x"
+  }
+{
+  return Zone.Utc.in;
+}
+
+/// A second segment past the rendering.
+pure LengthOfTheRendering(): Integer
+  verify "unreachable — the path is refused" {
+    () == 3
+  }
+{
+  return Zone.Utc.text.length;
+}

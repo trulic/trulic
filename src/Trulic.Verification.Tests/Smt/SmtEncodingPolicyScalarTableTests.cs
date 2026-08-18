@@ -45,6 +45,8 @@ public class SmtEncodingPolicyScalarTableTests
         // Same, for the same reason: a Locale is a closed union of case
         // tailorings, and the encoder expands no variant equality (#729).
         "Locale",
+        // And a DayOfWeek is a closed union of seven days (#795, ADR-0029).
+        "DayOfWeek",
     };
 
     /// <summary>

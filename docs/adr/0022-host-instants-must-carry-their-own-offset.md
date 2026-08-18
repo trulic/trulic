@@ -85,9 +85,10 @@ value never carried.
 
 `Date` and `Time` taken from a `DateTimeOffset` read the **UTC** component.
 
-ADR-0029 supersedes this rule. A projection takes a named `Zone`, through
-`Instant.in(zone)`. The projection rule stated at the head of this section
-stands until #795 lands.
+ADR-0029 supersedes this rule, and #795 landed the replacement. A projection
+takes a named `Zone`, through `Instant.in(zone)`. A `Date` and a `Time` are
+then read off the `DateTime` that gives, so neither reads a UTC component and
+neither reads the machine.
 
 This does **not** follow from the rule above, and the ADR must not claim that it
 does. Both the civil component and the UTC component come from the value, so

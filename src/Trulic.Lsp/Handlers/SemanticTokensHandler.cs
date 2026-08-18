@@ -48,8 +48,9 @@ public static class SemanticTokensEncoder
         var prevLine = 0;
         var prevCol = 0;
 
-        foreach (var token in tokens)
+        for (var index = 0; index < tokens.Count; index++)
         {
+            var token = tokens[index];
             if (token.Kind is TokenKind.Newline or TokenKind.Eof)
                 continue;
 
@@ -70,9 +71,21 @@ public static class SemanticTokensEncoder
             if (length <= 0)
                 continue;
 
-            var tokenType = token.Kind is TokenKind.Identifier or TokenKind.TypeIdentifier
-                ? ClassifyIdentifier(token, symbolTable, module)
-                : MapTokenKind(token.Kind);
+            // A dot puts the next token in MEMBER position, and the parser
+            // accepts a few keyword lexemes there — `.map`, `.exists` and,
+            // since ADR-0029, `.in(zone)`. A member is not a keyword, so it
+            // must not colour as one. The allow-list is the parser's own, so a
+            // keyword added there needs no edit here.
+            var inMemberPosition = index > 0 && tokens[index - 1].Kind == TokenKind.Dot;
+            var tokenType = token.Kind switch
+            {
+                TokenKind.Identifier or TokenKind.TypeIdentifier
+                    => ClassifyIdentifier(token, symbolTable, module),
+                _ when inMemberPosition
+                    && Compiler.Syntax.Parsing.Parser.KeywordMemberNames.Contains(token.Kind)
+                    => TrulicSemanticTokenTypes.Function,
+                _ => MapTokenKind(token.Kind),
+            };
             var line = token.Line - 1; // LSP 0-based
             var col = token.Column - 1;
 

@@ -102,10 +102,19 @@ public static class CSharpEmitter
         // the maps hold are the ones the emitter sees. Both are built where
         // names RESOLVE, because a module may declare a callable named
         // `DateTime` and own that call.
-        var (spellings, operands) =
+        var (spellings, operands, timeComponents) =
             Analysis.ScalarLiteralOperands.EmitMaps(module, allModules ?? [module]);
         ExpressionEmitter.SetScalarLiteralSpellings(spellings);
         ExpressionEmitter.SetScalarLiteralOperandTypes(operands);
+        ExpressionEmitter.SetTemporalMemberShapes(timeComponents);
+        // The question here is what the EMITTED C# resolves, so it asks who
+        // owns the C# name. A `trait DayOfWeek` lands as `IDayOfWeek` and a
+        // `tag DayOfWeek` as `DayOfWeekAttribute`, so neither owns it (#795).
+        var ownedInCSharp =
+            Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
+                module, Analysis.UfcsRewriter.BuildModuleLookup(allModules ?? [module]));
+        ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
+        CommonEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         // #645: register the module's OWN type aliases, so a value entering a
         // multi-hop chain gets each hop's conversion spelled out. Local only —
         // an intermediate hop is written into this module's file, and only a

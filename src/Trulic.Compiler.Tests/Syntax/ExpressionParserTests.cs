@@ -1,3 +1,5 @@
+using System.Linq;
+using Trulic.Compiler;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 
@@ -653,5 +655,61 @@ public class ExpressionParserTests
         var ex = Assert.Throws<ParseException>(() => ParseExpr("items.Map(x => x)"));
         Assert.Contains("Map", ex.Message);
         Assert.Contains("member name", ex.Message);
+    }
+
+    // -----------------------------------------------------------------------
+    // Keyword member names
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// `in` lexes to its own keyword token, and `.in(zone)` is the projection
+    /// from the timeline to a civil label (ADR-0029). The dot position accepts
+    /// a keyword lexeme, and only in lower case, exactly as `.map` does.
+    /// </summary>
+    [Theory]
+    [InlineData("at.in(zone)", "in")]
+    [InlineData("items.map(x => x)", "map")]
+    [InlineData("items.exists(x => x)", "exists")]
+    [InlineData("items.forall(x => x)", "forall")]
+    public void AKeywordAfterADot_ParsesAsAMemberName(string source, string expected)
+    {
+        var call = Assert.IsType<CallExpr>(ParseExpr(source));
+        var member = Assert.IsType<MemberAccessExpr>(call.Target);
+
+        Assert.Equal(expected, member.MemberName);
+    }
+
+    [Fact]
+    public void TheProjectionKeepsItsReceiverAndItsArgument()
+    {
+        var call = Assert.IsType<CallExpr>(ParseExpr("at.in(zone)"));
+        var member = Assert.IsType<MemberAccessExpr>(call.Target);
+
+        Assert.Equal("at", Assert.IsType<IdentifierExpr>(member.Object).Name);
+        Assert.Equal("zone", Assert.IsType<IdentifierExpr>(Assert.Single(call.Arguments)).Name);
+    }
+
+    /// <summary>
+    /// The dot position stays narrow. An UPPER-case keyword lexeme is not a
+    /// member name, and a keyword the allow-list does not carry is not one
+    /// either, so the parser still names what it wanted and where.
+    /// </summary>
+    [Theory]
+    [InlineData("at.(zone)")]
+    [InlineData("at.return")]
+    [InlineData("at.match")]
+    public void ADotWithNoMemberNameAfterIt_ReportsTheNameItWanted(string expression)
+    {
+        var (_, diagnostics) = TrulicParser.TryParse(
+            "module Test.Member\npure F(at: Instant, zone: Zone): Boolean { return " + expression + "; }");
+
+        // The parser recovers and keeps reading, so a cascading error can
+        // follow. The FIRST one is the one that names the fault.
+        var reported = diagnostics.First(
+            d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(Compiler.Diagnostics.DiagnosticCodes.UnexpectedToken, reported.Code);
+        Assert.Contains("member name after `.`", reported.Message, System.StringComparison.Ordinal);
+        Assert.Equal(2, reported.Location.Line);
+        Assert.True(reported.Location.Column > 0, "the column is not populated");
     }
 }

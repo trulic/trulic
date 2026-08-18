@@ -1313,6 +1313,57 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ZonedDateTimeLiteral = "TRULIC2109";
 
+    /// <summary>
+    /// A <c>Zone</c> constructor is written in a form the language does not
+    /// define (#795, ADR-0029).
+    /// <para>
+    /// Three forms carry the whole surface. <c>Zone.Utc</c> is a value, so it
+    /// takes no parentheses. <c>Zone.FixedOffset(hours, minutes)</c> is total
+    /// and machine-independent. <c>Zone.Of("Europe/Stockholm")</c> names a zone
+    /// of the bundled release, and it takes a string LITERAL.
+    /// </para>
+    /// <para>
+    /// The literal is checked against the bundled release at compile time, so a
+    /// misspelt zone fails the build with a location rather than throwing at
+    /// run time. The message names the release, because the answer depends on
+    /// it: the version is recorded in the verification manifest for the same
+    /// reason.
+    /// </para>
+    /// </summary>
+    public const string InvalidZoneConstructor = "TRULIC2110";
+
+    /// <summary>
+    /// <c>.in(zone)</c> is written on a receiver that is not an <c>Instant</c>
+    /// (#795, ADR-0029).
+    /// <para>
+    /// The projection takes a point on the timeline and gives it a civil label
+    /// in one zone. A <c>Date</c>, a <c>Time</c> and a <c>DateTime</c> carry no
+    /// zone already, so a projection over one names nothing.
+    /// </para>
+    /// <para>
+    /// Reported only where the receiver's type RESOLVES. An unresolvable
+    /// receiver is left alone, because declining only un-types while refusing
+    /// states a fault that may not be there.
+    /// </para>
+    /// </summary>
+    public const string ProjectionReceiverIsNotAnInstant = "TRULIC2111";
+
+    /// <summary>
+    /// <c>.in</c> is written with a number of arguments other than one (#795,
+    /// ADR-0029).
+    /// <para>
+    /// The projection takes exactly one <c>Zone</c>. <c>in</c> is a reserved
+    /// intrinsic member name, so the unknown-member diagnostic never sees it
+    /// and nothing else stands between a wrong argument count and the emitter.
+    /// </para>
+    /// <para>
+    /// Reported whatever the receiver is, because an argument count is
+    /// syntactic: it is known even where the receiver's type is not. So this
+    /// fires on a receiver TRULIC2111 declines to judge.
+    /// </para>
+    /// </summary>
+    public const string ProjectionArity = "TRULIC2112";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

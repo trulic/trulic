@@ -8,6 +8,9 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Trulic.Compiler.Tests" />
+    <!-- The end-to-end gates derive their declaration axis from
+         VariantDomains.DeclaredTypeName. -->
+    <InternalsVisibleTo Include="Trulic.Compiler.Tests.E2E" />
     <!-- Verification reuses semantic-pipeline helpers (UFCS lowering for
          proof/conjecture bodies, ModuleAnalysis name/type resolution, and the
          Binding walkers) without widening the public API; its tests exercise

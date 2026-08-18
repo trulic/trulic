@@ -1,0 +1,195 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// The members a time value carries, and the C# each one lowers to (#795,
+/// ADR-0029). The single owner of that table.
+/// <para>
+/// One projection carries the zone. <c>Instant.in(Zone)</c> gives a
+/// <c>DateTime</c>, and it is total. Every component then hangs off the
+/// ZONELESS types, because a <c>Date</c> and a <c>Time</c> carry no zone and
+/// need none. So a rule names its zone one time, not one time for each
+/// component.
+/// </para>
+/// <para>
+/// Two consumers read this one table. <see cref="ExpressionTypes"/> types a
+/// member from it, and <c>ExpressionEmitter</c> lowers one from it. The type a
+/// consumer reads and the C# an author gets can never disagree, and
+/// <c>TemporalMemberTableTests</c> runs the emitter over every row rather than
+/// restating it.
+/// </para>
+/// <para>
+/// A DECLARED member wins. A module may declare <c>shape Date</c> with its own
+/// <c>Year</c>. So the declaration index is asked first.
+/// </para>
+/// </summary>
+public static class TemporalMembers
+{
+    /// <summary>
+    /// One member: the receiver it hangs off, its name, the type it denotes,
+    /// how many arguments it takes, and the C# shape it lowers to.
+    /// <para>
+    /// <c>{0}</c> is the receiver and <c>{1}</c> is the one argument. A brace
+    /// the C# needs is doubled, because the shape is a format string. A shape
+    /// that needs its receiver two times binds it with a <c>switch</c> pattern
+    /// rather than writing it two times: the receiver may be a call, and a
+    /// <c>contextual</c> call that <c>emit</c>s must run one time.
+    /// </para>
+    /// </summary>
+    public readonly record struct Member(
+        string Receiver, string Name, string Result, int Arity, string Shape);
+
+    private static readonly Member[] Table =
+    [
+        // The one projection that takes a zone.
+        new("Instant", "in", "DateTime", 1, "{1}.Project({0})"),
+
+        // A Date is a calendar label already, so none of these takes a zone.
+        new("Date", "Year", "Integer", 0, "(long)({0}).Year"),
+        new("Date", "Month", "Integer", 0, "(long)({0}).Month"),
+        new("Date", "Day", "Integer", 0, "(long)({0}).Day"),
+        new("Date", "DayOfYear", "Integer", 0, "(long)({0}).DayOfYear"),
+        new("Date", "DayOfWeek", "DayOfWeek", 0,
+            "TrulicCivil.DayOfWeekOf((int)({0}).DayOfWeek)"),
+        new("Date", "startOfMonth", "Date", 0,
+            "({0} switch {{ var d => new DateOnly(d.Year, d.Month, 1) }})"),
+        // #783 measured `nextMonth.AddMonths(1).AddDays(-1)` as the workaround
+        // adopters write. Neither of the next two needs a `CalendarDuration`.
+        new("Date", "endOfMonth", "Date", 0,
+            "({0} switch {{ var d => new DateOnly("
+            + "d.Year, d.Month, System.DateTime.DaysInMonth(d.Year, d.Month)) }})"),
+        new("Date", "daysInMonth", "Integer", 0,
+            "({0} switch {{ var d => (long)System.DateTime.DaysInMonth(d.Year, d.Month) }})"),
+
+        new("Time", "Hour", "Integer", 0, "(long)({0}).Hour"),
+        new("Time", "Minute", "Integer", 0, "(long)({0}).Minute"),
+        new("Time", "Second", "Integer", 0, "(long)({0}).Second"),
+
+        new("DateTime", "Date", "Date", 0, "DateOnly.FromDateTime({0})"),
+        new("DateTime", "Time", "Time", 0, "TimeOnly.FromDateTime({0})"),
+        new("DateTime", "startOfDay", "DateTime", 0, "({0}).Date"),
+    ];
+
+    private static readonly Dictionary<(string Receiver, string Name), Member> ByKey =
+        Table.ToDictionary(m => (m.Receiver, m.Name));
+
+    /// <summary>Every row, so a gate crosses the table rather than a copy of
+    /// it.</summary>
+    public static IReadOnlyList<Member> All { get; } = Table;
+
+    /// <summary>The receiver type names this table answers for.</summary>
+    public static IReadOnlyCollection<string> ReceiverTypes { get; } =
+        new HashSet<string>(Table.Select(m => m.Receiver), System.StringComparer.Ordinal);
+
+    /// <summary>The member <paramref name="name"/> of a
+    /// <paramref name="receiverBase"/>, or null when the type carries no such
+    /// member.</summary>
+    public static Member? Of(string? receiverBase, string? name) =>
+        receiverBase is not null && name is not null
+        && ByKey.TryGetValue((receiverBase, name), out var member)
+            ? member
+            : null;
+
+    /// <summary>
+    /// One member SITE in a module's text: which node, and — for a dotted name
+    /// the parser folded into one node — which segment of it.
+    /// <para>
+    /// The start alone does not identify a node. A member access carries its
+    /// RECEIVER's start, so every link of <c>at.in(z).Date</c> shares one
+    /// start and they are told apart by where each ends.
+    /// </para>
+    /// </summary>
+    public readonly record struct Site(SourceLocation Start, SourceLocation? End, int Segment);
+
+    /// <summary>
+    /// Every temporal member site in <paramref name="module"/>, with the C#
+    /// shape it lowers to, over every expression
+    /// <see cref="ExpressionRootEnumerator"/> enumerates — the executable roots
+    /// PLUS the <c>verify</c> / <c>proof</c> / <c>conjecture</c> rows,
+    /// <c>example</c> values and <c>@Tag(…)</c> arguments. The question is
+    /// "what text will be lowered".
+    /// </summary>
+    internal static IReadOnlyDictionary<Site, string> Collect(
+        ModuleDecl module, ModuleAnalysis analysis)
+    {
+        var shapes = new Dictionary<Site, string>();
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        {
+            foreach (var site in BoundSites.Collect(
+                root.Node, root.Scope, analysis, [], IsCandidate))
+            {
+                Record(site.Node, site.Scope, analysis, shapes);
+            }
+        }
+        return shapes;
+    }
+
+    private static bool IsCandidate(AstNode node) =>
+        node is MemberAccessExpr or QualifiedIdentifierExpr
+            or CallExpr { Target: MemberAccessExpr };
+
+    private static void Record(
+        AstNode node,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis analysis,
+        Dictionary<Site, string> shapes)
+    {
+        switch (node)
+        {
+            case CallExpr { Target: MemberAccessExpr target } call:
+            {
+                var receiver = ExpressionTypes.BaseTypeOf(target.Object, scope, analysis);
+                if (Of(receiver, target.MemberName) is not { } member) return;
+                if (member.Arity != call.Arguments.Count) return;
+                if (Declares(receiver, target.MemberName, analysis)) return;
+                shapes[new Site(call.Location, call.End, 0)] = member.Shape;
+                return;
+            }
+            case MemberAccessExpr access:
+            {
+                var receiver = ExpressionTypes.BaseTypeOf(access.Object, scope, analysis);
+                if (Of(receiver, access.MemberName) is not { Arity: 0 } member) return;
+                if (Declares(receiver, access.MemberName, analysis)) return;
+                shapes[new Site(access.Location, access.End, 0)] = member.Shape;
+                return;
+            }
+            case QualifiedIdentifierExpr path when path.Parts.Count >= 2:
+            {
+                // The head must be a VALUE. A dotted name is a member path
+                // exactly when its head is one, and a head that names a module
+                // or a union carries no receiver to project.
+                if (!scope.TryGetValue(path.Parts[0], out var current)) return;
+                for (var i = 1; i < path.Parts.Count; i++)
+                {
+                    // A DECLARED member wins, and the question is asked of the
+                    // declaration index rather than of
+                    // `ExpressionTypes.ResolveMember` — that one answers from
+                    // this table too, so it can never report "nothing declares
+                    // this" for a component and every segment would lower
+                    // verbatim.
+                    if (analysis.MemberDeclaredTypeName(current, path.Parts[i]) is null
+                        && Of(analysis.ResolveBaseTypeName(current), path.Parts[i])
+                            is { Arity: 0 } member)
+                    {
+                        shapes[new Site(path.Location, path.End, i)] = member.Shape;
+                        current = member.Result;
+                        continue;
+                    }
+                    var next = ExpressionTypes.ResolveMember(current, path.Parts[i], analysis);
+                    if (next is null) return;
+                    current = next;
+                }
+                return;
+            }
+        }
+    }
+
+    /// <summary>Whether a DECLARATION owns this member, in which case the table
+    /// declines and the declared field is read.</summary>
+    private static bool Declares(string? receiver, string member, ModuleAnalysis analysis) =>
+        receiver is not null && analysis.MemberDeclaredTypeName(receiver, member) is not null;
+}

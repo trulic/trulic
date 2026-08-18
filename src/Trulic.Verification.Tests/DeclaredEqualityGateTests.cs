@@ -71,6 +71,10 @@ public class DeclaredEqualityGateTests : IDisposable
         ["DateTime"] = "\"2026-01-20T12:00\"",
         ["Duration"] = "\"180.00:00:00\"",
         ["Bytes"] = "Bytes.FromHex(\"00ff\")",
+        // Two separate allocations of one zone, which is the case this gate
+        // exists for: a `Zone` is a reference type, and reference identity
+        // would answer false (#795, ADR-0029).
+        ["Zone"] = "Zone.Of(\"Europe/Stockholm\")",
     };
 
     /// <summary>
@@ -86,6 +90,7 @@ public class DeclaredEqualityGateTests : IDisposable
         ["Byte"] = "no host mapping",
         ["Email"] = "no host mapping",
         ["Length"] = "no host mapping",
+        ["DayOfWeek"] = "a closed union, compared by variant rather than as a scalar",
         ["Locale"] = "a closed union, compared by variant rather than as a scalar",
         ["Money"] = "no host mapping",
         ["Quantity"] = "no host mapping",

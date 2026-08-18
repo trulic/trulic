@@ -236,8 +236,18 @@ describe("grammar coverage (drift regression)", () => {
   });
 
   // ADR-0029: `Instant` names the timeline point, and `DateTime` names a
-  // zoneless `Date` and `Time`. Both are primitives, so both highlight.
-  it.each(["Instant", "DateTime", "Date", "Time", "Duration"])(
+  // zoneless `Date` and `Time`. `Zone` names the rules a projection is taken
+  // under, and `DayOfWeek` the day a `Date` falls on. All are primitives, so
+  // all highlight.
+  it.each([
+    "Instant",
+    "DateTime",
+    "Date",
+    "Time",
+    "Duration",
+    "Zone",
+    "DayOfWeek",
+  ])(
     "highlights the '%s' primitive type",
     (name) => {
       const lines = tokenize(`x: ${name}`);
@@ -246,6 +256,49 @@ describe("grammar coverage (drift regression)", () => {
         .filter((t) => t.scopes.includes("support.type.primitive.trulic"))
         .map((t) => t.text.trim());
       expect(typeTexts).toContain(name);
+    },
+  );
+
+  // ADR-0029: `.in(zone)` is a member call, and the civil components are
+  // member names that read like types. The extension is the SECOND
+  // highlighter — the language server has its own rule — so a fix that landed
+  // in one left the other colouring `in` as control flow and `Date` as a type.
+  it.each(["in", "map", "exists", "forall"])(
+    "colours the '%s' member as a member, not a keyword",
+    (name) => {
+      const tokens = tokenize(`let x = at.${name}(y)`).flat();
+      const member = tokens.find((t) => t.text.trim() === name);
+      expect(member).toBeDefined();
+      expect(member!.scopes).toContain("variable.other.member.trulic");
+      expect(member!.scopes).not.toContain("keyword.control.trulic");
+    },
+  );
+
+  it.each(["Date", "Time", "DayOfWeek", "Year", "startOfMonth"])(
+    "colours the '%s' component as a member, not a type",
+    (name) => {
+      const tokens = tokenize(`let x = local.${name}`).flat();
+      const member = tokens.find((t) => t.text.trim() === name);
+      expect(member).toBeDefined();
+      expect(member!.scopes).toContain("variable.other.member.trulic");
+      expect(member!.scopes).not.toContain("support.type.primitive.trulic");
+    },
+  );
+
+  // The same lexemes OUTSIDE a member position keep their own colour, so the
+  // rule above narrows nothing it should not.
+  it("keeps 'in' a keyword outside a member position", () => {
+    const tokens = tokenize("forall x in xs { x > 0 }").flat();
+    const keyword = tokens.find((t) => t.text.trim() === "in");
+    expect(keyword!.scopes).toContain("keyword.control.trulic");
+  });
+
+  it.each(["Zone", "DayOfWeek", "Instant"])(
+    "keeps '%s' a primitive type in a type position",
+    (name) => {
+      const tokens = tokenize(`x: ${name}`).flat();
+      const type = tokens.find((t) => t.text.trim() === name);
+      expect(type!.scopes).toContain("support.type.primitive.trulic");
     },
   );
 

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trulic.dev/spec/proof-status.schema.json",
+  "title": "Trulic Proof Status Sidecar",
+  "description": "Schema for `proof-status.json`, the committable sidecar `compile proof export-cache` writes from the discharge cache (#207, ADR-0016). It is deliberately narrow: claim identity, logic hash, four-state status, and the two versions a discharged proof depends on. A pull request that breaks a proof flips an entry, and one that changes logic flips the hash, so `git diff --exit-code` gates both. `zoneDataVersion` names the bundled time zone release the discharge ran against (ADR-0029): purity closes the ambient-zone hole and not the data-version hole, so two releases can put one payment on different days while every rule stays pure. Property names are camelCase, matching the runtime's `System.Text.Json` serialization. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`proof-status.CHANGELOG.md`).",
+  "schemaVersion": "0.2",
+  "type": "object",
+  "required": [
+    "trulicVersion",
+    "zoneDataVersion",
+    "claims"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "trulicVersion": {
+      "type": "string",
+      "description": "The toolchain version that discharged these claims."
+    },
+    "zoneDataVersion": {
+      "type": "string",
+      "description": "The bundled IANA time zone release the discharge ran against, such as `2025b`.",
+      "pattern": "^[0-9]{4}[a-z]$"
+    },
+    "claims": {
+      "type": "object",
+      "description": "Every cached claim, keyed by `<module-qualified target>/<entry name>` and sorted ordinally.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "target",
+          "claimHash",
+          "state"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "The module-qualified function the claim is attached to."
+          },
+          "claimHash": {
+            "type": "string",
+            "description": "The claim key, as 16 lowercase hexadecimal digits.",
+            "pattern": "^[0-9a-f]{16}$"
+          },
+          "state": {
+            "type": "string",
+            "description": "The four-state verification outcome.",
+            "enum": [
+              "Verified",
+              "Failed",
+              "Refused",
+              "Unverified"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

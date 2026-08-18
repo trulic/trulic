@@ -1,0 +1,28 @@
+module Probe
+
+rationale {
+  The refusal reads the HEAD of a path. Every site form it matches starts at
+  the segment `Zone`. A Zone-typed VALUE receiver has another head, so the
+  gate never sees it.
+
+  So the closed surface holds for the `Zone.` spelling alone. `z.length` here
+  passes analysis and emits TrulicString.Length(z), which Roslyn refuses with
+  CS1503. The sibling spelling `Zone.Utc.length` is TRULIC2110, and
+  795-zone-intrinsic-tail pins it.
+
+  `z.Id` on the same receiver passes analysis AND the host compiler, and
+  returns the bundled-release identifier. That is #739, untyped member
+  access, which reaches String, Decimal and Uuid the same way (ADR-0029).
+
+  This directory pins the spelling the invariant catches.
+  739-zone-value-receiver-reads-the-host pins the spelling it does not.
+}
+
+/// A collection intrinsic over a Zone-typed parameter.
+pure LengthOfAZone(z: Zone): Integer
+  verify "unreachable — the emitted C# does not compile" {
+    (Zone.Utc) == 3
+  }
+{
+  return z.length;
+}

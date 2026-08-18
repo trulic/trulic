@@ -648,13 +648,106 @@ Example C# mapping:
 | `DateTime`  | `System.DateTime`, `Kind.Unspecified` | A `Date` and a `Time`. It names no zone, so it is a label rather than a point on the timeline. |
 | `Duration`  | `TimeSpan`             | A fixed number of ticks — a window, never a calendar span. Two literal spellings, and the arithmetic below. |
 | `Uuid`      | `Guid`                 | Canonical RFC 4122.                                |
+| `Zone`      | `Trulic.Runtime.Zone`  | Zone rules, from the bundled release. A scalar, not a union — nothing closes the zone set, so no `match` is written over one. Three constructors, below. |
+| `DayOfWeek` | `Trulic.Runtime.DayOfWeek` | The day a `Date` falls on. A built-in closed union of seven variants, matched by variant name. |
 
 **An instant is not a label.** `Instant` names one point on the timeline, and it
 always knows its offset. `DateTime` names a day and a time of day. A reader
-places it in some zone the value does not carry. `Zone` and the conversions between
-the two arrive in #795;
+places it in some zone the value does not carry.
 [ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md) records the
 whole model.
+
+**One projection carries the zone.** `at.in(zone)` takes an `Instant` and gives
+the `DateTime` it reads as in that zone. It is total: every point on the
+timeline has one label in every zone.
+
+```trulic ignore
+pure InDeletionWindow(at: Instant, zone: Zone): Boolean {
+  let local = at.in(zone);
+  return local.Date.DayOfWeek == DayOfWeek.Sunday
+      && local.Time >= Time("02:00:00");
+}
+```
+
+The zone appears one time for each rule. It does not appear one time for each
+component, because a `Date` and a `Time` carry a calendar label already.
+
+| Receiver | Members |
+| :--- | :--- |
+| `Date` | `.Year` `.Month` `.Day` `.DayOfWeek` `.DayOfYear` `.startOfMonth` `.endOfMonth` `.daysInMonth` |
+| `Time` | `.Hour` `.Minute` `.Second` |
+| `DateTime` | `.Date` `.Time` `.startOfDay` |
+
+`.in` on a `Date`, a `Time` or a `DateTime` is `TRULIC2111`: those types carry
+no zone already, so a projection over one names nothing. `.in` with a number of
+arguments other than one is `TRULIC2112`.
+
+**A `Zone` arrives as a parameter**, and three constructors build one.
+
+| Constructor | Reads the bundled release | Notes |
+| :--- | :--- | :--- |
+| `Zone.Utc` | no | Coordinated Universal Time. A value, so it takes no parentheses. |
+| `Zone.FixedOffset(hours, minutes)` | no | Total and machine-independent. A negative zone states both parts negative. |
+| `Zone.Of("Europe/Stockholm")` | yes | Takes a string LITERAL. A text the release does not carry is `TRULIC2110`, with the release named. |
+
+**The surface is closed on the `Zone.` spelling.** Those three constructors,
+plus `.text`, are all a module may write there. `.text` is the rendering §3.12
+gives every value. It is the one member name a `Zone.` path accepts. Every
+other member on that spelling is `TRULIC2110`. That refusal is load-bearing
+rather than tidiness. `Zone` is a built-in type name, so no other diagnostic
+reports a member of it. The runtime type also carries public members that
+emitted code calls. A module that reached one of those would pass analysis,
+pass the host compiler, and fail at run time.
+
+**A `Zone`-typed VALUE receiver is another route, and it stays open.** The gate
+reads the head of the path, so it never sees that spelling. `z.Id` on a
+parameter `z: Zone` passes analysis, passes the host compiler, and returns the
+bundled-release identifier. `z.length` passes analysis and then fails the host
+compiler. That route is #739, untyped member access, which reaches `String`,
+`Decimal` and `Uuid` the same way. ADR-0029 records it as open.
+
+**A second segment past the rendering is `TRULIC2110` on the `Zone.<value>`
+path spelling**, such as `Zone.Utc.text.length`. The emitter lowers the last
+segment of such a path alone, so `.text` becomes a host member there. A
+constructor CALL keeps its receiver, so `Zone.Of("UTC").text.length` is legal.
+
+**A value named `Zone` does not take the name.** A parameter, a field, a lambda
+parameter or a match-arm binding called `Zone` is such a value. The emitted head
+reads the built-in type there. So a path rooted on such a binding is
+`TRULIC2110`. The message names the collision rather than the zone surface.
+Rename the binding.
+
+**A module that wants the name for itself DECLARES a type of it.** A `shape`,
+`entity`, `union`, `error` or `type` of the name owns every `Zone` path in that
+module. The gate above then stands down. A `trait` or a `tag` of the name does
+not own it. Each lands in the host under another name. The same answer reads
+the module's own declarations and every direct import.
+
+**An IMPORTED type of the name analyses clean and then fails the host
+compiler.** Two `using` directives offer the name there, and neither wins.
+`Locale`, `ExternFault` and `DayOfWeek` did this already at the base release.
+`Zone` is the only name this tier adds to that set. That is `#653`'s family, and `#812` tracks this arm. It stays
+open. A partial close would make an imported `shape Zone` legal while an
+imported `shape Boolean` stays broken. `#653`'s scalar-ABI half needs its own
+tier. There the built-in maps to `bool`, `string` or `DateOnly`, and the user's
+shape is ignored entirely.
+
+The question is asked at the SITE. A binding in one match arm does not reach
+its sibling arm. A lambda parameter does not reach the expression around the
+lambda. So `match s { Ready(Zone) => 0  Idle => Zone.Utc.text }` is legal.
+
+**The zone data is bundled and versioned.** The host reads zone rules from the
+operating system. It also names zones differently on each platform. So two
+machines disagree while both rules stay `pure`. Purity closes the ambient-zone
+hole. It does not close the data-version hole. `Trulic.Runtime` therefore ships
+an IANA release and reads no host zone data. Seven host routes to the machine's
+zone are refused for an `extern`. The release version is recorded in the emitted
+verification manifest and in the `proof-status.json` sidecar. So a discharged
+proof names the data behind it.
+
+Only the identifiers the release defines exist. That includes the `backward`
+aliases, so `Zone.Of("US/Eastern")` and `Zone.Of("Asia/Calcutta")` both
+compile.
 
 **Every time type has a literal spelling**, and each one matches what `.text`
 prints. So the text a value renders to is the text that spells it back.
@@ -910,8 +1003,7 @@ return s.Label + " @ " + s.At.text
 ```
 
 `.text` is a function of the **value alone** — no ambient culture, no ambient
-time zone — and for every type with a Trulic literal spelling it produces that
-spelling, so the text parses back to the same value through the boundary parser:
+time zone:
 
 | Type | `.text` |
 | :--- | :--- |
@@ -923,10 +1015,25 @@ spelling, so the text parses back to the same value through the boundary parser:
 | `Uuid` | canonical RFC 4122 |
 | `Bytes` | lowercase hex |
 | `String` | the value itself |
+| `Zone` | the identifier the zone was built from — `Europe/Stockholm`, `UTC`, or `+05:30` |
+| `DayOfWeek` | the variant name — `Sunday` |
+| `Locale` | the variant name — `Turkic` |
 
-That round trip is what makes each format a decision rather than a preference:
-`.text` emits the same spellings §3.1 accepts, so a value can leave the domain
-as text and come back without a format being agreed anywhere else.
+**Every type with a Trulic LITERAL SPELLING round-trips.** `.text` emits the
+same spelling §3.1 accepts. So a value leaves the domain as text and comes back
+with no format agreed anywhere else. That round trip makes each of those
+formats a decision rather than a preference.
+
+The last three rows render, and they do not round-trip. None of the three has a
+literal spelling. A `Zone` is built by a constructor. A weekday and a locale are
+named by a variant reference. Each rendering is still a decision, because the
+language declares all three types and states what they print.
+`InvalidStateError` follows the same rule and prints `InvalidState`.
+
+**A user-declared union renders through the host default**, and prints
+`Active { }` rather than `Active`. So does a module's OWN union that takes a
+built-in union's name. The rendering stops there. A change would move `.text`
+in every existing program, and that is its own decision.
 
 **Case mapping is explicit about its locale: `.toLower` / `.toUpper`.** Comparison
 is ordinal and stays so, but a domain that must treat `"Aftonbladet.se"` and
@@ -2089,16 +2196,22 @@ analyzer error with a "did you mean" suggestion, not a silent alternate name.
 
 **Note**: See section 3.9 for comprehensive details on `List<T>` and `Map<K, V>` as part of the generic type system.
 
-The table below is the complete intrinsic member set, generated from the
+The table below is the complete INTRINSIC member set, generated from the
 compiler's `IntrinsicMemberCalls` and pinned against it — a new intrinsic that
 is not documented here (or a documented one that is not implemented) fails the
-build.
+build. The civil components of §3.1 are not intrinsics and are not listed here:
+each hangs off one time type rather than applying to every receiver.
 
 Two rows reach past collections. `length` also counts a `String` in code
 points, and `text` is the invariant rendering of **any** value; §3.1.2
 specifies both. They are listed here because this table is the whole intrinsic
 member vocabulary, not because they are collection operations. Every member
 accepts both spellings: `x.length` and `x.length()` name the same projection.
+
+A `Zone` written as a `Zone.` path is the one receiver this table does not
+describe. `text` renders a zone. Every other member here is `TRULIC2110` on
+that spelling. A `Zone`-typed value receiver is #739's open route instead.
+§3.1 states both.
 
 <!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->
 
@@ -2118,6 +2231,7 @@ accepts both spellings: `x.length` and `x.length()` name the same projection.
 | `forall` | List | Alias of `all` |
 | `get` | List / Map | Look up an index / key → `Option<T>` / `Option<V>` |
 | `head` | List | First element → `Option<T>` |
+| `in` | Instant | The civil label an instant carries in an explicit `Zone` → `DateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
 | `keys` | Map | The keys, in ascending key order → `List<K>`; string keys ordinal (§3.1.2) |
 | `length` | String / List / Map | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) → `Integer`; written `x.length` or `x.length()` |
 | `map` | List | Transform each element → `List` |
@@ -4588,14 +4702,6 @@ Conversions between `Bytes` and `String`: `Encoding.ToHex`/`Encoding.FromHex`, `
 The stdlib contains only what an adopter cannot author: extern modules (ADR-0015). Pure-Trulic domain modules — Money first — ship as maintained **templates** under `patterns/` instead. Copy `patterns/money.trulic` into your domain, rename the module, and adjust the decision points marked in the file (signedness, remainder rule, minor-unit scale). Copying is a supported distribution mode, not drift risk: the verification travels with the source — the copied file carries its `check`s, verify rows, and allocation-conservation verifies, and your own build discharges them from the moment of copy.
 
 The Money template provides currency-guarded `Add`/`Subtract`/`Multiply` and comparisons (`LessThan`/`GreaterThan` reject `CurrencyMismatch` rather than answering `false`), plus `Allocate`/`AllocateEvenly` — largest-remainder distribution at the minor-unit scale that never loses or invents a unit. There is deliberately no scalar `Divide`: dividing money is almost always allocation.
-
-## 10.5 BusinessCalendar (Proposed Backing: Nager.Date)
-
-Safe date calculation logic.
-
-**[ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)
-withdraws this section.** Holidays are domain data, not language. A host
-supplies a holiday calendar as a `List`. A tier under #793 removes the section.
 
 ---
 

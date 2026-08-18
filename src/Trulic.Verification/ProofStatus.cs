@@ -127,7 +127,16 @@ public static class ProofStatus
             };
         }
 
-        var sidecar = new Sidecar { TrulicVersion = version, Claims = claims };
+        var sidecar = new Sidecar
+        {
+            TrulicVersion = version,
+            // A proof over a zone reads the bundled release, and two releases
+            // can put one payment on different days. Purity closes the
+            // ambient-zone hole and not the data-version hole, so a discharged
+            // proof names the data behind it (#795, ADR-0029).
+            ZoneDataVersion = Runtime.Tzdb.ZoneDatabase.Version,
+            Claims = claims,
+        };
 
         var dir = Path.GetDirectoryName(outputPath);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
@@ -145,6 +154,7 @@ public static class ProofStatus
     private sealed class Sidecar
     {
         public string TrulicVersion { get; set; } = "";
+        public string ZoneDataVersion { get; set; } = "";
         public SortedDictionary<string, SidecarClaim> Claims { get; set; } = new(StringComparer.Ordinal);
     }
 

@@ -1087,6 +1087,61 @@ reports nothing. Rename by hand, and count.
 **What did not change.** `Date`, `Time` and `Duration` keep their names, their
 host types and their rules. Every ADR-0022 ingress rule follows `Instant`.
 
+### 17.2 Zones: the host stops pre-computing the calendar
+
+ADR-0029 added `Zone`, `DayOfWeek` and the civil components. Before them a rule
+could not read a calendar at all. So the host computed "is this Sunday after
+02:00 in Stockholm" and passed the answer in as a parameter. The rule now
+states the question, and it states the zone with it.
+
+| Before | After | Why |
+| :--- | :--- | :--- |
+| `pure InWindow(isSunday: Boolean, hour: Integer): Boolean` | `pure InWindow(at: Instant, zone: Zone): Boolean` | The host pre-computed the day and the hour. The rule now reads them, and the document names the zone. |
+| a host `TimeZoneInfo` lookup | `Zone.Of("Europe/Stockholm")` | The identifier is checked against the bundled release at compile time. |
+| a host offset constant | `Zone.FixedOffset(2, 0)` | Total, and it reads no bundled data. |
+| `nextMonth.AddMonths(1).AddDays(-1)` in the host | `d.endOfMonth` | Neither `endOfMonth` nor `daysInMonth` needs a `CalendarDuration`. |
+
+**State the zone once for each rule.**
+
+```trulic ignore
+pure InDeletionWindow(at: Instant, zone: Zone): Boolean {
+  let local = at.in(zone);
+  return local.Date.DayOfWeek == DayOfWeek.Sunday
+      && local.Time >= Time("02:00:00");
+}
+```
+
+`at.in(zone)` is total, and it gives a `DateTime` — a `Date` and a `Time` with
+no zone. Every component then hangs off that label, so the zone appears one
+time for each rule rather than one time for each component. Writing `.in` on a
+`Date`, a `Time` or a `DateTime` is `TRULIC2111`: those types carry no zone
+already.
+
+**Do this, in order.**
+
+1. Find every rule that takes a pre-computed calendar fact — a weekday flag, an
+   hour number, a "start of month" date. Each one is a rule the host was
+   holding.
+2. Replace those parameters with one `at: Instant` and one `zone: Zone`.
+3. Write the civil test in the rule, through `at.in(zone)`.
+4. Delete the host pre-computation, and pass the zone instead. The host builds
+   it with `Zone.Of(id)`, which gives null for an identifier the bundled
+   release does not carry.
+5. Read the generated document. A business reader now sees `zone: Zone` in the
+   signature, so "Sunday 02:00" names a zone.
+6. Rename a type of yours named `Zone` that another module imports. An
+   import of one is `CS0104` (#653, #812). A type only your own module uses
+   emits fine. A `trait Zone`, a `tag Zone` or a value named `Zone` is
+   `TRULIC2110` at `compile check`.
+
+**Your zone answers come from Trulic, not from the machine.** The runtime
+embeds an IANA release and reads no operating-system zone data. So two machines
+that run one build agree. Seven host routes to the machine's zone are refused for
+an `extern`. An `extern` therefore cannot reach past the bundled set. The
+release version is recorded in the emitted verification manifest and in
+`proof-status.json`. Expect that version to move when the toolchain does.
+Expect a rule near a transition date to move with it.
+
 ## Next Steps
 
 - [Language Reference](language-reference.md) — full syntax and type system specification

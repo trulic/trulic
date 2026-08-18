@@ -9,6 +9,92 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed (breaking)
 
+- **BREAKING: `Zone`, `DayOfWeek` and the civil components** (#795, ADR-0029).
+  A rule could not read a calendar. The host computed "is this Sunday after
+  02:00 in Stockholm" and passed the answer in. The rule now states the
+  question.
+  **`Zone` is a new built-in scalar.** It mirrors `Locale` in intent: the caller
+  names the value, and the machine never supplies it. It does not mirror its
+  shape — Unicode closes the locale set, nothing closes the zone set, so no
+  `match` is written over a zone. Three constructors carry the surface.
+  `Zone.Utc` and `Zone.FixedOffset(hours, minutes)` are total and read no
+  bundled data. `Zone.Of("Europe/Stockholm")` takes a string literal, checked
+  against the bundled release at compile time as the new **`TRULIC2110`**.
+  **`at.in(zone)` projects an `Instant` onto a zoneless `DateTime`**, and it is
+  total. The components then hang off `Date`, `Time` and `DateTime`, because
+  those types carry no zone and need none: `Date` gains `.Year`, `.Month`,
+  `.Day`, `.DayOfWeek`, `.DayOfYear`, `.startOfMonth`, `.endOfMonth` and
+  `.daysInMonth`; `Time` gains `.Hour`, `.Minute` and `.Second`; `DateTime`
+  gains `.Date`, `.Time` and `.startOfDay`. So a rule names its zone one time
+  rather than one time for each component. `.in` on a zoneless receiver is the
+  new **`TRULIC2111`**, and `.in` with the wrong number of arguments is the new
+  **`TRULIC2112`**.
+  **The `Zone` surface is closed on the `Zone.` spelling.** Those three
+  constructors, plus `.text`, are all a module may write there. Every other
+  member on that spelling is `TRULIC2110`. A second segment past the rendering
+  is `TRULIC2110` on the `Zone.<value>` path spelling. The emitter lowers the
+  last segment of such a path alone. A constructor call keeps its receiver, so
+  `Zone.Of("UTC").text.length` is legal. `Zone` is a built-in type name, so no
+  other diagnostic reports a member of it. The runtime type carries public
+  members that exist only for emitted code. A path rooted on a VALUE named
+  `Zone` is `TRULIC2110` too. The emitted head reads the built-in there, so the
+  binding is never read. A `Zone`-typed value receiver is another route, and
+  the gate does not see it. `z.Id` on a parameter `z: Zone` reaches the
+  bundled-release identifier. That route is #739, and it stays open. A `shape`,
+  `entity`, `union`, `error` or `type` of the name takes it over. A `trait` or
+  a `tag` does not. Each lands in the host under another name. That answer
+  reads the module's own declarations and every direct import. An IMPORTED type
+  of the name analyses clean and then fails the host compiler. `Locale`,
+  `ExternFault` and `DayOfWeek` did that already at the base release. `Zone` is
+  the only name this tier adds to that set, and reserving a built-in name adds
+  one. `Locale` paid the same one-off cost at #729. That is #653's family. #812 tracks
+  this arm, and `probes/653-imported-shape-named-zone` records it. A partial close
+  would make an imported `shape Zone` legal while an imported `shape Boolean`
+  stays broken. #653's scalar-ABI half needs its own tier. There the built-in
+  maps to `bool`, `string` or `DateOnly`, and the user's shape is ignored
+  entirely.
+  **`DayOfWeek` is a new built-in closed union** of seven variants, laid out
+  like `Locale` in `Trulic.Runtime`. It emits as `Trulic.Runtime.DayOfWeek`,
+  because `System` carries a type of that name. A `trait` or a `tag` of this
+  name does not take it over either. The declaration rule above holds for both
+  names.
+  **`in` becomes a member name.** The keyword already lexed, and no parser rule
+  read it. The language server now colours every keyword a member position
+  accepts as a member rather than as a keyword, which also corrects `.map`,
+  `.exists` and `.forall`.
+  **`Trulic.Runtime` ships IANA release 2025b and reads no host zone data.**
+  Every identifier the release defines exists, and that includes the `backward`
+  aliases — `Zone.Of("US/Eastern")` and `Zone.Of("Asia/Calcutta")` both compile.
+  The whole set is pinned as a test golden at
+  `src/Trulic.Compiler.Tests/Runtime/zone-identifiers.txt`. The host reads zone
+  rules from the operating system and names zones differently on each platform.
+  So two machines disagree while both rules stay `pure`. Purity closes the
+  ambient-zone hole. It does not close the data-version hole.
+  `System.TimeZoneInfo` therefore joins the purity denylist. The release
+  version is recorded in the emitted verification manifest. It is also recorded
+  in the `proof-status.json` sidecar, whose schema is now committed at
+  `docs/spec/proof-status.schema.json`. So a discharged proof names the data
+  behind it.
+  **`.text` on an `InvalidStateError` now prints `InvalidState`.** It printed
+  `InvalidState { }`. The rendering rule now reads a MARKER on the built-in
+  unions rather than a list of type names. The list had missed the third one.
+  The same rule serves every runtime rendering that routes through
+  `InvariantFormat`. So a captured verify trace that holds an
+  `InvalidStateError` changes text for a program that did not change.
+  **An `extern` that promotes a zone-less `System.DateTime` to a
+  `DateTimeOffset` is now `TRULIC3011`.** Both spellings are refused. One is
+  the explicit `new DateTimeOffset(dt)`. The other is the implicit conversion
+  the host compiler inserts at an argument, a return or an assignment. The
+  promotion takes the offset from the machine's zone, so it passed the gate and
+  returned a machine-dependent answer. State the offset, or take the value as a
+  capability.
+  **§10.5 `BusinessCalendar` is removed.** ADR-0029 withdrew it: holidays are
+  domain data, and a host supplies a holiday calendar as a `List`.
+  Of the three #783 rules #795 names, `WeeklyDeletionWindowRule` ports in
+  substance and is committed as
+  `probes/795-zone-projection-across-a-transition/`. The other two are not
+  ported here: both also need month arithmetic, which arrives in #796.
+
 - **BREAKING: the time type set is `Instant`, `Date`, `Time`, `DateTime` and
   `Duration`** (#794, ADR-0029). `DateTime` named one exact point in time, and
   the name said it carried a date. Every reader had to learn that it did not.

@@ -164,10 +164,19 @@ public static class ManifestEmitter
         // ADR-0029 and #794: a verify row lowers through the same
         // ExpressionEmitter as a function body. So it needs the same literal
         // spellings and target-typed operands.
-        var (rowSpellings, rowOperands) =
+        var (rowSpellings, rowOperands, rowTimeComponents) =
             Analysis.ScalarLiteralOperands.EmitMaps(module, [module, .. importedModules]);
         ExpressionEmitter.SetScalarLiteralSpellings(rowSpellings);
         ExpressionEmitter.SetScalarLiteralOperandTypes(rowOperands);
+        ExpressionEmitter.SetTemporalMemberShapes(rowTimeComponents);
+        // The question here is what the EMITTED C# resolves, so it asks who
+        // owns the C# name. A `trait DayOfWeek` lands as `IDayOfWeek` and a
+        // `tag DayOfWeek` as `DayOfWeekAttribute`, so neither owns it (#795).
+        var ownedInCSharp =
+            Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
+                module, Analysis.UfcsRewriter.BuildModuleLookup([module, .. importedModules]));
+        ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
+        CommonEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         // #645: the module's own type aliases, for the same reason a verify row
         // needs the field registry — a row's input is coerced to the
         // parameter's declared type through the same EmitCoerced. Local only;
@@ -238,6 +247,15 @@ public static class ManifestEmitter
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"internal static class {EmittedTypeNames.ManifestClass}");
         sb.AppendLine("{");
+        // The bundled zone release these entries were generated against (#795,
+        // ADR-0029). Purity closes the ambient-zone hole; it does not close the
+        // data-version hole, so a discharged proof names the data behind it.
+        sb.AppendLine("    /// <summary>The bundled time zone release this manifest was built");
+        sb.AppendLine("    /// against (ADR-0029).</summary>");
+        sb.AppendLine(
+            "    public const string ZoneDataVersion = \""
+            + Runtime.Tzdb.ZoneDatabase.Version + "\";");
+        sb.AppendLine();
         sb.AppendLine("    public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]");
         sb.AppendLine("    {");
 

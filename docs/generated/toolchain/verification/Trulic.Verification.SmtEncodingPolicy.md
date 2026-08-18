@@ -118,6 +118,7 @@ else falls to its sort family.
   - `"Weight"` == EqualityEncoding.ByValue
   - `"Length"` == EqualityEncoding.ByValue
   - `"Volume"` == EqualityEncoding.ByValue
+  - `"Zone"` == EqualityEncoding.ByValue
 - **Numeric and boolean names reach a primitive sort** _[verified]_
   - `"Integer"` == EqualityEncoding.ByValue
   - `"Decimal"` == EqualityEncoding.ByValue
@@ -129,6 +130,7 @@ else falls to its sort family.
   - `"Option"` == EqualityEncoding.Inexpressible
   - `"Result"` == EqualityEncoding.Inexpressible
   - `"OrderStatus"` == EqualityEncoding.Inexpressible
+  - `"DayOfWeek"` == EqualityEncoding.Inexpressible
   - `"T"` == EqualityEncoding.Inexpressible
 
 ### `pure PrimitiveEquality(sort: SmtSort): EqualityEncoding`

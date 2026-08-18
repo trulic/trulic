@@ -61,6 +61,33 @@ T:System.Security.Cryptography.AesGcm
 T:System.Security.Cryptography.AesCcm
 T:System.Security.Cryptography.ChaCha20Poly1305
 
+# --- Host zone data (non-determinism across environments) ---
+# The host reads zone rules from the operating system. It also names zones
+# differently on each platform. So two machines disagree while both rules stay
+# pure. Trulic ships its own release and records the version in the
+# verification manifest. An extern must not reach past it (#795, ADR-0029).
+#
+# SEVEN routes reach the machine's zone, not one. The named API is the obvious
+# route. The other six turn a value into another value using the ambient zone,
+# and none of them mentions a zone. `AmbientZone.IsRead` reads the same seven
+# for the emitted-code gates. `AmbientZoneDenylistTests` crosses the two, so
+# extending one extends the other.
+T:System.TimeZoneInfo
+M:System.DateTime.ToLocalTime
+M:System.DateTime.ToUniversalTime
+M:System.DateTimeOffset.ToLocalTime
+P:System.DateTimeOffset.LocalDateTime
+F:System.DateTimeKind.Local
+# The seventh route is a zone-less value PROMOTED to an instant. It takes the
+# machine's offset, and the gate owns it in tier 2b.
+#
+# An entry is stored VERBATIM, and the lookup key is the doc id with its
+# signature removed. So an entry that carries a signature can never match.
+# `M:System.DateTimeOffset.#ctor(System.DateTime)` would be inert here, not
+# over-broad. The bare `M:System.DateTimeOffset.#ctor` is the over-broad
+# spelling, and it takes the legal two-argument form with it. The implicit
+# conversion has no name at all for tier 1 to resolve.
+
 # --- Ambient locale (non-determinism across environments) ---
 P:System.Globalization.CultureInfo.CurrentCulture
 P:System.Globalization.CultureInfo.CurrentUICulture

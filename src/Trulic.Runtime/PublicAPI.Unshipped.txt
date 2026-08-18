@@ -190,3 +190,49 @@ Trulic.Runtime.TrulicDuration.Verdict.NotADuration = 3 -> Trulic.Runtime.TrulicD
 static Trulic.Runtime.TrulicDuration.Classify(string? text) -> Trulic.Runtime.TrulicDuration.Verdict
 static Trulic.Runtime.TrulicDuration.Parse(string! text) -> System.TimeSpan
 static Trulic.Runtime.TrulicDuration.TryParse(string? text, out System.TimeSpan value) -> bool
+Trulic.Runtime.DayOfWeek
+Trulic.Runtime.DayOfWeek.Variants
+Trulic.Runtime.DayOfWeek.Variants.Friday
+Trulic.Runtime.DayOfWeek.Variants.Friday.Friday() -> void
+Trulic.Runtime.DayOfWeek.Variants.Monday
+Trulic.Runtime.DayOfWeek.Variants.Monday.Monday() -> void
+Trulic.Runtime.DayOfWeek.Variants.Saturday
+Trulic.Runtime.DayOfWeek.Variants.Saturday.Saturday() -> void
+Trulic.Runtime.DayOfWeek.Variants.Sunday
+Trulic.Runtime.DayOfWeek.Variants.Sunday.Sunday() -> void
+Trulic.Runtime.DayOfWeek.Variants.Thursday
+Trulic.Runtime.DayOfWeek.Variants.Thursday.Thursday() -> void
+Trulic.Runtime.DayOfWeek.Variants.Tuesday
+Trulic.Runtime.DayOfWeek.Variants.Tuesday.Tuesday() -> void
+Trulic.Runtime.DayOfWeek.Variants.Wednesday
+Trulic.Runtime.DayOfWeek.Variants.Wednesday.Wednesday() -> void
+static readonly Trulic.Runtime.DayOfWeek.Friday -> Trulic.Runtime.DayOfWeek!
+static readonly Trulic.Runtime.DayOfWeek.Monday -> Trulic.Runtime.DayOfWeek!
+static readonly Trulic.Runtime.DayOfWeek.Saturday -> Trulic.Runtime.DayOfWeek!
+static readonly Trulic.Runtime.DayOfWeek.Sunday -> Trulic.Runtime.DayOfWeek!
+static readonly Trulic.Runtime.DayOfWeek.Thursday -> Trulic.Runtime.DayOfWeek!
+static readonly Trulic.Runtime.DayOfWeek.Tuesday -> Trulic.Runtime.DayOfWeek!
+static readonly Trulic.Runtime.DayOfWeek.Wednesday -> Trulic.Runtime.DayOfWeek!
+Trulic.Runtime.TrulicCivil
+static Trulic.Runtime.TrulicCivil.DayOfWeekOf(int hostDayOfWeek) -> Trulic.Runtime.DayOfWeek!
+Trulic.Runtime.Zone
+Trulic.Runtime.Zone.Equals(Trulic.Runtime.Zone? other) -> bool
+Trulic.Runtime.Zone.Id.get -> string!
+Trulic.Runtime.Zone.OffsetAt(System.DateTimeOffset instant) -> System.TimeSpan
+Trulic.Runtime.Zone.Project(System.DateTimeOffset instant) -> System.DateTime
+override Trulic.Runtime.Zone.Equals(object? obj) -> bool
+override Trulic.Runtime.Zone.GetHashCode() -> int
+override Trulic.Runtime.Zone.ToString() -> string!
+static Trulic.Runtime.Zone.FixedOffset(long hours, long minutes) -> Trulic.Runtime.Zone!
+static Trulic.Runtime.Zone.Named(string! id) -> Trulic.Runtime.Zone!
+static Trulic.Runtime.Zone.Of(string! id) -> Trulic.Runtime.Zone?
+static Trulic.Runtime.Zone.Utc.get -> Trulic.Runtime.Zone!
+static Trulic.Runtime.Zone.operator !=(Trulic.Runtime.Zone? left, Trulic.Runtime.Zone? right) -> bool
+static Trulic.Runtime.Zone.operator ==(Trulic.Runtime.Zone? left, Trulic.Runtime.Zone? right) -> bool
+Trulic.Runtime.Tzdb.ZoneDatabase
+Trulic.Runtime.Tzdb.ZoneRules
+Trulic.Runtime.Tzdb.ZoneRules.OffsetSecondsAt(long utcSeconds) -> int
+static Trulic.Runtime.Tzdb.ZoneDatabase.Contains(string! id) -> bool
+static Trulic.Runtime.Tzdb.ZoneDatabase.Ids.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Trulic.Runtime.Tzdb.ZoneDatabase.Rules(string! id) -> Trulic.Runtime.Tzdb.ZoneRules?
+static Trulic.Runtime.Tzdb.ZoneDatabase.Version.get -> string!

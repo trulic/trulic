@@ -98,9 +98,9 @@ internal static class PurityGate
                         "or non-determinism through a capability, not an extern.");
             }
 
-            // Tier 2a — the `unsafe` keyword in any position (block, or a class /
-            // struct / method modifier), caught at the token level so a modifier
-            // can't slip past a statement-shaped check.
+            // Tier 2a — the `unsafe` keyword in any position. Caught at the
+            // token level, so a class, struct or method modifier cannot slip
+            // past a statement-shaped check.
             foreach (var token in root.DescendantTokens())
             {
                 if (token.IsKind(SyntaxKind.UnsafeKeyword))
@@ -111,6 +111,22 @@ internal static class PurityGate
             foreach (var node in root.DescendantNodes())
             {
                 cancellationToken.ThrowIfCancellationRequested();
+
+                // A zone-less value PROMOTED to an instant takes the machine's
+                // offset (#724, #795). BOTH spellings live here rather than in
+                // the denylist. The compiler INSERTS the implicit conversion,
+                // so tier 1 has no name to resolve. The explicit constructor
+                // has a name. Banning it needs the bare `#ctor`, and that
+                // takes the legal two-argument form with it. The other six
+                // host-zone routes are named symbols.
+                if (IsAmbientZonePromotion(model, node, cancellationToken))
+                {
+                    Report(node, "System.DateTimeOffset",
+                        "extern implementation converts a zone-less 'System.DateTime' to a "
+                        + "'System.DateTimeOffset', which takes the offset from the machine's "
+                        + "zone. State the offset, or take the value as a capability.");
+                }
+
                 switch (node)
                 {
                     case StackAllocArrayCreationExpressionSyntax:
@@ -164,6 +180,43 @@ internal static class PurityGate
         if (accessors is null) return false;
         return accessors.Value.Any(a =>
             a.IsKind(SyntaxKind.SetAccessorDeclaration) || a.IsKind(SyntaxKind.InitAccessorDeclaration));
+    }
+
+    /// <summary>
+    /// Whether a node promotes a zone-less value to an instant, which takes the
+    /// offset from the machine's zone.
+    /// <para>
+    /// Two spellings, and the denylist can express neither. The compiler
+    /// INSERTS the implicit conversion, so it carries no name for tier 1 to
+    /// resolve. The explicit one-argument constructor has a name. Matching
+    /// drops the signature, so only the bare <c>#ctor</c> can fire. That entry
+    /// takes the legal <c>new DateTimeOffset(value, offset)</c> with it.
+    /// </para>
+    /// </summary>
+    private static bool IsAmbientZonePromotion(
+        SemanticModel model, SyntaxNode node, CancellationToken cancellationToken)
+    {
+        // The explicit constructor, in both its named and target-typed forms.
+        if (node is BaseObjectCreationExpressionSyntax creation)
+        {
+            var constructed = model.GetSymbolInfo(creation, cancellationToken).Symbol;
+            if (constructed is IMethodSymbol { MethodKind: MethodKind.Constructor } ctor
+                && ctor.ContainingType.ToDisplayString() == "System.DateTimeOffset"
+                && ctor.Parameters.Length == 1
+                && ctor.Parameters[0].Type.ToDisplayString() == "System.DateTime")
+            {
+                return true;
+            }
+        }
+
+        // The conversion the compiler inserts.
+        if (node is not ExpressionSyntax expression) return false;
+        var info = model.GetTypeInfo(expression, cancellationToken);
+        if (info.Type is null || info.ConvertedType is null) return false;
+        if (SymbolEqualityComparer.Default.Equals(info.Type, info.ConvertedType)) return false;
+
+        return info.Type.ToDisplayString() == "System.DateTime"
+            && info.ConvertedType.ToDisplayString() == "System.DateTimeOffset";
     }
 
     /// <summary>
@@ -259,7 +312,15 @@ internal static class PurityGate
 
         using var stream = asm.GetManifestResourceStream(resourceName)!;
         using var reader = new StreamReader(stream);
+        return ReadBannedSymbols(reader);
+    }
 
+    /// <summary>
+    /// Parses the denylist. Internal so a gate can drive the real reader over
+    /// a synthetic entry. A gate on a string in the file certifies the string.
+    /// </summary>
+    internal static HashSet<string> ReadBannedSymbols(TextReader reader)
+    {
         var set = new HashSet<string>(StringComparer.Ordinal);
         string? line;
         while ((line = reader.ReadLine()) is not null)
@@ -270,7 +331,18 @@ internal static class PurityGate
             // Strip an optional trailing `; note` (BannedApiAnalyzers format).
             var semi = trimmed.IndexOf(';');
             if (semi >= 0) trimmed = trimmed.Substring(0, semi).Trim();
-            if (trimmed.Length > 0) set.Add(trimmed);
+            if (trimmed.Length == 0) continue;
+            // An entry is stored verbatim, and looked up by the STRIPPED doc
+            // id. So an entry carrying a signature can never fire. Refuse it
+            // rather than ship a line a reader counts as a rule.
+            if (trimmed.Contains('('))
+            {
+                throw new InvalidOperationException(
+                    $"BannedSymbols.txt entry '{trimmed}' carries a signature. Lookup strips "
+                    + "the signature, so this entry can never match. Write the member without "
+                    + "its parameter list, and accept that it bans every overload.");
+            }
+            set.Add(trimmed);
         }
         return set;
     }

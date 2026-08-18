@@ -423,7 +423,7 @@ public sealed class HostInstantAcceptanceTests
 
         var offenders = IlProbe.DeclaredMethodsDeep(support)
             .SelectMany(IlProbe.Callees)
-            .Where(ReadsTheAmbientZone)
+            .Where(AmbientZone.IsRead)
             .Select(m => $"{m.DeclaringType!.Name}.{m.Name}")
             .Distinct(StringComparer.Ordinal)
             .OrderBy(n => n, StringComparer.Ordinal)
@@ -436,30 +436,6 @@ public sealed class HostInstantAcceptanceTests
         // them: DateTimeKind.Local, DateTimeStyles.AssumeLocal, ToLocalTime,
         // TimeZoneInfo.Local, and DateTimeOffset.LocalDateTime.
         Assert.DoesNotContain("Local", ParserEmitter.EmitSupportClass(includeDateAndTime: true), StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// A call reads the ambient zone when it names the machine's zone outright,
-    /// or when it turns a zone-less value into an instant without being told the
-    /// offset. The last family is the defect in #724: neither C#'s implicit
-    /// <c>DateTime</c> → <c>DateTimeOffset</c> operator nor the one-argument
-    /// <c>DateTimeOffset</c> constructor is visible in the emitted text.
-    /// </summary>
-    private static bool ReadsTheAmbientZone(MethodBase method)
-    {
-        var declaring = method.DeclaringType;
-        if (declaring == typeof(TimeZoneInfo)) return true;
-
-        if (declaring == typeof(DateTime))
-            return method.Name is "get_Now" or "get_Today" or "ToLocalTime" or "ToUniversalTime";
-
-        if (declaring != typeof(DateTimeOffset)) return false;
-        if (method.Name is "get_Now" or "get_LocalDateTime" or "ToLocalTime") return true;
-
-        var parameters = method.GetParameters();
-        return method.Name is "op_Implicit" or ".ctor"
-            && parameters.Length == 1
-            && parameters[0].ParameterType == typeof(DateTime);
     }
 
     // -------------------------------------------------------------------------
