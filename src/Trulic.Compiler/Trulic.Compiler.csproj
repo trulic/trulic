@@ -13,7 +13,7 @@
          type-name switch. A compile-time reference fails the BUILD when an
          owner is renamed. Reflection by name would only fail the gate. -->
     <!-- The probe-corpus gate reads ExpressionRootEnumerator to decide which
-         module in a probe directory is a program root, rather than listing the
+         module in a probe directory is a program root. It does not list the
          declaration kinds that carry code. -->
     <InternalsVisibleTo Include="Trulic.Compiler.Tests.E2E" />
     <!-- Verification reuses semantic-pipeline helpers (UFCS lowering for

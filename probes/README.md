@@ -15,6 +15,11 @@ status: invariant-violation CS0103
 issue: #592
 ```
 
+A manifest takes three keys. `status:` and `issue:` are required. A directory
+that holds more than one program also takes one `agreement-pin:` line. The
+section "One program in each directory" below explains it. A repeated key is
+refused.
+
 Valid statuses:
 
 - `clean` — semantic analysis reports no errors AND the emitted C# compiles.
@@ -57,26 +62,45 @@ classifies the directory as a whole. A fix that breaks the path one program
 covers then leaves the sweep green on the other.
 
 `ProbeCorpusTests.Probe_HoldsOneProgram_OrPinsAgreement` holds this rule. It
-counts the directory's **program roots**. A module is a program root when two
-facts hold: no other module in the directory imports it, and it carries at
-least one expression the compiler lowers.
+counts the directory's **program roots**. This is the rule's only statement.
+The gate cites this section rather than repeating it.
+
+> A module is a **program root** when two facts hold. No other module in the
+> directory imports it. It also carries at least one expression the compiler
+> lowers.
 
 A module that declares only types and aliases is therefore not a root. It
-supplies vocabulary to the roots. That is the job of a deliberately unimported
-module: `620-alias-index-scope/A.Unimported` proves its aliases do not reach
-the consumer.
+supplies vocabulary to the roots. That is the job of a module which is present
+but never imported. Such a module proves that its names do not reach the
+consumer.
+
+The gate refuses two things. Two or more program roots is one. Two or more
+modules with no program root and no single import closure is the other. One
+program root always passes, and so does a single declarations-only module.
 
 When a directory exists to pin that several spellings agree, record that in
 `expected.txt` with a reason:
 
 ```
 status: clean
-issue: #714
+issue: #NNN
 agreement-pin: the aliased and the bare spelling must classify the same
 ```
 
-The reason is required. The gate asserts the marker in both directions. A
-directory with one program root cannot carry it.
+`#NNN` is a placeholder on purpose. A copied manifest then fails to load. Put
+the real number there.
+
+The reason is required, and only one `agreement-pin:` line is allowed. The
+gate then classifies each root's own import closure and compares. The marker
+fails when the roots disagree, so it records a checked claim. It also fails on
+a directory with fewer than two program roots.
+
+### Known gap
+
+A module that is never imported but does carry code is counted as a root. The
+gate refuses that directory. And `agreement-pin:` is the wrong words for it,
+because such a directory pins inertness. No probe needs this today. Raise it
+when one does.
 
 ## Capture rule
 
