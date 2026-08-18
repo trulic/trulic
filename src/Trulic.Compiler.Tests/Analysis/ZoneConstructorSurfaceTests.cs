@@ -217,6 +217,42 @@ public class ZoneConstructorSurfaceTests
         Assert.Empty(recognized.Except(covered, StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// The collision message tells the author which declaration takes the name
+    /// over. It hand-writes that list, and the list is
+    /// <c>VariantDomains.TakesTheCSharpName</c> over the axis above. So a new
+    /// declaration kind fails here rather than shipping a message that omits
+    /// it — <see cref="TheDeclarationAxis_ReadsTheSwitchThatBindsATypeName"/>
+    /// forces the row, and this reads the row's keyword.
+    /// </summary>
+    [Fact]
+    public void TheCollisionMessage_NamesEveryKindThatTakesTheName()
+    {
+        var message = Assert.Single(
+            ZoneConstructorAnalyzer.Analyze(
+                TrulicParser.Parse(
+                    "module Test.Collision\n"
+                    + "pure Rule(Zone: String): Boolean { return Zone.Anything == 1; }"),
+                [])).Message;
+
+        var byKeyword = BindsTheName
+            .Select(declaration => (
+                Keyword: declaration.Split(' ')[0],
+                Declared: TrulicParser.Parse("module Test.Axis\n" + declaration)
+                    .Declarations.Single()))
+            .ToList();
+
+        // A derivation that returned nothing would make the sweep vacuous.
+        Assert.NotEmpty(byKeyword);
+
+        foreach (var (keyword, declared) in byKeyword)
+        {
+            Assert.Equal(
+                VariantDomains.TakesTheCSharpName(declared),
+                message.Contains($"`{keyword}`", StringComparison.Ordinal));
+        }
+    }
+
     private static List<string> Kinds(IEnumerable<Ast.AstNode> declarations) =>
         declarations
             .Where(d => VariantDomains.DeclaredTypeName(d) is not null)
@@ -242,10 +278,11 @@ public class ZoneConstructorSurfaceTests
     /// the run-time entry point.
     /// </para>
     /// <para>
-    /// NEITHER side reads <c>EmittedTypeNames.ForDeclaration</c>. Both sides
-    /// derived from it agree whatever that switch answers, so a wrong entry
-    /// moves them together and this passes. The expected side reads the type
-    /// names the emitted C# DECLARES, through the host's own parser.
+    /// The analyzer side reaches <c>EmittedTypeNames.ForDeclaration</c> through
+    /// production code, and the expected side must not. Both sides derived from
+    /// that switch agree whatever it answers, so a wrong entry moves them
+    /// together and this passes. The expected side reads the type names the
+    /// emitted C# DECLARES, through the host's own parser.
     /// </para>
     /// </summary>
     [Theory]
@@ -270,7 +307,7 @@ public class ZoneConstructorSurfaceTests
 
     private static List<string> EmittedFiles(Ast.ModuleDecl module)
     {
-        CommonEmitter.SetReboundBuiltInNames(null);
+        CommonEmitter.SetBuiltInNamesOwnedInCSharp(null);
         return CSharpEmitter.Emit(module).Select(e => e.SourceText).ToList();
     }
 

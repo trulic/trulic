@@ -445,8 +445,10 @@ internal static class BoundSites
                 foreach (var asn in we.Assignments) Visit(asn, scope, lets, sites, analysis, guards, select, binders, inScope);
                 break;
             case FieldAssignment fa:
-                // A map entry's KEY is an evaluated expression (#729), so a
-                // selected node inside it is a site like any other.
+                // Parity with `AstWalk.Children`, which
+                // `BindingWalkConvergenceTests` pins over every lowered edge.
+                // The parser admits four literal kinds as a key (#729), and
+                // each one parses to a bare `LiteralExpr`.
                 if (fa.Key is not null) Visit(fa.Key, scope, lets, sites, analysis, guards, select, binders, inScope);
                 Visit(fa.Value, scope, lets, sites, analysis, guards, select, binders, inScope);
                 break;

@@ -690,14 +690,21 @@ arguments other than one is `TRULIC2112`.
 | `Zone.FixedOffset(hours, minutes)` | no | Total and machine-independent. A negative zone states both parts negative. |
 | `Zone.Of("Europe/Stockholm")` | yes | Takes a string LITERAL. A text the release does not carry is `TRULIC2110`, with the release named. |
 
-**The surface is closed.** Those three constructors, plus `.text`, are all a
-module may write. `.text` is the rendering §3.12 gives every value, and it is
-the one member name a `Zone` accepts. Every other member of `Zone` is
-`TRULIC2110`. That refusal is load-bearing rather than tidiness.
-`Zone` is a built-in type name, so no other diagnostic reports a member of it.
-The runtime type also carries public members that emitted code calls. A module
-that reached one of those would pass analysis, pass the host compiler, and fail
-at run time.
+**The surface is closed on the `Zone.` spelling.** Those three constructors,
+plus `.text`, are all a module may write there. `.text` is the rendering §3.12
+gives every value. It is the one member name a `Zone.` path accepts. Every
+other member on that spelling is `TRULIC2110`. That refusal is load-bearing
+rather than tidiness. `Zone` is a built-in type name, so no other diagnostic
+reports a member of it. The runtime type also carries public members that
+emitted code calls. A module that reached one of those would pass analysis,
+pass the host compiler, and fail at run time.
+
+**A `Zone`-typed VALUE receiver is another route, and it stays open.** The gate
+reads the head of the path, so it never sees that spelling. `z.Id` on a
+parameter `z: Zone` passes analysis, passes the host compiler, and returns the
+machine identifier. `z.length` passes analysis and then fails the host
+compiler. That route is #739, untyped member access, which reaches `String`,
+`Decimal` and `Uuid` the same way. ADR-0029 records it as open.
 
 **A second segment past the rendering is `TRULIC2110` on the `Zone.<value>`
 path spelling**, such as `Zone.Utc.text.length`. The emitter lowers the last
@@ -713,7 +720,7 @@ Rename the binding.
 **A module that wants the name for itself DECLARES a type of it.** A `shape`,
 `entity`, `union`, `error` or `type` of the name owns every `Zone` path in that
 module. The gate above then stands down. A `trait` or a `tag` of the name does
-not own it: each lands in the host under another name.
+not own it. Each lands in the host under another name.
 
 The question is asked at the SITE. A binding in one match arm does not reach
 its sibling arm. A lambda parameter does not reach the expression around the
@@ -2191,9 +2198,10 @@ specifies both. They are listed here because this table is the whole intrinsic
 member vocabulary, not because they are collection operations. Every member
 accepts both spellings: `x.length` and `x.length()` name the same projection.
 
-A `Zone` is the one receiver this table does not describe. `text` renders a
-zone, and every other member here is `TRULIC2110` on one. §3.1 states that
-closed surface.
+A `Zone` written as a `Zone.` path is the one receiver this table does not
+describe. `text` renders a zone. Every other member here is `TRULIC2110` on
+that spelling. A `Zone`-typed value receiver is #739's open route instead.
+§3.1 states both.
 
 <!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->
 

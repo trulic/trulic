@@ -3,13 +3,15 @@ using System.Globalization;
 namespace Trulic.Runtime;
 
 /// <summary>
-/// Shared invariant-culture value formatting for the runtime wrappers'
-/// <c>ToString</c> implementations (#471). A wrapped <see cref="IFormattable"/>
-/// (decimal, DateTimeOffset, a nested wrapper, ...) is rendered through the
-/// supplied format string and provider; anything else falls back to its own
-/// <c>ToString()</c>. Keeping this in one place guarantees every wrapper
-/// renders identically regardless of machine locale, so captured verify traces
-/// and diagnostics are reproducible across dev machines and CI agents.
+/// Shared invariant-culture value formatting for every runtime rendering that
+/// routes through it (#471) — the wrappers' <c>ToString</c>, plus
+/// <c>TrulicRender</c> and <c>TrulicText</c>. A wrapped
+/// <see cref="IFormattable"/> (decimal, DateTimeOffset, a nested wrapper, ...)
+/// is rendered through the supplied format string and provider. Anything else
+/// falls back to its own <c>ToString()</c>. Keeping this in one place
+/// guarantees every rendering is identical regardless of machine locale, so
+/// captured verify traces and diagnostics are reproducible across dev machines
+/// and CI agents.
 /// </summary>
 internal static class InvariantFormat
 {

@@ -18,12 +18,21 @@ namespace Trulic.Compiler.Analysis;
 /// passed every gate.
 /// </para>
 /// <para>
-/// EVERY OTHER MEMBER IS REFUSED, and that is the point rather than tidiness.
-/// <c>Zone</c> is a built-in type name, so <c>UndefinedReferenceAnalyzer</c>
-/// reports nothing here. A member the runtime happens to expose otherwise
-/// passes analysis, passes Roslyn, and throws at run time. <c>Named</c> is the
-/// one that matters, because emitted code calls it. One member name survives:
-/// <c>.text</c>, the rendering §3.12 gives every value.
+/// EVERY OTHER MEMBER OF A <c>Zone.</c> PATH IS REFUSED, and that is the point
+/// rather than tidiness. <c>Zone</c> is a built-in type name, so
+/// <c>UndefinedReferenceAnalyzer</c> reports nothing here. A member the runtime
+/// happens to expose otherwise passes analysis, passes Roslyn, and throws at
+/// run time. <c>Named</c> is the one that matters, because emitted code calls
+/// it. One member name survives. It is <c>.text</c>, the rendering §3.12 gives
+/// every value.
+/// </para>
+/// <para>
+/// A <c>Zone</c>-TYPED VALUE RECEIVER IS ANOTHER ROUTE, and it stays open.
+/// <see cref="IsSite"/> reads the head of the path, so it never sees that
+/// spelling. <c>z.Id</c> on a parameter <c>z: Zone</c> reaches the machine
+/// identifier. That route is #739, untyped member access, which reaches
+/// <c>String</c>, <c>Decimal</c> and <c>Uuid</c> too.
+/// <c>probes/795-zone-value-receiver/</c> records it.
 /// </para>
 /// <para>
 /// WHO OWNS THE HEAD IN C# is the question. A declaration answers it only

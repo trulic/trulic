@@ -108,9 +108,9 @@ internal static class AstWalk
                 foreach (var a in with.Assignments) yield return a;
                 break;
             case FieldAssignment field:
-                // A map entry's key is an evaluated expression, so it is a
-                // child: without this edge every binder and the emits walk are
-                // blind to a name used only as a key (#729).
+                // A map entry's key is lowered, so it is a child. Without
+                // this edge every binder and the emits walk are blind to it
+                // (#729). The parser admits four literal kinds there.
                 if (field.Key is not null) yield return field.Key;
                 yield return field.Value;
                 break;

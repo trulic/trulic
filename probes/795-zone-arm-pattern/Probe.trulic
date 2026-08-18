@@ -5,12 +5,13 @@ rationale {
   arm's subject, its guard and its body, and never its pattern. So the
   enclosing match is the node whose scope a pattern is read in.
 
-  Without that site the refusal finds no site at all in this module, and it
-  returns before it walks. Zone.Named then reaches the run-time entry point
-  from a pattern (#795, ADR-0029).
+  Without that site the refusal finds no site at all under this expression
+  ROOT, and it returns before it walks. Zone.Named then reaches the run-time
+  entry point from a pattern (#795, ADR-0029).
 
-  A table row's patterns ARE visited, so a path written in one is a site of its
-  own. The second program below takes that route.
+  795-zone-row-pattern takes the other route, where the binder does visit the
+  pattern. One program in each directory, because expected.txt classifies the
+  whole directory.
 }
 
 union Status {
@@ -27,17 +28,5 @@ pure ThroughAnArmPattern(s: Status): Boolean
   return match s {
     Zone.Named("Not/AZone") => true
     _ => false
-  };
-}
-
-/// A property of the runtime type, written in a table-row pattern.
-pure ThroughARowPattern(s: Status): Boolean
-  verify "unreachable — the pattern is refused" {
-    (Status.Idle) == false
-  }
-{
-  return table (s) {
-    (Zone.Utc.Id) => true
-    (_) => false
   };
 }

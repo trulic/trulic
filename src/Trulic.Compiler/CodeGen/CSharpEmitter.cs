@@ -107,13 +107,14 @@ public static class CSharpEmitter
         ExpressionEmitter.SetScalarLiteralSpellings(spellings);
         ExpressionEmitter.SetScalarLiteralOperandTypes(operands);
         ExpressionEmitter.SetTemporalMemberShapes(timeComponents);
-        // A module that declares its own `DayOfWeek` owns the name, so its
-        // variants emit against the declared union (#795).
-        var reboundBuiltIns =
-            Analysis.VariantDomains.ReboundBuiltInNames(
+        // The question here is what the EMITTED C# resolves, so it asks who
+        // owns the C# name. A `trait DayOfWeek` lands as `IDayOfWeek` and a
+        // `tag DayOfWeek` as `DayOfWeekAttribute`, so neither owns it (#795).
+        var ownedInCSharp =
+            Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
                 module, Analysis.UfcsRewriter.BuildModuleLookup(allModules ?? [module]));
-        ExpressionEmitter.SetReboundBuiltInNames(reboundBuiltIns);
-        CommonEmitter.SetReboundBuiltInNames(reboundBuiltIns);
+        ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
+        CommonEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         // #645: register the module's OWN type aliases, so a value entering a
         // multi-hop chain gets each hop's conversion spelled out. Local only —
         // an intermediate hop is written into this module's file, and only a

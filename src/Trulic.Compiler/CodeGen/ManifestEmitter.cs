@@ -169,13 +169,14 @@ public static class ManifestEmitter
         ExpressionEmitter.SetScalarLiteralSpellings(rowSpellings);
         ExpressionEmitter.SetScalarLiteralOperandTypes(rowOperands);
         ExpressionEmitter.SetTemporalMemberShapes(rowTimeComponents);
-        // A module that declares its own `DayOfWeek` owns the name, so its
-        // variants emit against the declared union (#795).
-        var reboundBuiltIns =
-            Analysis.VariantDomains.ReboundBuiltInNames(
+        // The question here is what the EMITTED C# resolves, so it asks who
+        // owns the C# name. A `trait DayOfWeek` lands as `IDayOfWeek` and a
+        // `tag DayOfWeek` as `DayOfWeekAttribute`, so neither owns it (#795).
+        var ownedInCSharp =
+            Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
                 module, Analysis.UfcsRewriter.BuildModuleLookup([module, .. importedModules]));
-        ExpressionEmitter.SetReboundBuiltInNames(reboundBuiltIns);
-        CommonEmitter.SetReboundBuiltInNames(reboundBuiltIns);
+        ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
+        CommonEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         // #645: the module's own type aliases, for the same reason a verify row
         // needs the field registry — a row's input is coerced to the
         // parameter's declared type through the same EmitCoerced. Local only;

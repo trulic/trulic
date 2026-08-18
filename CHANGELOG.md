@@ -29,17 +29,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rather than one time for each component. `.in` on a zoneless receiver is the
   new **`TRULIC2111`**, and `.in` with the wrong number of arguments is the new
   **`TRULIC2112`**.
-  **The `Zone` surface is closed.** Those three constructors, plus `.text`, are
-  all a module may write. Every other member is `TRULIC2110`. A second segment
-  past the rendering is `TRULIC2110` on the `Zone.<value>` path spelling. The
-  emitter lowers the last segment of such a path alone. A constructor call
-  keeps its receiver, so `Zone.Of("UTC").text.length` is legal. `Zone` is a
-  built-in type name, so no other diagnostic reports a member of it. The
-  runtime type carries public members that exist only for emitted code. A path
-  rooted on a VALUE named `Zone` is `TRULIC2110` too. The emitted head reads
-  the built-in there, so the binding is never read. A `shape`, `entity`,
+  **The `Zone` surface is closed on the `Zone.` spelling.** Those three
+  constructors, plus `.text`, are all a module may write there. Every other
+  member on that spelling is `TRULIC2110`. A second segment past the rendering
+  is `TRULIC2110` on the `Zone.<value>` path spelling. The emitter lowers the
+  last segment of such a path alone. A constructor call keeps its receiver, so
+  `Zone.Of("UTC").text.length` is legal. `Zone` is a built-in type name, so no
+  other diagnostic reports a member of it. The runtime type carries public
+  members that exist only for emitted code. A path rooted on a VALUE named
+  `Zone` is `TRULIC2110` too. The emitted head reads the built-in there, so the
+  binding is never read. A `Zone`-typed value receiver is another route, and
+  the gate does not see it. `z.Id` on a parameter `z: Zone` reaches the machine
+  identifier. That route is #739, and it stays open. A `shape`, `entity`,
   `union`, `error` or `type` of the name takes it over. A `trait` or a `tag`
-  does not: each lands in the host under another name.
+  does not. Each lands in the host under another name.
   **`DayOfWeek` is a new built-in closed union** of seven variants, laid out
   like `Locale` in `Trulic.Runtime`. It emits as `Trulic.Runtime.DayOfWeek`,
   because `System` carries a type of that name.

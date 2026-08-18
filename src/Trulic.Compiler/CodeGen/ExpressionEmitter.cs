@@ -387,23 +387,24 @@ public static class ExpressionEmitter
             System.Globalization.CultureInfo.InvariantCulture, shape, receiver, argument ?? "");
 
     /// <summary>
-    /// The BUILT-IN names this module's scope rebinds to a declaration of its
-    /// own (#795). A module may declare <c>union DayOfWeek</c>, and its
-    /// variants must then emit against the declared union rather than against
-    /// the runtime type — otherwise exhaustiveness and emission disagree about
-    /// one program.
+    /// The BUILT-IN names this module declares AND lands in C# under (#795). A
+    /// module may declare <c>union DayOfWeek</c>, and its variants must then
+    /// emit against the declared union rather than against the runtime type —
+    /// otherwise exhaustiveness and emission disagree about one program. A
+    /// <c>trait</c> or a <c>tag</c> of the name takes a different C# name, so
+    /// the emitted <c>DayOfWeek</c> still reads the runtime type.
     /// </summary>
     [System.ThreadStatic]
-    private static IReadOnlyCollection<string>? _reboundBuiltIns;
+    private static IReadOnlyCollection<string>? _namesOwnedInCSharp;
 
     /// <summary>Registers the set above. Null clears it.</summary>
-    public static void SetReboundBuiltInNames(IReadOnlyCollection<string>? names) =>
-        _reboundBuiltIns = names;
+    public static void SetBuiltInNamesOwnedInCSharp(IReadOnlyCollection<string>? names) =>
+        _namesOwnedInCSharp = names;
 
     /// <summary>The C# name of a variant owner, declining for a name this
-    /// module rebinds.</summary>
+    /// module owns in C#.</summary>
     private static string MapVariantOwner(string ownerName) =>
-        CommonEmitter.MapVariantOwner(ownerName, _reboundBuiltIns);
+        CommonEmitter.MapVariantOwner(ownerName, _namesOwnedInCSharp);
 
     /// <summary>The scalar this call spells a literal of, or null.</summary>
     private static (string TypeName, LiteralExpr Literal)? LiteralSpellingOf(CallExpr call) =>

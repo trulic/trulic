@@ -123,5 +123,7 @@
 795-zone-intrinsic-tail
 795-zone-member-path
 795-zone-projection-across-a-transition
+795-zone-row-pattern
 795-zone-runtime-entry-point
 795-zone-trait-tag-declaration
+795-zone-value-receiver

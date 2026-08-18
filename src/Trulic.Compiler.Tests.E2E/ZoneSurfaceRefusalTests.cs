@@ -661,6 +661,120 @@ public class ZoneSurfaceRefusalTests
     }
 
     /// <summary>
+    /// The declaration kinds that bind the Trulic name and land in C# under a
+    /// DIFFERENT one. Derived: the axis above, minus every kind
+    /// <c>VariantDomains.TakesTheCSharpName</c> admits. A new declaration kind
+    /// joins this cross without an edit here.
+    /// </summary>
+    public static TheoryData<string> EveryDeclarationTakingAnotherCSharpName()
+    {
+        var data = new TheoryData<string>();
+        foreach (var declaration in DeclarationsOfTheName)
+        {
+            var ofTheWeekday = declaration.Replace("Zone", "DayOfWeek", StringComparison.Ordinal);
+            var declared = TrulicParser.Parse("module Test.Axis\n" + ofTheWeekday)
+                .Declarations.Single();
+
+            if (VariantDomains.DeclaredTypeName(declared) is not null
+                && !VariantDomains.TakesTheCSharpName(declared))
+            {
+                data.Add(ofTheWeekday);
+            }
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// A declaration of one of these kinds rebinds the TRULIC name and takes
+    /// none of the C# one. So every emitted <c>DayOfWeek</c> must stay on the
+    /// runtime type. Registering the Trulic-name answer with the emitters
+    /// leaves the name bare, and <c>System.DayOfWeek</c> then makes it an
+    /// ambiguous reference — every emitted file carries <c>using System;</c>.
+    /// <para>
+    /// <c>DayOfWeek</c> is the one name in the pair that shows it.
+    /// <c>Zone</c> resolves through <c>using Trulic.Runtime;</c> and
+    /// <c>System</c> carries no type of that name.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(EveryDeclarationTakingAnotherCSharpName))]
+    public void ADeclarationTakingAnotherCSharpName_LeavesTheNameOnTheRuntimeType(
+        string declaration)
+    {
+        var module = TrulicParser.Parse(
+            "module Test.OtherName\n"
+            + declaration + "\n"
+            + "pure IsSunday(d: Date): Boolean\n"
+            + "  verify \"a Sunday\" {\n"
+            + "    (Date(\"2026-02-01\")) == true\n"
+            + "  }\n"
+            + "{\n"
+            + "  return d.DayOfWeek == DayOfWeek.Sunday;\n"
+            + "}");
+
+        Assert.Empty(Errors(module));
+        AssertProjectCompiles(module, "the emitted `DayOfWeek` no longer reaches the runtime type");
+    }
+
+    /// <summary>
+    /// The same question at the OTHER emitter. A verify row lowers through
+    /// <c>ManifestEmitter</c>, which registers the name set of its own, so the
+    /// row above cannot fail for it.
+    /// <para>
+    /// <c>tag</c> only. A <c>trait</c>-typed row input emits the interface name
+    /// against a runtime argument, which does not compile at
+    /// <c>d1fcec0</c> either, and <c>==</c> on a trait operand is TRULIC2079.
+    /// Both are the trait-typed emit, filed apart from this tier.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AVerifyRowOfTheName_AlsoLeavesItOnTheRuntimeType()
+    {
+        var module = TrulicParser.Parse(
+            """
+            module Test.OtherName
+
+            tag DayOfWeek
+
+            pure Label(w: DayOfWeek): String
+              verify "a Sunday label" {
+                (DayOfWeek.Sunday) == "sun"
+              }
+            {
+              return match w {
+                Sunday => "sun"
+                _ => "other"
+              };
+            }
+            """);
+
+        Assert.Empty(Errors(module));
+        AssertProjectCompiles(module, "the emitted `DayOfWeek` no longer reaches the runtime type");
+    }
+
+    /// <summary>Emits the WHOLE project — domain types and the verification
+    /// manifest — and asserts Roslyn takes it.</summary>
+    private static void AssertProjectCompiles(Ast.ModuleDecl module, string why)
+    {
+        var emitted = CodeGenPipeline.EmitProject([module], ["Probe.trulic"], config: null);
+        var compilation = CSharpCompilation.Create(
+            "OtherName_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        Assert.True(
+            compilation.GetDiagnostics()
+                .All(d => d.Severity != Microsoft.CodeAnalysis.DiagnosticSeverity.Error),
+            why + "\n" + string.Join(
+                "\n",
+                compilation.GetDiagnostics()
+                    .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+                    .Select(d => d.ToString())));
+    }
+
+    /// <summary>
     /// The C2 case, taken to the tier neither gate can see (#791).
     /// <para>
     /// <c>Zone.Named</c> is <c>public</c> on the runtime type, because emitted

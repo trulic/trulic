@@ -227,32 +227,70 @@ public class ZoneConstructorAnalyzerTests
     }
 
     /// <summary>
-    /// A member of the runtime type is still refused through the longer path.
-    /// So is a SECOND segment past the rendering on the
-    /// <c>Zone.&lt;value&gt;</c> PATH spelling. The emitter lowers the last
-    /// segment of a qualified name alone. <c>Zone.Utc.text.length</c> then
-    /// reads <c>.text</c> as a host member.
+    /// The RECEIVER SHAPE a member hangs off, crossed with three tails. The
+    /// verdict turns on the shape, so the shape is an axis.
     /// <para>
-    /// A CALL keeps its receiver, so the same tail lowers over the rendered
-    /// text and stays legal. Both halves carry rows, because one half alone
-    /// reads as a rule over every spelling.
+    /// The gate reads the HEAD of the path. A <c>Zone.</c> head is a site. A
+    /// <c>Zone</c>-typed VALUE is not, so the closed surface holds for the
+    /// <c>Zone.</c> spelling alone. That route is #739, untyped member access,
+    /// which reaches <c>String</c>, <c>Decimal</c> and <c>Uuid</c> too;
+    /// <c>probes/795-zone-value-receiver</c> pins it.
+    /// </para>
+    /// <para>
+    /// The emitter lowers the last segment of a qualified name alone, so
+    /// <c>Zone.Utc.text.length</c> reads <c>.text</c> as a host member. A CALL
+    /// keeps its receiver, so the same tail lowers over the rendered text and
+    /// stays legal.
     /// </para>
     /// </summary>
-    [Theory]
-    [InlineData("Zone.Utc.Id", true)]
-    [InlineData("Zone.Utc.Id.text", true)]
-    [InlineData("Zone.Utc.text.length", true)]
-    [InlineData("Zone.Of(\"UTC\").Id", true)]
-    [InlineData("Zone.Of(\"UTC\").text.length", false)]
-    [InlineData("Zone.FixedOffset(1, 0).text.length", false)]
-    public void AMemberPastAZone_IsSilentOrRefused(string expression, bool refused)
+    private static readonly string[] ReceiverShapes =
+    [
+        "Zone.Utc",
+        "Zone.Of(\"UTC\")",
+        "Zone.FixedOffset(1, 0)",
+        "z",
+    ];
+
+    private static readonly string[] MemberTails = [".Id", ".Id.text", ".text.length"];
+
+    /// <summary>
+    /// The full cross. A new receiver shape crosses every tail without an edit
+    /// below. Every refused cell is listed, so a cell that stops firing shows
+    /// up as a failure rather than as one fewer row.
+    /// </summary>
+    public static TheoryData<string, string, bool> EveryReceiverAndTail()
     {
+        var refused = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Zone.Utc.Id",
+            "Zone.Utc.Id.text",
+            "Zone.Utc.text.length",
+            "Zone.Of(\"UTC\").Id",
+            "Zone.Of(\"UTC\").Id.text",
+            "Zone.FixedOffset(1, 0).Id",
+            "Zone.FixedOffset(1, 0).Id.text",
+        };
+
+        var data = new TheoryData<string, string, bool>();
+        foreach (var receiver in ReceiverShapes)
+            foreach (var tail in MemberTails)
+                data.Add(receiver, tail, refused.Contains(receiver + tail));
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryReceiverAndTail))]
+    public void AMemberPastAZone_IsSilentOrRefused(string receiver, string tail, bool refused)
+    {
+        var expression = receiver + tail;
+
         if (refused) Assert.Single(Refusals(expression));
         else Assert.Empty(Refusals(expression));
     }
 
     /// <summary>
-    /// A refused path written in a match-arm PATTERN is refused. The binder
+    /// <c>Zone.Named</c> in a match-arm PATTERN reaches TRULIC2110. The binder
     /// visits an arm's subject, its guard and its body, and never its pattern.
     /// So the enclosing <c>match</c> carries the scope the pattern is read in.
     /// <para>
@@ -286,10 +324,10 @@ public class ZoneConstructorAnalyzerTests
     /// </para>
     /// </summary>
     [Theory]
-    // A SIBLING match arm binds the name; this arm does not.
+    // A SIBLING match arm binds the name. This arm does not.
     [InlineData("return match s {\n    Ready(Zone) => false\n"
         + "    Idle => Zone.Utc.text == \"UTC\"\n  };")]
-    // A SIBLING table row binds the name; this row does not.
+    // A SIBLING table row binds the name. This row does not.
     [InlineData("return table (s) {\n    (Ready(Zone)) => false\n"
         + "    (Idle) => Zone.Utc.text == \"UTC\"\n  };")]
     // A lambda parameter binds the name inside the lambda alone.
@@ -346,7 +384,8 @@ public class ZoneConstructorAnalyzerTests
     {
         var module = TrulicParser.Parse(
             "module Test.Zones\n"
-            + "pure Rule(id: String): Boolean\n"
+            // `z` carries the Zone-typed VALUE receiver the grid above crosses.
+            + "pure Rule(id: String, z: Zone): Boolean\n"
             + "{\n"
             + $"  return TrulicText.Of({expression}) == \"x\";\n"
             + "}");
