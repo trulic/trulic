@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -37,18 +38,24 @@ internal static class WorkflowCrashDumps
     private const string UnknownMarker = "\u0002";
 
     /// <summary>
-    /// The workspace, and only the workspace. Each form ends where it ends, so
-    /// a longer variable name is a different variable.
+    /// The workspace, and only the workspace. Each form must end at a path
+    /// separator, at whitespace, at a quote, or at the end of the value.
     /// </summary>
+    /// <remarks>
+    /// Joining without a separator names a different directory. The shell
+    /// expands <c>${GITHUB_WORKSPACE}dumps</c> to a sibling of the workspace,
+    /// not to a child of it.
+    /// </remarks>
     /// <remarks>
     /// A workflow context is case-insensitive, so that form carries
     /// <c>(?i:...)</c>. A shell variable name is case-sensitive, so the other
     /// two forms do not.
     /// </remarks>
     private const string WorkspaceReference =
-        @"(?i:\$\{\{\s*github\.workspace\s*\}\})"
+        @"(?:(?i:\$\{\{\s*github\.workspace\s*\}\})"
         + @"|\$\{GITHUB_WORKSPACE\}"
-        + @"|\$GITHUB_WORKSPACE(?![A-Za-z0-9_])";
+        + @"|\$GITHUB_WORKSPACE)"
+        + @"(?![A-Za-z0-9_])(?=[/\\\s""']|$)";
 
     /// <summary>
     /// Any workflow expression, including the workspace one. The body is lazy
@@ -68,6 +75,12 @@ internal static class WorkflowCrashDumps
         foreach (var (name, yaml) in workflows)
         {
             var workflow = Workflow.Parse(yaml);
+            if (workflow.Unreadable is not null)
+            {
+                lines.Add(name + " cannot be read as YAML: " + workflow.Unreadable);
+                continue;
+            }
+
             var jobs = workflow.Jobs.Where(job => job.FirstTestStep >= 0).ToList();
             if (jobs.Count == 0)
             {
@@ -421,7 +434,8 @@ internal static class WorkflowCrashDumps
         bool CrashDumpsEnabled,
         string? DumpDirectory,
         string? WorkingDirectory,
-        List<Job> Jobs)
+        List<Job> Jobs,
+        string? Unreadable)
     {
         /// <summary>
         /// Reads a workflow with a real YAML parser. Comments, quoting, key
@@ -430,7 +444,15 @@ internal static class WorkflowCrashDumps
         public static Workflow Parse(string yaml)
         {
             var stream = new YamlStream();
-            stream.Load(new StringReader(yaml));
+            try
+            {
+                stream.Load(new StringReader(yaml));
+            }
+            catch (YamlException error)
+            {
+                // A stack trace is not a refusal. The gate must name the file.
+                return new Workflow(false, null, null, [], OneLine(error.Message));
+            }
 
             var root = stream.Documents.Count > 0
                 ? stream.Documents[0].RootNode as YamlMappingNode
@@ -438,7 +460,7 @@ internal static class WorkflowCrashDumps
 
             if (root is null)
             {
-                return new Workflow(false, null, null, []);
+                return new Workflow(false, null, null, [], null);
             }
 
             var env = Map(root, "env");
@@ -460,8 +482,15 @@ internal static class WorkflowCrashDumps
                 enabled,
                 DirectoryOf(Scalar(env, DumpNameKey)),
                 DefaultWorkingDirectory(root),
-                jobs);
+                jobs,
+                null);
         }
+
+        /// <summary>The first line of a parser message, for one report line.</summary>
+        private static string OneLine(string message) =>
+            message.Replace("\r", " ", StringComparison.Ordinal)
+                .Replace("\n", " ", StringComparison.Ordinal)
+                .Trim();
 
         /// <summary>
         /// Reads <c>defaults.run.working-directory</c>. GitHub allows it at the

@@ -430,6 +430,157 @@ public class WorkflowCrashDumpTests
         Assert.Equal("", Report(yaml));
     }
 
+    /// <summary>
+    /// Joining without a separator names a different directory. A reference
+    /// glued to the next segment is therefore not the workspace root.
+    /// </summary>
+    [Theory]
+    [InlineData("${GITHUB_WORKSPACE}dumps")]
+    [InlineData("${{ github.workspace }}dumps")]
+    [InlineData("$GITHUB_WORKSPACEdumps")]
+    public void AWorkspaceReferenceGluedToTheNextSegment_IsReported(string path)
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: mkdir -p dumps",
+            "        run: mkdir -p " + path,
+            StringComparison.Ordinal);
+
+        Assert.Equal(NoCreate, Report(yaml));
+    }
+
+    // ---- Each row of the enumeration in the class doc is pinned below -------
+
+    /// <summary>
+    /// A file the parser cannot read gets a report line naming it. A stack
+    /// trace is not a refusal.
+    /// </summary>
+    [Fact]
+    public void AWorkflowThatIsNotValidYaml_IsReportedByName()
+    {
+        var yaml = """
+            jobs:
+              suites:
+                steps: [unclosed
+            """;
+
+        Assert.StartsWith("ci.yml cannot be read as YAML:", Report(yaml), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The command boundary, pinned. A script file hides the command, so the
+    /// job is not gated. This is the gate's declared limit.
+    /// </summary>
+    [Fact]
+    public void AScriptFileHidesTheCommand_AndTheJobIsNotGated()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              suites:
+                steps:
+                  - run: ./scripts/test.sh
+            """;
+
+        Assert.Empty(WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// Only <c>mkdir</c> is read as a create. Another command that makes a
+    /// directory is refused rather than guessed at.
+    /// </summary>
+    [Fact]
+    public void AnotherCommandThatMakesTheDirectory_IsReported()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: mkdir -p dumps",
+            "        run: install -d dumps",
+            StringComparison.Ordinal);
+
+        Assert.Equal(NoCreate, Report(yaml));
+    }
+
+    /// <summary>
+    /// Inside a block scalar a hash is shell text, not YAML. A hash in quotes
+    /// is then not a shell comment either, so the create after it stands.
+    /// </summary>
+    [Fact]
+    public void AHashInsideQuotes_DoesNotHideTheCreate()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: mkdir -p dumps",
+            "        run: |\n"
+                + "          echo \"sharp # not a comment\"\n"
+                + "          mkdir -p dumps",
+            StringComparison.Ordinal);
+
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// An enable value the reader cannot parse counts as enabled. That checks
+    /// more, never less.
+    /// </summary>
+    [Fact]
+    public void AnEnableValueInAnUnreadableShape_CountsAsEnabled()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: [1]
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              suites:
+                steps:
+                  - run: dotnet test src/A/A.csproj
+            """;
+
+        Assert.Equal(
+            "ci.yml job 'suites' runs `dotnet test`, but it does not create dumps/ "
+                + "unconditionally before the first test step and it does not upload dumps/ "
+                + "after the last test step, on failure",
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// A value in a shape the reader does not parse is refused. It is not read
+    /// as absent, and it is not guessed at.
+    /// </summary>
+    [Fact]
+    public void AnUploadPathInAnUnreadableShape_IsReported()
+    {
+        var yaml = CompleteJob.Replace(
+            "          path: |\n            dumps/**\n            **/*.dmp",
+            "          path:\n            dir: dumps",
+            StringComparison.Ordinal);
+
+        Assert.Equal(NoUpload, Report(yaml));
+    }
+
+    /// <summary>
+    /// A job shape the reader does not parse leaves the job ungated. GitHub
+    /// refuses such a file, so it never runs and loses no dump.
+    /// </summary>
+    [Fact]
+    public void AJobWhoseStepsAreNotASequence_IsNotGated()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              suites:
+                steps: nonsense
+            """;
+
+        Assert.Empty(WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal("", Report(yaml));
+    }
+
     [Fact]
     public void ADumpNameBuiltFromAnUnknownExpression_IsReported()
     {
@@ -911,14 +1062,4 @@ public class WorkflowCrashDumpTests
                 + "after the last test step, on failure",
             Report(yaml));
     }
-
-
-
-
-
-
-
-
-
-
 }
