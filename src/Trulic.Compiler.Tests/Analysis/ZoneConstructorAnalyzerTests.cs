@@ -209,7 +209,7 @@ public class ZoneConstructorAnalyzerTests
 
     /// <summary>
     /// The RENDERING §3.12 gives every value stays legal on a <c>Zone.</c>
-    /// path, and it is the only member name that does there.
+    /// path. It is the only member name that stays legal there.
     /// <para>
     /// <c>ZoneSurfaceRefusalTests.EveryIntrinsicOnAZone_IsSilentOrRefused</c>
     /// crosses the whole intrinsic vocabulary against emitted C# that Roslyn

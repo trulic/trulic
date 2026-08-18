@@ -10,8 +10,13 @@ rationale {
   arrive through a `using`, so bare Zone is CS0104.
 
   This is #653's family, and #795 added this instance. Trulic.Runtime.Zone did
-  not exist before the tier. DayOfWeek behaves the same way. The remedy #653
-  states, refusing the declaration, closes both (ADR-0029).
+  not exist before the tier. Locale, ExternFault and DayOfWeek were ambiguous
+  already, so Zone is the only name this tier adds.
+
+  A partial close would make an imported shape Zone legal while an imported
+  shape Boolean stays broken. #653's scalar-ABI half needs its own tier. There
+  the built-in maps to bool, string or DateOnly, and the user's shape is
+  ignored entirely (ADR-0029).
 }
 
 /// A shape named after a built-in scalar, reached through an import.

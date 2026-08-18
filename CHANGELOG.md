@@ -39,13 +39,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   members that exist only for emitted code. A path rooted on a VALUE named
   `Zone` is `TRULIC2110` too. The emitted head reads the built-in there, so the
   binding is never read. A `Zone`-typed value receiver is another route, and
-  the gate does not see it. `z.Id` on a parameter `z: Zone` reaches the machine
-  identifier. That route is #739, and it stays open. A `shape`, `entity`,
-  `union`, `error` or `type` of the name takes it over. A `trait` or a `tag`
-  does not. Each lands in the host under another name. That answer reads the
-  module's own declarations and every direct import. An IMPORTED type of the
-  name analyses clean and then fails the host compiler. That is #653, it stays
-  open, and `probes/653-imported-shape-named-zone` records it.
+  the gate does not see it. `z.Id` on a parameter `z: Zone` reaches the
+  bundled-release identifier. That route is #739, and it stays open. A `shape`,
+  `entity`, `union`, `error` or `type` of the name takes it over. A `trait` or
+  a `tag` does not. Each lands in the host under another name. That answer
+  reads the module's own declarations and every direct import. An IMPORTED type
+  of the name analyses clean and then fails the host compiler. `Locale`,
+  `ExternFault` and `DayOfWeek` did that already at the base release. `Zone` is
+  the only name this tier adds to that set, and reserving a built-in name adds
+  one. `Locale` paid the same one-off cost at #729. That is #653, it stays
+  open, and `probes/653-imported-shape-named-zone` records it. A partial close
+  would make an imported `shape Zone` legal while an imported `shape Boolean`
+  stays broken. #653's scalar-ABI half needs its own tier. There the built-in
+  maps to `bool`, `string` or `DateOnly`, and the user's shape is ignored
+  entirely.
   **`DayOfWeek` is a new built-in closed union** of seven variants, laid out
   like `Locale` in `Trulic.Runtime`. It emits as `Trulic.Runtime.DayOfWeek`,
   because `System` carries a type of that name. A `trait` or a `tag` of this

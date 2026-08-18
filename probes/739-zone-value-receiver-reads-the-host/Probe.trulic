@@ -14,7 +14,7 @@ rationale {
 
 /// A host member of the runtime type, read off a Zone-typed value.
 pure IdOfAZone(z: Zone): String
-  verify "the machine identifier" {
+  verify "the bundled-release identifier" {
     (Zone.Utc) == "UTC"
   }
 {

@@ -387,12 +387,14 @@ public static class ExpressionEmitter
             System.Globalization.CultureInfo.InvariantCulture, shape, receiver, argument ?? "");
 
     /// <summary>
-    /// The BUILT-IN names this module declares AND lands in C# under (#795). A
-    /// module may declare <c>union DayOfWeek</c>. Its variants must then emit
-    /// against the declared union rather than against the runtime type.
-    /// Otherwise exhaustiveness and emission disagree about one program. A
-    /// <c>trait</c> or a <c>tag</c> of the name takes a different C# name. The
-    /// emitted <c>DayOfWeek</c> there still reads the runtime type.
+    /// The BUILT-IN names this module OWNS and lands in C# under (#795). The
+    /// module's own declarations and every direct import are read for that
+    /// answer. A module may declare <c>union DayOfWeek</c>, or import one. Its
+    /// variants must then emit against the declared union rather than against
+    /// the runtime type. Otherwise exhaustiveness and emission disagree about
+    /// one program. A <c>trait</c> or a <c>tag</c> of the name takes a
+    /// different C# name. The emitted <c>DayOfWeek</c> there still reads the
+    /// runtime type.
     /// </summary>
     [System.ThreadStatic]
     private static IReadOnlyCollection<string>? _namesOwnedInCSharp;

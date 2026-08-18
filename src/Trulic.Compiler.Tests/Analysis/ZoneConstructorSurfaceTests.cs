@@ -67,7 +67,8 @@ public class ZoneConstructorSurfaceTests
     /// <summary>
     /// EVERY public member the runtime type carries, derived rather than
     /// listed. Emitted code lives in another assembly, so those members are
-    /// public; the language offers three of them and refuses the rest.
+    /// public. On a <c>Zone.</c> path the language offers three of them and
+    /// refuses the rest.
     /// <para>
     /// Derived because a hand-written list probed with <c>GetMethod</c> could
     /// not see a PROPERTY at all. <c>Zone.Utc.Id</c> reached one, and the gate

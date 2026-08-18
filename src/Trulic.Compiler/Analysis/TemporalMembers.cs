@@ -58,7 +58,7 @@ public static class TemporalMembers
         new("Date", "startOfMonth", "Date", 0,
             "({0} switch {{ var d => new DateOnly(d.Year, d.Month, 1) }})"),
         // #783 measured `nextMonth.AddMonths(1).AddDays(-1)` as the workaround
-        // adopters write. Neither of the next two needs a `Period`.
+        // adopters write. Neither of the next two needs a `CalendarDuration`.
         new("Date", "endOfMonth", "Date", 0,
             "({0} switch {{ var d => new DateOnly("
             + "d.Year, d.Month, System.DateTime.DaysInMonth(d.Year, d.Month)) }})"),

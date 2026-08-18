@@ -256,7 +256,7 @@ _Avoid_: live indicator, inline marker, verify status icon.
 
 **"Zone"** — the Trulic type that names zone rules. It is a scalar, not a union: nothing closes the zone set, so no `match` is written over a zone. Its rules come from an IANA release `Trulic.Runtime` embeds, never from the operating system, and the release version is recorded in the verification manifest. Prefer *zone* for the concept; say *offset* only for a fixed number of minutes from UTC.
 
-ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794 landed the type set above: `Instant`, the zoneless `DateTime`, and the literal spellings. `ZonedDate` is withdrawn. #795 landed `Zone`, `DayOfWeek`, `at.in(zone)` and the civil components. **`Period`** (years, months and days) arrives in #796 to #798. Use that name for a decision or a plan, never for the tree.
+ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794 landed the type set above: `Instant`, the zoneless `DateTime`, and the literal spellings. `ZonedDate` is withdrawn. #795 landed `Zone`, `DayOfWeek`, `at.in(zone)` and the civil components. **`CalendarDuration`** (years, months and days) arrives in #796 to #798. Use that name for a decision or a plan, never for the tree.
 
 ## Example dialogue
 

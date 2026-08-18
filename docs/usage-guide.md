@@ -1099,7 +1099,7 @@ states the question, and it states the zone with it.
 | `pure InWindow(isSunday: Boolean, hour: Integer): Boolean` | `pure InWindow(at: Instant, zone: Zone): Boolean` | The host pre-computed the day and the hour. The rule now reads them, and the document names the zone. |
 | a host `TimeZoneInfo` lookup | `Zone.Of("Europe/Stockholm")` | The identifier is checked against the bundled release at compile time. |
 | a host offset constant | `Zone.FixedOffset(2, 0)` | Total, and it reads no bundled data. |
-| `nextMonth.AddMonths(1).AddDays(-1)` in the host | `d.endOfMonth` | Neither `endOfMonth` nor `daysInMonth` needs a `Period`. |
+| `nextMonth.AddMonths(1).AddDays(-1)` in the host | `d.endOfMonth` | Neither `endOfMonth` nor `daysInMonth` needs a `CalendarDuration`. |
 
 **State the zone once for each rule.**
 
@@ -1129,6 +1129,7 @@ already.
    release does not carry.
 5. Read the generated document. A business reader now sees `zone: Zone` in the
    signature, so "Sunday 02:00" names a zone.
+6. Rename a type of yours named `Zone`. An import of one is `CS0104` (#653).
 
 **Your zone answers come from Trulic, not from the machine.** The runtime
 embeds an IANA release and reads no operating-system zone data. So two machines

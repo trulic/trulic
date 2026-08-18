@@ -702,7 +702,7 @@ pass the host compiler, and fail at run time.
 **A `Zone`-typed VALUE receiver is another route, and it stays open.** The gate
 reads the head of the path, so it never sees that spelling. `z.Id` on a
 parameter `z: Zone` passes analysis, passes the host compiler, and returns the
-machine identifier. `z.length` passes analysis and then fails the host
+bundled-release identifier. `z.length` passes analysis and then fails the host
 compiler. That route is #739, untyped member access, which reaches `String`,
 `Decimal` and `Uuid` the same way. ADR-0029 records it as open.
 
@@ -724,8 +724,13 @@ not own it. Each lands in the host under another name. The same answer reads
 the module's own declarations and every direct import.
 
 **An IMPORTED type of the name analyses clean and then fails the host
-compiler.** Two `using` directives offer the name there, and neither wins. That
-is `#653`, and it stays open. `DayOfWeek` behaves the same way.
+compiler.** Two `using` directives offer the name there, and neither wins.
+`Locale`, `ExternFault` and `DayOfWeek` did this already at the base release.
+`Zone` is the only name this tier adds to that set. That is `#653`, and it stays
+open. A partial close would make an imported `shape Zone` legal while an
+imported `shape Boolean` stays broken. `#653`'s scalar-ABI half needs its own
+tier. There the built-in maps to `bool`, `string` or `DateOnly`, and the user's
+shape is ignored entirely.
 
 The question is asked at the SITE. A binding in one match arm does not reach
 its sibling arm. A lambda parameter does not reach the expression around the

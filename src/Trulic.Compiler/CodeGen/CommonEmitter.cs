@@ -69,8 +69,9 @@ public static class CommonEmitter
             : TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(trulicType);
 
     /// <summary>
-    /// The BUILT-IN names the module being emitted declares AND lands in C#
-    /// under. Registered beside the other emit-time maps.
+    /// The BUILT-IN names the module being emitted OWNS and lands in C# under.
+    /// Owned means declared by the module or by one of its direct imports.
+    /// Registered beside the other emit-time maps.
     /// </summary>
     [System.ThreadStatic]
     private static System.Collections.Generic.IReadOnlyCollection<string>? _namesOwnedInCSharp;
@@ -91,8 +92,12 @@ public static class CommonEmitter
     /// <para>
     /// Scoped to these two names ON PURPOSE. <c>Instant</c>, <c>Date</c>,
     /// <c>Boolean</c> and the rest behave the same way and predate this tier.
-    /// That is #653, and closing the family is its own change. The rule here is
-    /// narrower: a tier must not ADD an instance of a known defect family.
+    /// That is #653. A partial close would make an imported <c>shape Zone</c>
+    /// legal while an imported <c>shape Boolean</c> stays broken. #653's
+    /// scalar-ABI half needs its own tier. There the built-in maps to
+    /// <c>bool</c>, <c>string</c> or <c>DateOnly</c>, and the user's shape is
+    /// ignored entirely. The rule here is narrower: a tier must not ADD an
+    /// instance of a known defect family.
     /// <c>ZoneSurfaceRefusalTests.ADeclaredZone_OwnsItsOwnMembers</c> and
     /// <c>.ADeclaredDayOfWeek_EmitsAgainstTheDeclaredUnion</c> pin both halves.
     /// <c>.ADeclarationTakingAnotherCSharpName_LeavesTheNameOnTheRuntimeType</c>
@@ -102,8 +107,9 @@ public static class CommonEmitter
     internal static readonly System.Collections.Generic.IReadOnlyCollection<string>
         NamesThisTierMapped = new[] { "Zone", "DayOfWeek" };
 
-    /// <summary>Whether this module's own type of one of those names takes the
-    /// C# name too. The scalar ABI does not apply to such a name.</summary>
+    /// <summary>Whether a type of one of those names takes the C# name too.
+    /// The module or one of its direct imports declares it. The scalar ABI does
+    /// not apply to such a name.</summary>
     private static bool OwnsANameThisTierMapped(string name) =>
         _namesOwnedInCSharp is { } owned
         && owned.Contains(name)

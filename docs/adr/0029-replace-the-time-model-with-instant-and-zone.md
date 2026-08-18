@@ -32,7 +32,7 @@ marker here. This ADR rewrites none of them, because the types do not exist yet.
 | `Time` | a time of day, no zone | `TimeOnly` |
 | `DateTime` | a `Date` and a `Time`, no zone | `System.DateTime`, `Kind.Unspecified` |
 | `Duration` | exact elapsed time | `TimeSpan` |
-| `Period` | years, months and days | a `Trulic.Runtime` struct |
+| `CalendarDuration` | years, months and days | a `Trulic.Runtime` struct |
 | `Zone` | zone rules, from a bundled TZDB | a `Trulic.Runtime` type |
 
 The set separates two pairs that the host merges.
@@ -41,10 +41,18 @@ The set separates two pairs that the host merges.
 `DateTime` is a human label with no zone. One name serves both today, and
 ADR-0022 works around that.
 
-**A duration is not a period.** "90 minutes" is a fixed tick count. "1 month" is
-not. The host uses `TimeSpan` for the first. It hangs the second off
-`DateTime.AddMonths`, and Trulic copies that today. The split turns "31 January
-plus 1 month" into a question about `Period`. Today it is a trap inside `+`.
+**A duration is not a calendar duration.** "90 minutes" is a fixed tick count.
+"1 month" is not. The host uses `TimeSpan` for the first. It hangs the second
+off `DateTime.AddMonths`, and Trulic copies that today. The split turns "31
+January plus 1 month" into a question about `CalendarDuration`. Today it is a
+trap inside `+`.
+
+The pair IS the provability split, and that is why there are two types.
+
+| Type | Means | Proof tier |
+| :--- | :--- | :--- |
+| `Duration` | an exact count of ticks | `IntSort` after #796 — discharges |
+| `CalendarDuration` | years, months and days | uninterpreted — refuses |
 
 ## Why the rename
 
@@ -144,7 +152,7 @@ renders into the doc artifact. A business reader then sees which zone
 | `Date` | `IntSort` | days from the epoch day | day counting discharges |
 | `Time` | `IntSort` | ticks from midnight | comparison discharges |
 | `DateTime` | `IntSort` | ticks from the epoch day at midnight | ordering and `Duration` arithmetic discharge |
-| `Period` | `Uninterpreted` | — | month work refuses |
+| `CalendarDuration` | `Uninterpreted` | — | month work refuses |
 | `Zone` | `Uninterpreted` | — | zone work refuses |
 
 One tick is 100 nanoseconds. The epoch is `1970-01-01T00:00:00Z`, and the epoch
@@ -220,8 +228,9 @@ only. A zone-data difference changes which day a payment falls on.
 - A new probe pins a daylight-saving gap and an overlap, in both directions.
 - `probes/739-untyped-member-access-reads-machine/` keeps its classification, or
   it moves with #739. It does not move silently.
-- `Period` and `Zone` live in `Trulic.Runtime`, which targets netstandard2.0.
-  Both must compile there, and the bundled TZDB must load there (ADR-0018).
+- `CalendarDuration` and `Zone` live in `Trulic.Runtime`, which targets
+  netstandard2.0. Both must compile there, and the bundled TZDB must load there
+  (ADR-0018).
 - The tiers land in #794, #795, #796, #797 and #798, in that order.
 
 ## Related
