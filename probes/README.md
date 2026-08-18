@@ -79,8 +79,9 @@ but never imported. Such a module proves that its names do not reach the
 consumer.
 
 The gate counts **programs**, and a program root is one kind. The other is a
-connected component that no import root reaches. Such a component sits in an
-import cycle, because every member of it is imported.
+connected component that no import root reaches. Such a component holds an
+import cycle, which is why no root reaches it. It can also hold modules that
+only hang off that cycle.
 
 > **An orphan component is a program, full stop.** It counts whether or not it
 > carries code.
@@ -112,10 +113,10 @@ fails when the roots disagree, so it records a checked claim. It also fails on
 a directory with fewer than two program roots.
 
 **The marker covers program roots, and only those.** The check needs a root's
-import closure to classify, and an import cycle has no root.
+import closure to classify, and an orphan component has no root.
 
 One qualifier matters here. This rule applies to a **pinned** directory. Such
-a directory holding an orphan cycle is refused, the marker cannot rescue it,
+a directory holding an orphan component is refused, the marker cannot rescue it,
 and you must split it. An unpinned directory is judged by the program count
 above.
 

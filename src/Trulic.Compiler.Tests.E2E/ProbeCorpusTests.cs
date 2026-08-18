@@ -17,9 +17,22 @@ namespace Trulic.Compiler.Tests.E2E;
 /// back and fails again. See <c>probes/README.md</c> for the capture rule and
 /// manifest format.
 /// </summary>
-public class ProbeCorpusTests
+public class ProbeCorpusTests : IDisposable
 {
     private static string ProbesDir => Path.Combine(GoldenFile.RepoRoot(), "probes");
+
+    // Fixtures this class writes live under one root per test. xUnit disposes
+    // the instance after the test method returns, and after a failure too. A
+    // failing test's message is therefore built before the files go.
+    private readonly string _tempRoot = Path.Combine(
+        Path.GetTempPath(), "trulic-probe-tests", Path.GetRandomFileName());
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempRoot))
+            Directory.Delete(_tempRoot, recursive: true);
+        GC.SuppressFinalize(this);
+    }
 
     public static TheoryData<string> ProbeDirectories()
     {
@@ -208,8 +221,8 @@ public class ProbeCorpusTests
 
         Assert.Contains("holds 2 programs", complaint, StringComparison.Ordinal);
         Assert.Contains("Z.C", complaint, StringComparison.Ordinal);
-        // Every refusal names its modules. A cycle is named by its members.
-        Assert.Contains("cycle(P.A, P.B)", complaint, StringComparison.Ordinal);
+        // Every refusal names its modules. A component is named by its members.
+        Assert.Contains("orphan-component(P.A, P.B)", complaint, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -231,15 +244,15 @@ public class ProbeCorpusTests
 
         Assert.Contains("holds 2 programs", complaint, StringComparison.Ordinal);
         Assert.Contains("Z.C", complaint, StringComparison.Ordinal);
-        Assert.Contains("cycle(P.A, P.B)", complaint, StringComparison.Ordinal);
+        Assert.Contains("orphan-component(P.A, P.B)", complaint, StringComparison.Ordinal);
     }
 
     [Fact]
     public void AgreementPin_RefusesAProgramTheAgreementCheckCannotCompare()
     {
         // The pin claims the ROOTS agree, and the check compares each root's
-        // import closure. A cycle has no root, so no closure can be formed for
-        // it. The pin therefore says nothing about it.
+        // import closure. An orphan component has no root, so no closure can
+        // be formed for it. The pin therefore says nothing about it.
         var dir = WriteProbe(
             ("P.One.trulic", "module P.One\npure A(n: Integer): Integer { return n; }\n"),
             ("P.Two.trulic", "module P.Two\npure B(n: Integer): Integer { return n; }\n"),
@@ -256,7 +269,7 @@ public class ProbeCorpusTests
         // The complaint is about the programs that are NOT roots, so each
         // list carries its own label. One list of both points at the wrong set.
         Assert.Contains("Roots: P.One, P.Two.", complaint, StringComparison.Ordinal);
-        Assert.Contains("Not roots: cycle(C.A, C.B).", complaint, StringComparison.Ordinal);
+        Assert.Contains("Not roots: orphan-component(C.A, C.B).", complaint, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -529,30 +542,35 @@ public class ProbeCorpusTests
         Assert.Equal(["P.One", "P.Two"], ProbeProgramRoots.Read(dir).ProgramRoots);
     }
 
-    private static string WriteProbe(params (string Name, string Source)[] modules)
+    private string WriteProbe(params (string Name, string Source)[] modules)
     {
-        var dir = Path.Combine(Path.GetTempPath(), "trulic-probe-roots", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
+        var dir = NewFixtureDirectory();
         foreach (var (name, source) in modules)
             File.WriteAllText(Path.Combine(dir, name), source);
         return dir;
     }
 
-    private static string WriteManifest(string content)
+    private string NewFixtureDirectory()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "trulic-probe-manifest", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(_tempRoot, Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir, "expected.txt");
+        return dir;
+    }
+
+    private string WriteManifest(string content)
+    {
+        var path = Path.Combine(NewFixtureDirectory(), "expected.txt");
         File.WriteAllText(path, content);
         return path;
     }
 }
 
 /// <summary>The shape of one probe directory, as the one-program rule reads it.</summary>
-/// <param name="CycleGroups">Modules no import root reaches. Each group is one
-/// connected component built around a cycle. It can also hold modules that
-/// hang off that cycle. The whole component counts as one program, whether or
-/// not it carries code.</param>
+/// <param name="OrphanComponents">Modules no import root reaches. Each entry
+/// is one connected component. A component holds an import cycle, which is why
+/// no root reaches it. It can also hold modules that only hang off that cycle.
+/// The whole component counts as one program, whether or not it carries
+/// code.</param>
 /// <param name="DuplicateModules">Module names two files in the directory both
 /// declare. The directory cannot be read as a graph until they differ.</param>
 internal sealed record ProbeStructure(
@@ -560,11 +578,11 @@ internal sealed record ProbeStructure(
     IReadOnlyList<string> ImportRoots,
     IReadOnlyList<string> ProgramRoots,
     IReadOnlyDictionary<string, IReadOnlyList<string>> ClosureFiles,
-    IReadOnlyList<IReadOnlyList<string>> CycleGroups,
+    IReadOnlyList<IReadOnlyList<string>> OrphanComponents,
     IReadOnlyList<string> DuplicateModules)
 {
     /// <summary>Every independent program the directory holds.</summary>
-    public int ProgramCount => ProgramRoots.Count + CycleGroups.Count;
+    public int ProgramCount => ProgramRoots.Count + OrphanComponents.Count;
 }
 
 /// <summary>
@@ -609,7 +627,7 @@ internal static class ProbeProgramRoots
                 return $"Probe '{probeName}' carries 'agreement-pin: {agreementPin}' but holds " +
                        $"{s.ProgramCount} programs, of which {s.ProgramRoots.Count} are roots.\n" +
                        $"Roots: {string.Join(", ", s.ProgramRoots)}.\n" +
-                       $"Not roots: {string.Join(", ", Cycles(s))}.\n" +
+                       $"Not roots: {string.Join(", ", NamedComponents(s))}.\n" +
                        "The pin claims the roots agree, and the check classifies each root's " +
                        "import closure. A program that is not a root has no root closure to " +
                        "classify. The pin cannot cover it, so split the directory.";
@@ -645,11 +663,12 @@ internal static class ProbeProgramRoots
         return null;
     }
 
-    private static List<string> Cycles(ProbeStructure s) =>
-        s.CycleGroups.Select(g => $"cycle({string.Join(", ", g)})").ToList();
+    private static List<string> NamedComponents(ProbeStructure s) =>
+        s.OrphanComponents
+            .Select(c => $"orphan-component({string.Join(", ", c)})").ToList();
 
     private static List<string> Named(ProbeStructure s) =>
-        s.ProgramRoots.Concat(Cycles(s)).ToList();
+        s.ProgramRoots.Concat(NamedComponents(s)).ToList();
 
     /// <summary>
     /// Why the marked directory's roots do not agree, or <c>null</c> when
@@ -735,18 +754,18 @@ internal static class ProbeProgramRoots
                 .Select(name => fileOf[name]).ToList(),
             StringComparer.Ordinal);
 
-        // A module no import root reaches sits in an import cycle. Every
-        // member is imported, so none is a root. Without this the whole cycle
-        // would be invisible to the count.
+        // A module no import root reaches sits in a component holding an
+        // import cycle. Every member is imported, so none is a root. Without
+        // this the whole component would be invisible to the count.
         var reached = new HashSet<string>(StringComparer.Ordinal);
         foreach (var root in importRoots)
             reached.UnionWith(Closure(root, importsOf));
         var orphans = present.Where(name => !reached.Contains(name))
             .OrderBy(name => name, StringComparer.Ordinal).ToList();
-        var cycleGroups = Components(orphans, importsOf);
+        var orphanComponents = Components(orphans, importsOf);
 
         return new ProbeStructure(
-            modules.Count, importRoots, programRoots, closures, cycleGroups, []);
+            modules.Count, importRoots, programRoots, closures, orphanComponents, []);
     }
 
     private static List<IReadOnlyList<string>> Components(
