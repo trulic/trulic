@@ -20,6 +20,10 @@ that holds more than one program also takes one `agreement-pin:` line. The
 section "One program in each directory" below explains it. A repeated key is
 refused.
 
+`issue:` names the defect the probe reproduces. Some defects have no issue,
+because a review found them and the same pull request fixed them. Cite that
+pull request instead. The directory name then carries its number.
+
 Valid statuses:
 
 - `clean` — semantic analysis reports no errors AND the emitted C# compiles.
