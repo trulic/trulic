@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Verification.Smt;
@@ -111,7 +112,9 @@ public static class ProofRefusalPredicate
         // Pass 1 — extern taint only. The permanent "can't-ever" classification
         // (Unverified / TRULIC3013) must win over any widenable refusal that the
         // depth-first walk would otherwise hit first.
-        var taintWalker = new Walker(analysis.FunctionsByName, externTaint, module.Name, taintOnly: true);
+        var divisionOperands = DivisionOperands(module, analysis);
+        var taintWalker = new Walker(
+            analysis.FunctionsByName, externTaint, module.Name, divisionOperands, taintOnly: true);
         var taintRefusal = Walk(taintWalker, proofWhere, proofAssertions, enclosingFunction);
         if (taintRefusal is not null) return taintRefusal;
 
@@ -139,7 +142,8 @@ public static class ProofRefusalPredicate
         }
 
         // Pass 2 — full walk: first widenable refusal (operator / out-of-module).
-        var walker = new Walker(analysis.FunctionsByName, externTaint, module.Name);
+        var walker = new Walker(
+            analysis.FunctionsByName, externTaint, module.Name, divisionOperands);
         return Walk(walker, proofWhere, proofAssertions, enclosingFunction);
     }
 
@@ -197,19 +201,66 @@ public static class ProofRefusalPredicate
         return null;
     }
 
+    /// <summary>A rounded division SITE. The node's start alone does not name
+    /// one, because a nested division shares its left operand's start. So the
+    /// end is part of the key.</summary>
+    private readonly record struct DivisionSite(SourceLocation Start, SourceLocation? End);
+
+    private static DivisionSite Key(RoundedDivisionExpr rd) => new(rd.Location, rd.End);
+
+    /// <summary>
+    /// The operand base types of every rounded division in the module, keyed by
+    /// site. It is built LAZILY, so a module with no rounded division pays
+    /// nothing. It is built over <see cref="ExpressionRootEnumerator"/>, so it
+    /// covers every position this walk reaches: the proof rows, the check
+    /// clauses and every in-module callee body.
+    /// </summary>
+    private static Lazy<IReadOnlyDictionary<DivisionSite, (string? Left, string? Right)>>
+        DivisionOperands(ModuleDecl module, ModuleAnalysis analysis) => new(() =>
+        {
+            var found = new Dictionary<DivisionSite, (string?, string?)>();
+            foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+            {
+                foreach (var site in BoundSites.Collect(
+                    root.Node, root.Scope, analysis, [], n => n is RoundedDivisionExpr))
+                {
+                    var rd = (RoundedDivisionExpr)site.Node;
+                    found[Key(rd)] = (
+                        BaseTypeOf(rd.Left, site.Scope, analysis),
+                        BaseTypeOf(rd.Right, site.Scope, analysis));
+                }
+            }
+            return found;
+        });
+
+    private static string? BaseTypeOf(
+        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        var declared = ExpressionTypes.ResolveDeclaredType(node, scope, analysis);
+        return declared is null ? null : analysis.ResolveBaseTypeName(declared);
+    }
+
     private sealed class Walker
     {
         private readonly IReadOnlyDictionary<string, FunctionDecl> _byName;
         private readonly ExternTaintAnalyzer? _externTaint;
         private readonly string _module;
         private readonly bool _taintOnly;
+        private readonly Lazy<IReadOnlyDictionary<DivisionSite, (string? Left, string? Right)>>
+            _divisionOperands;
         private readonly HashSet<string> _visiting = new(StringComparer.Ordinal);
 
-        public Walker(IReadOnlyDictionary<string, FunctionDecl> byName, ExternTaintAnalyzer? externTaint, string module, bool taintOnly = false)
+        public Walker(
+            IReadOnlyDictionary<string, FunctionDecl> byName,
+            ExternTaintAnalyzer? externTaint,
+            string module,
+            Lazy<IReadOnlyDictionary<DivisionSite, (string? Left, string? Right)>> divisionOperands,
+            bool taintOnly = false)
         {
             _byName = byName;
             _externTaint = externTaint;
             _module = module;
+            _divisionOperands = divisionOperands;
             // Taint-only mode: walk past widenable refusals (Decimal operators,
             // out-of-module calls) and report only extern-taint refusals, so
             // the caller can give extern taint precedence.
@@ -223,11 +274,20 @@ public static class ProofRefusalPredicate
             switch (node)
             {
                 case RoundedDivisionExpr rd:
+                {
                     if (_taintOnly)
                         return WalkExpression(rd.Left) ?? WalkExpression(rd.Right);
-                    return new Refusal(
-                        $"`rounded {rd.RoundingMode} to {rd.DecimalPlaces}` is not exact under the Decimal→Real encoding",
-                        rd.Location);
+                    // READ THE OPERAND TYPE. An `Integer` division is exact
+                    // under Z3's `Int` theory. Refusing it named the Decimal
+                    // encoding over a program with no Decimal in it (#807).
+                    var (left, right) = _divisionOperands.Value.TryGetValue(
+                        Key(rd), out var typed)
+                            ? typed
+                            : (null, null);
+                    if (ExactIntegerDivision.RefusalFor(rd, left, right) is not { } reason)
+                        return WalkExpression(rd.Left) ?? WalkExpression(rd.Right);
+                    return new Refusal(reason, rd.Location);
+                }
 
                 case BinaryExpr b when b.Operator == "/":
                     if (_taintOnly || IsTriviallyExactDivision(b))

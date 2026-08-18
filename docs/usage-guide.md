@@ -1142,6 +1142,43 @@ release version is recorded in the emitted verification manifest and in
 `proof-status.json`. Expect that version to move when the toolchain does.
 Expect a rule near a transition date to move with it.
 
+### 17.3 Time proofs: a window can now be proved
+
+ADR-0029 put the time types on the whole-number sort, so timeline arithmetic is
+linear integer arithmetic and it discharges. Before this release the encoder had
+no arithmetic for a window at all. A rule whose body subtracted two instants
+could not carry a `proof` block. The obligation reported `TRULIC3007`, and the
+build failed.
+
+| Before | After | Why |
+| :--- | :--- | :--- |
+| a `proof` over `Instant - Instant` failed the build | it discharges | The time types encode as whole numbers. |
+| `unit * count` was `TRULIC2107` | `unit * count` is a `Duration` | A window scales by a whole count, and the product keeps every tick. |
+| a day count came from the host | `today.daysUntil(due)` | Total, exact, and provable. |
+| `n / 3 rounded Floor to 0` was refused for a Decimal reason | it discharges | The refusal now reads the operand type (#807). |
+| a `proof` over `at.in(zone)` reported an encoder error | it refuses, in Trulic words | A zone carries a table of transition dates. |
+
+**Bound the input, or the proof refuses.** `Verified` promises no defect is
+reachable (ADR-0009). `Instant - Duration` can throw at the range end. So a
+claim over an unbounded window refuses rather than passing. Rule the throw out
+with a `where` clause on the proof, or with a `check` precondition.
+
+**Do this, in order.**
+
+1. Add a `proof` block to a rule whose body does timeline arithmetic. Start with
+   an ordering claim, which needs no window literal.
+2. Read the outcome. A `Refused` naming overflow asks for a bound, not for a
+   rewrite.
+3. Replace a host day count with `daysUntil`, and prove the sign of it.
+4. Replace a host window multiplication with `Duration * Integer`. The host
+   version used a `double` and dropped ticks past 2^53.
+5. Leave a zone conversion in a `verify` row. A `proof` over one refuses, and
+   the refusal says why.
+
+**No `Duration` literal is encoded at the proof tier.** Write `now - now` for
+the zero window. You can also state the claim between two parameters. #828
+records the gap.
+
 ## Next Steps
 
 - [Language Reference](language-reference.md) — full syntax and type system specification

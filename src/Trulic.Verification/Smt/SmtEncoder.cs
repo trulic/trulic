@@ -200,6 +200,7 @@ internal sealed class SmtEncoder : IDisposable
             var bindWidth = WidthForType(resolvedType);
             _exprEncoder.SeedIntWidth(z3Const, bindWidth);
             AddInputWidthBound(z3Const, bindWidth);
+            AddTemporalDomainBound(z3Const, resolvedType);
             env.Bind(binding.Name, z3Const);
         }
 
@@ -215,6 +216,7 @@ internal sealed class SmtEncoder : IDisposable
             var paramWidth = WidthForType(param.Type);
             _exprEncoder.SeedIntWidth(z3Const, paramWidth);
             AddInputWidthBound(z3Const, paramWidth);
+            AddTemporalDomainBound(z3Const, param.Type);
             env.Bind(param.Name, z3Const);
         }
 
@@ -387,6 +389,20 @@ internal sealed class SmtEncoder : IDisposable
         var (min, max, _) = BoundsFor(width);
         _inputWidthBounds.Add(_ctx.MkGe(intConst, min));
         _inputWidthBounds.Add(_ctx.MkLe(intConst, max));
+    }
+
+    // Assume the timeline domain of a temporal input (ADR-0029). The
+    // defect-freedom discharge then models a `Date` as a real day number rather
+    // than an unbounded integer. Without it every timeline subtraction refuses
+    // on an overflow no run can reach. It is assumed on the same side as the
+    // width bounds: the goal keeps its quantification over ℤ (ADR-0008).
+    private void AddTemporalDomainBound(Expr z3Const, TypeRef typeRef)
+    {
+        if (z3Const is not IntExpr intConst) return;
+        var baseName = _analysis.ResolveBaseTypeName(typeRef.Name);
+        if (SmtTypeMapping.TemporalDomain(baseName) is not { } domain) return;
+        _inputWidthBounds.Add(_ctx.MkGe(intConst, (IntExpr)_ctx.MkInt(domain.Min)));
+        _inputWidthBounds.Add(_ctx.MkLe(intConst, (IntExpr)_ctx.MkInt(domain.Max)));
     }
 
     private DischargeResult? CheckOverflowSlice(
@@ -790,9 +806,37 @@ internal sealed class SmtEncoder : IDisposable
         {
             CallExpr call => EncodeCall(call, env),
             ReturnStatement ret => Encode(ret.Value, env),
+            RoundedDivisionExpr rd => EncodeExactIntegerDivision(rd, env),
             _ => throw new EncoderUnknownException(
                 $"expression form `{node.GetType().Name}` is not encoded"),
         };
+    }
+
+    /// <summary>
+    /// Exact whole-number division (#807). Z3's <c>Int</c> theory carries a
+    /// <c>div</c> that rounds toward negative infinity for a POSITIVE divisor.
+    /// That is what <c>rounded Floor to 0</c> computes at run time.
+    /// <para>
+    /// The shape comes from <see cref="ExactIntegerDivision"/>, the same owner
+    /// the refusal predicate reads. Both halves of the soundness argument are
+    /// re-checked here rather than trusted: the shape, and an integer-SORTED
+    /// left operand. A Decimal operand encodes to a Real. So the sort test
+    /// alone keeps a Real division out, whatever the gate lets through.
+    /// </para>
+    /// </summary>
+    private ArithExpr EncodeExactIntegerDivision(RoundedDivisionExpr rd, Environment env)
+    {
+        if (!ExactIntegerDivision.HasExactShape(rd))
+        {
+            throw new EncoderUnknownException(
+                $"`rounded {rd.RoundingMode} to {rd.DecimalPlaces}` is not encoded");
+        }
+        if (Encode(rd.Left, env) is not IntExpr dividend)
+        {
+            throw new EncoderUnknownException(
+                "`rounded Floor to 0` is encoded over whole numbers only");
+        }
+        return _ctx.MkDiv(dividend, (IntExpr)_ctx.MkInt(ExactIntegerDivision.PositiveDivisor(rd.Right)!.Value));
     }
 
     /// <summary>
@@ -847,6 +891,16 @@ internal sealed class SmtEncoder : IDisposable
                 var rest = _ctx.MkExtract(seq, count, remaining);
                 return _ctx.MkITE(_ctx.MkLe(count, _ctx.MkInt(0)), seq, rest);
             }
+
+            // The one time member that is linear integer arithmetic (#796,
+            // ADR-0029). A `Date` encodes as a day number. So the count of
+            // days between two of them is their difference. It carries no
+            // overflow obligation. A day number runs from year 1 to year 9999.
+            // No difference of two of them leaves the `Int64` range.
+            case "daysUntil" when arguments.Count == 1:
+                return _ctx.MkSub(
+                    AsInteger(arguments[0], env, "daysUntil"),
+                    AsInteger(member.Object, env, "daysUntil"));
 
             // The members Z3 cannot model, read off the ONE table the
             // projection encoder consults. Kept in a single place because the

@@ -674,13 +674,19 @@ component, because a `Date` and a `Time` carry a calendar label already.
 
 | Receiver | Members |
 | :--- | :--- |
-| `Date` | `.Year` `.Month` `.Day` `.DayOfWeek` `.DayOfYear` `.startOfMonth` `.endOfMonth` `.daysInMonth` |
+| `Date` | `.Year` `.Month` `.Day` `.DayOfWeek` `.DayOfYear` `.startOfMonth` `.endOfMonth` `.daysInMonth` `.daysUntil(Date)` |
 | `Time` | `.Hour` `.Minute` `.Second` |
 | `DateTime` | `.Date` `.Time` `.startOfDay` |
 
-`.in` on a `Date`, a `Time` or a `DateTime` is `TRULIC2111`: those types carry
-no zone already, so a projection over one names nothing. `.in` with a number of
-arguments other than one is `TRULIC2112`.
+`today.daysUntil(due)` counts the calendar days from the receiver to the
+argument. It is total and exact, and it is negative when the argument is the
+earlier day. It is the operation a proration factor is made of, and the proof
+tier discharges it.
+
+A call-spelled member on a receiver the table has no row for is `TRULIC2111`.
+`.in` on a `Date`, a `Time` or a `DateTime` reports it: those types carry no
+zone already, so a projection over one names nothing. A wrong number of
+arguments is `TRULIC2112`, and an argument of the wrong type is `TRULIC2113`.
 
 **A `Zone` arrives as a parameter**, and three constructors build one.
 
@@ -882,8 +888,8 @@ write down. A boundary value is accepted as a host `System.TimeSpan` or as text
 in either spelling; anything else is the parse code `InvalidFormat`
 ([`docs/parse-codes.md`](parse-codes.md)).
 
-**Temporal arithmetic.** Six combinations are defined, and every other operator
-over an `Instant` or a `Duration` is `TRULIC2107`.
+**Temporal arithmetic.** Seven combinations are defined, and every other
+operator over an `Instant` or a `Duration` is `TRULIC2107`.
 
 | Expression | Result |
 | :--------- | :----- |
@@ -892,15 +898,19 @@ over an `Instant` or a `Duration` is `TRULIC2107`.
 | `Duration + Duration` | `Duration` |
 | `Duration - Duration` | `Duration` |
 | `Instant - Instant` | `Duration` |
+| `Duration * Integer`, and `Integer * Duration` | `Duration` |
 | `Instant` compared to `Instant` with `<`, `<=`, `>`, `>=` | `Boolean` |
 | `Duration` compared to `Duration` with `<`, `<=`, `>`, `>=` | `Boolean` |
 
-`Duration * Integer`, `Duration / Integer`, `Duration + Integer`,
+A window scales by a whole count only. The product multiplies TICKS under a
+checked multiply, so it is exact and no `double` is on the path. `Int32` and
+`Int64` are whole counts too, and both orders are one value.
+
+`Duration / Integer`, `Duration * Decimal`, `Duration + Integer`,
 `Duration + Instant`, `Duration - Instant` and `-Duration` are refused.
-Scaling a window needs a unit rule the language does not define (#675), and the
-refusal is what keeps the host from supplying one: C# converts a `long` to a
-`double` implicitly, so `Duration * Integer` would compile and lose precision on
-the way. Write `Instant + Duration` rather than `Duration + Instant`.
+Dividing a window needs a rounding rule the language does not define. Scaling by
+a fraction needs the host's `double`, which drops ticks past 2^53. Write
+`Instant + Duration` rather than `Duration + Instant`.
 
 A string literal on either side of a comparison reads as the other operand's
 type. So `window >= "180.00:00:00"` states one `Duration` against another. A
@@ -2222,6 +2232,7 @@ that spelling. A `Zone`-typed value receiver is #739's open route instead.
 | `any` | List | Some element matches a predicate → `Boolean` |
 | `contains` | List / String | Membership test (List) / ordinal substring test (String, §3.1.2) → `Boolean` |
 | `containsKey` | Map | Key-presence test → `Boolean` |
+| `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |
 | `drop` | List | Every element after the first `n` → `List`; total — a count past the length keeps none, a non-positive one keeps all |
 | `every` | List | Alias of `all` |
 | `exists` | List | Alias of `any` |
@@ -3198,7 +3209,9 @@ let result = 5 / 2 rounded Floor to 0  // = 2
 
 ### 4.8.8 SMT Discharge Boundary (Decimal in `proof`)
 
-The proof discharge engine (§6.9) encodes `Decimal` and `Money` as Z3 `Real`. Under that encoding most laws over money — bounds, additive identities, scaling by constants, monotonicity — are linear and discharge cleanly. Two construct classes do not: any `/` whose operands are not statically exact, and any `rounded` operator in any mode. The Z3 `Real` model would let the solver accept witnesses the runtime would round or reject, so the SMT tier **refuses** a `proof` whose body (or whose enclosing function body, transitively) reaches either construct.
+The proof discharge engine (§6.9) encodes `Decimal` and `Money` as Z3 `Real`. Under that encoding most laws over money — bounds, additive identities, scaling by constants, monotonicity — are linear and discharge cleanly. Two construct classes do not: any `/` whose operands are not statically exact, and any `rounded` operator over a `Decimal`. The Z3 `Real` model would let the solver accept witnesses the runtime would round or reject. So the SMT tier **refuses** such a `proof`. The refusal reads the body of the proof, the enclosing function body, and every function they reach.
+
+**Whole-number division is the exception, and it is exact.** `n / k rounded Floor to 0` over `Integer`, `Int32` or `Int64` operands encodes to Z3's `Int` division. That division rounds toward negative infinity, exactly as the runtime does. The divisor must be a positive whole literal, because Z3's `div` agrees with the floor for a positive divisor only. There is no `%` token; the remainder is `n - (n / k rounded Floor to 0) * k`, and it discharges through the same encoding. Every other rounding mode over a whole number refuses, and so does a scale other than `to 0`.
 
 A refused proof reports `TRULIC3006` and produces the `refused` verification outcome (ADR-0002, §6.9.3). Refusal is by design, not a missing tier — the soundness gate runs as a pure AST walk before any solver invocation. Options when a proof is refused:
 
@@ -3206,7 +3219,7 @@ A refused proof reports `TRULIC3006` and produces the `refused` verification out
 - Rewrite the assertion to avoid the refused operator (e.g. multiply by the divisor instead of dividing).
 - Keep the claim as concrete `verify` rows.
 
-The day-one refusal predicate only short-circuits literal division by `1` (the identity); any other `/` over `Decimal` is refused. Widening the accept set — interval analysis closing some `/` cases, a `where`-aware exactness check, a fixed-point bit-vector tier accepting some `rounded` cases — is enabled by the predicate's pure-AST contract but not in this release.
+The day-one refusal predicate only short-circuits literal division by `1` (the identity); any other `/` over `Decimal` is refused. The predicate reads the OPERAND TYPE at a `rounded` site. A whole-number floor division then states its own answer rather than inheriting the Decimal reason. The predicate's contract allows a wider accept set. Interval analysis could close some `/` cases. A `where`-aware exactness check or a fixed-point bit-vector tier could accept more `rounded` cases. This release carries none of them.
 
 `Money` is mapped to Z3 `Real` for its amount component. Currency tags ride on the Trulic type system: a `MoneyValue` shape carries `Currency: String`, and the existing semantic checks reject cross-currency operations, so the day-one encoder can leave currency out of the SMT theory. A widening to a proper opaque `Currency` uninterpreted sort (parametrising every Money value, so cross-currency comparisons fail by sort distinction inside the solver) is the natural extension when adopters start writing proofs that reason about currency directly. `Integer` arithmetic maps to Z3 `Int` and is unaffected by the refusal predicate.
 
@@ -4077,7 +4090,19 @@ proof "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <cond
 
 The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. Function calls inside the body or the enclosing function are inlined for visible in-module functions; calls into externs or imports are refused because their bodies are opaque under the encoding.
 
-`Decimal` and `Money` encode as Z3 `Real` (§4.8.8). Non-exact division and any `rounded` operator trigger refusal before any solver invocation.
+`Decimal` and `Money` encode as Z3 `Real` (§4.8.8). Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges.
+
+The time types encode as whole numbers, so timeline arithmetic discharges (ADR-0029).
+
+| Name | SMT sort | Unit |
+| :--- | :--- | :--- |
+| `Instant`, `DateTime` | `Int` | ticks from `1970-01-01T00:00:00Z` |
+| `Duration` | `Int` | ticks |
+| `Date` | `Int` | days from `1970-01-01` |
+| `Time` | `Int` | ticks from midnight |
+| `CalendarDuration`, `Zone` | uninterpreted | — |
+
+Each timeline input is assumed inside its host range. A difference of two dates or of two instants then cannot overflow, and `Verified` still promises defect-freedom (ADR-0009). `at.in(zone)` refuses: a `Zone` carries a table of transition dates, and no term over an instant's ticks gives the civil label.
 
 `==` encodes as the operand type's declared equality (§3.7.5): a shape field-wise, an entity by its identity projection `eq(a, b) ⇔ id(a) = id(b)`. A position with no expandable declared equality — a collection, envelope, union, trait, bare type parameter, a type this module cannot see, or a name two visible modules declare differently — is refused rather than compared as an opaque sort element.
 
@@ -4088,7 +4113,7 @@ The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality
 | `verified` | Solver discharged the negated goal as unsatisfiable **and no defect is reachable** over the domain | — |
 | `failed` | Solver produced a counter-example | error |
 | `unverified` | Solver returned `unknown` or timed out | error |
-| `refused` | The engine declined: the refusal predicate (Decimal `/`, `rounded`, opaque callee), an unexpandable equality position (§3.7.5), or an undischarged defect-freedom side-condition | warning |
+| `refused` | The engine declined: the refusal predicate (Decimal `/`, a refused `rounded`, a zone conversion, an opaque callee), an unexpandable equality position (§3.7.5), or an undischarged defect-freedom side-condition | warning |
 
 Severities are overridable via `trulic.json` per the #194 policy.
 

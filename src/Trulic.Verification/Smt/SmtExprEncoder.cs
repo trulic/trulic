@@ -365,16 +365,22 @@ internal sealed class SmtExprEncoder
         Expr left, Expr right, string? path, HashSet<string>? visiting, ref int budget,
         string? declaredTypeName = null)
     {
-        // Int / Real / Bool sorts ARE the value (an Integer, a Decimal as Real,
-        // a Boolean), so `=` is the declared equality already. Two operands of
-        // DIFFERENT sorts are a type error the encoder does not model; leave
-        // them to Z3's own sort check rather than invent a comparison.
-        if (!IsOpaque(left.Sort) || !IsOpaque(right.Sort) || left.Sort != right.Sort)
+        // Two operands of DIFFERENT sorts are a type error the encoder does not
+        // model; leave them to Z3's own sort check rather than invent a
+        // comparison.
+        //
+        // The TYPE NAME decides the rest, and a sort does not carry one back.
+        // Every name that reaches an interpreted sort shares it. So a declared
+        // `union Duration` reads as `Int`, exactly like an `Integer` does.
+        // Where the caller knows the declared name, ask the policy for it.
+        // Where nobody knows it, the value is a literal or an arithmetic
+        // result. `=` over Int / Real / Bool IS the declared equality there.
+        var typeName = declaredTypeName
+            ?? (IsOpaque(left.Sort) ? left.Sort.Name.ToString() : null);
+        if (typeName is null || left.Sort != right.Sort)
         {
             return Leaf(left, right, path, ref budget);
         }
-
-        var typeName = declaredTypeName ?? left.Sort.Name.ToString();
         path ??= typeName;
 
         if (_equality is null)
@@ -552,8 +558,8 @@ internal sealed class SmtExprEncoder
     }
 
     /// <summary>
-    /// The reason a collection or string member cannot be modelled, or
-    /// <c>null</c> when it can (ADR-0028).
+    /// The reason a member cannot be modelled, or <c>null</c> when it can
+    /// (ADR-0028, ADR-0029).
     /// <para>
     /// ONE table, consulted by both spellings. A member reached as a call
     /// (`xs.reverse()`) and the same member reached as a projection
@@ -582,6 +588,13 @@ internal sealed class SmtExprEncoder
             "`String` is an uninterpreted sort and no case-mapping axioms exist, so the encoder "
             + "could only relate two mappings when their inputs are already equal — which refuses "
             + "the very merge the member exists for (ADR-0028)",
+        // The zone conversion. A `Zone` holds a table of transition dates.
+        // Reading one is not linear integer arithmetic. So no term over the
+        // instant's tick count gives the civil label (ADR-0029).
+        "in" =>
+            "a `Zone` carries a table of daylight-saving transitions, and reading it is not "
+            + "linear integer arithmetic. So no term over the instant's ticks gives the civil "
+            + "label a zone puts on it (ADR-0029)",
         _ => null,
     };
 

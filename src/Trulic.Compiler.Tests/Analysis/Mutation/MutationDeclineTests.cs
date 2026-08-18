@@ -104,6 +104,103 @@ public class MutationDeclineTests
         Assert.Equal("+", variant.Original);
     }
 
+    // ---- The timeline pairs (#796) --------------------------------------------
+
+    /// <summary>
+    /// A window plus a window swaps. #796 retired the flat exclusion that
+    /// answered "no" for every <c>Duration</c>: <c>+</c> and <c>-</c> both
+    /// denote a <c>Duration</c> over that pair, so the edit is type-invariant
+    /// and the site is measurable.
+    /// </summary>
+    [Fact]
+    public void TwoWindows_GenerateTheArithmeticVariant()
+    {
+        var variants = Generate("""
+            module Probe.WindowSum
+
+            pure Total(a: Duration, b: Duration): Duration
+              verify "summed" {
+                ("PT1H", "PT30M") == "PT1H30M"
+              }
+            {
+              return a + b;
+            }
+            """);
+        var variant = Assert.Single(variants);
+        Assert.Equal(MutationOp.ArithmeticSwap, variant.Op);
+        Assert.Equal("+", variant.Original);
+        Assert.Equal("-", variant.Replacement);
+    }
+
+    /// <summary>
+    /// An instant plus a window swaps for the same reason: both operators
+    /// denote an <c>Instant</c>.
+    /// </summary>
+    [Fact]
+    public void AnInstantAndAWindow_GenerateTheArithmeticVariant()
+    {
+        var variants = Generate("""
+            module Probe.InstantWindow
+
+            pure Back(at: Instant, w: Duration): Instant
+              verify "earlier" {
+                ("2026-08-01T00:00:00Z", "PT1H") == "2026-07-31T23:00:00Z"
+              }
+            {
+              return at - w;
+            }
+            """);
+        var variant = Assert.Single(variants);
+        Assert.Equal(MutationOp.ArithmeticSwap, variant.Op);
+        Assert.Equal("-", variant.Original);
+        Assert.Equal("+", variant.Replacement);
+    }
+
+    /// <summary>
+    /// Two instants do NOT swap. Their difference is a window and no instant
+    /// adds to another, so the edit would change the expression's type. This is
+    /// the pair that shows the rule reads the temporal table rather than a flat
+    /// list of accepted names.
+    /// </summary>
+    [Fact]
+    public void TwoInstants_DeclineTheArithmeticVariant()
+    {
+        var variants = Generate("""
+            module Probe.InstantDifference
+
+            pure Between(a: Instant, b: Instant): Duration
+              verify "the window between" {
+                ("2026-08-01T00:00:00Z", "2026-08-01T01:00:00Z") == "PT1H"
+              }
+            {
+              return b - a;
+            }
+            """);
+        Assert.Empty(variants);
+    }
+
+    /// <summary>
+    /// A scaled window does not swap either. <c>Duration / Integer</c> is
+    /// refused (TRULIC2107), so the edit produces a program the analyzer
+    /// rejects.
+    /// </summary>
+    [Fact]
+    public void AScaledWindow_DeclinesTheDivisionSwap()
+    {
+        var variants = Generate("""
+            module Probe.ScaledWindow
+
+            pure Scale(unit: Duration, count: Integer): Duration
+              verify "scaled" {
+                ("PT1H", 3) == "PT3H"
+              }
+            {
+              return unit * count;
+            }
+            """);
+        Assert.Empty(variants);
+    }
+
     // ---- Specification roots are never mutated --------------------------------
 
     [Fact]

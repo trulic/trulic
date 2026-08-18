@@ -59,6 +59,17 @@ How the encoder compares two values of a Trulic type (§3.7.5).
 
 Sort family for a Trulic type name.
 
+The five timeline names carry an integer count. So timeline arithmetic is
+linear integer arithmetic, and it discharges (ADR-0029). `Instant` and
+`DateTime` count ticks from the epoch, and `Duration` counts ticks. `Date`
+counts days from the epoch day. `Time` counts ticks from midnight.
+`CalendarDuration` and `Zone` fall to the default arm. Month work and zone
+work are not linear integer arithmetic.
+
+Each row here is named, not derived from the scalar ABI table. The ABI
+answers which host type carries a value. This function answers whether the
+encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
+
 **Verified behaviors:**
 
 - **Sort classification** _[verified]_
@@ -72,6 +83,16 @@ Sort family for a Trulic type name.
   - `"Invoice"` == SmtSort.Uninterpreted
   - `"List"` == SmtSort.SeqSort
   - `"Map"` == SmtSort.Uninterpreted
+- **The timeline names count, so they reach the Int sort** _[verified]_
+  - `"Instant"` == SmtSort.IntSort
+  - `"Duration"` == SmtSort.IntSort
+  - `"Date"` == SmtSort.IntSort
+  - `"Time"` == SmtSort.IntSort
+  - `"DateTime"` == SmtSort.IntSort
+- **Calendar and zone work is not linear, so it refuses** _[verified]_
+  - `"CalendarDuration"` == SmtSort.Uninterpreted
+  - `"Zone"` == SmtSort.Uninterpreted
+  - `"DayOfWeek"` == SmtSort.Uninterpreted
 
 ### `pure EqualityEncodingFor(typeName: String, declared: TypeDeclKind): EqualityEncoding`
 

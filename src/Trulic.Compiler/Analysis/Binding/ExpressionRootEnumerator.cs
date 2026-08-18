@@ -143,11 +143,12 @@ internal static class ExpressionRootEnumerator
                         yield return root;
                 foreach (var proof in fn.ProofBlocks)
                     foreach (var root in QuantifiedRoots(
-                        proof.Bindings, proof.Where, proof.Assertions, valueReferencesOnly))
+                        proof.Bindings, proof.Where, proof.Assertions, valueReferencesOnly, fn.Params))
                         yield return root;
                 foreach (var conjecture in fn.ConjectureBlocks)
                     foreach (var root in QuantifiedRoots(
-                        conjecture.Bindings, conjecture.Where, conjecture.Assertions, valueReferencesOnly))
+                        conjecture.Bindings, conjecture.Where, conjecture.Assertions,
+                        valueReferencesOnly, fn.Params))
                         yield return root;
                 break;
 
@@ -272,18 +273,29 @@ internal static class ExpressionRootEnumerator
                 yield return root;
     }
 
-    /// <summary>A <c>forall</c> quantifier's bindings are in scope across the
-    /// block's <c>where</c> filter and every assertion row. An untyped binding
-    /// inherits the enclosing function's same-named parameter; it is recorded
-    /// with an empty declared type rather than dropped, because a consumer
-    /// asking WHICH NAMES ARE BOUND must still see it.</summary>
+    /// <summary>
+    /// A <c>forall</c> quantifier's bindings are in scope across the block's
+    /// <c>where</c> filter and every assertion row. An untyped binding inherits
+    /// the enclosing function's same-named parameter, which is the type the
+    /// SMT encoder binds it at.
+    /// <para>
+    /// A binding no parameter names keeps an empty declared type rather than
+    /// being dropped. A consumer asking WHICH NAMES ARE BOUND must still see
+    /// it. An empty string is not a type name, and <c>ExpressionTypes</c>
+    /// reads it as "not typed here".
+    /// </para>
+    /// </summary>
     private static IEnumerable<ExpressionRoot> QuantifiedRoots(
         IReadOnlyList<ForallBinding> bindings, AstNode? where, IReadOnlyList<VerifyAssertion> assertions,
-        bool valueReferencesOnly)
+        bool valueReferencesOnly, IReadOnlyList<ParamDecl>? parameters = null)
     {
         var scope = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var binding in bindings)
-            scope[binding.Name] = binding.Type?.Name ?? "";
+        {
+            scope[binding.Name] = binding.Type?.Name
+                ?? parameters?.FirstOrDefault(p => p.Name == binding.Name)?.Type.Name
+                ?? "";
+        }
 
         if (where is not null)
             yield return new ExpressionRoot(where, scope);

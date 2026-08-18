@@ -112,7 +112,7 @@ public class ProjectionReceiverTests
             + "}");
 
         return TemporalMemberAnalyzer.Analyze(module, [module])
-            .Where(d => d.Code == DiagnosticCodes.ProjectionReceiverIsNotAnInstant)
+            .Where(d => d.Code == DiagnosticCodes.TemporalMemberReceiver)
             .ToList();
     }
 }

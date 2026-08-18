@@ -77,7 +77,7 @@ public static class ScalarLiteralOperands
     /// <summary>
     /// Every site map an emitter registers, over ONE analysis build. The
     /// literal spellings key on their call, the target-typed operands key on
-    /// their literal, and the time components key on the segment they name
+    /// their literal, and the temporal lowerings key on the site they name
     /// (ADR-0029).
     /// <para>
     /// Keyed by SITE rather than by node, which is what an emitter can match.
@@ -104,7 +104,15 @@ public static class ScalarLiteralOperands
         var operands = new Dictionary<SourceLocation, string>();
         foreach (var hit in Collect(module, analysis))
             operands[hit.Literal.Location] = hit.TypeName;
-        return (spellings, operands, TemporalMembers.Collect(module, analysis));
+        // ONE site map for every temporal lowering the emitter must be told
+        // about: the members, and the window scaling. Both answer "what C# does
+        // this site lower to", and each construct keeps one owner.
+        var temporal = new Dictionary<TemporalMembers.Site, string>();
+        foreach (var member in TemporalMembers.Collect(module, analysis))
+            temporal[member.Key] = member.Value;
+        foreach (var scaling in TemporalScaling.Collect(module, analysis))
+            temporal[scaling.Key] = scaling.Value;
+        return (spellings, operands, temporal);
     }
 
     private static bool IsCandidate(AstNode node) =>

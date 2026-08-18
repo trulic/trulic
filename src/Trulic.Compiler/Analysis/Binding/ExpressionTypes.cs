@@ -55,7 +55,11 @@ internal static class ExpressionTypes
         switch (node)
         {
             case IdentifierExpr id:
-                return scope.TryGetValue(id.Name, out var t) ? t : null;
+                // A binder the scope records with an EMPTY declared type is
+                // bound and not typed here. An empty string is not a type name.
+                // Reading it as one refused `.in(zone)` inside a proof row,
+                // over a receiver whose type nothing had read.
+                return scope.TryGetValue(id.Name, out var t) && t.Length > 0 ? t : null;
             // The `.text` intrinsic yields String for EVERY receiver, so it is
             // typed before the member index is consulted — the index answers for
             // declared fields, and `.text` is not one. Typing it is what lets an
@@ -345,19 +349,23 @@ internal static class ExpressionTypes
     /// types an expression from it, and the analyzer refuses from it. The type
     /// a consumer reads and the refusal an author sees can never disagree.
     /// <para>
-    /// Four rows and their inverse are defined. An instant plus or minus a
+    /// Five rows and their inverse are defined. An instant plus or minus a
     /// window is an instant. A window plus or minus a window is a window. The
     /// difference of two instants is a window, and that is the operation a
-    /// policy constant is usually derived from.
+    /// policy constant is usually derived from. A window times a whole count is
+    /// a window.
+    /// </para>
+    /// <para>
+    /// A window also scales by a whole count, in both operand orders. The
+    /// product runs through <c>TimeSpan.FromTicks</c> over a checked tick
+    /// multiply, so no <c>double</c> appears and no tick is lost (#796).
     /// </para>
     /// <para>
     /// Everything else with a temporal operand is REFUSED, and refusing is the
-    /// point rather than a gap. C# converts a <c>long</c> to a <c>double</c>
-    /// implicitly, so <c>Duration * Integer</c> would COMPILE and lose
-    /// precision on the way. <c>Duration + Instant</c> would be a raw CS0019
-    /// from generated code. Neither is an answer in this language's vocabulary.
-    /// Scaling a window belongs to whatever spec defines the unit, and #675
-    /// declines to invent one.
+    /// point rather than a gap. <c>Duration + Instant</c> would be a raw CS0019
+    /// from generated code. <c>Duration / Integer</c> would round, and the
+    /// language names no rounding mode there. Neither is an answer in this
+    /// language's vocabulary.
     /// </para>
     /// <para>
     /// A <c>String</c> operand is NOT this table's question: <c>String + T</c>
@@ -386,6 +394,8 @@ internal static class ExpressionTypes
             ("+", "Duration", "Duration") => "Duration",
             ("-", "Duration", "Duration") => "Duration",
             ("-", "Instant", "Instant") => "Duration",
+            ("*", "Duration", "Integer" or "Int32" or "Int64") => "Duration",
+            ("*", "Integer" or "Int32" or "Int64", "Duration") => "Duration",
             ("<" or "<=" or ">" or ">=", "Duration", "Duration") => "Boolean",
             ("<" or "<=" or ">" or ">=", "Instant", "Instant") => "Boolean",
             _ => null,

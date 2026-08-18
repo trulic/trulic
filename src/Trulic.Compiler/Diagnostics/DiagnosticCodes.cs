@@ -1333,12 +1333,14 @@ public static class DiagnosticCodes
     public const string InvalidZoneConstructor = "TRULIC2110";
 
     /// <summary>
-    /// <c>.in(zone)</c> is written on a receiver that is not an <c>Instant</c>
-    /// (#795, ADR-0029).
+    /// A call-spelled time member is written on a receiver the table has no row
+    /// for (#795, #796, ADR-0029).
     /// <para>
-    /// The projection takes a point on the timeline and gives it a civil label
+    /// <c>.in(zone)</c> takes a point on the timeline and gives it a civil label
     /// in one zone. A <c>Date</c>, a <c>Time</c> and a <c>DateTime</c> carry no
     /// zone already, so a projection over one names nothing.
+    /// <c>.daysUntil(date)</c> counts calendar days, so only a <c>Date</c>
+    /// carries it.
     /// </para>
     /// <para>
     /// Reported only where the receiver's type RESOLVES. An unresolvable
@@ -1346,15 +1348,15 @@ public static class DiagnosticCodes
     /// states a fault that may not be there.
     /// </para>
     /// </summary>
-    public const string ProjectionReceiverIsNotAnInstant = "TRULIC2111";
+    public const string TemporalMemberReceiver = "TRULIC2111";
 
     /// <summary>
-    /// <c>.in</c> is written with a number of arguments other than one (#795,
-    /// ADR-0029).
+    /// A call-spelled time member is written with the wrong number of arguments
+    /// (#795, #796, ADR-0029).
     /// <para>
-    /// The projection takes exactly one <c>Zone</c>. <c>in</c> is a reserved
-    /// intrinsic member name, so the unknown-member diagnostic never sees it
-    /// and nothing else stands between a wrong argument count and the emitter.
+    /// Every call name the time table carries is a reserved intrinsic member
+    /// name, so the unknown-member diagnostic never sees it. Nothing else stands
+    /// between a wrong argument count and the emitter.
     /// </para>
     /// <para>
     /// Reported whatever the receiver is, because an argument count is
@@ -1362,7 +1364,22 @@ public static class DiagnosticCodes
     /// fires on a receiver TRULIC2111 declines to judge.
     /// </para>
     /// </summary>
-    public const string ProjectionArity = "TRULIC2112";
+    public const string TemporalMemberArity = "TRULIC2112";
+
+    /// <summary>
+    /// A call-spelled time member is given an argument of the wrong type (#796,
+    /// ADR-0029).
+    /// <para>
+    /// The row's C# names a host member of the argument. <c>at.in(5)</c> would
+    /// lower to a projection off a number, which is a program that passes
+    /// `compile check` and fails at Roslyn.
+    /// </para>
+    /// <para>
+    /// Reported only where the argument's type RESOLVES, for the reason
+    /// TRULIC2111 declines an unresolvable receiver.
+    /// </para>
+    /// </summary>
+    public const string TemporalMemberArgument = "TRULIC2113";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

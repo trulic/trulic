@@ -51,7 +51,7 @@ The pair IS the provability split, and that is why there are two types.
 
 | Type | Means | Proof tier |
 | :--- | :--- | :--- |
-| `Duration` | an exact count of ticks | `IntSort` after #796 — discharges |
+| `Duration` | an exact count of ticks | `IntSort` since #796 — discharges |
 | `CalendarDuration` | years, months and days | uninterpreted — refuses |
 
 ## Why the rename
@@ -168,8 +168,12 @@ conversion and zone conversion are not linear integer arithmetic, so they
 refuse. The refusal follows [design-philosophy §6](../design-philosophy.md),
 *Refuse Rather Than Pretend*.
 
-`SmtEncodingPolicy.trulic` holds the mapping. Each of these seven names falls to
-`Uninterpreted` there today.
+`SmtEncodingPolicy.trulic` holds the mapping. #796 landed the five `IntSort`
+rows there. `CalendarDuration` and `Zone` fall to the default arm.
+
+The encoder also assumes each timeline input inside its host range. Without
+that, a difference of two dates reads as an overflow no run can reach. The
+defect-freedom side-condition then refuses the obligation (ADR-0009).
 
 ## The zone data is bundled and versioned
 

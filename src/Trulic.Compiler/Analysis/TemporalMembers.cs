@@ -41,12 +41,13 @@ public static class TemporalMembers
     /// </para>
     /// </summary>
     public readonly record struct Member(
-        string Receiver, string Name, string Result, int Arity, string Shape);
+        string Receiver, string Name, string Result, int Arity, string Shape,
+        string? Argument = null);
 
     private static readonly Member[] Table =
     [
         // The one projection that takes a zone.
-        new("Instant", "in", "DateTime", 1, "{1}.Project({0})"),
+        new("Instant", "in", "DateTime", 1, "{1}.Project({0})", "Zone"),
 
         // A Date is a calendar label already, so none of these takes a zone.
         new("Date", "Year", "Integer", 0, "(long)({0}).Year"),
@@ -64,6 +65,11 @@ public static class TemporalMembers
             + "d.Year, d.Month, System.DateTime.DaysInMonth(d.Year, d.Month)) }})"),
         new("Date", "daysInMonth", "Integer", 0,
             "({0} switch {{ var d => (long)System.DateTime.DaysInMonth(d.Year, d.Month) }})"),
+        // Total and exact. A day number runs from year 1 to year 9999. So the
+        // difference of two of them cannot overflow, and the proof tier
+        // discharges it (#796).
+        new("Date", "daysUntil", "Integer", 1,
+            "((long)({1}).DayNumber - (long)({0}).DayNumber)", "Date"),
 
         new("Time", "Hour", "Integer", 0, "(long)({0}).Hour"),
         new("Time", "Minute", "Integer", 0, "(long)({0}).Minute"),
@@ -80,6 +86,41 @@ public static class TemporalMembers
     /// <summary>Every row, so a gate crosses the table rather than a copy of
     /// it.</summary>
     public static IReadOnlyList<Member> All { get; } = Table;
+
+    /// <summary>
+    /// The member names spelled as a CALL. A consumer reserves them from the
+    /// table instead of writing them down again. A zero-argument component is
+    /// absent. It is an ordinary member access, and reserving it would take the
+    /// name from a user function.
+    /// </summary>
+    public static IReadOnlyCollection<string> CallNames { get; } =
+        new HashSet<string>(
+            Table.Where(m => m.Arity > 0).Select(m => m.Name), System.StringComparer.Ordinal);
+
+    /// <summary>
+    /// The argument count a call-spelled member takes, whatever its receiver,
+    /// or null when the table gives that name two counts. An argument count is
+    /// then syntactic, so it is known where the receiver's type is not.
+    /// </summary>
+    public static int? ArityOf(string name)
+    {
+        var arities = Table.Where(m => m.Name == name).Select(m => m.Arity).Distinct().ToList();
+        return arities.Count == 1 ? arities[0] : null;
+    }
+
+    /// <summary>The argument type a call-spelled member takes, or null when the
+    /// table gives that name two argument types.</summary>
+    public static string? ArgumentOf(string name)
+    {
+        var types = Table.Where(m => m.Name == name && m.Argument is not null)
+            .Select(m => m.Argument!).Distinct().ToList();
+        return types.Count == 1 ? types[0] : null;
+    }
+
+    /// <summary>The receiver type names that carry <paramref name="name"/>, in
+    /// declared order.</summary>
+    public static IReadOnlyList<string> ReceiversCarrying(string name) =>
+        Table.Where(m => m.Name == name).Select(m => m.Receiver).Distinct().ToList();
 
     /// <summary>The receiver type names this table answers for.</summary>
     public static IReadOnlyCollection<string> ReceiverTypes { get; } =

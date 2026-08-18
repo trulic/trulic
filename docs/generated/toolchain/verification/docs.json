@@ -1199,7 +1199,7 @@
       "functions": [
         {
           "name": "SortFamily",
-          "docs": "Sort family for a Trulic type name.",
+          "docs": "Sort family for a Trulic type name.\n\nThe five timeline names carry an integer count. So timeline arithmetic is\nlinear integer arithmetic, and it discharges (ADR-0029). `Instant` and\n`DateTime` count ticks from the epoch, and `Duration` counts ticks. `Date`\ncounts days from the epoch day. `Time` counts ticks from midnight.\n`CalendarDuration` and `Zone` fall to the default arm. Month work and zone\nwork are not linear integer arithmetic.\n\nEach row here is named, not derived from the scalar ABI table. The ABI\nanswers which host type carries a value. This function answers whether the\nencoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.",
           "kind": "pure",
           "returns": "SmtSort",
           "params": [
@@ -1297,6 +1297,90 @@
                 {
                   "inputs": [
                     "\"Map\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.Uninterpreted"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "The timeline names count, so they reach the Int sort",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Instant\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.IntSort"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.IntSort"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Date\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.IntSort"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Time\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.IntSort"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"DateTime\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.IntSort"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Calendar and zone work is not linear, so it refuses",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"CalendarDuration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.Uninterpreted"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Zone\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.Uninterpreted"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"DayOfWeek\""
                   ],
                   "expected": {
                     "kind": "equality",

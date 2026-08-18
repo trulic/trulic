@@ -79,6 +79,10 @@ public class TemporalArithmeticGridTests
         "Duration|+|Duration",
         "Duration|-|Duration",
         "Instant|-|Instant",
+        // A window scales by a whole count, in both orders (#796). Every
+        // integer width is a row, because each one is a whole count.
+        "Duration|*|Integer", "Duration|*|Int32", "Duration|*|Int64",
+        "Integer|*|Duration", "Int32|*|Duration", "Int64|*|Duration",
         "Duration|<|Duration", "Duration|<=|Duration", "Duration|>|Duration", "Duration|>=|Duration",
         "Instant|<|Instant", "Instant|<=|Instant", "Instant|>|Instant", "Instant|>=|Instant",
     };
@@ -330,7 +334,9 @@ public class TemporalArithmeticGridTests
     [InlineData("Duration", "+", "Instant", "Instant", "+", "Duration")]
     [InlineData("Duration", "-", "Instant", "Instant", "-", "Duration")]
     [InlineData("Instant", "+", "Instant", "Instant", "-", "Instant")]
-    [InlineData("Duration", "*", "Integer", "Duration", "+", "Duration")]
+    [InlineData("Duration", "*", "Instant", "Duration", "*", "Integer")]
+    [InlineData("Duration", "/", "Duration", "Duration", "*", "Integer")]
+    [InlineData("Instant", "*", "Integer", "Instant", "-", "Instant")]
     public void EachRemedy_NamesACombinationThatCompiles(
         string left, string op, string right,
         string remedyLeft, string remedyOp, string remedyRight)
@@ -338,7 +344,14 @@ public class TemporalArithmeticGridTests
         var refused = InvariantClassifier.ClassifySources(
             [("Cell.trulic", Fixture(left, op, right))]);
         Assert.Equal("rejected", refused.Status);
-        Assert.Equal([DiagnosticCodes.UndefinedTemporalArithmetic], refused.DiagnosticCodes);
+        // A `/` cell also reports the unguarded-divisor rule, which asks a
+        // different question about the same expression. Everything else the
+        // author sees must be the temporal refusal alone.
+        Assert.Equal(
+            [DiagnosticCodes.UndefinedTemporalArithmetic],
+            refused.DiagnosticCodes
+                .Where(c => c != DiagnosticCodes.DivisionByZeroNotGuarded)
+                .ToList());
 
         var remedy = InvariantClassifier.ClassifySources(
             [("Remedy.trulic", Fixture(remedyLeft, remedyOp, remedyRight))]);

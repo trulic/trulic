@@ -134,3 +134,7 @@
 795-zone-tag-declaration
 795-zone-trait-declaration
 795-zone-value-receiver
+796-days-until-argument-type
+796-days-until-receiver
+796-window-scaled-by-a-decimal
+796-zone-projection-argument-type
