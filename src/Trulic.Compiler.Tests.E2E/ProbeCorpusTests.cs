@@ -604,13 +604,14 @@ internal static class ProbeProgramRoots
     {
         // Two files declaring one module name leave no graph to read. Say so,
         // rather than letting a dictionary throw a key collision that names
-        // neither the probe nor the files.
+        // neither the probe nor the files. This refusal has no exemption, so
+        // the corpus cannot hold a TRULIC2060 repro; probes/README.md records
+        // that gap.
         if (s.DuplicateModules.Count > 0)
         {
             return $"Probe '{probeName}' declares {string.Join(", ", s.DuplicateModules)} in more " +
                    "than one file.\nThe one-program rule reads the directory's import graph, and " +
-                   "a repeated module name gives two nodes one identity. Rename one module. A " +
-                   "probe that pins the duplicate-module diagnostic belongs in its own directory.";
+                   "a repeated module name gives two nodes one identity. Rename one module.";
         }
 
         if (agreementPin is not null)

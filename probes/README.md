@@ -120,12 +120,20 @@ a directory holding an orphan component is refused, the marker cannot rescue it,
 and you must split it. An unpinned directory is judged by the program count
 above.
 
-### Known gap
+### Known gaps
 
 A module that is never imported but does carry code is counted as a root. The
 gate refuses that directory. And `agreement-pin:` is the wrong words for it,
 because such a directory pins inertness. No probe needs this today. Raise it
 when one does.
+
+**The corpus cannot hold a repro for TRULIC2060, the duplicate-module
+diagnostic.** That repro needs two files declaring one module name, because a
+file holds exactly one module. The gate refuses every such directory, with no
+exemption, so no directory can pin that code. The refusal is the conservative
+choice. A repeated name gives two nodes one identity, so the import graph
+cannot say how many programs the directory holds. No probe needs this
+today either. Raise it when one does.
 
 ## Capture rule
 
