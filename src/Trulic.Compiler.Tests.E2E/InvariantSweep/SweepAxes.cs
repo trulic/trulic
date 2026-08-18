@@ -117,9 +117,9 @@ internal static class SweepAxes
             _ => "Impl.Sample",
             ResultAssertion: _ => "is { Amount: 1 }"),
         // The general fixture aliases a SCALAR, which is the spelling #661
-        // measured. The receiver-shape family aliases a UNION instead: an alias
-        // over a scalar has no qualified value spelling, so the constructor-path
-        // shape would have nothing to write.
+        // measured. The receiver-shape family aliases a UNION instead. An alias
+        // over a scalar has no qualified value spelling. The constructor-path
+        // shape would then have nothing to write.
         new("alias", typeof(TypeAliasDecl),
             n => $"type {n}: Integer",
             _ => "1",

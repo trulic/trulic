@@ -14,8 +14,8 @@ internal sealed record SweepCell(string Id, string Source);
 /// multiplied together. Read the lengths from the axis properties, never from a
 /// number written here. A number cannot fail when an owner gains a member. The
 /// grid covers four 2-faces of that cube. It drops every higher-order
-/// interaction. What each family fixes is stated on the family. What the grid
-/// cannot classify at all is a cell the parser refuses, and
+/// interaction. What each family fixes is stated on the family. A cell the
+/// parser refuses cannot be classified at all.
 /// <see cref="InvariantSweepTests.Sweep_DroppedCells_MatchTheCommittedList"/>
 /// commits that set with the reason.</para>
 /// </summary>
@@ -71,12 +71,14 @@ internal static class SweepCells
     /// Every kind excluded by name must genuinely lack a value template. Every
     /// kind with a value template must not be excluded. This is what keeps the
     /// hand-written exclusion honest.
+    /// <para>The stored reason is quoted into the message. A reason nothing
+    /// reads is data that can rot unnoticed.</para>
     /// </summary>
     public static IEnumerable<string> ValueLessKindDisagreements() =>
         SweepAxes.DeclarationKinds
             .Where(k => ValueLessKinds.ContainsKey(k.Name) != (k.ValueFixtureExpression is null))
-            .Select(k => ValueLessKinds.ContainsKey(k.Name)
-                ? $"'{k.Name}' is excluded as value-less but has a value template"
+            .Select(k => ValueLessKinds.TryGetValue(k.Name, out var reason)
+                ? $"'{k.Name}' is excluded as value-less ({reason}) but has a value template"
                 : $"'{k.Name}' has no value template and is not in ValueLessKinds");
 
     private const string Header = "module Sweep.Cell\n\n";
@@ -154,7 +156,8 @@ internal static class SweepCells
                     $"Declaration kind '{kind.Name}' has no value template, so the receiver "
                     + "family cannot cross it. Give it one, or add it to "
                     + "SweepCells.ValueLessKinds with the reason. Silently dropping it would "
-                    + "narrow the grid.");
+                    + "narrow the grid. Currently excluded: "
+                    + string.Join("; ", ValueLessKinds.Select(e => $"{e.Key} — {e.Value}")) + ".");
             var value = expression("Subject");
             var declaration = Header + kind.DeclareValueFixture("Subject") + "\n\n";
             foreach (var shape in SweepAxes.ReceiverShapes)
@@ -185,9 +188,9 @@ internal static class SweepCells
     /// discarded. So no cell needs a per-name argument list or result type. The
     /// sweep would have to hand-write that table, and it could not derive it.
     /// DROPPED: the call spelling, every argument arity, and every receiver
-    /// type other than <c>String</c>. The parenless spelling is why
-    /// <c>take</c> and <c>drop</c> are red here while #810 records them as
-    /// compiling — they need an argument.</para>
+    /// type other than <c>String</c>. The parenless spelling is also why
+    /// <c>take</c> and <c>drop</c> are red here. #810 records both as
+    /// compiling, and they do, with an argument.</para>
     /// </summary>
     private static IEnumerable<SweepCell> IntrinsicMemberByReceiverShape()
     {

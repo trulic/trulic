@@ -1,7 +1,7 @@
 # Invariant-sweep baseline (#803): every cell that is analysis-clean and
 # Roslyn-red, with its Roslyn fingerprint and the issue tracking it.
-# Regenerate with UPDATE_GOLDENS=1 (issue links are preserved by cell id; new
-# entries get #TODO and must be filled in by hand). A fix retires its entries.
+# Regenerate with UPDATE_GOLDENS=1. Issue links are preserved by cell id.
+# A new entry gets #TODO, to be filled in by hand. A fix retires its entries.
 #
 # What a fix for each issue retires. Counts are derived from the rows below,
 # so this legend cannot claim a coverage the rows do not have.
@@ -12,6 +12,7 @@
 #   #810   69 cells  an intrinsic lowers on a receiver that has no such member
 #   #822    5 cells  a tag names no C# type and stands in a type position
 #   #823    3 cells  a zero-arity intrinsic does not lower when the receiver path's root is a declaration name
+#   #TODO    3 cells  (mechanism not stated)
 #
 # The 6 member/{take,drop}/* rows are red because this grid writes every member
 # parenless. #810 lists both as compiling, and they do — with an argument.
@@ -53,6 +54,9 @@ member/get/bound-value | invariant-violation [CS1061] | #810
 member/get/call-result | invariant-violation [CS1061] | #810
 member/get/constructor-path | invariant-violation [CS1061] | #810
 member/head/constructor-path | invariant-violation [CS1061] | #823
+member/in/bound-value | invariant-violation [CS1001, CS1003] | #TODO
+member/in/call-result | invariant-violation [CS1001, CS1003] | #TODO
+member/in/constructor-path | invariant-violation [CS1001, CS1003] | #TODO
 member/keys/bound-value | invariant-violation [CS1061] | #810
 member/keys/call-result | invariant-violation [CS1061] | #810
 member/keys/constructor-path | invariant-violation [CS1061] | #810

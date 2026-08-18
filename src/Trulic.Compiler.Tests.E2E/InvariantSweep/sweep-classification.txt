@@ -40,6 +40,9 @@ member/get/constructor-path | invariant-violation [CS1061]
 member/head/bound-value | clean
 member/head/call-result | clean
 member/head/constructor-path | invariant-violation [CS1061]
+member/in/bound-value | invariant-violation [CS1001, CS1003]
+member/in/call-result | invariant-violation [CS1001, CS1003]
+member/in/constructor-path | invariant-violation [CS1001, CS1003]
 member/keys/bound-value | invariant-violation [CS1061]
 member/keys/call-result | invariant-violation [CS1061]
 member/keys/constructor-path | invariant-violation [CS1061]
@@ -117,6 +120,13 @@ name/DateTime/shape | invariant-violation [CS0117]
 name/DateTime/tag | clean
 name/DateTime/trait | clean
 name/DateTime/union | invariant-violation [CS0117]
+name/DayOfWeek/alias | clean
+name/DayOfWeek/entity | clean
+name/DayOfWeek/error | clean
+name/DayOfWeek/shape | clean
+name/DayOfWeek/tag | clean
+name/DayOfWeek/trait | clean
+name/DayOfWeek/union | clean
 name/Decimal/alias | clean
 name/Decimal/entity | invariant-violation [CS0117]
 name/Decimal/error | invariant-violation [CS0117]
@@ -243,6 +253,13 @@ name/Weight/shape | clean
 name/Weight/tag | clean
 name/Weight/trait | clean
 name/Weight/union | clean
+name/Zone/alias | clean
+name/Zone/entity | clean
+name/Zone/error | clean
+name/Zone/shape | clean
+name/Zone/tag | clean
+name/Zone/trait | clean
+name/Zone/union | clean
 position/alias/container-element | clean
 position/alias/field | clean
 position/alias/parameter | clean

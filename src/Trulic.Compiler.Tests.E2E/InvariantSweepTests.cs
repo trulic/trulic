@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="InvariantClassifier"/> that the probe corpus and the construct
 /// matrix already share.
 ///
-/// <para>A cell PASSES on <c>clean</c> and on <c>rejected TRULICnnnn</c>: the
+/// <para>A cell PASSES on <c>clean</c> and on <c>rejected TRULICnnnn</c>. The
 /// language may refuse a program, and a refused program emits nothing. A cell
 /// FAILS on <c>invariant-violation</c>, named with its axis values and its CS
 /// ids. The answer for each cell is a boolean. So this gate fails with a
@@ -187,7 +187,8 @@ public class InvariantSweepTests
             if (!actualKeys.Any(k => k.StartsWith(id + " ", StringComparison.Ordinal)))
             {
                 report.AppendLine($"RETIRED: baseline entry '{entry.Key} | {entry.Issue}' now holds the invariant.");
-                report.AppendLine("  Remove the line, and close the linked issue if this fixed it.");
+                report.AppendLine("  Regenerate with UPDATE_GOLDENS=1 so the legend's counts follow, and");
+                report.AppendLine("  close the linked issue if this fixed it.");
             }
         }
 
@@ -249,6 +250,49 @@ public class InvariantSweepTests
         Assert.True(unused.Count == 0,
             "Stated mechanisms with no baselined rows left:\n  " + string.Join("\n  ", unused)
             + "\nThe fix landed. Delete the entry.");
+
+        // The COMMITTED header, not just the regenerated one. A maintainer who
+        // removes rows by hand leaves the header claiming a stale count.
+        var claimed = LoadLegendCounts();
+        var actual = LoadBaseline().Values
+            .GroupBy(e => e.Issue, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        var wrong = claimed.Keys.Union(actual.Keys, StringComparer.Ordinal)
+            .Where(i => !claimed.TryGetValue(i, out var c)
+                        || !actual.TryGetValue(i, out var a)
+                        || c != a)
+            .OrderBy(i => i, StringComparer.Ordinal)
+            .Select(i =>
+                $"{i}: header says {(claimed.TryGetValue(i, out var c2) ? c2.ToString(System.Globalization.CultureInfo.InvariantCulture) : "no line")}, "
+                + $"rows hold {(actual.TryGetValue(i, out var a2) ? a2.ToString(System.Globalization.CultureInfo.InvariantCulture) : "none")}")
+            .ToList();
+        Assert.True(wrong.Count == 0,
+            "The committed legend disagrees with the rows it summarises:\n  "
+            + string.Join("\n  ", wrong)
+            + "\nRemoving rows by hand leaves the header stale. Regenerate with UPDATE_GOLDENS=1.");
+    }
+
+    /// <summary>
+    /// The per-issue counts the committed header claims, read back from the
+    /// file. Regeneration derives these from the rows, so they agree by
+    /// construction; a hand-edited baseline is what this catches.
+    /// </summary>
+    private static Dictionary<string, int> LoadLegendCounts()
+    {
+        var result = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (!File.Exists(BaselinePath))
+            return result;
+        foreach (var raw in File.ReadAllLines(BaselinePath))
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(
+                raw, @"^#\s+(#\d+)\s+(\d+) cells\b");
+            if (match.Success)
+            {
+                result[match.Groups[1].Value] = int.Parse(
+                    match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+        return result;
     }
 
     /// <summary>
@@ -258,11 +302,11 @@ public class InvariantSweepTests
     /// bug. That is right for a hand-written probe. It cannot hold for a
     /// DERIVED grid. The parser owns that answer. So the sweep asks it first,
     /// and it commits the list rather than truncating in silence.
-    /// <para><see cref="ParserRefuses"/> is STRICTER than the classifier: it
-    /// drops on any error diagnostic, while the classifier only fails on a
-    /// thrown <c>ParseException</c>. Every cell dropped today is a hard parse
-    /// failure, so the two agree; a recoverable parse error would be dropped
-    /// here and classified there.</para>
+    /// <para><see cref="ParserRefuses"/> is STRICTER than the classifier. It
+    /// drops on any error diagnostic. The classifier only fails on a thrown
+    /// <c>ParseException</c>. Every cell dropped today is a hard parse failure,
+    /// so the two agree. A recoverable parse error would be dropped here and
+    /// classified there.</para>
     /// </summary>
     [Fact]
     public void Sweep_DroppedCells_MatchTheCommittedList()
@@ -363,8 +407,8 @@ public class InvariantSweepTests
         var text = new StringBuilder();
         text.AppendLine("# Invariant-sweep baseline (#803): every cell that is analysis-clean and");
         text.AppendLine("# Roslyn-red, with its Roslyn fingerprint and the issue tracking it.");
-        text.AppendLine("# Regenerate with UPDATE_GOLDENS=1 (issue links are preserved by cell id; new");
-        text.AppendLine("# entries get #TODO and must be filled in by hand). A fix retires its entries.");
+        text.AppendLine("# Regenerate with UPDATE_GOLDENS=1. Issue links are preserved by cell id.");
+        text.AppendLine("# A new entry gets #TODO, to be filled in by hand. A fix retires its entries.");
         text.AppendLine("#");
         text.AppendLine("# What a fix for each issue retires. Counts are derived from the rows below,");
         text.AppendLine("# so this legend cannot claim a coverage the rows do not have.");
