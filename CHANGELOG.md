@@ -18,9 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   numbers.** `Instant` and `DateTime` count ticks from the 1970 epoch, and
   `Duration` counts ticks. `Date` counts days from the epoch day, and `Time`
   counts ticks from midnight. `CalendarDuration` and `Zone` stay uninterpreted,
-  because month work and zone work are not linear integer arithmetic. Each
-  timeline input is assumed inside its host range. A difference of two dates
-  cannot overflow, and `Verified` still promises defect-freedom (ADR-0009).
+  because month work and zone work are not linear integer arithmetic.
+  **The host range of a timeline type is read on BOTH sides of the discharge.**
+  It restricts the quantified domain, so a difference of two dates cannot
+  overflow and a claim true of every `Date` does not fail on a day number the
+  type excludes. It is also what a timeline RESULT is checked against, so an
+  unbounded `Instant + Duration` refuses instead of promising defect-freedom.
+  An `Instant` holds about 34 times less than an `Int64`, and `checked` does
+  not reach `DateTimeOffset` addition. `Instant - Instant` keeps the whole
+  `Int64` range, because a `Duration` really does span it. The refusal hint
+  names the timeline, not `Int64`.
   A `proof` over `at.in(zone)` refuses, and the reason names the zone table
   rather than a Z3 sort.
   **`Date.daysUntil(Date)` counts calendar days.** It is total and exact. It is
@@ -51,9 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Instant - Instant` correctly does not.
   Two binder fixes ride with it. A `forall` binding with no written type now
   inherits the enclosing function's parameter type. That stops `.in(zone)`
-  inside a `proof` row reporting a false `TRULIC2111`. An `==` over a field now
-  asks the declared-equality policy for the field's TYPE NAME. It read the SORT
+  inside a `proof` row reporting a false `TRULIC2111`. An `==` now asks the
+  declared-equality policy for the operands' TYPE NAME. It read the SORT
   before, so a declared `union Duration` borrowed Z3's `=`. It refuses again.
+  The type name reaches a top-level `==` and a proof row as well as a field.
 
 - **BREAKING: `Zone`, `DayOfWeek` and the civil components** (#795, ADR-0029).
   A rule could not read a calendar. The host computed "is this Sunday after

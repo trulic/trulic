@@ -191,7 +191,7 @@ Examples of this principle in action:
 
 - **User recursion**: the verifier has no general termination check, so the language rejects user-written recursion outright rather than silently assuming termination.
 - **`conjecture` on raw `String`**: random Unicode sampling gives false confidence on a function whose interesting inputs depend on lexical structure. The language refuses the claim and asks for a constrained alias (`Email`, `CountryCode`, etc.) with a generator derived from its `check` predicate.
-- **`Decimal` rounding ops in `proof` discharge**: SMT reals cannot model banker's rounding, so the encoder statically refuses to discharge proofs over rounding-bearing operations; the claim downgrades to `conjecture`.
+- **`Decimal` rounding ops in `proof` discharge**: SMT reals cannot model banker's rounding, so the encoder statically refuses to discharge proofs over a `Decimal` rounding-bearing operation; the claim downgrades to `conjecture`. A `rounded` division of a whole number by a positive whole literal is exact, and it discharges (#807).
 - **Unprovable claims**: a `proof` block the compiler cannot discharge is a hard error, not a polite warning. The author must restrict the claim, downgrade to `conjecture`, or wait for the toolchain to widen.
 
 A `refused` state surfaced to the developer (yellow decoration in the LSP, distinct from `unverified`) is the honest signal that a tool reached a documented boundary. Silent fallbacks corrode trust in the rest of the verification surface.

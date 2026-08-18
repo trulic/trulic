@@ -71,10 +71,10 @@ public class CollectionIntrinsicReceiverGridTests
         // member takes a time receiver. So none of them is applicable to this
         // grid's List receiver. Everything else is. CollectionMapIntrinsicsE2ETests
         // crosses the Map read-back members against a Map receiver (#729).
-        // ProjectionReceiverTests crosses the time members against the whole
-        // built-in vocabulary (compiler tests, #795). The time names are READ
-        // from the table that owns them, so a row added there needs no edit
-        // here.
+        // ProjectionReceiverTests crosses EVERY call-spelled time member against
+        // the whole built-in vocabulary (compiler tests, #795), so the exclusion
+        // here is covered name by name. Both sides read the table that owns
+        // those names, so a row added there needs no edit in either place.
         var notListMembers = new HashSet<string>(
             new[] { "split", "toLower", "toUpper", "containsKey", "keys", "values" }
                 .Concat(Trulic.Compiler.Analysis.TemporalMembers.CallNames),

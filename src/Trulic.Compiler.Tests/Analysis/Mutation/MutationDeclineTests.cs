@@ -108,8 +108,8 @@ public class MutationDeclineTests
 
     /// <summary>
     /// A window plus a window swaps. #796 retired the flat exclusion that
-    /// answered "no" for every <c>Duration</c>: <c>+</c> and <c>-</c> both
-    /// denote a <c>Duration</c> over that pair, so the edit is type-invariant
+    /// answered "no" for every <c>Duration</c>. Over that pair <c>+</c> and
+    /// <c>-</c> both denote a <c>Duration</c>. So the edit is type-invariant
     /// and the site is measurable.
     /// </summary>
     [Fact]

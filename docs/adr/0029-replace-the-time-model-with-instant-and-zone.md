@@ -171,9 +171,23 @@ refuse. The refusal follows [design-philosophy §6](../design-philosophy.md),
 `SmtEncodingPolicy.trulic` holds the mapping. #796 landed the five `IntSort`
 rows there. `CalendarDuration` and `Zone` fall to the default arm.
 
-The encoder also assumes each timeline input inside its host range. Without
-that, a difference of two dates reads as an overflow no run can reach. The
-defect-freedom side-condition then refuses the obligation (ADR-0009).
+The encoder also assumes each timeline input inside its host range, and it uses
+the same table on both sides of the discharge.
+
+On the input side the range restricts the quantified domain. Without it a
+difference of two dates reads as an overflow no run can reach, and the
+defect-freedom side-condition refuses the obligation (ADR-0009). The goal side
+takes the same assumption. A claim true of every `Date` must not fail on a day
+number ten thousand years before `DateOnly.MinValue`. ADR-0008 keeps `Integer`
+over ℤ, and that stays: an out-of-width `Integer` throws at run time, while an
+out-of-range `Date` is a value the host cannot build.
+
+On the obligation side the range is what a timeline result is checked against.
+An `Instant` holds about 34 times less than an `Int64`, and `checked` does not
+reach `DateTimeOffset.op_Addition`. So an unbounded `Instant + Duration` must
+refuse. The obligation reads the RESULT type, from the same table
+`TemporalArithmeticAnalyzer` reads. `Instant - Instant` therefore keeps the
+whole `Int64` range, because a `Duration` really does span it.
 
 ## The zone data is bundled and versioned
 

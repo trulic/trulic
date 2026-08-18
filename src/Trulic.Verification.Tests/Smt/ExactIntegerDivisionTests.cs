@@ -140,6 +140,73 @@ public class ExactIntegerDivisionTests : IDisposable
         Assert.Contains(fragment, proof.Message!, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The accepted cell, exercised where the floor and the truncation DISAGREE.
+    /// The whole soundness argument is that Z3's <c>div</c> is the floor for a
+    /// positive divisor, and that the runtime computes the same thing. Floor and
+    /// truncation agree for every non-negative dividend, so a grid whose claims
+    /// are all non-negative would pass unchanged if the runtime regressed to
+    /// truncation.
+    /// <para>
+    /// Both halves bite. The rows RUN, and truncation gives <c>0</c> and
+    /// <c>-2</c> where the floor gives <c>-1</c> and <c>-3</c>. The proof is
+    /// discharged by the ENCODER, and it is false under truncation at
+    /// <c>n = -1</c>, where the quotient would be <c>0</c>.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheFloorOfANegativeDividend_IsNotItsTruncation()
+    {
+        var run = Run("""
+            module Test.NegativeFloor
+
+            pure Third(n: Integer): Integer
+              verify "the floor of a negative dividend" {
+                (9) == 3
+                (-1) == -1
+                (-7) == -3
+              }
+              proof "a negative dividend floors below zero" forall (n)
+                  where n <= -1 && n >= -1000000 {
+                (n) <= -1
+              }
+            {
+              return n / 3 rounded Floor to 0;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Verified,
+            Single(run, "a_negative_dividend_floors_below_zero").State);
+    }
+
+    /// <summary>
+    /// A FALSE claim over the accepted cell. Every other test here asserts
+    /// `Verified` or `Refused`, so nothing re-checked that the tier can still
+    /// disprove a division claim. The counter-example must be a real dividend.
+    /// </summary>
+    [Fact]
+    public void AFalseDivisionClaim_Fails()
+    {
+        var run = Run("""
+            module Test.FalseThird
+
+            pure Third(n: Integer): Integer
+              verify "a third of nine" { (9) == 3 }
+              proof "the quotient is never negative" forall (n)
+                  where n >= -1000000 && n <= 1000000 {
+                (n) >= 0
+              }
+            {
+              return n / 3 rounded Floor to 0;
+            }
+            """);
+
+        var result = Single(run, "the_quotient_is_never_negative");
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Contains("counter-example", result.Message!, StringComparison.Ordinal);
+    }
+
     private VerificationResult Proof(string type, string mode)
     {
         var literal = type == "Decimal" ? "9.0" : "9";

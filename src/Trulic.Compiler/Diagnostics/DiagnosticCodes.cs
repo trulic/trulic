@@ -1255,12 +1255,15 @@ public static class DiagnosticCodes
     /// An arithmetic or ordering operator over an <c>Instant</c> or a
     /// <c>Duration</c> that the language does not define (#675).
     /// <para>
-    /// Six combinations are defined. An instant takes a window added or
+    /// Seven combinations are defined. An instant takes a window added or
     /// subtracted. A window takes a window added or subtracted. Two instants
-    /// subtract to a window. Two operands of one type order. Everything else is
-    /// refused here rather than left to the host. C# converts a <c>long</c> to
-    /// a <c>double</c> implicitly, so <c>Duration * Integer</c> COMPILES and
-    /// loses precision. The rest reach the author as a raw CS0019.
+    /// subtract to a window. A window takes a whole count as a factor. Two
+    /// operands of one type order. Everything else is refused here rather than
+    /// left to the host. C# converts a <c>decimal</c> to a <c>double</c>
+    /// implicitly, and <c>TimeSpan</c> defines
+    /// <c>operator *(TimeSpan, double)</c>, so <c>Duration * Decimal</c>
+    /// COMPILES and loses precision. The rest reach the author as a raw
+    /// CS0019.
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable. A knob here would either restore the

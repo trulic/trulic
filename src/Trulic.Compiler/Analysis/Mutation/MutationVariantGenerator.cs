@@ -185,8 +185,8 @@ internal static class MutationVariantGenerator
     // and `-` type identically. Quantity-flavored built-ins (Weight, Quantity,
     // …) are deliberately OUT. Their arithmetic is unit-ruled, so a swap's
     // validity cannot be claimed from the base type alone. The timeline names
-    // are not here either: the temporal table above answers for them, and it
-    // reads the PAIR rather than each operand on its own.
+    // are not here either. The temporal table above answers for them. That
+    // table reads the PAIR rather than each operand on its own.
     private static bool IsScalarNumeric(string? baseType) => baseType
         is "Integer" or "Int32" or "Int64" or "Byte" or "Decimal" or "Money";
 

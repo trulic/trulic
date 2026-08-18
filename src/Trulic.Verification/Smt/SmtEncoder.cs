@@ -70,6 +70,13 @@ internal sealed class SmtEncoder : IDisposable
     // (ADR-0008). Rebuilt per discharge.
     private readonly List<BoolExpr> _inputWidthBounds = new();
 
+    // ADR-0029 host ranges for the timeline inputs. Unlike the width bounds
+    // these are assumed on the GOAL side too: a `Date` outside `DateOnly` is not
+    // a value that throws, it is a value that cannot be built, so a
+    // counter-example there disproves nothing. ADR-0008 keeps `Integer` over ℤ;
+    // a timeline domain is a fact about the type, like a refined alias `check`.
+    private readonly List<BoolExpr> _temporalDomainBounds = new();
+
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
         : this(function, module, ModuleAnalysis.Build(module)) { }
 
@@ -180,6 +187,7 @@ internal sealed class SmtEncoder : IDisposable
         _calleeCheckAssumptions.Clear();
         _calleeCheckFloors.Clear();
         _inputWidthBounds.Clear();
+        _temporalDomainBounds.Clear();
 
         // Decide up front whether inlined callees' preconditions can be assumed
         // (sound only if every call in the closure is reached unconditionally).
@@ -199,6 +207,7 @@ internal sealed class SmtEncoder : IDisposable
             var z3Const = _ctx.MkConst(_ctx.MkSymbol(binding.Name), sort);
             var bindWidth = WidthForType(resolvedType);
             _exprEncoder.SeedIntWidth(z3Const, bindWidth);
+            _exprEncoder.SeedBaseType(z3Const, _analysis.ResolveBaseTypeName(resolvedType.Name));
             AddInputWidthBound(z3Const, bindWidth);
             AddTemporalDomainBound(z3Const, resolvedType);
             env.Bind(binding.Name, z3Const);
@@ -215,6 +224,7 @@ internal sealed class SmtEncoder : IDisposable
             var z3Const = _ctx.MkConst(_ctx.MkSymbol(param.Name), sort);
             var paramWidth = WidthForType(param.Type);
             _exprEncoder.SeedIntWidth(z3Const, paramWidth);
+            _exprEncoder.SeedBaseType(z3Const, _analysis.ResolveBaseTypeName(param.Type.Name));
             AddInputWidthBound(z3Const, paramWidth);
             AddTemporalDomainBound(z3Const, param.Type);
             env.Bind(param.Name, z3Const);
@@ -225,6 +235,7 @@ internal sealed class SmtEncoder : IDisposable
         // goal is checked, so the proof holds iff the goal holds for every
         // input satisfying all of them.
         var assumptions = new List<BoolExpr>();
+        assumptions.AddRange(_temporalDomainBounds);
 
         if (proof.Where is not null)
         {
@@ -386,23 +397,23 @@ internal sealed class SmtEncoder : IDisposable
     private void AddInputWidthBound(Expr z3Const, SmtExprEncoder.IntWidth width)
     {
         if (z3Const is not IntExpr intConst) return;
-        var (min, max, _) = BoundsFor(width);
+        var (min, max, _) = BoundsFor(SmtExprEncoder.RangeFor(width));
         _inputWidthBounds.Add(_ctx.MkGe(intConst, min));
         _inputWidthBounds.Add(_ctx.MkLe(intConst, max));
     }
 
-    // Assume the timeline domain of a temporal input (ADR-0029). The
-    // defect-freedom discharge then models a `Date` as a real day number rather
-    // than an unbounded integer. Without it every timeline subtraction refuses
-    // on an overflow no run can reach. It is assumed on the same side as the
-    // width bounds: the goal keeps its quantification over ℤ (ADR-0008).
+    // Assume the timeline domain of a temporal input (ADR-0029). The discharge
+    // then models a `Date` as a real day number rather than an unbounded
+    // integer. Without it a difference of two dates reads as an overflow no run
+    // can reach, and a claim true of every `Date` fails on a day number ten
+    // thousand years before `DateOnly.MinValue`.
     private void AddTemporalDomainBound(Expr z3Const, TypeRef typeRef)
     {
         if (z3Const is not IntExpr intConst) return;
         var baseName = _analysis.ResolveBaseTypeName(typeRef.Name);
         if (SmtTypeMapping.TemporalDomain(baseName) is not { } domain) return;
-        _inputWidthBounds.Add(_ctx.MkGe(intConst, (IntExpr)_ctx.MkInt(domain.Min)));
-        _inputWidthBounds.Add(_ctx.MkLe(intConst, (IntExpr)_ctx.MkInt(domain.Max)));
+        _temporalDomainBounds.Add(_ctx.MkGe(intConst, (IntExpr)_ctx.MkInt(domain.Min)));
+        _temporalDomainBounds.Add(_ctx.MkLe(intConst, (IntExpr)_ctx.MkInt(domain.Max)));
     }
 
     private DischargeResult? CheckOverflowSlice(
@@ -424,14 +435,14 @@ internal sealed class SmtEncoder : IDisposable
         // The path guard is part of the key: the same term reached under two
         // different `if`-branch paths is a distinct obligation (one branch may
         // overflow where the other cannot), so it must not be deduped away.
-        var seen = new HashSet<(SmtExprEncoder.IntWidth Width, uint TermId, uint GuardId)>();
+        var seen = new HashSet<(SmtExprEncoder.RuntimeRange Range, uint TermId, uint GuardId)>();
         for (int i = start; i < end; i++)
         {
             var ob = obligations[i];
             var guardId = ob.PathGuard is null ? 0u : ob.PathGuard.Id;
-            if (!seen.Add((ob.Width, ob.Term.Id, guardId))) continue;
+            if (!seen.Add((ob.Range, ob.Term.Id, guardId))) continue;
 
-            var (min, max, widthName) = BoundsFor(ob.Width);
+            var (min, max, rangeName) = BoundsFor(ob.Range);
             var violation = _ctx.MkOr(_ctx.MkLt(ob.Term, min), _ctx.MkGt(ob.Term, max));
 
             solver.Push();
@@ -452,22 +463,19 @@ internal sealed class SmtEncoder : IDisposable
             if (s == Status.SATISFIABLE)
             {
                 return DefectRefusal(
-                    $"arithmetic overflow is reachable — an integer `+`/`-`/`*` intermediate can exceed the {widthName} range over the quantified domain");
+                    $"arithmetic overflow is reachable — a `+`/`-`/`*` intermediate can exceed the {rangeName} range over the quantified domain");
             }
             if (s != Status.UNSATISFIABLE)
             {
                 return DefectRefusal(
-                    $"defect-freedom could not be established — the solver could not bound an integer intermediate to the {widthName} range");
+                    $"defect-freedom could not be established — the solver could not bound an intermediate to the {rangeName} range");
             }
         }
         return null;
     }
 
-    private (IntExpr Min, IntExpr Max, string Name) BoundsFor(SmtExprEncoder.IntWidth width) =>
-        width == SmtExprEncoder.IntWidth.Bits32
-            ? ((IntExpr)_ctx.MkInt(int.MinValue), (IntExpr)_ctx.MkInt(int.MaxValue), "Int32")
-            // Unset (pure-literal / untyped) resolves to the 64-bit Integer default.
-            : ((IntExpr)_ctx.MkInt(long.MinValue), (IntExpr)_ctx.MkInt(long.MaxValue), "Int64");
+    private (IntExpr Min, IntExpr Max, string Name) BoundsFor(SmtExprEncoder.RuntimeRange range) =>
+        ((IntExpr)_ctx.MkInt(range.Min), (IntExpr)_ctx.MkInt(range.Max), range.Name);
 
     private static DischargeResult DefectRefusal(string detail) =>
         new(DischargeStatus.Refused,
@@ -700,8 +708,11 @@ internal sealed class SmtEncoder : IDisposable
         // Row expectations compare through the same declared-equality expansion
         // as an in-body `==` (#367), so a proof row asserting an entity result
         // means identity equality, not sameness of an opaque sort element.
-        if (op == "==") return _exprEncoder.Equate(lhs, rhs);
-        if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs));
+        // The row's left side is the enclosing function's result, so its
+        // declared type is known here and never has to be guessed from a sort.
+        var rowType = _analysis.ResolveBaseTypeName(_function.ReturnType.Name);
+        if (op == "==") return _exprEncoder.Equate(lhs, rhs, rowType);
+        if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs, rowType));
 
         if (lhs is ArithExpr la && rhs is ArithExpr ra)
         {

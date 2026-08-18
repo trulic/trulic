@@ -1,0 +1,38 @@
+module Probe
+
+rationale {
+  TRULIC2107 does not reach a `Date`, a `Time` or a `DateTime`.
+
+  `ExpressionTypes.IsTemporalBase` holds two names, `Instant` and `Duration`.
+  So `ClassifyTemporalArithmetic` declines every pair the other three timeline
+  names make, and `TemporalArithmeticAnalyzer` never fires on one. The binder
+  then types `a + b` over two dates as a `Date`, and the division as a number.
+
+  Both spellings pass `compile check`. The emitter lowers them literally, and
+  the host has neither `operator +(DateOnly, DateOnly)` nor a conversion from
+  `DateOnly` to `decimal`. So the generated C# does not compile, and the core
+  invariant breaks.
+
+  Ordering over the same three names is legal and it works, so the table
+  cannot be widened by adding the names alone. It needs the ordering rows
+  written out first. That is a language decision, not a repair, so this probe
+  records the gap rather than a fix.
+}
+
+/// Two dates added. The host defines no such operator.
+pure Add(a: Date, b: Date): Date
+  verify "unreachable — two dates do not add" {
+    ("2026-01-01", "2026-01-02") == "2026-01-01"
+  }
+{
+  return a + b;
+}
+
+/// A date divided. A day number is not a whole-number division operand here.
+pure Half(d: Date): Date
+  verify "unreachable — a date does not divide" {
+    ("2026-01-01") == "2026-01-01"
+  }
+{
+  return d / 2 rounded Floor to 0;
+}

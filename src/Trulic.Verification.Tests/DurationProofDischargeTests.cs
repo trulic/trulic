@@ -144,6 +144,12 @@ public class DurationProofDischargeTests : IDisposable
     /// The claim this file carried before #796 inverted it. It needs a
     /// non-negative window, and no <c>Duration</c> literal the proof tier
     /// encodes exists to state one.
+    /// <para>
+    /// The floor is a parameter, not a literal. A shifted instant is checked
+    /// against the `Instant` range, so `inactivity >= "PT0S"` alone leaves the
+    /// result free to fall below `DateTime.MinValue` and the proof refuses. The
+    /// cap is what makes the claim true, and only the literal is blocked.
+    /// </para>
     /// </summary>
     [Fact(Skip = "Requires #828: no time literal is encoded, so a `where` clause over a window fails the build")]
     public void ABoundedWindow_Discharges()
@@ -151,13 +157,13 @@ public class DurationProofDischargeTests : IDisposable
         File.WriteAllText(Path.Combine(_tempDir, "bounded.trulic"), """
             module Test.Bounded
 
-            pure Cutoff(now: Instant, inactivity: Duration): Instant
+            pure Cutoff(now: Instant, inactivity: Duration, floor: Instant): Instant
               verify "180 days before the reference instant" {
-                ("2026-08-01T00:00:00Z", "180.00:00:00") == "2026-02-02T00:00:00Z"
+                ("2026-08-01T00:00:00Z", "180.00:00:00", "2000-01-01T00:00:00Z") == "2026-02-02T00:00:00Z"
               }
-              proof "the cutoff is never after the reference instant" forall (now, inactivity)
-                  where inactivity >= "PT0S" {
-                (now, inactivity) <= now
+              proof "the cutoff is never after the reference instant" forall (now, inactivity, floor)
+                  where ((inactivity >= "PT0S") && ((floor <= now) && (inactivity <= (now - floor)))) {
+                (now, inactivity, floor) <= now
               }
             {
               return now - inactivity;

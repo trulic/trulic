@@ -321,7 +321,7 @@ proof "non-negative input passes through unchanged" forall (n: Integer) where n 
 
 ### Refusal — "Refuse Rather Than Pretend"
 
-The SMT tier only encodes what it can encode exactly. When a `proof` body reaches an operation outside that tier — rounded or `Decimal` division, an opaque `extern` call, an unbounded collection fold, or a defect side-condition it cannot discharge — the claim is **`refused`**, not silently passed. `refused` is the fourth verification state (alongside `verified` / `failed` / `unverified`), warning-level by default. This is the "Refuse Rather Than Pretend" rule: Trulic never reports a green proof it did not actually establish.
+The SMT tier only encodes what it can encode exactly. When a `proof` body reaches an operation outside that tier — a `Decimal` `rounded` division or a non-exact `Decimal` division, an opaque `extern` call, an unbounded collection fold, or a defect side-condition it cannot discharge — the claim is **`refused`**, not silently passed. `refused` is the fourth verification state (alongside `verified` / `failed` / `unverified`), warning-level by default. This is the "Refuse Rather Than Pretend" rule: Trulic never reports a green proof it did not actually establish.
 
 A refused `proof` is the signal to either bound the input — a `where` clause or a precondition that lands the claim back inside the tier — or drop to a `conjecture`, which samples the same `forall` claim instead of proving it:
 
@@ -1159,9 +1159,25 @@ build failed.
 | a `proof` over `at.in(zone)` reported an encoder error | it refuses, in Trulic words | A zone carries a table of transition dates. |
 
 **Bound the input, or the proof refuses.** `Verified` promises no defect is
-reachable (ADR-0009). `Instant - Duration` can throw at the range end. So a
-claim over an unbounded window refuses rather than passing. Rule the throw out
-with a `where` clause on the proof, or with a `check` precondition.
+reachable (ADR-0009). An `Instant` holds far less than an `Int64`, and the host
+throws `ArgumentOutOfRangeException` on a shift past the end of it. `checked`
+does not catch that one. So a claim over an unbounded shift refuses rather than
+passing, and the hint names the `Instant` range.
+
+Bound the result against another timeline **parameter**, in a `where` clause or
+a `check` precondition. No timeline literal encodes at this tier (#828), so a
+bound against `"2100-01-01T00:00:00Z"` reports `TRULIC3007` instead. Take a cap
+as a parameter and state the claim between the two:
+
+```trulic ignore
+proof "a capped window never leaves the timeline" forall (at, a, b, cap)
+  where ((a <= b) && ((at <= cap) && ((b - a) <= (cap - at)))) {
+  (at, a, b, cap) >= at
+}
+```
+
+`Instant - Instant` needs no bound. A `Duration` spans the whole `Int64` tick
+range, so the difference of two instants cannot leave it.
 
 **Do this, in order.**
 
@@ -1177,7 +1193,7 @@ with a `where` clause on the proof, or with a `check` precondition.
 
 **No `Duration` literal is encoded at the proof tier.** Write `now - now` for
 the zero window. You can also state the claim between two parameters. #828
-records the gap.
+records the gap, and it covers every timeline literal, not the window alone.
 
 ## Next Steps
 

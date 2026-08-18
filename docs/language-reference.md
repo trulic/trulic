@@ -4096,13 +4096,19 @@ The time types encode as whole numbers, so timeline arithmetic discharges (ADR-0
 
 | Name | SMT sort | Unit |
 | :--- | :--- | :--- |
-| `Instant`, `DateTime` | `Int` | ticks from `1970-01-01T00:00:00Z` |
+| `Instant` | `Int` | ticks from `1970-01-01T00:00:00Z` |
+| `DateTime` | `Int` | ticks from the epoch day at midnight, and it names no zone |
 | `Duration` | `Int` | ticks |
 | `Date` | `Int` | days from `1970-01-01` |
 | `Time` | `Int` | ticks from midnight |
 | `CalendarDuration`, `Zone` | uninterpreted | — |
 
-Each timeline input is assumed inside its host range. A difference of two dates or of two instants then cannot overflow, and `Verified` still promises defect-freedom (ADR-0009). `at.in(zone)` refuses: a `Zone` carries a table of transition dates, and no term over an instant's ticks gives the civil label.
+Each timeline input is assumed inside its host range, on both sides of the discharge (ADR-0029).
+
+- **On the input side**, the range restricts the quantified domain. A difference of two dates then cannot overflow, and a claim true of every `Date` does not fail on a day number the type excludes. This is a fact about the type, like a refined-alias `check`; ADR-0008 still keeps `Integer` over ℤ, because an out-of-width `Integer` throws where an out-of-range `Date` cannot be built.
+- **On the obligation side**, the range is what a timeline result is checked against. `Instant + Duration` is checked against the `Instant` range, not against `Int64`: an `Instant` holds far less than an `Int64`, and `checked` does not catch a shift past the end of it. The obligation reads the **result** type, so `Instant - Instant` keeps the whole `Int64` tick range — a `Duration` really does span it.
+
+`at.in(zone)` refuses: a `Zone` carries a table of transition dates, and no term over an instant's ticks gives the civil label.
 
 `==` encodes as the operand type's declared equality (§3.7.5): a shape field-wise, an entity by its identity projection `eq(a, b) ⇔ id(a) = id(b)`. A position with no expandable declared equality — a collection, envelope, union, trait, bare type parameter, a type this module cannot see, or a name two visible modules declare differently — is refused rather than compared as an opaque sort element.
 
@@ -4125,7 +4131,8 @@ the function's `check` preconditions and refined-alias constraints. Where a
 side-condition cannot be discharged — e.g. an unbounded arithmetic claim that
 could overflow — the proof is **Refused with `TRULIC3016`** and a hint to bound
 the input (a `where` clause or a precondition), never silently passed. Bounding
-the claim is the trap made visible, not new friction.
+the claim is the trap made visible, not new friction. The hint names the range
+the term left, so a timeline term reads `Instant`, not `Int64`.
 
 ### 6.9.4 Relationship to obligations
 
