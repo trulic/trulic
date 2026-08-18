@@ -41,7 +41,7 @@ The set separates two pairs that the host merges.
 `DateTime` is a human label with no zone. One name serves both today, and
 ADR-0022 works around that.
 
-**A duration is not a calendar duration.** "90 minutes" is a fixed tick count.
+**An exact duration is not a calendar duration.** "90 minutes" is a fixed tick count.
 "1 month" is not. The host uses `TimeSpan` for the first. It hangs the second
 off `DateTime.AddMonths`, and Trulic copies that today. The split turns "31
 January plus 1 month" into a question about `CalendarDuration`. Today it is a

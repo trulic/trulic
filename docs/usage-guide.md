@@ -1129,7 +1129,10 @@ already.
    release does not carry.
 5. Read the generated document. A business reader now sees `zone: Zone` in the
    signature, so "Sunday 02:00" names a zone.
-6. Rename a type of yours named `Zone`. An import of one is `CS0104` (#653).
+6. Rename a type of yours named `Zone` that another module imports. An
+   import of one is `CS0104` (#653, #812). A type only your own module uses
+   emits fine. A `trait Zone`, a `tag Zone` or a value named `Zone` is
+   `TRULIC2110` at `compile check`.
 
 **Your zone answers come from Trulic, not from the machine.** The runtime
 embeds an IANA release and reads no operating-system zone data. So two machines

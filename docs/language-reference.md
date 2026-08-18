@@ -726,7 +726,7 @@ the module's own declarations and every direct import.
 **An IMPORTED type of the name analyses clean and then fails the host
 compiler.** Two `using` directives offer the name there, and neither wins.
 `Locale`, `ExternFault` and `DayOfWeek` did this already at the base release.
-`Zone` is the only name this tier adds to that set. That is `#653`, and it stays
+`Zone` is the only name this tier adds to that set. That is `#653`'s family, and `#812` tracks this arm. It stays
 open. A partial close would make an imported `shape Zone` legal while an
 imported `shape Boolean` stays broken. `#653`'s scalar-ABI half needs its own
 tier. There the built-in maps to `bool`, `string` or `DateOnly`, and the user's

@@ -47,8 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of the name analyses clean and then fails the host compiler. `Locale`,
   `ExternFault` and `DayOfWeek` did that already at the base release. `Zone` is
   the only name this tier adds to that set, and reserving a built-in name adds
-  one. `Locale` paid the same one-off cost at #729. That is #653, it stays
-  open, and `probes/653-imported-shape-named-zone` records it. A partial close
+  one. `Locale` paid the same one-off cost at #729. That is #653's family. #812 tracks
+  this arm, and `probes/653-imported-shape-named-zone` records it. A partial close
   would make an imported `shape Zone` legal while an imported `shape Boolean`
   stays broken. #653's scalar-ABI half needs its own tier. There the built-in
   maps to `bool`, `string` or `DateOnly`, and the user's shape is ignored

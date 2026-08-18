@@ -92,11 +92,11 @@ public static class CommonEmitter
     /// <para>
     /// Scoped to these two names ON PURPOSE. <c>Instant</c>, <c>Date</c>,
     /// <c>Boolean</c> and the rest behave the same way and predate this tier.
-    /// That is #653. A partial close would make an imported <c>shape Zone</c>
-    /// legal while an imported <c>shape Boolean</c> stays broken. #653's
-    /// scalar-ABI half needs its own tier. There the built-in maps to
-    /// <c>bool</c>, <c>string</c> or <c>DateOnly</c>, and the user's shape is
-    /// ignored entirely. The rule here is narrower: a tier must not ADD an
+    /// That is #653's family, and #812 tracks this arm. A partial close would
+    /// make an imported <c>shape Zone</c> legal while an imported
+    /// <c>shape Boolean</c> stays broken. #653's scalar-ABI half needs its own
+    /// tier. There the built-in maps to <c>bool</c>, <c>string</c> or
+    /// <c>DateOnly</c>, and the user's shape is ignored entirely. The rule here is narrower: a tier must not ADD an
     /// instance of a known defect family.
     /// <c>ZoneSurfaceRefusalTests.ADeclaredZone_OwnsItsOwnMembers</c> and
     /// <c>.ADeclaredDayOfWeek_EmitsAgainstTheDeclaredUnion</c> pin both halves.
@@ -127,8 +127,8 @@ public static class CommonEmitter
     /// </para>
     /// <para>
     /// <paramref name="ownedInCSharp"/> makes this a DECLARATION question rather
-    /// than a name question. A module may declare its own
-    /// <c>union DayOfWeek</c>, and exhaustiveness answers from that union. So
+    /// than a name question. A module may declare <c>union DayOfWeek</c>, or
+    /// import one, and exhaustiveness answers from that union. So
     /// mapping the name to the runtime type would make the analyzer and the
     /// emitter disagree about one program.
     /// </para>
