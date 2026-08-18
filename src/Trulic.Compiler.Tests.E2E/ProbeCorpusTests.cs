@@ -345,20 +345,22 @@ public class ProbeCorpusTests
 /// The property: <b>a module is a program root when no other module in the
 /// directory imports it, and it carries at least one expression the compiler
 /// lowers.</b> Both halves are load-bearing. The import half makes a library
-/// part of its consumer's program rather than a program of its own, so a
-/// directory that is one import closure has one root. The expression half keeps
-/// a module that declares only types and aliases out of the count: it supplies
-/// vocabulary the roots resolve against and cannot produce a classification on
-/// its own, which is exactly what a deliberately-unimported module is for —
-/// <c>620-alias-index-scope/A.Unimported</c> is in the compilation to prove its
-/// aliases do NOT reach the consumer.
+/// part of its consumer's program. A directory that is one import closure
+/// therefore has one root.
 /// </para>
 /// <para>
-/// The expression half reads <see cref="ExpressionRootEnumerator"/> — the owner
-/// of "what text will be lowered" — instead of listing the declaration kinds
-/// that carry code. A new declaration kind that carries a specification block
-/// joins that enumerator (<c>BindingWalkConvergenceTests</c> fails until it
-/// does) and this gate follows with no edit.
+/// The expression half keeps a types-only module out of the count. Such a
+/// module supplies vocabulary and cannot produce a classification alone. That
+/// is the job of a deliberately unimported module:
+/// <c>620-alias-index-scope/A.Unimported</c> proves its aliases do NOT reach
+/// the consumer.
+/// </para>
+/// <para>
+/// That half reads <see cref="ExpressionRootEnumerator"/>, the owner of "what
+/// text will be lowered". It does not list the declaration kinds that carry
+/// code. A new declaration kind joins that enumerator, because
+/// <c>BindingWalkConvergenceTests</c> fails until it does. This gate then
+/// follows with no edit.
 /// </para>
 /// </summary>
 internal static class ProbeProgramRoots

@@ -48,21 +48,23 @@ the corpus having grown elsewhere.
 
 ## One program in each directory
 
-A directory is **one program**. Several `.trulic` modules in one directory are
-correct when they form one import closure — a consumer and the libraries it
-imports, plus any module that is present but deliberately never imported.
+A directory holds **one program**. Several modules are correct when they form
+one import closure. That is a consumer plus the libraries it imports. A module
+that is present but deliberately never imported also belongs to that program.
 
 Two independent programs in one directory mask each other. `expected.txt`
-classifies the directory as a whole, so a fix that breaks the path one program
-covers leaves the sweep green on the other.
+classifies the directory as a whole. A fix that breaks the path one program
+covers then leaves the sweep green on the other.
 
 `ProbeCorpusTests.Probe_HoldsOneProgram_OrPinsAgreement` holds this rule. It
-counts the directory's **program roots**: a module is a program root when no
-other module in the directory imports it, and it carries at least one
-expression the compiler lowers. A module that declares only types and aliases
-is not a root — it supplies vocabulary, which is what a deliberately unimported
-module does (`620-alias-index-scope/A.Unimported` proves its aliases do not
-reach the consumer).
+counts the directory's **program roots**. A module is a program root when two
+facts hold: no other module in the directory imports it, and it carries at
+least one expression the compiler lowers.
+
+A module that declares only types and aliases is therefore not a root. It
+supplies vocabulary to the roots. That is the job of a deliberately unimported
+module: `620-alias-index-scope/A.Unimported` proves its aliases do not reach
+the consumer.
 
 When a directory exists to pin that several spellings agree, record that in
 `expected.txt` with a reason:
@@ -73,8 +75,8 @@ issue: #714
 agreement-pin: the aliased and the bare spelling must classify the same
 ```
 
-The reason is required, and the marker is asserted in both directions: a
-directory with one root cannot carry it.
+The reason is required. The gate asserts the marker in both directions. A
+directory with one program root cannot carry it.
 
 ## Capture rule
 
