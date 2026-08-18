@@ -38,8 +38,12 @@ internal static class WorkflowCrashDumps
     private const string WorkspaceReference =
         @"\$\{\{\s*github\.workspace\s*\}\}|\$\{?GITHUB_WORKSPACE\}?";
 
-    /// <summary>Any workflow expression, including the workspace one.</summary>
-    private const string AnyExpression = @"\$\{\{[^}]*\}\}";
+    /// <summary>
+    /// Any workflow expression, including the workspace one. The body is lazy
+    /// over every character, so an inner brace cannot end the match early.
+    /// A value split across lines still matches, which <c>.</c> would not.
+    /// </summary>
+    private const string AnyExpression = @"\$\{\{[\s\S]*?\}\}";
 
     /// <summary>
     /// Reports one line for each job that runs <c>dotnet test</c> and cannot

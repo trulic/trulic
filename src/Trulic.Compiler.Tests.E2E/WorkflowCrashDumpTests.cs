@@ -352,6 +352,29 @@ public class WorkflowCrashDumpTests
         Assert.Equal(NoCreate, Report(yaml));
     }
 
+    /// <summary>
+    /// An expression carrying a brace is still an expression. The gate cannot
+    /// resolve it, so it must refuse rather than compare the literal text.
+    /// </summary>
+    [Fact]
+    public void ABraceBearingExpressionIsStillUnresolved()
+    {
+        var yaml = CompleteJob
+            .Replace(
+                "'${{ github.workspace }}/dumps/coredump.%p.dmp'",
+                "\"${{hashFiles(format({0},x))}}/dumps/coredump.%p.dmp\"",
+                StringComparison.Ordinal)
+            .Replace(
+                "        run: mkdir -p dumps",
+                "        run: mkdir -p ${{hashFiles(format({0},x))}}/dumps",
+                StringComparison.Ordinal);
+
+        Assert.Equal(
+            "ci.yml job 'suites' runs `dotnet test`, but DOTNET_DbgMiniDumpName "
+                + "does not resolve to a directory",
+            Report(yaml));
+    }
+
     [Fact]
     public void ADumpNameBuiltFromAnUnknownExpression_IsReported()
     {
@@ -833,4 +856,8 @@ public class WorkflowCrashDumpTests
                 + "after the last test step, on failure",
             Report(yaml));
     }
+
+
+
+
 }
