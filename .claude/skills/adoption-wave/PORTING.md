@@ -2,6 +2,8 @@
 
 The port step of [`adoption-wave`](SKILL.md): moving one rule out of the host and into a `.trulic` module without changing what the system does.
 
+Everything here is a modelling move, not a capability claim. Trulic is early and its surfaces move — where a construct below is refused, check whether that is still true before designing around it, and prefer the shape you actually want over the one that happens to compile today.
+
 ## The seam
 
 The host keeps its public signatures, so no caller changes. Between them sits an adapter that **translates representations and nothing else** — enums to unions, nullables to the domain's absence model, sentinels to their meaning. Every decision lives in the module.
@@ -12,34 +14,34 @@ What legitimately stays in the host is orchestration — which entities are cons
 
 ## Model absence, not nullability
 
-`Option<T>` is the domain's only missing-data model, and consuming one in Trulic source is currently blocked (#637, #725). A list holding at most one entry carries the same information and reads better than the workarounds:
+`Option<T>` is the domain's missing-data model. A host nullable becomes one at the seam, and the rule says what each case means.
 
-```trulic
-scheduleEnd.any(e => e <= cutoff) && adsLastUpdated.all(u => u < cutoff)
-```
+Two spellings, and the choice is about what the rule needs:
 
-Over a 0-or-1 list:
+- **The rule only asks a question of the value.** A list holding at most one entry answers it without ever naming the absence: `.any(p)` is *present and satisfies p*, false when absent; `.all(p)` is *absent, or satisfies p*, vacuously true when absent. Those are the two absence semantics a rule needs, and a single rule often needs both — an absent schedule end blocks deletion, absent ads permit it.
+- **The rule must read the value out.** Branch on the option directly and give each case its own arm.
 
-- `.any(p)` means **present and satisfies p** — false when absent.
-- `.all(p)` means **absent, or satisfies p** — vacuously true when absent.
+Reach for either before an "is it present" guard followed by an index. That shape is partial and guarded by hand, and it survives in ported code long after the reason for it has gone.
 
-Those are the two absence semantics a rule needs, and neither branches on absence, so the blocked construct never comes up. Reach for this before an `any`-guard followed by `[0]`, which is partial and guarded by hand.
-
-The general escape where a value must be *read* rather than questioned: branch on the **condition that makes the value absent**, not on the absence itself. It works whenever the host still knows that condition, which is most of the time.
+One general escape worth knowing when branching on absence is awkward: branch on the **condition that makes the value absent**, not on the absence itself. It works whenever the host still knows that condition, which is most of the time.
 
 ## Resolve sentinels at the seam
 
-A host sentinel — `default(DateTime)` for "never computed", a magic zero, an empty string — is an absence wearing a value's clothes. The adapter resolves it; the module states the consequence in prose.
+A host sentinel — a zero date for "never computed", a magic zero, an empty string — is an absence wearing a value's clothes. The adapter resolves it; the module states the consequence in prose.
 
-The two absences in one rule usually mean opposite things, and the rule has to say which: an absent schedule end blocks deletion, absent ads permit it. A seam that collapses them is a defect the module cannot see.
+**A sentinel is a property of a column, not of a type.** Two columns of the same host type routinely disagree about whether their default value means anything, and a shared conversion that bakes one column's rule in is a behaviour change wearing a conversion's clothes. When a second caller needs the conversion, check whether it needs the *same* conversion before reusing it; if not, name the two apart so a later reader cannot pick the wrong one by accident.
+
+The two absences in one rule usually mean opposite things, and the rule has to say which. A seam that collapses them is a defect the module cannot see.
 
 ## Widen tri-state, don't narrow it
 
 A `bool?` whose null means "could not be determined" is a three-valued domain, not an optional Boolean. It becomes a union with three named variants, and the rule says what each one does. Narrowing `null` to `false` at the seam is a behaviour change hiding as a conversion.
 
+The same move applies to a string the rule interrogates in stages — absent, then unparseable, then valid. Model it as the union of those three, and let the seam classify while the module decides. Narrowing it to a Boolean type-checks and loses which of the two rejections to report.
+
 ## Give quantities their own types
 
-A constrained alias is the domain's answer to a range or format, and it earns its place on the first module rather than the eighth — declared late, it is a breaking change to every signature that used the bare primitive.
+A constrained alias is the domain's answer to a range or format, and it earns its place on the first module rather than the eighth — declared late, it is a breaking change to every signature that used the bare primitive, and it leaves a hand-rolled twin behind that has to be deleted separately.
 
 ```trulic
 type BudgetFraction: Decimal
@@ -47,9 +49,9 @@ type BudgetFraction: Decimal
     rejects NotAFraction("a budget fraction runs from 0 to 1, not from 0 to 100")
 ```
 
-The alias catches what no verify row can: two quantities sharing a base type and a word. A fraction and a percentage are both `Decimal`; passing one where the other belongs is a silent 100× error that every row still passes. Nominal isolation (TRULIC2093) refuses it.
+The alias catches what no verify row can: two quantities sharing a base type and a word. A fraction and a percentage are both `Decimal`; passing one where the other belongs is a silent 100× error that every row still passes. Give them distinct alias types and the mix stops being expressible.
 
-There is no invariant block on a `shape` — a shape invariant **is** an alias-typed field, and the constraint then travels with the value into every position it reaches.
+Where a shape needs an invariant, reach for an alias-typed field rather than looking for an invariant block on the shape. The constraint then travels with the value into every other position it reaches, which is the stronger arrangement anyway.
 
 Applying an alias to a field the host already populates is the cheapest defect-finder in the port: a field whose values contradict its name fails on the first build.
 
@@ -58,37 +60,44 @@ Applying an alias to a field the host already populates is the cheapest defect-f
 Rows written by translating existing tests inherit those tests' blind spots exactly. The cases a retired suite reliably lacks:
 
 - The **exact boundary** — delivery equal to the expectation, a shortfall equal to the cap, an instant exactly on the cutoff.
-- The **rounding tie** — the `.5` where `HalfEven` and `HalfUp` diverge, which is the entire reason a mode was chosen.
+- The **rounding tie** — the `.5` where two rounding modes diverge, which is the entire reason a mode was chosen.
 - The **branch no scenario reached** — check every variant of a returned union has a row.
+- The **branch reachable only through its caller.** Testing a helper exhaustively does not test the caller's decision to call it. A degrade path can be covered from every angle on the helper that implements it and still have nothing exercising the predicate that routes to it, because every composed row happened to take the other branch. Write a row per *routing* decision, on the function that owns the routing, not only on the function that does the work.
 
 Writing these during the port costs minutes. Discovering them from mutation output afterwards costs a re-read of the rule.
 
+## Watch the operations that quietly define an order
+
+A ported rule inherits ordering decisions the host never made explicitly. A stable sort over rows arriving from a database leaves ties in arrival order, which is not a defined order at all — so the port has to choose one, and that choice is a behaviour change worth stating even when no test notices.
+
+Read the spelling carefully when you rank. Reversing a sorted list and sorting on a negated key both produce a descending sequence and they do **not** agree on ties: one flips the tie order, the other preserves it. Copying a ranking idiom from an example whose key type forced one spelling will silently give the other behaviour when your key type does not. Pin the tie with a row driven from both input orders.
+
 ## Prose that survives
 
-`rationale` carries why the rule is what it is — the sentence a domain expert would say and a code comment would lose. `///` on the declaration carries what the thing is.
+`rationale` carries why the rule is what it is — the sentence a domain expert would say and a code comment would lose. The declaration's doc comment carries what the thing is.
 
-`///` attaches to declarations and to shape, union, and error fields. It does not attach to `example`, `verify`, or transition arrows (#742), and a `//` comment inside a `verify` block is relocated into the function body by the formatter (#754). Until those land, carry the sentence in the block's title string — several narrowly-titled `verify` blocks read better than one broad block with comments anyway, and the titles reach the generated docs.
+Where a doc comment or an inline comment is refused, or is relocated by the formatter, carry the sentence in a block's **title** instead. Several narrowly-titled `verify` blocks read better than one broad block with comments anyway, and titles reach the generated docs where comments may not.
 
 ## Keep domain claims out of the seam tests
 
 **If it can be written as a `verify` row, it is not a seam test.** The seam-test file holds only what the `.trulic` file structurally cannot say.
 
-This is not tidiness. `compile mutate`'s oracle is `verify` rows and nothing else — the host suite is invisible to it — so a domain claim written as a host test silently weakens the only instrument that measures whether the specification constrains anything.
+This is not tidiness. Mutation analysis takes `verify` rows as its oracle — the host suite is invisible to it — so a domain claim written as a host test silently weakens the only instrument that measures whether the specification constrains anything.
 
-What legitimately belongs there, measured across 47 seam tests in one port (70% were permanent, and none of these five kinds ever goes away):
+What legitimately belongs there, measured across 47 seam tests in one port, where 70% were permanent and none of these kinds ever went away:
 
-- **The host type is weaker than the domain type.** A union flattened onto `(Enum, T?)`, an `Option` projected to a nullable, a field the domain proves always present that the record declares optional. The compiler cannot check the narrowing; a test must.
+- **The host type is weaker than the domain type.** A union flattened onto an enum-and-nullable pair, an optional projected to a nullable, a field the domain proves always present that the record declares optional. The compiler cannot check that the narrowing is faithful; a test must.
 - **Parsing and classification** — a taxonomy string, a URL, a meta-field. A DSL that owned these would be worse.
-- **Representation width** — a `double` feed against a counted domain.
-- **Sentinel resolution** — and note a sentinel is a property of a *column*, not of a type, so one shared conversion cannot serve two columns that disagree.
-- **The instant contract** — ADR-0022 refuses an offset-less host value rather than guessing, which pushes a decision about stored data onto the adopter. That test is the feature working, not a workaround.
+- **Representation width** — a floating-point feed against a counted domain.
+- **Sentinel resolution** — and a sentinel belongs to a column, so one shared conversion cannot serve two columns that disagree.
+- **The ingress contract.** Where the domain's type is stricter than the host column — most often about time — the boundary refuses a value it cannot interpret rather than guessing, and that pushes a decision about *stored data* onto the adopter. The test that pins the decision is the feature working, not a workaround.
 
-The rest is blocker-shaped and disappears when the blocker closes: enum adapters (#353), duration windows (#675), tuple mapping.
+The rest is blocker-shaped: it exists because the toolchain cannot yet say something, and it disappears when that changes. **Write down what each one waits on at the moment you write it**, and re-check the list on every toolchain pull — a blocker-shaped test outliving its blocker is pure cost, and the reason recorded at the time is often the wrong diagnosis anyway.
 
 Audit the file when a wave closes, and check each candidate against the row it supposedly duplicates — **read the body, not the name.** An audit done from test names alone put the misplaced share three times too high, and deleting on it would have cost real coverage.
 
 ## Trace requirements as you go
 
-`fulfills("SPEC-n")` links a rule to the requirement it satisfies, and the generated docs render it as a link when `trulic.json` carries a `trackers` template. Retiring a BDD suite gives up traceability; this is what returns it.
+A `fulfills` clause links a rule to the requirement it satisfies, and the generated docs render it as a link when `trulic.json` carries a tracker template. Retiring a BDD suite gives up traceability; this is what returns it.
 
 Writing the requirement register forces each rule to be stated as a *requirement* rather than as behaviour — which is how one claim in this port turned out to be false as written.

@@ -9,9 +9,22 @@ Adoption proceeds in **waves**. One wave moves one thing into Trulic — a rule 
 
 Repo conventions — issue types, probe capture, "fix what you find, filing is the last resort", regression-test rules — live in [`AGENTS.md`](../../../AGENTS.md) and apply unchanged. This skill covers what is specific to adopting into a host codebase.
 
+## Trulic is early
+
+The language and its toolchain are in early development. Nothing is settled — type names, diagnostics, intrinsics, and the surfaces this skill drives all move, and **breaking changes are allowed**. A better model is worth more than compatibility with the current one.
+
+Two consequences for a wave:
+
+- **Never argue from compatibility.** "That would be a breaking change" is not a reason to prefer a worse design. Say what the right shape is, and state the cost of moving to it as a separate number.
+- **Measure, never recall.** Any claim about what the toolchain does today — what a construct supports, what a blocker gates, which tier can discharge what — is a snapshot with a short half-life. Re-measure against the toolchain in front of you before planning around it, and date every claim you write down.
+
+So this skill records **how to run a wave**, not what Trulic can currently do. Where it has to talk about a limit, it names the *shape* of the limit and tells you to go check it — never the state of one.
+
 ## The findings file
 
-`<adoption-root>/ADOPTION-FINDINGS.md` is the wave log. Read it before anything else: it carries the blocker table, the next-waves queue, the standing rules, and every prior wave's findings.
+`<adoption-root>/ADOPTION-FINDINGS.md` is the wave log. Read it before anything else: it carries the blocker table, the next-waves queue, the standing rules, and every prior wave's findings. Read it as a **dated record**, not as current fact — its blocker table ages the moment the toolchain moves.
+
+**The adoption root must be under version control.** A wave produces a specification, a mutation baseline, a requirement register and a findings log, and every one of them is the durable artifact `AGENTS.md` requires a spike to leave behind. An adoption tree sitting in an ignored directory is one `clean` away from losing all of it, and nothing in the exercise will warn you. Check this before the first wave, not at the end.
 
 Findings have two destinations, kept apart:
 
@@ -32,9 +45,14 @@ Keep in the main session the work that needs the domain in view: reading the rul
 
 ### 1. Pick the wave
 
-Read the next-waves queue, then **re-check its blockers against the tracker** — blockers close, and a closed one changes what is reachable. Re-measure the claim rather than trusting the queue's note: a coarse grep for a *type* does not predict portability, because collection manipulation blocks more rules than any type does.
+Read the next-waves queue, then **re-establish its blockers against the toolchain in front of you**. Two failure modes, both seen:
 
-When every queued port is blocked, audit which language constructs the port has never used and take the most-used-elsewhere one as the wave. Constructs skipped for eleven waves have produced the sharpest findings.
+- **A blocker closes and the queue does not notice.** Check the capability, not the ticket — a blocker is often lifted by work filed under a different heading, so an open ticket is not evidence the limit still bites. Write the smallest module that needs the thing and run it.
+- **A blocker is recorded under the wrong cause.** A queue entry names the reason someone guessed at the time. Re-derive it: what looked like a missing type has turned out to be a missing capability on a neighbouring construct, which gates a different and larger set of rules.
+
+Re-measure reachability rather than trusting the queue's note. A coarse grep for a *type* does not predict portability, because collection manipulation blocks more rules than any type does.
+
+When every queued port is blocked, audit which language constructs the port has never used and take the most-used-elsewhere one as the wave. Constructs skipped for many waves have produced the sharpest findings.
 
 ### 2. Port
 
@@ -49,9 +67,9 @@ compile format --input <domain>
 compile verify --input <domain>
 ```
 
-`compile check` is the fast analyzer gate and catches plenty on its own — an unguarded divisor, a forbidden transition reachable transitively, an alias crossing its nominal boundary. What it does **not** establish is that the emitted C# compiles: it stops before emission, and ~30 open issues are programs that analyse clean and fail at Roslyn. `compile verify` emits, compiles and executes, so a wave's claim rests on it.
+`compile check` is the fast analyzer gate and catches plenty on its own. What it does **not** do is emit: it stops before code generation, so it cannot establish that the generated code compiles. `compile verify` emits, compiles and executes, so a wave's claim rests on it and never on `check` alone.
 
-Then build the host and run its suite. Record both counts — verifications and tests — in the findings file. A retired `.feature` file's scenarios passing unchanged is the strongest evidence a port is faithful; keep them and say what they now cover.
+Then build the host and run its suite. Record both counts — verifications and tests — in the findings file, with the date and the toolchain revision they were measured at. A retired `.feature` file's scenarios passing unchanged is the strongest evidence a port is faithful; keep them and say what they now cover.
 
 ### 4. Mutate
 
@@ -59,17 +77,17 @@ Then build the host and run its suite. Record both counts — verifications and 
 compile mutate --input <domain>
 ```
 
-Standing rule: no wave is complete until this has run and every **addressable** surviving variant carries a pinning row. A green suite hides gaps — eight waves of green tests hid 28 of 72 indistinguishable variants, including a `/` → `*` edit that survived because a money rule's entire capped branch had no row at all.
+Standing rule: no wave is complete until this has run and every **addressable** surviving variant carries a pinning row. A green suite hides gaps — eight waves of green tests once hid 28 of 72 indistinguishable variants, including a `/` → `*` edit that survived because a money rule's entire capped branch had no row at all.
 
 Triage every survivor into one of three buckets:
 
 | Bucket | Action |
 | --- | --- |
 | **Real gap** — a row can distinguish it | Write the row. |
-| **Equivalent** — no row can, because behaviour is unchanged | Reason it out and record it. `--prove-equivalence` cannot yet prove these (#752). |
-| **Alias `check`** — flagged and unverifiable (#753) | Record it. |
+| **Equivalent** — no row can, because the edit does not change behaviour | Reason the equivalence out by hand and record it *with its argument*. Do not wait for the tool to confirm it. |
+| **Not addressable by a row** — the edited construct is one the verification surface cannot reach | Record it with the reason, and re-check next pull. This bucket shrinks as the verification surface grows, so a survivor parked here is a standing question, not a closed one. |
 
-Compute a pinning row's expected value **from the rule**, never by running the code and copying the output — a row fitted to the implementation is the tautology mutation analysis exists to catch. Two shapes recur: a rounding tie, where `HalfEven` and `HalfUp` differ only at an exact `.5`; and a boundary, where `<=` and `<` differ only at equality.
+Compute a pinning row's expected value **from the rule**, never by running the code and copying the output — a row fitted to the implementation is the tautology mutation analysis exists to catch. Two shapes recur: a rounding tie, where two rounding modes differ only at an exact `.5`; and a boundary, where a strict and a non-strict comparison differ only at equality.
 
 Finish by refreshing the baseline when the wave changed logic:
 
@@ -78,14 +96,7 @@ compile mutate --input <domain> --write-baseline mutation-baseline.json
 compile mutate --input <domain> --fail-on-new mutation-baseline.json
 ```
 
-**Never re-baseline on a red gate without first checking the ratio and the
-survivor list.** The gate keys on the Logic Hash, which moves when the
-compiler's AST schema changes and not only when the rule does — a toolchain
-upgrade flipped it red on 8 of 27 declarations with byte-identical sources
-(trulic#774). Regenerating restores green either way, so the one-line remedy
-looks identical whether nothing changed or a real gap just arrived. Confirm the
-distinguished ratio and the survivor list are unchanged first; then it is a
-version artifact and the refresh is safe.
+**Never re-baseline on a red gate without first checking the ratio and the survivor list.** A red gate has two possible causes and the one-line remedy looks identical for both: the rule's logic changed, or the toolchain underneath it did. Regenerating restores green either way. Confirm the distinguished ratio and the survivor list are unchanged first; then it is a version artifact and the refresh is safe. This has fired on an upgrade with byte-identical sources, so treat it as expected rather than as evidence of a real gap.
 
 ### 5. Document
 
@@ -98,13 +109,15 @@ Run this last, so the page renders the wave's final state — pinning rows inclu
 Always-current documentation derived from the source is the claim the adoption is testing, and only a rendered page tests it. Read the page as the domain reader who inherited the retired scenarios, not as the author who just wrote the module:
 
 - **Everything the wave added renders.** A declaration that renders empty, or does not render at all, is a Trulic defect — `AGENTS.md` names the doc emitters and the artifact schema every user-visible construct must reach. Report it; do not reshape the module to please the renderer.
-- **The prose survived the port.** `rationale` carries why, `///` carries what, and `verify` titles carry the sentences comments cannot (#742, #754). A page of bare signatures means the port left the domain knowledge behind in the host.
-- **Claim status is honest.** `compile docs` discharges the claims and annotates each one (#407), and it exits 0 whatever they say — the badge on the page is the signal, never the exit code. A row that is not verified, on a rule the wave calls done, is a finding rather than a rendering artifact.
-- **`fulfills` links resolve** against the `trackers` template in `trulic.json` — an unconfigured prefix warns — and the wave's ids reach the generated `REQUIREMENTS.md`. Traceability is what retiring a BDD suite gives up, and that register is what returns it.
+- **The prose survived the port.** `rationale` carries why the rule is what it is; the doc comment carries what a thing is. Where either is refused or relocated, carry the sentence in a block's title instead — titles reach the generated docs. A page of bare signatures means the port left the domain knowledge behind in the host.
+- **Claim status is honest.** The rendered status badge is the signal, never the exit code. A row that is not verified, on a rule the wave calls done, is a finding rather than a rendering artifact.
+- **Requirement links resolve** against the tracker template in `trulic.json` — an unconfigured prefix warns — and the wave's ids reach the generated requirements page. Traceability is what retiring a BDD suite gives up, and that register is what returns it.
 
 ### 6. Close the wave
 
 Write the wave's section in the findings file: scope, counts, what the toolchain found that review would not have, and every defect with its destination. Then update the blocker table and the next-waves queue.
+
+**Send each generalizable lesson to its home.** A finding that would change how the *next* wave is run belongs in [`PORTING.md`](PORTING.md) or [`SURPRISES.md`](SURPRISES.md), not only in the log. The log is a dated record and nobody re-reads it before starting; these two files are what the next wave loads. A lesson left only in the log gets rediscovered several waves later, at full cost.
 
 ## Surprises
 
@@ -116,9 +129,9 @@ A **surprise** is any moment of "why didn't that work?" or "why is Trulic doing 
 
 A wave is done when all of these hold:
 
-- `compile verify` is green, and its count is recorded.
+- `compile verify` is green, and its count is recorded with the revision it was measured at.
 - The host suite is green, and its count is recorded.
-- `compile mutate` has run, every addressable survivor has a pinning row, and each remaining survivor is recorded with its bucket.
+- `compile mutate` has run, every addressable survivor has a pinning row, and each remaining survivor is recorded with its bucket and its argument.
 - The docs are regenerated and committed, every declaration the wave added renders with its prose, and every claim's rendered status matches the wave's own result.
 - Every surprise is shrunk to a minimal reproducer, measured for scale, checked against the tracker, and then filed or fixed.
-- The findings file names this wave's scope, defects, and the updated queue.
+- The findings file names this wave's scope, defects, and the updated queue — and every lesson that outlives the wave has been carried into `PORTING.md` or `SURPRISES.md`.
