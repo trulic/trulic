@@ -18,12 +18,25 @@ namespace Trulic.Compiler.Tests.E2E;
 /// ids. The answer for each cell is a boolean. So this gate fails with a
 /// sentence, and it keeps NO golden of emitted text.</para>
 ///
-/// <para>Known-red cells live in <c>InvariantSweep/sweep-baseline.txt</c>, each
-/// linked to its issue, with <b>turnstile semantics in both directions</b>. A
-/// new violation fails this test. A baseline entry whose cell now holds the
-/// invariant also fails. So a fix is always recorded, and a silent skip is
-/// impossible. Regenerate with <c>UPDATE_GOLDENS=1</c>, which preserves issue
-/// links by cell id and marks new entries <c>#TODO</c>.</para>
+/// <para>THREE COMMITTED FILES, three jobs. <c>sweep-baseline.txt</c> holds the
+/// known-red cells with their issue links, and it is the turnstile.
+/// <c>sweep-classification.txt</c> holds every classified cell with its
+/// outcome. It pins the CLEAN side, so the grid cannot narrow in silence.
+/// <c>sweep-dropped.txt</c> holds the cells the parser refuses. No golden here
+/// can carry a comment, because <see cref="GoldenFile.AssertMatches"/> compares
+/// the whole text. The reason for each lives on the test that writes it.</para>
+///
+/// <para>The baseline asserts in <b>both directions</b>. A new violation fails
+/// this test. A baseline entry whose cell now holds the invariant also fails.
+/// So a fix is always recorded, and a silent skip is impossible. Regenerate
+/// with <c>UPDATE_GOLDENS=1</c>, which preserves issue links by cell id and
+/// marks new entries <c>#TODO</c>.</para>
+///
+/// <para>WHAT THE GATE CANNOT SEE: whether a linked issue is still open. That
+/// needs the network, and a test must not reach for it. A row therefore
+/// survives its issue being closed for an unrelated reason. The mechanism
+/// legend is the mitigation. It forces each issue to state what its fix
+/// retires. A wrong pin is then visible when read.</para>
 ///
 /// <para>Every axis reads its owner. A new built-in name or intrinsic
 /// therefore crosses the grid with no edit here. A new declaration kind is the
@@ -34,10 +47,42 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class InvariantSweepTests
 {
+    /// <summary>
+    /// What a fix for each linked issue retires. Declared here, not in the
+    /// baseline file. <c>UPDATE_GOLDENS=1</c> rewrites that file whole, and it
+    /// would delete a legend written into it. The cell-id patterns are NOT
+    /// declared. The regenerated header counts the rows for each issue, so the
+    /// legend cannot claim a coverage the rows lack.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> BaselineMechanisms =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["#629"] = "an alias-qualified variant value emits no member",
+            ["#653"] = "a declaration shadows a built-in type name",
+            ["#661"] = "an alias shadows a built-in type name",
+            ["#711"] = "a trait-typed position emits an undefined C# type",
+            ["#810"] = "an intrinsic lowers on a receiver that has no such member",
+            ["#822"] = "a tag names no C# type and stands in a type position",
+            ["#823"] = "a zero-arity intrinsic does not lower when the receiver path's root "
+                       + "is a declaration name",
+        };
+
+    /// <summary>
+    /// Footnotes the regenerated header carries. They record why a row is red
+    /// for a reason the issue's own evidence does not state.
+    /// </summary>
+    private static readonly string[] BaselineNotes =
+    [
+        "The 6 member/{take,drop}/* rows are red because this grid writes every member",
+        "parenless. #810 lists both as compiling, and they do — with an argument.",
+    ];
+
     private static string SweepDir => Path.Combine(
         GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "InvariantSweep");
 
     private static string BaselinePath => Path.Combine(SweepDir, "sweep-baseline.txt");
+
+    private static string ClassificationPath => Path.Combine(SweepDir, "sweep-classification.txt");
 
     private static string DroppedPath => Path.Combine(SweepDir, "sweep-dropped.txt");
 
@@ -48,17 +93,50 @@ public class InvariantSweepTests
         Assert.Equal(ids.Count, ids.Distinct(StringComparer.Ordinal).Count());
     }
 
+    /// <summary>
+    /// Each family must hold the product of its own axis lengths. Without this
+    /// the grid can NARROW in silence. Drop a declaration kind, and its clean
+    /// cells vanish. Every baseline row still matches. The sweep then stays
+    /// green over a smaller cube. That is the #801 widening failure run
+    /// backwards, and it is the mode #802 exists to prevent.
+    /// <para>One side is the axis lengths. The other is what the generator
+    /// actually produced. Neither reads the other, so this is a comparison and
+    /// not a restatement.</para>
+    /// </summary>
+    [Fact]
+    public void Sweep_EachFamily_CrossesItsWholeAxes()
+    {
+        var produced = SweepCells.All()
+            .GroupBy(c => c.Id.Split('/')[0], StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+
+        foreach (var (family, expected) in SweepCells.FamilySizes())
+        {
+            Assert.True(produced.TryGetValue(family, out var actual),
+                $"Family '{family}' generated no cells at all.");
+            Assert.True(expected == actual,
+                $"Family '{family}' generated {actual} cells; the product of its axis lengths "
+                + $"is {expected}. An axis or a template stopped crossing.");
+        }
+
+        var unexpected = produced.Keys
+            .Except(SweepCells.FamilySizes().Select(f => f.Family), StringComparer.Ordinal)
+            .OrderBy(f => f, StringComparer.Ordinal).ToList();
+        Assert.True(unexpected.Count == 0,
+            "The generator produced families with no declared size:\n  " + string.Join("\n  ", unexpected));
+    }
+
     [Fact]
     public void Sweep_AnalysisClean_ImpliesRoslynClean_ExceptTheCommittedBaseline()
     {
-        var violations = new List<(string Key, string Detail)>();
+        var violations = new List<(string Key, string Detail, string Source)>();
         foreach (var cell in SweepCells.All().OrderBy(c => c.Id, StringComparer.Ordinal))
         {
             if (ParserRefuses(cell.Source))
                 continue;
-            var actual = InvariantClassifier.ClassifySources([(cell.Id.Replace('/', '-') + ".trulic", cell.Source)]);
+            var actual = Classify(cell);
             if (actual.Status == "invariant-violation")
-                violations.Add(($"{cell.Id} | {actual.Render()}", actual.Detail));
+                violations.Add(($"{cell.Id} | {actual.Render()}", actual.Detail, cell.Source));
         }
 
         var actualKeys = violations.Select(v => v.Key).ToList();
@@ -66,18 +144,7 @@ public class InvariantSweepTests
 
         if (GoldenFile.UpdateGoldens)
         {
-            var regenerated = new StringBuilder();
-            regenerated.AppendLine("# Invariant-sweep baseline (#803): every cell that is analysis-clean and");
-            regenerated.AppendLine("# Roslyn-red, with its Roslyn fingerprint and the issue tracking it.");
-            regenerated.AppendLine("# Regenerate with UPDATE_GOLDENS=1 (issue links are preserved by cell id; new");
-            regenerated.AppendLine("# entries get #TODO and must be filled in by hand). A fix retires its entries.");
-            foreach (var key in actualKeys)
-            {
-                var id = key.Split(" | ")[0];
-                var issue = baseline.TryGetValue(id, out var existing) ? existing.Issue : "#TODO";
-                regenerated.AppendLine($"{key} | {issue}");
-            }
-            File.WriteAllText(BaselinePath, regenerated.ToString());
+            File.WriteAllText(BaselinePath, RenderBaseline(actualKeys, baseline));
             return;
         }
 
@@ -87,13 +154,19 @@ public class InvariantSweepTests
             var id = key.Split(" | ")[0];
             if (!baseline.TryGetValue(id, out var entry))
             {
+                var violation = violations.First(v => v.Key == key);
                 report.AppendLine($"NEW invariant violation, not in the baseline: {key}");
                 report.AppendLine("  -> This cell analyses cleanly and its emitted C# does not compile.");
                 report.AppendLine("     Fix it, or file the issue and add the line to sweep-baseline.txt with the");
                 report.AppendLine("     issue number (or run with UPDATE_GOLDENS=1 and replace the generated #TODO).");
-                var detail = violations.First(v => v.Key == key).Detail;
-                if (detail.Length > 0)
-                    report.AppendLine($"  Detail:\n{detail}");
+                if (violation.Detail.Length > 0)
+                    report.AppendLine($"  Detail:\n{violation.Detail}");
+                // The module is generated, so a reader has no file to open.
+                // Printing it is the difference between a named cell and a
+                // reproducible one.
+                report.AppendLine("  Module:");
+                foreach (var line in violation.Source.TrimEnd().Split('\n'))
+                    report.AppendLine($"    {line}");
             }
             else if (entry.Key != key)
             {
@@ -115,6 +188,29 @@ public class InvariantSweepTests
         Assert.True(report.Length == 0, $"The invariant sweep drifted from its committed baseline:\n{report}");
     }
 
+    /// <summary>
+    /// Every classified cell and its outcome. The baseline records only the RED
+    /// cells. On its own it lets a clean cell disappear unnoticed. A clean cell
+    /// is the silence corpus for the fix that is coming, so this pins that
+    /// side. It also makes a <c>rejected</c> cell visible. Such a cell never
+    /// reaches the emitter, and it proves nothing about the invariant.
+    /// </summary>
+    [Fact]
+    public void Sweep_Classification_MatchesCommittedList()
+    {
+        var rendered = SweepCells.All()
+            .Where(c => !ParserRefuses(c.Source))
+            .OrderBy(c => c.Id, StringComparer.Ordinal)
+            .Select(c => $"{c.Id} | {Classify(c).Render()}");
+
+        GoldenFile.AssertMatches(
+            ClassificationPath,
+            string.Join("\n", rendered),
+            "A cell's outcome changed, or the grid gained or lost a cell. A cell that LEFT this "
+            + "list no longer exists — check that an axis did not narrow. A cell whose outcome "
+            + "moved from clean is a regression unless the baseline explains it.");
+    }
+
     [Fact]
     public void Baseline_EveryEntryNamesAnIssue()
     {
@@ -127,12 +223,40 @@ public class InvariantSweepTests
     }
 
     /// <summary>
+    /// The legend is load-bearing, in both directions. An issue with no stated
+    /// mechanism cannot be reviewed. A mechanism whose rows have all retired is
+    /// a claim about nothing. Deleting it is part of landing the fix.
+    /// </summary>
+    [Fact]
+    public void Baseline_EveryIssue_StatesWhatItsFixRetires()
+    {
+        var linked = LoadBaseline().Values.Select(e => e.Issue).ToHashSet(StringComparer.Ordinal);
+
+        var unexplained = linked.Where(i => !BaselineMechanisms.ContainsKey(i))
+            .OrderBy(i => i, StringComparer.Ordinal).ToList();
+        Assert.True(unexplained.Count == 0,
+            "Baselined issues with no stated mechanism:\n  " + string.Join("\n  ", unexplained)
+            + "\nAdd one to BaselineMechanisms, naming what a fix for it retires.");
+
+        var unused = BaselineMechanisms.Keys.Where(i => !linked.Contains(i))
+            .OrderBy(i => i, StringComparer.Ordinal).ToList();
+        Assert.True(unused.Count == 0,
+            "Stated mechanisms with no baselined rows left:\n  " + string.Join("\n  ", unused)
+            + "\nThe fix landed. Delete the entry.");
+    }
+
+    /// <summary>
     /// The cells the grid generates and cannot classify. A built-in generic
     /// name is a reserved word, so <c>shape List</c> is not a program.
     /// <see cref="InvariantClassifier"/> treats a parse failure as a harness
     /// bug. That is right for a hand-written probe. It cannot hold for a
     /// DERIVED grid. The parser owns that answer. So the sweep asks it first,
     /// and it commits the list rather than truncating in silence.
+    /// <para><see cref="ParserRefuses"/> is STRICTER than the classifier: it
+    /// drops on any error diagnostic, while the classifier only fails on a
+    /// thrown <c>ParseException</c>. Every cell dropped today is a hard parse
+    /// failure, so the two agree; a recoverable parse error would be dropped
+    /// here and classified there.</para>
     /// </summary>
     [Fact]
     public void Sweep_DroppedCells_MatchTheCommittedList()
@@ -205,6 +329,54 @@ public class InvariantSweepTests
                 $"'{type.Name}' is excluded from the declaration-kind axis because it {reason}, "
                 + "but VariantDomains.DeclaredTypeNames now yields its name. The exclusion expired.");
         }
+    }
+
+    /// <summary>
+    /// One pass over the grid, shared by every test that needs an outcome.
+    /// Classifying a cell parses, analyses, emits and Roslyn-compiles it. A
+    /// second pass would double the gate's wall-clock for no new information.
+    /// </summary>
+    private static readonly Lazy<IReadOnlyDictionary<string, InvariantOutcome>> Outcomes =
+        new(() => SweepCells.All()
+            .Where(c => !ParserRefuses(c.Source))
+            .ToDictionary(
+                c => c.Id,
+                c => InvariantClassifier.ClassifySources(
+                    [(c.Id.Replace('/', '-') + ".trulic", c.Source)]),
+                StringComparer.Ordinal));
+
+    private static InvariantOutcome Classify(SweepCell cell) => Outcomes.Value[cell.Id];
+
+    private static string RenderBaseline(
+        IReadOnlyList<string> keys, IReadOnlyDictionary<string, (string Key, string Issue)> previous)
+    {
+        var rows = keys
+            .Select(key => (Key: key, Issue: IssueFor(key.Split(" | ")[0], previous)))
+            .ToList();
+
+        var text = new StringBuilder();
+        text.AppendLine("# Invariant-sweep baseline (#803): every cell that is analysis-clean and");
+        text.AppendLine("# Roslyn-red, with its Roslyn fingerprint and the issue tracking it.");
+        text.AppendLine("# Regenerate with UPDATE_GOLDENS=1 (issue links are preserved by cell id; new");
+        text.AppendLine("# entries get #TODO and must be filled in by hand). A fix retires its entries.");
+        text.AppendLine("#");
+        text.AppendLine("# What a fix for each issue retires. Counts are derived from the rows below,");
+        text.AppendLine("# so this legend cannot claim a coverage the rows do not have.");
+        foreach (var group in rows.GroupBy(r => r.Issue, StringComparer.Ordinal)
+                     .OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            var mechanism = BaselineMechanisms.TryGetValue(group.Key, out var m) ? m : "(mechanism not stated)";
+            text.AppendLine($"#   {group.Key}  {group.Count(),3} cells  {mechanism}");
+        }
+        text.AppendLine("#");
+        foreach (var note in BaselineNotes)
+            text.AppendLine($"# {note}");
+        foreach (var (key, issue) in rows)
+            text.AppendLine($"{key} | {issue}");
+        return text.ToString();
+
+        static string IssueFor(string id, IReadOnlyDictionary<string, (string Key, string Issue)> previous) =>
+            previous.TryGetValue(id, out var existing) ? existing.Issue : "#TODO";
     }
 
     private static bool ParserRefuses(string source)

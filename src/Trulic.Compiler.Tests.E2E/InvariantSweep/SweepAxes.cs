@@ -26,27 +26,33 @@ namespace Trulic.Compiler.Tests.E2E.InvariantSweep;
 /// The qualified spelling of a value under <paramref name="ValueDeclare"/>.
 /// Defaults to <paramref name="Value"/>.
 /// </param>
+/// <param name="ResultAssertion">
+/// The verify-row right-hand side for a function RETURNING the declared type,
+/// given a value expression. Defaults to comparison. A trait overrides it. A
+/// trait-typed operand of <c>==</c> is TRULIC2079. The default would refuse the
+/// cell before it emits, and the axis under test would go unmeasured.
+/// </param>
 internal sealed record DeclarationKind(
     string Name,
     Type AstType,
     Func<string, string> Declare,
     Func<string, string>? Value,
     Func<string, string>? ValueDeclare = null,
-    Func<string, string>? QualifiedValue = null)
+    Func<string, string>? QualifiedValue = null,
+    Func<string, string>? ResultAssertion = null)
 {
     public string DeclareValueFixture(string name) => (ValueDeclare ?? Declare)(name);
 
     public Func<string, string>? ValueFixtureExpression => QualifiedValue ?? Value;
+
+    public string AssertResult(string value) => (ResultAssertion ?? (v => $"== {v}"))(value);
 }
 
 /// <summary>
 /// The sweep's axes (#803). Each axis names the owner it reads and the
-/// question that owner answers. #801 measured what an axis costs when its
-/// owner answers a DIFFERENT question. A member exemption came from
-/// <c>IntrinsicMemberCalls.All</c>, which answers "is this name an intrinsic
-/// for SOME receiver". The gate needed "is this legal on this receiver". That
-/// exemption admitted 28 names. It turned 56 refused rows into uncompilable
-/// emit.
+/// question that owner answers. An axis whose owner answers a DIFFERENT
+/// question is worse than a hand-written list. It looks principled, and it
+/// grows in silence.
 /// </summary>
 internal static class SweepAxes
 {
@@ -108,7 +114,8 @@ internal static class SweepAxes
             n => $"{n}.A"),
         new("trait", typeof(TraitDecl),
             n => $"trait {n} {{ Amount: Integer }}\n\nshape Impl : {n} {{ Amount: Integer\n\n  example Sample {{ Amount: 1 }}\n}}",
-            _ => "Impl.Sample"),
+            _ => "Impl.Sample",
+            ResultAssertion: _ => "is { Amount: 1 }"),
         // The general fixture aliases a SCALAR, which is the spelling #661
         // measured. The receiver-shape family aliases a UNION instead: an alias
         // over a scalar has no qualified value spelling, so the constructor-path
@@ -125,14 +132,22 @@ internal static class SweepAxes
 
     /// <summary>
     /// The <c>*Decl</c> AST node types, by reflection over the AST assembly.
-    /// This is the DERIVED side of the declaration-kind correspondence; the
+    /// This is the DERIVED side of the declaration-kind correspondence. The
     /// other side comes from the subject switch, never from this list.
+    /// <para>
+    /// The namespace filter accepts the AST root AND anything under it. An
+    /// exact-match filter would hide a kind declared in a future sub-namespace.
+    /// That silently weakens the correspondence.
+    /// </para>
     /// </summary>
     public static IReadOnlyList<Type> AstDeclarationTypes { get; } =
         typeof(ModuleDecl).Assembly.GetTypes()
             .Where(t => t.IsClass && !t.IsAbstract && !t.IsNested
-                        && t.Namespace == typeof(ModuleDecl).Namespace
+                        && t.Namespace is { } ns
+                        && (ns == AstNamespace || ns.StartsWith(AstNamespace + ".", StringComparison.Ordinal))
                         && t.Name.EndsWith("Decl", StringComparison.Ordinal))
             .OrderBy(t => t.Name, StringComparer.Ordinal)
             .ToList();
+
+    private static string AstNamespace => typeof(ModuleDecl).Namespace!;
 }

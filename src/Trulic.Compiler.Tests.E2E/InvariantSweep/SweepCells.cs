@@ -10,11 +10,14 @@ internal sealed record SweepCell(string Id, string Source);
 /// classifies <c>rejected</c>. It then passes the property WITHOUT EVER
 /// EMITTING. Such a vacuous cell is worse than a missing one.
 ///
-/// <para>THE SUB-CUBE. The full cross of the five axes is 27 names x 7 kinds x
-/// 5 positions x 3 receiver shapes x 28 members. The grid covers four 2-faces
-/// of it and drops every higher-order interaction. What each family fixes is
-/// stated on the family. What the grid cannot classify at all — a cell the
-/// parser refuses — is committed in <c>sweep-dropped.txt</c>.</para>
+/// <para>THE SUB-CUBE. The full cross is every axis in <see cref="SweepAxes"/>
+/// multiplied together. Read the lengths from the axis properties, never from a
+/// number written here. A number cannot fail when an owner gains a member. The
+/// grid covers four 2-faces of that cube. It drops every higher-order
+/// interaction. What each family fixes is stated on the family. What the grid
+/// cannot classify at all is a cell the parser refuses, and
+/// <see cref="InvariantSweepTests.Sweep_DroppedCells_MatchTheCommittedList"/>
+/// commits that set with the reason.</para>
 /// </summary>
 internal static class SweepCells
 {
@@ -25,6 +28,28 @@ internal static class SweepCells
         .. DeclarationKindByReceiverShape(),
         .. IntrinsicMemberByReceiverShape(),
     ];
+
+    /// <summary>
+    /// Each family's id prefix with the axis lengths whose product is its cell
+    /// count. The lengths are read at run time from the axes.
+    /// <see cref="InvariantSweepTests.Sweep_EachFamily_CrossesItsWholeAxes"/>
+    /// compares that product against the generator's actual output. A template
+    /// that stops crossing an axis then fails, and so does a narrowed axis.
+    /// </summary>
+    public static IReadOnlyList<(string Family, int Expected)> FamilySizes() =>
+    [
+        ("name", SweepAxes.BuiltInTypeNames.Count * SweepAxes.DeclarationKinds.Count),
+        ("position", SweepAxes.DeclarationKinds.Count * SweepAxes.TypePositions.Count),
+        ("receiver", ValueBearingKinds().Count * SweepAxes.ReceiverShapes.Count),
+        ("member", SweepAxes.IntrinsicMemberNames.Count * SweepAxes.ReceiverShapes.Count),
+    ];
+
+    /// <summary>
+    /// The declaration kinds that name a type a value can have. A <c>tag</c> is
+    /// excluded because it names no type, so no receiver shape can spell one.
+    /// </summary>
+    private static List<DeclarationKind> ValueBearingKinds() =>
+        SweepAxes.DeclarationKinds.Where(k => k.ValueFixtureExpression is not null).ToList();
 
     private const string Header = "module Sweep.Cell\n\n";
 
@@ -74,7 +99,7 @@ internal static class SweepCells
                     "variant-payload" => "union Wrap {\n  W(V: Subject)\n}",
                     "container-element" => "shape Holder {\n  V: List<Subject>\n}",
                     "return" =>
-                        $"pure Use(v: Subject): Subject\n  verify \"smoke\" {{\n    ({value}) == {value}\n  }}\n{{\n  return v;\n}}",
+                        $"pure Use(v: Subject): Subject\n  verify \"smoke\" {{\n    ({value}) {kind.AssertResult(value)}\n  }}\n{{\n  return v;\n}}",
                     _ => throw new ArgumentOutOfRangeException(nameof(position), position, "unknown type position"),
                 };
                 yield return new SweepCell($"position/{kind.Name}/{position}", declaration + body + "\n");
@@ -84,17 +109,16 @@ internal static class SweepCells
 
     /// <summary>
     /// FAMILY <c>receiver</c> — declaration kind x receiver shape. Asks how a
-    /// value of the declared type reaches the site that consumes it. Dropped
-    /// here: the <c>tag</c> kind, which has no value form, and every kind whose
-    /// value spelling the sweep cannot qualify.
+    /// value of the declared type reaches the site that consumes it.
+    /// <para>HOLDS FIXED: the declared name at <c>Subject</c>, the type position
+    /// at return, and no intrinsic member at all. DROPPED: the <c>tag</c> kind,
+    /// which names no type, so no receiver shape can spell a value of it.</para>
     /// </summary>
     private static IEnumerable<SweepCell> DeclarationKindByReceiverShape()
     {
-        foreach (var kind in SweepAxes.DeclarationKinds)
+        foreach (var kind in ValueBearingKinds())
         {
-            if (kind.ValueFixtureExpression is null)
-                continue;
-            var value = kind.ValueFixtureExpression("Subject");
+            var value = kind.ValueFixtureExpression!("Subject");
             var declaration = Header + kind.DeclareValueFixture("Subject") + "\n\n";
             foreach (var shape in SweepAxes.ReceiverShapes)
             {
@@ -108,23 +132,25 @@ internal static class SweepCells
                 };
                 yield return new SweepCell($"receiver/{kind.Name}/{shape}", declaration + body + "\n");
             }
-        }
 
-        static string Signature(string value, string name = "Use") =>
-            $"pure {name}(): Subject\n  verify \"smoke\" {{\n    () == {value}\n  }}";
+            string Signature(string value, string name = "Use") =>
+                $"pure {name}(): Subject\n  verify \"smoke\" {{\n    () {kind.AssertResult(value)}\n  }}";
+        }
     }
 
     /// <summary>
     /// FAMILY <c>member</c> — intrinsic member name x receiver shape, over a
     /// <c>String</c> receiver. The name axis comes from
-    /// <see cref="SweepAxes.IntrinsicMemberNames"/>, which answers "is this an
-    /// intrinsic for SOME receiver"; whether it is legal HERE is decided by
-    /// emit plus Roslyn, never by that set.
+    /// <see cref="SweepAxes.IntrinsicMemberNames"/>. That set answers "is this
+    /// an intrinsic for SOME receiver". Emit plus Roslyn decides whether it is
+    /// legal HERE, never that set.
     /// <para>The member is written parenless. Its result is bound and
     /// discarded. So no cell needs a per-name argument list or result type. The
     /// sweep would have to hand-write that table, and it could not derive it.
-    /// Dropped here: the call spelling, every argument arity, and every
-    /// receiver type other than <c>String</c>.</para>
+    /// DROPPED: the call spelling, every argument arity, and every receiver
+    /// type other than <c>String</c>. The parenless spelling is why
+    /// <c>take</c> and <c>drop</c> are red here while #810 records them as
+    /// compiling — they need an argument.</para>
     /// </summary>
     private static IEnumerable<SweepCell> IntrinsicMemberByReceiverShape()
     {

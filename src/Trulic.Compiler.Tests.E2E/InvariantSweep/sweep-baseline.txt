@@ -3,14 +3,18 @@
 # Regenerate with UPDATE_GOLDENS=1 (issue links are preserved by cell id; new
 # entries get #TODO and must be filled in by hand). A fix retires its entries.
 #
-# The families, and what each fix retires:
-#   name/*/{shape,entity,union,error,trait}  #653  a declaration shadows a built-in type name
-#   name/*/alias                             #661  an alias shadows a built-in type name
-#   position/trait/*                         #711  a trait-typed position emits an undefined C# type
-#   position/tag/*                           #711  a tag names no C# type and stands in a type position
-#   receiver/alias/*                         #629  an alias-qualified variant value emits no member
-#   member/*/*                               #810  an intrinsic name lowers on a receiver that has no such member
-
+# What a fix for each issue retires. Counts are derived from the rows below,
+# so this legend cannot claim a coverage the rows do not have.
+#   #629    3 cells  an alias-qualified variant value emits no member
+#   #653   53 cells  a declaration shadows a built-in type name
+#   #661   10 cells  an alias shadows a built-in type name
+#   #711    3 cells  a trait-typed position emits an undefined C# type
+#   #810   69 cells  an intrinsic lowers on a receiver that has no such member
+#   #822    5 cells  a tag names no C# type and stands in a type position
+#   #823    3 cells  a zero-arity intrinsic does not lower when the receiver path's root is a declaration name
+#
+# The 6 member/{take,drop}/* rows are red because this grid writes every member
+# parenless. #810 lists both as compiling, and they do — with an argument.
 member/add/bound-value | invariant-violation [CS1061] | #810
 member/add/call-result | invariant-violation [CS1061] | #810
 member/add/constructor-path | invariant-violation [CS1061] | #810
@@ -38,7 +42,7 @@ member/exists/constructor-path | invariant-violation [CS1061] | #810
 member/filter/bound-value | invariant-violation [CS1061] | #810
 member/filter/call-result | invariant-violation [CS1061] | #810
 member/filter/constructor-path | invariant-violation [CS1061] | #810
-member/firstOrNone/constructor-path | invariant-violation [CS1061] | #810
+member/firstOrNone/constructor-path | invariant-violation [CS1061] | #823
 member/fold/bound-value | invariant-violation [CS1061] | #810
 member/fold/call-result | invariant-violation [CS1061] | #810
 member/fold/constructor-path | invariant-violation [CS1061] | #810
@@ -48,7 +52,7 @@ member/forall/constructor-path | invariant-violation [CS1061] | #810
 member/get/bound-value | invariant-violation [CS1061] | #810
 member/get/call-result | invariant-violation [CS1061] | #810
 member/get/constructor-path | invariant-violation [CS1061] | #810
-member/head/constructor-path | invariant-violation [CS1061] | #810
+member/head/constructor-path | invariant-violation [CS1061] | #823
 member/keys/bound-value | invariant-violation [CS1061] | #810
 member/keys/call-result | invariant-violation [CS1061] | #810
 member/keys/constructor-path | invariant-violation [CS1061] | #810
@@ -58,7 +62,7 @@ member/map/constructor-path | invariant-violation [CS1061] | #810
 member/reduce/bound-value | invariant-violation [CS1061] | #810
 member/reduce/call-result | invariant-violation [CS1061] | #810
 member/reduce/constructor-path | invariant-violation [CS1061] | #810
-member/reverse/constructor-path | invariant-violation [CS1061] | #810
+member/reverse/constructor-path | invariant-violation [CS1061] | #823
 member/set/bound-value | invariant-violation [CS1061] | #810
 member/set/call-result | invariant-violation [CS1061] | #810
 member/set/constructor-path | invariant-violation [CS1061] | #810
@@ -146,11 +150,11 @@ name/Uuid/entity | invariant-violation [CS0117] | #653
 name/Uuid/error | invariant-violation [CS0117] | #653
 name/Uuid/shape | invariant-violation [CS0117] | #653
 name/Uuid/union | invariant-violation [CS0117] | #653
-position/tag/container-element | invariant-violation [CS0246] | #711
-position/tag/field | invariant-violation [CS0246] | #711
-position/tag/parameter | invariant-violation [CS0246, CS1503] | #711
-position/tag/return | invariant-violation [CS0246, CS1503] | #711
-position/tag/variant-payload | invariant-violation [CS0246] | #711
+position/tag/container-element | invariant-violation [CS0246] | #822
+position/tag/field | invariant-violation [CS0246] | #822
+position/tag/parameter | invariant-violation [CS0246, CS1503] | #822
+position/tag/return | invariant-violation [CS0246, CS1503] | #822
+position/tag/variant-payload | invariant-violation [CS0246] | #822
 position/trait/container-element | invariant-violation [CS0246] | #711
 position/trait/field | invariant-violation [CS0246] | #711
 position/trait/variant-payload | invariant-violation [CS0246] | #711
