@@ -29,9 +29,9 @@ namespace Trulic.Compiler.Analysis;
 /// <para>
 /// A <c>Zone</c>-TYPED VALUE RECEIVER IS ANOTHER ROUTE, and it stays open.
 /// <see cref="IsSite"/> reads the head of the path, so it never sees that
-/// spelling. <c>z.Id</c> on a parameter <c>z: Zone</c> reaches the machine
-/// identifier. That route is #739, untyped member access, which reaches
-/// <c>String</c>, <c>Decimal</c> and <c>Uuid</c> too.
+/// spelling. <c>z.Id</c> on a parameter <c>z: Zone</c> reaches the
+/// bundled-release identifier. That route is #739, untyped member access,
+/// which reaches <c>String</c>, <c>Decimal</c> and <c>Uuid</c> too.
 /// <c>probes/795-zone-value-receiver/</c> records it.
 /// </para>
 /// <para>
