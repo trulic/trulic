@@ -156,27 +156,41 @@ public class CitationIntegrityTests
     /// <summary>
     /// The second limit, as committed evidence rather than an intention.
     /// Cross-surface VERBATIM duplication is detectable, unlike a paraphrase,
-    /// and this PR does not detect it. PR #824 shipped its program-root rule
-    /// as identical text in three surfaces, so a reader who corrects one
-    /// leaves two standing.
+    /// and this PR does not detect it.
     ///
-    /// <para>The fixture below is that shape. Unskip it with the detector that
-    /// closes the gap.</para>
+    /// <para>The corpus below is SYNTHETIC, and it is deliberately not read
+    /// from the tree. PR #824 stated its program-root rule in three surfaces,
+    /// and repairs that in the round which ships it. A test that read the live
+    /// tree would pass the moment that lands. Unskipping it later would then
+    /// certify nothing. The rule text is #824's own, recorded before its
+    /// repair.</para>
+    ///
+    /// <para>#829 owns the detector. Its implementer runs this grouping over
+    /// the live corpus and deletes these rows.</para>
     /// </summary>
-    [Fact(Skip = "Requires #NNN: no gate finds verbatim cross-surface duplication")]
+    [Fact(Skip = "Requires #829: no gate finds verbatim cross-surface duplication")]
     public void EveryRuleIsStatedVerbatimInOnePlaceOnly()
     {
         const string Rule =
-            "A module is a program root when no other module in the directory imports it.";
+            "A module is a program root when two facts hold: no other module in the "
+            + "directory imports it, and it carries at least one expression the compiler lowers.";
 
-        var restatements = Comments()
-            .Where(c => c.Text.Contains(Rule, StringComparison.Ordinal))
-            .Select(c => $"{Show(c.Path)}:{c.Line}")
+        (string Surface, string Text)[] corpus =
+        [
+            ("probes/README.md", Rule),
+            ("src/Trulic.Compiler.Tests.E2E/ProbeCorpusTests.cs", Rule),
+            ("src/Trulic.Compiler/Trulic.Compiler.csproj", Rule),
+        ];
+
+        var duplicated = corpus
+            .GroupBy(row => row.Text, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .Select(group => string.Join(", ", group.Select(row => row.Surface)))
             .ToList();
 
         Assert.True(
-            restatements.Count <= 1,
-            "One rule is stated verbatim in several surfaces:\n" + string.Join('\n', restatements));
+            duplicated.Count == 0,
+            "One rule is stated verbatim in several surfaces:\n" + string.Join('\n', duplicated));
     }
 
     private static string Show(string path) =>
