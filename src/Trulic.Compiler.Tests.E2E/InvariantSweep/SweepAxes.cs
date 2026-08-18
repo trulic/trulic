@@ -41,18 +41,19 @@ internal sealed record DeclarationKind(
 
 /// <summary>
 /// The sweep's axes (#803). Each axis names the owner it reads and the
-/// question that owner answers, because #801 measured what an axis costs when
-/// its owner answers a DIFFERENT question: a member exemption derived from
-/// <c>IntrinsicMemberCalls.All</c> ("is this name an intrinsic for SOME
-/// receiver") stood in for "is this legal on this receiver", admitted 28 names
-/// and turned 56 refused rows into uncompilable emit.
+/// question that owner answers. #801 measured what an axis costs when its
+/// owner answers a DIFFERENT question. A member exemption came from
+/// <c>IntrinsicMemberCalls.All</c>, which answers "is this name an intrinsic
+/// for SOME receiver". The gate needed "is this legal on this receiver". That
+/// exemption admitted 28 names. It turned 56 refused rows into uncompilable
+/// emit.
 /// </summary>
 internal static class SweepAxes
 {
     /// <summary>
     /// Owner: <see cref="SymbolTable.AllBuiltInTypeNames"/>. It answers "which
-    /// names does the type vocabulary reserve", which is the question a cell
-    /// asks when a declaration claims one of them.
+    /// names does the type vocabulary reserve". A cell asks that same question
+    /// when a declaration claims one of those names.
     /// </summary>
     public static IReadOnlyList<string> BuiltInTypeNames { get; } =
         SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true)
@@ -61,10 +62,10 @@ internal static class SweepAxes
 
     /// <summary>
     /// Owner: <see cref="IntrinsicMemberCalls.All"/>. It answers "is this name
-    /// an intrinsic for SOME receiver" — receiver-blind, and therefore the
-    /// right source for WHICH NAMES TO CROSS and the wrong source for whether a
-    /// crossing is legal. The sweep takes only the first answer; legality is
-    /// decided per cell by emit plus Roslyn, never by this set.
+    /// an intrinsic for SOME receiver". That answer is receiver-blind. So it is
+    /// the right source for WHICH NAMES TO CROSS. It is the wrong source for
+    /// whether a crossing is legal. Emit plus Roslyn decides legality for each
+    /// cell, never this set.
     /// </summary>
     public static IReadOnlyList<string> IntrinsicMemberNames { get; } =
         IntrinsicMemberCalls.All
@@ -85,8 +86,8 @@ internal static class SweepAxes
 
     /// <summary>
     /// The declaration kinds that bind a name in the TYPE namespace. Owner:
-    /// the switch in <c>VariantDomains.DeclaredTypeNames</c>, which answers
-    /// exactly that question — the same one a cell asks when it writes the
+    /// the switch in <c>VariantDomains.DeclaredTypeNames</c>. It answers
+    /// exactly that question. A cell asks the same one when it writes the
     /// declared name in a type position. The switch is private, so
     /// <see cref="DeclarationKindCorrespondence"/> drives it through
     /// <c>ImportBindings.For</c> rather than reading it by name.

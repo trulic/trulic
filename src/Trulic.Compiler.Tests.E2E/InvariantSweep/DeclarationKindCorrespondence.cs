@@ -6,10 +6,10 @@ namespace Trulic.Compiler.Tests.E2E.InvariantSweep;
 
 /// <summary>
 /// Drives the switch in <c>VariantDomains.DeclaredTypeNames</c> through its
-/// public route — import binding — rather than reading it by name. The switch
-/// is what decides which declaration kinds bind a name in the TYPE namespace,
-/// so a name a second module can resolve as <c>Lib.Name</c> is a name the
-/// switch yielded.
+/// public route, which is import binding. It does not read the switch by
+/// name. The switch decides which declaration kinds bind a name in the TYPE
+/// namespace. So a name a second module resolves as <c>Lib.Name</c> is a name
+/// the switch yielded.
 /// </summary>
 internal static class DeclarationKindCorrespondence
 {
@@ -29,9 +29,9 @@ internal static class DeclarationKindCorrespondence
 
     /// <summary>
     /// AST declaration types the type-name switch must NOT yield, each with the
-    /// reason. A probe is given where the kind can stand alone in a module, so
-    /// the claim is measured rather than asserted; the rest carry a structural
-    /// reason, because they are not module-level declarations at all.
+    /// reason. A probe is given where the kind can stand alone in a module.
+    /// The claim is then measured rather than asserted. The rest carry a
+    /// structural reason: they are not module-level declarations at all.
     /// </summary>
     public static IReadOnlyDictionary<Type, (string Reason, string? Probe, string? Name)> NotTypeDeclaring { get; } =
         new Dictionary<Type, (string, string?, string?)>

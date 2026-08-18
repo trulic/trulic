@@ -8,27 +8,27 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// The invariant sweep (#803). ONE property for each cell: <b>analysis-clean
 /// implies Roslyn-clean</b>. A cell is one small generated module. The sweep
-/// analyses it, emits it, and compiles the C# with Roslyn, through the one
-/// <see cref="InvariantClassifier"/> the probe corpus and the construct matrix
-/// already share.
+/// analyses it, emits it, and compiles the C# with Roslyn. It uses the one
+/// <see cref="InvariantClassifier"/> that the probe corpus and the construct
+/// matrix already share.
 ///
 /// <para>A cell PASSES on <c>clean</c> and on <c>rejected TRULICnnnn</c>: the
 /// language may refuse a program, and a refused program emits nothing. A cell
 /// FAILS on <c>invariant-violation</c>, named with its axis values and its CS
-/// ids. The answer for each cell is a boolean, so this gate fails with a
-/// sentence and keeps NO golden of emitted text.</para>
+/// ids. The answer for each cell is a boolean. So this gate fails with a
+/// sentence, and it keeps NO golden of emitted text.</para>
 ///
 /// <para>Known-red cells live in <c>InvariantSweep/sweep-baseline.txt</c>, each
-/// linked to its issue, with <b>turnstile semantics in both directions</b>: a
-/// new violation fails this test, and a baseline entry whose cell now holds the
-/// invariant also fails, so a fix is always recorded and a silent skip is
+/// linked to its issue, with <b>turnstile semantics in both directions</b>. A
+/// new violation fails this test. A baseline entry whose cell now holds the
+/// invariant also fails. So a fix is always recorded, and a silent skip is
 /// impossible. Regenerate with <c>UPDATE_GOLDENS=1</c>, which preserves issue
 /// links by cell id and marks new entries <c>#TODO</c>.</para>
 ///
-/// <para>Every axis reads its owner, so a new built-in name, declaration kind
-/// or intrinsic crosses the grid with no edit here. A new declaration kind is
-/// the one axis that cannot cross silently: the gate cannot invent the syntax
-/// that declares it, so
+/// <para>Every axis reads its owner. A new built-in name or intrinsic
+/// therefore crosses the grid with no edit here. A new declaration kind is the
+/// one axis that cannot cross silently. The gate cannot invent the syntax that
+/// declares it. So
 /// <see cref="DeclarationKindAxis_CoversEveryTypeDeclaringAstKind"/> fails and
 /// names it.</para>
 /// </summary>
@@ -128,11 +128,11 @@ public class InvariantSweepTests
 
     /// <summary>
     /// The cells the grid generates and cannot classify. A built-in generic
-    /// name is a reserved word, so <c>shape List</c> is not a program at all —
+    /// name is a reserved word, so <c>shape List</c> is not a program.
     /// <see cref="InvariantClassifier"/> treats a parse failure as a harness
-    /// bug, which is right for a hand-written probe and cannot hold for a
-    /// DERIVED grid. The parser owns that answer, so the sweep asks it first
-    /// and commits the list rather than truncating in silence.
+    /// bug. That is right for a hand-written probe. It cannot hold for a
+    /// DERIVED grid. The parser owns that answer. So the sweep asks it first,
+    /// and it commits the list rather than truncating in silence.
     /// </summary>
     [Fact]
     public void Sweep_DroppedCells_MatchTheCommittedList()
@@ -152,10 +152,11 @@ public class InvariantSweepTests
 
     /// <summary>
     /// The declaration-kind axis against the switch that owns it. ONE side is
-    /// derived — the <c>*Decl</c> types reflection finds in the AST assembly.
-    /// The other comes from the subject: the sweep drives
-    /// <c>VariantDomains.DeclaredTypeNames</c> through import binding and reads
-    /// its answer. Deriving both sides would compare an accessor with itself.
+    /// derived: the <c>*Decl</c> types that reflection finds in the AST
+    /// assembly. The other comes from the subject. The sweep drives
+    /// <c>VariantDomains.DeclaredTypeNames</c> through import binding, and it
+    /// reads the answer. Deriving both sides would compare an accessor with
+    /// itself.
     /// </summary>
     [Fact]
     public void DeclarationKindAxis_CoversEveryTypeDeclaringAstKind()
