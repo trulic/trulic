@@ -16,9 +16,9 @@ issue: #592
 ```
 
 A manifest takes three keys. `status:` and `issue:` are required. A directory
-that holds more than one program also takes one `agreement-pin:` line. The
-section "One program in each directory" below explains it. A repeated key is
-refused.
+that holds more than one program **root** also takes one `agreement-pin:` line.
+The section "One program in each directory" below explains it. A repeated key
+is refused.
 
 `issue:` names the defect the probe reproduces. Some defects have no issue,
 because a review found them and the same pull request fixed them. Cite that
@@ -98,6 +98,11 @@ The reason is required, and only one `agreement-pin:` line is allowed. The
 gate then classifies each root's own import closure and compares. The marker
 fails when the roots disagree, so it records a checked claim. It also fails on
 a directory with fewer than two program roots.
+
+**The marker covers program roots, and only those.** The check needs a root's
+import closure to classify, and an import cycle has no root. So a directory
+that holds a cycle beside its roots is refused, and the marker cannot rescue
+it. Split such a directory.
 
 ### Known gap
 

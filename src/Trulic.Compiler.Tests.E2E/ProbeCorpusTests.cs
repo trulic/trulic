@@ -224,6 +224,40 @@ public class ProbeCorpusTests
     }
 
     [Fact]
+    public void AgreementPin_RefusesAProgramTheAgreementCheckCannotCompare()
+    {
+        // The pin claims the ROOTS agree, and the check compares each root's
+        // import closure. A cycle has no root, so no closure can be formed for
+        // it. The pin therefore says nothing about it.
+        var dir = WriteProbe(
+            ("P.One.trulic", "module P.One\npure A(n: Integer): Integer { return n; }\n"),
+            ("P.Two.trulic", "module P.Two\npure B(n: Integer): Integer { return n; }\n"),
+            ("C.A.trulic", "module C.A\nimport C.B\npure C(n: Integer): Integer { return n; }\n"),
+            ("C.B.trulic", "module C.B\nimport C.A\npure D(n: Integer): Integer { return n; }\n"));
+        var structure = ProbeProgramRoots.Read(dir);
+
+        Assert.Equal(3, structure.ProgramCount);
+        Assert.Equal(2, structure.ProgramRoots.Count);
+
+        var complaint = ProbeProgramRoots.Complaint("p", structure, "two spellings agree");
+
+        Assert.Contains("cycle(C.A -> C.B)", complaint, StringComparison.Ordinal);
+        Assert.Contains("no root closure to classify", complaint, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AgreementPin_StillAcceptsSeveralRoots_WhenEveryProgramIsARoot()
+    {
+        // The guard above must not turn the marker into a no-op.
+        var dir = WriteProbe(
+            ("P.One.trulic", "module P.One\npure A(n: Integer): Integer { return n; }\n"),
+            ("P.Two.trulic", "module P.Two\npure B(n: Integer): Integer { return n; }\n"));
+
+        Assert.Null(ProbeProgramRoots.Complaint(
+            "p", ProbeProgramRoots.Read(dir), "two spellings agree"));
+    }
+
+    [Fact]
     public void AgreementPin_PassesWhenEveryRootClassifiesTheSame()
     {
         var structure = Structure(2, ["P.One", "P.Two"]);
@@ -446,8 +480,8 @@ public class ProbeCorpusTests
 
         var ex = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProbeManifest.Load(path));
 
-        Assert.Contains("must state a reason", ex.Message, StringComparison.Ordinal);
-        Assert.False(string.IsNullOrEmpty(why));
+        Assert.True(ex.Message.Contains("must state a reason", StringComparison.Ordinal),
+            $"Load accepted {why}: {ex.Message}");
     }
 
     [Fact]
@@ -547,6 +581,21 @@ internal static class ProbeProgramRoots
 
         if (agreementPin is not null)
         {
+            // A pin covers exactly the programs the agreement check compares,
+            // and that check classifies each root's import closure. A program
+            // that is not a root has no closure to classify. The total is read
+            // from ProgramCount. A program kind added later is then refused
+            // here, rather than admitted a second time.
+            if (s.ProgramCount != s.ProgramRoots.Count)
+            {
+                return $"Probe '{probeName}' carries 'agreement-pin: {agreementPin}' but holds " +
+                       $"{s.ProgramCount} programs, of which {s.ProgramRoots.Count} are roots: " +
+                       $"{string.Join(", ", Named(s))}.\n" +
+                       "The pin claims the roots agree, and the check classifies each root's " +
+                       "import closure. A program that is not a root has no root closure to " +
+                       "classify. The pin cannot cover it, so split the directory.";
+            }
+
             return s.ProgramRoots.Count >= 2 ? null
                 : $"Probe '{probeName}' carries 'agreement-pin: {agreementPin}' but holds " +
                   $"{s.ProgramRoots.Count} program root(s). The marker claims several roots " +
@@ -555,11 +604,8 @@ internal static class ProbeProgramRoots
 
         if (s.ProgramCount >= 2)
         {
-            var named = s.ProgramRoots
-                .Concat(s.CycleGroups.Select(g => $"cycle({string.Join(" -> ", g)})"))
-                .ToList();
             return $"Probe '{probeName}' holds {s.ProgramCount} programs: " +
-                   $"{string.Join(", ", named)}.\n" +
+                   $"{string.Join(", ", Named(s))}.\n" +
                    "One expected.txt classifies one compilation, so independent programs mask " +
                    "each other — a fix that breaks one leaves the sweep green on the other. " +
                    "Split the directory into one probe for each program, or, when the directory " +
@@ -579,6 +625,11 @@ internal static class ProbeProgramRoots
 
         return null;
     }
+
+    private static List<string> Named(ProbeStructure s) =>
+        s.ProgramRoots
+            .Concat(s.CycleGroups.Select(g => $"cycle({string.Join(" -> ", g)})"))
+            .ToList();
 
     /// <summary>
     /// Why the marked directory's roots do not agree, or <c>null</c> when
