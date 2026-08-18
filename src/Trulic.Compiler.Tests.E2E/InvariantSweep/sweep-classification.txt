@@ -1,0 +1,315 @@
+member/add/bound-value | invariant-violation [CS1061]
+member/add/call-result | invariant-violation [CS1061]
+member/add/constructor-path | invariant-violation [CS1061]
+member/all/bound-value | invariant-violation [CS1061]
+member/all/call-result | invariant-violation [CS1061]
+member/all/constructor-path | invariant-violation [CS1061]
+member/any/bound-value | invariant-violation [CS1061]
+member/any/call-result | invariant-violation [CS1061]
+member/any/constructor-path | invariant-violation [CS1061]
+member/contains/bound-value | invariant-violation [CS1061]
+member/contains/call-result | invariant-violation [CS1061]
+member/contains/constructor-path | invariant-violation [CS1061]
+member/containsKey/bound-value | invariant-violation [CS1061]
+member/containsKey/call-result | invariant-violation [CS1061]
+member/containsKey/constructor-path | invariant-violation [CS1061]
+member/drop/bound-value | invariant-violation [CS1061]
+member/drop/call-result | invariant-violation [CS1061]
+member/drop/constructor-path | invariant-violation [CS1061]
+member/every/bound-value | invariant-violation [CS1061]
+member/every/call-result | invariant-violation [CS1061]
+member/every/constructor-path | invariant-violation [CS1061]
+member/exists/bound-value | invariant-violation [CS1061]
+member/exists/call-result | invariant-violation [CS1061]
+member/exists/constructor-path | invariant-violation [CS1061]
+member/filter/bound-value | invariant-violation [CS1061]
+member/filter/call-result | invariant-violation [CS1061]
+member/filter/constructor-path | invariant-violation [CS1061]
+member/firstOrNone/bound-value | clean
+member/firstOrNone/call-result | clean
+member/firstOrNone/constructor-path | invariant-violation [CS1061]
+member/fold/bound-value | invariant-violation [CS1061]
+member/fold/call-result | invariant-violation [CS1061]
+member/fold/constructor-path | invariant-violation [CS1061]
+member/forall/bound-value | invariant-violation [CS1061]
+member/forall/call-result | invariant-violation [CS1061]
+member/forall/constructor-path | invariant-violation [CS1061]
+member/get/bound-value | invariant-violation [CS1061]
+member/get/call-result | invariant-violation [CS1061]
+member/get/constructor-path | invariant-violation [CS1061]
+member/head/bound-value | clean
+member/head/call-result | clean
+member/head/constructor-path | invariant-violation [CS1061]
+member/in/bound-value | invariant-violation [CS1001, CS1003]
+member/in/call-result | invariant-violation [CS1001, CS1003]
+member/in/constructor-path | invariant-violation [CS1001, CS1003]
+member/keys/bound-value | invariant-violation [CS1061]
+member/keys/call-result | invariant-violation [CS1061]
+member/keys/constructor-path | invariant-violation [CS1061]
+member/length/bound-value | clean
+member/length/call-result | clean
+member/length/constructor-path | clean
+member/map/bound-value | invariant-violation [CS1061]
+member/map/call-result | invariant-violation [CS1061]
+member/map/constructor-path | invariant-violation [CS1061]
+member/reduce/bound-value | invariant-violation [CS1061]
+member/reduce/call-result | invariant-violation [CS1061]
+member/reduce/constructor-path | invariant-violation [CS1061]
+member/reverse/bound-value | clean
+member/reverse/call-result | clean
+member/reverse/constructor-path | invariant-violation [CS1061]
+member/set/bound-value | invariant-violation [CS1061]
+member/set/call-result | invariant-violation [CS1061]
+member/set/constructor-path | invariant-violation [CS1061]
+member/some/bound-value | invariant-violation [CS1061]
+member/some/call-result | invariant-violation [CS1061]
+member/some/constructor-path | invariant-violation [CS1061]
+member/sort/bound-value | invariant-violation [CS1061]
+member/sort/call-result | invariant-violation [CS1061]
+member/sort/constructor-path | invariant-violation [CS1061]
+member/split/bound-value | invariant-violation [CS1061]
+member/split/call-result | invariant-violation [CS1061]
+member/split/constructor-path | invariant-violation [CS1061]
+member/take/bound-value | invariant-violation [CS1061]
+member/take/call-result | invariant-violation [CS1061]
+member/take/constructor-path | invariant-violation [CS1061]
+member/text/bound-value | clean
+member/text/call-result | clean
+member/text/constructor-path | clean
+member/toLower/bound-value | invariant-violation [CS1061]
+member/toLower/call-result | invariant-violation [CS1061]
+member/toLower/constructor-path | invariant-violation [CS1061]
+member/toUpper/bound-value | invariant-violation [CS1061]
+member/toUpper/call-result | invariant-violation [CS1061]
+member/toUpper/constructor-path | invariant-violation [CS1061]
+member/values/bound-value | invariant-violation [CS1061]
+member/values/call-result | invariant-violation [CS1061]
+member/values/constructor-path | invariant-violation [CS1061]
+name/Boolean/alias | invariant-violation [CS1503]
+name/Boolean/entity | invariant-violation [CS0117]
+name/Boolean/error | invariant-violation [CS0117]
+name/Boolean/shape | invariant-violation [CS0117]
+name/Boolean/tag | clean
+name/Boolean/trait | clean
+name/Boolean/union | invariant-violation [CS0117]
+name/Byte/alias | clean
+name/Byte/entity | clean
+name/Byte/error | clean
+name/Byte/shape | clean
+name/Byte/tag | clean
+name/Byte/trait | clean
+name/Byte/union | clean
+name/Bytes/alias | invariant-violation [CS1503]
+name/Bytes/entity | invariant-violation [CS0443, CS1525]
+name/Bytes/error | invariant-violation [CS0443, CS1525]
+name/Bytes/shape | invariant-violation [CS0443, CS1525]
+name/Bytes/tag | clean
+name/Bytes/trait | clean
+name/Bytes/union | invariant-violation [CS0443, CS1525]
+name/Date/alias | invariant-violation [CS1503]
+name/Date/entity | invariant-violation [CS0117]
+name/Date/error | invariant-violation [CS0117]
+name/Date/shape | invariant-violation [CS0117]
+name/Date/tag | clean
+name/Date/trait | clean
+name/Date/union | invariant-violation [CS0117]
+name/DateTime/alias | invariant-violation [CS1503]
+name/DateTime/entity | invariant-violation [CS0117]
+name/DateTime/error | invariant-violation [CS0117]
+name/DateTime/shape | invariant-violation [CS0117]
+name/DateTime/tag | clean
+name/DateTime/trait | clean
+name/DateTime/union | invariant-violation [CS0117]
+name/DayOfWeek/alias | clean
+name/DayOfWeek/entity | clean
+name/DayOfWeek/error | clean
+name/DayOfWeek/shape | clean
+name/DayOfWeek/tag | clean
+name/DayOfWeek/trait | clean
+name/DayOfWeek/union | clean
+name/Decimal/alias | clean
+name/Decimal/entity | invariant-violation [CS0117]
+name/Decimal/error | invariant-violation [CS0117]
+name/Decimal/shape | invariant-violation [CS0117]
+name/Decimal/tag | clean
+name/Decimal/trait | clean
+name/Decimal/union | invariant-violation [CS0117]
+name/Duration/alias | invariant-violation [CS1503]
+name/Duration/entity | invariant-violation [CS0117]
+name/Duration/error | invariant-violation [CS0117]
+name/Duration/shape | invariant-violation [CS0117]
+name/Duration/tag | clean
+name/Duration/trait | clean
+name/Duration/union | invariant-violation [CS0117]
+name/Email/alias | clean
+name/Email/entity | clean
+name/Email/error | clean
+name/Email/shape | clean
+name/Email/tag | clean
+name/Email/trait | clean
+name/Email/union | clean
+name/ExternFault/alias | clean
+name/ExternFault/entity | clean
+name/ExternFault/error | clean
+name/ExternFault/shape | clean
+name/ExternFault/tag | clean
+name/ExternFault/trait | clean
+name/ExternFault/union | clean
+name/Instant/alias | invariant-violation [CS1503]
+name/Instant/entity | invariant-violation [CS0117]
+name/Instant/error | invariant-violation [CS0117]
+name/Instant/shape | invariant-violation [CS0117]
+name/Instant/tag | clean
+name/Instant/trait | invariant-violation [CS1061]
+name/Instant/union | invariant-violation [CS0117]
+name/Int32/alias | invariant-violation [CS1503]
+name/Int32/entity | invariant-violation [CS0117]
+name/Int32/error | invariant-violation [CS0117]
+name/Int32/shape | invariant-violation [CS0117]
+name/Int32/tag | clean
+name/Int32/trait | clean
+name/Int32/union | invariant-violation [CS0117]
+name/Int64/alias | clean
+name/Int64/entity | invariant-violation [CS0117]
+name/Int64/error | invariant-violation [CS0117]
+name/Int64/shape | invariant-violation [CS0117]
+name/Int64/tag | clean
+name/Int64/trait | clean
+name/Int64/union | invariant-violation [CS0117]
+name/Integer/alias | clean
+name/Integer/entity | invariant-violation [CS0029, CS0117]
+name/Integer/error | invariant-violation [CS0117]
+name/Integer/shape | invariant-violation [CS0029, CS0117]
+name/Integer/tag | clean
+name/Integer/trait | rejected [TRULIC2079]
+name/Integer/union | invariant-violation [CS0117]
+name/Length/alias | clean
+name/Length/entity | clean
+name/Length/error | clean
+name/Length/shape | clean
+name/Length/tag | clean
+name/Length/trait | clean
+name/Length/union | clean
+name/Locale/alias | clean
+name/Locale/entity | clean
+name/Locale/error | clean
+name/Locale/shape | clean
+name/Locale/tag | clean
+name/Locale/trait | clean
+name/Locale/union | clean
+name/Money/alias | clean
+name/Money/entity | clean
+name/Money/error | clean
+name/Money/shape | clean
+name/Money/tag | clean
+name/Money/trait | clean
+name/Money/union | clean
+name/Quantity/alias | clean
+name/Quantity/entity | clean
+name/Quantity/error | clean
+name/Quantity/shape | clean
+name/Quantity/tag | clean
+name/Quantity/trait | clean
+name/Quantity/union | clean
+name/Sku/alias | clean
+name/Sku/entity | clean
+name/Sku/error | clean
+name/Sku/shape | clean
+name/Sku/tag | clean
+name/Sku/trait | clean
+name/Sku/union | clean
+name/String/alias | invariant-violation [CS1503]
+name/String/entity | invariant-violation [CS0117]
+name/String/error | invariant-violation [CS0117]
+name/String/shape | invariant-violation [CS0117]
+name/String/tag | clean
+name/String/trait | clean
+name/String/union | invariant-violation [CS0117]
+name/Time/alias | invariant-violation [CS1503]
+name/Time/entity | invariant-violation [CS0117]
+name/Time/error | invariant-violation [CS0117]
+name/Time/shape | invariant-violation [CS0117]
+name/Time/tag | clean
+name/Time/trait | clean
+name/Time/union | invariant-violation [CS0117]
+name/Uuid/alias | invariant-violation [CS1503]
+name/Uuid/entity | invariant-violation [CS0117]
+name/Uuid/error | invariant-violation [CS0117]
+name/Uuid/shape | invariant-violation [CS0117]
+name/Uuid/tag | clean
+name/Uuid/trait | clean
+name/Uuid/union | invariant-violation [CS0117]
+name/Volume/alias | clean
+name/Volume/entity | clean
+name/Volume/error | clean
+name/Volume/shape | clean
+name/Volume/tag | clean
+name/Volume/trait | clean
+name/Volume/union | clean
+name/Weight/alias | clean
+name/Weight/entity | clean
+name/Weight/error | clean
+name/Weight/shape | clean
+name/Weight/tag | clean
+name/Weight/trait | clean
+name/Weight/union | clean
+name/Zone/alias | clean
+name/Zone/entity | clean
+name/Zone/error | clean
+name/Zone/shape | clean
+name/Zone/tag | clean
+name/Zone/trait | clean
+name/Zone/union | clean
+position/alias/container-element | clean
+position/alias/field | clean
+position/alias/parameter | clean
+position/alias/return | clean
+position/alias/variant-payload | clean
+position/entity/container-element | clean
+position/entity/field | clean
+position/entity/parameter | clean
+position/entity/return | clean
+position/entity/variant-payload | clean
+position/error/container-element | clean
+position/error/field | clean
+position/error/parameter | clean
+position/error/return | clean
+position/error/variant-payload | clean
+position/shape/container-element | clean
+position/shape/field | clean
+position/shape/parameter | clean
+position/shape/return | clean
+position/shape/variant-payload | clean
+position/tag/container-element | invariant-violation [CS0246]
+position/tag/field | invariant-violation [CS0246]
+position/tag/parameter | invariant-violation [CS0246, CS1503]
+position/tag/return | invariant-violation [CS0246, CS1503]
+position/tag/variant-payload | invariant-violation [CS0246]
+position/trait/container-element | invariant-violation [CS0246]
+position/trait/field | invariant-violation [CS0246]
+position/trait/parameter | clean
+position/trait/return | clean
+position/trait/variant-payload | invariant-violation [CS0246]
+position/union/container-element | clean
+position/union/field | clean
+position/union/parameter | clean
+position/union/return | clean
+position/union/variant-payload | clean
+receiver/alias/bound-value | invariant-violation [CS0117, CS8619]
+receiver/alias/call-result | invariant-violation [CS0117]
+receiver/alias/constructor-path | invariant-violation [CS0117]
+receiver/entity/bound-value | clean
+receiver/entity/call-result | clean
+receiver/entity/constructor-path | clean
+receiver/error/bound-value | clean
+receiver/error/call-result | clean
+receiver/error/constructor-path | clean
+receiver/shape/bound-value | clean
+receiver/shape/call-result | clean
+receiver/shape/constructor-path | clean
+receiver/trait/bound-value | clean
+receiver/trait/call-result | clean
+receiver/trait/constructor-path | clean
+receiver/union/bound-value | clean
+receiver/union/call-result | clean
+receiver/union/constructor-path | clean
