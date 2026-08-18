@@ -651,16 +651,29 @@ internal sealed class SmtEncoder : IDisposable
             // range — a false `Verified` (ADR-0029).
             var slotBase = _analysis.ResolveBaseTypeName(_function.Params[i].Type.Name);
             var writtenBase = _exprEncoder.BaseTypeOf(inputExpr);
+            var slotDomain = slotBase is null ? null : SmtTypeMapping.TemporalDomain(slotBase);
             if (slotBase is not null && writtenBase is not null
                 && !string.Equals(slotBase, writtenBase, StringComparison.Ordinal)
-                && !Nullable.Equals(
-                    SmtTypeMapping.TemporalDomain(slotBase),
-                    SmtTypeMapping.TemporalDomain(writtenBase)))
+                && !Nullable.Equals(slotDomain, SmtTypeMapping.TemporalDomain(writtenBase)))
             {
                 throw new EncoderRefusalException(
                     $"row input {i + 1} is a `{writtenBase}`, and parameter "
                     + $"`{_function.Params[i].Name}` is a `{slotBase}`. The two carry "
                     + "different host ranges");
+            }
+
+            // A slot with a host range takes a value that CARRIES that range.
+            // An input the encoder cannot type is not one: no timeline literal
+            // encodes, so a row input with no base type is an integer term. It
+            // reached the slot untagged, the obligation then read `Int64`
+            // instead of the slot's range, and an overflowing shift reported
+            // `Verified`. Refusing states what the encoder knows.
+            if (slotDomain is not null && writtenBase is null)
+            {
+                throw new EncoderRefusalException(
+                    $"row input {i + 1} carries no type the encoder can read, and parameter "
+                    + $"`{_function.Params[i].Name}` is a `{slotBase}`. A `{slotBase}` slot "
+                    + "takes a value that carries its host range");
             }
             callEnv.Bind(_function.Params[i].Name, inputExpr);
         }
@@ -753,6 +766,12 @@ internal sealed class SmtEncoder : IDisposable
 
         if (lhs is ArithExpr la && rhs is ArithExpr ra)
         {
+            // The row's own operator is a comparison like any other, so it runs
+            // the same host-range test. No `BinaryExpr` node exists for it, so
+            // the analyzer never sees it either — `(n) >= q` over an `Integer`
+            // result and an `Instant` binding discharged against a bound only
+            // the `Instant` has.
+            _exprEncoder.RefuseCrossDomainComparison(op, lhs, rhs);
             return op switch
             {
                 "<" => _ctx.MkLt(la, ra),

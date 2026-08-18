@@ -396,6 +396,44 @@ internal sealed class SmtExprEncoder
         };
     }
 
+    // An ordering comparison asks the same question `==` does, so it runs the
+    // same host-range test before it builds the term.
+    private BoolExpr Compare(
+        string op, Expr left, Expr right, Func<ArithExpr, ArithExpr, BoolExpr> build)
+    {
+        SharedBaseType(op, left, right);
+        return build(ToArith(left), ToArith(right));
+    }
+
+    // Two operands of DIFFERENT host ranges never meet in one comparison. The
+    // `proof` surface is never emitted, so Roslyn does not type-check it, and
+    // the analyzer does not either. An `Integer` compared to an `Instant` then
+    // equated two terms whose ranges disagree, and the timeline's range reached
+    // a value that has none — a false `Verified` (ADR-0029).
+    //
+    // The test is the HOST RANGE, not the name. `Integer` and `Int32` carry no
+    // temporal domain, so they still compare. `Duration` carries none either,
+    // because a `TimeSpan` spans the whole `Int64` the width bound asserts.
+    // The row-expectation operator in `SmtEncoder.BuildComparison` reaches the
+    // same question without building a term here.
+    internal void RefuseCrossDomainComparison(string op, Expr left, Expr right)
+        => SharedBaseType(op, left, right);
+
+    private string? SharedBaseType(string op, Expr left, Expr right)
+    {
+        var a = BaseTypeOf(left);
+        var b = BaseTypeOf(right);
+        if (a is null) return b;
+        if (b is null) return a;
+        if (string.Equals(a, b, StringComparison.Ordinal)) return a;
+        if (!Nullable.Equals(SmtTypeMapping.TemporalDomain(a), SmtTypeMapping.TemporalDomain(b)))
+        {
+            throw new EncoderRefusalException(
+                $"`{op}` compares a `{a}` with a `{b}`, and the two carry different host ranges");
+        }
+        return a;
+    }
+
     /// <summary>
     /// Trulic <c>==</c> between two encoded values, expanded to the §3.7.5
     /// declared equality of their type (#367). A primitive sort carries its own
@@ -421,39 +459,6 @@ internal sealed class SmtExprEncoder
     /// name would refuse <c>type Quantity: Integer</c>, whose runtime equality
     /// really is the integer one.
     /// </param>
-    // An ordering comparison asks the same question `==` does, so it runs the
-    // same host-range test before it builds the term.
-    private BoolExpr Compare(
-        string op, Expr left, Expr right, Func<ArithExpr, ArithExpr, BoolExpr> build)
-    {
-        SharedBaseType(op, left, right);
-        return build(ToArith(left), ToArith(right));
-    }
-
-    // Two operands of DIFFERENT host ranges never meet in one comparison. The
-    // `proof` surface is never emitted, so Roslyn does not type-check it, and
-    // the analyzer does not either. An `Integer` compared to an `Instant` then
-    // equated two terms whose ranges disagree, and the timeline's range reached
-    // a value that has none — a false `Verified` (ADR-0029).
-    //
-    // The test is the HOST RANGE, not the name. `Integer` and `Int32` carry no
-    // temporal domain, so they still compare. `Duration` carries none either,
-    // because a `TimeSpan` spans the whole `Int64` the width bound asserts.
-    private string? SharedBaseType(string op, Expr left, Expr right)
-    {
-        var a = BaseTypeOf(left);
-        var b = BaseTypeOf(right);
-        if (a is null) return b;
-        if (b is null) return a;
-        if (string.Equals(a, b, StringComparison.Ordinal)) return a;
-        if (!Nullable.Equals(SmtTypeMapping.TemporalDomain(a), SmtTypeMapping.TemporalDomain(b)))
-        {
-            throw new EncoderRefusalException(
-                $"`{op}` compares a `{a}` with a `{b}`, and the two carry different host ranges");
-        }
-        return a;
-    }
-
     public BoolExpr Equate(Expr left, Expr right, string? declaredTypeName = null)
     {
         ArgumentNullException.ThrowIfNull(left);

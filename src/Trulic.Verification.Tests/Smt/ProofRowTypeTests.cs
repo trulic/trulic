@@ -252,6 +252,126 @@ public class ProofRowTypeTests : IDisposable
             Single(run, "an_ordered_pair_gives_a_window_at_or_above_zero").State);
     }
 
+    /// <summary>
+    /// A row input the encoder cannot type. No timeline literal encodes, so an
+    /// integer literal in an `Instant` slot is an untagged integer term. The
+    /// obligation then read `Int64` rather than the slot's range, and this
+    /// overflowing shift reported `Verified` with no diagnostic at all.
+    /// </summary>
+    [Fact]
+    public void ARowThatWritesALiteralIntoATimelineSlot_IsRefused()
+    {
+        var run = Run("""
+            module Test.LiteralSlot
+
+            pure Shift(at: Instant, a: Instant, b: Instant): Instant
+              verify "a zero window leaves the instant alone" {
+                ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
+              }
+              proof "an epoch literal in the instant slot" forall (a, b) where a <= b {
+                (0, a, b) >= 0
+              }
+            {
+              return at + (b - a);
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Refused,
+            Single(run, "an_epoch_literal_in_the_instant_slot").State);
+    }
+
+    /// <summary>
+    /// The ROW's own operator. No `BinaryExpr` node exists for it, so the
+    /// analyzer never sees it and the in-body rule never runs on it. The claim
+    /// discharged against `q <= InstantCeiling`, a bound only the `Instant`
+    /// carries.
+    /// </summary>
+    [Fact]
+    public void ARowOperatorComparingTwoHostRanges_IsRefused()
+    {
+        var run = Run("""
+            module Test.RowOperator
+
+            pure Echo(n: Integer, q: Instant): Integer
+              verify "echo" {
+                (5, "2026-01-01T00:00:00Z") == 5
+              }
+              proof "a big integer is at or above every instant" forall (n: Integer, q: Instant) where n >= 3155378975999999999 {
+                (n, q) >= q
+              }
+            {
+              return n;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Refused,
+            Single(run, "a_big_integer_is_at_or_above_every_instant").State);
+    }
+
+    /// <summary>
+    /// The ORDERING arm of the comparison rule. `IsTemporalBase` names
+    /// `Instant` and `Duration` only, so the analyzer declines every `Date`,
+    /// `Time` and `DateTime` pair and this reaches the encoder.
+    /// </summary>
+    [Fact]
+    public void AnOrderingComparisonAcrossTwoHostRanges_IsRefused()
+    {
+        var run = Run("""
+            module Test.OrderingArm
+
+            pure Echo(n: Integer, d: Date): Integer
+              verify "echo" {
+                (5, "2026-01-01") == 5
+              }
+              proof "an integer under a date stays under the date ceiling" forall (n: Integer, d: Date) where n < d {
+                (n, d) <= 2932896
+              }
+            {
+              return n;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Refused,
+            Single(run, "an_integer_under_a_date_stays_under_the_date_ceiling").State);
+    }
+
+    /// <summary>
+    /// Silence for the SLOT rule, which the comparison rows do not cover. An
+    /// `Int32` field fills an `Integer` slot. The names differ and neither
+    /// carries a temporal domain, so the row is legal and must stay legal.
+    /// </summary>
+    [Fact]
+    public void AnInt32FieldInAnIntegerSlot_StillDischarges()
+    {
+        var run = Run("""
+            module Test.WidthSlot
+
+            shape Row {
+              Count: Int32
+
+              example Sample { Count: 1 }
+            }
+
+            pure Identity(n: Integer): Integer
+              verify "smoke" {
+                (5) == 5
+              }
+              proof "an int32 field fills an integer slot" forall (r: Row) {
+                (r.Count) == r.Count
+              }
+            {
+              return n;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Verified,
+            Single(run, "an_int32_field_fills_an_integer_slot").State);
+    }
+
     private readonly List<string> _dirs = new();
 
     private VerifyRun Run(string source)
