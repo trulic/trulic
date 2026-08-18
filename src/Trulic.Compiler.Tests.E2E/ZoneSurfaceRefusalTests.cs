@@ -148,14 +148,73 @@ public class ZoneSurfaceRefusalTests
     }
 
     /// <summary>
+    /// The tail rule reaches the <c>Zone.&lt;value&gt;</c> PATH spelling alone.
+    /// A constructor CALL keeps its receiver, so the rendering's own members
+    /// lower over the rendered text.
+    /// <para>
+    /// EXECUTED. A refusal that started firing here would cost a legal program
+    /// a non-overridable error. A rendering that changed shows in no compile
+    /// failure.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("Zone.Of(\"UTC\").text.length", 3L)]
+    [InlineData("Zone.FixedOffset(5, 30).text.length", 6L)]
+    public void TheTailPastTheRendering_IsLegalOnTheCallSpelling(string expression, long expected)
+    {
+        var module = TrulicParser.Parse(
+            "module Test.Tail\n"
+            + "pure Rule(): Integer\n"
+            + $"  verify \"the rendered zone has {expected} characters\" {{\n"
+            + $"    () == {expected}\n"
+            + "  }\n"
+            + "{\n"
+            + $"  return {expression};\n"
+            + "}");
+
+        Assert.Empty(Errors(module));
+
+        var rule = Build(module).GetType("Test.Tail.TailFunctions")!
+            .GetMethod("Rule", BindingFlags.Public | BindingFlags.Static)!;
+
+        Assert.Equal(expected, rule.Invoke(null, []));
+    }
+
+    /// <summary>
+    /// The same tail on the PATH spelling is refused, and the refusal is
+    /// load-bearing. The emitter lowers the last segment of a qualified name
+    /// alone. So <c>.text</c> lands as a member of the runtime type.
+    /// </summary>
+    [Fact]
+    public void TheTailPastTheRendering_IsRefusedOnThePathSpelling()
+    {
+        var module = TrulicParser.Parse(
+            "module Test.Tail\n"
+            + "pure Rule(): Integer\n"
+            + "{\n"
+            + "  return Zone.Utc.text.length;\n"
+            + "}");
+
+        var refusal = Assert.Single(
+            Errors(module), d => d.Code == DiagnosticCodes.InvalidZoneConstructor);
+        Assert.Contains("Zone.Utc.text.length", refusal.Message, StringComparison.Ordinal);
+
+        Assert.False(
+            Compiles(module),
+            "'Zone.Utc.text.length' compiles, so the refusal on it is not load-bearing");
+    }
+
+    /// <summary>
     /// The WHOLE intrinsic vocabulary, crossed against both zone spellings and
     /// carried to Roslyn (#795 round 6).
     /// <para>
     /// The exemption reads
     /// <see cref="IntrinsicMemberCalls.UniversalProjectionNames"/>, which
     /// answers "does this name lower without reading the receiver's type".
-    /// The wider intrinsic set answers a DIFFERENT question. It says yes for 29
-    /// more names. <c>Zone.Utc.length</c> then emits
+    /// The wider intrinsic set answers a DIFFERENT question. It says yes for
+    /// more names, and
+    /// <see cref="TheUniversalProjections_AreFewerThanTheIntrinsics"/> holds
+    /// that gap open. <c>Zone.Utc.length</c> then emits
     /// <c>TrulicString.Length</c> over a zone, and <c>Zone.Utc.in</c> emits a
     /// C# keyword. Both pass analysis, which is the #791 shape this tier exists
     /// to close.
@@ -226,9 +285,9 @@ public class ZoneSurfaceRefusalTests
     }
 
     /// <summary>
-    /// A FUNCTION named <c>Zone</c> does not own the name. The emitter rebinds
-    /// a TYPE declaration that lands under the same C# name, and nothing else.
-    /// So it maps this module's <c>Zone</c> path to the runtime type.
+    /// A FUNCTION named <c>Zone</c> does not own the name. It declares no type,
+    /// so nothing in the emitted C# answers to <c>Zone</c>. The emitter maps
+    /// this module's <c>Zone</c> path to the runtime type.
     /// <para>
     /// The claim is asserted against the EMITTED TEXT as well as the refusal.
     /// Analyzer silence alone certifies nothing here: without the refusal this
@@ -299,9 +358,9 @@ public class ZoneSurfaceRefusalTests
     /// constructor here is legal. Executed, because a refusal that fires again
     /// shows as an analysis error and a rendering that changed does not.
     /// <para>
-    /// The refusal read "is the name bound anywhere under this root". That
-    /// question is wider than the verdict can carry. It refused this program,
-    /// and the message named a binding in another arm (#795 round 6).
+    /// "Is the name bound anywhere under this root" is wider than the verdict
+    /// can carry. That question refuses this program, and its message names a
+    /// binding in another arm.
     /// </para>
     /// </summary>
     [Fact]
@@ -513,9 +572,8 @@ public class ZoneSurfaceRefusalTests
 
     /// <summary>
     /// The axis above covers every kind
-    /// <c>VariantDomains.DeclaredTypeName</c> recognises. The hand-written list
-    /// it replaces held five of the seven. Both missing kinds reach the
-    /// run-time entry point (#795 round 6).
+    /// <c>VariantDomains.DeclaredTypeName</c> recognises. A kind with no row
+    /// here reaches the run-time entry point unwatched.
     /// </summary>
     [Fact]
     public void TheDeclarationAxis_ReadsTheSwitchThatBindsATypeName()
@@ -541,9 +599,9 @@ public class ZoneSurfaceRefusalTests
     /// Roslyn. That pair is the run-time tier. The member exists on the runtime
     /// type, so nothing else stands between the module and a throw.
     /// <para>
-    /// <c>trait Zone</c> and <c>tag Zone</c> both did. They land in C# as
-    /// <c>IZone</c> and <c>ZoneAttribute</c>. The emitted <c>Zone</c> then
-    /// still reads the runtime type, while the name silences the analyzer.
+    /// <c>trait Zone</c> and <c>tag Zone</c> land in C# as <c>IZone</c> and
+    /// <c>ZoneAttribute</c>. The emitted <c>Zone</c> still reads the runtime
+    /// type there, so the declared name must not silence the analyzer.
     /// </para>
     /// </summary>
     [Theory]

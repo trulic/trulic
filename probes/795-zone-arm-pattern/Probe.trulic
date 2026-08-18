@@ -1,0 +1,43 @@
+module Probe
+
+rationale {
+  A match ARM PATTERN is not a site of the binder walk. The walk visits an
+  arm's subject, its guard and its body, and never its pattern. So the
+  enclosing match is the node whose scope a pattern is read in.
+
+  Without that site the refusal finds no site at all in this module, and it
+  returns before it walks. Zone.Named then reaches the run-time entry point
+  from a pattern (#795, ADR-0029).
+
+  A table row's patterns ARE visited, so a path written in one is a site of its
+  own. The second program below takes that route.
+}
+
+union Status {
+  Ready(Label: String)
+  Idle
+}
+
+/// The run-time entry point, written in a match-arm pattern.
+pure ThroughAnArmPattern(s: Status): Boolean
+  verify "unreachable — the pattern is refused" {
+    (Status.Idle) == false
+  }
+{
+  return match s {
+    Zone.Named("Not/AZone") => true
+    _ => false
+  };
+}
+
+/// A property of the runtime type, written in a table-row pattern.
+pure ThroughARowPattern(s: Status): Boolean
+  verify "unreachable — the pattern is refused" {
+    (Status.Idle) == false
+  }
+{
+  return table (s) {
+    (Zone.Utc.Id) => true
+    (_) => false
+  };
+}

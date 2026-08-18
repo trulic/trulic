@@ -444,7 +444,12 @@ internal static class BoundSites
                 Visit(we.Base, scope, lets, sites, analysis, guards, select, binders, inScope);
                 foreach (var asn in we.Assignments) Visit(asn, scope, lets, sites, analysis, guards, select, binders, inScope);
                 break;
-            case FieldAssignment fa: Visit(fa.Value, scope, lets, sites, analysis, guards, select, binders, inScope); break;
+            case FieldAssignment fa:
+                // A map entry's KEY is an evaluated expression (#729), so a
+                // selected node inside it is a site like any other.
+                if (fa.Key is not null) Visit(fa.Key, scope, lets, sites, analysis, guards, select, binders, inScope);
+                Visit(fa.Value, scope, lets, sites, analysis, guards, select, binders, inScope);
+                break;
             case IndexedFieldAssignment ifa:
                 foreach (var seg in ifa.Segments)
                     if (seg.Index is not null) Visit(seg.Index, scope, lets, sites, analysis, guards, select, binders, inScope);

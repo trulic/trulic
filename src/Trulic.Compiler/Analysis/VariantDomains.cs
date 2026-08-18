@@ -995,14 +995,39 @@ internal static class VariantDomains
     /// list of primitives, so a new built-in needs no edit here.
     /// </para>
     /// <para>
-    /// The declaration must also take the C# NAME, which
-    /// <see cref="CodeGen.EmittedTypeNames.ForDeclaration"/> answers. A trait
-    /// and a tag declare the name and land under another one. The emitted code
-    /// still reads the built-in there.
+    /// A <c>trait</c> and a <c>tag</c> rebind the TRULIC name here, and neither
+    /// takes the C# name. <see cref="BuiltInNamesOwnedInCSharp"/> answers that
+    /// second question for the consumer that needs it.
     /// </para>
     /// </summary>
     internal static IReadOnlyCollection<string> ReboundBuiltInNames(
-        ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+        ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
+        BuiltInNamesDeclared(owner, moduleLookup, static _ => true);
+
+    /// <summary>
+    /// The built-in type names <paramref name="owner"/>'s scope rebinds AND
+    /// takes the C# name of. A consumer reasoning about what the HOST resolves
+    /// asks this one.
+    /// <para>
+    /// A <c>trait Zone</c> lands as <c>IZone</c> and a <c>tag Zone</c> as
+    /// <c>ZoneAttribute</c>. So nothing in the emitted code answers to
+    /// <c>Zone</c>, and a bare <c>Zone</c> there still reaches
+    /// <c>Trulic.Runtime.Zone</c> (#795, ADR-0029).
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyCollection<string> BuiltInNamesOwnedInCSharp(
+        ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
+        BuiltInNamesDeclared(owner, moduleLookup, TakesTheCSharpName);
+
+    /// <summary>Whether a declaration lands in C# under the very name it
+    /// declares.</summary>
+    internal static bool TakesTheCSharpName(AstNode declaration) =>
+        DeclaredTypeName(declaration) is { } name
+        && CodeGen.EmittedTypeNames.ForDeclaration(declaration) == name;
+
+    private static HashSet<string> BuiltInNamesDeclared(
+        ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        Func<AstNode, bool> admit)
     {
         var rebound = new HashSet<string>(StringComparer.Ordinal);
 
@@ -1011,11 +1036,7 @@ internal static class VariantDomains
             foreach (var decl in source.Declarations)
             {
                 if (DeclaredTypeName(decl) is not { } name) continue;
-                // The C# name is what rebinds the built-in. A trait lands as
-                // `IZone` and a tag as `ZoneAttribute`. So neither takes the
-                // name `Zone` in emitted code, and a bare `Zone` there still
-                // reaches `Trulic.Runtime.Zone` (#795 round 6).
-                if (CodeGen.EmittedTypeNames.ForDeclaration(decl) != name) continue;
+                if (!admit(decl)) continue;
                 if (selected is not null && !selected.Contains(name)) continue;
                 if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
                     rebound.Add(name);

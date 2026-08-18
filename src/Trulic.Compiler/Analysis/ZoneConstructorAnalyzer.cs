@@ -26,12 +26,12 @@ namespace Trulic.Compiler.Analysis;
 /// <c>.text</c>, the rendering §3.12 gives every value.
 /// </para>
 /// <para>
-/// WHO OWNS THE HEAD TOKEN is one question, and the EMITTER answers it. It
-/// rebinds a TYPE declaration that lands in C# under the SAME name, and
-/// nothing else. So this declines for exactly those declarations. A FUNCTION
-/// of the name owns no C# type. A <c>trait</c> lands as <c>IZone</c> and a
-/// <c>tag</c> as <c>ZoneAttribute</c>. Under all three the emitted head is
-/// still <c>Trulic.Runtime.Zone</c>. So declining turns this gate off over
+/// WHO OWNS THE HEAD IN C# is the question. A declaration answers it only
+/// when it lands under the very name it declares. So this declines for
+/// exactly those declarations. A FUNCTION of the name owns no C# type. A
+/// <c>trait</c> lands as <c>IZone</c> and a <c>tag</c> as
+/// <c>ZoneAttribute</c>. Under all three the emitted head still reaches
+/// <c>Trulic.Runtime.Zone</c>. So declining there turns this gate off over
 /// code that reaches the run-time entry point.
 /// </para>
 /// <para>
@@ -61,13 +61,12 @@ public static class ZoneConstructorAnalyzer
         var modules = allModules ?? [module];
         var lookup = UfcsRewriter.BuildModuleLookup(modules);
 
-        // The EMITTER's question, asked from the emitter's own owner. It
-        // rebinds a TYPE declaration that lands in C# under the same name, and
-        // nothing else. Any other question here makes the two halves disagree
-        // about one program.
+        // WHO OWNS THE HEAD IN C#, which is a narrower question than which
+        // declaration rebinds the Trulic name. Any other question here makes
+        // the two halves disagree about one program.
         // `ZoneConstructorSurfaceTests.TheTwoHalves_AgreeOnWhoOwnsTheName`
         // crosses every declaration kind against the emitted head.
-        if (VariantDomains.ReboundBuiltInNames(module, lookup).Contains(Owner))
+        if (VariantDomains.BuiltInNamesOwnedInCSharp(module, lookup).Contains(Owner))
             return [];
 
         var analysis = ModuleAnalysis.Build(module, modules);
@@ -97,8 +96,8 @@ public static class ZoneConstructorAnalyzer
         ExpressionRoot root, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         var sites = BoundSites.Collect(root.Node, root.Scope, analysis, [], IsSite);
-        // No site means no path rooted on the name, and no `match` or table to
-        // carry one inside a pattern. So there is nothing to judge.
+        // No site means no path rooted on the name. It also means no `match`
+        // whose arm pattern could carry one. So there is nothing to judge.
         if (sites.Count == 0) return;
 
         var boundAt = new Dictionary<AstNode, bool>(ByReference.Instance);
@@ -112,12 +111,14 @@ public static class ZoneConstructorAnalyzer
 
     /// <summary>
     /// The nodes the per-site scope is read at. Every path rooted on the name
-    /// is one. So are the two pattern-carrying nodes, whose patterns the walk
-    /// below reaches and this one does not.
+    /// is one. So is a <c>match</c>. The binder visits an arm's subject, its
+    /// guard and its body, and never its PATTERN. So a path written in a
+    /// pattern reaches the walk below through no site of its own. The binder
+    /// does visit a table row's patterns, so such a path is already a site.
     /// </summary>
     private static bool IsSite(AstNode node) => node switch
     {
-        MatchExpr or TableExpr => true,
+        MatchExpr => true,
         CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } target } =>
             target.Parts[0] == Owner,
         QualifiedIdentifierExpr { Parts.Count: >= 2 } value => value.Parts[0] == Owner,
@@ -230,8 +231,11 @@ public static class ZoneConstructorAnalyzer
     /// zone, and <c>Zone.Utc.in</c> emits a C# keyword.
     /// </para>
     /// <para>
-    /// ONE tail segment. The emitter lowers the last segment alone, so
-    /// <c>Zone.Utc.text.length</c> emits <c>.text</c> as a host member.
+    /// ONE tail segment, and this rule reaches the PATH spelling alone. The
+    /// emitter lowers the last segment of a qualified name alone, so
+    /// <c>Zone.Utc.text.length</c> emits <c>.text</c> as a host member. A
+    /// constructor call keeps its receiver, so
+    /// <c>Zone.Of("UTC").text.length</c> lowers and stays legal.
     /// </para>
     /// </summary>
     private static bool RendersTheZone(QualifiedIdentifierExpr value) =>
@@ -432,8 +436,8 @@ public static class ZoneConstructorAnalyzer
     private static string Collides(string path) =>
         $"'{path}' starts at a value named `Zone`, and `Zone` is a built-in type name. The "
         + "emitted code reads the built-in there, not the value. Rename the parameter, the "
-        + "field or the binding. A module that wants the name for itself DECLARES a type of "
-        + "it.";
+        + "field or the binding. A module that wants the name for itself declares a `shape`, "
+        + "`entity`, `union`, `error` or `type` of it.";
 
     private static Diagnostic Refuse(string message, SourceLocation location) =>
         new(DiagnosticCodes.InvalidZoneConstructor, message, DiagnosticSeverity.Error, location);

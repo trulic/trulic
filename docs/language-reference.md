@@ -693,12 +693,16 @@ arguments other than one is `TRULIC2112`.
 **The surface is closed.** Those three constructors, plus `.text`, are all a
 module may write. `.text` is the rendering §3.12 gives every value, and it is
 the one member name a `Zone` accepts. Every other member of `Zone` is
-`TRULIC2110`, and so is a second segment past the rendering
-(`Zone.Utc.text.length`). That refusal is load-bearing rather than tidiness.
+`TRULIC2110`. That refusal is load-bearing rather than tidiness.
 `Zone` is a built-in type name, so no other diagnostic reports a member of it.
 The runtime type also carries public members that emitted code calls. A module
 that reached one of those would pass analysis, pass the host compiler, and fail
 at run time.
+
+**A second segment past the rendering is `TRULIC2110` on the `Zone.<value>`
+path spelling**, such as `Zone.Utc.text.length`. The emitter lowers the last
+segment of such a path alone, so `.text` becomes a host member there. A
+constructor CALL keeps its receiver, so `Zone.Of("UTC").text.length` is legal.
 
 **A value named `Zone` does not take the name.** A parameter, a field, a lambda
 parameter or a match-arm binding called `Zone` is such a value. The emitted head
@@ -2186,6 +2190,10 @@ points, and `text` is the invariant rendering of **any** value; §3.1.2
 specifies both. They are listed here because this table is the whole intrinsic
 member vocabulary, not because they are collection operations. Every member
 accepts both spellings: `x.length` and `x.length()` name the same projection.
+
+A `Zone` is the one receiver this table does not describe. `text` renders a
+zone, and every other member here is `TRULIC2110` on one. §3.1 states that
+closed surface.
 
 <!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->
 

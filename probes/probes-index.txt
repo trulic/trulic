@@ -117,6 +117,7 @@
 794-time-type-literal-spellings
 795-projection-on-a-zoneless-receiver
 795-unknown-zone-identifier
+795-zone-arm-pattern
 795-zone-binder-scope
 795-zone-bound-name
 795-zone-intrinsic-tail

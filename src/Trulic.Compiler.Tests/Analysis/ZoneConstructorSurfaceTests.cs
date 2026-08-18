@@ -199,9 +199,8 @@ public class ZoneConstructorSurfaceTests
 
     /// <summary>
     /// The axis above covers every kind <c>VariantDomains.DeclaredTypeName</c>
-    /// recognises. The hand-written list it replaces held five of the seven.
-    /// <c>trait Zone</c> and <c>tag Zone</c> were both missing, and both reach
-    /// the run-time entry point (#795 round 6).
+    /// recognises. A kind with no row here reaches the run-time entry point
+    /// unwatched. The derivation is what keeps the sweep honest.
     /// </summary>
     [Fact]
     public void TheDeclarationAxis_ReadsTheSwitchThatBindsATypeName()
@@ -242,6 +241,12 @@ public class ZoneConstructorSurfaceTests
     /// <c>Trulic.Runtime.Zone</c>. The gate is then off over code that reaches
     /// the run-time entry point.
     /// </para>
+    /// <para>
+    /// NEITHER side reads <c>EmittedTypeNames.ForDeclaration</c>. Both sides
+    /// derived from it agree whatever that switch answers, so a wrong entry
+    /// moves them together and this passes. The expected side reads the type
+    /// names the emitted C# DECLARES, through the host's own parser.
+    /// </para>
     /// </summary>
     [Theory]
     [MemberData(nameof(Declarations))]
@@ -250,37 +255,47 @@ public class ZoneConstructorSurfaceTests
         var module = TrulicParser.Parse(
             $"module Test.OwnZone\n{declaration}\npure F(): Boolean {{ return Zone.Anything == 1; }}");
 
+        var emitted = EmittedFiles(module);
+        var head = EmittedHead(emitted);
         var analyzerDeclined = ZoneConstructorAnalyzer.Analyze(module, [module]).Count == 0;
-        var emitterOwns = EmittedHead(module) == CSharpNameOfTheDeclaration(module);
+        var emitterOwns = TypesDeclaredIn(emitted).Contains(head);
 
         Assert.True(
             analyzerDeclined == emitterOwns,
             $"The analyzer {(analyzerDeclined ? "declined" : "refused")} and the emitted head is "
-            + $"`{EmittedHead(module)}` for this declaration. Analyzer silence over an emitted "
-            + "head that is still the runtime type leaves every `Zone` path bound to the built-in "
-            + "with nothing watching it.");
+            + $"`{head}`, which this module {(emitterOwns ? "declares" : "does not declare")}. "
+            + "Analyzer silence over an emitted head the module never declares leaves every "
+            + "`Zone` path bound to the built-in with nothing watching it.");
+    }
+
+    private static List<string> EmittedFiles(Ast.ModuleDecl module)
+    {
+        CommonEmitter.SetReboundBuiltInNames(null);
+        return CSharpEmitter.Emit(module).Select(e => e.SourceText).ToList();
     }
 
     /// <summary>The head of the emitted <c>Zone.Anything</c> path, which is
     /// what the host actually resolves.</summary>
-    private static string EmittedHead(Ast.ModuleDecl module)
+    private static string EmittedHead(IEnumerable<string> emitted)
     {
-        CommonEmitter.SetReboundBuiltInNames(null);
-        var text = string.Join("\n", CSharpEmitter.Emit(module).Select(e => e.SourceText));
         var match = System.Text.RegularExpressions.Regex.Match(
-            text, @"([A-Za-z_][A-Za-z0-9_.]*)\.Anything");
+            string.Join("\n", emitted), @"([A-Za-z_][A-Za-z0-9_.]*)\.Anything");
 
         Assert.True(match.Success, "the probe expression is not in the emitted C#");
         return match.Groups[1].Value;
     }
 
-    /// <summary>The C# name this module's own declaration of the name lands
-    /// under. Null when the module declares no type of it.</summary>
-    private static string? CSharpNameOfTheDeclaration(Ast.ModuleDecl module) =>
-        module.Declarations
-            .Where(d => VariantDomains.DeclaredTypeName(d) == Owner)
-            .Select(EmittedTypeNames.ForDeclaration)
-            .FirstOrDefault();
+    /// <summary>Every type name the emitted C# declares, read by the host's own
+    /// parser. A dotted head such as <c>Trulic.Runtime.Zone</c> matches none of
+    /// them. A bare head matches only a type this module emits.</summary>
+    private static HashSet<string> TypesDeclaredIn(IEnumerable<string> emitted) =>
+        emitted
+            .SelectMany(file => Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(file)
+                .GetRoot()
+                .DescendantNodes()
+                .OfType<Microsoft.CodeAnalysis.CSharp.Syntax.BaseTypeDeclarationSyntax>())
+            .Select(declared => declared.Identifier.Text)
+            .ToHashSet(StringComparer.Ordinal);
 
     private static List<Diagnostic> Refusals(string expression)
     {

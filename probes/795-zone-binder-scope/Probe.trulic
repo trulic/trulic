@@ -3,7 +3,7 @@ module Probe
 rationale {
   A binder in one match arm does not reach its sibling arm. A lambda parameter
   does not reach the expression around the lambda. Both programs below are
-  legal, and both emit, compile and run.
+  legal, and both emit and compile.
 
   The collision refusal asked "is the name bound anywhere under this root",
   which is wider than the verdict it decides. Every legal spelling was then

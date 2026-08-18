@@ -1,9 +1,9 @@
 module Probe
 
 rationale {
-  A tag named Zone lands in C# as ZoneAttribute, and a trait named Zone lands
-  as IZone. Nothing in the module then answers to the C# name Zone, so the
-  emitted head still reads Trulic.Runtime.Zone.
+  A tag named Zone lands in C# as ZoneAttribute. Nothing in the module then
+  answers to the C# name Zone, so the emitted head still reads
+  Trulic.Runtime.Zone. The sibling module pins the trait half.
 
   The gate declined for every declaration that BINDS the name. Zone.Named
   therefore passed analysis, passed Roslyn, and threw at run time — the tier

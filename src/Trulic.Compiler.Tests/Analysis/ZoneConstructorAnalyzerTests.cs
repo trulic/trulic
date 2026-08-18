@@ -160,9 +160,9 @@ public class ZoneConstructorAnalyzerTests
 
     /// <summary>
     /// A FUNCTION named <c>Zone</c> does NOT own the name. That difference is
-    /// what matters. The emitter rebinds a type declaration and nothing else.
-    /// So it maps every <c>Zone</c> path here to the runtime type. Silence
-    /// would leave that path un-gated.
+    /// what matters. A function declares no type, so nothing in the emitted C#
+    /// answers to <c>Zone</c>. The emitter maps every <c>Zone</c> path here to
+    /// the runtime type, and silence would leave it un-gated.
     /// <para>
     /// <c>ZoneSurfaceRefusalTests.AFunctionNamedZone_DoesNotOwnTheName</c>
     /// takes the same module to emission and asserts what the emitter binds.
@@ -228,28 +228,57 @@ public class ZoneConstructorAnalyzerTests
 
     /// <summary>
     /// A member of the runtime type is still refused through the longer path.
-    /// So is a SECOND segment past the rendering. The emitter lowers the last
-    /// segment alone, so <c>Zone.Utc.text.length</c> reads <c>.text</c> as a
-    /// host member.
+    /// So is a SECOND segment past the rendering on the
+    /// <c>Zone.&lt;value&gt;</c> PATH spelling. The emitter lowers the last
+    /// segment of a qualified name alone. <c>Zone.Utc.text.length</c> then
+    /// reads <c>.text</c> as a host member.
+    /// <para>
+    /// A CALL keeps its receiver, so the same tail lowers over the rendered
+    /// text and stays legal. Both halves carry rows, because one half alone
+    /// reads as a rule over every spelling.
+    /// </para>
     /// </summary>
     [Theory]
-    [InlineData("Zone.Utc.Id")]
-    [InlineData("Zone.Utc.Id.text")]
-    [InlineData("Zone.Utc.text.length")]
-    [InlineData("Zone.Of(\"UTC\").Id")]
-    public void AHostMemberThroughAPath_IsStillRefused(string expression)
+    [InlineData("Zone.Utc.Id", true)]
+    [InlineData("Zone.Utc.Id.text", true)]
+    [InlineData("Zone.Utc.text.length", true)]
+    [InlineData("Zone.Of(\"UTC\").Id", true)]
+    [InlineData("Zone.Of(\"UTC\").text.length", false)]
+    [InlineData("Zone.FixedOffset(1, 0).text.length", false)]
+    public void AMemberPastAZone_IsSilentOrRefused(string expression, bool refused)
     {
-        Assert.Single(Refusals(expression));
+        if (refused) Assert.Single(Refusals(expression));
+        else Assert.Empty(Refusals(expression));
     }
 
     /// <summary>
-    /// A binder in one match arm does not reach the sibling arm. A lambda
-    /// parameter does not reach the expression around the lambda. The verdict
-    /// turns on the answer, so it is asked PER SITE.
+    /// A refused path written in a match-arm PATTERN is refused. The binder
+    /// visits an arm's subject, its guard and its body, and never its pattern.
+    /// So the enclosing <c>match</c> carries the scope the pattern is read in.
     /// <para>
-    /// Both programs below compile and run at the base release. A root-wide "is
-    /// the name bound anywhere under here" refused each one with a
-    /// non-overridable error (#795 round 6).
+    /// The binder DOES visit a table row's patterns, so a path written in one
+    /// is a site of its own. The two rows reach the walk by different routes.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("return match s {\n    Zone.Named(\"x\") => true\n    _ => false\n  };")]
+    [InlineData("return table (s) {\n    (Zone.Utc.Id) => true\n    (_) => false\n  };")]
+    public void ARefusedPathInAPattern_IsRefused(string body)
+    {
+        var module = Scoped(body);
+
+        var refusal = Assert.Single(ZoneConstructorAnalyzer.Analyze(module, [module]));
+        Assert.Equal(DiagnosticCodes.InvalidZoneConstructor, refusal.Code);
+    }
+
+    /// <summary>
+    /// A binder in one match arm does not reach the sibling arm. A binder in
+    /// one table row does not reach the sibling row. A lambda parameter does
+    /// not reach the expression around the lambda. The verdict turns on the
+    /// answer, so it is asked PER SITE.
+    /// <para>
+    /// Every program below compiles and runs. A root-wide "is the name bound
+    /// anywhere under here" refuses each one with a non-overridable error.
     /// </para>
     /// <para>
     /// <c>(Zone) =&gt; …</c> and <c>let Zone = …</c> do not parse, so
@@ -260,6 +289,9 @@ public class ZoneConstructorAnalyzerTests
     // A SIBLING match arm binds the name; this arm does not.
     [InlineData("return match s {\n    Ready(Zone) => false\n"
         + "    Idle => Zone.Utc.text == \"UTC\"\n  };")]
+    // A SIBLING table row binds the name; this row does not.
+    [InlineData("return table (s) {\n    (Ready(Zone)) => false\n"
+        + "    (Idle) => Zone.Utc.text == \"UTC\"\n  };")]
     // A lambda parameter binds the name inside the lambda alone.
     [InlineData("return [1].map(Zone => Zone + 1).length == 1 && Zone.Utc.text == \"UTC\";")]
     public void ABinderOutOfScope_DoesNotRefuseThePath(string body)
@@ -268,13 +300,17 @@ public class ZoneConstructorAnalyzerTests
     }
 
     /// <summary>
-    /// The binder IS read where it is in scope, so the per-site answer did not
-    /// turn the collision refusal off.
+    /// The binder IS read where it is in scope, so the per-site answer keeps
+    /// the collision refusal on. An arm, a table row and a lambda body each
+    /// bind their own name, and each is a row here.
     /// </summary>
     [Theory]
     // The arm that binds the name.
     [InlineData("return match s {\n    Ready(Zone) => Zone.Utc.text == \"UTC\"\n"
         + "    Idle => false\n  };")]
+    // The table row that binds the name.
+    [InlineData("return table (s) {\n    (Ready(Zone)) => Zone.Utc.text == \"UTC\"\n"
+        + "    (Idle) => false\n  };")]
     // The lambda body.
     [InlineData("return [1].map(Zone => Zone.Utc.text == \"UTC\").length == 1;")]
     public void ABinderInScope_RefusesThePathAsACollision(string body)
