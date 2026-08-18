@@ -36,7 +36,8 @@ env:
   # Capture a crash dump when the runtime or test host aborts on a native
   # fault. The recurring Z3-load segfault (exit 139) otherwise dies with no
   # stack (#524). createdump handles SIGSEGV when this is set, so a native
-  # crash yields a triage dump. WorkflowCrashDumpTests gates the mitigation.
+  # crash yields a dump. Type 2 is a Heap dump (1=Mini, 2=Heap, 3=Triage,
+  # 4=Full). WorkflowCrashDumpTests gates the mitigation.
   DOTNET_DbgEnableMiniDump: '1'
   DOTNET_DbgMiniDumpType: '2'
   DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'

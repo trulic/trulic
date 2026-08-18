@@ -3,52 +3,75 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using YamlDotNet.RepresentationModel;
 
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Reads a GitHub workflow. Reports each job that runs <c>dotnet test</c> under
-/// an enabled crash-dump setting but cannot produce a dump.
-/// The dump setting has workflow scope, so each such job needs the mitigation.
-/// Backs the CI gate in <see cref="WorkflowCrashDumpTests"/>.
+/// Reads the GitHub workflows and reports every job that runs <c>dotnet test</c>
+/// but cannot produce a crash dump. Backs the CI gate in
+/// <see cref="WorkflowCrashDumpTests"/>.
 /// </summary>
 /// <remarks>
+/// <para>Two rules, both derived from the files:</para>
+/// <list type="number">
+/// <item>a workflow with a <c>dotnet test</c> job must enable crash dumps;</item>
+/// <item>each such job must create the dump directory before its first test
+/// step;</item>
+/// <item>each such job must upload that directory after its last test
+/// step.</item>
+/// </list>
+/// <para>
 /// The reader sees only the commands a step spells out. A composite action
 /// (<c>uses: ./.github/actions/test</c>) hides its commands. A script file
 /// (<c>run: ./scripts/test.sh</c>) hides them too. Both stay outside the gate,
 /// because both also hide the command from every human reader.
+/// </para>
 /// </remarks>
 internal static class WorkflowCrashDumps
 {
     private const string EnableKey = "DOTNET_DbgEnableMiniDump";
     private const string DumpNameKey = "DOTNET_DbgMiniDumpName";
-    private const string RootMarker = "\u0001";
+    private const string RootMarker = "";
+    private const string WorkspacePattern = @"\$\{\{[^}]*\}\}|\$\{?GITHUB_WORKSPACE\}?";
 
     /// <summary>
-    /// Reports one line for each job that runs <c>dotnet test</c> and misses the
-    /// crash-dump mitigation. An empty string means every such job carries it.
-    /// A workflow that does not enable crash dumps contributes no line.
+    /// Reports one line for each job that runs <c>dotnet test</c> and cannot
+    /// produce a dump. An empty string means every such job can.
     /// </summary>
     public static string UncoveredJobReport(IEnumerable<(string Workflow, string Yaml)> workflows)
     {
         var lines = new List<string>();
 
-        foreach (var (workflow, yaml) in workflows)
+        foreach (var (name, yaml) in workflows)
         {
-            var directory = DumpDirectory(yaml);
-            if (directory is null)
+            var workflow = Workflow.Parse(yaml);
+            var jobs = workflow.Jobs.Where(job => job.FirstTestStep >= 0).ToList();
+            if (jobs.Count == 0)
             {
                 continue;
             }
 
-            foreach (var job in Jobs(yaml))
+            if (!workflow.CrashDumpsEnabled)
             {
-                var faults = Faults(job, directory);
+                lines.AddRange(jobs.Select(job =>
+                    Name(name, job) + " runs `dotnet test`, but the workflow does not enable crash dumps"));
+                continue;
+            }
+
+            if (workflow.DumpDirectory is null)
+            {
+                lines.AddRange(jobs.Select(job =>
+                    Name(name, job) + " runs `dotnet test`, but " + DumpNameKey + " names no directory"));
+                continue;
+            }
+
+            foreach (var job in jobs)
+            {
+                var faults = Faults(job, workflow);
                 if (faults.Count > 0)
                 {
-                    lines.Add(
-                        workflow + " job '" + job.Name + "' runs `dotnet test`, but "
-                        + string.Join(" and ", faults));
+                    lines.Add(Name(name, job) + " runs `dotnet test`, but " + string.Join(" and ", faults));
                 }
             }
         }
@@ -56,54 +79,41 @@ internal static class WorkflowCrashDumps
         return string.Join("\n", lines);
     }
 
+    private static string Name(string workflow, Job job) => workflow + " job '" + job.Name + "'";
+
     /// <summary>
-    /// Names each job the gate covers, as <c>&lt;workflow&gt; job '&lt;name&gt;'</c>.
+    /// Names each job the gate checks, as <c>&lt;workflow&gt; job '&lt;name&gt;'</c>.
     /// An empty result means the gate asserts nothing, so callers must refuse it.
     /// </summary>
     public static IReadOnlyList<string> GatedJobs(IEnumerable<(string Workflow, string Yaml)> workflows) =>
         workflows
-            .Where(entry => DumpDirectory(entry.Yaml) is not null)
-            .SelectMany(entry => Jobs(entry.Yaml)
-                .Where(job => FirstTestStep(job) >= 0)
-                .Select(job => entry.Workflow + " job '" + job.Name + "'"))
+            .SelectMany(entry => Workflow.Parse(entry.Yaml).Jobs
+                .Where(job => job.FirstTestStep >= 0)
+                .Select(job => Name(entry.Workflow, job)))
             .ToList();
 
     /// <summary>
-    /// Names every job the workflow declares, in file order. Pins the parse, so
-    /// a job the reader drops cannot hide behind a rule that still passes.
+    /// Reports whether the workflow names the crash-dump switch at all. Backs
+    /// the per-workflow guard against a gate that quietly stops checking.
+    /// </summary>
+    public static bool NamesTheCrashDumpSwitch(string yaml) =>
+        yaml.Contains(EnableKey, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Names every job the workflow declares, in file order.
     /// </summary>
     public static IReadOnlyList<string> JobNames(string yaml) =>
-        Jobs(yaml).Select(job => job.Name).ToList();
+        Workflow.Parse(yaml).Jobs.Select(job => job.Name).ToList();
 
     /// <summary>
     /// Reads the directory the crash-dump file name points at, relative to the
-    /// workspace. Returns <c>null</c> when the workflow keeps crash dumps off.
+    /// workspace. Returns <c>null</c> when crash dumps are off.
     /// </summary>
     public static string? DumpDirectory(string yaml)
     {
-        var lines = Lines(yaml);
-        var structural = StructuralLines(lines);
+        var workflow = Workflow.Parse(yaml);
 
-        var enabled = Scalar(lines, structural, EnableKey);
-        if (enabled is null
-            || enabled.Equals("0", StringComparison.Ordinal)
-            || enabled.Equals("false", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        var name = Scalar(lines, structural, DumpNameKey);
-        if (name is null)
-        {
-            return null;
-        }
-
-        var segments = StripWorkspacePrefix(name).Path
-            .Split('/', '\\')
-            .Where(segment => segment.Length > 0)
-            .ToList();
-
-        return segments.Count >= 2 ? string.Join("/", segments[..^1]) : null;
+        return workflow.CrashDumpsEnabled ? workflow.DumpDirectory : null;
     }
 
     /// <summary>
@@ -111,28 +121,18 @@ internal static class WorkflowCrashDumps
     /// The create must run before the first test step.
     /// The upload must run after the last test step.
     /// </summary>
-    private static List<string> Faults(Job job, string directory)
+    private static List<string> Faults(Job job, Workflow workflow)
     {
-        var firstTest = FirstTestStep(job);
-        if (firstTest < 0)
-        {
-            return [];
-        }
-
-        var lastTest = LastTestStep(job);
+        var directory = workflow.DumpDirectory!;
         var faults = new List<string>();
 
-        var creates = job.Steps
-            .Take(firstTest)
-            .Any(step => CreatesDumpDirectory(step, directory, job.WorkingDirectory));
-
-        if (!creates)
+        if (!Creates(job, workflow))
         {
             faults.Add("it does not create " + directory + "/ unconditionally before the first test step");
         }
 
         var uploads = job.Steps
-            .Skip(lastTest + 1)
+            .Skip(job.LastTestStep + 1)
             .Any(step => UploadsDumps(step, directory));
 
         if (!uploads)
@@ -143,42 +143,55 @@ internal static class WorkflowCrashDumps
         return faults;
     }
 
-    private static int FirstTestStep(Job job) =>
-        job.Steps.FindIndex(RunsDotnetTest);
-
-    private static int LastTestStep(Job job) =>
-        job.Steps.FindLastIndex(RunsDotnetTest);
-
     /// <summary>
-    /// A backslash continuation splits one command over two lines, so the lines
-    /// join before the match. A commented-out command still counts: it adds a
-    /// job to the gate, which fails loud rather than silent.
+    /// A create counts when it always runs, and when it lands where the dump
+    /// path points. A create earlier in the first test step's own script also
+    /// counts. It shares that step's condition, and it runs first.
     /// </summary>
-    private static bool RunsDotnetTest(Step step) =>
-        step.Run is not null
-        && Regex.IsMatch(JoinContinuations(step.Run), @"\bdotnet\s+test\b");
-
-    /// <summary>
-    /// A create counts only when it always runs, and only when it lands where
-    /// the dump path points. A step condition or a working directory moves it.
-    /// </summary>
-    private static bool CreatesDumpDirectory(Step step, string directory, string? jobWorkingDirectory)
+    private static bool Creates(Job job, Workflow workflow)
     {
-        if (step.Run is null || step.If is not null)
+        var earlier = job.Steps.Take(job.FirstTestStep);
+        if (earlier.Any(step => step.If is null && CreatesIn(step.Run, step, job, workflow)))
+        {
+            return true;
+        }
+
+        var test = job.Steps[job.FirstTestStep];
+
+        return CreatesIn(BeforeTheTest(test.Run), test, job, workflow);
+    }
+
+    /// <summary>
+    /// The part of a script that runs before its first <c>dotnet test</c>.
+    /// </summary>
+    private static string? BeforeTheTest(string? script)
+    {
+        if (script is null)
+        {
+            return null;
+        }
+
+        var joined = JoinContinuations(script);
+        var match = Regex.Match(joined, @"\bdotnet\s+test\b");
+
+        return match.Success ? joined[..match.Index] : null;
+    }
+
+    private static bool CreatesIn(string? script, Step step, Job job, Workflow workflow)
+    {
+        if (script is null)
         {
             return false;
         }
 
         // A workspace reference carries spaces, so it becomes a marker before the
         // arguments split. Quoting must not hide a rooted path.
-        var script = Regex.Replace(
-            JoinContinuations(WithoutShellComments(step.Run)),
-            @"\$\{\{[^}]*\}\}|\$\{?GITHUB_WORKSPACE\}?",
-            RootMarker);
+        var text = Regex.Replace(
+            JoinContinuations(WithoutShellComments(script)), WorkspacePattern, RootMarker);
 
-        var workingDirectory = step.WorkingDirectory ?? jobWorkingDirectory;
+        var workingDirectory = step.WorkingDirectory ?? job.WorkingDirectory ?? workflow.WorkingDirectory;
 
-        foreach (Match command in Regex.Matches(script, @"\bmkdir\b([^\r\n;&|]*)"))
+        foreach (Match command in Regex.Matches(text, @"\bmkdir\b([^\r\n;&|]*)"))
         {
             foreach (var word in command.Groups[1].Value.Split(' ', '\t', StringSplitOptions.RemoveEmptyEntries))
             {
@@ -193,7 +206,7 @@ internal static class WorkflowCrashDumps
                 var rooted = argument.StartsWith(RootMarker, StringComparison.Ordinal);
                 var path = rooted ? argument[RootMarker.Length..] : argument;
 
-                if (!Normalize(path).Equals(directory, StringComparison.Ordinal))
+                if (!Normalize(path).Equals(workflow.DumpDirectory, StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -220,7 +233,8 @@ internal static class WorkflowCrashDumps
 
     /// <summary>
     /// A step with no condition is skipped once an earlier step failed, so an
-    /// upload needs one. These are the spellings that survive a failure.
+    /// upload needs one. A negated call is not the call: <c>!failure()</c> is
+    /// exactly the condition that skips the upload when a dump exists.
     /// </summary>
     private static bool RunsAfterAFailedStep(string? condition)
     {
@@ -231,31 +245,25 @@ internal static class WorkflowCrashDumps
 
         var expression = Regex.Replace(condition, @"\$\{\{|\}\}", " ");
 
-        return expression.Contains("failure()", StringComparison.Ordinal)
-            || expression.Contains("always()", StringComparison.Ordinal)
-            || Regex.IsMatch(expression, @"!\s*cancelled\s*\(\s*\)")
-            || Regex.IsMatch(expression, @"cancelled\s*\(\s*\)\s*==\s*false");
+        return Calls(expression, "failure")
+            || Calls(expression, "always")
+            || Negates(expression, "cancelled");
     }
+
+    /// <summary>
+    /// Reports a call to the named function that no <c>!</c> negates, and that
+    /// no <c>== false</c> follows.
+    /// </summary>
+    private static bool Calls(string expression, string function) =>
+        Regex.IsMatch(expression, @"(?<![!\w])" + function + @"\s*\(\s*\)(?!\s*==\s*false)");
+
+    private static bool Negates(string expression, string function) =>
+        Regex.IsMatch(expression, @"!\s*" + function + @"\s*\(\s*\)")
+        || Regex.IsMatch(expression, function + @"\s*\(\s*\)\s*==\s*false");
 
     private static bool IsWorkspaceRoot(string? workingDirectory) =>
         workingDirectory is null
-        || Normalize(StripWorkspacePrefix(workingDirectory).Path).Length == 0;
-
-    /// <summary>
-    /// Removes a workspace prefix and reports whether one was there. A rooted
-    /// path ignores the working directory; a relative path does not.
-    /// </summary>
-    private static (string Path, bool Rooted) StripWorkspacePrefix(string value)
-    {
-        var rooted = false;
-        var path = Regex.Replace(value, @"\$\{\{[^}]*\}\}|\$\{?GITHUB_WORKSPACE\}?", match =>
-        {
-            rooted = true;
-            return "";
-        });
-
-        return (path, rooted);
-    }
+        || Normalize(Regex.Replace(workingDirectory, WorkspacePattern, "")).Length == 0;
 
     private static string Normalize(string path)
     {
@@ -272,13 +280,15 @@ internal static class WorkflowCrashDumps
         Regex.Replace(script, @"\\[ \t]*\r?\n[ \t]*", " ");
 
     private static string WithoutShellComments(string script) =>
-        string.Join("\n", Lines(script).Select(line => StripComment(line)));
+        string.Join(
+            "\n",
+            script.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(StripShellComment));
 
     /// <summary>
-    /// Cuts a line at the comment marker. A <c>#</c> inside quotes stays.
-    /// A <c>#</c> joined to the word before it stays too. YAML and sh agree here.
+    /// Cuts a shell line at the comment marker. A <c>#</c> inside quotes stays.
+    /// A <c>#</c> joined to the word before it stays too.
     /// </summary>
-    private static string StripComment(string line)
+    private static string StripShellComment(string line)
     {
         var quote = '\0';
 
@@ -311,339 +321,128 @@ internal static class WorkflowCrashDumps
         return line;
     }
 
+    /// <summary>
+    /// A backslash continuation splits one command over two lines, so the lines
+    /// join before the match. A commented-out command still counts: it adds a
+    /// job to the gate, which fails loud rather than silent.
+    /// </summary>
+    private static bool RunsDotnetTest(string? script) =>
+        script is not null && Regex.IsMatch(JoinContinuations(script), @"\bdotnet\s+test\b");
+
     private sealed record Step(string? Uses, string? If, string? Run, string? Path, string? WorkingDirectory);
 
-    private sealed record Job(string Name, List<Step> Steps, string? WorkingDirectory);
-
-    /// <summary>
-    /// Reads each job under the top-level <c>jobs:</c> key, with its steps.
-    /// The job indent comes from the file, so no column is written down here.
-    /// </summary>
-    private static List<Job> Jobs(string yaml)
+    private sealed record Job(string Name, List<Step> Steps, string? WorkingDirectory)
     {
-        var lines = Lines(yaml);
-        var structural = StructuralLines(lines);
+        public int FirstTestStep { get; } = Steps.FindIndex(step => RunsDotnetTest(step.Run));
 
-        var jobsKey = Enumerable.Range(0, lines.Length).FirstOrDefault(
-            index => structural[index] && Indent(lines[index]) == 0
-                && Key(lines[index]).Equals("jobs:", StringComparison.Ordinal),
-            -1);
-
-        if (jobsKey < 0)
-        {
-            return [];
-        }
-
-        var end = Enumerable.Range(jobsKey + 1, lines.Length - jobsKey - 1).FirstOrDefault(
-            index => structural[index] && Indent(lines[index]) == 0,
-            lines.Length);
-
-        var starts = Enumerable.Range(jobsKey + 1, end - jobsKey - 1)
-            .Where(index => structural[index])
-            .ToList();
-
-        if (starts.Count == 0)
-        {
-            return [];
-        }
-
-        var jobIndent = Indent(lines[starts[0]]);
-        var jobLines = starts
-            .Where(index => Indent(lines[index]) == jobIndent && JobName(lines[index]) is not null)
-            .ToList();
-
-        var jobs = new List<Job>();
-        for (var job = 0; job < jobLines.Count; job++)
-        {
-            var bodyStart = jobLines[job] + 1;
-            var bodyEnd = job + 1 < jobLines.Count ? jobLines[job + 1] : end;
-            var stepsKey = StepsKey(lines, structural, bodyStart, bodyEnd);
-            var beforeSteps = stepsKey < 0 ? bodyEnd : stepsKey;
-
-            jobs.Add(new Job(
-                JobName(lines[jobLines[job]])!,
-                Steps(lines, structural, stepsKey, bodyEnd),
-                Scalar(lines[bodyStart..beforeSteps], StructuralLines(lines[bodyStart..beforeSteps]), "working-directory")));
-        }
-
-        return jobs;
+        public int LastTestStep { get; } = Steps.FindLastIndex(step => RunsDotnetTest(step.Run));
     }
 
-    /// <summary>
-    /// Reads the job name a line claims, or <c>null</c> when it claims none. A
-    /// quoted name counts, because YAML reads it as the same key.
-    /// </summary>
-    private static string? JobName(string line)
+    private sealed record Workflow(
+        bool CrashDumpsEnabled,
+        string? DumpDirectory,
+        string? WorkingDirectory,
+        List<Job> Jobs)
     {
-        var key = Key(line);
-        if (!key.EndsWith(':') || key.Length < 2)
+        /// <summary>
+        /// Reads a workflow with a real YAML parser. Comments, quoting, key
+        /// order, flow style and block scalars are its problem.
+        /// </summary>
+        public static Workflow Parse(string yaml)
         {
-            return null;
-        }
+            var stream = new YamlStream();
+            stream.Load(new StringReader(yaml));
 
-        var name = Unquote(key[..^1].Trim());
+            var root = stream.Documents.Count > 0
+                ? stream.Documents[0].RootNode as YamlMappingNode
+                : null;
 
-        return name.Length > 0 && !name.Contains(':', StringComparison.Ordinal) ? name : null;
-    }
-
-    private static int StepsKey(string[] lines, bool[] structural, int start, int end) =>
-        Enumerable.Range(start, end - start).FirstOrDefault(
-            index => structural[index] && Key(lines[index]).Equals("steps:", StringComparison.Ordinal),
-            -1);
-
-    /// <summary>
-    /// Reads the step list of one job, in order. Each list item keeps its own
-    /// lines, so a key is only ever read from the step that carries it.
-    /// </summary>
-    private static List<Step> Steps(string[] lines, bool[] structural, int stepsKey, int end)
-    {
-        if (stepsKey < 0)
-        {
-            return [];
-        }
-
-        var stepsEnd = Enumerable.Range(stepsKey + 1, end - stepsKey - 1).FirstOrDefault(
-            index => structural[index] && Indent(lines[index]) <= Indent(lines[stepsKey]),
-            end);
-
-        var items = Enumerable.Range(stepsKey + 1, stepsEnd - stepsKey - 1)
-            .Where(index => structural[index] && IsListItem(lines[index]))
-            .ToList();
-
-        if (items.Count == 0)
-        {
-            return [];
-        }
-
-        var itemIndent = Indent(lines[items[0]]);
-        items = items.Where(index => Indent(lines[index]) == itemIndent).ToList();
-
-        var steps = new List<Step>();
-        for (var item = 0; item < items.Count; item++)
-        {
-            var itemStart = items[item];
-            var itemEnd = item + 1 < items.Count ? items[item + 1] : stepsEnd;
-            var body = StepBody(lines[itemStart..itemEnd], itemIndent);
-            var bodyStructural = StructuralLines(body);
-
-            steps.Add(new Step(
-                Scalar(body, bodyStructural, "uses"),
-                Scalar(body, bodyStructural, "if"),
-                Scalar(body, bodyStructural, "run"),
-                Scalar(body, bodyStructural, "path"),
-                Scalar(body, bodyStructural, "working-directory")));
-        }
-
-        return steps;
-    }
-
-    private static bool IsListItem(string line)
-    {
-        var trimmed = Key(line);
-
-        return trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed.Equals("-", StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// Rewrites a list item as a plain mapping at one indent. A bare dash keeps
-    /// its keys on the lines below. A flow mapping becomes one key per line.
-    /// </summary>
-    private static string[] StepBody(string[] item, int itemIndent)
-    {
-        var body = (string[])item.Clone();
-        var margin = new string(' ', itemIndent + 2);
-        var head = Key(body[0]);
-
-        if (head.Equals("-", StringComparison.Ordinal))
-        {
-            body[0] = "";
-            return body;
-        }
-
-        var afterDash = head[2..].Trim();
-        if (afterDash.StartsWith('{'))
-        {
-            return FlowMapping(afterDash, margin).Concat(body[1..]).ToArray();
-        }
-
-        body[0] = margin + afterDash;
-
-        return body;
-    }
-
-    /// <summary>
-    /// Turns <c>{ name: a, run: b }</c> into one line for each pair. A comma
-    /// inside quotes or inside a nested brace does not split a pair.
-    /// </summary>
-    private static string[] FlowMapping(string flow, string margin)
-    {
-        var inner = flow.Trim()[1..];
-        if (inner.EndsWith('}'))
-        {
-            inner = inner[..^1];
-        }
-
-        var pairs = new List<string>();
-        var current = new StringBuilder();
-        var quote = '\0';
-        var depth = 0;
-
-        foreach (var character in inner)
-        {
-            if (quote != '\0')
+            if (root is null)
             {
-                if (character == quote)
+                return new Workflow(false, null, null, []);
+            }
+
+            var env = Map(root, "env");
+            var enable = Scalar(env, EnableKey);
+            var enabled = enable is not null
+                && !enable.Equals("0", StringComparison.Ordinal)
+                && !enable.Equals("false", StringComparison.OrdinalIgnoreCase);
+
+            var jobs = new List<Job>();
+            foreach (var (key, node) in Entries(Map(root, "jobs")))
+            {
+                if (node is YamlMappingNode job)
                 {
-                    quote = '\0';
+                    jobs.Add(new Job(key, ReadSteps(job), DefaultWorkingDirectory(job)));
                 }
             }
-            else if (character is '\'' or '"')
-            {
-                quote = character;
-            }
-            else if (character is '{' or '[')
-            {
-                depth++;
-            }
-            else if (character is '}' or ']')
-            {
-                depth--;
-            }
-            else if (character == ',' && depth == 0)
-            {
-                pairs.Add(current.ToString());
-                current.Clear();
-                continue;
-            }
 
-            current.Append(character);
+            return new Workflow(
+                enabled,
+                DirectoryOf(Scalar(env, DumpNameKey)),
+                DefaultWorkingDirectory(root),
+                jobs);
         }
 
-        pairs.Add(current.ToString());
+        /// <summary>
+        /// Reads <c>defaults.run.working-directory</c>. GitHub allows it at the
+        /// workflow, the job and the step, and the nearest one wins.
+        /// </summary>
+        private static string? DefaultWorkingDirectory(YamlMappingNode node) =>
+            Scalar(Map(Map(node, "defaults"), "run"), "working-directory");
 
-        return pairs
-            .Select(pair => pair.Trim())
-            .Where(pair => pair.Length > 0)
-            .Select(pair => margin + pair)
-            .ToArray();
-    }
-
-    /// <summary>
-    /// Reads the value of the first structural line that carries the key.
-    /// A <c>|</c> or <c>&gt;</c> value pulls in the indented lines below it.
-    /// </summary>
-    private static string? Scalar(string[] lines, bool[] structural, string key)
-    {
-        for (var index = 0; index < lines.Length; index++)
+        private static List<Step> ReadSteps(YamlMappingNode job)
         {
-            if (!structural[index])
+            var steps = new List<Step>();
+            if (job.Children.TryGetValue(new YamlScalarNode("steps"), out var node)
+                && node is YamlSequenceNode sequence)
             {
-                continue;
+                steps.AddRange(sequence.Children.OfType<YamlMappingNode>().Select(entry => new Step(
+                    Scalar(entry, "uses"),
+                    Scalar(entry, "if"),
+                    Scalar(entry, "run"),
+                    Scalar(Map(entry, "with"), "path"),
+                    Scalar(entry, "working-directory"))));
             }
 
-            var trimmed = Key(lines[index]);
-            if (!trimmed.StartsWith(key + ":", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var value = trimmed[(key.Length + 1)..].Trim();
-            if (!IsBlockIndicator(value))
-            {
-                return Unquote(value);
-            }
-
-            var keyIndent = Indent(lines[index]);
-            var block = new List<string>();
-            for (var below = index + 1; below < lines.Length; below++)
-            {
-                if (lines[below].Trim().Length == 0)
-                {
-                    block.Add("");
-                    continue;
-                }
-
-                if (Indent(lines[below]) <= keyIndent)
-                {
-                    break;
-                }
-
-                block.Add(lines[below].TrimStart());
-            }
-
-            return string.Join("\n", block).Trim();
+            return steps;
         }
 
-        return null;
-    }
-
-    /// <summary>
-    /// The content of a structural line, less any trailing comment. A trailing
-    /// comment on a key line is legal YAML and must not hide the key.
-    /// </summary>
-    private static string Key(string line) => StripComment(line).Trim();
-
-    private static bool IsBlockIndicator(string value) =>
-        value is "|" or "|-" or "|+" or ">" or ">-" or ">+";
-
-    private static string Unquote(string value)
-    {
-        if (value.Length >= 2
-            && ((value[0] == '\'' && value[^1] == '\'') || (value[0] == '"' && value[^1] == '"')))
+        /// <summary>
+        /// The directory part of the dump file name, relative to the workspace.
+        /// </summary>
+        private static string? DirectoryOf(string? dumpName)
         {
-            return value[1..^1];
+            if (dumpName is null)
+            {
+                return null;
+            }
+
+            var segments = Regex.Replace(dumpName, WorkspacePattern, "")
+                .Split('/', '\\')
+                .Where(segment => segment.Length > 0)
+                .ToList();
+
+            return segments.Count >= 2 ? string.Join("/", segments[..^1]) : null;
         }
 
-        return value;
+        private static YamlMappingNode? Map(YamlMappingNode? node, string key) =>
+            node is not null && node.Children.TryGetValue(new YamlScalarNode(key), out var child)
+                ? child as YamlMappingNode
+                : null;
+
+        private static string? Scalar(YamlMappingNode? node, string key) =>
+            node is not null && node.Children.TryGetValue(new YamlScalarNode(key), out var child)
+                ? (child as YamlScalarNode)?.Value
+                : null;
+
+        private static IEnumerable<(string Key, YamlNode Node)> Entries(YamlMappingNode? node) =>
+            node is null
+                ? []
+                : node.Children
+                    .Where(entry => entry.Key is YamlScalarNode { Value: not null })
+                    .Select(entry => (((YamlScalarNode)entry.Key).Value!, entry.Value));
     }
-
-    /// <summary>
-    /// Marks the lines that carry mapping keys. A blank line and a comment line
-    /// are not structural. A line inside a block scalar is not structural either.
-    /// Shell text and prose thus never become a key.
-    /// </summary>
-    private static bool[] StructuralLines(string[] lines)
-    {
-        var structural = new bool[lines.Length];
-        var blockIndent = -1;
-
-        for (var index = 0; index < lines.Length; index++)
-        {
-            var trimmed = lines[index].TrimStart();
-            var indent = Indent(lines[index]);
-
-            if (blockIndent >= 0)
-            {
-                if (trimmed.Length == 0 || indent > blockIndent)
-                {
-                    continue;
-                }
-
-                blockIndent = -1;
-            }
-
-            if (trimmed.Length == 0 || trimmed.StartsWith('#'))
-            {
-                continue;
-            }
-
-            structural[index] = true;
-
-            var key = Key(lines[index]);
-            var colon = key.IndexOf(':', StringComparison.Ordinal);
-            if (colon >= 0 && IsBlockIndicator(key[(colon + 1)..].Trim()))
-            {
-                blockIndent = indent;
-            }
-        }
-
-        return structural;
-    }
-
-    private static int Indent(string line) => line.Length - line.TrimStart().Length;
-
-    private static string[] Lines(string yaml) =>
-        yaml.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 
     /// <summary>
     /// Reads every workflow file in <c>.github/workflows/</c> under the repo root.

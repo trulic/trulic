@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -84,9 +85,38 @@ public class WorkflowCrashDumpTests
     [Fact]
     public void CommittedWorkflow_ParsesEveryJobItDeclares()
     {
-        Assert.Equal(
-            ["suites", "timezone", "verification", "test", "benchmark-smoke", "no-solver-probe"],
-            WorkflowCrashDumps.JobNames(CommittedWorkflow()));
+        string[] expected =
+            ["suites", "timezone", "verification", "test", "benchmark-smoke", "no-solver-probe"];
+
+        var actual = WorkflowCrashDumps.JobNames(CommittedWorkflow());
+
+        Assert.True(
+            expected.SequenceEqual(actual, StringComparer.Ordinal),
+            "dotnet-tests.yml no longer declares the job list this test pins. Add or remove the "
+                + "job name here when you add or remove a job.\n"
+                + "pinned: " + string.Join(", ", expected) + "\n"
+                + "parsed: " + string.Join(", ", actual));
+    }
+
+    /// <summary>
+    /// A whole-corpus guard goes coarse as workflows are added: one file alone
+    /// keeps it green. This one asks the question of each file.
+    /// </summary>
+    [Fact]
+    public void EveryWorkflowThatNamesTheSwitch_ContributesAGatedJob()
+    {
+        var workflows = WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot());
+        var naming = workflows.Where(entry => WorkflowCrashDumps.NamesTheCrashDumpSwitch(entry.Yaml)).ToList();
+
+        Assert.NotEmpty(naming);
+
+        foreach (var entry in naming)
+        {
+            Assert.True(
+                WorkflowCrashDumps.GatedJobs([entry]).Count > 0,
+                entry.Workflow + " names the crash-dump switch, but the gate reads no `dotnet test` "
+                    + "job in it. The gate stopped checking that file.");
+        }
     }
 
     // ---- The dump directory --------------------------------------------------
@@ -124,8 +154,72 @@ public class WorkflowCrashDumpTests
             """;
 
         Assert.Null(WorkflowCrashDumps.DumpDirectory(absent));
-        Assert.Equal("", Report(absent));
-        Assert.Empty(WorkflowCrashDumps.GatedJobs([("ci.yml", absent)]));
+    }
+
+    /// <summary>
+    /// The rule that makes the mitigation self-maintaining. A new workflow that
+    /// runs tests and omits the env block is caught, not silently skipped.
+    /// </summary>
+    [Fact]
+    public void AWorkflowThatRunsTestsWithoutCrashDumps_IsReported()
+    {
+        var absent = """
+            jobs:
+              suites:
+                steps:
+                  - run: dotnet test src/A/A.csproj
+            """;
+
+        Assert.Equal(
+            "ci.yml job 'suites' runs `dotnet test`, but the workflow does not enable crash dumps",
+            Report(absent));
+
+        var disabled = CompleteJob.Replace(
+            "DOTNET_DbgEnableMiniDump: '1'", "DOTNET_DbgEnableMiniDump: '0'", StringComparison.Ordinal);
+
+        Assert.Equal(
+            "ci.yml job 'suites' runs `dotnet test`, but the workflow does not enable crash dumps",
+            Report(disabled));
+    }
+
+    [Fact]
+    public void ADumpNameWithNoDirectory_IsReported()
+    {
+        var yaml = CompleteJob.Replace(
+            "'${{ github.workspace }}/dumps/coredump.%p.dmp'", "'coredump.%p.dmp'", StringComparison.Ordinal);
+
+        Assert.Equal(
+            "ci.yml job 'suites' runs `dotnet test`, but DOTNET_DbgMiniDumpName names no directory",
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// GitHub reads defaults at the workflow, the job and the step. A create
+    /// moved by any of the three lands outside the dump path.
+    /// </summary>
+    [Fact]
+    public void WorkflowWorkingDirectory_MovesTheCreateAndIsReported()
+    {
+        var yaml = CompleteJob.Replace(
+            "jobs:\n", "defaults:\n  run:\n    working-directory: src\n\njobs:\n", StringComparison.Ordinal);
+
+        Assert.Equal(NoCreate, Report(yaml));
+    }
+
+    /// <summary>
+    /// YAML key order carries no meaning, so defaults below steps still apply.
+    /// </summary>
+    [Fact]
+    public void JobWorkingDirectoryBelowSteps_MovesTheCreateAndIsReported()
+    {
+        var yaml = CompleteJob + """
+
+            defaults:
+              run:
+                working-directory: src
+        """;
+
+        Assert.Equal(NoCreate, Report(yaml));
     }
 
     // ---- Presence is not reachability ----------------------------------------
@@ -257,6 +351,62 @@ public class WorkflowCrashDumpTests
         Assert.Equal(NoCreate, Report(yaml));
     }
 
+    /// <summary>
+    /// A create earlier in the test step's own script shares that step's
+    /// condition. It runs first, so the dump directory is there.
+    /// </summary>
+    [Fact]
+    public void ACreateInTheTestStepsOwnScript_IsAccepted()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              suites:
+                steps:
+                  - name: Unit Tests
+                    run: |
+                      mkdir -p dumps
+                      dotnet test src/A/A.csproj
+
+                  - name: Upload crash dumps
+                    if: failure()
+                    uses: actions/upload-artifact@v4
+                    with:
+                      path: dumps/**
+            """;
+
+        Assert.Equal("", Report(yaml));
+    }
+
+    [Fact]
+    public void ACreateAfterTheTestInTheSameScript_IsReported()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              suites:
+                steps:
+                  - name: Unit Tests
+                    run: |
+                      dotnet test src/A/A.csproj
+                      mkdir -p dumps
+
+                  - name: Upload crash dumps
+                    if: failure()
+                    uses: actions/upload-artifact@v4
+                    with:
+                      path: dumps/**
+            """;
+
+        Assert.Equal(NoCreate, Report(yaml));
+    }
+
     // ---- Faults are named together -------------------------------------------
 
     [Fact]
@@ -346,6 +496,10 @@ public class WorkflowCrashDumpTests
     [Theory]
     [InlineData("if: success()")]
     [InlineData("if: ${{ github.event_name == 'push' }}")]
+    [InlineData("if: ${{ !failure() }}")]
+    [InlineData("if: ${{ !always() }}")]
+    [InlineData("if: ${{ failure() == false }}")]
+    [InlineData("if: ${{ cancelled() }}")]
     public void AnUploadThatSkipsFailedRuns_IsReported(string condition)
     {
         var yaml = CompleteJob.Replace("if: failure()", condition, StringComparison.Ordinal);
