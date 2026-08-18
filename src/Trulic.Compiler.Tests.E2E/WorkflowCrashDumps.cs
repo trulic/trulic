@@ -13,13 +13,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="WorkflowCrashDumpTests"/>.
 /// </summary>
 /// <remarks>
-/// <para>Two rules, both derived from the files:</para>
+/// <para>Two rules, both derived from the files.</para>
 /// <list type="number">
-/// <item>a workflow with a <c>dotnet test</c> job must enable crash dumps;</item>
-/// <item>each such job must create the dump directory before its first test
-/// step;</item>
-/// <item>each such job must upload that directory after its last test
+/// <item>A workflow with a <c>dotnet test</c> job must enable crash dumps.</item>
+/// <item>Each such job must create the dump directory before its first test
 /// step.</item>
+/// <item>Each such job must upload that directory after its last test step.</item>
 /// </list>
 /// <para>
 /// The reader sees only the commands a step spells out. A composite action
@@ -151,7 +150,8 @@ internal static class WorkflowCrashDumps
     /// <remarks>
     /// The check is positional, not an execution check. It reads where the
     /// create sits, not whether the shell reaches it. A create behind an
-    /// <c>if</c> in the script, or after an <c>exit</c>, still counts.
+    /// <c>if</c>, behind a <c>false &amp;&amp;</c>, or after an <c>exit</c>,
+    /// still counts.
     /// </remarks>
     private static bool Creates(Job job, Workflow workflow)
     {

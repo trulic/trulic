@@ -549,6 +549,7 @@ public class WorkflowCrashDumpTests
     [InlineData("if: always()")]
     [InlineData("if: ${{ !cancelled() }}")]
     [InlineData("if: ${{ success() || failure() }}")]
+    [InlineData("if: ${{ cancelled() == False }}")]
     public void AnUploadThatRunsAfterAFailedStep_IsAccepted(string condition)
     {
         var yaml = CompleteJob.Replace("if: failure()", condition, StringComparison.Ordinal);
