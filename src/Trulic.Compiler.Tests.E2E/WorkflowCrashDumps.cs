@@ -23,8 +23,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The reader sees only the commands a step spells out. A composite action
 /// (<c>uses: ./.github/actions/test</c>) hides its commands. A script file
-/// (<c>run: ./scripts/test.sh</c>) hides them too. Both stay outside the gate,
-/// because both also hide the command from every human reader.
+/// (<c>run: ./scripts/test.sh</c>) hides them too. A job that calls a reusable
+/// workflow carries no steps of its own. All three stay outside the gate,
+/// because all three hide the command from every human reader. A called
+/// workflow in this directory is still gated as its own file.
 /// </para>
 /// </remarks>
 internal static class WorkflowCrashDumps
