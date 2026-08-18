@@ -11,7 +11,7 @@ Trulic generates always up to date documentation from the source.
 - Never narrate in a comment. Do not write what an earlier revision did, what you rejected, or what a review found. That belongs in the pull request body.
 - Cite the test that re-takes a measurement. Do not restate the measurement's result. A stale number cannot fail. A named test can.
 - Cite a design rule; do not restate it. One surface states the rule. Every other surface points at that surface with a `<see cref="..."/>`, a probe id, or a named test. A `cref` breaks when its target moves. A paraphrase does not (#813).
-- Keep every citation load-bearing. `GenerateDocumentationFile` is on, so an unresolvable `cref` fails the build. `CitationIntegrityTests` resolves the citations a `cref` cannot reach: a test name and a probe id. That gate finds no uncited paraphrase; read its summary for the limit.
+- Keep every citation load-bearing, and know what is not. `GenerateDocumentationFile` is on, so an unresolvable `cref` fails the build. `CitationIntegrityTests` adds the two a `cref` cannot reach: a test type name and a `probes/` id. Nothing gates the rest. A target in an assembly your project cannot reference must become plain text, and that text is a paraphrase. Prefer a `cref` whenever a project edge exists. No gate finds an uncited paraphrase.
 - Do not create examples for everything, prefer fewer examples with better descriptions
 - Do not mention older versions or iterations
 - Do not mention alternatives that were considered

@@ -278,7 +278,7 @@ public static class ParserEmitter
     /// into <paramref name="assignTo"/>, accumulating into <c>errors</c> and
     /// setting <paramref name="okFlag"/> true on success. When
     /// <paramref name="redact"/> is set (a value under a <c>@PII</c> field), the
-    /// offending value never reaches a <c>ParseError</c>'s Message/Meta —
+    /// offending value never reaches a <see cref="Trulic.Runtime.ParseError"/>'s Message/Meta —
     /// for the whole subtree.
     /// </summary>
     private static void EmitParseValue(

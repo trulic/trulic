@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -30,26 +31,29 @@ public class CitationIntegrityTests
 {
     private static readonly Regex TestTypeCitation = new(@"\b([A-Z]\w*Tests)\b", RegexOptions.Compiled);
     private static readonly Regex ProbeCitation = new(@"\bprobes/([A-Za-z0-9][\w.-]*)", RegexOptions.Compiled);
-    private static readonly Regex DeclaredType = new(
-        @"\b(?:class|record|struct|interface)\s+([A-Za-z_]\w*)", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The floor under each extractor. A regex that silently stops matching
+    /// turns this gate green while every citation goes unchecked, so each test
+    /// asserts it still found roughly what the tree holds. The numbers are a
+    /// floor, not a count, so ordinary growth never touches them.
+    /// </summary>
+    private const int LeastTestTypeCitations = 80;
+
+    private const int LeastProbeCitations = 5;
 
     [Fact]
     public void EveryCitedTestTypeExists()
     {
-        var declared = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var path in SourceFiles())
-        {
-            foreach (Match match in DeclaredType.Matches(File.ReadAllText(path)))
-            {
-                declared.Add(match.Groups[1].Value);
-            }
-        }
-
+        var declared = DeclaredTypeNames();
         var report = new StringBuilder();
+        var cited = 0;
+
         foreach (var (path, line, text) in Comments())
         {
             foreach (Match match in TestTypeCitation.Matches(text))
             {
+                cited++;
                 if (!declared.Contains(match.Groups[1].Value))
                 {
                     report.AppendLine(
@@ -57,6 +61,11 @@ public class CitationIntegrityTests
                 }
             }
         }
+
+        Assert.True(
+            cited >= LeastTestTypeCitations,
+            $"Found only {cited} cited test types, below the floor of {LeastTestTypeCitations}. "
+            + "The extractor stopped matching, so this gate proves nothing. Repair it before you lower the floor.");
 
         Assert.True(report.Length == 0, $"A cited test does not exist:\n{report}");
     }
@@ -68,27 +77,46 @@ public class CitationIntegrityTests
         // file. Both are real targets, so accept any entry.
         var probes = Directory
             .EnumerateFileSystemEntries(Path.Combine(GoldenFile.RepoRoot(), "probes"))
-            .Select(Path.GetFileName)
-            .ToHashSet(StringComparer.Ordinal)!;
+            .Select(entry => Path.GetFileName(entry) ?? string.Empty)
+            .ToHashSet(StringComparer.Ordinal);
 
         var report = new StringBuilder();
+        var cited = 0;
+
         foreach (var (path, line, text) in Comments())
         {
             foreach (Match match in ProbeCitation.Matches(text))
             {
-                var after = match.Index + match.Length;
-                if (after < text.Length && text[after] == '*')
+                var name = match.Groups[1].Value.TrimEnd('.', ',', ';', ')');
+                var end = match.Index + match.Length;
+                var isGlob = end < text.Length && text[end] == '*';
+                if (name.Length == 0)
                 {
                     continue;
                 }
 
-                var name = match.Groups[1].Value.TrimEnd('.', ',', ';', ')', '-');
-                if (name.Length > 0 && !probes.Contains(name))
+                cited++;
+                if (isGlob)
+                {
+                    // A glob is a citation too. It holds while the corpus keeps a
+                    // probe it names, and it rots the same way when none is left.
+                    if (!probes.Any(entry => entry.StartsWith(name, StringComparison.Ordinal)))
+                    {
+                        report.AppendLine(
+                            $"{Show(path)}:{line} cites probe glob '{name}', which matches no probe.");
+                    }
+                }
+                else if (!probes.Contains(name))
                 {
                     report.AppendLine($"{Show(path)}:{line} cites probe '{name}', which does not exist.");
                 }
             }
         }
+
+        Assert.True(
+            cited >= LeastProbeCitations,
+            $"Found only {cited} probe citations, below the floor of {LeastProbeCitations}. "
+            + "The extractor stopped matching, so this gate proves nothing. Repair it, do not lower the floor.");
 
         Assert.True(report.Length == 0, $"A cited probe does not exist:\n{report}");
     }
@@ -100,6 +128,11 @@ public class CitationIntegrityTests
     /// enough to join them fires on ordinary prose, so it reports far more
     /// noise than signal. This test records that number so the limit cannot be
     /// forgotten, and fails if the corpus stops supporting it.
+    ///
+    /// <para>This guards nothing. It is a record, and reading it as a health
+    /// check on the extractors is the error the tree already made: one count
+    /// over a whole corpus stays green while a member goes dark. The floor
+    /// that guards each extractor lives inside that extractor's own test.</para>
     /// </summary>
     [Fact]
     public void Citation_LimitIsRecordedNotHidden()
@@ -118,6 +151,32 @@ public class CitationIntegrityTests
             "The three wordings in #813 share only generic vocabulary. A detector built on that "
             + $"vocabulary must triage {subjectOnly} comment lines to find three. If this count has "
             + "collapsed, re-open the question of a paraphrase gate.");
+    }
+
+    /// <summary>
+    /// The second limit, as committed evidence rather than an intention.
+    /// Cross-surface VERBATIM duplication is detectable, unlike a paraphrase,
+    /// and this PR does not detect it. PR #824 shipped its program-root rule
+    /// as identical text in three surfaces, so a reader who corrects one
+    /// leaves two standing.
+    ///
+    /// <para>The fixture below is that shape. Unskip it with the detector that
+    /// closes the gap.</para>
+    /// </summary>
+    [Fact(Skip = "Requires #NNN: no gate finds verbatim cross-surface duplication")]
+    public void EveryRuleIsStatedVerbatimInOnePlaceOnly()
+    {
+        const string Rule =
+            "A module is a program root when no other module in the directory imports it.";
+
+        var restatements = Comments()
+            .Where(c => c.Text.Contains(Rule, StringComparison.Ordinal))
+            .Select(c => $"{Show(c.Path)}:{c.Line}")
+            .ToList();
+
+        Assert.True(
+            restatements.Count <= 1,
+            "One rule is stated verbatim in several surfaces:\n" + string.Join('\n', restatements));
     }
 
     private static string Show(string path) =>
@@ -151,8 +210,8 @@ public class CitationIntegrityTests
     private static IEnumerable<(string Path, int Line, string Text)> LinesInMarkdown()
     {
         var root = GoldenFile.RepoRoot();
-        var paths = Directory.EnumerateFiles(root, "*.md", SearchOption.TopDirectoryOnly)
-            .Concat(Directory.EnumerateFiles(Path.Combine(root, "docs"), "*.md", SearchOption.AllDirectories))
+        var paths = Directory
+            .EnumerateFiles(root, "*.md", SearchOption.AllDirectories)
             .Where(InScope);
 
         foreach (var path in paths)
@@ -166,16 +225,53 @@ public class CitationIntegrityTests
     }
 
     /// <summary>
-    /// A dated record is out of scope. CHANGELOG.md and an ADR both say what
-    /// was true on one day, and "we deleted X" stays correct after X goes. A
-    /// live design surface must not name a thing that no longer exists.
+    /// Derived from the whole tree, never an allow-list of directories: a
+    /// listed set silently omits the next Markdown file someone adds, and
+    /// <c>probes/README.md</c> was already outside one.
+    ///
+    /// <para>Two kinds drop out, for two different reasons. Derived or
+    /// vendored trees are not ours to repair: build output, an installed
+    /// package, and machine-rendered docs. A dated record is not wrong to name
+    /// a thing that has gone: CHANGELOG.md and an ADR both say what was true on
+    /// one day, so "we deleted X" stays correct after X goes. A live design
+    /// surface gets neither excuse.</para>
     /// </summary>
     private static bool InScope(string path)
     {
         var normalized = path.Replace('\\', '/');
-        return !normalized.Contains("/docs/generated/", StringComparison.Ordinal)
-            && !normalized.Contains("/docs/adr/", StringComparison.Ordinal)
+
+        string[] derivedOrVendored =
+        [
+            "/bin/", "/obj/", "/node_modules/", "/docs/generated/", "/.git/",
+        ];
+
+        if (derivedOrVendored.Any(normalized.Contains))
+        {
+            return false;
+        }
+
+        return !normalized.Contains("/docs/adr/", StringComparison.Ordinal)
             && !normalized.EndsWith("/CHANGELOG.md", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Every type name the tree declares, read from the syntax tree rather than
+    /// from raw text. A regex over file text counts a name inside a comment or
+    /// a string literal, so a citation could satisfy itself.
+    /// </summary>
+    private static HashSet<string> DeclaredTypeNames()
+    {
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in SourceFiles())
+        {
+            var root = CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetRoot();
+            foreach (var node in root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
+            {
+                declared.Add(node.Identifier.ValueText);
+            }
+        }
+
+        return declared;
     }
 
     private static IEnumerable<(string Path, int Line, string Text)> CommentsInSource()

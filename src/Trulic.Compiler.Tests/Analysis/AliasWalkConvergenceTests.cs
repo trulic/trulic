@@ -193,7 +193,7 @@ public class AliasWalkConvergenceTests
     /// that reuses an EXISTING <c>DomainOf</c> call site in an already-listed
     /// file and never names <c>BaseType</c> itself moves no count. A textual
     /// gate cannot close that. It is a safety net, not the fix — the fix is that
-    /// <see cref="Compiler.Analysis.VariantDomains"/><c>.ResolveThroughAliases</c> owns scope
+    /// <see cref="Compiler.Analysis.VariantDomains.ResolveThroughAliases"/> owns scope
     /// continuation, so a consumer receives the scope as a parameter instead of
     /// rediscovering the rule, and that is pinned by tests which EXECUTE.
     /// </para>
