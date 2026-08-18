@@ -2310,6 +2310,7 @@ public static class TransitionAnalyzer
     /// subject's own declared type, and — since #620 made such subjects lower —
     /// the union reached by walking an alias chain (<c>type Doc: DocStatus</c>),
     /// which the alias renames.
+    /// </para>
     /// <para>
     /// The alias chain is walked for the non-union domain too: it resolves the
     /// declared type to its base so a subject can be recognised as Boolean

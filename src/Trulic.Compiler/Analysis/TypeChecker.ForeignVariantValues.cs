@@ -1214,7 +1214,7 @@ public sealed partial class TypeChecker
     /// still unguarded — the same omission twice, because "remember to check the
     /// set" is a rule a new resolution path cannot inherit. The backing maps are
     /// private and the only way to read them is through
-    /// <see cref="LookupDomain"/> / <see cref="LookupAliasBase"/> /
+    /// <see cref="LookupDomain"/> / <see cref="LookupAlias"/> /
     /// <see cref="LookupAggregate"/>, each of which declines an ambiguous name
     /// before answering. <c>AmbiguityGuardConvergenceTests</c> enumerates every
     /// SYMBOL KIND this rule resolves and asserts each one declines.

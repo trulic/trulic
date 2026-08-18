@@ -278,7 +278,7 @@ public static class ParserEmitter
     /// into <paramref name="assignTo"/>, accumulating into <c>errors</c> and
     /// setting <paramref name="okFlag"/> true on success. When
     /// <paramref name="redact"/> is set (a value under a <c>@PII</c> field), the
-    /// offending value never reaches a <see cref="ParseError"/>'s Message/Meta —
+    /// offending value never reaches a <c>ParseError</c>'s Message/Meta —
     /// for the whole subtree.
     /// </summary>
     private static void EmitParseValue(
@@ -708,7 +708,7 @@ public static class ParserEmitter
     /// shared one widens in both directions, and the pattern edges are the
     /// other one: the walk this replaced visited a match's subject, guards and
     /// arm bodies but never <c>arm.Pattern</c>, so riding
-    /// <see cref="AstWalk.Children"/> would newly count a payload binder
+    /// <see cref="Analysis.AstWalk.Children"/> would newly count a payload binder
     /// (<c>Active(Level) =&gt; true</c>) as a read of a field named
     /// <c>Level</c>. That is over-approximation on the SAFE side for
     /// placement — a surplus name can only defer a check past every field it

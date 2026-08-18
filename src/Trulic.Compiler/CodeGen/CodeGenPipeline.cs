@@ -20,7 +20,7 @@ namespace Trulic.Compiler.CodeGen;
 /// for every module in one fixed order. A second implementation of this loop
 /// is a drift hazard — route new callers through here instead.
 /// <para>
-/// <see cref="Trulic.Compiler.Tests.E2E.CodegenPathParityTests"/> pins the
+/// <c>CodegenPathParityTests</c> pins the
 /// invariant by running the real source generator and the CLI emit path over a
 /// shared corpus and asserting identical <c>(HintName, SourceText)</c> maps.
 /// </para>

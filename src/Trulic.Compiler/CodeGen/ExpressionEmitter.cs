@@ -922,7 +922,7 @@ public static class ExpressionEmitter
     /// reads identically to `Contact.Email.length` under
     /// `import Probe.Contact`. Stripping the wrong one re-binds the reference —
     /// to a static member that may well compile, silently changing what the
-    /// expression means. So the binder (<see cref="Binding.BoundNames"/>) owns
+    /// expression means. So the binder (<see cref="Analysis.Binding.BoundNames"/>) owns
     /// that question, and a collision declines the strip: the qualified form
     /// then still fails to build, loudly, exactly as it did before #593.
     /// </para>

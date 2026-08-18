@@ -2616,7 +2616,7 @@ internal static class UfcsRewriter
 
     /// <summary>
     /// The number of <c>.Value</c> unwraps needed to reach the underlying
-    /// primitive of <paramref name="typeName"/>: 1 for an alias directly over a
+    /// primitive of <paramref name="type"/>: 1 for an alias directly over a
     /// primitive, more when the alias's base is itself an alias
     /// (<c>type Cents: Integer; type Amount: Cents</c>). Relational and constant
     /// C# patterns only apply to the primitive, so an alias-typed match/table

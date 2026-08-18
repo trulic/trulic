@@ -431,7 +431,7 @@ public record ForallBinding(
 /// everywhere — <c>null</c> when omitted, and omission is never a diagnostic.
 /// When present it is unique within its containing declaration and matches
 /// <c>[a-zA-Z][a-zA-Z0-9_-]*</c> (1–48 chars); validated by
-/// <see cref="T:Trulic.Compiler.Analysis.CheckLabelAnalyzer"/>.
+/// <see cref="Analysis.CheckLabelAnalyzer"/>.
 /// </param>
 public record CheckClause(
     string? Label,
@@ -473,7 +473,7 @@ public record FieldAliasMapping(
 /// its return type. <c>null</c> (the default) means the fold is TOTAL: the
 /// emitted <c>Apply</c> returns the state itself, and any reject-capable
 /// operation in <c>init</c> or a <c>when</c> handler is
-/// <see cref="F:Trulic.Compiler.Diagnostics.DiagnosticCodes.ProjectionRejectionWithoutContract"/>.
+/// <see cref="Diagnostics.DiagnosticCodes.ProjectionRejectionWithoutContract"/>.
 /// When present the fold's result type becomes <c>Result&lt;State, E&gt;</c>
 /// and <c>Replay</c> SHORT-CIRCUITS on the first rejection: the events after
 /// it are never applied and the read model is not advanced.

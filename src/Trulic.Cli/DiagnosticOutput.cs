@@ -32,7 +32,7 @@ internal static class DiagnosticOutput
     /// (<c>ERR TRULICxxxx file(line,col): message</c>).
     /// <para>
     /// <paramref name="sourceFile"/> is <b>required, not optional</b>: a
-    /// <see cref="SourceLocation"/> carries only line/column, so the same
+    /// <c>SourceLocation</c> carries only line/column, so the same
     /// position is ambiguous across a multi-file project. Forcing every caller
     /// to name the owning file — or pass <c>null</c> for a diagnostic that has
     /// no single source, e.g. a <c>trulic.json</c> config error — keeps that

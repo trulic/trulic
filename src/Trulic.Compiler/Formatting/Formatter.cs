@@ -41,7 +41,7 @@ public static class Formatter
     /// <summary>
     /// Formats a module that has already been lexed and parsed, reusing the
     /// supplied <see cref="LexResult"/> (for its comment trivia) and
-    /// <see cref="ModuleDecl"/> rather than repeating the lex+parse. Callers
+    /// <see cref="Ast.ModuleDecl"/> rather than repeating the lex+parse. Callers
     /// pass a successfully parsed, error-free module; <paramref name="source"/>
     /// is still needed to preserve its original line ending.
     /// </summary>

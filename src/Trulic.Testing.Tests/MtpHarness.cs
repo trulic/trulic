@@ -21,8 +21,8 @@ namespace Trulic.Testing.Tests;
 /// constructors internal, so the harness reflects on them. That is deliberate:
 /// the alternative is asserting against a private seam, which would leave the
 /// contract the platform actually calls untested. A shape change in the
-/// platform fails <c>MtpHarnessTests</c> with the constructor it could not
-/// find, not with a puzzling null.
+/// platform fails <see cref="SessionSafetyTests"/> with the constructor it
+/// could not find, not with a puzzling null.
 /// </para>
 /// </summary>
 internal static class MtpHarness
