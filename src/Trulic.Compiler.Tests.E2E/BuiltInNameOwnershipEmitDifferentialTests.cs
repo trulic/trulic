@@ -137,12 +137,28 @@ public class BuiltInNameOwnershipEmitDifferentialTests
     /// Both sides are read from the parsed fixture. So a drift to another
     /// declaration kind fails here.
     /// </para>
+    /// <para>
+    /// The two predicates are asked directly as well. The AST assertions never
+    /// ask whether the name is built-in, so a pair renamed to an ordinary name
+    /// satisfies them. Measured: that rename leaves them green.
+    /// </para>
     /// </summary>
     [Fact]
     public void ThePair_SitsOnTheCellTheTwoPredicatesDisagreeOn()
     {
-        var claiming = TrulicParser.Parse(Source(claims: true)).Declarations;
-        var builtIn = TrulicParser.Parse(Source(claims: false)).Declarations;
+        var claimingModule = TrulicParser.Parse(Source(claims: true));
+        var builtInModule = TrulicParser.Parse(Source(claims: false));
+        var claiming = claimingModule.Declarations;
+        var builtIn = builtInModule.Declarations;
+
+        // The two predicates themselves, over the fixture. The AST assertions
+        // below cannot see this: they never ask whether the name is BUILT-IN.
+        // A pair renamed to an ordinary name would satisfy them and pin
+        // nothing.
+        var analysis = ModuleAnalysis.Build(claimingModule);
+        Assert.True(analysis.DeclarationClaimsBuiltInName(Scalar));
+        Assert.False(analysis.RebindsBuiltInName(Scalar));
+        Assert.False(ModuleAnalysis.Build(builtInModule).DeclarationClaimsBuiltInName(Scalar));
 
         Assert.Equal(builtIn.Count + 1, claiming.Count);
 
