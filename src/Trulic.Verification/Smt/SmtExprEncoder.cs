@@ -384,8 +384,9 @@ internal sealed class SmtExprEncoder
             "-" => TrackArithmetic(_ctx.MkSub(ToArith(left), ToArith(right)), width, temporal),
             "*" => TrackArithmetic(_ctx.MkMul(ToArith(left), ToArith(right)), width, temporal),
             "/" => throw new EncoderUnknownException("`/` is not encoded by the SMT expression encoder"),
-            "==" => Equate(left, right, SharedBaseType("==", left, right)),
-            "!=" => _ctx.MkNot(Equate(left, right, SharedBaseType("!=", left, right))),
+            "==" => Equate(left, right, SharedBaseType("==", BaseTypeOf(left), BaseTypeOf(right))),
+            "!=" => _ctx.MkNot(
+                Equate(left, right, SharedBaseType("!=", BaseTypeOf(left), BaseTypeOf(right)))),
             "<" => Compare("<", left, right, _ctx.MkLt),
             "<=" => Compare("<=", left, right, _ctx.MkLe),
             ">" => Compare(">", left, right, _ctx.MkGt),
@@ -401,7 +402,7 @@ internal sealed class SmtExprEncoder
     private BoolExpr Compare(
         string op, Expr left, Expr right, Func<ArithExpr, ArithExpr, BoolExpr> build)
     {
-        SharedBaseType(op, left, right);
+        SharedBaseType(op, BaseTypeOf(left), BaseTypeOf(right));
         return build(ToArith(left), ToArith(right));
     }
 
@@ -415,14 +416,12 @@ internal sealed class SmtExprEncoder
     // temporal domain, so they still compare. `Duration` carries none either,
     // because a `TimeSpan` spans the whole `Int64` the width bound asserts.
     // The row-expectation operator in `SmtEncoder.BuildComparison` reaches the
-    // same question without building a term here.
-    internal void RefuseCrossDomainComparison(string op, Expr left, Expr right)
-        => SharedBaseType(op, left, right);
-
-    private string? SharedBaseType(string op, Expr left, Expr right)
+    // same question, and it knows the row's DECLARED result type. A term tag is
+    // the wrong source there: `TrackArithmetic` writes one only when
+    // `ClassifyTemporalArithmetic` answers, so a body of `n + 0` erases it and
+    // the comparison went unchecked.
+    internal static string? SharedBaseType(string op, string? a, string? b)
     {
-        var a = BaseTypeOf(left);
-        var b = BaseTypeOf(right);
         if (a is null) return b;
         if (b is null) return a;
         if (string.Equals(a, b, StringComparison.Ordinal)) return a;

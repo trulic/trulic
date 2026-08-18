@@ -311,9 +311,15 @@ public class ProofRowTypeTests : IDisposable
     }
 
     /// <summary>
-    /// The ORDERING arm of the comparison rule. `IsTemporalBase` names
-    /// `Instant` and `Duration` only, so the analyzer declines every `Date`,
-    /// `Time` and `DateTime` pair and this reaches the encoder.
+    /// The ORDERING arm of the in-expression comparison rule, reached through
+    /// the `where` clause. `IsTemporalBase` names `Instant` and `Duration`
+    /// only, so the analyzer declines every `Date`, `Time` and `DateTime` pair
+    /// and this reaches the encoder.
+    /// <para>
+    /// The refusal names `&lt;`, the `where` operator, NOT the row's `&lt;=`. The
+    /// row arm is held by
+    /// <see cref="ARowOperatorComparingTwoHostRanges_IsRefused"/>.
+    /// </para>
     /// </summary>
     [Fact]
     public void AnOrderingComparisonAcrossTwoHostRanges_IsRefused()
@@ -370,6 +376,105 @@ public class ProofRowTypeTests : IDisposable
         Assert.Equal(
             VerificationState.Verified,
             Single(run, "an_int32_field_fills_an_integer_slot").State);
+    }
+
+    /// <summary>
+    /// A CALLEE's parameter slot. The row slot and the callee slot are the
+    /// same question, and the callee one had neither a rule nor a seed. A
+    /// `where` clause calling `Shift(0, a, b)` put an untyped literal in an
+    /// `Instant` parameter, so the overflow obligation read `Int64`.
+    /// </summary>
+    [Fact]
+    public void ACallThatFillsATimelineParameterWithALiteral_IsRefused()
+    {
+        var run = Run("""
+            module Test.CalleeSlot
+
+            pure Shift(at: Instant, a: Instant, b: Instant): Instant
+              verify "a zero window leaves the instant alone" {
+                ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
+              }
+            {
+              return at + (b - a);
+            }
+
+            pure Echo(n: Integer): Integer
+              verify "echo" {
+                (5) == 5
+              }
+              proof "a literal fills the callee instant slot" forall (n: Integer, a: Instant, b: Instant) where Shift(0, a, b) >= a {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Refused,
+            Single(run, "a_literal_fills_the_callee_instant_slot").State);
+    }
+
+    /// <summary>
+    /// The row operator must read the DECLARED result type, not the term's tag.
+    /// `TrackArithmetic` writes a tag only when `ClassifyTemporalArithmetic`
+    /// answers, so a body of `n + 0` leaves none. Keyed on the tag, the rule
+    /// went silent and the claim discharged against the `Instant` bound again.
+    /// <para>
+    /// The body differs from
+    /// <see cref="ARowOperatorComparingTwoHostRanges_IsRefused"/> by `+ 0`
+    /// alone.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void ARowOperatorWhoseResultTagWasErasedByArithmetic_IsStillRefused()
+    {
+        var run = Run("""
+            module Test.TagErased
+
+            pure Echo(n: Integer, q: Instant): Integer
+              verify "echo" {
+                (5, "2026-01-01T00:00:00Z") == 5
+              }
+              proof "a big integer is at or above every instant" forall (n: Integer, q: Instant) where n >= 3155378975999999999 {
+                (n, q) >= q
+              }
+            {
+              return n + 0;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Refused,
+            Single(run, "a_big_integer_is_at_or_above_every_instant").State);
+    }
+
+    /// <summary>
+    /// The row's `==` and `!=` arms returned before the host-range test.
+    /// `Equate` does not make it either: it expands ONE declared type over both
+    /// sides rather than asking whether the two agree.
+    /// </summary>
+    [Fact]
+    public void ARowInequalityAcrossTwoHostRanges_IsRefused()
+    {
+        var run = Run("""
+            module Test.RowNotEquals
+
+            pure Echo(n: Integer, q: Instant): Integer
+              verify "echo" {
+                (5, "2026-01-01T00:00:00Z") == 5
+              }
+              proof "a big integer is never an instant" forall (n: Integer, q: Instant) where n >= 3155378975999999999 {
+                (n, q) != q
+              }
+            {
+              return n;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Refused,
+            Single(run, "a_big_integer_is_never_an_instant").State);
     }
 
     private readonly List<string> _dirs = new();

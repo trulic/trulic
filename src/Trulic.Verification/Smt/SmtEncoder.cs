@@ -649,32 +649,7 @@ internal sealed class SmtEncoder : IDisposable
             // a proof could put an `Instant` binding in an `Integer` slot, and
             // the body then computed with a term carrying the `Instant` host
             // range — a false `Verified` (ADR-0029).
-            var slotBase = _analysis.ResolveBaseTypeName(_function.Params[i].Type.Name);
-            var writtenBase = _exprEncoder.BaseTypeOf(inputExpr);
-            var slotDomain = slotBase is null ? null : SmtTypeMapping.TemporalDomain(slotBase);
-            if (slotBase is not null && writtenBase is not null
-                && !string.Equals(slotBase, writtenBase, StringComparison.Ordinal)
-                && !Nullable.Equals(slotDomain, SmtTypeMapping.TemporalDomain(writtenBase)))
-            {
-                throw new EncoderRefusalException(
-                    $"row input {i + 1} is a `{writtenBase}`, and parameter "
-                    + $"`{_function.Params[i].Name}` is a `{slotBase}`. The two carry "
-                    + "different host ranges");
-            }
-
-            // A slot with a host range takes a value that CARRIES that range.
-            // An input the encoder cannot type is not one: no timeline literal
-            // encodes, so a row input with no base type is an integer term. It
-            // reached the slot untagged, the obligation then read `Int64`
-            // instead of the slot's range, and an overflowing shift reported
-            // `Verified`. Refusing states what the encoder knows.
-            if (slotDomain is not null && writtenBase is null)
-            {
-                throw new EncoderRefusalException(
-                    $"row input {i + 1} carries no type the encoder can read, and parameter "
-                    + $"`{_function.Params[i].Name}` is a `{slotBase}`. A `{slotBase}` slot "
-                    + "takes a value that carries its host range");
-            }
+            RefuseSlotMismatch(inputExpr, _function.Params[i], $"row input {i + 1}");
             callEnv.Bind(_function.Params[i].Name, inputExpr);
         }
         regions.Add(new DefectRegion(tupleStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
@@ -753,6 +728,49 @@ internal sealed class SmtEncoder : IDisposable
         return new RowEncoding(goal, regions);
     }
 
+    // A parameter SLOT owns the host range, and the caller may write any
+    // expression into it. A `verify` row is emitted, so Roslyn rejects a row
+    // that fills a `long` slot with a `DateTimeOffset`. A `proof` row, a
+    // `where` clause and a call inside either are never emitted, and the
+    // analyzer does not type-check them. So the encoder states the rule for
+    // every slot it binds (ADR-0029).
+    //
+    // Two ways to fail it. The written value carries a DIFFERENT host range,
+    // which is a category error. Or it carries NONE, and a slot with a range
+    // takes a value that has one — no timeline literal encodes, so an untyped
+    // input is a plain integer term, and binding it read the obligation at
+    // `Int64` instead of the slot's range.
+    //
+    // Refusing, rather than seeding the slot's type onto the term. `SeedBaseType`
+    // keys on the hash-consed `Expr.Id`, so seeding here would retype that term
+    // everywhere else it appears, and a correct sibling row would then refuse
+    // with a reason that is false of it.
+    private void RefuseSlotMismatch(Expr written, ParamDecl slot, string what)
+    {
+        var slotBase = _analysis.ResolveBaseTypeName(slot.Type.Name);
+        if (slotBase is null) return;
+        var slotDomain = SmtTypeMapping.TemporalDomain(slotBase);
+        var writtenBase = _exprEncoder.BaseTypeOf(written);
+
+        if (writtenBase is not null
+            && !string.Equals(slotBase, writtenBase, StringComparison.Ordinal)
+            && !Nullable.Equals(slotDomain, SmtTypeMapping.TemporalDomain(writtenBase)))
+        {
+            throw new EncoderRefusalException(
+                $"{what} is a `{writtenBase}`, and parameter `{slot.Name}` is a "
+                + $"`{slotBase}`. The two carry different host ranges");
+        }
+
+        if (slotDomain is not null && writtenBase is null)
+        {
+            throw new EncoderRefusalException(
+                $"{what} carries no type the encoder can read, and parameter "
+                + $"`{slot.Name}` is a `{slotBase}`. A `{slotBase}` slot takes a value "
+                + "that carries its host range");
+        }
+
+    }
+
     private BoolExpr BuildComparison(Expr lhs, Expr rhs, string op)
     {
         // Row expectations compare through the same declared-equality expansion
@@ -761,17 +779,20 @@ internal sealed class SmtEncoder : IDisposable
         // The row's left side is the enclosing function's result, so its
         // declared type is known here and never has to be guessed from a sort.
         var rowType = _analysis.ResolveBaseTypeName(_function.ReturnType.Name);
-        if (op == "==") return _exprEncoder.Equate(lhs, rhs, rowType);
-        if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs, rowType));
+        // The row's left side is the function RESULT, so its declared type is
+        // known here and is the right source. A term tag is not: ordinary
+        // `Integer` arithmetic in the body leaves no tag, and reading one let
+        // `(n, q) >= q` compare an `Integer` result against an `Instant`.
+        // Every operator runs it, `==` and `!=` included — those two returned
+        // before the test, and `Equate` expands ONE declared type over both
+        // sides rather than comparing the two.
+        var shared = SmtExprEncoder.SharedBaseType(
+            op, rowType ?? _exprEncoder.BaseTypeOf(lhs), _exprEncoder.BaseTypeOf(rhs));
+        if (op == "==") return _exprEncoder.Equate(lhs, rhs, shared ?? rowType);
+        if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs, shared ?? rowType));
 
         if (lhs is ArithExpr la && rhs is ArithExpr ra)
         {
-            // The row's own operator is a comparison like any other, so it runs
-            // the same host-range test. No `BinaryExpr` node exists for it, so
-            // the analyzer never sees it either — `(n) >= q` over an `Integer`
-            // result and an `Instant` binding discharged against a bound only
-            // the `Instant` has.
-            _exprEncoder.RefuseCrossDomainComparison(op, lhs, rhs);
             return op switch
             {
                 "<" => _ctx.MkLt(la, ra),
@@ -1033,6 +1054,8 @@ internal sealed class SmtEncoder : IDisposable
         for (int i = 0; i < callee.Params.Count; i++)
         {
             var argExpr = Encode(call.Arguments[i], env);
+            RefuseSlotMismatch(
+                argExpr, callee.Params[i], $"argument {i + 1} to `{callee.Name}`");
             // The callee body computes with its parameter as the DECLARED type;
             // seed that width so inlined arithmetic is checked at the callee's
             // width, not the caller argument's (ADR-0009).
