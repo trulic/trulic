@@ -388,11 +388,11 @@ public static class ExpressionEmitter
 
     /// <summary>
     /// The BUILT-IN names this module declares AND lands in C# under (#795). A
-    /// module may declare <c>union DayOfWeek</c>, and its variants must then
-    /// emit against the declared union rather than against the runtime type —
-    /// otherwise exhaustiveness and emission disagree about one program. A
-    /// <c>trait</c> or a <c>tag</c> of the name takes a different C# name, so
-    /// the emitted <c>DayOfWeek</c> still reads the runtime type.
+    /// module may declare <c>union DayOfWeek</c>. Its variants must then emit
+    /// against the declared union rather than against the runtime type.
+    /// Otherwise exhaustiveness and emission disagree about one program. A
+    /// <c>trait</c> or a <c>tag</c> of the name takes a different C# name. The
+    /// emitted <c>DayOfWeek</c> there still reads the runtime type.
     /// </summary>
     [System.ThreadStatic]
     private static IReadOnlyCollection<string>? _namesOwnedInCSharp;

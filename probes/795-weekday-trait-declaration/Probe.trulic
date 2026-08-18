@@ -8,6 +8,9 @@ rationale {
   795-weekday-tag-declaration pins the tag half and carries the rest of the
   rationale (#795, ADR-0029). One program in each directory, because
   expected.txt classifies the whole directory.
+
+  795-weekday-trait-declaration-imported crosses the same kind against an
+  IMPORTED declaration.
 }
 
 trait DayOfWeek {

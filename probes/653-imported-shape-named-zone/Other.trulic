@@ -1,0 +1,14 @@
+module Probe.Other
+
+rationale {
+  The shape lives here, so the importing module reaches the name through a
+  `using` rather than through its own namespace.
+}
+
+shape Zone {
+  Label: String
+
+  example Ex {
+    Label: "UTC"
+  }
+}

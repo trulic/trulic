@@ -120,19 +120,26 @@ public sealed class Zone : IEquatable<Zone>
     /// <para>
     /// This member is part of the HOST ABI, not of the Trulic surface. Emitted
     /// code calls it, and it is public only because that code lives in another
-    /// assembly. A Trulic module cannot reach it: <c>ZoneConstructors</c> owns
-    /// the three spellings a module may write, and
-    /// <c>ZoneConstructorAnalyzer</c> refuses every other member of
-    /// <c>Zone</c>.
+    /// assembly. A Trulic module reaches it through neither spelling.
+    /// <c>ZoneConstructors</c> owns the three spellings a module may write, and
+    /// <c>ZoneConstructorAnalyzer</c> refuses every other member on the
+    /// <c>Zone.</c> spelling. On a <c>Zone</c>-typed VALUE receiver,
+    /// <c>z.Named("…")</c> is <c>TRULIC2002</c> instead. That name is neither
+    /// an intrinsic nor a known function.
     /// </para>
     /// <para>
-    /// That refusal is what keeps the throw unreachable from Trulic, and it is
+    /// Those two refusals keep the throw unreachable from Trulic. They are
     /// load-bearing rather than tidiness. <c>Zone</c> is a built-in type name,
-    /// so no other analyzer reports a member of it — a module writing
+    /// so no other analyzer reports a member of it. A module writing
     /// <c>Zone.Named("Not/AZone")</c> would otherwise pass analysis, pass
     /// Roslyn, and throw at run time.
     /// <c>ZoneSurfaceRefusalTests.TheRuntimeEntryPoint_IsUnreachableFromTrulic</c>
     /// executes that case.
+    /// </para>
+    /// <para>
+    /// The value spelling stays OPEN for a member the runtime answers, such as
+    /// <c>z.Id</c>. That route is #739, and
+    /// <c>probes/739-zone-value-receiver-reads-the-host</c> pins it.
     /// </para>
     /// </summary>
     /// <exception cref="ArgumentException">The bundled release carries no such

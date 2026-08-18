@@ -208,8 +208,8 @@ public class ZoneConstructorAnalyzerTests
     }
 
     /// <summary>
-    /// The RENDERING §3.12 gives every value stays legal on a zone, and it is
-    /// the only member name that does.
+    /// The RENDERING §3.12 gives every value stays legal on a <c>Zone.</c>
+    /// path, and it is the only member name that does there.
     /// <para>
     /// <c>ZoneSurfaceRefusalTests.EveryIntrinsicOnAZone_IsSilentOrRefused</c>
     /// crosses the whole intrinsic vocabulary against emitted C# that Roslyn
@@ -233,8 +233,9 @@ public class ZoneConstructorAnalyzerTests
     /// The gate reads the HEAD of the path. A <c>Zone.</c> head is a site. A
     /// <c>Zone</c>-typed VALUE is not, so the closed surface holds for the
     /// <c>Zone.</c> spelling alone. That route is #739, untyped member access,
-    /// which reaches <c>String</c>, <c>Decimal</c> and <c>Uuid</c> too;
-    /// <c>probes/795-zone-value-receiver</c> pins it.
+    /// which reaches <c>String</c>, <c>Decimal</c> and <c>Uuid</c> too.
+    /// <c>probes/795-zone-value-receiver</c> pins the half Roslyn refuses, and
+    /// <c>probes/739-zone-value-receiver-reads-the-host</c> the half it takes.
     /// </para>
     /// <para>
     /// The emitter lowers the last segment of a qualified name alone, so
@@ -251,11 +252,31 @@ public class ZoneConstructorAnalyzerTests
         "z",
     ];
 
+    /// <summary>
+    /// The shapes above are hand-written, so a fourth constructor would miss
+    /// the grid without failing anything. <c>ZoneConstructors.All</c> owns the
+    /// spellings, and this crosses the list against it. The VALUE receiver has
+    /// no owner and stays listed, so the count carries one more.
+    /// </summary>
+    [Fact]
+    public void TheReceiverShapes_CoverEveryConstructor()
+    {
+        var heads = ReceiverShapes
+            .Select(shape => shape.Split('(')[0])
+            .ToList();
+
+        Assert.All(
+            ZoneConstructors.All,
+            constructor => Assert.Contains($"Zone.{constructor.Name}", heads));
+
+        Assert.Equal(ZoneConstructors.All.Count + 1, ReceiverShapes.Length);
+    }
+
     private static readonly string[] MemberTails = [".Id", ".Id.text", ".text.length"];
 
     /// <summary>
     /// The full cross. A new receiver shape crosses every tail without an edit
-    /// below. Every refused cell is listed, so a cell that stops firing shows
+    /// below. Every refused cell is listed. A cell that stops firing then shows
     /// up as a failure rather than as one fewer row.
     /// </summary>
     public static TheoryData<string, string, bool> EveryReceiverAndTail()

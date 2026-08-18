@@ -1,0 +1,24 @@
+module Probe
+
+import Probe.Other
+
+rationale {
+  A module's OWN shape named Zone emits fine. The C# name binds in the
+  enclosing namespace, which beats every `using` directive.
+
+  An IMPORTED one does not. Both Probe.Other.Zone and Trulic.Runtime.Zone
+  arrive through a `using`, so bare Zone is CS0104.
+
+  This is #653's family, and #795 added this instance. Trulic.Runtime.Zone did
+  not exist before the tier. DayOfWeek behaves the same way. The remedy #653
+  states, refusing the declaration, closes both (ADR-0029).
+}
+
+/// A shape named after a built-in scalar, reached through an import.
+pure LabelOf(z: Zone): String
+  verify "the imported zone" {
+    (Zone.Ex) == "UTC"
+  }
+{
+  return z.Label;
+}

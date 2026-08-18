@@ -424,11 +424,11 @@ public static class ZoneConstructorAnalyzer
     /// the language offers, and names the run-time route.
     /// <para>
     /// The runtime type carries public members because emitted code lives in
-    /// another assembly. The language offers none of them.
+    /// another assembly. This spelling offers none of them.
     /// </para>
     /// </summary>
     private static string MemberOfAZone(string path) =>
-        $"'{path}' reads a member of a `Zone`, and a `Zone` carries none. A `Zone` is built "
+        $"'{path}' reads a member of a `Zone`, and a `Zone.` path carries none. A `Zone` is built "
         + "with " + string.Join(", ", ZoneConstructors.All.Select(Describe))
         + ". `.text` renders one. A zone chosen at run time arrives as a `Zone` parameter. "
         + "To read a civil component, project an `Instant` with `.in(zone)`.";

@@ -103,7 +103,7 @@ public static class CommonEmitter
         NamesThisTierMapped = new[] { "Zone", "DayOfWeek" };
 
     /// <summary>Whether this module's own type of one of those names takes the
-    /// C# name too, in which case the scalar ABI does not apply to it.</summary>
+    /// C# name too. The scalar ABI does not apply to such a name.</summary>
     private static bool OwnsANameThisTierMapped(string name) =>
         _namesOwnedInCSharp is { } owned
         && owned.Contains(name)

@@ -114,8 +114,9 @@ public class ZoneSurfaceRefusalTests
 
     /// <summary>
     /// <c>.text</c> renders a zone, and §3.12 gives it to every value. It is
-    /// the one member name a <c>Zone</c> accepts, and the reference table
-    /// states it.
+    /// the one member name a <c>Zone.</c> path accepts, and the reference
+    /// table states it. The last row writes a <c>Zone</c>-typed VALUE
+    /// receiver, which that gate never sees.
     /// <para>
     /// EXECUTED rather than compiled. A refusal that stopped firing shows as a
     /// compile failure. A rendering that changed does not. So this asserts the
@@ -689,8 +690,8 @@ public class ZoneSurfaceRefusalTests
     /// A declaration of one of these kinds rebinds the TRULIC name and takes
     /// none of the C# one. So every emitted <c>DayOfWeek</c> must stay on the
     /// runtime type. Registering the Trulic-name answer with the emitters
-    /// leaves the name bare, and <c>System.DayOfWeek</c> then makes it an
-    /// ambiguous reference — every emitted file carries <c>using System;</c>.
+    /// leaves the name bare. Every emitted file carries <c>using System;</c>,
+    /// so <c>System.DayOfWeek</c> then makes the name ambiguous.
     /// <para>
     /// <c>DayOfWeek</c> is the one name in the pair that shows it.
     /// <c>Zone</c> resolves through <c>using Trulic.Runtime;</c> and
@@ -719,13 +720,15 @@ public class ZoneSurfaceRefusalTests
 
     /// <summary>
     /// The same question at the OTHER emitter. A verify row lowers through
-    /// <c>ManifestEmitter</c>, which registers the name set of its own, so the
+    /// <c>ManifestEmitter</c>, which registers the name set of its own. So the
     /// row above cannot fail for it.
     /// <para>
     /// <c>tag</c> only. A <c>trait</c>-typed row input emits the interface name
-    /// against a runtime argument, which does not compile at
-    /// <c>d1fcec0</c> either, and <c>==</c> on a trait operand is TRULIC2079.
-    /// Both are the trait-typed emit, filed apart from this tier.
+    /// against a runtime argument. Roslyn refuses that pair with CS1503 at the
+    /// base release too. It is #698, an argument position no conformance check
+    /// reads, and <c>probes/698-trait-argument-conformance</c> pins it.
+    /// <c>==</c> on a trait operand is TRULIC2079, which is the language's rule
+    /// rather than a defect.
     /// </para>
     /// </summary>
     [Fact]

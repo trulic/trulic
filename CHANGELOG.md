@@ -42,10 +42,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the gate does not see it. `z.Id` on a parameter `z: Zone` reaches the machine
   identifier. That route is #739, and it stays open. A `shape`, `entity`,
   `union`, `error` or `type` of the name takes it over. A `trait` or a `tag`
-  does not. Each lands in the host under another name.
+  does not. Each lands in the host under another name. That answer reads the
+  module's own declarations and every direct import. An IMPORTED type of the
+  name analyses clean and then fails the host compiler. That is #653, it stays
+  open, and `probes/653-imported-shape-named-zone` records it.
   **`DayOfWeek` is a new built-in closed union** of seven variants, laid out
   like `Locale` in `Trulic.Runtime`. It emits as `Trulic.Runtime.DayOfWeek`,
-  because `System` carries a type of that name.
+  because `System` carries a type of that name. A `trait` or a `tag` of this
+  name does not take it over either. The declaration rule above holds for both
+  names.
   **`in` becomes a member name.** The keyword already lexed, and no parser rule
   read it. The language server now colours every keyword a member position
   accepts as a member rather than as a keyword, which also corrects `.map`,

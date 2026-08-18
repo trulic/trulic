@@ -1,8 +1,8 @@
 module Probe
 
 rationale {
-  A table row's patterns ARE visited by the binder walk. So a path written in
-  one is a site of its own, and the refusal reaches it without the match site
+  The binder walk VISITS a table row's patterns. So a path written in one is
+  a site of its own. The refusal reaches it without the match site
   795-zone-arm-pattern needs.
 
   Zone.Utc.Id reads a property of the runtime type. Only TRULIC2110 stands

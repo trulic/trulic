@@ -8,10 +8,10 @@ namespace Trulic.Runtime;
 /// <c>TrulicRender</c> and <c>TrulicText</c>. A wrapped
 /// <see cref="IFormattable"/> (decimal, DateTimeOffset, a nested wrapper, ...)
 /// is rendered through the supplied format string and provider. Anything else
-/// falls back to its own <c>ToString()</c>. Keeping this in one place
-/// guarantees every rendering is identical regardless of machine locale, so
-/// captured verify traces and diagnostics are reproducible across dev machines
-/// and CI agents.
+/// falls back to its own <c>ToString()</c>. Keeping this in one place makes
+/// every rendering identical regardless of machine locale. Captured verify
+/// traces and diagnostics then stay reproducible across dev machines and CI
+/// agents.
 /// </summary>
 internal static class InvariantFormat
 {

@@ -4,15 +4,15 @@ using System.Linq;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// The whole <c>Zone</c> surface a module may write (#795, ADR-0029), and the
+/// The whole <c>Zone.</c> surface a module may write (#795, ADR-0029), and the
 /// single owner of it.
 /// <para>
 /// <c>Zone</c> is a BUILT-IN type name, so <c>UndefinedReferenceAnalyzer</c>
 /// never reports a member of it. Nothing else stands between
 /// <c>Zone.&lt;anything&gt;</c> and the emitter. So this list is not a
-/// convenience — it is the only thing that keeps the surface closed.
-/// <see cref="ZoneConstructorAnalyzer"/> refuses every member absent from it,
-/// with one exception it does not own.
+/// convenience. It is the only thing that keeps that spelling closed.
+/// <see cref="ZoneConstructorAnalyzer"/> refuses every member absent from it
+/// there, with one exception it does not own.
 /// <see cref="IntrinsicMemberCalls.UniversalProjectionNames"/> keeps
 /// <c>Zone.Utc.text</c> legal. That projection lowers without reading the
 /// receiver's type.
@@ -24,6 +24,12 @@ namespace Trulic.Compiler.Analysis;
 /// would reach a run-time throw through a program that passed analysis AND
 /// Roslyn, which is the tier #791 records. <c>ZoneSurfaceRefusalTests</c>
 /// executes that case rather than stopping at either gate.
+/// </para>
+/// <para>
+/// A <c>Zone</c>-typed VALUE receiver is another spelling, and this list does
+/// not govern it. <c>z.Id</c> on a parameter <c>z: Zone</c> passes analysis
+/// and Roslyn, and reads the host member. That route is #739, and
+/// <c>probes/739-zone-value-receiver-reads-the-host</c> pins it.
 /// </para>
 /// </summary>
 public static class ZoneConstructors

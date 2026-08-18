@@ -96,9 +96,10 @@ public class ZoneConstructorSurfaceTests
     }
 
     /// <summary>
-    /// Every public runtime member is either one the surface NAMES, or one the
-    /// analyzer REFUSES. Asserted by running the analyzer rather than by
-    /// reading the list, so the claim is about behaviour.
+    /// Every public runtime member on a <c>Zone.</c> path is either one the
+    /// surface NAMES, or one the analyzer REFUSES. Asserted by running the
+    /// analyzer rather than by reading the list, so the claim is about
+    /// behaviour.
     /// </summary>
     [Theory]
     [MemberData(nameof(PublicRuntimeMembers))]
@@ -222,7 +223,7 @@ public class ZoneConstructorSurfaceTests
     /// over. It hand-writes that list, and the list is
     /// <c>VariantDomains.TakesTheCSharpName</c> over the axis above. So a new
     /// declaration kind fails here rather than shipping a message that omits
-    /// it — <see cref="TheDeclarationAxis_ReadsTheSwitchThatBindsATypeName"/>
+    /// it. <see cref="TheDeclarationAxis_ReadsTheSwitchThatBindsATypeName"/>
     /// forces the row, and this reads the row's keyword.
     /// </summary>
     [Fact]

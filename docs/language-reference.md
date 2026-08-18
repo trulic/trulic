@@ -720,7 +720,12 @@ Rename the binding.
 **A module that wants the name for itself DECLARES a type of it.** A `shape`,
 `entity`, `union`, `error` or `type` of the name owns every `Zone` path in that
 module. The gate above then stands down. A `trait` or a `tag` of the name does
-not own it. Each lands in the host under another name.
+not own it. Each lands in the host under another name. The same answer reads
+the module's own declarations and every direct import.
+
+**An IMPORTED type of the name analyses clean and then fails the host
+compiler.** Two `using` directives offer the name there, and neither wins. That
+is `#653`, and it stays open. `DayOfWeek` behaves the same way.
 
 The question is asked at the SITE. A binding in one match arm does not reach
 its sibling arm. A lambda parameter does not reach the expression around the

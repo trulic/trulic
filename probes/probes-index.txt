@@ -72,6 +72,7 @@
 644-hidden-base-same-named-union
 646-variant-value-subject
 653-builtin-shadowed-union
+653-imported-shape-named-zone
 654-hidden-union-payload-body
 655-capability-qualified-variant-silence
 655-capability-variant-name-collision
@@ -106,6 +107,7 @@
 729-option-match
 731-field-named-after-element-type
 739-untyped-member-access-reads-machine
+739-zone-value-receiver-reads-the-host
 743-transition-verify-rejects-unresolved
 781-map-literal-param-key
 781-map-literal-union-key
@@ -118,7 +120,9 @@
 795-projection-on-a-zoneless-receiver
 795-unknown-zone-identifier
 795-weekday-tag-declaration
+795-weekday-tag-declaration-imported
 795-weekday-trait-declaration
+795-weekday-trait-declaration-imported
 795-zone-arm-pattern
 795-zone-binder-scope
 795-zone-bound-name

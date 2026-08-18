@@ -10,11 +10,15 @@ rationale {
   `using System;`. System.DayOfWeek exists, so Roslyn refused the name as an
   ambiguous reference (#795, ADR-0029).
 
-  Zone is a no-op on this route. CsType("Zone") is identity, and the emitted
-  `using Trulic.Runtime;` resolves it. DayOfWeek is the name that shows it.
+  Zone is a no-op on this route. CsType("Zone") is Trulic.Runtime.Zone, and
+  System carries no Zone, so neither answer is ambiguous. DayOfWeek is the
+  name that shows it.
 
   795-weekday-trait-declaration pins the trait half. One program in each
   directory, because expected.txt classifies the whole directory.
+
+  The scan reads every direct import too, and 795-weekday-tag-declaration-imported
+  crosses that axis.
 }
 
 tag DayOfWeek
