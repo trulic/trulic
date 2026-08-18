@@ -78,6 +78,30 @@ public static class IntrinsicMemberCalls
         "keys", "values",
     };
 
+    /// <summary>
+    /// The projections the LANGUAGE gives every value, whatever its type.
+    /// <para>
+    /// This is a different question from "is this name an intrinsic".
+    /// <see cref="Names"/> answers "does the emitter special-case this name for
+    /// SOME receiver". A consumer that cannot type its receiver has no right
+    /// to that answer. Asking the wider question gives it one anyway.
+    /// <c>Zone.Utc.length</c> then lowers to <c>TrulicString.Length</c> over a
+    /// zone, and <c>Zone.Utc.in</c> lowers to a C# keyword (#795 round 6).
+    /// </para>
+    /// <para>
+    /// <c>text</c> is the whole set today, and it earns the place: it lowers to
+    /// <c>TrulicText.Of(object)</c>, which reads no receiver type. Every other
+    /// intrinsic lowers against a collection, a string or an instant. A name
+    /// added here must lower the same way for every receiver.
+    /// <c>ZoneSurfaceRefusalTests.EveryIntrinsicOnAZone_IsSilentOrRefused</c>
+    /// crosses the whole vocabulary against emitted C# that Roslyn compiles.
+    /// </para>
+    /// </summary>
+    private static readonly HashSet<string> Universal = new(StringComparer.Ordinal)
+    {
+        "text",
+    };
+
     // Read-only VIEWS over the sets, initialized after them (static field
     // initializers run in textual order). Exposing the backing HashSet as
     // IReadOnlyCollection lets any caller cast it back and mutate the
@@ -92,6 +116,9 @@ public static class IntrinsicMemberCalls
 
     private static readonly ReadOnlyCollection<string> ZeroArityView =
         new(ZeroArity.ToList());
+
+    private static readonly ReadOnlyCollection<string> UniversalView =
+        new(Universal.ToList());
 
     /// <summary>Returns true if <paramref name="name"/> is a reserved intrinsic member-call name.</summary>
     public static bool IsReserved(string name) => Names.Contains(name);
@@ -120,6 +147,19 @@ public static class IntrinsicMemberCalls
     /// spelling of every one of them rather than trusting the set.
     /// </summary>
     public static IReadOnlyCollection<string> ZeroArgumentNames => ZeroArityView;
+
+    /// <summary>
+    /// Returns true if <paramref name="name"/> names a projection the language
+    /// gives EVERY value, so it lowers without reading the receiver's type.
+    /// </summary>
+    public static bool UniversalProjection(string? name) =>
+        name is not null && Universal.Contains(name);
+
+    /// <summary>
+    /// The universal projection names, so a test can cross the whole intrinsic
+    /// vocabulary against them rather than trusting the set.
+    /// </summary>
+    public static IReadOnlyCollection<string> UniversalProjectionNames => UniversalView;
 
     /// <summary>
     /// All intrinsic member-call names, exposed as "did you mean?" candidates

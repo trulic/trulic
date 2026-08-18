@@ -29,10 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rather than one time for each component. `.in` on a zoneless receiver is the
   new **`TRULIC2111`**, and `.in` with the wrong number of arguments is the new
   **`TRULIC2112`**.
-  **The `Zone` surface is closed.** Those three constructors are all a module
-  may write, and every other member is `TRULIC2110`. `Zone` is a built-in type
-  name, so no other diagnostic reports a member of it, and the runtime type
-  carries public members that exist only for emitted code.
+  **The `Zone` surface is closed.** Those three constructors, plus `.text`, are
+  all a module may write. Every other member is `TRULIC2110`, and so is a
+  second segment past the rendering. `Zone` is a built-in type name, so no
+  other diagnostic reports a member of it. The runtime type carries public
+  members that exist only for emitted code. A path rooted on a VALUE named
+  `Zone` is `TRULIC2110` too. The emitted head reads the built-in there, so the
+  binding is never read. A `shape`, `entity`, `union`, `error` or `type` of the
+  name takes it over. A `trait` or a `tag` does not: each lands in the host
+  under another name.
   **`DayOfWeek` is a new built-in closed union** of seven variants, laid out
   like `Locale` in `Trulic.Runtime`. It emits as `Trulic.Runtime.DayOfWeek`,
   because `System` carries a type of that name.
@@ -56,14 +61,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **`.text` on an `InvalidStateError` now prints `InvalidState`.** It printed
   `InvalidState { }`. The rendering rule now reads a MARKER on the built-in
   unions rather than a list of type names. The list had missed the third one.
-  The same rule serves `Result.ToString`, `Option.ToString`, `TrulicList`,
-  `TrulicMap` and `TrulicRender.Describe`. So a captured verify trace that
-  holds an `InvalidStateError` changes text for a program that did not
-  change.
-  **An `extern` that writes `new DateTimeOffset(dt)` over a zone-less
-  `System.DateTime` is now `TRULIC3011`.** The promotion takes the offset from
-  the machine's zone, so it passed the gate and returned a machine-dependent
-  answer. State the offset, or take the value as a capability.
+  The same rule serves every runtime `ToString` that routes through
+  `InvariantFormat`. So a captured verify trace that holds an
+  `InvalidStateError` changes text for a program that did not change.
+  **An `extern` that promotes a zone-less `System.DateTime` to a
+  `DateTimeOffset` is now `TRULIC3011`.** Both spellings are refused. One is
+  the explicit `new DateTimeOffset(dt)`. The other is the implicit conversion
+  the host compiler inserts at an argument, a return or an assignment. The
+  promotion
+  takes the offset from the machine's zone, so it passed the gate and returned
+  a machine-dependent answer. State the offset, or take the value as a
+  capability.
   **§10.5 `BusinessCalendar` is removed.** ADR-0029 withdrew it: holidays are
   domain data, and a host supplies a holiday calendar as a `List`.
   Of the three #783 rules #795 names, `WeeklyDeletionWindowRule` ports in

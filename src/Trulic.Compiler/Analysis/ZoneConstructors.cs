@@ -10,8 +10,12 @@ namespace Trulic.Compiler.Analysis;
 /// <c>Zone</c> is a BUILT-IN type name, so <c>UndefinedReferenceAnalyzer</c>
 /// never reports a member of it. Nothing else stands between
 /// <c>Zone.&lt;anything&gt;</c> and the emitter. So this list is not a
-/// convenience — it is the only thing that keeps the surface closed, and
-/// <see cref="ZoneConstructorAnalyzer"/> refuses every member absent from it.
+/// convenience — it is the only thing that keeps the surface closed.
+/// <see cref="ZoneConstructorAnalyzer"/> refuses every member absent from it,
+/// with one exception it does not own.
+/// <see cref="IntrinsicMemberCalls.UniversalProjectionNames"/> keeps
+/// <c>Zone.Utc.text</c> legal. That projection lowers without reading the
+/// receiver's type.
 /// </para>
 /// <para>
 /// The runtime type carries public members this list does not name —

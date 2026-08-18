@@ -690,12 +690,30 @@ arguments other than one is `TRULIC2112`.
 | `Zone.FixedOffset(hours, minutes)` | no | Total and machine-independent. A negative zone states both parts negative. |
 | `Zone.Of("Europe/Stockholm")` | yes | Takes a string LITERAL. A text the release does not carry is `TRULIC2110`, with the release named. |
 
-**The surface is closed.** Those three spellings are all a module may write.
-Every other member of `Zone` is `TRULIC2110`. That refusal is load-bearing
-rather than tidiness. `Zone` is a built-in type name, so no other diagnostic
-reports a member of it. The runtime type also carries public members that
-emitted code calls. A module that reached one of those would pass analysis,
-pass the host compiler, and fail at run time.
+**The surface is closed.** Those three constructors, plus `.text`, are all a
+module may write. `.text` is the rendering §3.12 gives every value, and it is
+the one member name a `Zone` accepts. Every other member of `Zone` is
+`TRULIC2110`, and so is a second segment past the rendering
+(`Zone.Utc.text.length`). That refusal is load-bearing rather than tidiness.
+`Zone` is a built-in type name, so no other diagnostic reports a member of it.
+The runtime type also carries public members that emitted code calls. A module
+that reached one of those would pass analysis, pass the host compiler, and fail
+at run time.
+
+**A value named `Zone` does not take the name.** A parameter, a field, a lambda
+parameter or a match-arm binding called `Zone` is such a value. The emitted head
+reads the built-in type there. So a path rooted on such a binding is
+`TRULIC2110`. The message names the collision rather than the zone surface.
+Rename the binding.
+
+**A module that wants the name for itself DECLARES a type of it.** A `shape`,
+`entity`, `union`, `error` or `type` of the name owns every `Zone` path in that
+module. The gate above then stands down. A `trait` or a `tag` of the name does
+not own it: each lands in the host under another name.
+
+The question is asked at the SITE. A binding in one match arm does not reach
+its sibling arm. A lambda parameter does not reach the expression around the
+lambda. So `match s { Ready(Zone) => 0  Idle => Zone.Utc.text }` is legal.
 
 **The zone data is bundled and versioned.** The host reads zone rules from the
 operating system. It also names zones differently on each platform. So two

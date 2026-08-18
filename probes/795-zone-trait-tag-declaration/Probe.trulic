@@ -1,0 +1,22 @@
+module Probe
+
+rationale {
+  A tag named Zone lands in C# as ZoneAttribute, and a trait named Zone lands
+  as IZone. Nothing in the module then answers to the C# name Zone, so the
+  emitted head still reads Trulic.Runtime.Zone.
+
+  The gate declined for every declaration that BINDS the name. Zone.Named
+  therefore passed analysis, passed Roslyn, and threw at run time — the tier
+  #791 records (#795, ADR-0029).
+}
+
+tag Zone
+
+/// The run-time entry point, behind a declaration that does not take the name.
+pure BackDoor(at: Instant): Integer
+  verify "unreachable — the member is refused" {
+    (Instant("2026-01-01T00:00:00Z")) == 0
+  }
+{
+  return at.in(Zone.Named("Not/AZone")).Time.Hour;
+}

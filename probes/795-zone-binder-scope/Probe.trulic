@@ -1,0 +1,38 @@
+module Probe
+
+rationale {
+  A binder in one match arm does not reach its sibling arm. A lambda parameter
+  does not reach the expression around the lambda. Both programs below are
+  legal, and both emit, compile and run.
+
+  The collision refusal asked "is the name bound anywhere under this root",
+  which is wider than the verdict it decides. Every legal spelling was then
+  refused with a non-overridable error, and the message named a binding in
+  another arm (#795, ADR-0029).
+}
+
+union Status {
+  Ready(Label: String)
+  Idle
+}
+
+/// A `Zone` binder in a SIBLING arm.
+pure HourOfTheIdleArm(s: Status, at: Instant): Integer
+  verify "the idle arm reads a zone" {
+    (Status.Idle, Instant("2026-06-11T23:30:00Z")) == 1
+  }
+{
+  return match s {
+    Ready(Zone) => 0
+    Idle => at.in(Zone.Of("Europe/Stockholm")).Time.Hour
+  };
+}
+
+/// A `Zone` lambda parameter beside a zone path.
+pure HourBesideALambda(xs: List<Integer>, at: Instant): Integer
+  verify "the lambda does not shadow the path" {
+    ([1], Instant("2026-06-11T23:30:00Z")) == 2
+  }
+{
+  return xs.map(Zone => Zone + 1).length + at.in(Zone.Of("Europe/Stockholm")).Time.Hour;
+}

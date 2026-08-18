@@ -113,9 +113,9 @@ public class ZoneSurfaceRefusalTests
     }
 
     /// <summary>
-    /// <c>.text</c> renders a zone, and §3.12 gives it to every value. The
-    /// member refusal widened to a path of any length and swallowed it. The
-    /// same commit's reference table states the rendering.
+    /// <c>.text</c> renders a zone, and §3.12 gives it to every value. It is
+    /// the one member name a <c>Zone</c> accepts, and the reference table
+    /// states it.
     /// <para>
     /// EXECUTED rather than compiled. A refusal that stopped firing shows as a
     /// compile failure. A rendering that changed does not. So this asserts the
@@ -148,14 +148,91 @@ public class ZoneSurfaceRefusalTests
     }
 
     /// <summary>
-    /// A FUNCTION named <c>Zone</c> does not own the name. The emitter rebinds
-    /// a TYPE declaration and nothing else, so it maps this module's
-    /// <c>Zone</c> path to the runtime type.
+    /// The WHOLE intrinsic vocabulary, crossed against both zone spellings and
+    /// carried to Roslyn (#795 round 6).
     /// <para>
-    /// This case passed `compile check`, emitted
-    /// <c>Trulic.Runtime.Zone.Utc.Id</c>, built, and answered. The claim is
-    /// therefore asserted against the EMITTED TEXT as well as the refusal —
-    /// analyzer silence alone certified nothing here.
+    /// The exemption reads
+    /// <see cref="IntrinsicMemberCalls.UniversalProjectionNames"/>, which
+    /// answers "does this name lower without reading the receiver's type".
+    /// The wider intrinsic set answers a DIFFERENT question. It says yes for 29
+    /// more names. <c>Zone.Utc.length</c> then emits
+    /// <c>TrulicString.Length</c> over a zone, and <c>Zone.Utc.in</c> emits a
+    /// C# keyword. Both pass analysis, which is the #791 shape this tier exists
+    /// to close.
+    /// </para>
+    /// <para>
+    /// EMIT and Roslyn are the oracle, so the axis cannot be satisfied by
+    /// agreeing with the set it is testing. A universal name must reach clean
+    /// C#. Every other name must be refused. The emitted C# for a refused name
+    /// must NOT compile, which is what makes the refusal load-bearing.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(EveryIntrinsicOnAZone))]
+    public void EveryIntrinsicOnAZone_IsSilentOrRefused(string expression, bool universal)
+    {
+        var module = TrulicParser.Parse(
+            "module Test.Vocabulary\n"
+            + "pure Rule(): String\n"
+            + "{\n"
+            + $"  return TrulicText.Of({expression});\n"
+            + "}");
+
+        var refusals = Errors(module)
+            .Where(d => d.Code == DiagnosticCodes.InvalidZoneConstructor)
+            .ToList();
+
+        if (universal)
+        {
+            Assert.Empty(refusals);
+            Assert.True(
+                Compiles(module),
+                $"'{expression}' is silent, so its emitted C# must reach the host clean");
+            return;
+        }
+
+        Assert.NotEmpty(refusals);
+        Assert.False(
+            Compiles(module),
+            $"'{expression}' compiles, so the refusal on it is not load-bearing");
+    }
+
+    /// <summary>
+    /// Every intrinsic name against both zone spellings, with the verdict the
+    /// universal set claims. A new intrinsic crosses this with no edit here.
+    /// </summary>
+    public static TheoryData<string, bool> EveryIntrinsicOnAZone()
+    {
+        var universal = IntrinsicMemberCalls.UniversalProjectionNames;
+        var data = new TheoryData<string, bool>();
+        foreach (var name in IntrinsicMemberCalls.All)
+        {
+            data.Add($"Zone.Utc.{name}", universal.Contains(name));
+            data.Add($"Zone.Of(\"UTC\").{name}", universal.Contains(name));
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// The universal set is a strict subset of the intrinsic vocabulary. Equal
+    /// sets would make the sweep above pass on the defect it records.
+    /// </summary>
+    [Fact]
+    public void TheUniversalProjections_AreFewerThanTheIntrinsics()
+    {
+        Assert.NotEmpty(IntrinsicMemberCalls.UniversalProjectionNames);
+        Assert.Empty(IntrinsicMemberCalls.UniversalProjectionNames.Except(IntrinsicMemberCalls.All));
+        Assert.NotEmpty(IntrinsicMemberCalls.All.Except(IntrinsicMemberCalls.UniversalProjectionNames));
+    }
+
+    /// <summary>
+    /// A FUNCTION named <c>Zone</c> does not own the name. The emitter rebinds
+    /// a TYPE declaration that lands under the same C# name, and nothing else.
+    /// So it maps this module's <c>Zone</c> path to the runtime type.
+    /// <para>
+    /// The claim is asserted against the EMITTED TEXT as well as the refusal.
+    /// Analyzer silence alone certifies nothing here: without the refusal this
+    /// spelling emits <c>Trulic.Runtime.Zone.Utc.Id</c>, builds, and answers.
     /// </para>
     /// </summary>
     [Theory]
@@ -175,7 +252,7 @@ public class ZoneSurfaceRefusalTests
             Errors(module), d => d.Code == DiagnosticCodes.InvalidZoneConstructor);
         Assert.True(refusal.Location.Line > 0, "the line is not populated");
 
-        // The refusal is the only gate: the emitter binds the head to the
+        // The refusal is the only gate. The emitter binds the head to the
         // runtime type, so the program builds and runs without it.
         Assert.Contains(
             "Trulic.Runtime.Zone",
@@ -215,6 +292,57 @@ public class ZoneSurfaceRefusalTests
         // by the host; the other is not, which is why silence was never an
         // option here.
         Assert.Equal(wouldBuild, Compiles(module));
+    }
+
+    /// <summary>
+    /// A binder in a SIBLING match arm does not shadow this arm, so the
+    /// constructor here is legal. Executed, because a refusal that fires again
+    /// shows as an analysis error and a rendering that changed does not.
+    /// <para>
+    /// The refusal read "is the name bound anywhere under this root". That
+    /// question is wider than the verdict can carry. It refused this program,
+    /// and the message named a binding in another arm (#795 round 6).
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void ABinderInASiblingArm_DoesNotRefuseTheConstructor()
+    {
+        var module = TrulicParser.Parse(
+            """
+            module Test.SiblingArm
+
+            union Status {
+              Ready(Label: String)
+              Idle
+            }
+
+            pure Pick(s: Status, at: Instant): Integer
+              verify "the idle arm reads a zone" {
+                (Status.Idle, Instant("2026-06-11T23:30:00Z")) == 1
+              }
+            {
+              return match s {
+                Ready(Zone) => 0
+                Idle => at.in(Zone.Of("Europe/Stockholm")).Time.Hour
+              };
+            }
+            """);
+
+        Assert.Empty(Errors(module));
+
+        var assembly = Build(module);
+        var pick = assembly.GetType("Test.SiblingArm.SiblingArmFunctions")!
+            .GetMethod("Pick", BindingFlags.Public | BindingFlags.Static)!;
+        var idle = assembly.GetType("Test.SiblingArm.Status")!
+            .GetMember("Idle", BindingFlags.Public | BindingFlags.Static)[0];
+        var value = idle is FieldInfo field
+            ? field.GetValue(null)
+            : ((PropertyInfo)idle).GetValue(null);
+
+        Assert.Equal(
+            1L,
+            pick.Invoke(null, [value, DateTimeOffset.Parse(
+                "2026-06-11T23:30:00Z", System.Globalization.CultureInfo.InvariantCulture)]));
     }
 
     /// <summary>
@@ -332,6 +460,114 @@ public class ZoneSurfaceRefusalTests
     }
 
     /// <summary>
+    /// One declaration of every kind the parser accepts. The axis below is READ
+    /// from the switch that decides which kinds bind a type name.
+    /// </summary>
+    private const string EveryDeclarationKind = """
+        module Test.Kinds
+
+        shape AShape {
+          Label: String
+        }
+
+        entity AnEntity {
+          Id: Uuid
+          Label: String
+        }
+
+        union AUnion {
+          One
+          Two
+        }
+
+        error AnError {
+          Bad
+        }
+
+        trait ATrait {
+          Label: String
+        }
+
+        type AnAlias: String
+
+        tag ATag
+        """;
+
+    private static readonly string[] DeclarationsOfTheName =
+    [
+        "shape Zone {\n  Label: String\n}",
+        "entity Zone {\n  Id: Uuid\n  Label: String\n}",
+        "union Zone {\n  Utc\n  Local\n}",
+        "error Zone {\n  Bad\n}",
+        "trait Zone {\n  Label: String\n}",
+        "type Zone: String",
+        "tag Zone",
+    ];
+
+    public static TheoryData<string> EveryDeclarationOfTheName()
+    {
+        var data = new TheoryData<string>();
+        foreach (var declaration in DeclarationsOfTheName) data.Add(declaration);
+        return data;
+    }
+
+    /// <summary>
+    /// The axis above covers every kind
+    /// <c>VariantDomains.DeclaredTypeName</c> recognises. The hand-written list
+    /// it replaces held five of the seven. Both missing kinds reach the
+    /// run-time entry point (#795 round 6).
+    /// </summary>
+    [Fact]
+    public void TheDeclarationAxis_ReadsTheSwitchThatBindsATypeName()
+    {
+        var recognized = TrulicParser.Parse(EveryDeclarationKind).Declarations
+            .Where(d => VariantDomains.DeclaredTypeName(d) is not null)
+            .Select(d => d.GetType().Name)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        // A derivation that returned nothing would make the sweep vacuous.
+        Assert.NotEmpty(recognized);
+
+        var covered = DeclarationsOfTheName
+            .SelectMany(d => TrulicParser.Parse("module Test.Axis\n" + d).Declarations)
+            .Select(d => d.GetType().Name);
+
+        Assert.Empty(recognized.Except(covered, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// No declaration of the name lets <c>Zone.Named</c> pass analysis AND
+    /// Roslyn. That pair is the run-time tier. The member exists on the runtime
+    /// type, so nothing else stands between the module and a throw.
+    /// <para>
+    /// <c>trait Zone</c> and <c>tag Zone</c> both did. They land in C# as
+    /// <c>IZone</c> and <c>ZoneAttribute</c>. The emitted <c>Zone</c> then
+    /// still reads the runtime type, while the name silences the analyzer.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(EveryDeclarationOfTheName))]
+    public void ADeclarationOfTheName_KeepsTheBackDoorShut(string declaration)
+    {
+        var module = TrulicParser.Parse(
+            "module Test.OwnZone\n"
+            + declaration + "\n"
+            + "pure Rule(at: Instant): Integer\n"
+            + "  verify \"a back door\" {\n"
+            + "    (Instant(\"2026-01-01T00:00:00Z\")) == 0\n"
+            + "  }\n"
+            + "{\n"
+            + "  return at.in(Zone.Named(\"Not/AZone\")).Time.Hour;\n"
+            + "}");
+
+        Assert.False(
+            Errors(module).Count == 0 && Compiles(module),
+            $"`{declaration}` lets `Zone.Named` pass analysis AND Roslyn, so the only thing left "
+            + "is a throw at run time");
+    }
+
+    /// <summary>
     /// A module that declares its OWN `DayOfWeek` owns the name, in both
     /// halves. Exhaustiveness answers from the declared union, so emission must
     /// too — a name test alone redirected the variants to the runtime type and
@@ -383,10 +619,10 @@ public class ZoneSurfaceRefusalTests
     /// </para>
     /// <para>
     /// The claim is over the DECLARATION CONTEXT as well as the member. A
-    /// function of the name silenced the gate while the emitter still bound the
+    /// function of the name silences the gate while the emitter still binds the
     /// runtime type. An <c>extern</c> is covered by
     /// <c>ZoneConstructorSurfaceTests.TheTwoHalves_AgreeOnWhoOwnsTheName</c>
-    /// instead: its emitted C# needs a bound implementation, so step 3 below
+    /// instead. Its emitted C# needs a bound implementation, so step 3 below
     /// cannot separate the refusal from that.
     /// </para>
     /// </summary>
@@ -428,8 +664,8 @@ public class ZoneSurfaceRefusalTests
 
     /// <summary>
     /// The same entry point behind a VALUE of the name. It is refused as a
-    /// collision, so the message differs, and the run-time tier is the same:
-    /// the emitted head is the runtime type, and the program builds.
+    /// collision, so the message differs. The run-time tier is the same: the
+    /// emitted head is the runtime type, and the program builds.
     /// </summary>
     [Fact]
     public void TheRuntimeEntryPoint_IsUnreachableBehindABinding()

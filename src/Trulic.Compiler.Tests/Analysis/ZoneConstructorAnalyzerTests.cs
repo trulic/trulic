@@ -208,35 +208,91 @@ public class ZoneConstructorAnalyzerTests
     }
 
     /// <summary>
-    /// The intrinsic projections stay legal on a zone. An intrinsic name is the
-    /// language's vocabulary, not a member of the runtime type. §3.12 gives
-    /// <c>.text</c> to every value. Derived from the owner, so a new intrinsic
-    /// is covered with no edit here.
+    /// The RENDERING §3.12 gives every value stays legal on a zone, and it is
+    /// the only member name that does.
+    /// <para>
+    /// <c>ZoneSurfaceRefusalTests.EveryIntrinsicOnAZone_IsSilentOrRefused</c>
+    /// crosses the whole intrinsic vocabulary against emitted C# that Roslyn
+    /// compiles. That is the axis, and this row states the one member the
+    /// language names in its own diagnostics.
+    /// </para>
     /// </summary>
-    [Fact]
-    public void AnIntrinsicOnAZone_IsSilent()
+    [Theory]
+    [InlineData("Zone.Utc.text")]
+    [InlineData("Zone.Of(\"Europe/Stockholm\").text")]
+    public void TheRenderingOfAZone_IsSilent(string expression)
     {
-        Assert.Contains("text", IntrinsicMemberCalls.All);
-
-        foreach (var intrinsic in IntrinsicMemberCalls.All)
-        {
-            Assert.Empty(Refusals($"Zone.Utc.{intrinsic}"));
-            Assert.Empty(Refusals($"Zone.Of(\"Europe/Stockholm\").{intrinsic}"));
-        }
+        Assert.Equal(["text"], IntrinsicMemberCalls.UniversalProjectionNames);
+        Assert.Empty(Refusals(expression));
     }
 
     /// <summary>
     /// A member of the runtime type is still refused through the longer path.
-    /// So the exemption above admits intrinsics and nothing else.
+    /// So is a SECOND segment past the rendering. The emitter lowers the last
+    /// segment alone, so <c>Zone.Utc.text.length</c> reads <c>.text</c> as a
+    /// host member.
     /// </summary>
     [Theory]
     [InlineData("Zone.Utc.Id")]
     [InlineData("Zone.Utc.Id.text")]
+    [InlineData("Zone.Utc.text.length")]
     [InlineData("Zone.Of(\"UTC\").Id")]
     public void AHostMemberThroughAPath_IsStillRefused(string expression)
     {
         Assert.Single(Refusals(expression));
     }
+
+    /// <summary>
+    /// A binder in one match arm does not reach the sibling arm. A lambda
+    /// parameter does not reach the expression around the lambda. The verdict
+    /// turns on the answer, so it is asked PER SITE.
+    /// <para>
+    /// Both programs below compile and run at the base release. A root-wide "is
+    /// the name bound anywhere under here" refused each one with a
+    /// non-overridable error (#795 round 6).
+    /// </para>
+    /// <para>
+    /// <c>(Zone) =&gt; …</c> and <c>let Zone = …</c> do not parse, so
+    /// <c>Zone =&gt; …</c> is the whole lambda axis.
+    /// </para>
+    /// </summary>
+    [Theory]
+    // A SIBLING match arm binds the name; this arm does not.
+    [InlineData("return match s {\n    Ready(Zone) => false\n"
+        + "    Idle => Zone.Utc.text == \"UTC\"\n  };")]
+    // A lambda parameter binds the name inside the lambda alone.
+    [InlineData("return [1].map(Zone => Zone + 1).length == 1 && Zone.Utc.text == \"UTC\";")]
+    public void ABinderOutOfScope_DoesNotRefuseThePath(string body)
+    {
+        Assert.Empty(ZoneConstructorAnalyzer.Analyze(Scoped(body), [Scoped(body)]));
+    }
+
+    /// <summary>
+    /// The binder IS read where it is in scope, so the per-site answer did not
+    /// turn the collision refusal off.
+    /// </summary>
+    [Theory]
+    // The arm that binds the name.
+    [InlineData("return match s {\n    Ready(Zone) => Zone.Utc.text == \"UTC\"\n"
+        + "    Idle => false\n  };")]
+    // The lambda body.
+    [InlineData("return [1].map(Zone => Zone.Utc.text == \"UTC\").length == 1;")]
+    public void ABinderInScope_RefusesThePathAsACollision(string body)
+    {
+        var module = Scoped(body);
+
+        var refusal = Assert.Single(ZoneConstructorAnalyzer.Analyze(module, [module]));
+        Assert.Contains("built-in type name", refusal.Message, StringComparison.Ordinal);
+    }
+
+    private static ModuleDecl Scoped(string body) =>
+        TrulicParser.Parse(
+            "module Test.Scoped\n"
+            + "union Status {\n  Ready(Label: String)\n  Idle\n}\n"
+            + "pure Rule(s: Status): Boolean\n"
+            + "{\n"
+            + $"  {body}\n"
+            + "}");
 
     /// <summary>
     /// A member path on an unrelated receiver is untouched, so the analyzer

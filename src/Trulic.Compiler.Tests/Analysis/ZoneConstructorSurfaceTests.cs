@@ -136,35 +136,111 @@ public class ZoneConstructorSurfaceTests
     }
 
     /// <summary>
-    /// Every declaration kind that can bind the name <c>Zone</c>, so a new one
-    /// crosses this automatically.
+    /// One declaration of every kind the parser accepts. The axis below is
+    /// READ from the switch that decides which kinds bind a type name.
+    /// </summary>
+    private const string EveryDeclarationKind = """
+        module Test.Kinds
+
+        shape AShape {
+          Label: String
+        }
+
+        entity AnEntity {
+          Id: Uuid
+          Label: String
+        }
+
+        union AUnion {
+          One
+          Two
+        }
+
+        error AnError {
+          Bad
+        }
+
+        trait ATrait {
+          Label: String
+        }
+
+        type AnAlias: String
+
+        tag ATag
+
+        pure AFunction(t: String): String { return t; }
+        """;
+
+    /// <summary>
+    /// Every declaration kind that can bind the name <c>Zone</c>, plus the two
+    /// that bind the CALL spelling instead.
+    /// <see cref="TheDeclarationAxis_ReadsTheSwitchThatBindsATypeName"/> fails
+    /// until a new kind has a row here.
     /// </summary>
     public static TheoryData<string> Declarations()
     {
         var data = new TheoryData<string>();
-        data.Add("shape Zone {\n  Label: String\n}");
-        data.Add("entity Zone {\n  Id: Uuid\n  Label: String\n}");
-        data.Add("union Zone {\n  Utc\n  Local\n}");
-        data.Add("error Zone {\n  Bad\n}");
-        data.Add("type Zone: String");
+        foreach (var declaration in BindsTheName) data.Add(declaration);
         data.Add("pure Zone(t: String): String { return t; }");
         data.Add("extern Zone(t: String): String");
         return data;
     }
 
+    private static readonly string[] BindsTheName =
+    [
+        "shape Zone {\n  Label: String\n}",
+        "entity Zone {\n  Id: Uuid\n  Label: String\n}",
+        "union Zone {\n  Utc\n  Local\n}",
+        "error Zone {\n  Bad\n}",
+        "trait Zone {\n  Label: String\n}",
+        "type Zone: String",
+        "tag Zone",
+    ];
+
+    /// <summary>
+    /// The axis above covers every kind <c>VariantDomains.DeclaredTypeName</c>
+    /// recognises. The hand-written list it replaces held five of the seven.
+    /// <c>trait Zone</c> and <c>tag Zone</c> were both missing, and both reach
+    /// the run-time entry point (#795 round 6).
+    /// </summary>
+    [Fact]
+    public void TheDeclarationAxis_ReadsTheSwitchThatBindsATypeName()
+    {
+        var recognized = Kinds(TrulicParser.Parse(EveryDeclarationKind).Declarations);
+
+        // A derivation that returned nothing would make the sweep vacuous.
+        Assert.NotEmpty(recognized);
+
+        var covered = BindsTheName
+            .SelectMany(d => TrulicParser.Parse("module Test.Axis\n" + d).Declarations)
+            .Select(d => d.GetType().Name);
+
+        Assert.Empty(recognized.Except(covered, StringComparer.Ordinal));
+    }
+
+    private static List<string> Kinds(IEnumerable<Ast.AstNode> declarations) =>
+        declarations
+            .Where(d => VariantDomains.DeclaredTypeName(d) is not null)
+            .Select(d => d.GetType().Name)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
     /// <summary>
     /// WHO OWNS THE NAME has one answer, and the two halves must give it.
     /// <para>
-    /// The emitter rebinds a TYPE declaration and registers what it rebound.
-    /// The analyzer declines for the owner it reads. A function of the name
-    /// silenced the analyzer while the emitter mapped every <c>Zone</c> path to
-    /// <c>Trulic.Runtime.Zone</c>: the gate was off over code that reached the
-    /// run-time entry point.
+    /// The analyzer declines for the owner it reads. The other side is the
+    /// EMITTED TEXT. It reads the head of the emitted path, against the C# name
+    /// the module's own declaration lands under. Reading what emission
+    /// REGISTERED asks a different question. That question answers yes for
+    /// <c>trait Zone</c> and <c>tag Zone</c>, which land as <c>IZone</c> and
+    /// <c>ZoneAttribute</c>. The emitted <c>Zone</c> then still reads the
+    /// runtime type, and <c>Zone.Named</c> throws at run time.
     /// </para>
     /// <para>
-    /// The two sides come from different subjects. One is what EMISSION
-    /// registered. The other is what the ANALYZER did on the same module. So
-    /// neither can drift without this failing.
+    /// A function of the name owns no C# type at all. It silences the analyzer
+    /// while the emitter maps every <c>Zone</c> path to
+    /// <c>Trulic.Runtime.Zone</c>. The gate is then off over code that reaches
+    /// the run-time entry point.
     /// </para>
     /// </summary>
     [Theory]
@@ -175,18 +251,36 @@ public class ZoneConstructorSurfaceTests
             $"module Test.OwnZone\n{declaration}\npure F(): Boolean {{ return Zone.Anything == 1; }}");
 
         var analyzerDeclined = ZoneConstructorAnalyzer.Analyze(module, [module]).Count == 0;
-
-        CommonEmitter.SetReboundBuiltInNames(null);
-        _ = CSharpEmitter.Emit(module).ToList();
-        var emitterRebound = CommonEmitter.ReboundBuiltInNames?.Contains(Owner) == true;
+        var emitterOwns = EmittedHead(module) == CSharpNameOfTheDeclaration(module);
 
         Assert.True(
-            analyzerDeclined == emitterRebound,
-            $"The analyzer {(analyzerDeclined ? "declined" : "refused")} and the emitter "
-            + $"{(emitterRebound ? "rebound" : "did not rebind")} `{Owner}` for this "
-            + "declaration. Analyzer silence with no rebind leaves every `Zone` path bound to "
-            + "the runtime type with nothing watching it.");
+            analyzerDeclined == emitterOwns,
+            $"The analyzer {(analyzerDeclined ? "declined" : "refused")} and the emitted head is "
+            + $"`{EmittedHead(module)}` for this declaration. Analyzer silence over an emitted "
+            + "head that is still the runtime type leaves every `Zone` path bound to the built-in "
+            + "with nothing watching it.");
     }
+
+    /// <summary>The head of the emitted <c>Zone.Anything</c> path, which is
+    /// what the host actually resolves.</summary>
+    private static string EmittedHead(Ast.ModuleDecl module)
+    {
+        CommonEmitter.SetReboundBuiltInNames(null);
+        var text = string.Join("\n", CSharpEmitter.Emit(module).Select(e => e.SourceText));
+        var match = System.Text.RegularExpressions.Regex.Match(
+            text, @"([A-Za-z_][A-Za-z0-9_.]*)\.Anything");
+
+        Assert.True(match.Success, "the probe expression is not in the emitted C#");
+        return match.Groups[1].Value;
+    }
+
+    /// <summary>The C# name this module's own declaration of the name lands
+    /// under. Null when the module declares no type of it.</summary>
+    private static string? CSharpNameOfTheDeclaration(Ast.ModuleDecl module) =>
+        module.Declarations
+            .Where(d => VariantDomains.DeclaredTypeName(d) == Owner)
+            .Select(EmittedTypeNames.ForDeclaration)
+            .FirstOrDefault();
 
     private static List<Diagnostic> Refusals(string expression)
     {

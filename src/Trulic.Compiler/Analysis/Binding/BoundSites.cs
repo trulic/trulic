@@ -21,13 +21,24 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// exactly what happened to a consumer excluding a site's own subtree from a
 /// containment query (#601 review): the exclusion never fired and the consumer
 /// refused every site in that whole root class, silently and systematically.
+/// </para>
+/// <para>
+/// <see cref="Binders"/> is the SYNTACTIC name set in scope AT this position.
+/// It holds the root's own scope. It also holds each <c>let</c>, lambda
+/// parameter, match-arm payload and table row binding that encloses the site.
+/// It answers "is this name bound HERE". <see cref="BindersUnder"/> answers "is
+/// this name bound ANYWHERE under the root", which is wider. A sibling match
+/// arm binds a name the other arm cannot see, so the two answers differ. A
+/// consumer whose declining branch makes a positive claim must read this one
+/// (#795 round 6).
 /// </para></summary>
 internal readonly record struct BoundSite(
     AstNode Node,
     IReadOnlyDictionary<string, string> Scope,
     IReadOnlyList<PathGuard> Guards,
     IReadOnlyDictionary<string, AstNode> Lets,
-    AstNode Root);
+    AstNode Root,
+    ISet<string> Binders);
 
 /// <summary>
 /// The expression-level binder walk: traverses a <see cref="CodeRoot"/>'s body
@@ -146,7 +157,8 @@ internal static class BoundSites
         // In-scope `let` bindings (name → initializer AST): none at a root;
         // established by `let` statements below.
         var lets = new Dictionary<string, AstNode>(StringComparer.Ordinal);
-        Visit(root, scope, lets, sites, analysis, initialGuards, select, binders);
+        var inScope = new HashSet<string>(baseScope.Keys, StringComparer.Ordinal);
+        Visit(root, scope, lets, sites, analysis, initialGuards, select, binders, inScope);
         // Publish the tree the sites were found in — post-normalization, which
         // is NOT the node the caller handed us when `self` was rewritten. See
         // the remarks on BoundSite.Root.
@@ -167,7 +179,7 @@ internal static class BoundSites
         AstNode? node, Dictionary<string, string> scope,
         IReadOnlyDictionary<string, AstNode> lets, List<BoundSite> sites,
         ModuleAnalysis analysis, IReadOnlyList<PathGuard> guards, Func<AstNode, bool> select,
-        ISet<string>? binders)
+        ISet<string>? binders, ISet<string> inScope)
     {
         if (node is null) return;
         if (select(node))
@@ -180,13 +192,14 @@ internal static class BoundSites
                 // Placeholder: the walk does not carry the root down. Collect
                 // stamps the real (post-normalization) root on every site
                 // before returning, so no consumer ever observes this.
-                node));
+                node,
+                new HashSet<string>(inScope, StringComparer.Ordinal)));
         }
         switch (node)
         {
             case TableExpr t:
             {
-                foreach (var iv in t.InputVars) Visit(iv, scope, lets, sites, analysis, guards, select, binders);
+                foreach (var iv in t.InputVars) Visit(iv, scope, lets, sites, analysis, guards, select, binders, inScope);
                 // A node nested in a table row's RESULT runs only when that row
                 // matches under first-match — so it's narrowed by the row's own
                 // pattern predicate and the negation of earlier rows' patterns,
@@ -215,7 +228,7 @@ internal static class BoundSites
                         foreach (var p in row.Patterns)
                             foreach (var bound in ExpressionTypes.ArmBoundNames(p))
                                 binders.Add(bound);
-                    foreach (var p in row.Patterns) Visit(p, scope, lets, sites, analysis, guards, select, binders);
+                    foreach (var p in row.Patterns) Visit(p, scope, lets, sites, analysis, guards, select, binders, inScope);
                     var narrowed = guards;
                     foreach (var (pairs, complete) in priorRows)
                         if (complete)
@@ -244,7 +257,8 @@ internal static class BoundSites
                             mineComplete = false;
                         }
                     }
-                    Visit(row.Result, scope, lets, sites, analysis, narrowed, select, binders);
+                    Visit(row.Result, scope, lets, sites, analysis, narrowed, select, binders,
+                        Extend(inScope, RowBoundNames(row)));
                     priorRows.Add((mine, mineComplete));
                 }
                 break;
@@ -259,6 +273,7 @@ internal static class BoundSites
                 // would be a false narrowing.
                 var local = new Dictionary<string, string>(scope, StringComparer.Ordinal);
                 var localLets = CopyMap(lets);
+                var localInScope = new HashSet<string>(inScope, StringComparer.Ordinal);
                 var blockGuards = guards;
                 foreach (var s in b.Statements)
                 {
@@ -267,7 +282,8 @@ internal static class BoundSites
                         binders?.Add(let.Name);
                         // The initializer is evaluated BEFORE the shadow, so it
                         // still sees the outer guards.
-                        Visit(let.Value, local, localLets, sites, analysis, blockGuards, select, binders);
+                        Visit(let.Value, local, localLets, sites, analysis, blockGuards, select, binders, localInScope);
+                        localInScope.Add(let.Name);
                         var inferred = ExpressionTypes.InferLetType(let, local, analysis);
                         if (inferred is not null)
                         {
@@ -301,34 +317,34 @@ internal static class BoundSites
                     }
                     else
                     {
-                        Visit(s, local, localLets, sites, analysis, blockGuards, select, binders);
+                        Visit(s, local, localLets, sites, analysis, blockGuards, select, binders, localInScope);
                     }
                 }
-                Visit(b.TrailingExpr, local, localLets, sites, analysis, blockGuards, select, binders);
+                Visit(b.TrailingExpr, local, localLets, sites, analysis, blockGuards, select, binders, localInScope);
                 break;
             }
-            case ReturnStatement r: Visit(r.Value, scope, lets, sites, analysis, guards, select, binders); break;
+            case ReturnStatement r: Visit(r.Value, scope, lets, sites, analysis, guards, select, binders, inScope); break;
             case LetStatement let2:
                 // A let reached outside a block statement list (defensive).
                 binders?.Add(let2.Name);
-                Visit(let2.Value, scope, lets, sites, analysis, guards, select, binders);
+                Visit(let2.Value, scope, lets, sites, analysis, guards, select, binders, inScope);
                 break;
-            case ExprStatement es: Visit(es.Expression, scope, lets, sites, analysis, guards, select, binders); break;
-            case RejectStatement rej: Visit(rej.Error, scope, lets, sites, analysis, guards, select, binders); break;
-            case EmitStatement em: Visit(em.Event, scope, lets, sites, analysis, guards, select, binders); break;
+            case ExprStatement es: Visit(es.Expression, scope, lets, sites, analysis, guards, select, binders, inScope); break;
+            case RejectStatement rej: Visit(rej.Error, scope, lets, sites, analysis, guards, select, binders, inScope); break;
+            case EmitStatement em: Visit(em.Event, scope, lets, sites, analysis, guards, select, binders, inScope); break;
             case IfStatement ifs:
                 // The condition is evaluated on the enclosing path (unguarded
                 // by this if); each branch carries the condition (negated on
                 // else) so a site there is bound to its reachable path.
-                Visit(ifs.Condition, scope, lets, sites, analysis, guards, select, binders);
-                Visit(ifs.ThenBlock, scope, lets, sites, analysis, Append(guards, new PathGuard(ifs.Condition, false)), select, binders);
+                Visit(ifs.Condition, scope, lets, sites, analysis, guards, select, binders, inScope);
+                Visit(ifs.ThenBlock, scope, lets, sites, analysis, Append(guards, new PathGuard(ifs.Condition, false)), select, binders, inScope);
                 if (ifs.ElseBlock is not null)
-                    Visit(ifs.ElseBlock, scope, lets, sites, analysis, Append(guards, new PathGuard(ifs.Condition, true)), select, binders);
+                    Visit(ifs.ElseBlock, scope, lets, sites, analysis, Append(guards, new PathGuard(ifs.Condition, true)), select, binders, inScope);
                 break;
             case IfExpr ife:
-                Visit(ife.Condition, scope, lets, sites, analysis, guards, select, binders);
-                Visit(ife.ThenBranch, scope, lets, sites, analysis, Append(guards, new PathGuard(ife.Condition, false)), select, binders);
-                Visit(ife.ElseBranch, scope, lets, sites, analysis, Append(guards, new PathGuard(ife.Condition, true)), select, binders);
+                Visit(ife.Condition, scope, lets, sites, analysis, guards, select, binders, inScope);
+                Visit(ife.ThenBranch, scope, lets, sites, analysis, Append(guards, new PathGuard(ife.Condition, false)), select, binders, inScope);
+                Visit(ife.ElseBranch, scope, lets, sites, analysis, Append(guards, new PathGuard(ife.Condition, true)), select, binders, inScope);
                 break;
             case MatchExpr m:
             {
@@ -338,7 +354,7 @@ internal static class BoundSites
                 // binding is dropped, never left bound to an outer (shadowed)
                 // type. A path guard referencing a name the arm re-binds is
                 // dropped too.
-                Visit(m.Subject, scope, lets, sites, analysis, guards, select, binders);
+                Visit(m.Subject, scope, lets, sites, analysis, guards, select, binders, inScope);
                 // When the subject is a bare identifier it can be a shared
                 // binding, so an arm narrows a site in its body by the arm's
                 // PATTERN and the first-match exclusion of earlier arms. A
@@ -399,46 +415,47 @@ internal static class BoundSites
                     // The `when` guard is evaluated under the pattern +
                     // exclusions (never carried over itself); the body
                     // additionally carries the guard.
-                    if (arm.Guard is not null) Visit(arm.Guard, armScope, armLets, sites, analysis, narrowed, select, binders);
+                    var armInScope = Extend(inScope, armBound);
+                    if (arm.Guard is not null) Visit(arm.Guard, armScope, armLets, sites, analysis, narrowed, select, binders, armInScope);
                     var bodyGuards = arm.Guard is not null
                         ? Append(narrowed, new PathGuard(arm.Guard, Negated: false))
                         : narrowed;
-                    Visit(arm.Body, armScope, armLets, sites, analysis, bodyGuards, select, binders);
+                    Visit(arm.Body, armScope, armLets, sites, analysis, bodyGuards, select, binders, armInScope);
                     if (subjectVar is not null)
                         prior.Add((arm.Pattern, arm.Guard));
                 }
                 break;
             }
             case BinaryExpr be:
-                Visit(be.Left, scope, lets, sites, analysis, guards, select, binders);
-                Visit(be.Right, scope, lets, sites, analysis, guards, select, binders);
+                Visit(be.Left, scope, lets, sites, analysis, guards, select, binders, inScope);
+                Visit(be.Right, scope, lets, sites, analysis, guards, select, binders, inScope);
                 break;
-            case UnaryExpr u: Visit(u.Operand, scope, lets, sites, analysis, guards, select, binders); break;
+            case UnaryExpr u: Visit(u.Operand, scope, lets, sites, analysis, guards, select, binders, inScope); break;
             case CallExpr c:
-                Visit(c.Target, scope, lets, sites, analysis, guards, select, binders);
-                foreach (var a in c.Arguments) Visit(a, scope, lets, sites, analysis, guards, select, binders);
+                Visit(c.Target, scope, lets, sites, analysis, guards, select, binders, inScope);
+                foreach (var a in c.Arguments) Visit(a, scope, lets, sites, analysis, guards, select, binders, inScope);
                 break;
-            case MemberAccessExpr ma: Visit(ma.Object, scope, lets, sites, analysis, guards, select, binders); break;
+            case MemberAccessExpr ma: Visit(ma.Object, scope, lets, sites, analysis, guards, select, binders, inScope); break;
             case IndexExpr ix:
-                Visit(ix.Collection, scope, lets, sites, analysis, guards, select, binders);
-                Visit(ix.Index, scope, lets, sites, analysis, guards, select, binders);
+                Visit(ix.Collection, scope, lets, sites, analysis, guards, select, binders, inScope);
+                Visit(ix.Index, scope, lets, sites, analysis, guards, select, binders, inScope);
                 break;
             case WithExpr we:
-                Visit(we.Base, scope, lets, sites, analysis, guards, select, binders);
-                foreach (var asn in we.Assignments) Visit(asn, scope, lets, sites, analysis, guards, select, binders);
+                Visit(we.Base, scope, lets, sites, analysis, guards, select, binders, inScope);
+                foreach (var asn in we.Assignments) Visit(asn, scope, lets, sites, analysis, guards, select, binders, inScope);
                 break;
-            case FieldAssignment fa: Visit(fa.Value, scope, lets, sites, analysis, guards, select, binders); break;
+            case FieldAssignment fa: Visit(fa.Value, scope, lets, sites, analysis, guards, select, binders, inScope); break;
             case IndexedFieldAssignment ifa:
                 foreach (var seg in ifa.Segments)
-                    if (seg.Index is not null) Visit(seg.Index, scope, lets, sites, analysis, guards, select, binders);
-                Visit(ifa.Value, scope, lets, sites, analysis, guards, select, binders);
+                    if (seg.Index is not null) Visit(seg.Index, scope, lets, sites, analysis, guards, select, binders, inScope);
+                Visit(ifa.Value, scope, lets, sites, analysis, guards, select, binders, inScope);
                 break;
             case ConstructExpr ce:
-                foreach (var asn in ce.Assignments) Visit(asn, scope, lets, sites, analysis, guards, select, binders);
+                foreach (var asn in ce.Assignments) Visit(asn, scope, lets, sites, analysis, guards, select, binders, inScope);
                 break;
-            case SomeExpr se: Visit(se.Value, scope, lets, sites, analysis, guards, select, binders); break;
+            case SomeExpr se: Visit(se.Value, scope, lets, sites, analysis, guards, select, binders, inScope); break;
             case ListExpr le:
-                foreach (var e in le.Elements) Visit(e, scope, lets, sites, analysis, guards, select, binders);
+                foreach (var e in le.Elements) Visit(e, scope, lets, sites, analysis, guards, select, binders, inScope);
                 break;
             case LambdaExpr la:
             {
@@ -454,20 +471,41 @@ internal static class BoundSites
                 binders?.Add(la.Parameter);
                 inner.Remove(la.Parameter);
                 Visit(la.Body, inner, DropLet(lets, la.Parameter), sites, analysis,
-                    DropShadowed(guards, la.Parameter), select, binders);
+                    DropShadowed(guards, la.Parameter), select, binders,
+                    Extend(inScope, new[] { la.Parameter }));
                 break;
             }
             case RoundedDivisionExpr rde:
-                Visit(rde.Left, scope, lets, sites, analysis, guards, select, binders);
-                Visit(rde.Right, scope, lets, sites, analysis, guards, select, binders);
+                Visit(rde.Left, scope, lets, sites, analysis, guards, select, binders, inScope);
+                Visit(rde.Right, scope, lets, sites, analysis, guards, select, binders, inScope);
                 // The `by <increment>` grid is lowered by
                 // `ExpressionEmitter.EmitRoundedDivision`, so it is emitted code
                 // and must be walked — even though the parser currently admits
                 // only a numeric literal there.
                 if (rde.Increment is not null)
-                    Visit(rde.Increment, scope, lets, sites, analysis, guards, select, binders);
+                    Visit(rde.Increment, scope, lets, sites, analysis, guards, select, binders, inScope);
                 break;
         }
+    }
+
+    // Extend the per-site binder set, producing a new set. Each arm, row and
+    // lambda body gets its own, so siblings never inherit each other's
+    // bindings. Returns the original set when nothing is added.
+    private static ISet<string> Extend(ISet<string> inScope, IReadOnlyCollection<string> added)
+    {
+        if (added.Count == 0) return inScope;
+        var next = new HashSet<string>(inScope, StringComparer.Ordinal);
+        foreach (var name in added) next.Add(name);
+        return next;
+    }
+
+    private static List<string> RowBoundNames(TableRow row)
+    {
+        var names = new List<string>();
+        foreach (var pattern in row.Patterns)
+            foreach (var bound in ExpressionTypes.ArmBoundNames(pattern))
+                names.Add(bound);
+        return names;
     }
 
     // Append a guard, producing a new list (each branch/scope gets its own so

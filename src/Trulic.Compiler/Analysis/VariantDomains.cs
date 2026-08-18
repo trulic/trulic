@@ -994,6 +994,12 @@ internal static class VariantDomains
     /// instead. Derived from the declarations rather than from a hand-written
     /// list of primitives, so a new built-in needs no edit here.
     /// </para>
+    /// <para>
+    /// The declaration must also take the C# NAME, which
+    /// <see cref="CodeGen.EmittedTypeNames.ForDeclaration"/> answers. A trait
+    /// and a tag declare the name and land under another one. The emitted code
+    /// still reads the built-in there.
+    /// </para>
     /// </summary>
     internal static IReadOnlyCollection<string> ReboundBuiltInNames(
         ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
@@ -1005,6 +1011,11 @@ internal static class VariantDomains
             foreach (var decl in source.Declarations)
             {
                 if (DeclaredTypeName(decl) is not { } name) continue;
+                // The C# name is what rebinds the built-in. A trait lands as
+                // `IZone` and a tag as `ZoneAttribute`. So neither takes the
+                // name `Zone` in emitted code, and a bare `Zone` there still
+                // reaches `Trulic.Runtime.Zone` (#795 round 6).
+                if (CodeGen.EmittedTypeNames.ForDeclaration(decl) != name) continue;
                 if (selected is not null && !selected.Contains(name)) continue;
                 if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
                     rebound.Add(name);
@@ -1073,7 +1084,7 @@ internal static class VariantDomains
     /// (a function, a projection). Kept beside <see cref="BindsTypeName"/>
     /// rather than folded into it so a new type-carrying declaration kind is a
     /// one-line addition in an obvious place.</summary>
-    private static string? DeclaredTypeName(AstNode declaration) => declaration switch
+    internal static string? DeclaredTypeName(AstNode declaration) => declaration switch
     {
         ShapeDecl s => s.Name,
         EntityDecl e => e.Name,

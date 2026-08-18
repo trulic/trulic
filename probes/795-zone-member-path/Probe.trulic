@@ -9,9 +9,9 @@ rationale {
   the path that continues PAST a constructor. That is the other route to the
   host ABI (#795, ADR-0029).
 
-  Zone.Utc.text is the counter-case and it stays legal: `.text` is an
-  intrinsic of the language, not a member of the runtime type. §3.12 gives it
-  to every value.
+  Zone.Utc.text is the counter-case and it stays legal. `.text` is the
+  rendering §3.12 gives every value, not a member of the runtime type. A second
+  segment past it, such as Zone.Utc.text.length, is refused again.
 }
 
 /// A property of the runtime type, reached through a longer path.
