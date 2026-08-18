@@ -13,6 +13,10 @@
 595-bare-variant-projection-handler
 595-ufcs-lowering-emit-target
 596-arm-binding-shadows-let
+596-binder-repeats-in-one-declaration-space
+596-check-binder-names-a-type-parameter
+596-check-binder-repeats-in-parse-host
+596-check-binder-shadows-validate-local
 599-open-domain-literal-match
 602-alias-chain-intermediate-collision
 602-alias-chain-selective-import
