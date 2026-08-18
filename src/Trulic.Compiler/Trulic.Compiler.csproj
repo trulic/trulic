@@ -12,6 +12,9 @@
          them. Those are SymbolTable's built-in name sets and VariantDomains'
          type-name switch. A compile-time reference fails the BUILD when an
          owner is renamed. Reflection by name would only fail the gate. -->
+    <!-- The probe-corpus gate reads ExpressionRootEnumerator to decide which
+         module in a probe directory is a program root, rather than listing the
+         declaration kinds that carry code. -->
     <InternalsVisibleTo Include="Trulic.Compiler.Tests.E2E" />
     <!-- Verification reuses semantic-pipeline helpers (UFCS lowering for
          proof/conjecture bodies, ModuleAnalysis name/type resolution, and the

@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
@@ -73,6 +74,44 @@ public class ProbeCorpusTests
     {
         var manifest = ProbeManifest.Load(Path.Combine(ProbesDir, probeName, "expected.txt"));
         Assert.Matches(@"^#\d+$", manifest.Issue);
+    }
+
+    [Theory]
+    [MemberData(nameof(ProbeDirectories))]
+    public void Probe_HoldsOneProgram_OrPinsAgreement(string probeName)
+    {
+        var dir = Path.Combine(ProbesDir, probeName);
+        var manifest = ProbeManifest.Load(Path.Combine(dir, "expected.txt"));
+
+        var complaint = ProbeProgramRoots.Complaint(
+            probeName, ProbeProgramRoots.Of(dir), manifest.AgreementPin);
+
+        Assert.True(complaint is null, complaint);
+    }
+
+    [Fact]
+    public void OneProgramGate_RefusesTwoRoots_WithNoMarker()
+    {
+        var complaint = ProbeProgramRoots.Complaint("p", ["P.One", "P.Two"], agreementPin: null);
+
+        Assert.Contains("holds 2 program roots: P.One, P.Two", complaint, StringComparison.Ordinal);
+        Assert.Contains("agreement-pin: <reason>", complaint, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OneProgramGate_RefusesAMarker_OnASingleRoot()
+    {
+        var complaint = ProbeProgramRoots.Complaint("p", ["P.One"], agreementPin: "two spellings");
+
+        Assert.Contains("carries 'agreement-pin: two spellings'", complaint, StringComparison.Ordinal);
+        Assert.Contains("there is no agreement to pin", complaint, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OneProgramGate_AcceptsOneRoot_AndSeveralRootsUnderAMarker()
+    {
+        Assert.Null(ProbeProgramRoots.Complaint("p", ["P.One"], agreementPin: null));
+        Assert.Null(ProbeProgramRoots.Complaint("p", ["P.One", "P.Two"], agreementPin: "two spellings"));
     }
 
     // The manifest's own error paths. No seeded probe pins a diagnostic code,
@@ -211,6 +250,79 @@ public class ProbeCorpusTests
         Assert.Contains(path, ex.Message, StringComparison.Ordinal);
     }
 
+    // The agreement-pin path and the two-root arm of the gate. No probe in the
+    // corpus carries the marker today, so without these the marker's parse
+    // branch and the gate's else arm are never executed, and the gate would
+    // still read as green with either one broken.
+
+    [Fact]
+    public void Manifest_AcceptsAnAgreementPin_WithAReason()
+    {
+        var manifest = ProbeManifest.Load(WriteManifest(
+            "status: clean\nissue: #596\nagreement-pin: both spellings must classify the same\n"));
+
+        Assert.Equal("both spellings must classify the same", manifest.AgreementPin);
+    }
+
+    [Fact]
+    public void Manifest_HasNoAgreementPin_WhenTheLineIsAbsent()
+    {
+        Assert.Null(ProbeManifest.Load(WriteManifest("status: clean\nissue: #596\n")).AgreementPin);
+    }
+
+    [Theory]
+    [InlineData("agreement-pin:\n", "an empty reason")]
+    [InlineData("agreement-pin:   \n", "whitespace for a reason")]
+    public void Manifest_RejectsAnAgreementPin_WithNoReason(string line, string why)
+    {
+        var path = WriteManifest($"status: clean\nissue: #596\n{line}");
+
+        var ex = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProbeManifest.Load(path));
+
+        Assert.Contains("must state a reason", ex.Message, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrEmpty(why));
+    }
+
+    [Fact]
+    public void Manifest_RejectsADuplicateAgreementPin()
+    {
+        var path = WriteManifest("status: clean\nissue: #596\nagreement-pin: a\nagreement-pin: b\n");
+
+        var ex = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProbeManifest.Load(path));
+
+        Assert.Contains("duplicate 'agreement-pin:' line", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProgramRoots_ExcludeAnImportedModule_AndAModuleThatCarriesNoExpression()
+    {
+        var dir = WriteProbe(
+            ("Z.App.trulic", "module Z.App\nimport B.Lib\npure Use(n: Integer): Integer { return Twice(n); }\n"),
+            ("B.Lib.trulic", "module B.Lib\npure Twice(n: Integer): Integer { return n * 2; }\n"),
+            ("A.Unimported.trulic", "module A.Unimported\nunion Status { Draft }\ntype Flag: Status\n"));
+
+        Assert.Equal(["Z.App"], ProbeProgramRoots.Of(dir));
+    }
+
+    [Fact]
+    public void ProgramRoots_CountTwoModulesThatNothingImports_Separately()
+    {
+        var dir = WriteProbe(
+            ("P.One.trulic", "module P.One\npure A(n: Integer): Integer { return n; }\n"),
+            ("P.Two.trulic", "module P.Two\npure B(n: Integer): Integer { return n; }\n"));
+
+        Assert.Equal(["P.One", "P.Two"], ProbeProgramRoots.Of(dir));
+    }
+
+    private static string WriteProbe(params (string Name, string Source)[] modules)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-probe-roots", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        foreach (var (name, source) in modules)
+            File.WriteAllText(Path.Combine(dir, name), source);
+        return dir;
+    }
+
     private static string WriteManifest(string content)
     {
         var dir = Path.Combine(Path.GetTempPath(), "trulic-probe-manifest", Guid.NewGuid().ToString("N"));
@@ -218,6 +330,93 @@ public class ProbeCorpusTests
         var path = Path.Combine(dir, "expected.txt");
         File.WriteAllText(path, content);
         return path;
+    }
+}
+
+/// <summary>
+/// The program roots of one probe directory.
+/// <para>
+/// A probe directory is one compilation, and <c>expected.txt</c> classifies it
+/// as a whole. The question this answers is how many INDEPENDENT programs that
+/// compilation holds, because two of them under one classification mask each
+/// other.
+/// </para>
+/// <para>
+/// The property: <b>a module is a program root when no other module in the
+/// directory imports it, and it carries at least one expression the compiler
+/// lowers.</b> Both halves are load-bearing. The import half makes a library
+/// part of its consumer's program rather than a program of its own, so a
+/// directory that is one import closure has one root. The expression half keeps
+/// a module that declares only types and aliases out of the count: it supplies
+/// vocabulary the roots resolve against and cannot produce a classification on
+/// its own, which is exactly what a deliberately-unimported module is for —
+/// <c>620-alias-index-scope/A.Unimported</c> is in the compilation to prove its
+/// aliases do NOT reach the consumer.
+/// </para>
+/// <para>
+/// The expression half reads <see cref="ExpressionRootEnumerator"/> — the owner
+/// of "what text will be lowered" — instead of listing the declaration kinds
+/// that carry code. A new declaration kind that carries a specification block
+/// joins that enumerator (<c>BindingWalkConvergenceTests</c> fails until it
+/// does) and this gate follows with no edit.
+/// </para>
+/// </summary>
+internal static class ProbeProgramRoots
+{
+    /// <summary>
+    /// Why this directory fails the one-program rule, or <c>null</c> when it
+    /// holds it. One <c>expected.txt</c> classifies one compilation, so two
+    /// program roots under it mask each other: delete the code path one covers
+    /// and the sweep stays green on the other. Either split them, or say in the
+    /// manifest what the several roots pin together.
+    /// </summary>
+    public static string? Complaint(
+        string probeName, IReadOnlyList<string> roots, string? agreementPin)
+    {
+        if (agreementPin is null)
+        {
+            return roots.Count == 1 ? null
+                : $"Probe '{probeName}' holds {roots.Count} program roots: " +
+                  $"{string.Join(", ", roots)}.\n" +
+                  "One expected.txt classifies one compilation, so independent roots mask each " +
+                  "other — a fix that breaks one leaves the sweep green on the other. Split the " +
+                  "directory into one probe for each root, or, when the directory exists to pin " +
+                  "that the roots agree, add an 'agreement-pin: <reason>' line to expected.txt.";
+        }
+
+        return roots.Count > 1 ? null
+            : $"Probe '{probeName}' carries 'agreement-pin: {agreementPin}' but holds " +
+              $"{roots.Count} program root(s). The marker claims several roots agree; with one " +
+              "root there is no agreement to pin. Remove the line.";
+    }
+
+    public static IReadOnlyList<string> Of(string probeDir)
+    {
+        var modules = new List<Trulic.Compiler.Ast.ModuleDecl>();
+        foreach (var file in Directory.GetFiles(probeDir, "*.trulic")
+            .OrderBy(f => f, StringComparer.Ordinal))
+        {
+            try
+            {
+                modules.Add(TrulicParser.Parse(File.ReadAllText(file)));
+            }
+            catch (ParseException ex)
+            {
+                Assert.Fail($"Fixture '{file}' failed to PARSE: {ex.Message}");
+            }
+        }
+
+        var present = new HashSet<string>(modules.Select(m => m.Name), StringComparer.Ordinal);
+        var imported = new HashSet<string>(
+            modules.SelectMany(m => m.Imports).Select(i => i.ModulePath).Where(present.Contains),
+            StringComparer.Ordinal);
+
+        return modules
+            .Where(m => !imported.Contains(m.Name))
+            .Where(m => ExpressionRootEnumerator.Enumerate(m).Any())
+            .Select(m => m.Name)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
     }
 }
 
@@ -231,14 +430,15 @@ public class ProbeCorpusTests
 /// different codegen regression re-breaks drifts visibly instead of staying
 /// green under the same status word; <c>clean</c> takes no codes.
 /// </summary>
-internal sealed record ProbeManifest(string Status, IReadOnlyList<string> Codes, string Issue)
+internal sealed record ProbeManifest(
+    string Status, IReadOnlyList<string> Codes, string Issue, string? AgreementPin = null)
 {
     public string? RequiredCode => Status == "rejected" && Codes.Count > 0 ? Codes[0] : null;
 
     public static ProbeManifest Load(string path)
     {
         Assert.True(File.Exists(path), $"Probe manifest missing: {path}");
-        string? status = null, issue = null;
+        string? status = null, issue = null, agreementPin = null;
         var codes = new List<string>();
         foreach (var raw in File.ReadAllLines(path))
         {
@@ -258,12 +458,23 @@ internal sealed record ProbeManifest(string Status, IReadOnlyList<string> Codes,
                 Assert.True(issue is null, $"{path}: duplicate 'issue:' line.");
                 issue = line["issue:".Length..].Trim();
             }
+            else if (line.StartsWith("agreement-pin:", StringComparison.Ordinal))
+            {
+                Assert.True(agreementPin is null, $"{path}: duplicate 'agreement-pin:' line.");
+                agreementPin = line["agreement-pin:".Length..].Trim();
+                // The reason is the whole value of the marker: without it the
+                // line reads as a waiver, and a reader cannot tell a deliberate
+                // agreement pin from a directory nobody split.
+                Assert.False(string.IsNullOrWhiteSpace(agreementPin),
+                    $"{path}: 'agreement-pin:' must state a reason — what the several program " +
+                    "roots pin together.");
+            }
             else
             {
                 // Fail fast on anything unrecognized — a malformed manifest
                 // must never be able to masquerade as a probe regression.
-                Assert.Fail($"{path}: unrecognized manifest line '{line}' — only 'status:' and " +
-                            "'issue:' lines are allowed.");
+                Assert.Fail($"{path}: unrecognized manifest line '{line}' — only 'status:', " +
+                            "'issue:' and 'agreement-pin:' lines are allowed.");
             }
         }
 
@@ -316,7 +527,7 @@ internal sealed record ProbeManifest(string Status, IReadOnlyList<string> Codes,
                 break;
         }
 
-        return new ProbeManifest(status!, codes, issue!);
+        return new ProbeManifest(status!, codes, issue!, agreementPin);
     }
 
     internal static readonly Lazy<HashSet<string>> KnownDiagnosticCodes = new(() =>

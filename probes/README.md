@@ -46,11 +46,43 @@ pinned in `probes-index.txt` (regenerate with `UPDATE_GOLDENS=1` when adding
 one), so a removal is always a visible, reviewable diff — never absorbed by
 the corpus having grown elsewhere.
 
+## One program in each directory
+
+A directory is **one program**. Several `.trulic` modules in one directory are
+correct when they form one import closure — a consumer and the libraries it
+imports, plus any module that is present but deliberately never imported.
+
+Two independent programs in one directory mask each other. `expected.txt`
+classifies the directory as a whole, so a fix that breaks the path one program
+covers leaves the sweep green on the other.
+
+`ProbeCorpusTests.Probe_HoldsOneProgram_OrPinsAgreement` holds this rule. It
+counts the directory's **program roots**: a module is a program root when no
+other module in the directory imports it, and it carries at least one
+expression the compiler lowers. A module that declares only types and aliases
+is not a root — it supplies vocabulary, which is what a deliberately unimported
+module does (`620-alias-index-scope/A.Unimported` proves its aliases do not
+reach the consumer).
+
+When a directory exists to pin that several spellings agree, record that in
+`expected.txt` with a reason:
+
+```
+status: clean
+issue: #714
+agreement-pin: the aliased and the bare spelling must classify the same
+```
+
+The reason is required, and the marker is asserted in both directions: a
+directory with one root cannot carry it.
+
 ## Capture rule
 
 When an adversarial review (human or agent) hand-writes a probe module that
 uncovers a defect — or probes an over-fire question and the answer is worth
 pinning — commit the probe here in the same PR that files or fixes the issue.
+Give the probe one program. Split two independent repros into two directories,
+or mark the directory with `agreement-pin:` and say what the roots pin.
 
 ## Deliberately outside the corpus gates
 
