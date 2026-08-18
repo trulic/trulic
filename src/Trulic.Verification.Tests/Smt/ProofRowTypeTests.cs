@@ -197,9 +197,9 @@ public class ProofRowTypeTests : IDisposable
     }
 
     /// <summary>
-    /// Silence. Two names that carry NO temporal domain still meet. `Int32` and
-    /// `Integer` differ as names, and a refusal keyed on the name would refuse
-    /// this legal proof.
+    /// Silence. Two names OFF the timeline still meet. `Int32` and `Integer`
+    /// differ as names, and a rule that refused every name disagreement would
+    /// refuse this legal proof.
     /// </summary>
     [Fact]
     public void AComparisonOfTwoNonTemporalWidths_StillDischarges()
@@ -225,9 +225,9 @@ public class ProofRowTypeTests : IDisposable
     }
 
     /// <summary>
-    /// Silence. A window is a `Duration`, which carries no temporal domain
-    /// because a `TimeSpan` spans the whole `Int64`. So a difference of two
-    /// instants still compares against one.
+    /// Silence. Two `Duration` values still compare. `Duration` IS on the
+    /// timeline, so this row pins that the rule refuses a name DISAGREEMENT and
+    /// not the timeline itself.
     /// </summary>
     [Fact]
     public void AComparisonOfTwoWindows_StillDischarges()
@@ -346,8 +346,8 @@ public class ProofRowTypeTests : IDisposable
 
     /// <summary>
     /// Silence for the SLOT rule, which the comparison rows do not cover. An
-    /// `Int32` field fills an `Integer` slot. The names differ and neither
-    /// carries a temporal domain, so the row is legal and must stay legal.
+    /// `Int32` field fills an `Integer` slot. The names differ and neither is
+    /// on the timeline, so the row is legal and must stay legal.
     /// </summary>
     [Fact]
     public void AnInt32FieldInAnIntegerSlot_StillDischarges()
@@ -475,6 +475,69 @@ public class ProofRowTypeTests : IDisposable
         Assert.Equal(
             VerificationState.Refused,
             Single(run, "a_big_integer_is_never_an_instant").State);
+    }
+
+    /// <summary>
+    /// The rule keys on the NAME, and this row is why. `Instant` and `DateTime`
+    /// carry the SAME host range, so a rule keyed on the range passed a
+    /// `DateTime` binding into an `Instant` slot. Its name then found no row in
+    /// `ClassifyTemporalArithmetic`, which carries `Instant` and `Duration`
+    /// only, and the overflow obligation fell back to `Int64`.
+    /// <para>
+    /// The function, its body and the reachable inputs are identical to
+    /// <see cref="ATimelineSlotFilledByItsOwnType_StillRefusesAnUnboundedShift"/>.
+    /// Only the binding's type differs.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void ATimelineSlotFilledByAnotherTimelineOfEqualRange_IsRefused()
+    {
+        var run = Run("""
+            module Test.EqualRangeNames
+
+            pure Shift(at: Instant, a: Instant, b: Instant): Instant
+              verify "a zero window leaves the instant alone" {
+                ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
+              }
+              proof "a non negative window never moves the instant back" forall (dt: DateTime, a: Instant, b: Instant) where a <= b {
+                (dt, a, b) >= dt
+              }
+            {
+              return at + (b - a);
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Refused,
+            Single(run, "a_non_negative_window_never_moves_the_instant_back").State);
+    }
+
+    /// <summary>
+    /// The control for the row above. The same shift, with the slot's own type
+    /// in it, must still refuse for the REAL reason — an unbounded window. A
+    /// change that refused every timeline row would look like a fix without it.
+    /// </summary>
+    [Fact]
+    public void ATimelineSlotFilledByItsOwnType_StillRefusesAnUnboundedShift()
+    {
+        var run = Run("""
+            module Test.OwnTypeControl
+
+            pure Shift(at: Instant, a: Instant, b: Instant): Instant
+              verify "a zero window leaves the instant alone" {
+                ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
+              }
+              proof "a non negative window never moves the instant back" forall (at: Instant, a: Instant, b: Instant) where a <= b {
+                (at, a, b) >= at
+              }
+            {
+              return at + (b - a);
+            }
+            """);
+
+        var result = Single(run, "a_non_negative_window_never_moves_the_instant_back");
+        Assert.Equal(VerificationState.Refused, result.State);
+        Assert.Contains("overflow is reachable", result.Message!, StringComparison.Ordinal);
     }
 
     private readonly List<string> _dirs = new();

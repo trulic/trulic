@@ -728,18 +728,24 @@ internal sealed class SmtEncoder : IDisposable
         return new RowEncoding(goal, regions);
     }
 
-    // A parameter SLOT owns the host range, and the caller may write any
-    // expression into it. A `verify` row is emitted, so Roslyn rejects a row
-    // that fills a `long` slot with a `DateTimeOffset`. A `proof` row, a
-    // `where` clause and a call inside either are never emitted, and the
-    // analyzer does not type-check them. So the encoder states the rule for
-    // every slot it binds (ADR-0029).
+    // A parameter SLOT owns its type, and the caller may write any expression
+    // into it. A `verify` row is emitted, so Roslyn rejects a row that fills a
+    // `long` slot with a `DateTimeOffset`. A `proof` row, a `where` clause and
+    // a call inside either are never emitted, and the analyzer does not
+    // type-check them. So the encoder states the rule for every slot it binds
+    // (ADR-0029).
     //
-    // Two ways to fail it. The written value carries a DIFFERENT host range,
-    // which is a category error. Or it carries NONE, and a slot with a range
-    // takes a value that has one — no timeline literal encodes, so an untyped
-    // input is a plain integer term, and binding it read the obligation at
-    // `Int64` instead of the slot's range.
+    // The test is the NAME, because the consumers read the name.
+    // `ClassifyTemporalArithmetic` carries rows for `Instant` and `Duration`
+    // only. A `DateTime` written into an `Instant` slot kept its own name and
+    // found no row, so the obligation fell back to `Int64` and an overflowing
+    // shift reported `Verified`. The two RANGES are equal, so a rule keyed on
+    // the range passed it.
+    //
+    // Two ways to fail. The written value names a DIFFERENT timeline type. Or
+    // it carries no name the encoder can read, and a timeline slot takes a
+    // value it can read as that type — no timeline literal encodes, so an
+    // untyped input is a plain integer term.
     //
     // Refusing, rather than seeding the slot's type onto the term. `SeedBaseType`
     // keys on the hash-consed `Expr.Id`, so seeding here would retype that term
@@ -748,25 +754,25 @@ internal sealed class SmtEncoder : IDisposable
     private void RefuseSlotMismatch(Expr written, ParamDecl slot, string what)
     {
         var slotBase = _analysis.ResolveBaseTypeName(slot.Type.Name);
-        if (slotBase is null) return;
-        var slotDomain = SmtTypeMapping.TemporalDomain(slotBase);
+        var slotIsTimeline = SmtTypeMapping.IsTimelineName(slotBase);
         var writtenBase = _exprEncoder.BaseTypeOf(written);
 
         if (writtenBase is not null
             && !string.Equals(slotBase, writtenBase, StringComparison.Ordinal)
-            && !Nullable.Equals(slotDomain, SmtTypeMapping.TemporalDomain(writtenBase)))
+            && (slotIsTimeline || SmtTypeMapping.IsTimelineName(writtenBase)))
         {
             throw new EncoderRefusalException(
                 $"{what} is a `{writtenBase}`, and parameter `{slot.Name}` is a "
-                + $"`{slotBase}`. The two carry different host ranges");
+                + $"`{slotBase}`. One of the two is on the timeline, so the names "
+                + "must be equal");
         }
 
-        if (slotDomain is not null && writtenBase is null)
+        if (slotIsTimeline && writtenBase is null)
         {
             throw new EncoderRefusalException(
                 $"{what} carries no type the encoder can read, and parameter "
                 + $"`{slot.Name}` is a `{slotBase}`. A `{slotBase}` slot takes a value "
-                + "that carries its host range");
+                + $"the encoder can read as a `{slotBase}`");
         }
 
     }
@@ -786,10 +792,9 @@ internal sealed class SmtEncoder : IDisposable
         // Every operator runs it, `==` and `!=` included — those two returned
         // before the test, and `Equate` expands ONE declared type over both
         // sides rather than comparing the two.
-        var shared = SmtExprEncoder.SharedBaseType(
-            op, rowType ?? _exprEncoder.BaseTypeOf(lhs), _exprEncoder.BaseTypeOf(rhs));
-        if (op == "==") return _exprEncoder.Equate(lhs, rhs, shared ?? rowType);
-        if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs, shared ?? rowType));
+        SmtExprEncoder.SharedBaseType(op, rowType, _exprEncoder.BaseTypeOf(rhs));
+        if (op == "==") return _exprEncoder.Equate(lhs, rhs, rowType);
+        if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs, rowType));
 
         if (lhs is ArithExpr la && rhs is ArithExpr ra)
         {

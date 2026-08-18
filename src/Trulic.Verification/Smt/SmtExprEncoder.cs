@@ -406,15 +406,16 @@ internal sealed class SmtExprEncoder
         return build(ToArith(left), ToArith(right));
     }
 
-    // Two operands of DIFFERENT host ranges never meet in one comparison. The
-    // `proof` surface is never emitted, so Roslyn does not type-check it, and
-    // the analyzer does not either. An `Integer` compared to an `Instant` then
-    // equated two terms whose ranges disagree, and the timeline's range reached
-    // a value that has none — a false `Verified` (ADR-0029).
+    // Two operands never meet in one comparison when either is on the timeline
+    // and the names differ. The `proof` surface is never emitted, so Roslyn
+    // does not type-check it, and the analyzer does not either. An `Integer`
+    // compared to an `Instant` equated two terms the consumers read
+    // differently, and a false `Verified` followed (ADR-0029).
     //
-    // The test is the HOST RANGE, not the name. `Integer` and `Int32` carry no
-    // temporal domain, so they still compare. `Duration` carries none either,
-    // because a `TimeSpan` spans the whole `Int64` the width bound asserts.
+    // The test is the NAME, over `SmtTypeMapping.IsTimelineName`. Keying on the
+    // host RANGE passed `Instant` against `DateTime`, whose ranges are equal
+    // and whose arithmetic rows are not. Two names OFF the timeline still
+    // compare, so `Integer` against `Int32` is untouched.
     // The row-expectation operator in `SmtEncoder.BuildComparison` reaches the
     // same question, and it knows the row's DECLARED result type. A term tag is
     // the wrong source there: `TrackArithmetic` writes one only when
@@ -425,10 +426,11 @@ internal sealed class SmtExprEncoder
         if (a is null) return b;
         if (b is null) return a;
         if (string.Equals(a, b, StringComparison.Ordinal)) return a;
-        if (!Nullable.Equals(SmtTypeMapping.TemporalDomain(a), SmtTypeMapping.TemporalDomain(b)))
+        if (SmtTypeMapping.IsTimelineName(a) || SmtTypeMapping.IsTimelineName(b))
         {
             throw new EncoderRefusalException(
-                $"`{op}` compares a `{a}` with a `{b}`, and the two carry different host ranges");
+                $"`{op}` compares a `{a}` with a `{b}`, and one of the two is on the "
+                + "timeline, so the names must be equal");
         }
         return a;
     }

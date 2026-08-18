@@ -96,6 +96,28 @@ internal static class SmtTypeMapping
     /// encoder asserts already, and a row here would repeat it.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// The names ADR-0029 puts on the timeline. A value of one of these carries
+    /// a meaning the encoder's consumers read by NAME, so two of them are
+    /// interchangeable only when the names are equal.
+    /// <para>
+    /// This is the UNION of two tables that do not agree, and it must stay the
+    /// union. <see cref="TemporalDomain"/> names four, because a `Duration`
+    /// spans the whole <c>Int64</c> and needs no row.
+    /// <c>ExpressionTypes.ClassifyTemporalArithmetic</c> names two, `Instant`
+    /// and `Duration`. A rule keyed on the RANGE passed a `DateTime` into an
+    /// `Instant` slot — the ranges are equal — and the arithmetic table then
+    /// had no row for `DateTime`, so the obligation fell back to <c>Int64</c>
+    /// and an overflowing shift reported `Verified`.
+    /// <c>TimelineNamesCoverBothTables</c> pins the union.
+    /// </para>
+    /// </summary>
+    public static bool IsTimelineName(string typeName) => typeName switch
+    {
+        "Instant" or "DateTime" or "Date" or "Time" or "Duration" => true,
+        _ => false,
+    };
+
     public static (long Min, long Max)? TemporalDomain(string typeName) => typeName switch
     {
         // Ticks from the epoch. `DateTimeOffset` at offset zero and
