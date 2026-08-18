@@ -114,6 +114,14 @@ public class ProbeCorpusTests
         Assert.Null(ProbeProgramRoots.Complaint("p", ["P.One", "P.Two"], agreementPin: "two spellings"));
     }
 
+    [Fact]
+    public void OneProgramGate_AcceptsADirectory_ThatDeclaresOnlyTypes()
+    {
+        // A type that emits uncompilable C# is a legal probe and needs no
+        // function, so no program root is not plural and is not a complaint.
+        Assert.Null(ProbeProgramRoots.Complaint("p", [], agreementPin: null));
+    }
+
     // The manifest's own error paths. No seeded probe pins a diagnostic code,
     // so without these the code branch of Load is never executed and a typo
     // there would surface as a classification mismatch — i.e. read as a
@@ -375,9 +383,12 @@ internal static class ProbeProgramRoots
     public static string? Complaint(
         string probeName, IReadOnlyList<string> roots, string? agreementPin)
     {
+        // The rule is about PLURAL programs. A directory with no program root
+        // holds only declarations, which is a legal probe: a type that emits
+        // uncompilable C# needs no function to reproduce it.
         if (agreementPin is null)
         {
-            return roots.Count == 1 ? null
+            return roots.Count <= 1 ? null
                 : $"Probe '{probeName}' holds {roots.Count} program roots: " +
                   $"{string.Join(", ", roots)}.\n" +
                   "One expected.txt classifies one compilation, so independent roots mask each " +
