@@ -568,10 +568,14 @@ public class ProofRowTypeTests : IDisposable
     /// and preferring `Instant` here discharged this very shift.
     /// </para>
     /// <para>
-    /// So the merge keeps a tag only for `{Instant, DateTime}`, the one pair
-    /// the host unifies, and refuses the rest. The legal body that motivated
-    /// the earlier attempt is
-    /// <see cref="AnIfInAnEmittedBodyOverTwoTimelineNames_StillDischarges"/>.
+    /// So the merge keeps NO tag when two timeline names disagree. A third
+    /// answer exempted `{Instant, DateTime}`, because C# converts a
+    /// `System.DateTime` to a `DateTimeOffset` implicitly and no other host
+    /// pair converts at all. That read "the host compiles it" as "the host
+    /// preserves it": the conversion reads `TimeZoneInfo.Local`, shifts the
+    /// ticks, and throws at the top of the range. `SortFamily` now keeps
+    /// `DateTime` off the Int sort, so the pair cannot reach this merge —
+    /// <see cref="AMergedInstantAndDateTime_IsRefusedWithItsOwnReason"/>.
     /// </para>
     /// </summary>
     [Theory]
@@ -630,20 +634,27 @@ public class ProofRowTypeTests : IDisposable
     }
 
     /// <summary>
-    /// Silence across the POSITION axis. The merge rule was first written as a
-    /// refusal, on the premise that mixed branches only appear in a `where`
-    /// clause, which is never emitted. That premise is false: `Ite` also lowers
-    /// an `if` STATEMENT in a body and an inlined callee.
+    /// `DateTime` is off this tier, and a proof that reaches one refuses with a
+    /// reason naming it. This row replaces three that pinned the opposite.
     /// <para>
-    /// C# widens `DateTime` to `DateTimeOffset`, so this function compiles,
-    /// emits and runs — its own `verify` row passes. Refusing the merge left
-    /// every function shaped like it with no dischargeable proof.
+    /// Those three exempted `{Instant, DateTime}` from the merge rule and from
+    /// the comparison rule, because C# converts a `System.DateTime` to a
+    /// `DateTimeOffset` implicitly. The conversion reads `TimeZoneInfo.Local`.
+    /// So it shifts the ticks by the machine offset, and it throws at the top
+    /// of the range. The two names never shared one tick line, and a proof that
+    /// merged them reported `Verified` while its own `verify` row failed in
+    /// another zone (#831).
+    /// </para>
+    /// <para>
+    /// The fix is upstream of every rule here: `SmtEncodingPolicy.SortFamily`
+    /// leaves `DateTime` on the uninterpreted family. So no `DateTime` term
+    /// reaches an ordering or an arithmetic operator at all.
     /// </para>
     /// </summary>
     [Theory]
     [InlineData("if (c) { return q; } else { return dt; }")]
     [InlineData("if (c) { return dt; } else { return q; }")]
-    public void AnIfInAnEmittedBodyOverTwoTimelineNames_StillDischarges(string body)
+    public void AMergedInstantAndDateTime_IsRefusedWithItsOwnReason(string body)
     {
         var run = Run($$"""
             module Test.EmittedBranch
@@ -668,89 +679,59 @@ public class ProofRowTypeTests : IDisposable
             }
             """);
 
-        Assert.Equal(
-            VerificationState.Verified,
-            Single(run, "a_picked_instant_is_at_or_above_itself").State);
-    }
-
-    /// <summary>
-    /// WHICH HALF of `{Instant, DateTime}` the merge keeps. This is the whole
-    /// substance of the exemption, and one token decides it.
-    /// <para>
-    /// `ClassifyTemporalArithmetic` has rows for `Instant` and none for
-    /// `DateTime`. So keeping `DateTime` leaves the shift unclassified, the
-    /// obligation falls back to `Int64`, and this overflowing shift reports
-    /// `Verified`. Returning `"DateTime"` from the exemption passes every other
-    /// row in this assembly — 1334 of them — and fails only here.
-    /// </para>
-    /// <para>
-    /// The window is bounded by an instant span, so `Pick(...) + w` can pass
-    /// `DateTimeOffset.MaxValue`, and `DateTimeOffset.op_Addition` is not a
-    /// checked operator.
-    /// </para>
-    /// </summary>
-    [Fact]
-    public void AMergedInstantAndDateTime_KeepsTheInstantObligation()
-    {
-        var run = Run("""
-            module Test.MergedHalf
-
-            pure Pick(q: Instant, dt: DateTime, c: Boolean): Instant
-              verify "smoke" {
-                ("2026-01-01T00:00:00Z", "2025-01-01T00:00:00", true) == "2026-01-01T00:00:00Z"
-              }
-            {
-              if (c) { return q; } else { return dt; }
-            }
-
-            pure Echo(k: Integer): Integer
-              verify "echo" {
-                (1) == 1
-              }
-              proof "a window bounded shift of a picked instant stays in range" forall (k: Integer, q: Instant, dt: DateTime, w: Duration, lo: Instant, hi: Instant, c: Boolean) where ((w >= (q - q)) && (w <= (hi - lo)) && ((Pick(q, dt, c) + w) >= Pick(q, dt, c))) {
-                (k) == k
-              }
-            {
-              return k;
-            }
-            """);
-
-        var result = Single(run, "a_window_bounded_shift_of_a_picked_instant_stays_in_range");
+        var result = Single(run, "a_picked_instant_is_at_or_above_itself");
         Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Contains("can exceed the Instant range", result.Message!, StringComparison.Ordinal);
+        Assert.Contains("encodes no common sort", result.Message!, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// Silence for the COMPARISON half of the same exemption. A body may merge
-    /// `{Instant, DateTime}` and then compare the result against the `DateTime`
-    /// half. That program compiles, emits and runs — its `verify` row executes
-    /// — so refusing it left a legal function with no dischargeable proof.
+    /// The CALLEE-RETURN route into the same hole, and the row that would have
+    /// caught it. `EncodeCall` guards every argument slot and every row-input
+    /// slot. It never guarded the RETURN, so an inlined body kept the body's
+    /// tag rather than the callee's declared `Instant`.
     /// <para>
-    /// The merge row above only RETURNS the merged value. This row crosses the
-    /// second axis: what the merged value is then compared with.
+    /// `ClassifyTemporalArithmetic` then found no row for `DateTime`, the
+    /// obligation fell back to `Int64`, and this overflowing shift reported
+    /// `Verified` at `TZ=UTC` — while the identical claim written directly over
+    /// an `Instant` refused, and the module's own `verify` row threw inside the
+    /// proof's quantified domain.
+    /// </para>
+    /// <para>
+    /// Taking `DateTime` off the Int sort closes the route. The guard itself is
+    /// still missing, and it is the thing to add the day a widening conversion
+    /// becomes expressible — see the follow-up issue on the return-position
+    /// type rule.
     /// </para>
     /// </summary>
     [Fact]
-    public void AComparisonAgainstAMergedInstantAndDateTime_StillDischarges()
+    public void ACalleeWideningADateTimeIntoAnInstantReturn_DoesNotDischarge()
     {
         var run = Run("""
-            module Test.MergedCompare
+            module Test.CalleeWiden
 
-            pure AtLeast(a: DateTime, b: Instant, c: Boolean): Boolean
-              verify "on the true branch the value is a itself" {
-                ("2026-01-01T09:30", "2026-01-01T00:00:00Z", true) == true
-              }
-              proof "on the true branch the pick is at or above a" forall (a: DateTime, b: Instant, c: Boolean) where c {
-                (a, b, c) == true
+            pure ToInstant(dt: DateTime): Instant
+              verify "smoke" {
+                ("2026-01-01T00:00:00") == "2026-01-01T00:00:00Z"
               }
             {
-              return (if (c) { a } else { b }) >= a;
+              return dt;
+            }
+
+            pure Shift(dt: DateTime, w: Duration): Instant
+              verify "a one hour shift past the top of the range" {
+                ("9999-12-31T23:00:00", "02:00:00") == "9999-12-31T23:00:00Z"
+              }
+              proof "a window bounded shift of a widened datetime stays in range" forall (dt: DateTime, w: Duration, lo: Instant, hi: Instant) where ((w >= (lo - lo)) && (w <= (hi - lo))) {
+                (dt, w) >= ToInstant(dt)
+              }
+            {
+              return ToInstant(dt) + w;
             }
             """);
 
-        Assert.Equal(
-            VerificationState.Verified,
-            Single(run, "on_the_true_branch_the_pick_is_at_or_above_a").State);
+        var result = Single(run, "a_window_bounded_shift_of_a_widened_datetime_stays_in_range");
+        Assert.Equal(VerificationState.Refused, result.State);
+        Assert.Contains("carries no arithmetic in this tier", result.Message!, StringComparison.Ordinal);
     }
 
     /// <summary>

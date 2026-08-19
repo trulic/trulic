@@ -59,13 +59,21 @@ How the encoder compares two values of a Trulic type (§3.7.5).
 
 Sort family for a Trulic type name.
 
-The five timeline names carry an integer count. So timeline arithmetic is
+Four timeline names carry an integer count. So timeline arithmetic is
 linear integer arithmetic, and it discharges (ADR-0029). `Instant` counts
-ticks from the epoch. `DateTime` counts ticks from the epoch day at
-midnight, and it names no zone. `Duration` counts ticks. `Date` counts days
-from the epoch day. `Time` counts ticks from midnight.
-`CalendarDuration` and `Zone` fall to the default arm. Month work and zone
-work are not linear integer arithmetic.
+ticks from the epoch. `Duration` counts ticks. `Date` counts days from the
+epoch day. `Time` counts ticks from midnight. `CalendarDuration` and `Zone`
+fall to the default arm. Month work and zone work are not linear integer
+arithmetic.
+
+`DateTime` falls to the default arm too, and that is deliberate. A
+`DateTime` counts ticks, so an earlier revision gave it an `IntSort` row.
+C# converts a `System.DateTime` to a `DateTimeOffset` implicitly. That
+conversion reads `TimeZoneInfo.Local`. It shifts the value by the machine
+offset, and it throws at the top of the range. So the two names do not
+share one tick line. A proof that mixed them reported `Verified` and was
+false on a machine in another zone (#831). No rule refuses a `DateTime` in
+an `Instant` position yet, so this function refuses the name outright.
 
 Each row here is named, not derived from the scalar ABI table. The ABI
 answers which host type carries a value. This function answers whether the
@@ -89,11 +97,11 @@ encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
   - `"Duration"` == SmtSort.IntSort
   - `"Date"` == SmtSort.IntSort
   - `"Time"` == SmtSort.IntSort
-  - `"DateTime"` == SmtSort.IntSort
-- **Calendar and zone work is not linear, so it refuses** _[verified]_
+- **Calendar, zone and datetime work is not linear, so it refuses** _[verified]_
   - `"CalendarDuration"` == SmtSort.Uninterpreted
   - `"Zone"` == SmtSort.Uninterpreted
   - `"DayOfWeek"` == SmtSort.Uninterpreted
+  - `"DateTime"` == SmtSort.Uninterpreted
 
 ### `pure EqualityEncodingFor(typeName: String, declared: TypeDeclKind): EqualityEncoding`
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -28,11 +29,20 @@ public class TimelineNameSetTests
 {
     /// <summary>Every name ADR-0029 puts on the timeline.</summary>
     public static TheoryData<string> TimelineNames() =>
-        new() { "Instant", "DateTime", "Duration", "Date", "Time" };
+        new() { "Instant", "Duration", "Date", "Time" };
 
     /// <summary>Names that must stay OFF it, so ordinary integers still meet.</summary>
     public static TheoryData<string> OffTimelineNames() =>
-        new() { "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Zone", "CalendarDuration" };
+        new()
+        {
+            "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Zone",
+            "CalendarDuration",
+            // Off the timeline because it is off the Int sort. C# converts a
+            // `System.DateTime` to a `DateTimeOffset` through
+            // `TimeZoneInfo.Local`, so the two names never shared a tick line
+            // (#831).
+            "DateTime",
+        };
 
     [Theory]
     [MemberData(nameof(TimelineNames))]
@@ -72,17 +82,43 @@ public class TimelineNameSetTests
         }
     }
 
-    private static readonly string[] EveryName =
-    [
-        "Instant", "DateTime", "Duration", "Date", "Time",
-        "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Zone",
-        "CalendarDuration",
-    ];
-
+    /// <summary>
+    /// The axis is DERIVED, not enumerated. A hand-written list cannot fail on
+    /// the case it omits: a name added to <see cref="SmtTypeMapping.TemporalDomain"/>
+    /// or to `ClassifyTemporalArithmetic` but missing from the list escapes both
+    /// theories below, which is the failure AGENTS.md names — "a convergence
+    /// gate must DERIVE its axis, not enumerate it".
+    /// <para>
+    /// <c>SymbolTable.AllBuiltInTypeNames</c> owns "which names are built in",
+    /// so it is the domain. Only ONE side of each theory comes from here; the
+    /// two tables under test supply the other.
+    /// </para>
+    /// </summary>
     public static TheoryData<string> AllNames()
     {
         var data = new TheoryData<string>();
-        foreach (var n in EveryName) data.Add(n);
+        foreach (var n in SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true))
+        {
+            data.Add(n);
+        }
         return data;
+    }
+
+    /// <summary>
+    /// The derived axis must actually reach the names in question. A domain that
+    /// silently stopped covering the timeline would make both theories above
+    /// vacuous, and a vacuous gate certifies whatever is already there.
+    /// </summary>
+    [Fact]
+    public void TheDerivedAxis_CoversEveryTimelineName()
+    {
+        var offered = new HashSet<string>(
+            SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true),
+            StringComparer.Ordinal);
+
+        foreach (var name in new[] { "Instant", "Duration", "Date", "Time", "DateTime" })
+        {
+            Assert.True(offered.Contains(name), $"the derived axis omits `{name}`");
+        }
     }
 }

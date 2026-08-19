@@ -26,7 +26,6 @@ public class TemporalDomainTests : IDisposable
     {
         // Ticks from the epoch, so the epoch itself is zero.
         { "Instant", DateTime.MinValue.Ticks - EpochTicks, DateTime.MaxValue.Ticks - EpochTicks },
-        { "DateTime", DateTime.MinValue.Ticks - EpochTicks, DateTime.MaxValue.Ticks - EpochTicks },
         // Days from the epoch day.
         { "Date", DateOnly.MinValue.DayNumber - EpochDay, DateOnly.MaxValue.DayNumber - EpochDay },
         // Ticks from midnight.

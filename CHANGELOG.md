@@ -14,11 +14,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instants ran, and it could not carry a `proof` block at all. The encoder had
   no arithmetic for an uninterpreted sort, so the obligation reported
   `TRULIC3007` and the build failed.
-  **`Instant`, `DateTime`, `Duration`, `Date` and `Time` now encode as whole
-  numbers.** `Instant` counts ticks from the 1970 epoch. `DateTime` counts ticks
-  from the epoch day at midnight, and it names no zone. `Duration` counts ticks.
-  `Date` counts days from the epoch day, and `Time` counts ticks from midnight. `CalendarDuration` and `Zone` stay uninterpreted,
-  because month work and zone work are not linear integer arithmetic.
+  **`Instant`, `Duration`, `Date` and `Time` now encode as whole numbers.**
+  `Instant` counts ticks from the 1970 epoch. `Duration` counts ticks.
+  `Date` counts days from the epoch day, and `Time` counts ticks from midnight.
+  `CalendarDuration` and `Zone` stay uninterpreted, because month work and zone
+  work are not linear integer arithmetic.
+  **`DateTime` stays uninterpreted too, and that is deliberate.** A `DateTime`
+  counts ticks like an `Instant`, so an earlier revision gave it a row. C#
+  converts a `System.DateTime` to a `DateTimeOffset` implicitly, and that
+  conversion reads `TimeZoneInfo.Local`: it shifts the ticks by the machine
+  offset, and it throws at the top of the range. So the two names never shared
+  one tick line. Every obligation over a `DateTime` now refuses, and the reason
+  names the type rather than a Z3 sort.
   **The host range of a timeline type is read on BOTH sides of the discharge.**
   It restricts the quantified domain, so a difference of two dates cannot
   overflow and a claim true of every `Date` does not fail on a day number the
@@ -36,7 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Instant` holds about 34 times less than an `Int64`, and `checked` does not
   reach `DateTimeOffset` addition. The timeline travels with the encoded term,
   so an instant reaching the operator through an `if`, or through a callee
-  whose body is an `if`, is checked against the same range as a direct one.
+  whose body is an `if`, is checked against the same range as a direct one. An
+  `if` whose branches carry two different SORTS refuses, and names both types.
   `Instant - Instant` keeps the whole `Int64` range, because a `Duration`
   really does span it. The refusal hint names the timeline, not `Int64`.
   A `proof` over `at.in(zone)` refuses, and the reason names the zone table

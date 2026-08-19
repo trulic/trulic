@@ -85,19 +85,25 @@ internal static class SmtTypeMapping
     /// interchangeable only when the names are equal.
     /// <para>
     /// This is the UNION of two tables that do not agree, and it must stay the
-    /// union. <see cref="TemporalDomain"/> names four, because a `Duration`
+    /// union. <see cref="TemporalDomain"/> names three, because a `Duration`
     /// spans the whole <c>Int64</c> and needs no row.
     /// <c>ExpressionTypes.ClassifyTemporalArithmetic</c> names two, `Instant`
     /// and `Duration`. A rule keyed on the RANGE passed a `DateTime` into an
-    /// `Instant` slot — the ranges are equal — and the arithmetic table then
+    /// `Instant` slot — the ranges looked equal — and the arithmetic table then
     /// had no row for `DateTime`, so the obligation fell back to <c>Int64</c>
     /// and an overflowing shift reported `Verified`.
     /// <c>TimelineNamesCoverBothTables</c> pins the union.
     /// </para>
+    /// <para>
+    /// `DateTime` is absent, and its absence is the fix for #831 rather than an
+    /// oversight. <c>SmtEncodingPolicy.SortFamily</c> leaves the name on the
+    /// uninterpreted family, so no `DateTime` term reaches integer arithmetic
+    /// or an ordering. A name off the Int sort needs no timeline rule.
+    /// </para>
     /// </summary>
     public static bool IsTimelineName(string typeName) => typeName switch
     {
-        "Instant" or "DateTime" or "Date" or "Time" or "Duration" => true,
+        "Instant" or "Date" or "Time" or "Duration" => true,
         _ => false,
     };
 
@@ -120,9 +126,15 @@ internal static class SmtTypeMapping
     /// </summary>
     public static (long Min, long Max)? TemporalDomain(string typeName) => typeName switch
     {
-        // Ticks from the epoch. `DateTimeOffset` at offset zero and
-        // `System.DateTime` carry the same range.
-        "Instant" or "DateTime" => (
+        // Ticks from the epoch, at offset zero.
+        //
+        // `System.DateTime` spans the same tick count, and an earlier revision
+        // gave `DateTime` this row for that reason. The count is not the value:
+        // C# converts a `System.DateTime` to a `DateTimeOffset` by reading
+        // `TimeZoneInfo.Local`, which shifts the ticks and throws at the top of
+        // the range. So `DateTime` carries no row here, and `SortFamily` keeps
+        // the whole name off the Int sort (#831).
+        "Instant" => (
             System.DateTime.MinValue.Ticks - UnixEpochTicks,
             System.DateTime.MaxValue.Ticks - UnixEpochTicks),
         // Days from the epoch day.

@@ -151,25 +151,37 @@ renders into the doc artifact. A business reader then sees which zone
 | `Duration` | `IntSort` | ticks | timeline arithmetic discharges |
 | `Date` | `IntSort` | days from the epoch day | day counting discharges |
 | `Time` | `IntSort` | ticks from midnight | comparison discharges |
-| `DateTime` | `IntSort` | ticks from the epoch day at midnight | ordering and `Duration` arithmetic discharge |
+| `DateTime` | `Uninterpreted` | — | every obligation over it refuses |
 | `CalendarDuration` | `Uninterpreted` | — | month work refuses |
 | `Zone` | `Uninterpreted` | — | zone work refuses |
 
 One tick is 100 nanoseconds. The epoch is `1970-01-01T00:00:00Z`, and the epoch
 day is `1970-01-01`.
 
-A `DateTime` is a `Date` and a `Time`, and both take `IntSort`. So the compound
-takes `IntSort` as well. Its count is a civil encoding, and it names no zone.
-Ordering over it is linear. A `Duration` added to a zoneless label reads no zone
-and no daylight-saving rule, so that stays linear too.
+A `DateTime` is a `Date` and a `Time`, and both take `IntSort`. So an earlier
+revision gave the compound `IntSort` too, counting ticks from the epoch day.
+That was wrong, and #831 reverted it.
+
+The count is not the value. C# converts a `System.DateTime` to a
+`DateTimeOffset` implicitly, and that conversion reads `TimeZoneInfo.Local`. So
+it shifts the ticks by the machine offset, and it throws at the top of the
+range. A `DateTime` on `IntSort` therefore shares a tick line with `Instant`
+that the host does not honour. A proof that mixed the two reported `Verified`
+under `TZ=UTC`, and its own `verify` row failed under `TZ=Asia/Tokyo`.
+
+The conversion is also the one this ADR already says must take a `Zone` and may
+reject — see *Up to the timeline rejects* above, and ADR-0022 on the machine
+zone. Nothing refuses a `DateTime` in an `Instant` position yet, so the SMT tier
+declines the whole name until a rule does.
 
 Timeline arithmetic is linear integer arithmetic, so it discharges. Civil
 conversion and zone conversion are not linear integer arithmetic, so they
 refuse. The refusal follows [design-philosophy §6](../design-philosophy.md),
 *Refuse Rather Than Pretend*.
 
-`SmtEncodingPolicy.trulic` holds the mapping. #796 landed the five `IntSort`
-rows there. `CalendarDuration` and `Zone` fall to the default arm.
+`SmtEncodingPolicy.trulic` holds the mapping. #796 landed five `IntSort` rows
+there, and #831 took `DateTime` back off. `CalendarDuration`, `Zone` and
+`DateTime` fall to the default arm.
 
 The encoder also assumes each timeline input inside its host range, and it uses
 the same table on both sides of the discharge.
@@ -203,17 +215,21 @@ that position owns the type. A `verify` row reaches Roslyn, which rejects a row
 filling a `long` slot with a `DateTimeOffset`. A `proof` row is never emitted,
 so nothing type-checks it.
 
-The test is the NAME, not the range. `Instant` and `DateTime` carry the same
-range, and the arithmetic table has a row for one and not the other. So a row
-whose expression NAMES a different timeline type from its slot is REFUSED, and
-so is one the encoder cannot type at all. Two names off the timeline still meet.
+The test is the NAME, not the range. Two timeline names may carry one range and
+still differ in the arithmetic table, so a row whose expression NAMES a
+different timeline type from its slot is REFUSED. So is one the encoder cannot
+type at all. Two names off the timeline still meet.
 
-`{Instant, DateTime}` is the ONE exception, and the host decides it. Among the
-five host types C# has exactly one implicit conversion, `DateTime` to
-`DateTimeOffset`, so that pair is the only one an emitted `if` can produce. It
-merges to `Instant`, the half the arithmetic table reads, and it compares.
-Every other disagreement between two timeline names is refused, at a slot, at a
-comparison, and where an `if` merges its two branches.
+There is NO exception. An earlier revision exempted `{Instant, DateTime}`,
+reasoning that C# converts the pair implicitly and converts no other. That read
+"the host compiles it" as "the host preserves it", and the section above says
+why it does not. The exemption is gone, and so is the `IntSort` row that made
+the pair reachable.
+
+Every disagreement between two timeline names is refused, at a slot, at a
+comparison, and where an `if` merges its two branches. An `if` whose branches
+take two different SORTS refuses as well, naming the two types, rather than
+letting the solver report incompatible sorts.
 
 A timeline FIELD is not a quantified input. It is an uninterpreted projection,
 so it takes the same range as a domain axiom.

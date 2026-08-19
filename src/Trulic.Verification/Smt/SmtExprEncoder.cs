@@ -194,32 +194,25 @@ internal sealed class SmtExprEncoder
     // reason. No total order over the two is tight in both, so any ordering
     // just moves the hole.
     //
-    // So the merge keeps a tag ONLY where the host says the two names can
-    // really meet. Among the five host types C# has exactly ONE implicit
-    // conversion, `DateTime` → `DateTimeOffset`. So `{Instant, DateTime}` is
-    // the only mixed pair an emitted position can produce: over the 60 ordered
-    // pairs of a body `if` and a `let`-bound `if`, exactly three compile and
-    // all three are that pair.
-    //
-    // `Instant` is the half that survives, and the choice is load-bearing.
-    // `ClassifyTemporalArithmetic` has rows for `Instant` and none for
-    // `DateTime`, so keeping `DateTime` drops the obligation to `Int64` and an
-    // overflowing shift discharges.
-    // `AMergedInstantAndDateTime_KeepsTheInstantObligation` fails on that one
-    // token.
+    // So the merge keeps NO tag when two timeline names disagree. A third
+    // answer was tried and was also wrong: `{Instant, DateTime}` was exempted,
+    // because C# converts a `System.DateTime` to a `DateTimeOffset` implicitly
+    // and no other host pair converts at all. That reasoning read "the host
+    // compiles it" as "the host preserves it". The conversion reads
+    // `TimeZoneInfo.Local`: it shifts the ticks by the machine offset, and it
+    // throws at the top of the range. `SortFamily` now keeps `DateTime` off the
+    // Int sort entirely, so the pair can no longer arrive here (#831).
     //
     // A third path reaches this merge and the host unifies nothing there: two
     // `forall` bindings may share a name, which `compile check` accepts, and
     // both seed one hash-consed const. Refusing is the conservative answer, and
     // the duplicate binding is its own latent defect.
     //
-    // Every other disagreement is a pair the host cannot unify, so the encoder
-    // refuses rather than guessing which range the term has.
+    // Every disagreement over a timeline name is a pair the host cannot unify,
+    // so the encoder refuses rather than guessing which range the term has.
     private static string NarrowerDomain(string a, string b)
     {
         if (string.Equals(a, b, StringComparison.Ordinal)) return a;
-
-        if (IsInstantAndDateTime(a, b)) return "Instant";
 
         if (SmtTypeMapping.IsTimelineName(a) || SmtTypeMapping.IsTimelineName(b))
         {
@@ -230,10 +223,6 @@ internal sealed class SmtExprEncoder
 
         return b;
     }
-
-    // The one mixed pair the host unifies, in either order.
-    private static bool IsInstantAndDateTime(string a, string b) =>
-        (a is "Instant" && b is "DateTime") || (a is "DateTime" && b is "Instant");
 
     /// <summary>The alias-collapsed Trulic base type of an encoded term, or null
     /// where nothing seeded one (a literal, or an arithmetic result of a
@@ -474,13 +463,6 @@ internal sealed class SmtExprEncoder
         if (b is null) return a;
         if (string.Equals(a, b, StringComparison.Ordinal)) return a;
 
-        // The one pair the host unifies compares too. A body may branch between
-        // an `Instant` and a `DateTime` and then compare the result against the
-        // `DateTime` half; that program compiles, emits and runs, so refusing it
-        // left a legal function with no dischargeable proof. `NarrowerDomain`
-        // exempts the same pair for the same reason.
-        if (IsInstantAndDateTime(a, b)) return "Instant";
-
         if (SmtTypeMapping.IsTimelineName(a) || SmtTypeMapping.IsTimelineName(b))
         {
             throw new EncoderRefusalException(
@@ -707,6 +689,22 @@ internal sealed class SmtExprEncoder
     /// </summary>
     public Expr Ite(BoolExpr cond, Expr thenBranch, Expr elseBranch)
     {
+        // Z3 needs ONE sort across the two branches. A branch whose type this
+        // tier leaves on the uninterpreted family — `DateTime`, `Zone`,
+        // `CalendarDuration`, a map — carries its own sort, and `MkITE` then
+        // raises a Z3 error naming Z3's sorts instead of the author's types.
+        // Refuse first, and name what the author wrote (#831).
+        //
+        // Z3's `Sort` overloads `==` by ast-id and is null-safe, so compare
+        // with it rather than `Equals`.
+        if (thenBranch.Sort != elseBranch.Sort)
+        {
+            throw new EncoderRefusalException(
+                $"an `if` yields `{DescribeSort(thenBranch)}` on one side and "
+                + $"`{DescribeSort(elseBranch)}` on the other, and this tier encodes no "
+                + "common sort for the two");
+        }
+
         var result = _ctx.MkITE(cond, thenBranch, elseBranch);
         SeedIntWidth(result, CombineWidth(WidthOf(thenBranch), WidthOf(elseBranch)));
         // Seeding both branches merges through `NarrowerDomain`. This is the
@@ -715,6 +713,10 @@ internal sealed class SmtExprEncoder
         SeedBaseType(result, BaseTypeOf(elseBranch));
         return result;
     }
+
+    // The author's type name for a branch, falling back to Z3's sort where
+    // nothing seeded one.
+    private string DescribeSort(Expr e) => BaseTypeOf(e) ?? e.Sort.ToString();
 
     private Expr EncodeQualifiedProjection(
         QualifiedIdentifierExpr qualified, IReadOnlyDictionary<string, Expr> env)
@@ -898,6 +900,20 @@ internal sealed class SmtExprEncoder
     private static ArithExpr ToArith(Expr e)
     {
         if (e is ArithExpr a) return a;
+
+        // A name `SmtEncodingPolicy.SortFamily` leaves on the uninterpreted
+        // family reaches here as its own sort, and the sort is named for the
+        // Trulic type. That is a TIER BOUNDARY, not a construct the encoder
+        // failed to read: `DateTime`, `Zone` and `CalendarDuration` are names
+        // this tier declines on purpose. So it refuses with the author's type
+        // name, the same answer `Ite` gives for the same cause (#831).
+        if (e.Sort is UninterpretedSort)
+        {
+            throw new EncoderRefusalException(
+                $"`{e.Sort}` carries no arithmetic in this tier, so an obligation over it "
+                + "cannot be stated");
+        }
+
         throw new EncoderUnknownException($"expected arithmetic operand, got {e.Sort}");
     }
 
