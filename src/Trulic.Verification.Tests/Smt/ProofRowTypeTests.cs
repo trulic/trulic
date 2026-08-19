@@ -560,15 +560,25 @@ public class ProofRowTypeTests : IDisposable
     /// one of them.
     /// </para>
     /// <para>
-    /// The merge keeps the TIGHTER tag rather than refusing the disagreement,
-    /// so the refusal here is the honest overflow, not a complaint about the
-    /// two names. Refusing them outright also refused a legal body — see
+    /// The `q` rows carry `{Duration, Instant}`, which is why no "keep the
+    /// tighter tag" ordering works. Tightness is a property of the PAIR: for
+    /// `at + tag` the tight answer is `Duration`, because `Instant + Duration`
+    /// is an arithmetic row and `Instant + Instant` is not; for `tag - w` it is
+    /// `Instant`. A total order is loose in one column whichever way it runs,
+    /// and preferring `Instant` here discharged this very shift.
+    /// </para>
+    /// <para>
+    /// So the merge keeps a tag only for `{Instant, DateTime}`, the one pair
+    /// the host unifies, and refuses the rest. The legal body that motivated
+    /// the earlier attempt is
     /// <see cref="AnIfInAnEmittedBodyOverTwoTimelineNames_StillDischarges"/>.
     /// </para>
     /// </summary>
     [Theory]
     [InlineData("if (c) { w } else { n }")]
     [InlineData("if (c) { n } else { w }")]
+    [InlineData("if (c) { w } else { q }")]
+    [InlineData("if (c) { q } else { w }")]
     public void AnIfWhoseBranchesCarryTwoDifferentNames_IsRefused(string shifted)
     {
         var run = Run($$"""
@@ -578,7 +588,7 @@ public class ProofRowTypeTests : IDisposable
               verify "smoke" {
                 (1) == 1
               }
-              proof "a bounded window shifts the instant forward" forall (k: Integer, at: Instant, w: Duration, n: Integer, lo: Instant, hi: Instant, c: Boolean) where ((w >= (at - at)) && (w <= (hi - lo)) && (n >= 0) && (n <= 100) && ((at + ({{shifted}})) >= at)) {
+              proof "a bounded window shifts the instant forward" forall (k: Integer, at: Instant, w: Duration, n: Integer, q: Instant, lo: Instant, hi: Instant, c: Boolean) where ((w >= (at - at)) && (w <= (hi - lo)) && (n >= 0) && (n <= 100) && ((at + ({{shifted}})) >= at)) {
                 (k) == k
               }
             {
@@ -588,7 +598,7 @@ public class ProofRowTypeTests : IDisposable
 
         var result = Single(run, "a_bounded_window_shifts_the_instant_forward");
         Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Contains("can exceed the Instant range", result.Message!, StringComparison.Ordinal);
+        Assert.Contains("carries both", result.Message!, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -630,10 +640,12 @@ public class ProofRowTypeTests : IDisposable
     /// every function shaped like it with no dischargeable proof.
     /// </para>
     /// </summary>
-    [Fact]
-    public void AnIfInAnEmittedBodyOverTwoTimelineNames_StillDischarges()
+    [Theory]
+    [InlineData("if (c) { return q; } else { return dt; }")]
+    [InlineData("if (c) { return dt; } else { return q; }")]
+    public void AnIfInAnEmittedBodyOverTwoTimelineNames_StillDischarges(string body)
     {
-        var run = Run("""
+        var run = Run($$"""
             module Test.EmittedBranch
 
             pure Pick(q: Instant, dt: DateTime, c: Boolean): Instant
@@ -641,7 +653,7 @@ public class ProofRowTypeTests : IDisposable
                 ("2026-01-01T00:00:00Z", "2025-01-01T00:00:00", true) == "2026-01-01T00:00:00Z"
               }
             {
-              if (c) { return q; } else { return dt; }
+              {{body}}
             }
 
             pure Echo(k: Integer): Integer

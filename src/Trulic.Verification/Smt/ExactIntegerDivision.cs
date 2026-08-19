@@ -70,7 +70,19 @@ internal static class ExactIntegerDivision
             return $"{spelling} divides an operand this module cannot type, so the encoder cannot "
                 + "say the result is exact";
         if (!IsIntegerBase(left) || !IsIntegerBase(right))
-            return $"{spelling} over `{left}` is not exact under the Decimal→Real encoding";
+        {
+            // Name the Decimal encoding only for a base that HAS one. The guard
+            // is "not a whole-number base", which is wider: a `Date` reaches it
+            // too, and a message claiming a Decimal encoding is false of a
+            // program holding no Decimal. That is #807's own defect — a refusal
+            // naming a reason untrue of the program — so it does not belong in
+            // #807's fix.
+            var offending = IsIntegerBase(left) ? right : left;
+            return IsRealBase(offending)
+                ? $"{spelling} over `{offending}` is not exact under the Decimal→Real encoding"
+                : $"{spelling} over `{offending}` is not whole-number division, and this tier "
+                    + "encodes the whole-number case alone";
+        }
         if (rd.DecimalPlaces != 0)
             return $"{spelling} over `{left}` gives a Decimal at {rd.DecimalPlaces} places, which "
                 + "is not exact under the Decimal→Real encoding";
@@ -98,4 +110,9 @@ internal static class ExactIntegerDivision
     /// </summary>
     private static bool IsIntegerBase(string baseType) =>
         baseType is "Integer" or "Int32" or "Int64";
+
+    /// <summary>The bases the encoder carries as a Z3 <c>Real</c>, so a refusal
+    /// over one of them can name the Decimal→Real encoding truthfully.</summary>
+    private static bool IsRealBase(string baseType) =>
+        baseType is "Decimal" or "Money";
 }
