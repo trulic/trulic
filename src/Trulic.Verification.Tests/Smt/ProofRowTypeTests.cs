@@ -560,8 +560,10 @@ public class ProofRowTypeTests : IDisposable
     /// one of them.
     /// </para>
     /// <para>
-    /// The `if` lives in the `where` clause. A `where` clause is never emitted,
-    /// so Roslyn never sees the mixed branches.
+    /// The merge keeps the TIGHTER tag rather than refusing the disagreement,
+    /// so the refusal here is the honest overflow, not a complaint about the
+    /// two names. Refusing them outright also refused a legal body — see
+    /// <see cref="AnIfInAnEmittedBodyOverTwoTimelineNames_StillDischarges"/>.
     /// </para>
     /// </summary>
     [Theory]
@@ -586,7 +588,7 @@ public class ProofRowTypeTests : IDisposable
 
         var result = Single(run, "a_bounded_window_shifts_the_instant_forward");
         Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Contains("carries both", result.Message!, StringComparison.Ordinal);
+        Assert.Contains("can exceed the Instant range", result.Message!, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -615,6 +617,48 @@ public class ProofRowTypeTests : IDisposable
         var result = Single(run, "a_bounded_window_shifts_the_instant_forward");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Contains("can exceed the Instant range", result.Message!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Silence across the POSITION axis. The merge rule was first written as a
+    /// refusal, on the premise that mixed branches only appear in a `where`
+    /// clause, which is never emitted. That premise is false: `Ite` also lowers
+    /// an `if` STATEMENT in a body and an inlined callee.
+    /// <para>
+    /// C# widens `DateTime` to `DateTimeOffset`, so this function compiles,
+    /// emits and runs — its own `verify` row passes. Refusing the merge left
+    /// every function shaped like it with no dischargeable proof.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AnIfInAnEmittedBodyOverTwoTimelineNames_StillDischarges()
+    {
+        var run = Run("""
+            module Test.EmittedBranch
+
+            pure Pick(q: Instant, dt: DateTime, c: Boolean): Instant
+              verify "smoke" {
+                ("2026-01-01T00:00:00Z", "2025-01-01T00:00:00", true) == "2026-01-01T00:00:00Z"
+              }
+            {
+              if (c) { return q; } else { return dt; }
+            }
+
+            pure Echo(k: Integer): Integer
+              verify "echo" {
+                (1) == 1
+              }
+              proof "a picked instant is at or above itself" forall (k: Integer, q: Instant, dt: DateTime, c: Boolean) where (Pick(q, dt, c) >= Pick(q, dt, c)) {
+                (k) == k
+              }
+            {
+              return k;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Verified,
+            Single(run, "a_picked_instant_is_at_or_above_itself").State);
     }
 
     private readonly List<string> _dirs = new();

@@ -177,30 +177,48 @@ internal sealed class SmtExprEncoder
     // The THIRD consumer of "which name does this term carry", and it is a
     // path, not a guard. `Ite` seeds its result from BOTH branches, so two
     // names meet here whenever an `if` yields one type on one side and another
-    // on the other.
+    // on the other. `Ite` is reached from a `where` clause, from an
+    // if-statement in a BODY, and from an inlined callee.
     //
-    // It compared host RANGES and kept the narrower, which is the same defect
-    // the slot and comparison rules carried. `Duration` is on the timeline and
-    // has no range row, so `TemporalDomain` answered null and the `Duration`
-    // tag was DISCARDED for the other name. `at + (if (c) { w } else { n })`
-    // then found no arithmetic row, the obligation fell back to `Int64`, and an
-    // overflowing shift reported `Verified`. Swapping the two branches refused
-    // it, so branch ORDER decided the answer.
+    // It compared host RANGES and kept the narrower. `Duration` is on the
+    // timeline and has no range row, so `TemporalDomain` answered null and the
+    // `Duration` tag was DISCARDED for the other name.
+    // `at + (if (c) { w } else { n })` then found no arithmetic row, the
+    // obligation fell back to `Int64`, and an overflowing shift reported
+    // `Verified`. Swapping the two branches refused it, so branch ORDER decided.
     //
-    // Two names that meet on one term and either is on the timeline is a
-    // disagreement the encoder cannot resolve, so it refuses. Two names off the
-    // timeline carry no range between them, and the later seed wins as before.
+    // Refusing the disagreement was the wrong answer, because a body may
+    // legally branch between two timeline names: C# widens `DateTime` to
+    // `DateTimeOffset`, so `if (c) { return q; } else { return dt; }` compiles,
+    // emits and runs. Refusing left every such function with no dischargeable
+    // proof.
+    //
+    // So the merge KEEPS THE TIGHTER TAG. A tag that yields a narrower
+    // obligation can only refuse more, never discharge more, which is the sound
+    // direction. A name `ClassifyTemporalArithmetic` reads beats one it does
+    // not, because a name with no row falls all the way back to `Int64`. Then a
+    // name with a host range beats one without, and the narrower range wins.
     private static string NarrowerDomain(string a, string b)
     {
         if (string.Equals(a, b, StringComparison.Ordinal)) return a;
-        if (SmtTypeMapping.IsTimelineName(a) || SmtTypeMapping.IsTimelineName(b))
-        {
-            throw new EncoderRefusalException(
-                $"one term carries both `{a}` and `{b}`, and one of the two is on the "
-                + "timeline, so the encoder cannot say which range it has");
-        }
-        return b;
+
+        var byRow = ArithmeticRank(a).CompareTo(ArithmeticRank(b));
+        if (byRow != 0) return byRow > 0 ? a : b;
+
+        var da = SmtTypeMapping.TemporalDomain(a);
+        var db = SmtTypeMapping.TemporalDomain(b);
+        if (da is null && db is null) return b;
+        if (da is null) return b;
+        if (db is null) return a;
+        return da.Value.Max - da.Value.Min <= db.Value.Max - db.Value.Min ? a : b;
     }
+
+    // How much obligation a tag buys. `ClassifyTemporalArithmetic` carries rows
+    // for `Instant` and `Duration`, so those two name a timeline RESULT and the
+    // obligation reads that type's range. Every other name leaves the operator
+    // unclassified and the obligation falls to the integer width.
+    private static int ArithmeticRank(string name) =>
+        Compiler.Analysis.Binding.ExpressionTypes.IsTemporalBase(name) ? 1 : 0;
 
     /// <summary>The alias-collapsed Trulic base type of an encoded term, or null
     /// where nothing seeded one (a literal, or an arithmetic result of a
