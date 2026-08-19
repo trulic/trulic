@@ -24,8 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   converts a `System.DateTime` to a `DateTimeOffset` implicitly, and that
   conversion reads `TimeZoneInfo.Local`: it shifts the ticks by the machine
   offset, and it throws at the top of the range. So the two names never shared
-  one tick line. Every obligation over a `DateTime` now refuses, and the reason
-  names the type rather than a Z3 sort.
+  one tick line. Arithmetic and ordering over a `DateTime` now refuse, and each
+  reason names the type rather than a Z3 sort. Equality still discharges: two
+  `System.DateTime` values compare with `Equals`, and no offset conversion runs.
   **The host range of a timeline type is read on BOTH sides of the discharge.**
   It restricts the quantified domain, so a difference of two dates cannot
   overflow and a claim true of every `Date` does not fail on a day number the

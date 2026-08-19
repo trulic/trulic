@@ -682,6 +682,14 @@ public class ProofRowTypeTests : IDisposable
         var result = Single(run, "a_picked_instant_is_at_or_above_itself");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Contains("encodes no common sort", result.Message!, StringComparison.Ordinal);
+        // The AUTHOR's type names, not Z3's sorts. Naming the sorts is what the
+        // rule exists to stop, and for `DateTime` the uninterpreted sort is
+        // named `DateTime` too — so only a row over a pair whose sorts are NOT
+        // named for the types can see the difference. That row is
+        // `AnIfOverAnIntegerAndADecimal_StillDischarges`, which would print
+        // `Int` and `Real` if this fell back to the sort.
+        Assert.Contains("`Instant`", result.Message!, StringComparison.Ordinal);
+        Assert.Contains("`DateTime`", result.Message!, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -732,6 +740,154 @@ public class ProofRowTypeTests : IDisposable
         var result = Single(run, "a_window_bounded_shift_of_a_widened_datetime_stays_in_range");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Contains("carries no arithmetic in this tier", result.Message!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// SILENCE for the whole `DateTime` decline. Taking the name off the Int
+    /// sort must not take its EQUALITY with it.
+    /// <para>
+    /// An element of an uninterpreted sort carries its own value, so Z3's `=`
+    /// over two of them is exact. That matches the host: two `System.DateTime`
+    /// values compare with `Equals`, and no offset conversion runs — the
+    /// conversion is what made arithmetic and ordering unsound, and equality
+    /// never reaches it.
+    /// </para>
+    /// <para>
+    /// Without this row, a change that refused every `DateTime` obligation
+    /// would look like a fix, and the docs asserting exactly that would look
+    /// true.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AnEqualityOverTwoDateTimes_StillDischarges()
+    {
+        var run = Run("""
+            module Test.DateTimeEquality
+
+            pure SameDt(a: DateTime): Boolean
+              verify "smoke" {
+                ("2026-01-01T09:30") == true
+              }
+              proof "a datetime equals itself" forall (a: DateTime) {
+                (a) == true
+              }
+            {
+              return a == a;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Verified,
+            Single(run, "a_datetime_equals_itself").State);
+    }
+
+    /// <summary>
+    /// SILENCE for the merge rule, across the SORT axis. Two arithmetic
+    /// branches always meet, so this must stay quiet.
+    /// <para>
+    /// The rule was first keyed on Z3 `Sort` HANDLE identity, and that refused
+    /// this program. `Int` and `Real` are distinct handles that Z3 unifies:
+    /// `MkITE` coerces the `Int` side with `to_real`, which is exact, and the
+    /// emitted C# widens the `long` to `decimal`, which is exact too. So the
+    /// question is whether Z3 has ONE sort for the two, never whether the two
+    /// handles are one object.
+    /// </para>
+    /// <para>
+    /// Both `verify` rows execute, so this is a real program, and it discharged
+    /// at the merge base. AGENTS.md requires a new refusal to ship the legal
+    /// programs it must stay quiet on; this is the one this refusal took.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("if (c) { return a; } else { return b; }", "!c")]
+    [InlineData("if (c) { return b; } else { return a; }", "c")]
+    public void AnIfOverAnIntegerAndADecimal_StillDischarges(string body, string guard)
+    {
+        var run = Run($$"""
+            module Test.IteIntReal
+
+            pure PickNum(a: Integer, b: Decimal, c: Boolean): Decimal
+              verify "picks a" {
+                (7, 3.5, true) == 7.0
+              }
+              verify "picks b" {
+                (7, 3.5, false) == 3.5
+              }
+              proof "one branch of the pick is b" forall (a: Integer, b: Decimal, c: Boolean) where ({{guard}}) {
+                (a, b, c) == b
+              }
+            {
+              {{body}}
+            }
+            """);
+
+        var result = Single(run, "one_branch_of_the_pick_is_b");
+        Assert.Equal(VerificationState.Verified, result.State);
+    }
+
+    /// <summary>
+    /// An ordering over a name this tier leaves uninterpreted refuses, and the
+    /// reason names the ORDERING rather than a sort mismatch.
+    /// <para>
+    /// Both operands are a `DateTime`, so the sorts DO meet. Reporting "no
+    /// common sort" of that program would be false of it — the #807 defect, a
+    /// refusal naming a reason untrue of what it refuses. Before this route was
+    /// given an answer it reported an unreadable construct and failed the build.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AnOrderingOverAnUninterpretedName_NamesTheOrdering()
+    {
+        var run = Run("""
+            module Test.NoOrdering
+
+            pure Echo(n: Integer): Integer
+              verify "echo" {
+                (5) == 5
+              }
+              proof "a datetime is at or above itself" forall (n: Integer, dt: DateTime) where ((dt) >= dt) {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
+
+        var result = Single(run, "a_datetime_is_at_or_above_itself");
+        Assert.Equal(VerificationState.Refused, result.State);
+        Assert.Contains("carries no ordering in this tier", result.Message!, StringComparison.Ordinal);
+        Assert.DoesNotContain("common sort", result.Message!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An equality across two sorts that do not meet refuses, naming both
+    /// types. This route used to hand Z3 two incompatible sorts, and the author
+    /// read `Sorts DateTime and Int are incompatible` — a solver error, not a
+    /// reason. The tier now gives ONE answer for such a pair, at the merge, at
+    /// an ordering, and here.
+    /// </summary>
+    [Fact]
+    public void AnEqualityAcrossTwoSortsThatDoNotMeet_IsRefused()
+    {
+        var run = Run("""
+            module Test.NoCommonSort
+
+            pure Echo(n: Integer): Integer
+              verify "echo" {
+                (5) == 5
+              }
+              proof "a datetime equals a whole number" forall (n: Integer, dt: DateTime) where ((dt) == 5) {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
+
+        var result = Single(run, "a_datetime_equals_a_whole_number");
+        Assert.Equal(VerificationState.Refused, result.State);
+        Assert.Contains("encodes no common sort", result.Message!, StringComparison.Ordinal);
+        Assert.Contains("`DateTime`", result.Message!, StringComparison.Ordinal);
     }
 
     /// <summary>

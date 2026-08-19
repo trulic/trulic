@@ -73,7 +73,9 @@ conversion reads `TimeZoneInfo.Local`. It shifts the value by the machine
 offset, and it throws at the top of the range. So the two names do not
 share one tick line. A proof that mixed them reported `Verified` and was
 false on a machine in another zone (#831). No rule refuses a `DateTime` in
-an `Instant` position yet, so this function refuses the name outright.
+an `Instant` position yet, so this function leaves the whole name on the
+uninterpreted family. Equality over it still holds, because an element of an
+uninterpreted sort carries its own value. Arithmetic and ordering refuse.
 
 Each row here is named, not derived from the scalar ABI table. The ABI
 answers which host type carries a value. This function answers whether the

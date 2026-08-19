@@ -4097,7 +4097,7 @@ The time types encode as whole numbers, so timeline arithmetic discharges (ADR-0
 | Name | SMT sort | Unit |
 | :--- | :--- | :--- |
 | `Instant` | `Int` | ticks from `1970-01-01T00:00:00Z` |
-| `DateTime` | — | not encoded: every obligation over a `DateTime` refuses |
+| `DateTime` | opaque | equality discharges by value; arithmetic and ordering refuse |
 | `Duration` | `Int` | ticks |
 | `Date` | `Int` | days from `1970-01-01` |
 | `Time` | `Int` | ticks from midnight |

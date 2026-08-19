@@ -439,6 +439,7 @@ internal sealed class SmtExprEncoder
         string op, Expr left, Expr right, Func<ArithExpr, ArithExpr, BoolExpr> build)
     {
         SharedBaseType(op, BaseTypeOf(left), BaseTypeOf(right));
+        RefuseUnorderable(op, left, right);
         return build(ToArith(left), ToArith(right));
     }
 
@@ -628,6 +629,11 @@ internal sealed class SmtExprEncoder
                 + $"the {MaxEqualityConjuncts}-comparison budget — the type graph unfolds exponentially, "
                 + "and the resulting formula would be reported as a solver timeout rather than a result");
         }
+        if (!SortsMeet(left, right) && (IsTierDecline(left) || IsTierDecline(right)))
+        {
+            throw MismatchedSorts("an equality compares", left, right);
+        }
+
         return _ctx.MkEq(left, right);
     }
 
@@ -695,14 +701,9 @@ internal sealed class SmtExprEncoder
         // raises a Z3 error naming Z3's sorts instead of the author's types.
         // Refuse first, and name what the author wrote (#831).
         //
-        // Z3's `Sort` overloads `==` by ast-id and is null-safe, so compare
-        // with it rather than `Equals`.
-        if (thenBranch.Sort != elseBranch.Sort)
+        if (!SortsMeet(thenBranch, elseBranch))
         {
-            throw new EncoderRefusalException(
-                $"an `if` yields `{DescribeSort(thenBranch)}` on one side and "
-                + $"`{DescribeSort(elseBranch)}` on the other, and this tier encodes no "
-                + "common sort for the two");
+            throw MismatchedSorts("an `if` yields", thenBranch, elseBranch);
         }
 
         var result = _ctx.MkITE(cond, thenBranch, elseBranch);
@@ -714,9 +715,65 @@ internal sealed class SmtExprEncoder
         return result;
     }
 
-    // The author's type name for a branch, falling back to Z3's sort where
+    // The author's type name for a term, falling back to Z3's sort where
     // nothing seeded one.
     private string DescribeSort(Expr e) => BaseTypeOf(e) ?? e.Sort.ToString();
+
+    /// <summary>
+    /// Whether Z3 models these two terms under ONE sort.
+    /// <para>
+    /// The question is NOT whether the two <c>Sort</c> handles are the same
+    /// object, and keying on the handle was a defect: `Int` and `Real` are
+    /// distinct handles that Z3 unifies by coercing the `Int` side with
+    /// <c>to_real</c>, which is exact. The emitted C# widens the `long` to
+    /// `decimal`, which is exact too. So `if (c) { n } else { d }` over an
+    /// `Integer` and a `Decimal` compiles, runs, and must still discharge.
+    /// Two arithmetic terms always meet; everything else must match exactly.
+    /// </para>
+    /// </summary>
+    internal static bool SortsMeet(Expr a, Expr b) =>
+        (a is ArithExpr && b is ArithExpr) || a.Sort == b.Sort;
+
+    /// <summary>
+    /// Whether this term's sort is one the tier DECLINES, rather than one it
+    /// failed to read. A name <c>SmtEncodingPolicy.SortFamily</c> leaves on the
+    /// uninterpreted family — `DateTime`, `Zone`, `CalendarDuration` — is a
+    /// tier boundary, and a boundary is widenable, so it reports `Refused`. A
+    /// `Boolean` reaching <c>&lt;</c> is a malformed program instead, and that
+    /// keeps reporting `Unverified` and failing the build.
+    /// </summary>
+    internal static bool IsTierDecline(Expr e) => e.Sort is UninterpretedSort;
+
+    /// <summary>
+    /// Refuse an ORDERING over a name this tier declines, before
+    /// <see cref="ToArith"/> can answer with the wrong word. `&lt;` asks for an
+    /// ordering, not for arithmetic, and a reason must be true of what it
+    /// refuses. Silent for everything else, so a malformed comparison keeps its
+    /// old answer.
+    /// </summary>
+    internal void RefuseUnorderable(string op, Expr left, Expr right)
+    {
+        if (!IsTierDecline(left) && !IsTierDecline(right)) return;
+
+        if (!SortsMeet(left, right))
+        {
+            throw MismatchedSorts($"`{op}` compares", left, right);
+        }
+
+        throw new EncoderRefusalException(
+            $"`{DescribeSort(IsTierDecline(left) ? left : right)}` carries no ordering in this "
+            + $"tier, so `{op}` over it cannot be stated");
+    }
+
+    /// <summary>
+    /// The one refusal for two terms Z3 has no common sort for, named for the
+    /// author's types. Every site that would otherwise hand Z3 two incompatible
+    /// sorts raises this instead, so the tier gives ONE answer rather than a
+    /// solver error on one route and a refusal on another (#831).
+    /// </summary>
+    internal EncoderRefusalException MismatchedSorts(string what, Expr a, Expr b) =>
+        new($"{what} `{DescribeSort(a)}` on one side and `{DescribeSort(b)}` on the "
+            + "other, and this tier encodes no common sort for the two");
 
     private Expr EncodeQualifiedProjection(
         QualifiedIdentifierExpr qualified, IReadOnlyDictionary<string, Expr> env)

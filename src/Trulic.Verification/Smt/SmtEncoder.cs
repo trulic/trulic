@@ -796,6 +796,8 @@ internal sealed class SmtEncoder : IDisposable
         if (op == "==") return _exprEncoder.Equate(lhs, rhs, rowType);
         if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs, rowType));
 
+        _exprEncoder.RefuseUnorderable(op, lhs, rhs);
+
         if (lhs is ArithExpr la && rhs is ArithExpr ra)
         {
             return op switch

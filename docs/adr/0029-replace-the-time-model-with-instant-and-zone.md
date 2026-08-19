@@ -151,7 +151,7 @@ renders into the doc artifact. A business reader then sees which zone
 | `Duration` | `IntSort` | ticks | timeline arithmetic discharges |
 | `Date` | `IntSort` | days from the epoch day | day counting discharges |
 | `Time` | `IntSort` | ticks from midnight | comparison discharges |
-| `DateTime` | `Uninterpreted` | — | every obligation over it refuses |
+| `DateTime` | `Uninterpreted` | — | equality holds; arithmetic and ordering refuse |
 | `CalendarDuration` | `Uninterpreted` | — | month work refuses |
 | `Zone` | `Uninterpreted` | — | zone work refuses |
 
@@ -173,6 +173,12 @@ The conversion is also the one this ADR already says must take a `Zone` and may
 reject — see *Up to the timeline rejects* above, and ADR-0022 on the machine
 zone. Nothing refuses a `DateTime` in an `Instant` position yet, so the SMT tier
 declines the whole name until a rule does.
+
+The name still carries an uninterpreted sort, so EQUALITY over it discharges. A
+`System.DateTime` compared with another is `System.DateTime.Equals`, and no
+offset conversion runs. Z3's `=` over two elements of one uninterpreted sort
+says exactly that. Arithmetic and ordering are what refuse, and each names the
+type rather than a solver sort.
 
 Timeline arithmetic is linear integer arithmetic, so it discharges. Civil
 conversion and zone conversion are not linear integer arithmetic, so they
