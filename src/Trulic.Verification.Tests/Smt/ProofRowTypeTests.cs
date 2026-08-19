@@ -673,6 +673,120 @@ public class ProofRowTypeTests : IDisposable
             Single(run, "a_picked_instant_is_at_or_above_itself").State);
     }
 
+    /// <summary>
+    /// WHICH HALF of `{Instant, DateTime}` the merge keeps. This is the whole
+    /// substance of the exemption, and one token decides it.
+    /// <para>
+    /// `ClassifyTemporalArithmetic` has rows for `Instant` and none for
+    /// `DateTime`. So keeping `DateTime` leaves the shift unclassified, the
+    /// obligation falls back to `Int64`, and this overflowing shift reports
+    /// `Verified`. Returning `"DateTime"` from the exemption passes every other
+    /// row in this assembly — 1334 of them — and fails only here.
+    /// </para>
+    /// <para>
+    /// The window is bounded by an instant span, so `Pick(...) + w` can pass
+    /// `DateTimeOffset.MaxValue`, and `DateTimeOffset.op_Addition` is not a
+    /// checked operator.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AMergedInstantAndDateTime_KeepsTheInstantObligation()
+    {
+        var run = Run("""
+            module Test.MergedHalf
+
+            pure Pick(q: Instant, dt: DateTime, c: Boolean): Instant
+              verify "smoke" {
+                ("2026-01-01T00:00:00Z", "2025-01-01T00:00:00", true) == "2026-01-01T00:00:00Z"
+              }
+            {
+              if (c) { return q; } else { return dt; }
+            }
+
+            pure Echo(k: Integer): Integer
+              verify "echo" {
+                (1) == 1
+              }
+              proof "a window bounded shift of a picked instant stays in range" forall (k: Integer, q: Instant, dt: DateTime, w: Duration, lo: Instant, hi: Instant, c: Boolean) where ((w >= (q - q)) && (w <= (hi - lo)) && ((Pick(q, dt, c) + w) >= Pick(q, dt, c))) {
+                (k) == k
+              }
+            {
+              return k;
+            }
+            """);
+
+        var result = Single(run, "a_window_bounded_shift_of_a_picked_instant_stays_in_range");
+        Assert.Equal(VerificationState.Refused, result.State);
+        Assert.Contains("can exceed the Instant range", result.Message!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Silence for the COMPARISON half of the same exemption. A body may merge
+    /// `{Instant, DateTime}` and then compare the result against the `DateTime`
+    /// half. That program compiles, emits and runs — its `verify` row executes
+    /// — so refusing it left a legal function with no dischargeable proof.
+    /// <para>
+    /// The merge row above only RETURNS the merged value. This row crosses the
+    /// second axis: what the merged value is then compared with.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AComparisonAgainstAMergedInstantAndDateTime_StillDischarges()
+    {
+        var run = Run("""
+            module Test.MergedCompare
+
+            pure AtLeast(a: DateTime, b: Instant, c: Boolean): Boolean
+              verify "on the true branch the value is a itself" {
+                ("2026-01-01T09:30", "2026-01-01T00:00:00Z", true) == true
+              }
+              proof "on the true branch the pick is at or above a" forall (a: DateTime, b: Instant, c: Boolean) where c {
+                (a, b, c) == true
+              }
+            {
+              return (if (c) { a } else { b }) >= a;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Verified,
+            Single(run, "on_the_true_branch_the_pick_is_at_or_above_a").State);
+    }
+
+    /// <summary>
+    /// The refusal message for a division over a base that carries no Decimal
+    /// encoding. The guard is "not a whole-number base", which is wider than
+    /// "is a Decimal", so a `Date` reaches it. Naming the Decimal→Real encoding
+    /// there would be false of a program holding no Decimal — #807's own defect.
+    /// <para>
+    /// A `where` clause is never emitted, so Roslyn does not reject the `Date`
+    /// division before the proof tier reads it.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void ADivisionOverANonDecimalBase_RefusesWithoutNamingDecimal()
+    {
+        var run = Run("""
+            module Test.DateDivision
+
+            pure Echo(k: Integer): Integer
+              verify "echo" {
+                (1) == 1
+              }
+              proof "a halved date is bounded" forall (k: Integer, d: Date) where ((d / 2 rounded Floor to 0) >= 0) {
+                (k) == k
+              }
+            {
+              return k;
+            }
+            """);
+
+        var result = Single(run, "a_halved_date_is_bounded");
+        Assert.Equal(VerificationState.Refused, result.State);
+        Assert.Contains("not whole-number division", result.Message!, StringComparison.Ordinal);
+        Assert.DoesNotContain("Decimal", result.Message!, StringComparison.Ordinal);
+    }
+
     private readonly List<string> _dirs = new();
 
     private VerifyRun Run(string source)

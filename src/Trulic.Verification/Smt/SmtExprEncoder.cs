@@ -197,10 +197,24 @@ internal sealed class SmtExprEncoder
     // So the merge keeps a tag ONLY where the host says the two names can
     // really meet. Among the five host types C# has exactly ONE implicit
     // conversion, `DateTime` → `DateTimeOffset`. So `{Instant, DateTime}` is
-    // the only mixed pair an emitted `if` or an inlined callee can produce, and
-    // `Instant` is the half `ClassifyTemporalArithmetic` reads. Every other
-    // disagreement is a pair the host cannot unify, so the encoder refuses
-    // rather than guessing which range the term has.
+    // the only mixed pair an emitted position can produce: over the 60 ordered
+    // pairs of a body `if` and a `let`-bound `if`, exactly three compile and
+    // all three are that pair.
+    //
+    // `Instant` is the half that survives, and the choice is load-bearing.
+    // `ClassifyTemporalArithmetic` has rows for `Instant` and none for
+    // `DateTime`, so keeping `DateTime` drops the obligation to `Int64` and an
+    // overflowing shift discharges.
+    // `AMergedInstantAndDateTime_KeepsTheInstantObligation` fails on that one
+    // token.
+    //
+    // A third path reaches this merge and the host unifies nothing there: two
+    // `forall` bindings may share a name, which `compile check` accepts, and
+    // both seed one hash-consed const. Refusing is the conservative answer, and
+    // the duplicate binding is its own latent defect.
+    //
+    // Every other disagreement is a pair the host cannot unify, so the encoder
+    // refuses rather than guessing which range the term has.
     private static string NarrowerDomain(string a, string b)
     {
         if (string.Equals(a, b, StringComparison.Ordinal)) return a;
@@ -459,6 +473,14 @@ internal sealed class SmtExprEncoder
         if (a is null) return b;
         if (b is null) return a;
         if (string.Equals(a, b, StringComparison.Ordinal)) return a;
+
+        // The one pair the host unifies compares too. A body may branch between
+        // an `Instant` and a `DateTime` and then compare the result against the
+        // `DateTime` half; that program compiles, emits and runs, so refusing it
+        // left a legal function with no dischargeable proof. `NarrowerDomain`
+        // exempts the same pair for the same reason.
+        if (IsInstantAndDateTime(a, b)) return "Instant";
+
         if (SmtTypeMapping.IsTimelineName(a) || SmtTypeMapping.IsTimelineName(b))
         {
             throw new EncoderRefusalException(

@@ -206,9 +206,14 @@ so nothing type-checks it.
 The test is the NAME, not the range. `Instant` and `DateTime` carry the same
 range, and the arithmetic table has a row for one and not the other. So a row
 whose expression NAMES a different timeline type from its slot is REFUSED, and
-so is one the encoder cannot type at all. A comparison refuses on the same
-test, and so does an `if` whose two branches name different timeline types.
-Two names off the timeline still meet.
+so is one the encoder cannot type at all. Two names off the timeline still meet.
+
+`{Instant, DateTime}` is the ONE exception, and the host decides it. Among the
+five host types C# has exactly one implicit conversion, `DateTime` to
+`DateTimeOffset`, so that pair is the only one an emitted `if` can produce. It
+merges to `Instant`, the half the arithmetic table reads, and it compares.
+Every other disagreement between two timeline names is refused, at a slot, at a
+comparison, and where an `if` merges its two branches.
 
 A timeline FIELD is not a quantified input. It is an uninterpreted projection,
 so it takes the same range as a domain axiom.
