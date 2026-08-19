@@ -80,23 +80,6 @@ internal static class SmtTypeMapping
         ctx.MkSeqSort(ctx.MkUninterpretedSort("ListElement"));
 
     /// <summary>
-    /// The closed range a timeline value occupies in its own unit (ADR-0029).
-    /// Null for a name that carries no timeline domain.
-    /// <para>
-    /// A host time value cannot hold every <c>Int64</c>. A <c>Date</c> holds a
-    /// day number between year 1 and year 9999. So a difference of two dates
-    /// can never overflow. Without that fact Z3 models the input as unbounded
-    /// ℤ. It then finds an overflow no run can reach, and it refuses the
-    /// obligation on defect-freedom (ADR-0009). <c>TemporalDomainTests</c>
-    /// recomputes every bound from the host type, so the table cannot drift.
-    /// </para>
-    /// <para>
-    /// <c>Duration</c> is deliberately absent. A <c>TimeSpan</c> spans the
-    /// whole <c>Int64</c> tick range. So its domain IS the width bound the
-    /// encoder asserts already, and a row here would repeat it.
-    /// </para>
-    /// </summary>
-    /// <summary>
     /// The names ADR-0029 puts on the timeline. A value of one of these carries
     /// a meaning the encoder's consumers read by NAME, so two of them are
     /// interchangeable only when the names are equal.
@@ -118,6 +101,23 @@ internal static class SmtTypeMapping
         _ => false,
     };
 
+    /// <summary>
+    /// The closed range a timeline value occupies in its own unit (ADR-0029).
+    /// Null for a name that carries no timeline domain.
+    /// <para>
+    /// A host time value cannot hold every <c>Int64</c>. A <c>Date</c> holds a
+    /// day number between year 1 and year 9999. So a difference of two dates
+    /// can never overflow. Without that fact Z3 models the input as unbounded
+    /// ℤ. It then finds an overflow no run can reach, and it refuses the
+    /// obligation on defect-freedom (ADR-0009). <c>TemporalDomainTests</c>
+    /// recomputes every bound from the host type, so the table cannot drift.
+    /// </para>
+    /// <para>
+    /// <c>Duration</c> is deliberately absent. A <c>TimeSpan</c> spans the
+    /// whole <c>Int64</c> tick range. So its domain IS the width bound the
+    /// encoder asserts already, and a row here would repeat it.
+    /// </para>
+    /// </summary>
     public static (long Min, long Max)? TemporalDomain(string typeName) => typeName switch
     {
         // Ticks from the epoch. `DateTimeOffset` at offset zero and

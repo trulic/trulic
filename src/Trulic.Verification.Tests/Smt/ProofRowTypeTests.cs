@@ -16,8 +16,8 @@ namespace Trulic.Verification.Tests.Smt;
 /// reported `Verified`.
 /// </para>
 /// <para>
-/// The test is the host RANGE, not the type name. `Integer`, `Int32` and
-/// `Duration` carry no temporal domain, so they still meet.
+/// The test is the NAME, over `SmtTypeMapping.IsTimelineName`. Two names OFF
+/// the timeline still meet, so `Integer` against `Int32` is untouched.
 /// </para>
 /// </summary>
 public class ProofRowTypeTests : IDisposable
@@ -484,6 +484,13 @@ public class ProofRowTypeTests : IDisposable
     /// `ClassifyTemporalArithmetic`, which carries `Instant` and `Duration`
     /// only, and the overflow obligation fell back to `Int64`.
     /// <para>
+    /// The row's right-hand side is a LITERAL on purpose. Written as `>= dt`
+    /// the row operator compares an `Instant` result against a `DateTime` and
+    /// refuses first, so the slot rule never runs and the row certifies
+    /// nothing. Re-keying the slot rule to the host range left the whole suite
+    /// green while that spelling stood.
+    /// </para>
+    /// <para>
     /// The function, its body and the reachable inputs are identical to
     /// <see cref="ATimelineSlotFilledByItsOwnType_StillRefusesAnUnboundedShift"/>.
     /// Only the binding's type differs.
@@ -492,15 +499,15 @@ public class ProofRowTypeTests : IDisposable
     [Fact]
     public void ATimelineSlotFilledByAnotherTimelineOfEqualRange_IsRefused()
     {
-        var run = Run("""
+        var run = Run($$"""
             module Test.EqualRangeNames
 
             pure Shift(at: Instant, a: Instant, b: Instant): Instant
               verify "a zero window leaves the instant alone" {
                 ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
               }
-              proof "a non negative window never moves the instant back" forall (dt: DateTime, a: Instant, b: Instant) where a <= b {
-                (dt, a, b) >= dt
+              proof "a forward window stays at or above the floor" forall (dt: DateTime, a: Instant, b: Instant) where a <= b {
+                (dt, a, b) >= {{InstantFloor}}
               }
             {
               return at + (b - a);
@@ -509,7 +516,7 @@ public class ProofRowTypeTests : IDisposable
 
         Assert.Equal(
             VerificationState.Refused,
-            Single(run, "a_non_negative_window_never_moves_the_instant_back").State);
+            Single(run, "a_forward_window_stays_at_or_above_the_floor").State);
     }
 
     /// <summary>
@@ -538,6 +545,76 @@ public class ProofRowTypeTests : IDisposable
         var result = Single(run, "a_non_negative_window_never_moves_the_instant_back");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Contains("overflow is reachable", result.Message!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The THIRD consumer of "which name does this term carry".
+    /// `SmtExprEncoder.Ite` seeds its result from BOTH branches, and the merge
+    /// compared host RANGES. `Duration` is on the timeline and has no range
+    /// row, so its tag was discarded for the other branch's name, the shift
+    /// found no arithmetic row, and the obligation fell back to `Int64`.
+    /// <para>
+    /// Branch ORDER decided the answer: this module reported `Verified`, and
+    /// the same module with the two branches swapped reported `Refused`. Both
+    /// spellings are held, because a fix that read one side only would pass
+    /// one of them.
+    /// </para>
+    /// <para>
+    /// The `if` lives in the `where` clause. A `where` clause is never emitted,
+    /// so Roslyn never sees the mixed branches.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("if (c) { w } else { n }")]
+    [InlineData("if (c) { n } else { w }")]
+    public void AnIfWhoseBranchesCarryTwoDifferentNames_IsRefused(string shifted)
+    {
+        var run = Run($$"""
+            module Test.BranchMerge
+
+            pure Echo(k: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+              }
+              proof "a bounded window shifts the instant forward" forall (k: Integer, at: Instant, w: Duration, n: Integer, lo: Instant, hi: Instant, c: Boolean) where ((w >= (at - at)) && (w <= (hi - lo)) && (n >= 0) && (n <= 100) && ((at + ({{shifted}})) >= at)) {
+                (k) == k
+              }
+            {
+              return k;
+            }
+            """);
+
+        var result = Single(run, "a_bounded_window_shifts_the_instant_forward");
+        Assert.Equal(VerificationState.Refused, result.State);
+        Assert.Contains("carries both", result.Message!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Silence for the merge rule. Both branches carry ONE name, so the merge
+    /// has nothing to disagree about and the shift refuses for the real reason.
+    /// Without this row a change that refused every `if` would look like a fix.
+    /// </summary>
+    [Fact]
+    public void AnIfWhoseBranchesCarryOneName_StillRefusesForTheOverflow()
+    {
+        var run = Run("""
+            module Test.BranchAgree
+
+            pure Echo(k: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+              }
+              proof "a bounded window shifts the instant forward" forall (k: Integer, at: Instant, w: Duration, n: Integer, lo: Instant, hi: Instant, c: Boolean) where ((w >= (at - at)) && (w <= (hi - lo)) && (n >= 0) && (n <= 100) && ((at + (if (c) { w } else { w })) >= at)) {
+                (k) == k
+              }
+            {
+              return k;
+            }
+            """);
+
+        var result = Single(run, "a_bounded_window_shifts_the_instant_forward");
+        Assert.Equal(VerificationState.Refused, result.State);
+        Assert.Contains("can exceed the Instant range", result.Message!, StringComparison.Ordinal);
     }
 
     private readonly List<string> _dirs = new();

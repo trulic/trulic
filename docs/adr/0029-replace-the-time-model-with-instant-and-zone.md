@@ -199,11 +199,16 @@ parameter's declared type. A binding may instead name none, and it carries a
 written type.
 
 The SLOT decides. A row writes an expression into each parameter position, and
-that position owns the host range. A `verify` row reaches Roslyn, which rejects
-a row filling a `long` slot with a `DateTimeOffset`. A `proof` row is never
-emitted, so nothing type-checks it. A row whose expression carries a different
-host range from its slot is REFUSED. A comparison between two different host
-ranges is refused for the same reason.
+that position owns the type. A `verify` row reaches Roslyn, which rejects a row
+filling a `long` slot with a `DateTimeOffset`. A `proof` row is never emitted,
+so nothing type-checks it.
+
+The test is the NAME, not the range. `Instant` and `DateTime` carry the same
+range, and the arithmetic table has a row for one and not the other. So a row
+whose expression NAMES a different timeline type from its slot is REFUSED, and
+so is one the encoder cannot type at all. A comparison refuses on the same
+test, and so does an `if` whose two branches name different timeline types.
+Two names off the timeline still meet.
 
 A timeline FIELD is not a quantified input. It is an uninterpreted projection,
 so it takes the same range as a domain axiom.

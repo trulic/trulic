@@ -174,18 +174,32 @@ internal sealed class SmtExprEncoder
             : baseTypeName;
     }
 
-    // Two Trulic types can only share one hash-consed term through a name
-    // collision the binder rules out, so this arm is a guard rather than a
-    // path. It keeps the NARROWER host range, which is the sound direction: a
-    // too-wide range misses an overflow the runtime throws on.
+    // The THIRD consumer of "which name does this term carry", and it is a
+    // path, not a guard. `Ite` seeds its result from BOTH branches, so two
+    // names meet here whenever an `if` yields one type on one side and another
+    // on the other.
+    //
+    // It compared host RANGES and kept the narrower, which is the same defect
+    // the slot and comparison rules carried. `Duration` is on the timeline and
+    // has no range row, so `TemporalDomain` answered null and the `Duration`
+    // tag was DISCARDED for the other name. `at + (if (c) { w } else { n })`
+    // then found no arithmetic row, the obligation fell back to `Int64`, and an
+    // overflowing shift reported `Verified`. Swapping the two branches refused
+    // it, so branch ORDER decided the answer.
+    //
+    // Two names that meet on one term and either is on the timeline is a
+    // disagreement the encoder cannot resolve, so it refuses. Two names off the
+    // timeline carry no range between them, and the later seed wins as before.
     private static string NarrowerDomain(string a, string b)
     {
         if (string.Equals(a, b, StringComparison.Ordinal)) return a;
-        var da = SmtTypeMapping.TemporalDomain(a);
-        var db = SmtTypeMapping.TemporalDomain(b);
-        if (da is null) return b;
-        if (db is null) return a;
-        return da.Value.Max - da.Value.Min <= db.Value.Max - db.Value.Min ? a : b;
+        if (SmtTypeMapping.IsTimelineName(a) || SmtTypeMapping.IsTimelineName(b))
+        {
+            throw new EncoderRefusalException(
+                $"one term carries both `{a}` and `{b}`, and one of the two is on the "
+                + "timeline, so the encoder cannot say which range it has");
+        }
+        return b;
     }
 
     /// <summary>The alias-collapsed Trulic base type of an encoded term, or null
@@ -654,8 +668,9 @@ internal sealed class SmtExprEncoder
     {
         var result = _ctx.MkITE(cond, thenBranch, elseBranch);
         SeedIntWidth(result, CombineWidth(WidthOf(thenBranch), WidthOf(elseBranch)));
-        // Seeding both branches merges through NarrowerDomain, which keeps the
-        // narrower host range — the sound direction for an obligation.
+        // Seeding both branches merges through `NarrowerDomain`, which REFUSES
+        // when the two names disagree and either is on the timeline. This is
+        // the merge path that made that arm reachable.
         SeedBaseType(result, BaseTypeOf(thenBranch));
         SeedBaseType(result, BaseTypeOf(elseBranch));
         return result;
