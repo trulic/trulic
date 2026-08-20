@@ -80,7 +80,10 @@ branch lines and Method step 5: get onto the PR's own head branch
 (`git fetch origin <pr-branch> && git checkout -B <pr-branch> FETCH_HEAD`) —
 do NOT branch from the base and do NOT open a new PR; every push goes to
 <pr-branch> so the existing PR updates and re-runs CI. Start at the gate loop,
-building fixes test-first as findings demand.
+building fixes test-first as findings demand. When the item has no backing
+issue, the PR body (or the task text in this brief) IS the specification:
+number its requirements as P1… yourself, and drop the issue-reading and
+`Closes` requirements — never add a self-referential `Closes` line.
 
 ## Inline-mode builder brief (worktree background agent)
 

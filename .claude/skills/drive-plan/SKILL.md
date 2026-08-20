@@ -295,16 +295,22 @@ check, against the PR's live state, cheaply (minimal fields):
 2. **Review threads: unresolved == 0, and every thread carries a reply.** A
    thread fixed-in-code but never answered is indistinguishable from a dropped
    one.
-3. **Suppressed bot comments dispositioned** — pull the newest review's full
-   suppressed-comment payload and check every entry has a gate-log
-   disposition; spot-check one disposition for substance. The steward's
-   summary alone can't reveal an omission, because suppressed comments never
-   become threads for P2 to catch.
+3. **Suppressed bot comments dispositioned** — pull every bot review's
+   suppressed-comment payload (one reviews listing carries all rounds) and
+   check each entry, from every round, has a gate-log disposition;
+   spot-check one disposition for substance. The newest review alone is not
+   enough: a finding an earlier round raised and later reviews dropped would
+   vanish before preflight. The steward's summary alone can't reveal an
+   omission, because suppressed comments never become threads for P2 to
+   catch.
 4. **All checks green on the current head**, not an earlier one.
-5. **The head contains the current base tip.** Base moved since the last green
-   run → update the branch and wait for green on the merged head. "Green +
-   mergeable-clean" against a stale base has nearly broken main before: a PR's
-   gate had never compiled the four `cref` lines main had grown since.
+5. **The head contains the current base tip, and the live merge state is
+   clean** — not a draft, mergeable per the platform, no unmet required
+   review or check: a blocked merge is a gap returned to the steward, not a
+   failure discovered at the button. Base moved since the last green run →
+   update the branch and wait for green on the merged head. "Green +
+   mergeable-clean" against a stale base has nearly broken main before: a
+   PR's gate had never compiled the four `cref` lines main had grown since.
 6. **`Closes` lines match the ledger.**
 
 All six hold → **squash-merge**, unsubscribe/archive the steward, update the

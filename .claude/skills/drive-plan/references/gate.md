@@ -177,6 +177,8 @@ have no thread of their own, so this log is their only durable record — and
 your session is not durable: `convergence.md`'s analyses and any successor
 steward read their history from here. Thread findings get a one-liner pointing
 at their thread; the full disposition still lives only in the inline reply.
+Root-cause analyses append an `rca` entry here too (cause, verdict, covers,
+trajectory — see `convergence.md`).
 
 When a full round is clean, run the **self-check** — every thread
 replied+resolved, suppressed comments dispositioned, **every review source

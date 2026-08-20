@@ -47,8 +47,12 @@ Then act on the **verdict** rather than on the round:
 
 The verdict covers the findings the cause explains; the rest **go back to
 ordinary triage** rather than riding on it. Write the verdict, what it covers,
-and what it leaves unexplained to the item's `rca <R>:` line, **appended as its
-own entry** rather than over the last one — the ~10-round call below reads the
+and what it leaves unexplained to the durable round record, **appended as its
+own `rca` entry** rather than over the last one: the tracking file's
+`rca <R>:` line in inline mode; in steward mode the PR gate-log comment's
+`rca` section — a steward cannot edit the coordinator's tracker, so it also
+reports the verdict in its status line and the coordinator mirrors it to the
+tracker's `rca <R>:` line. Either way the ~10-round call below reads the
 whole history, and so does the re-run test: re-run when a later round lands
 **outside the union of what those entries cover**. Test against coverage, not
 against the unexplained list: that list is a snapshot of what was known at the
