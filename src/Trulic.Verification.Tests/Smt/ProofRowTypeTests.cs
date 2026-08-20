@@ -860,6 +860,73 @@ public class ProofRowTypeTests : IDisposable
     }
 
     /// <summary>
+    /// A refusal names the type the AUTHOR wrote, even for an operand that
+    /// seeded no base type. A literal seeds none, so the message falls back to
+    /// the sort — and Z3 spells the integer sort `Int`, a name appearing
+    /// nowhere in the program. That is the #729 defect, and it is what these
+    /// refusals exist to avoid, so the fallback maps the interpreted sorts back
+    /// to Trulic names.
+    /// </summary>
+    [Fact]
+    public void ARefusalOverALiteral_NamesTheTrulicTypeNotTheZ3Sort()
+    {
+        var run = Run("""
+            module Test.LiteralNaming
+
+            pure Keep(dt: DateTime): DateTime
+              verify "keep" {
+                ("2026-01-01T09:30") == "2026-01-01T09:30"
+              }
+              proof "a datetime is below five" forall (dt: DateTime) where (dt < 5) {
+                (dt) == dt
+              }
+            {
+              return dt;
+            }
+            """);
+
+        var result = Single(run, "a_datetime_is_below_five");
+        Assert.Equal(VerificationState.Refused, result.State);
+        Assert.Contains("`Integer`", result.Message!, StringComparison.Ordinal);
+        Assert.DoesNotContain("`Int`", result.Message!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The same ordering refusal reached through the ROW operator rather than a
+    /// `where` clause. Two comparison paths exist — `SmtExprEncoder.Compare`
+    /// for an expression and `SmtEncoder.BuildComparison` for the row — and a
+    /// row pinning one says nothing about the other.
+    /// <para>
+    /// Without this, deleting the `RefuseUnorderable` call from
+    /// `BuildComparison` passes the whole assembly while flipping the build
+    /// outcome: the proof reports `Unverified` and fails the build instead of
+    /// refusing with a reason.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AnOrderingROWOperatorOverAnUninterpretedName_NamesTheOrdering()
+    {
+        var run = Run("""
+            module Test.RowOrdering
+
+            pure Keep(dt: DateTime): DateTime
+              verify "keep" {
+                ("2026-01-01T09:30") == "2026-01-01T09:30"
+              }
+              proof "the kept datetime is at or above itself" forall (dt: DateTime) {
+                (dt) >= dt
+              }
+            {
+              return dt;
+            }
+            """);
+
+        var result = Single(run, "the_kept_datetime_is_at_or_above_itself");
+        Assert.Equal(VerificationState.Refused, result.State);
+        Assert.Contains("carries no ordering in this tier", result.Message!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// An equality across two sorts that do not meet refuses, naming both
     /// types. This route used to hand Z3 two incompatible sorts, and the author
     /// read `Sorts DateTime and Int are incompatible` — a solver error, not a

@@ -234,8 +234,10 @@ the pair reachable.
 
 Every disagreement between two timeline names is refused, at a slot, at a
 comparison, and where an `if` merges its two branches. An `if` whose branches
-take two different SORTS refuses as well, naming the two types, rather than
-letting the solver report incompatible sorts.
+have NO common sort refuses as well, naming the two types, rather than letting
+the solver report incompatible sorts. Two arithmetic branches always have one:
+Z3 coerces an `Int` to a `Real` exactly, and the emitted C# widens the `long` to
+a `decimal` exactly, so an `Integer` beside a `Decimal` still discharges.
 
 A timeline FIELD is not a quantified input. It is an uninterpreted projection,
 so it takes the same range as a domain axiom.

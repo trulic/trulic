@@ -717,7 +717,21 @@ internal sealed class SmtExprEncoder
 
     // The author's type name for a term, falling back to Z3's sort where
     // nothing seeded one.
-    private string DescribeSort(Expr e) => BaseTypeOf(e) ?? e.Sort.ToString();
+    private string DescribeSort(Expr e) => BaseTypeOf(e) ?? NameForSort(e.Sort);
+
+    // A literal seeds no base type, so the interpreted sorts must map back to
+    // the name the author would have written. Reporting Z3's `Int` for a `5`
+    // names a type appearing nowhere in the program — the #729 defect, and the
+    // very thing these refusals exist to avoid.
+    private string NameForSort(Sort sort)
+    {
+        if (sort == _ctx.IntSort) return "Integer";
+        if (sort == _ctx.RealSort) return "Decimal";
+        if (sort == _ctx.BoolSort) return "Boolean";
+        // An uninterpreted sort is built as `MkUninterpretedSort(typeName)`, so
+        // it already carries the author's name.
+        return sort.ToString();
+    }
 
     /// <summary>
     /// Whether Z3 models these two terms under ONE sort.
@@ -735,14 +749,29 @@ internal sealed class SmtExprEncoder
         (a is ArithExpr && b is ArithExpr) || a.Sort == b.Sort;
 
     /// <summary>
-    /// Whether this term's sort is one the tier DECLINES, rather than one it
-    /// failed to read. A name <c>SmtEncodingPolicy.SortFamily</c> leaves on the
-    /// uninterpreted family — `DateTime`, `Zone`, `CalendarDuration` — is a
-    /// tier boundary, and a boundary is widenable, so it reports `Refused`. A
-    /// `Boolean` reaching <c>&lt;</c> is a malformed program instead, and that
-    /// keeps reporting `Unverified` and failing the build.
+    /// Whether this term carries the ONE name #831 took off the Int sort. Such
+    /// a proof is a can't-yet this PR created, so it reports `Refused` — a
+    /// warning, widenable, and the build passes.
+    /// <para>
+    /// The key is the NAME, not "is the sort uninterpreted". Those are
+    /// different questions, and the wider one is wrong: `String`, `Bytes`, a
+    /// shape and a map all reach an uninterpreted sort, and none of them is a
+    /// boundary awaiting widening — the language defines no ordering for them
+    /// at all. Answering `Refused` there downgraded a build-failing
+    /// `Unverified` to a passing warning for a malformed program. So every
+    /// other name keeps the merge base's answer, and this PR changes the build
+    /// outcome for `DateTime` alone.
+    /// </para>
+    /// <para>
+    /// Deciding which types the language orders needs a rule the language does
+    /// not have yet — the same gap as the return-position rule (#835). Until it
+    /// exists, this stays ONE name with one reason rather than a guess over a
+    /// whole sort family.
+    /// </para>
     /// </summary>
-    internal static bool IsTierDecline(Expr e) => e.Sort is UninterpretedSort;
+    internal bool IsTierDecline(Expr e) =>
+        e.Sort is UninterpretedSort
+        && string.Equals(BaseTypeOf(e), "DateTime", StringComparison.Ordinal);
 
     /// <summary>
     /// Refuse an ORDERING over a name this tier declines, before
@@ -954,21 +983,20 @@ internal sealed class SmtExprEncoder
         _ => IntWidth.Unset,
     };
 
-    private static ArithExpr ToArith(Expr e)
+    private ArithExpr ToArith(Expr e)
     {
         if (e is ArithExpr a) return a;
 
-        // A name `SmtEncodingPolicy.SortFamily` leaves on the uninterpreted
-        // family reaches here as its own sort, and the sort is named for the
-        // Trulic type. That is a TIER BOUNDARY, not a construct the encoder
-        // failed to read: `DateTime`, `Zone` and `CalendarDuration` are names
-        // this tier declines on purpose. So it refuses with the author's type
-        // name, the same answer `Ite` gives for the same cause (#831).
-        if (e.Sort is UninterpretedSort)
+        // `DateTime` reaches here as its own sort because #831 took the name
+        // off the Int sort. That is a TIER BOUNDARY this PR created, not a
+        // construct the encoder failed to read, so it refuses with the author's
+        // type name — the same answer `Ite` gives for the same cause. Every
+        // other name keeps its previous answer; see `IsTierDecline`.
+        if (IsTierDecline(e))
         {
             throw new EncoderRefusalException(
-                $"`{e.Sort}` carries no arithmetic in this tier, so an obligation over it "
-                + "cannot be stated");
+                $"`{DescribeSort(e)}` carries no arithmetic in this tier, so an obligation "
+                + "over it cannot be stated");
         }
 
         throw new EncoderUnknownException($"expected arithmetic operand, got {e.Sort}");

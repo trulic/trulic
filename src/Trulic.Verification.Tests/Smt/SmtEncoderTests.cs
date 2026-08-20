@@ -616,6 +616,32 @@ pure Echo(b: Boolean): Boolean
     }
 
     // ----------------------------------------------------------------------
+    // An UNINTERPRETED sort is not a tier decline. #831 took `DateTime` off the
+    // Int sort and gave that ONE name a `Refused` answer — a warning the build
+    // survives. Keying that on "is the sort uninterpreted" instead of on the
+    // name would sweep in `String`, `Bytes`, shapes, entities and maps, none of
+    // which is a boundary awaiting widening: the language defines no ordering
+    // for them at all. This row fails if the key widens back to the sort.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Unverified_WhenComparisonOnAnUninterpretedSort()
+    {
+        var r = Discharge(@"
+module T
+
+pure Echo(s: String): String
+  proof ""string less"" forall (s) {
+    (s) < s
+  }
+{
+  return s;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
     // ToArith failure: arithmetic operator applied to a non-arithmetic value
     // ----------------------------------------------------------------------
 

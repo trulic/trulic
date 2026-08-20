@@ -45,7 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reach `DateTimeOffset` addition. The timeline travels with the encoded term,
   so an instant reaching the operator through an `if`, or through a callee
   whose body is an `if`, is checked against the same range as a direct one. An
-  `if` whose branches carry two different SORTS refuses, and names both types.
+  `if` whose branches have NO common sort refuses, and names both types. Two
+  arithmetic branches always have one, so an `Integer` beside a `Decimal` still
+  discharges — both coercions are exact.
   `Instant - Instant` keeps the whole `Int64` range, because a `Duration`
   really does span it. The refusal hint names the timeline, not `Int64`.
   A `proof` over `at.in(zone)` refuses, and the reason names the zone table
