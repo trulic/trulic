@@ -201,7 +201,7 @@ public class BuiltInNameSetTests
     }
 
     /// <summary>…and every name the suggestions offer really does resolve, which
-    /// is the user-facing promise: a "did you mean?" can never name something
+    /// is the user-facing guarantee: a "did you mean?" can never name something
     /// the resolver would then refuse.</summary>
     [Fact]
     public void EveryOfferedCandidate_IsAcceptedByThePredicate()

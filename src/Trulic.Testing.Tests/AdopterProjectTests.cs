@@ -8,7 +8,7 @@ namespace Trulic.Testing.Tests;
 /// <summary>
 /// ADR-0025 promises the adopter writes no code: a project with one reference
 /// to this package and one to the domain project becomes a test application.
-/// That promise lives in MSBuild, where nothing else in this suite can see it,
+/// That guarantee lives in MSBuild, where nothing else in this suite can see it,
 /// so the fixture under <c>Adopter/</c> is built and run the way an adopter
 /// builds and runs one.
 /// <para>
