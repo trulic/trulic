@@ -1,0 +1,7 @@
+module Test.LibQ
+
+type Count: Decimal
+
+shape Box {
+  Value: Count
+}

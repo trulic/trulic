@@ -1668,17 +1668,41 @@ public class NumericNarrowingAnalyzerTests
         ItsNeighbourDrifts,
     }
 
-    /// <summary>Every door on the identity axis. Drift needs two scopes that
-    /// bind one name differently, so the site is fixed at the selective import:
-    /// a wholesale import brings the library's own alias in, and a local
-    /// declaration has no second scope. The declaration-site axis above covers
-    /// the rest.</summary>
-    public static TheoryData<SyntaxDoor, SlotIdentity> IdentityCells()
+    /// <summary>
+    /// How the author SPELLS the slot's owner. Identity is asked of the owner
+    /// so the door can find where its slot type was written, and the owner
+    /// reaches that question as a spelling — which a module-qualified form
+    /// writes differently from a bare one while naming the same declaration.
+    /// <para>
+    /// The two must classify the same. A door that resolves the bare name and
+    /// not the qualified one answers "same declaration" without comparing
+    /// anything, which is a decline wearing an acceptance's clothes: measured,
+    /// it made <c>Lib.Box { Size: a / 2 }</c> a non-overridable error on the
+    /// program <c>Box { Size: a / 2 }</c> is accepted for.
+    /// </para>
+    /// </summary>
+    public enum OwnerSpelling
     {
-        var data = new TheoryData<SyntaxDoor, SlotIdentity>();
+        /// <summary><c>Box { … }</c> — the declaration's own name.</summary>
+        Bare,
+
+        /// <summary><c>Lib.Box { … }</c> — qualified by a module spelling the
+        /// import binds (<c>ImportBindings.QualifiersOf</c>).</summary>
+        ModuleQualified,
+    }
+
+    /// <summary>Every door on the identity axis, in both owner spellings. Drift
+    /// needs two scopes that bind one name differently, so the site is fixed at
+    /// the selective import: a wholesale import brings the library's own alias
+    /// in, and a local declaration has no second scope. The declaration-site
+    /// axis above covers the rest.</summary>
+    public static TheoryData<SyntaxDoor, SlotIdentity, OwnerSpelling> IdentityCells()
+    {
+        var data = new TheoryData<SyntaxDoor, SlotIdentity, OwnerSpelling>();
         foreach (SyntaxDoor door in Enum.GetValues<SyntaxDoor>())
             foreach (SlotIdentity identity in Enum.GetValues<SlotIdentity>())
-                data.Add(door, identity);
+                foreach (OwnerSpelling spelling in Enum.GetValues<OwnerSpelling>())
+                    data.Add(door, identity, spelling);
         return data;
     }
 
@@ -1693,7 +1717,7 @@ public class NumericNarrowingAnalyzerTests
     {
         SyntaxDoor.FunctionCall => (
             $$"""pure Sink(k: {{written}}, other: {{neighbour}}): Integer { return 0; }""",
-            """pure F(a: Integer): Integer { return Sink(a / 2, 1.0); }"""),
+            """pure F(a: Integer): Integer { return {Q}Sink(a / 2, 1.0); }"""),
 
         SyntaxDoor.RecordConstruction => (
             $$"""
@@ -1702,7 +1726,7 @@ public class NumericNarrowingAnalyzerTests
               Other: {{neighbour}}
             }
             """,
-            """pure F(a: Integer): Box { return Box { Size: a / 2, Other: 1.0 }; }"""),
+            """pure F(a: Integer): Box { return {Q}Box { Size: a / 2, Other: 1.0 }; }"""),
 
         // ADR-0013 refuses a positional head at arity >= 2 (TRULIC2067), so a
         // positional payload door has exactly one slot and no neighbour to
@@ -1716,14 +1740,14 @@ public class NumericNarrowingAnalyzerTests
               Ready(Amount: {{written}})
             }
             """,
-            """pure F(a: Integer): Signal { return Signal.Ready(a / 2); }"""),
+            """pure F(a: Integer): Signal { return {Q}Signal.Ready(a / 2); }"""),
 
         SyntaxDoor.ErrorForm => neighbourDrifts ? null : (
             $$"""error E { Bad(Amount: {{written}}) }""",
             """
             pure F(a: Integer): Integer
               rejects E
-              check a > 0 rejects E.Bad(a / 2)
+              check a > 0 rejects {Q}E.Bad(a / 2)
             { return a; }
             """),
 
@@ -1741,7 +1765,7 @@ public class NumericNarrowingAnalyzerTests
             {
               let t: Signal = s;
               return match t {
-                Ready { Amount: 2 / 1, Extra: e } => 1
+                {Q}Signal.Ready { Amount: 2 / 1, Extra: e } => 1
                 _ => 0
               };
             }
@@ -1759,7 +1783,7 @@ public class NumericNarrowingAnalyzerTests
     /// text throughout, so a cell that moves did so because of the slot.
     /// </summary>
     private static (string Consumer, string[] Libraries)? IdentityModules(
-        SyntaxDoor door, SlotIdentity identity)
+        SyntaxDoor door, SlotIdentity identity, OwnerSpelling spelling)
     {
         var written = identity == SlotIdentity.TheWrittenSlotDrifts ? "Count" : "Integer";
         var neighbour = identity == SlotIdentity.ItsNeighbourDrifts ? "Count" : "Decimal";
@@ -1771,6 +1795,11 @@ public class NumericNarrowingAnalyzerTests
             return null;
         }
 
+        // `Lib` is the module path's last segment, one of the qualifiers the
+        // import binds — so the qualified cell differs from the bare one in the
+        // SPELLING only, never in what the name can see.
+        var qualifier = spelling == OwnerSpelling.ModuleQualified ? "Lib." : "";
+
         // The library's `Count` is what the slot's declared name means where it
         // was written; the consumer's is an unrelated declaration of the same
         // name. The import is selective, so the library's alias never enters
@@ -1778,7 +1807,7 @@ public class NumericNarrowingAnalyzerTests
         var library = $"module Test.Lib\ntype Count: Decimal\n{parts.Declarations}";
         var consumer =
             $"module Test.Narrow\nimport Test.Lib {{ {ImportedNames(door)} }}\n"
-            + $"type Count: Integer\n{parts.Use}";
+            + $"type Count: Integer\n{parts.Use.Replace("{Q}", qualifier)}";
         return (consumer, [library]);
     }
 
@@ -1791,15 +1820,16 @@ public class NumericNarrowingAnalyzerTests
     /// </summary>
     [Theory]
     [MemberData(nameof(IdentityCells))]
-    public void EveryDoor_AnswersIdentityPerSlot(SyntaxDoor door, SlotIdentity identity)
+    public void EveryDoor_AnswersIdentityPerSlot(
+        SyntaxDoor door, SlotIdentity identity, OwnerSpelling spelling)
     {
-        if (IdentityModules(door, identity) is not { } fixture)
+        if (IdentityModules(door, identity, spelling) is not { } fixture)
         {
             Assert.True(
                 door == SyntaxDoor.TransitionRowHead
                 || (identity == SlotIdentity.ItsNeighbourDrifts
                     && door is SyntaxDoor.VariantConstruction or SyntaxDoor.ErrorForm),
-                $"{door} / {identity} has no fixture and no reason to lack one");
+                $"{door} / {identity} / {spelling} has no fixture and no reason to lack one");
             return;
         }
 

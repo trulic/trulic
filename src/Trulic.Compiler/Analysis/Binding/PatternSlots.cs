@@ -110,6 +110,17 @@ internal sealed class PatternScope(
     /// disagree about what "declares" means. A built-in binds in neither and
     /// agrees trivially.
     /// </para>
+    /// <para>
+    /// The OWNER arrives as a SPELLING, and a module-qualified one names the
+    /// same declaration as its bare form (<c>Lib.Box</c> / <c>Box</c>), so the
+    /// qualifier is resolved through the import bindings rather than fed to a
+    /// bare-name matcher. Answering "the same" for an owner this cannot place
+    /// would be a decline wearing an acceptance's clothes: measured, it made
+    /// <c>Lib.Box { Size: a / 2 }</c> a non-overridable <c>TRULIC2076</c> on the
+    /// program the bare spelling is accepted for. A qualified spelling that
+    /// resolves to nothing therefore DECLINES — <c>false</c> here is "not
+    /// established as the same", which is what every caller acts on.
+    /// </para>
     /// </summary>
     public bool MemberTypeMeansTheSame(string ownerTypeName, string typeName)
     {
@@ -122,15 +133,25 @@ internal sealed class PatternScope(
 
         // Where the owner is declared is where its fields' type names were
         // written.
-        var declaringOwner = VariantDomains.TypeDeclaringModule(
-            consumer, ownerTypeName, moduleLookup);
-        if (declaringOwner is null)
-            return true;
+        var dot = ownerTypeName?.LastIndexOf('.') ?? -1;
+        if (dot > 0)
+        {
+            var prefix = ownerTypeName!.Substring(0, dot);
+            var member = ownerTypeName.Substring(dot + 1);
+            return Bindings?.Bind(prefix, member) is { } qualifiedOwner
+                   && moduleLookup.TryGetValue(qualifiedOwner, out var owningModule)
+                   && Agree(owningModule, consumer, typeName);
+        }
 
-        return ReferenceEquals(
-            VariantDomains.TypeDeclaringModule(declaringOwner, typeName, moduleLookup),
-            VariantDomains.TypeDeclaringModule(consumer, typeName, moduleLookup));
+        var declaringOwner = VariantDomains.TypeDeclaringModule(
+            consumer, ownerTypeName!, moduleLookup);
+        return declaringOwner is null || Agree(declaringOwner, consumer, typeName);
     }
+
+    private bool Agree(ModuleDecl declaringOwner, ModuleDecl consumer, string typeName) =>
+        ReferenceEquals(
+            VariantDomains.TypeDeclaringModule(declaringOwner, typeName, moduleLookup!),
+            VariantDomains.TypeDeclaringModule(consumer, typeName, moduleLookup!));
 }
 
 /// <summary>
