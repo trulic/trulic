@@ -431,8 +431,10 @@ Built against a GitHub-integrated remote environment. Concrete tool mapping
   `pull_request_read` (minimal fields), `add_reply_to_pull_request_comment`,
   `resolve_review_thread`.
 - Preflight & merge (coordinator only) → `pull_request_read` (get /
-  get_review_comments / get_check_runs), `update_pull_request_branch` (stale
-  base), `merge_pull_request` (squash), `unsubscribe_pr_activity`.
+  get_reviews — the suppressed-comment payloads live in the review bodies,
+  not the threads — / get_review_comments / get_check_runs),
+  `update_pull_request_branch` (stale base), `merge_pull_request` (squash),
+  `unsubscribe_pr_activity`.
 - Dead-man's switch → `create_trigger` (hourly cron, self-bind), deleted with
   `delete_trigger` at hand-off; ad-hoc waits → `send_later` / `ScheduleWakeup`.
 - Grill the owner → `grill-me` / `grill-with-docs`; `AskUserQuestion` where
