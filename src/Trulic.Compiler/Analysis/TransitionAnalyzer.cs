@@ -33,13 +33,6 @@ public static class TransitionAnalyzer
     private static string? _consumingModule;
 
     /// <summary>
-    /// The one object answering "does this module prefix name that module",
-    /// shared with <c>ForeignVariantPatternAnalyzer</c> and the emitter's
-    /// re-rooting check so the three cannot disagree about a spelling.
-    /// </summary>
-    [ThreadStatic]
-    private static ImportBindings? _importBindings;
-
     /// <summary>
     /// Establishes the alias walk's context for one analysis and restores
     /// whatever was there before. EVERY public entry point that can reach
@@ -53,23 +46,19 @@ public static class TransitionAnalyzer
     {
         private readonly IReadOnlyDictionary<string, ModuleDecl>? _previousLookup;
         private readonly string? _previousModule;
-        private readonly ImportBindings? _previousBindings;
 
         internal AliasContext(IReadOnlyDictionary<string, ModuleDecl>? lookup, string? consumingModule)
         {
             _previousLookup = _moduleLookup;
             _previousModule = _consumingModule;
-            _previousBindings = _importBindings;
             _moduleLookup = lookup;
             _consumingModule = consumingModule;
-            _importBindings = null;
         }
 
         public void Dispose()
         {
             _moduleLookup = _previousLookup;
             _consumingModule = _previousModule;
-            _importBindings = _previousBindings;
         }
     }
 
@@ -2015,7 +2004,7 @@ public static class TransitionAnalyzer
     /// resolution, tracked as #678.
     /// </para>
     /// </summary>
-private static void CollectLiteralSites(
+    private static void CollectLiteralSites(
         AstNode pattern,
         SubjectDomain? domain,
         string? describes,
@@ -2033,7 +2022,7 @@ private static void CollectLiteralSites(
             describes,
             analysis,
             new SubjectDomainResolver(symbols),
-            new PatternScope(Bindings(), _moduleLookup, _consumingModule),
+            new PatternScope(_moduleLookup, _consumingModule),
             static node => LiteralPatternKind(node) is not null,
             slots);
 
@@ -2067,20 +2056,6 @@ private static void CollectLiteralSites(
                 subject.UnionName,
                 subject.UnionDeclaringModule,
                 subject.TerminalTypeName);
-    }
-
-    /// <summary>Null off the module path, where no import can contradict a
-    /// prefix and every prefix is therefore accepted.</summary>
-    private static ImportBindings? Bindings()
-    {
-        if (_importBindings is not null)
-            return _importBindings;
-        if (_moduleLookup is null || _consumingModule is null
-            || !_moduleLookup.TryGetValue(_consumingModule, out var consumer))
-        {
-            return null;
-        }
-        return _importBindings = ImportBindings.For(consumer, _moduleLookup);
     }
 
     /// <summary>

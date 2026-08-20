@@ -99,6 +99,8 @@ public static class NumericNarrowingAnalyzer
             ModuleAnalysis.Build(module, modules),
             lookup,
             module.Name,
+            new HashSet<AstNode>(ByReference.Instance),
+            ModuleAnalysis.ConstructorSpellings(module, modules),
             diagnostics);
 
         // A transition verify row's single input is a synthesized `CallExpr`
@@ -122,9 +124,13 @@ public static class NumericNarrowingAnalyzer
                 {
                     if (RowInputSlots.TransitionRowHead(assertion) is not { } head)
                         continue;
-                    // The head is not declined by identity any more: its entry
-                    // name is a spelling `CallParameterSlots` poisons, because a
-                    // transition entry claims it too.
+                    // Declined by POSITION, not by poisoning the entry's name.
+                    // The head is call-shaped and is not a call, but that is a
+                    // fact about where it sits — poisoning the spelling instead
+                    // made every module lose an ordinary function that happened
+                    // to share an entry name, measured as a live narrowing
+                    // silently going unchecked on emitted code.
+                    ctx.NotCalls.Add(head);
                     // The slot's owner is the entry the row names, not the
                     // entity: `amount` is a parameter of `Pay`, and `Order`
                     // declares no such thing for an author to find.
@@ -168,8 +174,9 @@ public static class NumericNarrowingAnalyzer
         foreach (var (root, kind) in ExpressionRootEnumerator.ClaimRoots(module))
         {
             claimNodes.Add(root.Node);
-            WalkValueSites(
-                root.Node, ctx with { Surface = SurfaceOf(kind), Scope = root.Scope });
+            var claimCtx = ctx with { Surface = SurfaceOf(kind), Scope = root.Scope };
+            WalkValueSites(root.Node, claimCtx);
+            WalkPatternSites(root.Node, root.Scope, claimCtx);
         }
 
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
@@ -177,6 +184,7 @@ public static class NumericNarrowingAnalyzer
             if (claimNodes.Contains(root.Node))
                 continue;
             WalkValueSites(root.Node, ctx with { Scope = root.Scope });
+            WalkPatternSites(root.Node, root.Scope, ctx);
         }
 
         return diagnostics;
@@ -229,12 +237,9 @@ public static class NumericNarrowingAnalyzer
                 CheckValue(slot.Input, slot.Type, ctx, SourceOf(slot, $"function '{func.Name}'"));
     }
 
-    /// <summary>Threaded state — the symbol table (alias / field / callee
-    /// resolution), the module's functions, the call-SHAPED nodes that are not
-    /// calls, and the diagnostic sink.</summary>
     /// <summary>Identity, not value: two structurally identical nodes at
-    /// different positions are different nodes, and only the root actually
-    /// yielded as a claim is skipped in the module-wide pass.</summary>
+    /// different positions are different nodes, and only the node actually
+    /// yielded at that position is declined.</summary>
     private sealed class ByReference : IEqualityComparer<AstNode>
     {
         public static readonly ByReference Instance = new();
@@ -243,11 +248,17 @@ public static class NumericNarrowingAnalyzer
             System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
+    /// <summary>Threaded state — the symbol table and the module analysis the
+    /// owners are asked through, the module scope a spelling is resolved in,
+    /// the call-SHAPED nodes that are not calls, the spellings a constructor
+    /// form claims, and the diagnostic sink.</summary>
     private sealed record Context(
         SymbolTable Symbols,
         ModuleAnalysis? Analysis,
         IReadOnlyDictionary<string, ModuleDecl>? ModuleLookup,
         string? ConsumingModule,
+        HashSet<AstNode> NotCalls,
+        IReadOnlyCollection<string> ConstructorSpellings,
         List<Diagnostic> Diagnostics)
     {
         public Surface Surface { get; init; } = Surface.Executable;
@@ -260,8 +271,6 @@ public static class NumericNarrowingAnalyzer
         public IReadOnlyDictionary<string, string> Scope { get; init; } =
             new Dictionary<string, string>(0, System.StringComparer.Ordinal);
     }
-
-
 
     // -------------------------------------------------------------------------
     // Return positions (mirrors BlockReturnSemantics / TaintAnalyzer)
@@ -437,8 +446,10 @@ public static class NumericNarrowingAnalyzer
     /// checked the pattern against THAT function's parameter type — a
     /// non-overridable TRULIC2076 read off an unrelated declaration, on a
     /// program that analyses clean and emit-compiles without it. A pattern
-    /// binds a name and writes into no slot, so it holds no landing site to
-    /// find.
+    /// binds a name, and its head resolved by NAME lands on whatever function
+    /// shares it. Its positions ARE typed slots, so they are read from
+    /// <see cref="PatternSlots{TSubject}"/> — which types them from the
+    /// SUBJECT — rather than found by this walk.
     /// </para>
     /// </summary>
     private static void WalkValueSites(AstNode node, Context ctx)
@@ -473,7 +484,8 @@ public static class NumericNarrowingAnalyzer
             // declarations, and declines where the spelling names more than one
             // thing — which is what closes this door rather than a list of
             // nodes to skip.
-            case CallExpr call when ctx.Analysis?.CallParameterSlots(call.Target) is { } slots
+            case CallExpr call when !ctx.NotCalls.Contains(call)
+                                    && ctx.Analysis?.CallParameterSlots(call.Target) is { } slots
                                     && slots.Count == call.Arguments.Count:
             {
                 for (var i = 0; i < call.Arguments.Count; i++)
@@ -502,25 +514,56 @@ public static class NumericNarrowingAnalyzer
                 break;
             }
 
-            // A `match`/`table` pattern is a binder, so the evaluated walk below
-            // never reaches it — correctly, because a pattern head resolved by
-            // NAME lands on whatever function shares it. Its positions are real
-            // typed slots, though, so they are read from the binder's
-            // subject-typed owner instead of skipped.
-            case MatchExpr match:
-                foreach (var arm in match.Arms)
-                    CheckPatternSlots(arm.Pattern, match.Subject, ctx);
-                break;
-
-            case TableExpr table:
-                foreach (var row in table.Rows)
-                    for (var i = 0; i < row.Patterns.Count && i < table.InputVars.Count; i++)
-                        CheckPatternSlots(row.Patterns[i], table.InputVars[i], ctx);
-                break;
         }
 
         foreach (var child in AstWalk.EvaluatedChildren(node))
             WalkValueSites(child, ctx);
+    }
+
+    /// <summary>
+    /// The pattern doors, driven from the SCOPE-THREADED binder rather than
+    /// from the walk above.
+    /// <para>
+    /// A pattern's subject is typed by <c>ExpressionTypes.ResolveDeclaredType</c>,
+    /// whose binding authority is the scope it is handed. A root's ENTRY scope
+    /// is not that scope: <c>let t: Signal = s; match t { … }</c> binds `t`
+    /// inside the root, so the entry scope either lacks it — a decline, and a
+    /// narrowing that reaches Roslyn instead — or, worse, still holds an outer
+    /// binding of the same name and answers with a STALE type, which is a
+    /// wrong non-overridable error. <see cref="BoundSites"/> is the owner that
+    /// threads let-shadowing, lambda parameters and arm bindings, so the scope
+    /// at each <c>match</c> comes from there.
+    /// </para>
+    /// <para>
+    /// Driven from its sites rather than by mapping node → scope, because
+    /// <see cref="BoundSites.Collect"/> normalizes <c>self.&lt;field&gt;</c>
+    /// before walking: a reference-keyed map would miss every node the
+    /// normalizer rewrote.
+    /// </para>
+    /// </summary>
+    private static void WalkPatternSites(
+        AstNode root, IReadOnlyDictionary<string, string> rootScope, Context ctx)
+    {
+        if (ctx.Analysis is null)
+            return;
+
+        foreach (var site in BoundSites.Collect(
+                     root, rootScope, ctx.Analysis, [], static n => n is MatchExpr or TableExpr))
+        {
+            switch (site.Node)
+            {
+                case MatchExpr match:
+                    foreach (var arm in match.Arms)
+                        CheckPatternSlots(arm.Pattern, match.Subject, site.Scope, ctx);
+                    break;
+
+                case TableExpr table:
+                    foreach (var row in table.Rows)
+                        for (var i = 0; i < row.Patterns.Count && i < table.InputVars.Count; i++)
+                            CheckPatternSlots(row.Patterns[i], table.InputVars[i], site.Scope, ctx);
+                    break;
+            }
+        }
     }
 
     /// <summary>
@@ -530,12 +573,13 @@ public static class NumericNarrowingAnalyzer
     /// its own stopping rule — a value it can classify — and reads the declared
     /// slot back off the result.
     /// </summary>
-    private static void CheckPatternSlots(AstNode pattern, AstNode subject, Context ctx)
+    private static void CheckPatternSlots(
+        AstNode pattern, AstNode subject, IReadOnlyDictionary<string, string> scope, Context ctx)
     {
         if (ctx.Analysis is null)
             return;
 
-        var subjectType = ExpressionTypes.ResolveDeclaredType(subject, ctx.Scope, ctx.Analysis);
+        var subjectType = ExpressionTypes.ResolveDeclaredType(subject, scope, ctx.Analysis);
         if (subjectType is null)
             return;
 
@@ -550,7 +594,7 @@ public static class NumericNarrowingAnalyzer
             describes: null,
             ctx.Analysis,
             resolver,
-            new PatternScope(null, ctx.ModuleLookup, ctx.ConsumingModule),
+            new PatternScope(ctx.ModuleLookup, ctx.ConsumingModule),
             static node => ClassifyExpr(node) is not NumericClass.Unknown
                            || ContainsPlainDivision(node),
             slots);
@@ -599,17 +643,19 @@ public static class NumericNarrowingAnalyzer
     };
 
     /// <summary>The declared fields a construction's type name owns, or null to
-    /// decline. A spelling a CONSTRUCTOR form also claims is not a record
-    /// construction (ADR-0013), and the call index already knows which
-    /// spellings those are — asking it keeps the two doors answering from one
-    /// set of declarations.</summary>
+    /// decline. A spelling a variant or error form also claims is not a record
+    /// construction, and the poison set is the one the call door subtracts, so
+    /// the two doors answer from one set of declarations rather than two.
+    /// </summary>
     private static IReadOnlyList<FieldDecl>? FieldsOf(string typeName, Context ctx) =>
-        ctx.Symbols.ResolveType(typeName)?.Declaration switch
-        {
-            ShapeDecl s => s.Fields,
-            EntityDecl e => e.Fields,
-            _ => null,
-        };
+        ctx.ConstructorSpellings.Contains(typeName)
+            ? null
+            : ctx.Symbols.ResolveType(typeName)?.Declaration switch
+            {
+                ShapeDecl s => s.Fields,
+                EntityDecl e => e.Fields,
+                _ => null,
+            };
 
     // -------------------------------------------------------------------------
     // Narrowing test

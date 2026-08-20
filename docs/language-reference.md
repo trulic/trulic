@@ -3111,7 +3111,7 @@ pure SplitEvenly(total: Money, parts: Integer): Money
 
 ### 4.8.4 Narrowing to an Integer is explicit
 
-`/` never truncates, so a `Decimal` division result used where an integer is required — an `Integer`/`Int64`/`Int32` return, an integer-annotated `let`, an integer-typed construction field, field default, `example` assignment or transition `with` update, or an integer parameter of a call — is a compile-time error (`TRULIC2076`). Convert explicitly with Decorated Division (`rounded <Mode> to 0`), whose `to 0` whole-number result is usable as an integer:
+`/` never truncates, so a `Decimal` division result used where an integer is required — an `Integer`/`Int64`/`Int32` return, an integer-annotated `let`, an integer-typed construction field, `example` assignment or transition `with` update, or an integer parameter of a call — is a compile-time error (`TRULIC2076`). The call-argument case is checked wherever the spelling names one declaration: Trulic gives a function call, a variant construction, an error form, a record construction and a pattern destructuring the same syntax, so a name a *constructor* form also claims names no single declaration and the check declines there rather than guessing. A bare, unqualified variant construction declines for the same reason — it names no owner, and two unions may declare one variant name with different payloads. Qualify it (`Signal.Ready(…)`) and the check applies. Convert explicitly with Decorated Division (`rounded <Mode> to 0`), whose `to 0` whole-number result is usable as an integer:
 
 ```trulic ignore
 // ❌ Compile error (TRULIC2076): a Decimal division result is not an Integer

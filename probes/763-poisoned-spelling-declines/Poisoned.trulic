@@ -10,9 +10,9 @@ module Probe.Poisoned
 //
 // The decline is the conservative direction for the diagnostic and NOT free for
 // the emit invariant, so this probe records the classification rather than
-// leaving the poison's cost unstated. Four spellings in the whole corpus
-// collide this way and all four are probes; this is the measurement made
-// permanent.
+// leaving the poison's cost unstated. How WIDE the poison is on shipped code is
+// not restated here — a count in a comment cannot fail when the corpus grows.
+// `CallSpellingPoisonWidthTests` re-takes it.
 
 union Signal {
   Idle

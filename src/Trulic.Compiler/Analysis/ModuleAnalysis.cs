@@ -773,19 +773,46 @@ internal sealed class ModuleAnalysis
         var slots = new Dictionary<string, IReadOnlyList<ParamDecl>>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
 
-        void Offer(string key, FunctionDecl fn)
+        // Whether every parameter's declared type name means the same
+        // declaration in the consuming module as where the function was
+        // written. A parameter's type name drifts across scopes for exactly the
+        // reason a RETURN type's does — the index carries a bare name and every
+        // consumer re-resolves it in ITS scope — so a library `Sink(k: Count)`
+        // over `type Count: Decimal`, read by a consumer declaring its own
+        // `type Count: Integer`, would answer about a slot the callee never
+        // declares. Asks the ownership owner, exactly as `IdentityPreserved`
+        // does for the return type.
+        bool ParameterIdentityPreserved(FunctionDecl fn, ModuleDecl declaringModule)
         {
-            // A generic parameter's declared type is a name this index cannot
-            // carry, for the same reason a generic RETURN is not indexed.
+            if (ReferenceEquals(declaringModule, module)) return true;
             foreach (var p in fn.Params)
             {
-                if (p.Type.TypeArgs.Count > 0)
-                {
-                    poisoned.Add(key);
-                    return;
-                }
+                var declared = VariantDomains.TypeDeclaringModule(declaringModule, p.Type.Name, byName);
+                var used = VariantDomains.TypeDeclaringModule(module, p.Type.Name, byName);
+                var agrees = declared is null
+                    ? used is null
+                    : used is not null && string.Equals(declared.Name, used.Name, StringComparison.Ordinal);
+                if (!agrees) return false;
+            }
+            return true;
+        }
+
+        void Offer(string key, FunctionDecl fn, ModuleDecl declaringModule)
+        {
+            if (!ParameterIdentityPreserved(fn, declaringModule))
+            {
+                poisoned.Add(key);
+                return;
             }
 
+            // A GENERIC parameter is NOT poisoned, and this is where the
+            // parallel with the return index genuinely stops. A generic return
+            // poisons because the index carries a bare NAME, so a consumer
+            // reading `Option` without its argument mis-types a match domain.
+            // A slot carries the whole `TypeRef`, arguments included, so a
+            // consumer sees `List<String>` and answers about it correctly —
+            // and poisoning the function would silence its PLAIN slots too,
+            // which is a false negative on an emitted position.
             if (slots.TryGetValue(key, out var seen))
             {
                 if (!SameSignature(seen, fn.Params))
@@ -796,7 +823,7 @@ internal sealed class ModuleAnalysis
         }
 
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
-            Offer(fn.Name, fn);
+            Offer(fn.Name, fn, module);
 
         foreach (var import in module.Imports)
         {
@@ -812,9 +839,9 @@ internal sealed class ModuleAnalysis
             {
                 if (selected is not null && !selected.Contains(fn.Name))
                     continue;
-                Offer(fn.Name, fn);
+                Offer(fn.Name, fn, source);
                 foreach (var qualifier in ImportBindings.QualifiersOf(import))
-                    Offer(qualifier + "." + fn.Name, fn);
+                    Offer(qualifier + "." + fn.Name, fn, source);
             }
         }
 
@@ -824,19 +851,88 @@ internal sealed class ModuleAnalysis
         // raw AST: a poison set that UNDER-reports is the unsafe direction —
         // an injected `InvalidState` or an extern fault sharing a function's
         // name would go unpoisoned and the index would answer for it.
-        foreach (var owner in VisibleVariantOwners(module, byName))
-            foreach (var variant in owner.EffectiveVariants)
-                poisoned.Add(variant.Name);
+        var constructorNames = ConstructorSpellings(module, byName);
 
-        // A transition entry is the fifth constructor form and has no variant
-        // domain; it is read from the declaration that owns the block.
-        foreach (var source in VisibleTransitionOwners(module, byName))
-            foreach (var entry in source.Entries)
-                poisoned.Add(entry.Name);
+        // Poisoning the BARE name alone leaves the door open under every
+        // qualified spelling: an imported `Ready` indexed under the alias of
+        // `import Foreign.Functions as Signal` is keyed `Signal.Ready`, which
+        // is also how a local `union Signal { Ready(…) }` is constructed. The
+        // constructor claims the spelling by its FINAL segment however it is
+        // qualified, so that is what the poison matches.
+        foreach (var key in slots.Keys)
+        {
+            var lastDot = key.LastIndexOf('.');
+            var final = lastDot < 0 ? key : key.Substring(lastDot + 1);
+            if (constructorNames.Contains(final))
+                poisoned.Add(key);
+        }
 
         foreach (var key in poisoned)
             slots.Remove(key);
         return slots;
+    }
+
+    /// <summary>
+    /// Every name a CONSTRUCTOR form claims in <paramref name="module"/>'s
+    /// scope — the poison set <see cref="CallParameterSlots"/> subtracts.
+    /// <para>
+    /// Exposed so the gate that measures this rule's WIDTH reads the same set
+    /// the rule subtracts. A gate that re-derives it measures a different
+    /// question and certifies a claim it never computed — which is exactly what
+    /// happened: the first version of this method read <c>union.Variants</c>
+    /// off the raw AST, the #613 ratchet rejected it, and the test written to
+    /// certify the fix re-derived the very shape the ratchet had refused.
+    /// </para>
+    /// <para>
+    /// Variant names come from the variant-domain owner (#613), never the raw
+    /// AST: a poison set that UNDER-reports is the unsafe direction, since an
+    /// injected <c>InvalidState</c> or an extern fault sharing a function's
+    /// name would go unpoisoned and the index would answer for it.
+    /// </para>
+    /// </summary>
+    internal static HashSet<string> ConstructorSpellings(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+    {
+        var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        foreach (var m in allModules)
+            if (!byName.ContainsKey(m.Name))
+                byName[m.Name] = m;
+        return ConstructorSpellings(module, byName);
+    }
+
+    private static HashSet<string> ConstructorSpellings(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+
+        // DECLARED unions and errors only, read through the variant-domain
+        // owner (#613) so an injected `InvalidState` and an extern fault
+        // are included — a poison set that under-reports is the unsafe
+        // direction.
+        //
+        // Deliberately NOT `VisibleVariantOwners`: it appends the BUILT-IN
+        // union domains, and a built-in variant is not call-shaped in an
+        // expression. Poisoning `Monday` in every module because
+        // `DayOfWeek.Monday` exists is a wide answer to a narrow question, and
+        // the width is what costs — every poisoned spelling is a slot the
+        // narrowing check stops covering, on emitted code.
+        //
+        // A TRANSITION ENTRY is not here either, for the same reason and with a
+        // measured cost: an entry name is not constructible in an expression
+        // at all, so poisoning it silenced ordinary calls to a same-named
+        // function. A transition row's head is call-SHAPED without being a
+        // call, but that is a fact about the POSITION, so the consumer declines
+        // it by position rather than having every module lose the spelling.
+        var scope = VariantDomains.InjectionScope.Build(byName.Values.ToList());
+        foreach (var u in VisibleUnions(module, byName))
+            foreach (var variant in VariantDomains.DomainOf(module.Name, u, scope)!.EffectiveVariants)
+                names.Add(variant.Name);
+        foreach (var (declaringModule, e) in VisibleErrors(module, byName))
+            foreach (var variant in VariantDomains.DomainOf(declaringModule, e, scope)!.EffectiveVariants)
+                names.Add(variant.Name);
+        foreach (var variant in VariantDomains.ExternFaultDomain(scope).EffectiveVariants)
+            names.Add(variant.Name);
+        return names;
     }
 
     /// <summary>The transition blocks a module can NAME — its own and those of

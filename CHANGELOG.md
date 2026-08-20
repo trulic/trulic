@@ -9,6 +9,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed (breaking)
 
+- **A numeric narrowing on the `proof` surface is refused at `compile check`**
+  (#839). `/` is unconditionally `Decimal`, so `(n / 1)` over an `Integer`
+  parameter is a `Decimal`-valued expression, and a row's implicit input tuple
+  binds positionally into that parameter's slot. On a `verify` row the row is
+  lowered and Roslyn refuses it; a `proof` or `conjecture` row lowers to no
+  host code, so nothing type-checked it and the narrowing reached the SMT
+  encoder — where it erased every overflow obligation the slot carried (#838).
+  `NumericNarrowingAnalyzer` now reports `TRULIC2076` on every specification
+  surface: a `verify`, `proof` or `conjecture` row's input tuple, and a call
+  argument bound to an integer parameter anywhere in a row body or a `where`
+  filter. It reaches them by riding `ExpressionRootEnumerator` — the owner of
+  "every expression a module carries" — instead of naming the surfaces, so a
+  future one is inherited rather than hand-added. The encoder's own refusal
+  stays underneath as the ADR-0009 backstop: tools that run no `compile check`
+  reach it directly, and the two tiers are incomparable — a `Decimal` binding
+  in an `Integer` slot carries no division and only the encoder refuses it.
+  The suggested fix is position-dependent across three tiers. Decorated
+  division fixes an executable slot. A `proof` is SMT-discharged and that tier
+  refuses every `rounded` operator, so the remedy there is the input at the
+  slot's declared type, a downgrade to `conjecture`, or concrete `verify` rows.
+  A `conjecture` is not SMT-discharged at all — `ProofConjectureDispatcher`
+  routes it to the sampler, whose interpreter cannot evaluate a decorated
+  division — so its remedy names neither the solver nor a downgrade to the kind
+  the author already wrote. The message also names the slot that required the
+  value: a row's tuple binds positionally, so the author never wrote the call
+  the requirement comes from.
+  Which slot each row input binds into is now owned once, by
+  `Analysis/Binding/RowInputSlots`, against `ManifestEmitter.BuildFunctionCall`
+  as the authority: a named capability input does not advance the parameter
+  index, and a transition row's synthesized head is receiver-first over the
+  ENTRY's parameters rather than a call of any function. Two entries may share
+  a name and nothing reports it, so the entry a row names is resolved as
+  "exactly one claimant, or decline" — the rule the type checker already
+  reached independently, now owned once.
 - **BREAKING: `Zone`, `DayOfWeek` and the civil components** (#795, ADR-0029).
   A rule could not read a calendar. The host computed "is this Sunday after
   02:00 in Stockholm" and passed the answer in. The rule now states the
@@ -524,40 +558,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A numeric narrowing on the `proof` surface is refused at `compile check`**
-  (#839). `/` is unconditionally `Decimal`, so `(n / 1)` over an `Integer`
-  parameter is a `Decimal`-valued expression, and a row's implicit input tuple
-  binds positionally into that parameter's slot. On a `verify` row the row is
-  lowered and Roslyn refuses it; a `proof` or `conjecture` row lowers to no
-  host code, so nothing type-checked it and the narrowing reached the SMT
-  encoder — where it erased every overflow obligation the slot carried (#838).
-  `NumericNarrowingAnalyzer` now reports `TRULIC2076` on every specification
-  surface: a `verify`, `proof` or `conjecture` row's input tuple, and a call
-  argument bound to an integer parameter anywhere in a row body or a `where`
-  filter. It reaches them by riding `ExpressionRootEnumerator` — the owner of
-  "every expression a module carries" — instead of naming the surfaces, so a
-  future one is inherited rather than hand-added. The encoder's own refusal
-  stays underneath as the ADR-0009 backstop: tools that run no `compile check`
-  reach it directly, and the two tiers are incomparable — a `Decimal` binding
-  in an `Integer` slot carries no division and only the encoder refuses it.
-  The suggested fix is position-dependent across three tiers. Decorated
-  division fixes an executable slot. A `proof` is SMT-discharged and that tier
-  refuses every `rounded` operator, so the remedy there is the input at the
-  slot's declared type, a downgrade to `conjecture`, or concrete `verify` rows.
-  A `conjecture` is not SMT-discharged at all — `ProofConjectureDispatcher`
-  routes it to the sampler, whose interpreter cannot evaluate a decorated
-  division — so its remedy names neither the solver nor a downgrade to the kind
-  the author already wrote. The message also names the slot that required the
-  value: a row's tuple binds positionally, so the author never wrote the call
-  the requirement comes from.
-  Which slot each row input binds into is now owned once, by
-  `Analysis/Binding/RowInputSlots`, against `ManifestEmitter.BuildFunctionCall`
-  as the authority: a named capability input does not advance the parameter
-  index, and a transition row's synthesized head is receiver-first over the
-  ENTRY's parameters rather than a call of any function. Two entries may share
-  a name and nothing reports it, so the entry a row names is resolved as
-  "exactly one claimant, or decline" — the rule the type checker already
-  reached independently, now owned once.
 - **Test Explorer groups a Trulic row by module and then by declaration**
   (ADR-0025). A run over 308 rows drew `<Empty Namespace>`, `<Empty Class>`
   and `.` above every row. `VerificationNodes` set no

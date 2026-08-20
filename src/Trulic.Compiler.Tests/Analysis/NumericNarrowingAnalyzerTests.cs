@@ -1076,15 +1076,15 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
-    /// A pattern binds a name and writes into no slot, so it holds no landing
-    /// site. Descending into one turned a same-named function's parameter into
+    /// A pattern's positions are typed from the SUBJECT, never from the head's
+    /// name. Descending into one turned a same-named function's parameter into
     /// the required type of a pattern and reported a non-overridable TRULIC2076
     /// against legal code — on a function body before this rule ever reached the
     /// specification surfaces, and on a `proof` row and a `where` filter after.
     /// </summary>
     [Theory]
     [MemberData(nameof(PatternPositions))]
-    public void APatternEdge_IsNeverAValueSite(PatternPosition position)
+    public void APatternHead_IsNeverResolvedByName(PatternPosition position)
     {
         Assert.Empty(Analyze(PatternFixture(position)));
     }
@@ -1128,17 +1128,45 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
-    /// Each door twice: a NARROWING spelling that must be reported, and the
-    /// same door over a slot that is not integer-typed, which must stay silent.
-    /// Clean is the default — a door is silent unless its own fixture writes
-    /// the narrowing into an integer slot.
+    /// Where the door's declaration lives, and how the consumer reaches it.
+    /// Every door resolves a SPELLING, and a spelling means what the consuming
+    /// module's scope says it means — so the module axis is not a variation on
+    /// the doors, it is the axis they are answered in. A grid that is entirely
+    /// single-module cannot see an import alias, a selective import, or a type
+    /// name the two scopes bind differently, which is where every defect in the
+    /// first review round of this owner lived.
     /// </summary>
-    public static TheoryData<SyntaxDoor, bool> DoorCells()
+    public enum DeclarationSite
     {
-        var data = new TheoryData<SyntaxDoor, bool>();
+        /// <summary>Declared in the consuming module.</summary>
+        Local,
+
+        /// <summary>Declared in a library the consumer imports wholesale.</summary>
+        Imported,
+
+        /// <summary>Imported under an <c>as</c> alias, so the spelling is
+        /// qualified by a name the consumer chose.</summary>
+        ImportedUnderAlias,
+
+        /// <summary>Imported by a selective list, which is a visibility filter
+        /// for functions exactly as for types.</summary>
+        ImportedSelectively,
+    }
+
+    /// <summary>
+    /// Each door, at each declaration site, twice: a NARROWING spelling that
+    /// must be reported, and the same door over a slot that is not
+    /// integer-typed, which must stay silent. Clean is the default — a door is
+    /// silent unless its own fixture writes the narrowing into an integer slot.
+    /// A door that only works when everything is local fails here.
+    /// </summary>
+    public static TheoryData<SyntaxDoor, DeclarationSite, bool> DoorCells()
+    {
+        var data = new TheoryData<SyntaxDoor, DeclarationSite, bool>();
         foreach (SyntaxDoor door in Enum.GetValues<SyntaxDoor>())
-            foreach (var narrowing in new[] { true, false })
-                data.Add(door, narrowing);
+            foreach (DeclarationSite site in Enum.GetValues<DeclarationSite>())
+                foreach (var narrowing in new[] { true, false })
+                    data.Add(door, site, narrowing);
         return data;
     }
 
@@ -1148,60 +1176,69 @@ public class NumericNarrowingAnalyzerTests
     /// either way, so a cell that goes silent did so because the SLOT is not
     /// integer-typed and not because the door stopped being walked.
     /// </summary>
-    private static string DoorFixture(SyntaxDoor door, bool narrowing)
+    /// <summary>
+    /// A door's DECLARATIONS (the union, error, shape, entity or function whose
+    /// slot is written into) and its USE (the expression that writes). Splitting
+    /// them is what lets the declaration site vary: the same use text is read
+    /// against a local declaration, an imported one, and one reached through an
+    /// alias or a selective list.
+    /// </summary>
+    private static (string Declarations, string Use)? DoorParts(SyntaxDoor door, bool narrowing)
     {
         var slot = narrowing ? "Integer" : "Decimal";
         var lit = narrowing ? "2" : "2.0";
 
         return door switch
         {
-            SyntaxDoor.FunctionCall => $$"""
-                module Test.Narrow
-                pure Sink(k: {{slot}}): {{slot}} { return k; }
-                pure F(a: Integer): Decimal { return Sink(a / 2) + 0.0; }
-                """,
+            SyntaxDoor.FunctionCall => (
+                $$"""pure Sink(k: {{slot}}): {{slot}} { return k; }""",
+                """pure F(a: Integer): Decimal { return {Q}Sink(a / 2) + 0.0; }"""),
 
-            SyntaxDoor.VariantConstruction => $$"""
-                module Test.Narrow
+            SyntaxDoor.VariantConstruction => (
+                $$"""
                 union Signal {
                   Idle
                   Ready(Amount: {{slot}})
                 }
-                pure F(a: Integer): Signal { return Signal.Ready(a / 2); }
                 """,
+                """pure F(a: Integer): Signal { return Signal.Ready(a / 2); }"""),
 
-            SyntaxDoor.ErrorForm => $$"""
-                module Test.Narrow
-                error E { Bad(Amount: {{slot}}) }
+            SyntaxDoor.ErrorForm => (
+                $$"""error E { Bad(Amount: {{slot}}) }""",
+                """
                 pure F(a: Integer): Integer
                   rejects E
                   check a > 0 rejects E.Bad(a / 2)
                 { return a; }
-                """,
+                """),
 
-            SyntaxDoor.RecordConstruction => $$"""
-                module Test.Narrow
-                shape Box { Size: {{slot}} }
-                pure F(a: Integer): Box { return Box { Size: a / 2 }; }
-                """,
+            SyntaxDoor.RecordConstruction => (
+                $$"""shape Box { Size: {{slot}} }""",
+                """pure F(a: Integer): Box { return Box { Size: a / 2 }; }"""),
 
-            SyntaxDoor.PatternDestructuring => $$"""
-                module Test.Narrow
+            SyntaxDoor.PatternDestructuring => (
+                $$"""
                 union Signal {
                   Idle
                   Ready(Amount: {{slot}})
                 }
+                """,
+                $$"""
                 pure F(s: Signal): Integer
                 {
-                  return match s {
+                  let t: Signal = s;
+                  return match t {
                     Ready({{lit}} / 1) => 1
                     _ => 0
                   };
                 }
-                """,
+                """),
 
-            SyntaxDoor.TransitionRowHead => $$"""
-                module Test.Narrow
+            // A transition verify row lives INSIDE the block it exercises, so
+            // its declaration and its use are one text. Nothing can be moved to
+            // a library, which is why this door has no imported cells.
+            SyntaxDoor.TransitionRowHead => (
+                $$"""
                 union St {
                   Start
                   Done
@@ -1225,10 +1262,62 @@ public class NumericNarrowingAnalyzerTests
                   }
                 }
                 """,
+                ""),
 
-            _ => throw new ArgumentOutOfRangeException(nameof(door)),
+            _ => null,
         };
     }
+
+    /// <summary>The consumer module and the libraries it needs for one cell, or
+    /// null where the cell cannot be spelled.</summary>
+    private static (string Consumer, string[] Libraries)? DoorModules(
+        SyntaxDoor door, DeclarationSite site, bool narrowing)
+    {
+        if (DoorParts(door, narrowing) is not { } parts)
+            return null;
+
+        // A door whose use is inseparable from its declaration has only a local
+        // cell; there is nothing to import.
+        if (parts.Use.Length == 0)
+            return site == DeclarationSite.Local
+                ? ($"module Test.Narrow\n{parts.Declarations}", [])
+                : null;
+
+        if (site == DeclarationSite.Local)
+        {
+            return ($"module Test.Narrow\n{parts.Declarations}\n{parts.Use.Replace("{Q}", "")}", []);
+        }
+
+        var library = $"module Test.Lib\n{parts.Declarations}";
+        var import = site switch
+        {
+            DeclarationSite.Imported => "import Test.Lib",
+            DeclarationSite.ImportedUnderAlias => "import Test.Lib as Lib",
+            DeclarationSite.ImportedSelectively => $"import Test.Lib {{ {ImportedNames(door)} }}",
+            _ => throw new ArgumentOutOfRangeException(nameof(site)),
+        };
+
+        // Under an alias the FUNCTION door is written through the alias, which
+        // is the qualified spelling the call index keys separately. The other
+        // doors qualify by their own declared type name, not by the module.
+        var qualifier = site == DeclarationSite.ImportedUnderAlias && door == SyntaxDoor.FunctionCall
+            ? "Lib."
+            : "";
+
+        return ($"module Test.Narrow\n{import}\n{parts.Use.Replace("{Q}", qualifier)}", [library]);
+    }
+
+    /// <summary>The names a selective import must list for a door to see its
+    /// declaration — a selective list filters functions exactly as it filters
+    /// types.</summary>
+    private static string ImportedNames(SyntaxDoor door) => door switch
+    {
+        SyntaxDoor.FunctionCall => "Sink",
+        SyntaxDoor.VariantConstruction or SyntaxDoor.PatternDestructuring => "Signal",
+        SyntaxDoor.ErrorForm => "E",
+        SyntaxDoor.RecordConstruction => "Box",
+        _ => throw new ArgumentOutOfRangeException(nameof(door)),
+    };
 
     /// <summary>
     /// Every door reports the narrowing, and every door is silent where the
@@ -1239,9 +1328,20 @@ public class NumericNarrowingAnalyzerTests
     [Theory]
     [MemberData(nameof(DoorCells))]
     public void EverySyntaxDoor_ReportsANarrowing_AndIsSilentOnADecimalSlot(
-        SyntaxDoor door, bool narrowing)
+        SyntaxDoor door, DeclarationSite site, bool narrowing)
     {
-        var diags = Analyze(DoorFixture(door, narrowing));
+        if (DoorModules(door, site, narrowing) is not { } fixture)
+        {
+            // The only cells the grid drops: a transition verify row lives
+            // inside the block it exercises, so nothing can be moved to a
+            // library. Any other gap is a missing fixture, and a new door with
+            // none fails here rather than vanishing.
+            Assert.Equal(SyntaxDoor.TransitionRowHead, door);
+            Assert.NotEqual(DeclarationSite.Local, site);
+            return;
+        }
+
+        var diags = AnalyzeWith(fixture.Consumer, fixture.Libraries);
 
         if (!narrowing)
         {
@@ -1337,6 +1437,205 @@ public class NumericNarrowingAnalyzerTests
             pure Ready(k: Integer): Integer { return k; }
             pure F(a: Integer): Integer { return Ready(a / 2); }
             """));
+    }
+
+    // --- The call index answers about a SPELLING, in a SCOPE ------------------
+
+    /// <summary>
+    /// Multi-module fixtures go through the REAL pipeline, not a hand-built
+    /// symbol table. Scope drift is the whole subject here, and one table
+    /// registered with every module is precisely the scope collapse these cases
+    /// exist to detect — a harness that flattens the scopes cannot see the
+    /// defect it is pinning.
+    /// </summary>
+    private static List<Diagnostic> AnalyzeWith(string consumer, params string[] libraries)
+    {
+        var modules = libraries.Select(TrulicParser.Parse).ToList();
+        modules.Add(TrulicParser.Parse(consumer));
+        return SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.DivisionResultRequiresExplicitRounding)
+            .ToList();
+    }
+
+    /// <summary>
+    /// A generic parameter must not silence its PLAIN siblings. The index
+    /// carries the whole <c>TypeRef</c>, arguments included, so a consumer sees
+    /// <c>List&lt;String&gt;</c> and answers about it correctly — poisoning the
+    /// function would have been a false negative on an emitted position, which
+    /// is the decline that breaks the emit invariant quietly.
+    /// </summary>
+    [Fact]
+    public void AGenericParameter_DoesNotSilenceThePlainSlotsBesideIt()
+    {
+        var d = Assert.Single(Analyze("""
+            module Test.Narrow
+            pure Sink(a: Integer, b: List<String>): Integer { return a; }
+            pure F(n: Integer, xs: List<String>): Decimal { return Sink(n / 2, xs) + 0.0; }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Contains("parameter 'a'", d.Message);
+    }
+
+    /// <summary>
+    /// A parameter's declared type name is resolved in the CONSUMER's scope, so
+    /// a spelling the two scopes bind to different declarations answers about a
+    /// slot the callee never declares. The library's <c>Count</c> is a
+    /// <c>Decimal</c>; the consumer's is an <c>Integer</c>. Reading the name in
+    /// the consumer's scope reports a non-overridable error on a legal call.
+    /// </summary>
+    [Fact]
+    public void AParameterTypeNameThatRebindsInTheConsumersScope_Declines()
+    {
+        Assert.Empty(AnalyzeWith(
+            """
+            module Test.Consumer
+            import Test.Library { Sink }
+            type Count: Integer
+            pure F(n: Integer): Decimal { return Sink(n / 2) + 0.0; }
+            """,
+            """
+            module Test.Library
+            type Count: Decimal
+            pure Sink(k: Count): Count { return k; }
+            """));
+    }
+
+    /// <summary>The same shape with the two scopes AGREEING still fires, so the
+    /// decline above is a scope answer and not the rule going quiet on every
+    /// import.</summary>
+    [Fact]
+    public void AnImportedParameterWhoseTypeMeansTheSameThing_StillFires()
+    {
+        var d = Assert.Single(AnalyzeWith(
+            """
+            module Test.Consumer
+            import Test.Library { Sink }
+            pure F(n: Integer): Decimal { return Sink(n / 2) + 0.0; }
+            """,
+            """
+            module Test.Library
+            pure Sink(k: Integer): Integer { return k; }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+    }
+
+    /// <summary>
+    /// The ADR-0013 poison has to match the spelling however it is qualified.
+    /// <c>import … as Signal</c> keys an imported <c>Ready</c> as
+    /// <c>Signal.Ready</c>, which is also how a local
+    /// <c>union Signal { Ready(…) }</c> is constructed — so the expression names
+    /// the VARIANT and the index must not answer with the function.
+    /// </summary>
+    [Fact]
+    public void AQualifiedSpellingAConstructorClaims_Declines()
+    {
+        Assert.Empty(AnalyzeWith(
+            """
+            module Test.Consumer
+            import Test.Library as Signal
+            union Signal {
+              Idle
+              Ready(Amount: Decimal)
+            }
+            pure F(a: Integer): Signal { return Signal.Ready(a / 2); }
+            """,
+            """
+            module Test.Library
+            pure Ready(k: Integer): Integer { return k; }
+            """));
+    }
+
+    // --- A decline must be no wider than the thing it declines about ----------
+
+    /// <summary>
+    /// The shipped shape: `TopMedia(rows: List<MediaImpression>, n: Integer)`.
+    /// Poisoning the whole SIGNATURE because one parameter is generic silences
+    /// the plain `Integer` slot beside it — a check turned off on emitted code
+    /// by a decline wider than the thing it declines about, which is the defect
+    /// class this rule exists to remove.
+    /// </summary>
+    [Fact]
+    public void AGenericParameter_SilencesNeitherItsSiblings_NorItself()
+    {
+        var d = Assert.Single(Analyze("""
+            module Test.Narrow
+            pure TopN(rows: List<String>, n: Integer): List<String> { return rows; }
+            pure Half(rows: List<String>, total: Integer): List<String>
+            { return TopN(rows, total / 2); }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Contains("parameter 'n'", d.Message);
+    }
+
+    /// <summary>
+    /// The one-token control that isolates the cause: the SAME program with the
+    /// unrelated parameter made non-generic. If both fire, the generic
+    /// parameter was never what mattered — which is the point.
+    /// </summary>
+    [Fact]
+    public void TheSameCall_WithNoGenericParameterAtAll_FiresIdentically()
+    {
+        var d = Assert.Single(Analyze("""
+            module Test.Narrow
+            pure TopN(rows: String, n: Integer): String { return rows; }
+            pure Half(rows: String, total: Integer): String
+            { return TopN(rows, total / 2); }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Contains("parameter 'n'", d.Message);
+    }
+
+    /// <summary>
+    /// A transition ENTRY name is not constructible in an expression, so it must
+    /// not poison an ordinary function that shares it. The row head is declined
+    /// by POSITION instead — poisoning the spelling cost every module the
+    /// function.
+    /// </summary>
+    [Fact]
+    public void AFunctionSharingATransitionEntryName_IsStillChecked()
+    {
+        var d = Assert.Single(Analyze("""
+            module Test.Narrow
+            union St {
+              Open
+              Closed
+            }
+            pure Close(k: Integer): Integer { return k; }
+            entity Doc {
+              Id: Uuid
+              Status: St
+              transitions on Status {
+                Close() {
+                  Open => Closed
+                }
+              }
+            }
+            pure F(a: Integer): Integer { return Close(a / 2); }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Contains("parameter 'k'", d.Message);
+    }
+
+    /// <summary>
+    /// A BUILT-IN union's variant is not call-shaped either. `Monday` naming a
+    /// function must stay checkable even though `DayOfWeek.Monday` exists.
+    /// </summary>
+    [Fact]
+    public void AFunctionSharingABuiltInVariantName_IsStillChecked()
+    {
+        var d = Assert.Single(Analyze("""
+            module Test.Narrow
+            pure Monday(k: Integer): Integer { return k; }
+            pure F(a: Integer): Integer { return Monday(a / 2); }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Contains("parameter 'k'", d.Message);
     }
 
     // --- Transition-entry resolution ------------------------------------------

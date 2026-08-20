@@ -231,9 +231,13 @@ public class AliasWalkConvergenceTests
                     + "makes the two agree by construction, and a mutation to the shared check "
                     + "fails BOTH consumers' tests at once"),
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
-                (5, 2, "two SEPARATE questions in one file, not one walk: the base-type family "
+                (5, 4, "two SEPARATE questions in one file, not one walk: the base-type family "
                     + "(ResolveBaseTypeName / AliasChainContains / inherited checks, all ending at a "
-                    + "primitive) and VisibleUnions, which enumerates domains without walking aliases"),
+                    + "primitive) and VisibleUnions, which enumerates domains without walking aliases. "
+                    + "Two of the four domain lookups are ConstructorSpellings enumerating the variant "
+                    + "names a module's scope claims — the OWNER answering, which is what this gate "
+                    + "asks for; reading `union.Variants` off the AST there is what the #613 ratchet "
+                    + "rejected"),
             ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
                 (1, 1, "alias mentions are declaration-kind switch arms collecting exported names; "
                     + "the domain lookup is a single DomainOf per declaration, with no chain"),

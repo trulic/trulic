@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 
@@ -68,8 +69,14 @@ public class CallSpellingPoisonWidthTests
             var functions = new HashSet<string>(
                 visible.SelectMany(m => m.Declarations.OfType<FunctionDecl>().Select(f => f.Name)),
                 StringComparer.Ordinal);
-            var constructors = new HashSet<string>(
-                visible.SelectMany(ConstructorSpellings), StringComparer.Ordinal);
+
+            // The SAME set production subtracts, not a re-derivation. A gate
+            // that computes its own answers a different question and certifies
+            // a claim it never measured — which is what the first version of
+            // this file did, reproducing the exact raw-AST read the #613
+            // ratchet had already rejected in production.
+            var constructors = ModuleAnalysis.ConstructorSpellings(
+                module, parsed.Select(x => x.Module).ToList());
 
             foreach (var hit in functions.Intersect(constructors, StringComparer.Ordinal)
                          .OrderBy(h => h, StringComparer.Ordinal))
@@ -86,23 +93,4 @@ public class CallSpellingPoisonWidthTests
             + string.Join("\n", collisions));
     }
 
-    private static IEnumerable<string> ConstructorSpellings(ModuleDecl module)
-    {
-        foreach (var decl in module.Declarations)
-        {
-            if (decl is UnionDecl union)
-                foreach (var variant in union.Variants) yield return variant.Name;
-            if (decl is ErrorDecl error)
-                foreach (var variant in error.Variants) yield return variant.Name;
-
-            var transitions = decl switch
-            {
-                ShapeDecl shape => shape.Transitions,
-                EntityDecl entity => entity.Transitions,
-                _ => null,
-            };
-            if (transitions is null) continue;
-            foreach (var entry in transitions.Entries) yield return entry.Name;
-        }
-    }
 }

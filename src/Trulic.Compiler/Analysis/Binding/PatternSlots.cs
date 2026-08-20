@@ -38,13 +38,57 @@ internal interface IPatternSubjectResolver<TSubject>
     PatternSubjectIdentity IdentityOf(TSubject subject);
 }
 
-/// <summary>The import context the head and scope conditions consult. Null
-/// members mean "no second scope to disagree with", which is the answer off the
-/// module path.</summary>
-internal sealed record PatternScope(
-    ImportBindings? Bindings,
-    IReadOnlyDictionary<string, ModuleDecl>? ModuleLookup,
-    string? ConsumingModule);
+/// <summary>
+/// The module context the head and scope conditions consult. Both members may
+/// be null — off the module path there is no second scope to disagree with —
+/// but an UNDER-SUPPLIED context is not spellable: the import bindings are
+/// DERIVED here, memoised, rather than accepted from a caller.
+/// <para>
+/// That is not a convenience. <c>ImportBindings.For</c> is a pure function of
+/// the two fields this type already carries, so a caller could never hold
+/// information the type lacks — it could only fail to compute it. Accepting it
+/// as a parameter made a starved context a legal value that silently degrades
+/// <see cref="PatternSlots{TSubject}"/>'s head condition to "accept", which is
+/// a wrong answer wearing a decline's clothes. It happened, twice: one consumer
+/// passed <see langword="null"/>, and the other was held up only by a private
+/// memoised helper whose accidental deletion was caught by the compiler rather
+/// than by any test.
+/// </para>
+/// <para>
+/// ADR-0011 states the house rule the language enforces on its own users —
+/// capabilities are required, non-nullable inputs, never ambient. A compiler
+/// that permits what its language forbids is the inconsistency this closes.
+/// </para>
+/// </summary>
+internal sealed class PatternScope(
+    IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+    string? consumingModule)
+{
+    private ImportBindings? _bindings;
+    private bool _derived;
+
+    public IReadOnlyDictionary<string, ModuleDecl>? ModuleLookup => moduleLookup;
+
+    public string? ConsumingModule => consumingModule;
+
+    /// <summary>Null only where there is genuinely no module path — no import
+    /// can contradict a prefix there, so every prefix is accepted.</summary>
+    public ImportBindings? Bindings
+    {
+        get
+        {
+            if (_derived)
+                return _bindings;
+            _derived = true;
+            if (moduleLookup is not null && consumingModule is not null
+                && moduleLookup.TryGetValue(consumingModule, out var consumer))
+            {
+                _bindings = ImportBindings.For(consumer, moduleLookup);
+            }
+            return _bindings;
+        }
+    }
+}
 
 /// <summary>
 /// The single owner of "which declared slot does each position of a
