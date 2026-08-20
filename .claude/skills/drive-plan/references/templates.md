@@ -159,7 +159,10 @@ RECONCILE (every fire follows this; the wakeup message is a pointer only):
  6. BLOCKED-ON-OWNER changed since the last fire → one line to the owner.
  7. The run cannot proceed at all → status to the owner AND a comment on the
     umbrella issue (or the run's most central issue/PR when there is none)
-    naming what is open and each item's next action — a silent stall strands
+    naming what is open and each item's next action, WITH this tracking
+    file's full content in a collapsed block — the scratchpad dies with the
+    container, and a successor rebuilt from a summary loses the queue,
+    picks, holds, ledger, and blocked decisions. A silent stall strands
     green PRs.
  8. ALL merged → final world audit (no open prefix-PRs, no adopted PR still
     open, no live stewards, ledger clean) → plan retro from the `retro:`

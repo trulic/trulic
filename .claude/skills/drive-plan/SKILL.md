@@ -355,12 +355,15 @@ decide the rest" — the steward waits in BLOCKED, everything else keeps moving.
   pointers, never state snapshots; state lives in the tracking file alone.
 - **A run that cannot proceed says so — twice.** If you are blocked (limits,
   every item waiting on the owner) or the run must stop early: tell the owner
-  in chat what is open and what each item needs, *and* post the same status to
-  the plan's umbrella issue — or, when the run has none, to its most central
+  in chat what is open and what each item needs, *and* post the same status —
+  **with the tracking file's full current content in a collapsed block** — to
+  the plan's umbrella issue; or, when the run has none, to its most central
   issue or PR; a run with neither yet (a task-only plan stalling before its
   first PR) creates a minimal umbrella issue for the purpose. The hand-off
   must land somewhere the platform keeps — the scratchpad dies with the
-  container. A stalled run that
+  container, and a successor rebuilt from a summary re-derives everything the
+  summary dropped: the queue, the picks, the holds, the ledger, the blocked
+  decisions. A stalled run that
   goes silent strands work that was one command from merged; the status
   comment is what lets any future session — or the owner — pick it up cold.
 

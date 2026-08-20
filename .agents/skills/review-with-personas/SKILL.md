@@ -41,10 +41,12 @@ useful output.
         *   Question: Can this construct express an invalid state? Does the
             implementation guess where it should decline?
     *   **The Verification Semanticist**:
-        *   Focus on: soundness of what the toolchain claims — diagnostics
-            that stay silent on illegal code, VCs that are never generated,
-            "Verified" meaning typed rather than proved, exhaustiveness of
-            mappings and matches.
+        *   Focus on: soundness of what the toolchain claims. Hunt both
+            failure directions: a diagnostic that fails to fire on illegal
+            code (a false blessing), and one that fires on legal code (the
+            silence corpus is that check made permanent). Also: VCs that are
+            never generated, "Verified" meaning typed rather than proved,
+            exhaustiveness of mappings and matches.
         *   Question: What program would this change wrongly bless? What
             obligation does it silently drop?
     *   **The Toolchain Surface Auditor**:
