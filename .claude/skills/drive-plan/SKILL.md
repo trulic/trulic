@@ -422,9 +422,10 @@ When a PR opens:
   **re-scope** it to the slice that genuinely converged (bank that, hold the
   rest), or **redo** it from a fresh branch. The rounds are the asset either way:
   they're the most thorough review this change will ever get, so write the
-  replacement brief *from them* — the root-cause verdict, every unresolved
-  finding, and what the last attempt got wrong — and the successor starts where
-  round 10 ended rather than at round 1. Splitting and regrouping is your call (say what you're doing and
+  replacement brief *from them* — EVERY `rca <R>:` entry's verdict, cost, and
+  trajectory (an earlier `redo` is not retired by a later `keep going` for a
+  different area), every unresolved finding, and what the last attempt got wrong
+  — and the successor starts where round 10 ended rather than at round 1. Splitting and regrouping is your call (say what you're doing and
   why); dropping promised scope is the owner's — grill them, recommendation
   first.
 - **Merge** (squash) only when the three invariants converge. Then unsubscribe,

@@ -242,7 +242,8 @@ narrower search run from memory here reports a false "none found". Act on its ve
 not on the round, and APPEND it as a new `rca <R>:` entry on the item (never over
 an earlier entry — the round-10 call and the re-run test read the whole history). A PR past ~10 rounds still drawing
 real high-prio findings is thrashing: stop fixing, split/re-scope/redo from the
-accumulated findings and that verdict. (3) a merge frees a hold or a slot →
+accumulated findings and EVERY `rca <R>:` entry's verdict, cost, and trajectory
+(an earlier `redo` is not retired by a later `keep going` for a different area). (3) a merge frees a hold or a slot →
 launch the next queued item per the tracking file — unless step 0 stopped you.
 (4) flake <SIG> → re-trigger. (5) when ALL merged → post the PLAN RETRO (assembled
 from the `retro:` lines: delivered / where the plan was wrong / what drove the
