@@ -11,11 +11,8 @@ Repo conventions — issue types, probe capture, "fix what you find, filing is t
 
 ## Trulic is early
 
-The language and its toolchain are in early development. Nothing is settled — type names, diagnostics, intrinsics, and the surfaces this skill drives all move, and **breaking changes are allowed**. A better model is worth more than compatibility with the current one.
+`AGENTS.md` sets the posture — nothing is settled, breaking changes are allowed and expected, and a compatibility cost never argues for a worse design. One consequence is specific to a wave:
 
-Two consequences for a wave:
-
-- **Never argue from compatibility.** "That would be a breaking change" is not a reason to prefer a worse design. Say what the right shape is, and state the cost of moving to it as a separate number.
 - **Measure, never recall.** Any claim about what the toolchain does today — what a construct supports, what a blocker gates, which tier can discharge what — is a snapshot with a short half-life. Re-measure against the toolchain in front of you before planning around it, and date every claim you write down.
 
 So this skill records **how to run a wave**, not what Trulic can currently do. Where it has to talk about a limit, it names the *shape* of the limit and tells you to go check it — never the state of one.

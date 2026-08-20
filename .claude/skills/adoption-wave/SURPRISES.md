@@ -55,7 +55,7 @@ When the change lands in the toolchain, record it in the findings file under "To
 - **Reproduce standalone.** A reader must be able to paste it.
 - **Name what the fix would unblock**, in the adopter's terms: how many rules, which tier, what claim becomes expressible.
 - **Separate defect from design.** A missing case in an interpreter and a construct that loses to the general-purpose alternative are different issues with different remedies. Filing them together buries both.
-- **Do not argue from compatibility.** Nothing is settled yet, so "this would break existing code" belongs in the cost estimate, never in the recommendation.
+- **Keep compatibility out of the recommendation.** "This would break existing code" is a line in the cost estimate, not a reason to recommend the lesser shape.
 
 ## The kinds of surprise worth chasing
 
