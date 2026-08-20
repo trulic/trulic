@@ -9,7 +9,8 @@ argument-hint: "[code-or-text-to-review]"
 When asked to "review" code or a document, activate the following process:
 
 1.  **Understand Context**: Analyze the provided code or document thoroughly.
-2.  **Parallel Persona Analysis**: invoke the following personas to critically analyze the content from their specific perspectives using subagents.
+2.  **Select Personas**: pick the personas below with a distinct stake in the content under review — typically 3 to 5. Running all eight on a narrow change buys overlapping opinions at full price; skipping a persona with nothing distinct to say is expected. When two selected personas would argue the same point (Pragmatic Engineer and Vertical Slice Architect often do), keep one.
+3.  **Parallel Persona Analysis**: invoke the selected personas to critically analyze the content from their specific perspectives using subagents.
     *   **The Domain Purist (e.g., Evans/Vaughn Vernon style)**:
         *   Focus on: Ubiquitous Language, Bounded Contexts, Aggregate consistency, Invariants.
         *   Question: Does this accurately model the domain problem? Are the boundaries clear?
@@ -34,11 +35,11 @@ When asked to "review" code or a document, activate the following process:
     *   **The Formal Verification Expert**:
         *   Focus on: Logical correctness, completeness of invariants, edge cases, state transitions.
         *   Question: Are all states covered? Are transitions valid? Can we mathematical prove properties?
-3.  **Synthesize & Compare**:
+4.  **Synthesize & Compare**:
     *   Summarize the feedback from each persona.
     *   Highlight agreements (where all personas align).
     *   Highlight conflicts (e.g., Purist wants more structure, Pragmatist wants less).
     *   Provide a final recommendation that balances these views.
     *  Optionally, suggest specific improvements based on the personas' feedback.
 
-Use this structured approach whenever the user asks for a "review".
+Use this structured approach whenever a personas review is requested.

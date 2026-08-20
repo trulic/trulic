@@ -71,9 +71,12 @@ here:
     you lead with are only as good as what you knew when you drafted them, so
     put the candidate answers through two passes first:
     - **`/review-with-personas`** over the decision — the finding, the options,
-      and the code or docs each would change. Where the personas agree you have
-      your recommendation; where they conflict you have the question, and the
-      conflict itself is what you put to the owner.
+      and the code or docs each would change — when the decision turns on
+      design or semantics. Where the personas agree you have your
+      recommendation; where they conflict you have the question, and the
+      conflict itself is what you put to the owner. A grill about a pure
+      blocker, scheduling fork, or scope drop skips the panel: it has nothing
+      to say there, and the owner is waiting.
     - **The guarantees** — check each option against **What Trulic Guarantees**
       (`README.md`). An option that breaks one is not an option: drop it, and
       say so in a line. If every option breaks one, the guarantee *is* the
@@ -193,7 +196,9 @@ restating it under a second heading.
     - **Standards & spec** — does the change follow the repo's documented
       conventions, and does it do what the issue actually asked?
     - **Expert perspectives** — the diff read through several specialist lenses
-      at once: domain, architecture, formal verification, pragmatics.
+      at once: domain, architecture, formal verification, pragmatics. This one
+      runs on a design cadence — at intake over the plan, once when a PR opens,
+      and on shape changes — never per fix push (see the gate).
     - **Trulic's guarantees** — does the change break a rule in **What Trulic
       Guarantees** (`README.md`)?
     Unspecified → default to **Standards & spec** alone and say so.
@@ -213,6 +218,9 @@ restating it under a second heading.
   resist grouping, they are separate — say so and sequence them normally. This
   pass also finds the causes *nobody filed*: a symptom list has holes exactly
   where no one happened to look, and those holes are invisible until you group.
+  If the user picked **Expert perspectives**, a large or uncertain plan is worth
+  the persona panel here, over the grouping itself — design opinions are
+  cheapest before any code exists.
 - **Classify by priority.** Blockers first, polish last. This is the order you
   merge in and how you separate release-critical from nice-to-have.
 - **Group / split by PR.** Bundle related items into one PR when it cuts gate
@@ -278,8 +286,8 @@ When a PR opens:
   standing rule — every PR, even a trivial docs fix.
 - **Launch the review agents the user picked** — the reviewers *you* spawn,
   briefed by you, able to build the branch and run the repo's tests. Brief each
-  under the two rules that follow — scoped to the diff, base pinned by SHA — and
-  re-launch after each fix push. One agent per pick, each running its own lens:
+  under the two rules that follow — scoped to the diff, base pinned by SHA.
+  One agent per pick, each running its own lens:
   - **Standards & spec** → the repo's own review skill (`/code-review` or
     equivalent): its documented conventions, plus the originating issue.
   - **Expert perspectives** → `/review-with-personas` — several specialist
@@ -292,6 +300,19 @@ When a PR opens:
   A guarantee finding **outranks** a standards one: a broken guarantee blocks
   the merge however clean the rest of the round is. With nothing picked, the bots are the
   PR's whole review and the rest of the gate is unchanged.
+- **Two kinds of launched review, two cadences.** Standards & spec and the
+  guarantees check are **convergence sources**: they hunt defects in the diff,
+  their findings go to zero, and they re-run on every fix push alongside the
+  bots. The persona panel is a **design review**: it generates perspectives and
+  synthesizes their conflicts, so it always has opinions and never converges to
+  zero — re-running it per push buys the same opinions on a slightly different
+  diff, at a panel's price each round. Launch it **once, when the PR opens**;
+  triage its output in one pass (diff-linked defects join the fix loop, where
+  the convergence sources verify them; persona conflicts are your call, or the
+  owner's per "Escalate new decisions, decide the rest"); then it is done for
+  that PR. Re-launch it only when the change's **shape** changes — a redo,
+  re-scope, or split, or a FIX-AT-CAUSE fix that replaces the approach — or
+  when you explicitly want the panel on a named question.
 - **Poll CI yourself.** In this environment's PR-activity subscription, CI
   *success* isn't pushed to you — you're woken for failures, comments, and
   reviews, but a PR *going green* arrives only when you poll. (GitHub's
@@ -355,8 +376,12 @@ When a PR opens:
 - **Re-review until every source converges.** Reviewing once is not enough.
   Every time a fix lands, put the new commit back through **both** paths on their
   own terms: **re-request the bots** (Copilot + `@codex`; the auto-reviewer
-  re-runs on the push), and separately **re-launch the review agents** at the
-  user's cap. Keep the loop running — fix → push → re-review — for as long as
+  re-runs on the push), and separately **re-launch the convergence sources**
+  the user picked — the persona panel sits these rounds out per its cadence
+  above. Scope a re-launch at the **delta**: the commits since the head that
+  source last reviewed, plus a verdict on whether each finding it raised is
+  actually fixed — the bots re-review the whole head every push, so full
+  coverage does not ride on the re-launch. Keep the loop running — fix → push → re-review — for as long as
   *any* source keeps raising **real high/medium** concerns. Stop only when a full review
   round comes back clean or with **only minor/nit-level** comments (reply and
   resolve those). This matters because fixing one finding routinely exposes an
@@ -549,8 +574,8 @@ tool mapping (adapt to whatever you have):
 - Grill the owner → the `grill-me` skill (plan interrogation) or
   `grill-with-docs` (also challenges the domain vocabulary and updates
   `CONTEXT.md`/ADRs); `AskUserQuestion` where neither is available.
-  Recommendation-first, one question at a time, briefed by
-  `/review-with-personas` and the guarantees.
+  Recommendation-first, one question at a time, briefed per "Escalate new
+  decisions, decide the rest".
 - Tracking → a file in your scratchpad directory.
 
 If the review bots, webhooks, or scheduler aren't available, keep the *shape*
