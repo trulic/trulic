@@ -402,4 +402,51 @@ public class NumericNarrowingAnalyzerTests
             { return a / 2 rounded HalfUp to 2; }
             """));
     }
+
+    // --- The proof surface ----------------------------------------------------
+
+    /// <summary>
+    /// The same narrowing in a `proof` row's input tuple is NOT reported: the
+    /// analyzer walks executable positions, and a `proof` row is never emitted,
+    /// so nothing type-checks it. This test records the state today so the gap
+    /// is visible beside the positions that are covered.
+    /// </summary>
+    [Fact]
+    public void DivisionInAProofRowInput_IsNotReportedToday()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Narrow
+            pure Twice(n: Integer): Integer
+              proof "twice is at or above n" forall (n: Integer) where n >= 0 {
+                (n / 1) >= n
+              }
+            { return n + n; }
+            """));
+    }
+
+    /// <summary>
+    /// The desired behaviour: the narrowing is caught at `compile check`, where
+    /// every other narrowing position is caught, rather than only at discharge
+    /// time. The discharge-time guard refuses this program today, so the claim
+    /// is not unsound — but the author learns of it from a proof refusal rather
+    /// than from the analyzer that owns narrowing.
+    /// </summary>
+    [Fact(Skip = "Requires #839: the proof surface is not type-checked for numeric narrowing")]
+    public void DivisionInAProofRowInput_IsError_NamingRequiredType()
+    {
+        var diags = Analyze("""
+            module Test.Narrow
+            pure Twice(n: Integer): Integer
+              proof "twice is at or above n" forall (n: Integer) where n >= 0 {
+                (n / 1) >= n
+              }
+            { return n + n; }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+        Assert.Contains("'Integer'", d.Message);
+        Assert.True(d.Location.Line > 0 && d.Location.Column > 0, "location should be populated");
+    }
 }

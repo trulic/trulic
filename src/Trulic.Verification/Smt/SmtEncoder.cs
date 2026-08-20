@@ -148,6 +148,15 @@ internal sealed class SmtEncoder : IDisposable
         {
             return DischargeInternal(proof);
         }
+        catch (SlotObligationRefusalException ex)
+        {
+            // A written term cannot carry its slot's runtime-width obligation
+            // (#838), so the ADR-0009 side-conditions of everything computed
+            // from that slot are unrecorded rather than discharged. Refuse
+            // instead of reporting the vacuous `Verified` that leaves.
+            return new DischargeResult(DischargeStatus.Refused, ex.Message,
+                VerificationFailureReason.DefectFreedomUnproven);
+        }
         catch (EncoderRefusalException ex)
         {
             // A deliberate decline, not a gap in the translator: the proof
@@ -197,8 +206,7 @@ internal sealed class SmtEncoder : IDisposable
             }
             var sort = SortForType(resolvedType);
             var z3Const = _ctx.MkConst(_ctx.MkSymbol(binding.Name), sort);
-            var bindWidth = WidthForType(resolvedType);
-            _exprEncoder.SeedIntWidth(z3Const, bindWidth);
+            var bindWidth = BindIntoSlot(z3Const, resolvedType, binding.Name);
             AddInputWidthBound(z3Const, bindWidth);
             env.Bind(binding.Name, z3Const);
         }
@@ -212,8 +220,7 @@ internal sealed class SmtEncoder : IDisposable
             if (env.Has(param.Name)) continue;
             var sort = SortForType(param.Type);
             var z3Const = _ctx.MkConst(_ctx.MkSymbol(param.Name), sort);
-            var paramWidth = WidthForType(param.Type);
-            _exprEncoder.SeedIntWidth(z3Const, paramWidth);
+            var paramWidth = BindIntoSlot(z3Const, param.Type, param.Name);
             AddInputWidthBound(z3Const, paramWidth);
             env.Bind(param.Name, z3Const);
         }
@@ -600,7 +607,7 @@ internal sealed class SmtEncoder : IDisposable
             // row input like `(2147483647)` for an `Int32` param stays Unset →
             // 64-bit, and `n + 1` in the body misses the Int32 overflow the
             // generated `checked int` throws on — a false Verified.
-            _exprEncoder.SeedIntWidth(inputExpr, WidthForType(_function.Params[i].Type));
+            BindIntoSlot(inputExpr, _function.Params[i].Type, _function.Params[i].Name);
             callEnv.Bind(_function.Params[i].Name, inputExpr);
         }
         regions.Add(new DefectRegion(tupleStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
@@ -915,7 +922,7 @@ internal sealed class SmtEncoder : IDisposable
             // The callee body computes with its parameter as the DECLARED type;
             // seed that width so inlined arithmetic is checked at the callee's
             // width, not the caller argument's (ADR-0009).
-            _exprEncoder.SeedIntWidth(argExpr, WidthForType(callee.Params[i].Type));
+            BindIntoSlot(argExpr, callee.Params[i].Type, callee.Params[i].Name);
             callEnv.Bind(callee.Params[i].Name, argExpr);
         }
 
@@ -1041,11 +1048,40 @@ internal sealed class SmtEncoder : IDisposable
         return SmtTypeMapping.SortFor(_ctx, baseName);
     }
 
-    // Runtime integer width of a binding / parameter type (ADR-0009). Resolved
-    // through the alias chain so `type Count: Int32` carries the 32-bit bound
-    // and `type Quantity: Integer` the 64-bit bound.
-    private SmtExprEncoder.IntWidth WidthForType(TypeRef typeRef)
-        => SmtExprEncoder.WidthForBaseType(_analysis.ResolveBaseTypeName(typeRef.Name));
+    /// <summary>
+    /// The one seam where a term enters a declared slot (#838): refuse when the
+    /// term cannot carry the slot's obligations, then seed the slot's runtime
+    /// width so the arithmetic reading it is checked at that width (ADR-0009).
+    /// The width resolves through the alias chain, so <c>type Count: Int32</c>
+    /// carries the 32-bit bound. Returns it for the callers that also bound the
+    /// slot's own runtime range. The rule is about this encoder's reading
+    /// ability, not about what the language permits — the analyzer owns
+    /// legality.
+    /// <para>
+    /// Every binding site routes through here, and
+    /// <c>SlotObligationTests.EveryBindingSite_ReachesTheSeam_AndOnlyTheSeamSeeds</c>
+    /// holds that in both directions.
+    /// </para>
+    /// </summary>
+    private SmtExprEncoder.IntWidth BindIntoSlot(Expr written, TypeRef slotType, string slotName)
+    {
+        var baseName = _analysis.ResolveBaseTypeName(slotType.Name);
+        if (!SlotObligation.CanCarry(written, baseName))
+        {
+            // States what the encoder knows — that it cannot record the
+            // obligation — never a claim about the value, which it cannot type.
+            // `rounded ... to 0` is not offered: ProofRefusalPredicate refuses
+            // every rounded division before this encoder runs.
+            throw new SlotObligationRefusalException(
+                "defect-freedom could not be established — no whole-number width obligation can be " +
+                $"recorded for the value written into the `{baseName}` slot `{slotName}`, so every " +
+                "`+`/`-`/`*` reading that slot goes unchecked; write the input at the slot's declared " +
+                "type, or state the claim as a `conjecture` or as concrete `verify` rows (ADR-0009)");
+        }
+        var width = SmtExprEncoder.WidthForBaseType(baseName);
+        _exprEncoder.SeedIntWidth(written, width);
+        return width;
+    }
 
     // Cap the rendered bindings so a wide counter-example doesn't flood the
     // diagnostic, but make the truncation visible: a silently-dropped binding
@@ -1176,4 +1212,16 @@ internal class EncoderUnknownException : Exception
 internal sealed class EncoderRefusalException : EncoderUnknownException
 {
     public EncoderRefusalException(string message) : base(message) { }
+}
+
+/// <summary>
+/// A slot bind the encoder declines because the written term cannot carry the
+/// slot's ADR-0009 runtime-width obligation (#838). Separate from
+/// <see cref="EncoderRefusalException"/> so the discharge reports
+/// <c>DefectFreedomUnproven</c> rather than an equality the encoder cannot
+/// express.
+/// </summary>
+internal sealed class SlotObligationRefusalException : EncoderUnknownException
+{
+    public SlotObligationRefusalException(string message) : base(message) { }
 }
