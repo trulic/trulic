@@ -15,6 +15,15 @@ status: invariant-violation CS0103
 issue: #592
 ```
 
+A manifest takes three keys. `status:` and `issue:` are required. A directory
+that holds more than one program **root** also takes one `agreement-pin:` line.
+The section "One program in each directory" below explains it. A repeated key
+is refused.
+
+`issue:` names the defect the probe reproduces. Some defects have no issue,
+because a review found them and the same pull request fixed them. Cite that
+pull request instead. The directory name then carries its number.
+
 Valid statuses:
 
 - `clean` — semantic analysis reports no errors AND the emitted C# compiles.
@@ -46,11 +55,98 @@ pinned in `probes-index.txt` (regenerate with `UPDATE_GOLDENS=1` when adding
 one), so a removal is always a visible, reviewable diff — never absorbed by
 the corpus having grown elsewhere.
 
+## One program in each directory
+
+A directory holds **one program**. Several modules are correct when they form
+one import closure. That is a consumer plus the libraries it imports. A module
+that is present but deliberately never imported also belongs to that program.
+
+Two independent programs in one directory mask each other. `expected.txt`
+classifies the directory as a whole. A fix that breaks the path one program
+covers then leaves the sweep green on the other.
+
+`ProbeCorpusTests.Probe_HoldsOneProgram_OrPinsAgreement` holds this rule. It
+counts the directory's **programs**. This is the rule's only statement. The
+gate cites this section rather than repeating it.
+
+> A module is a **program root** when two facts hold. No other module in the
+> directory imports it. It also carries at least one expression the compiler
+> lowers.
+
+A module that declares only types and aliases is therefore not a root. It
+supplies vocabulary to the roots. That is the job of a module which is present
+but never imported. Such a module proves that its names do not reach the
+consumer.
+
+The gate counts **programs**, and a program root is one kind. The other is a
+connected component that no import root reaches. Such a component holds an
+import cycle, which is why no root reaches it. It can also hold modules that
+only hang off that cycle.
+
+> **An orphan component is a program, full stop.** It counts whether or not it
+> carries code.
+
+The types-only exemption above is about a MODULE, and it does not reach here.
+An inert module emits nothing. A types-only cycle emits TRULIC2081, so the
+directory can pin that code while an unrelated program sits inside it.
+
+The gate then refuses three things. Two or more programs is one. Two or more
+modules with no program and no single import closure is another. One module
+name that two files both declare is the third. One program always passes, and
+so does a single declarations-only module.
+
+When a directory exists to pin that several spellings agree, record that in
+`expected.txt` with a reason:
+
+```
+status: clean
+issue: #NNN
+agreement-pin: the aliased and the bare spelling must classify the same
+```
+
+`#NNN` is a placeholder on purpose. A copied manifest then fails to load. Put
+the real number there.
+
+The reason is required, and only one `agreement-pin:` line is allowed. The
+gate then classifies each root's own import closure and compares. The marker
+fails when the roots disagree, so it records a checked claim. It also fails on
+a directory with fewer than two program roots.
+
+**The marker covers program roots, and only those.** The check needs a root's
+import closure to classify, and an orphan component has no root.
+
+One qualifier matters here. This rule applies to a **pinned** directory. Such
+a directory holding an orphan component is refused, the marker cannot rescue it,
+and you must split it. An unpinned directory is judged by the program count
+above.
+
+### Known gaps
+
+A module that is never imported but does carry code is counted as a root. The
+gate refuses that directory. And `agreement-pin:` is the wrong words for it,
+because such a directory pins inertness. No probe needs this today. Raise it
+when one does.
+
+**The corpus cannot hold a repro for TRULIC2060, the duplicate-module
+diagnostic.** That repro needs two files declaring one module name, because a
+file holds exactly one module. The gate refuses every such directory, with no
+exemption, so no directory can pin that code. The refusal is the conservative
+choice. A repeated name gives two nodes one identity, so the import graph
+cannot say how many programs the directory holds.
+
+Closing the gap needs no new exception. Count a duplicated name as **one**
+program, because the two files are one indistinguishable node. That is the rule
+already applied to an orphan component. Duplicates beside an independent root
+would then still be two programs, and still refused. No probe needs this today
+either. Raise it when one does.
+
 ## Capture rule
 
 When an adversarial review (human or agent) hand-writes a probe module that
 uncovers a defect — or probes an over-fire question and the answer is worth
 pinning — commit the probe here in the same PR that files or fixes the issue.
+Give the probe one program. Split two independent repros into two directories,
+or mark the directory with `agreement-pin:` and say what the roots pin.
 
 ## Deliberately outside the corpus gates
 

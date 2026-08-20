@@ -1,19 +1,9 @@
-module Probe.DeclarationSpaces
+module Probe.RepeatedBinderAcrossTableColumns
 
 union Side {
   Left(Value: Integer)
   Right(Value: Integer)
   Missing
-}
-
-union Cell {
-  One(Value: Integer)
-  Empty
-}
-
-union Wrapper {
-  Holds(Slot: Cell)
-  Nothing
 }
 
 /// Review round 4 on PR #625, PRE-EXISTING on main: a table row's columns
@@ -30,20 +20,5 @@ pure Rightward(a: Side, b: Side): Integer
   return table (a, b) {
     (Left(r), Right(r)) => r
     (_, _) => 0
-  };
-}
-
-/// Review round 4 on PR #625: a NESTED binder position binds a name too, but
-/// the binder's own reader stopped at the top level — so a nested binder
-/// shadowing an enclosing parameter was never renamed (CS0136).
-pure Unwrap(w: Wrapper, r: Integer): Integer
-  verify "nested binder shadowing a parameter" {
-    (Wrapper.Holds(Cell.One(5)), 9) == 5
-    (Wrapper.Nothing, 9) == 9
-  }
-{
-  return match w {
-    Holds(One(r)) => r
-    _ => r
   };
 }
