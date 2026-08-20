@@ -145,6 +145,6 @@
 838-real-term-in-an-integer-slot
 839-narrowing-in-a-where-clause
 839-pattern-edge-in-the-value-site-walk
-841-call-in-a-decision-table-row-condition
-841-division-in-a-variant-payload-pattern
 841-transition-row-namesake-function
+842-call-in-a-decision-table-row-condition
+842-division-in-a-variant-payload-pattern

@@ -1,2 +1,2 @@
 status: invariant-violation CS0266
-issue: #841
+issue: #842
