@@ -112,8 +112,10 @@ Where a door does decline, the decline is not free: these consumers uphold *if
   language, and a variant of payload arity ≥ 2 cannot be spelled with
   parentheses at all ([ADR-0013](0013-arity-based-variant-construction.md);
   TRULIC2067 refuses it), so no such spelling was ever ambiguous.
-  `CallSpellingResolutionTests` now pins that the call door and the resolver
-  never both claim one node, in either direction.
+  `CallSpellingResolutionTests` now pins the claim that survived measurement:
+  where both owners *do* claim one node — and the corpus is asserted to contain
+  such nodes, or the sweep never asked the question — that spelling is qualified
+  by an import the module admits.
 - A consumer that asks only "does a constructor claim this name" is asking a
   question the language does not decide on. It must ask which declaration the
   spelling *resolves to* in this scope.
