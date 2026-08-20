@@ -733,12 +733,22 @@ internal sealed class ModuleAnalysis
     /// reported a non-overridable error against it.
     /// </para>
     /// <para>
-    /// Measured before it was adopted: across <c>examples</c>, <c>stdlib</c>,
-    /// <c>patterns</c>, <c>samples</c>, <c>probes</c> and the dogfooded
-    /// <c>src/**</c>, four spellings collide and all four are adversarial
-    /// probes whose purpose is that the spelling is ambiguous. The rule costs
-    /// nothing on shipped code; <c>CallParameterSlotPoisonTests</c> re-takes
-    /// that measurement.
+    /// The width this rule silences is re-measured by
+    /// <c>CallSpellingPoisonWidthTests</c> rather than restated here: it sweeps
+    /// the gated corpus and fails if any SHIPPED module has a spelling a
+    /// function and a constructor form both claim. It costs nothing there —
+    /// though not on a program that DOES collide:
+    /// <c>probes/763-poisoned-spelling-declines</c> is that price, an
+    /// <c>invariant-violation</c> where the poison silences the check and the
+    /// emitted call passes a decimal into a long.
+    /// </para>
+    /// <para>
+    /// This is the call half of what <b>#763</b> prescribes — one owner
+    /// answering "what type does this position declare?" that every position
+    /// consults. The pattern half is <c>Binding.PatternSlots</c>, and
+    /// <c>NumericNarrowingAnalyzerTests.EverySyntaxDoor…</c> is the derived
+    /// gate over the positions for this subset. Anyone continuing #763 extends
+    /// those rather than building a third owner.
     /// </para>
     /// </summary>
     public IReadOnlyList<ParamDecl>? CallParameterSlots(AstNode target) => target switch

@@ -5,6 +5,9 @@ module Probe.Poisoned
 // neither — reading the function would check `a / 2` against a signature the
 // program never selected, which is a non-overridable error on legal code.
 //
+// An instance of #763: the call-argument position has a declared type and the
+// poisoned spelling means nothing consults it.
+//
 // The decline is the conservative direction for the diagnostic and NOT free for
 // the emit invariant, so this probe records the classification rather than
 // leaving the poison's cost unstated. Four spellings in the whole corpus

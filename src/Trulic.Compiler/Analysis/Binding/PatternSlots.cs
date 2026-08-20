@@ -79,6 +79,14 @@ internal sealed record PatternScope(
 /// conditions already live here, beside the rest of the binder's single-owner
 /// scope and typing components.
 /// </para>
+///
+/// <para>
+/// This is the pattern half of what <b>#763</b> prescribes — one owner
+/// answering "what type does this position declare?" that every position
+/// consults, rather than each consumer re-deriving it. The call half is
+/// <c>ModuleAnalysis.CallParameterSlots</c>. Anyone continuing that work
+/// extends these two rather than building a third.
+/// </para>
 /// </summary>
 internal static class PatternSlots<TSubject>
     where TSubject : class

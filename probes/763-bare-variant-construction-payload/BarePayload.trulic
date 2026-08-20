@@ -5,6 +5,10 @@ module Probe.BarePayload
 // unions by design and the payload slot declines rather than guessing which
 // union was meant.
 //
+// This is an instance of #763 — every value sits in a position with a declared
+// type, and neither stage reliably asks what it is. Here the emitter never
+// resolves the bare name at all, the same family as its sub-issue #712.
+//
 // The decline is never a false positive. It is not free either: TRULIC2076
 // exists to uphold "if `compile check` passes, the emitted C# compiles", and a
 // decline on an EMITTED position lets that break quietly. This probe records

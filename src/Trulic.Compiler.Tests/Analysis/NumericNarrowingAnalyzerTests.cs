@@ -1302,7 +1302,7 @@ public class NumericNarrowingAnalyzerTests
     /// poisoned across unions by design, so the payload door declines. That
     /// decline is what keeps two unions sharing a variant name from typing each
     /// other's payload — silent rather than wrong.
-    /// <c>probes/842-bare-variant-construction-payload</c> records which side of
+    /// <c>probes/763-bare-variant-construction-payload</c> records which side of
     /// the emit invariant it lands on.
     /// </summary>
     [Fact]
@@ -1323,7 +1323,7 @@ public class NumericNarrowingAnalyzerTests
     /// so the spelling names no single declaration and the call door answers
     /// for neither. Silent, not wrong — reading the function would report
     /// against a signature the program never selected.
-    /// <c>probes/842-poisoned-spelling-declines</c> records the classification.
+    /// <c>probes/763-poisoned-spelling-declines</c> records the classification.
     /// </summary>
     [Fact]
     public void APoisonedSpelling_Declines_RatherThanReadingTheFunction()
