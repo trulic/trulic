@@ -1,0 +1,25 @@
+module Probe.BarePayload
+
+// A BARE variant construction names no owner. Two unions may declare the same
+// variant name with different payload types, so the bare key is poisoned across
+// unions by design and the payload slot declines rather than guessing which
+// union was meant.
+//
+// The decline is never a false positive. It is not free either: TRULIC2076
+// exists to uphold "if `compile check` passes, the emitted C# compiles", and a
+// decline on an EMITTED position lets that break quietly. This probe records
+// which side of that line this decline lands on, so the decline set is visible
+// rather than a gap nobody can enumerate.
+//
+// The qualified spelling `Signal.Ready(a / 2)` IS checked, and is refused.
+
+union Signal {
+  Idle
+  Ready(Amount: Integer)
+}
+
+pure Wrap(a: Integer): Signal
+  verify "wraps" { (4) == Signal.Ready(2) }
+{
+  return Ready(a / 2);
+}

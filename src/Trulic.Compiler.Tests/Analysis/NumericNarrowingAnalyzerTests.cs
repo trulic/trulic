@@ -1255,6 +1255,90 @@ public class NumericNarrowingAnalyzerTests
         Assert.True(d.Location.Line > 0 && d.Location.Column > 0, "location should be populated");
     }
 
+    /// <summary>
+    /// A qualified variant construction and a qualified error form fired on
+    /// NOTHING before this change: the walk read their heads as calls, found no
+    /// function, and declined. They are new firing positions even though the
+    /// code around them is old, so the corpus is no evidence for them
+    /// (AGENTS.md) and their silence is written out explicitly.
+    /// </summary>
+    [Theory]
+    [InlineData("Integer", "6 / 2 rounded Floor to 0")]
+    [InlineData("Decimal", "6 / 2")]
+    [InlineData("Decimal", "a / 2")]
+    [InlineData("Integer", "a + 1")]
+    public void Silence_AQualifiedVariantConstruction_WhosePayloadFits_IsAccepted(
+        string payload, string value)
+    {
+        Assert.Empty(Analyze($$"""
+            module Test.Narrow
+            union Signal {
+              Idle
+              Ready(Amount: {{payload}})
+            }
+            pure F(a: Integer): Signal { return Signal.Ready({{value}}); }
+            """));
+    }
+
+    [Theory]
+    [InlineData("Integer", "6 / 2 rounded Floor to 0")]
+    [InlineData("Decimal", "a / 2")]
+    [InlineData("Integer", "a + 1")]
+    public void Silence_AQualifiedErrorForm_WhosePayloadFits_IsAccepted(
+        string payload, string value)
+    {
+        Assert.Empty(Analyze($$"""
+            module Test.Narrow
+            error E { Bad(Amount: {{payload}}) }
+            pure F(a: Integer): Integer
+              rejects E
+              check a > 0 rejects E.Bad({{value}})
+            { return a; }
+            """));
+    }
+
+    /// <summary>
+    /// A BARE variant construction names no owner, and the bare-variant key is
+    /// poisoned across unions by design, so the payload door declines. That
+    /// decline is what keeps two unions sharing a variant name from typing each
+    /// other's payload — silent rather than wrong.
+    /// <c>probes/842-bare-variant-construction-payload</c> records which side of
+    /// the emit invariant it lands on.
+    /// </summary>
+    [Fact]
+    public void ABareVariantConstruction_Declines_RatherThanGuessingAnOwner()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Narrow
+            union Signal {
+              Idle
+              Ready(Amount: Integer)
+            }
+            pure F(a: Integer): Signal { return Ready(a / 2); }
+            """));
+    }
+
+    /// <summary>
+    /// The ADR-0013 poison in action: `Ready` names a function AND a variant,
+    /// so the spelling names no single declaration and the call door answers
+    /// for neither. Silent, not wrong — reading the function would report
+    /// against a signature the program never selected.
+    /// <c>probes/842-poisoned-spelling-declines</c> records the classification.
+    /// </summary>
+    [Fact]
+    public void APoisonedSpelling_Declines_RatherThanReadingTheFunction()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Narrow
+            union Signal {
+              Idle
+              Ready(Amount: Decimal)
+            }
+            pure Ready(k: Integer): Integer { return k; }
+            pure F(a: Integer): Integer { return Ready(a / 2); }
+            """));
+    }
+
     // --- Transition-entry resolution ------------------------------------------
 
     /// <summary>Whether the entry name a transition row writes identifies
