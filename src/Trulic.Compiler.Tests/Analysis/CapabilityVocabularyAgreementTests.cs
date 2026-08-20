@@ -75,19 +75,34 @@ public class CapabilityVocabularyAgreementTests
     }
 
     /// <summary>
-    /// Analysis and codegen read one answer for every spelling a row may write
-    /// — the type, the casings that match, and the decline on a name neither
-    /// declares.
+    /// Every casing a row may write resolves to the capability's DECLARED type.
+    /// <para>
+    /// This asserts the SPELLING axis only. Analysis and codegen no longer hold
+    /// separate answers to compare — <c>RowInputSlots.CapabilityType</c> and
+    /// <c>ManifestEmitter.CapabilityTypeRef</c> both forward to
+    /// <c>Capabilities.DeclaredType</c>, so asserting they agree would assert a
+    /// forwarder equals a forwarder and could never fail. Agreement across the
+    /// seam is structural now, and what still needs testing is the seam the
+    /// policy does NOT own: see
+    /// <see cref="TheSlotType_MapsToTheEmittedParametersType"/>, which crosses
+    /// the declared type against the scalar ABI table.
+    /// </para>
+    /// <para>
+    /// The casings are the live axis: a row labelled <c>MOMENT:</c> was accepted
+    /// by <c>compile check</c> and emitted an argument naming no parameter.
+    /// </para>
     /// </summary>
     [Theory]
     [MemberData(nameof(DeclaredCapabilities))]
-    public void AnalysisAndCodegen_AnswerTheSameType_ForEverySpelling(string capability)
+    public void EverySpelling_ResolvesToTheDeclaredType(string capability)
     {
+        var declared = Capabilities.DeclaredType(capability);
+        Assert.NotNull(declared);
         foreach (var spelling in Spellings(capability))
         {
             var slot = RowInputSlots.CapabilityType(spelling);
             Assert.True(slot is not null, $"analysis declines the spelling `{spelling}`");
-            Assert.Equal(slot!.Name, ManifestEmitter.CapabilityTypeRef(spelling)?.Name);
+            Assert.Equal(declared!.Name, slot!.Name);
         }
     }
 

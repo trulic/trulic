@@ -167,10 +167,10 @@ internal static class RowInputSlots
     /// (<c>ParseTransitionVerifyAssertion</c>), and it is not a call of any
     /// function: positional 0 is the receiver, 1..N are the ENTRY's declared
     /// parameters, and the rest are the block's capabilities in declaration
-    /// order — the alignment <c>ManifestEmitter.ResolveTransitionPositionalType</c>
-    /// lowers. Reading it as a function call pairs the receiver with the first
-    /// parameter and resolves the entry's name against whatever function
-    /// happens to share it.
+    /// order — the alignment <c>PositionalSlot</c> states and the manifest
+    /// emitter lowers from. Reading it as a function call pairs the receiver
+    /// with the first parameter and resolves the entry's name against whatever
+    /// function happens to share it.
     /// </summary>
     public static IEnumerable<RowInputSlot> OfTransition(
         VerifyAssertion assertion, string declName, TransitionsBlock transitions)
