@@ -6,4 +6,4 @@ Read the skill definition from `.agents/skills/review-with-personas/SKILL.md` an
 
 Spawn a subagent for each selected persona to analyze the provided code or document from its specific perspective, synthesize the feedback, and provide a final recommendation that weighs these views.
 
-The PR ID or URL is: $ARGUMENTS
+The subject under review (a PR ID or URL, a diff, or the code, document, or plan itself) is: $ARGUMENTS

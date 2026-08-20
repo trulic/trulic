@@ -78,15 +78,22 @@ git push -u origin <branch> (retry with backoff on network errors). Do not
 push elsewhere.
 ```
 
+**Issue-less items** (a standalone task, or an adopted PR with no backing
+issue). The brief above assumes an issue; for these, the specification is the
+task text written into the brief (or the PR body): the steward numbers its
+requirements as P1… itself, and the issue-reading, issue-closing, and
+`Closes #<N>` requirements are dropped — never a self-referential `Closes`
+line. Everything else — test-first Method, guardrails, gate loop, status
+contract — is unchanged, and reviewer briefs name this same specification in
+place of the originating issue.
+
 **Existing-PR variant** (a babysit run — the PR already exists). Swap the
 branch lines and Method step 5: get onto the PR's own head branch
 (`git fetch origin <pr-branch> && git checkout -B <pr-branch> FETCH_HEAD`) —
 do NOT branch from the base and do NOT open a new PR; every push goes to
 <pr-branch> so the existing PR updates and re-runs CI. Start at the gate loop,
-building fixes test-first as findings demand. When the item has no backing
-issue, the PR body (or the task text in this brief) IS the specification:
-number its requirements as P1… yourself, and drop the issue-reading and
-`Closes` requirements — never add a self-referential `Closes` line.
+building fixes test-first as findings demand; with no backing issue, the
+issue-less rule above applies.
 
 ## Inline-mode builder brief (worktree background agent)
 

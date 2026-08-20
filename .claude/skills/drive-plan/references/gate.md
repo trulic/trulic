@@ -19,7 +19,9 @@ its own preflight.
   by you, able to build the branch and run the repo's tests. Brief each under
   the scoping and pinning rules below. One agent per pick, each its own lens:
   - **Standards & spec** → the repo's own review skill (`/code-review` or
-    equivalent): its documented conventions, plus the originating issue.
+    equivalent): its documented conventions, plus the originating issue — or,
+    for an issue-less item, the specification the brief designates (the task
+    text or the PR body).
   - **Expert perspectives** → `/review-with-personas` — several specialist
     lenses over one diff.
   - **Trulic's guarantees** → the diff against the rules in **What Trulic
