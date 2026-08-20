@@ -362,6 +362,56 @@ When a PR opens:
   resolve those). This matters because fixing one finding routinely exposes an
   adjacent one, and a concern raised again after a partial fix is signal, not
   noise. Merge on the round where the substantive findings have gone to zero.
+- **A fourth round of real high/medium findings is a cause nobody has named —
+  diagnose it before fixing it.** When the **fourth** review round still comes
+  back with them, the rounds are describing one wrong decision from several
+  angles, and the next patch only treats the newest angle. Launch a
+  **root-cause-analysis agent** (brief in `references/templates.md`) and hold
+  that round's fix until it reports. Hand it the accumulated rounds — every
+  finding, its disposition, and what each fix changed, which is why the tracking
+  file keeps all of that per round rather than only the current one — and
+  require two answers:
+  - **The cause.** The single decision — in the diff, or in the code underneath
+    that the diff exposed — producing these findings, with the chain from it to
+    each round's findings, and the findings it does *not* explain named as such.
+  - **The prior art.** A search of the project's **open issues and open PRs**,
+    then closed issues and merged PRs with no date cutoff, for this defect: an
+    issue already describing it, a PR that attempted or reverted this fix, a review
+    thread that already settled the semantics. Search the **decision documents
+    too** (`docs/adr/`, `CONTEXT.md`) — a decision that settles this was often
+    never argued in an issue, so an issue-and-PR search alone reports "none
+    found" for a question the repo already answered. Whether the bug is already
+    recognized changes what you do with it — and it is how a run stops itself
+    from filing what is already filed.
+
+  Then act on the **verdict** rather than on the round:
+
+  - **FIX-AT-CAUSE** (cause inside the diff) → one fix at it, replacing that
+    round's patches.
+  - **UNDERNEATH** (cause below the diff) → **"fix what you find" still governs**:
+    a cause that states its link to the diff is fixed in this PR, at the cause.
+    The cause list or a filing — carrying the prior-art number when one exists —
+    is for the cause that names no link, is feature-sized, or turns on a
+    decision only the owner can make.
+  - **ALREADY-SETTLED** → the prior decision answers the findings that
+    re-litigate it *without new evidence*; those are declined with the link. A
+    finding carrying **new** evidence against that decision is an
+    **OWNER-DECISION** instead — an ADR is a record, not a lock, and superseding
+    one is the owner's call, not a decline you issue on its behalf.
+  - **OWNER-DECISION** → grill the owner.
+
+  The verdict covers the findings the cause explains; the rest **go back to
+  ordinary triage** rather than riding on it. Write the verdict, what it covers,
+  and what it leaves unexplained to the item's `rca <R>:` line, **appended as its
+  own entry** rather than over the last one — the ~10-round call below reads the
+  whole history, and so does the re-run test: re-run when a later round lands
+  **outside the union of what those entries cover**. Test against coverage, not
+  against the unexplained list: that list is a snapshot of what was known at the
+  time, so a finding in a genuinely new area appears on neither list, and a
+  membership test would skip exactly the re-run it exists for. Brief a re-run
+  with the earlier entries and scope it to what fell outside them — unscoped, it
+  re-derives the dominant cause already on record and the area that triggered it
+  goes unanalyzed.
 - **A PR that thrashes is a scoping bug, not a review bug.** Keep the round count
   per PR in the tracking file — compaction loses it otherwise. Rounds that
   *converge* shrink and localize; rounds that **wander** — real high-priority
@@ -372,9 +422,10 @@ When a PR opens:
   **re-scope** it to the slice that genuinely converged (bank that, hold the
   rest), or **redo** it from a fresh branch. The rounds are the asset either way:
   they're the most thorough review this change will ever get, so write the
-  replacement brief *from them* — every unresolved finding plus what the last
-  attempt got wrong — and the successor starts where round 10 ended rather than
-  at round 1. Splitting and regrouping is your call (say what you're doing and
+  replacement brief *from them* — EVERY `rca <R>:` entry's verdict, cost, and
+  trajectory (an earlier `redo` is not retired by a later `keep going` for a
+  different area), every unresolved finding, and what the last attempt got wrong
+  — and the successor starts where round 10 ended rather than at round 1. Splitting and regrouping is your call (say what you're doing and
   why); dropping promised scope is the owner's — grill them, recommendation
   first.
 - **Merge** (squash) only when the three invariants converge. Then unsubscribe,
@@ -484,6 +535,11 @@ tool mapping (adapt to whatever you have):
 
 - Delegate → `Agent` (background, `isolation: "worktree"`); resume with
   `SendMessage`.
+- Root-cause analysis → `Agent` (background, read-only — it reports rather than
+  pushes, so it needs no worktree), with the issue/PR search tools for the prior
+  art — `search_issues`, `list_issues`, `search_pull_requests`,
+  `pull_request_read` — plus a local `Grep` over `docs/adr/` and `CONTEXT.md`,
+  which no issue search reaches.
 - Gate → `subscribe_pr_activity`, `request_copilot_review`, `add_issue_comment`
   ("@codex review"), `pull_request_read` (get_reviews / get_review_comments /
   get_check_runs), `add_reply_to_pull_request_comment`, `resolve_review_thread`,
