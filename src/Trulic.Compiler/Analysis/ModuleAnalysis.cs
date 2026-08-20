@@ -1335,7 +1335,8 @@ internal sealed class ModuleAnalysis
     // Resolve an alias by name, preferring the current module's declaration so a
     // local alias always wins a cross-module name clash, then falling back to any
     // alias imported into scope. Only the module-VC resolution paths use this;
-    // the proof / conjecture encoders read the module-scoped AliasesByName.
+    // the proof encoder and the conjecture sampler read the module-scoped
+    // AliasesByName.
     private TypeAliasDecl? LookupAlias(string name) =>
         AliasesByName.TryGetValue(name, out var local) ? local
         : _allAliasesByName.TryGetValue(name, out var imported) ? imported

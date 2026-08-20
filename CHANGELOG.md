@@ -13,20 +13,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#839). `/` is unconditionally `Decimal`, so `(n / 1)` over an `Integer`
   parameter is a `Decimal`-valued expression, and a row's implicit input tuple
   binds positionally into that parameter's slot. On a `verify` row the row is
-  lowered and Roslyn refuses it; a `proof` or `conjecture` row lowers to no
-  host code, so nothing type-checked it and the narrowing reached the SMT
-  encoder — where it erased every overflow obligation the slot carried (#838).
+  lowered and Roslyn refuses it; a `proof` or `conjecture` row lowers to no host
+  code at all, so nothing type-checked either of them. On the `proof` surface
+  the narrowing then reached the SMT encoder, where it erased every overflow
+  obligation the slot carried (#838). A `conjecture` never reaches the encoder —
+  `ProofConjectureDispatcher` routes it to `ConjectureSampler` — so there the
+  cost is that the row was interpreted untyped.
   `NumericNarrowingAnalyzer` now reports `TRULIC2076` on every specification
   surface: a `verify`, `proof` or `conjecture` row's input tuple, and a call
   argument bound to an integer parameter anywhere in a row body or a `where`
   filter. It reaches them by riding `ExpressionRootEnumerator` — the owner of
   "every expression a module carries" — instead of naming the surfaces, so a
   future one is inherited rather than hand-added. A claim's rows and `where`
-  filter are read in the enclosing function's scope — every parameter, with the
-  `forall` bindings over the top, which is the scope the discharge engine
-  itself builds — so a `match` whose subject the row quantified, inherited or
-  never quantified at all types the same way, and `compile check` does not
-  depend on how the quantifier was written. The encoder's own refusal
+  filter are read in the scope **its own tier discharges it in**, and the two
+  tiers differ. A `proof` is read in the enclosing function's scope — every
+  parameter, with the `forall` bindings over the top, which is the scope
+  `SmtEncoder` builds — so a `match` whose subject the row quantified, inherited
+  or never quantified at all types the same way, and `compile check` does not
+  depend on how the quantifier was written. A `conjecture` is sampled within
+  each binding's domain, so a parameter it never quantified has no domain to
+  draw from and is reported `unbound` at discharge; its rows are read in the
+  bindings' scope alone rather than typed against a name the sampler cannot
+  bind. The encoder's own refusal
   stays underneath as the ADR-0009 backstop: tools that run no `compile check`
   reach it directly, and the two tiers are incomparable — a `Decimal` binding
   in an `Integer` slot carries no division and only the encoder refuses it.
@@ -54,7 +62,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The record door asks the same question, through the same owner as the two
   payload doors, so a consumer's unrelated `type Count: Integer` no longer
   retypes an imported shape's field and refuses a construction the host
-  compiles.
+  compiles. The owner reaches that question as a SPELLING, so a module-qualified
+  one resolves through the import bindings rather than through a bare-name
+  matcher, and a spelling that resolves to nothing declines instead of answering
+  "the same declaration" unread.
   Which slot each row input binds into is now owned once, by
   `Analysis/Binding/RowInputSlots`, against `ManifestEmitter.BuildFunctionCall`
   as the authority: a named capability input does not advance the parameter
@@ -62,7 +73,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ENTRY's parameters rather than a call of any function. Two entries may share
   a name and nothing reports it, so the entry a row names is resolved as
   "exactly one claimant, or decline" — the rule the type checker already
-  reached independently, now owned once.
+  reached independently, now owned once. What a contextual capability's slot
+  holds is owned once too, by `Analysis/Capabilities`: the row-slot owner and
+  `ManifestEmitter` had stated it separately and disagreed about the type
+  (`Instant`, which is what the emitted `DateTimeOffset` parameter is the
+  mapping of, against `DateTime`), about which label casings they matched, and
+  about what to do with a name neither declares. A row labelled `MOMENT:` had
+  been emitting the named argument `mOMENT`, which names no parameter.
 - **BREAKING: `Zone`, `DayOfWeek` and the civil components** (#795, ADR-0029).
   A rule could not read a calendar. The host computed "is this Sunday after
   02:00 in Stockholm" and passed the answer in. The rule now states the
