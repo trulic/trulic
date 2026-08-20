@@ -143,11 +143,11 @@ internal static class ExpressionRootEnumerator
     {
         foreach (var proof in fn.ProofBlocks)
             foreach (var root in QuantifiedRoots(
-                proof.Bindings, proof.Where, proof.Assertions, valueReferencesOnly))
+                proof.Bindings, proof.Where, proof.Assertions, fn, valueReferencesOnly))
                 yield return (root, ClaimKind.Proof);
         foreach (var conjecture in fn.ConjectureBlocks)
             foreach (var root in QuantifiedRoots(
-                conjecture.Bindings, conjecture.Where, conjecture.Assertions, valueReferencesOnly))
+                conjecture.Bindings, conjecture.Where, conjecture.Assertions, fn, valueReferencesOnly))
                 yield return (root, ClaimKind.Conjecture);
     }
 
@@ -318,18 +318,44 @@ internal static class ExpressionRootEnumerator
                 yield return root;
     }
 
-    /// <summary>A <c>forall</c> quantifier's bindings are in scope across the
-    /// block's <c>where</c> filter and every assertion row. An untyped binding
-    /// inherits the enclosing function's same-named parameter; it is recorded
-    /// with an empty declared type rather than dropped, because a consumer
-    /// asking WHICH NAMES ARE BOUND must still see it.</summary>
+    /// <summary>
+    /// A <c>forall</c> quantifier's bindings are in scope across the block's
+    /// <c>where</c> filter and every assertion row.
+    /// <para>
+    /// An untyped binding INHERITS the enclosing function's same-named
+    /// parameter, so its declared type is that parameter's — not nothing. This
+    /// is the rule the discharge engine itself applies
+    /// (<c>SmtEncoder.ResolveBindingType</c>), so a typing consumer that reads
+    /// the binding as untyped disagrees with what is actually proved.
+    /// <c>probes/839-untyped-forall-binding-inherits-its-type</c> pins it.
+    /// </para>
+    /// <para>
+    /// The empty string remains for a binding that inherits nothing — no
+    /// same-named parameter — because a consumer asking WHICH NAMES ARE BOUND
+    /// must still see the name. It means "bound, and genuinely untypeable".
+    /// </para>
+    /// </summary>
     private static IEnumerable<ExpressionRoot> QuantifiedRoots(
         IReadOnlyList<ForallBinding> bindings, AstNode? where, IReadOnlyList<VerifyAssertion> assertions,
-        bool valueReferencesOnly)
+        FunctionDecl owner, bool valueReferencesOnly)
     {
         var scope = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var binding in bindings)
-            scope[binding.Name] = binding.Type?.Name ?? "";
+        {
+            var declared = binding.Type?.Name;
+            if (string.IsNullOrEmpty(declared))
+            {
+                foreach (var param in owner.Params)
+                {
+                    if (string.Equals(param.Name, binding.Name, StringComparison.Ordinal))
+                    {
+                        declared = param.Type?.Name;
+                        break;
+                    }
+                }
+            }
+            scope[binding.Name] = declared ?? "";
+        }
 
         if (where is not null)
             yield return new ExpressionRoot(where, scope);

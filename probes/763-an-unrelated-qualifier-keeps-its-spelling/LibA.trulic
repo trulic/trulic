@@ -1,0 +1,7 @@
+module Test.LibA
+
+pure Ready(n: Integer): Integer
+  verify "identity" { (1) == 1 }
+{
+  return n;
+}

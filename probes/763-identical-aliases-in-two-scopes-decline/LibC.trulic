@@ -1,0 +1,8 @@
+module Test.LibC
+
+type Count: Integer
+
+union Signal {
+  Idle
+  Ready(Value: Count)
+}

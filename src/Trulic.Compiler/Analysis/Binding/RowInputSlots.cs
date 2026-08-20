@@ -36,11 +36,10 @@ internal readonly record struct RowInputSlot(
 /// (<c>moment: "…"</c>) does NOT advance the parameter index, because
 /// <c>ManifestEmitter.BuildFunctionCall</c> moves capabilities after the
 /// positional arguments. A raw index pairs a leading capability with the first
-/// parameter and skips the real argument entirely (PR #624 review, round 4).
+/// parameter and skips the real argument entirely.
 /// <para>
-/// Consumers ask here rather than re-deriving it — the alignment has been
-/// gotten wrong once already, and a second copy is a second chance to drift
-/// from what the emitter lowers and the encoder
+/// Consumers ask here rather than re-deriving it: a second copy is a second
+/// chance to drift from what the emitter lowers and the encoder
 /// (<c>SmtEncoder.EncodeAssertion</c>) binds.
 /// </para>
 /// </summary>
@@ -155,10 +154,10 @@ internal static class RowInputSlots
     /// the name does not identify exactly one. Two entries in a block may share
     /// a name — nothing reports that today — and the row binds to whichever the
     /// host's overload resolution picks, which a name alone cannot predict. So
-    /// the answer is "exactly one claimant, or decline": a consumer that took
-    /// the FIRST match paired arguments against a signature the row never
-    /// selected and reported against it (PR #624 review round 14 found this in
-    /// the type checker; #839 round 3 found the same shape here).
+    /// the answer is "exactly one claimant, or decline". Taking the FIRST
+    /// match pairs arguments against a signature the row never selected and
+    /// reports against it; <c>probes/839-ambiguous-transition-entry-in-a-row</c>
+    /// pins that this declines instead.
     /// </summary>
     public static TransitionEntry? ResolveEntry(TransitionsBlock transitions, string name)
     {
@@ -174,11 +173,22 @@ internal static class RowInputSlots
         return found;
     }
 
-    /// <summary>The synthesized head of a transition verify row, or null when
-    /// the row is not one. A consumer that classifies <see cref="CallExpr"/>
-    /// nodes must decline on this node: it is call-SHAPED and is not a call,
-    /// so resolving its target by name and pairing by arity answers about a
-    /// declaration the row never names.</summary>
+    /// <summary>
+    /// The head <c>ParseTransitionVerifyAssertion</c> synthesizes for a row in a
+    /// TRANSITION verify block, or null when the assertion carries no such head.
+    /// <para>
+    /// It answers about the shape of the assertion, not about where it sits:
+    /// the caller supplies the position by only asking for rows inside a
+    /// <see cref="TransitionsBlock"/>. A function verify row whose first input
+    /// happens to be a call would answer here too, and would be a real call.
+    /// </para>
+    /// <para>
+    /// At a transition row this node is call-SHAPED and is not a call, so a
+    /// consumer that classifies <see cref="CallExpr"/> nodes must decline on
+    /// it: resolving its target by name and pairing by arity answers about a
+    /// declaration the row never names.
+    /// </para>
+    /// </summary>
     public static CallExpr? TransitionRowHead(VerifyAssertion assertion) =>
         assertion.Inputs.Count > 0 && assertion.Inputs[0] is CallExpr { Target: IdentifierExpr } call
             ? call

@@ -3127,16 +3127,18 @@ pure Half(a: Integer): Integer {
 }
 ```
 
-**A payload slot is reached through a spelling, and some spellings name more than one declaration.** Trulic gives a function call, a variant construction, an error form, a record construction and a pattern destructuring one syntax ([ADR-0030](adr/0030-a-call-head-is-a-spelling-not-a-call.md)), so a head followed by parentheses or braces does not say which of them it is. The check answers that from the declarations, and where the declarations do not settle it, it **declines** rather than guessing — a wrong `TRULIC2076` is a non-overridable error on a legal program. What that means per position:
+**A payload slot is reached through a spelling, and one spelling can be written by several constructs.** Trulic gives a function call, a variant construction, an error form, a record construction and a pattern destructuring one syntax ([ADR-0030](adr/0030-a-call-head-is-a-spelling-not-a-call.md)), so a head followed by parentheses or braces does not say which of them it is. The language *resolves* the spelling — a name a function shares is a call — and the check reads that resolution rather than treating the sharing as an ambiguity. Where a position genuinely cannot be resolved to one declared slot, it **declines** rather than guessing: a wrong `TRULIC2076` is a non-overridable error on a legal program. What that means per position:
 
 | position | checked when | declines when |
 | :--- | :--- | :--- |
-| argument of a function call | the spelling names exactly one function | a variant, error variant or extern fault also claims that spelling |
+| argument of a function call | the spelling resolves to exactly one function | two visible functions share the spelling with different signatures, or a parameter's declared type name binds to a different declaration in the calling module than in the callee's |
 | payload of a variant construction | the spelling is owner-qualified (`Signal.Ready(…)`) | it is bare (`Ready(…)`) — two unions may declare one variant name with different payloads, and a bare name picks no owner |
 | payload of an error form | the spelling is owner-qualified (`E.Bad(…)`) | it is bare, for the same reason |
-| field of a record construction | the type name names exactly one shape or entity | a variant or error form also claims that name |
+| field of a record construction | the type name names a shape or entity | the name resolves to no declared type |
 | a destructuring position — a `match` arm, a `table` row pattern, an `is { … }` expectation payload | the pattern's **subject** has a declared type visible at that point | the subject's type is not resolvable there, or the two scopes involved disagree about what the name means |
 | input of a transition `verify` row | exactly one entry in the block claims the row's name | two entries share it — the row binds to whichever the host's overload resolution picks, which a name alone cannot predict |
+| field of a projection's `init { … }` | always — the head names the projection's state type | — |
+| field of a projection handler's `state with { … }` | *not checked* | always: the `with` door is driven from a declaration-side list of updates, which a handler has none of |
 
 A declined position is not checked by anything else, so a narrowing there still reaches the C# compiler. Each decline is recorded as a probe under `probes/`.
 

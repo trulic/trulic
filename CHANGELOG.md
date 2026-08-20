@@ -35,6 +35,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the author already wrote. The message also names the slot that required the
   value: a row's tuple binds positionally, so the author never wrote the call
   the requirement comes from.
+  A call head is a spelling, not a call, and the language resolves it
+  ([ADR-0030](docs/adr/0030-a-call-head-is-a-spelling-not-a-call.md)): the same
+  syntax writes a function call, a variant construction, an error form, a record
+  construction and a pattern destructuring, so each door asks which declaration
+  the spelling names rather than testing the node — and, crucially, does not
+  treat a shared spelling as an ambiguity to decline on.
   Which slot each row input binds into is now owned once, by
   `Analysis/Binding/RowInputSlots`, against `ManifestEmitter.BuildFunctionCall`
   as the authority: a named capability input does not advance the parameter

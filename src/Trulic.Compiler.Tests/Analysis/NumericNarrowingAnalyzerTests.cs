@@ -454,9 +454,9 @@ public class NumericNarrowingAnalyzerTests
     [Theory]
     [MemberData(nameof(SurfaceLandingSiteCells))]
     public void OnAClaimSurface_TheRemedyIsNotDecoratedDivision(
-        RowSurface surface, NarrowingLandingSite site)
+        RowSurface surface, NarrowingLandingSite site, BindingAnnotation annotation)
     {
-        var narrowing = BuildCell(surface, site, narrowing: true);
+        var narrowing = BuildCell(surface, site, narrowing: true, annotation);
         if (narrowing is null)
             return; // the inexpressible cells, named by the grid above
 
@@ -506,7 +506,7 @@ public class NumericNarrowingAnalyzerTests
     {
         static string HelpOn(RowSurface surface) =>
             Assert.Single(Analyze(BuildCell(surface, NarrowingLandingSite.ImplicitInputTuple,
-                narrowing: true)!)).Help ?? "";
+                narrowing: true, BindingAnnotation.Spelled)!)).Help ?? "";
 
         Assert.NotEqual(HelpOn(RowSurface.ProofRow), HelpOn(RowSurface.ConjectureRow));
     }
@@ -554,17 +554,45 @@ public class NumericNarrowingAnalyzerTests
         /// by a different <c>ManifestEmitter</c> path than the inputs, so it is
         /// its own landing site.</summary>
         IntegerCallArgumentInTheExpectation,
+
+        /// <summary>An integer payload slot named by a destructuring pattern
+        /// inside the row. A pattern is a typed slot like any other, and it is
+        /// reached by a different owner (<c>Binding/PatternSlots</c>) than every
+        /// site above, so a surface can walk its values and still miss it.
+        /// </summary>
+        IntegerPatternPosition,
+    }
+
+    /// <summary>
+    /// Whether a quantified surface SPELLS its binding's type or inherits it.
+    /// <para>
+    /// <c>forall (n)</c> carries no type and takes the enclosing function's
+    /// same-named parameter — the rule the discharge engine applies
+    /// (<c>SmtEncoder.ResolveBindingType</c>). So the two spellings describe one
+    /// program, and any cell that behaves differently across this axis makes
+    /// <c>compile check</c> depend on whether the author wrote an annotation.
+    /// </para>
+    /// </summary>
+    public enum BindingAnnotation
+    {
+        /// <summary><c>forall (n: Integer)</c>.</summary>
+        Spelled,
+
+        /// <summary><c>forall (n)</c>, inheriting the parameter's type.</summary>
+        Inherited,
     }
 
     /// <summary>The full cross product, derived from the two enums rather than
     /// hand-listed, so a new surface crosses every landing site the day it is
     /// added.</summary>
-    public static TheoryData<RowSurface, NarrowingLandingSite> SurfaceLandingSiteCells()
+    public static TheoryData<RowSurface, NarrowingLandingSite, BindingAnnotation>
+        SurfaceLandingSiteCells()
     {
-        var data = new TheoryData<RowSurface, NarrowingLandingSite>();
+        var data = new TheoryData<RowSurface, NarrowingLandingSite, BindingAnnotation>();
         foreach (RowSurface surface in Enum.GetValues<RowSurface>())
             foreach (NarrowingLandingSite site in Enum.GetValues<NarrowingLandingSite>())
-                data.Add(surface, site);
+                foreach (BindingAnnotation annotation in Enum.GetValues<BindingAnnotation>())
+                    data.Add(surface, site, annotation);
         return data;
     }
 
@@ -574,12 +602,24 @@ public class NumericNarrowingAnalyzerTests
     /// that expression divided by one — the same value, on a Decimal. Returns
     /// null for a cell no source can spell.
     /// </summary>
-    private static string? BuildCell(RowSurface surface, NarrowingLandingSite site, bool narrowing)
+    private static string? BuildCell(
+        RowSurface surface, NarrowingLandingSite site, bool narrowing,
+        BindingAnnotation annotation)
     {
+        // A `verify` row has no quantifier, so there is no binding to leave
+        // unannotated and the axis has one cell there rather than two.
+        if (surface == RowSurface.VerifyRow && annotation == BindingAnnotation.Inherited)
+            return null;
+
         // A `verify` row supplies concrete inputs; a quantified row and its
         // filter range over the `forall` binding.
         var value = surface == RowSurface.VerifyRow ? "4" : "n";
         var slot = narrowing ? $"{value} / 1" : value;
+
+        // A pattern position holds a LITERAL, not the binding, so its value does
+        // not vary with the surface.
+        var pat = narrowing ? "4 / 1" : "4";
+        var bind = annotation == BindingAnnotation.Spelled ? "n: Integer" : "n";
 
         var spec = (surface, site) switch
         {
@@ -589,25 +629,36 @@ public class NumericNarrowingAnalyzerTests
                 $$"""verify "row" { (Sink({{slot}})) == 8 }""",
 
             (RowSurface.ProofRow, NarrowingLandingSite.ImplicitInputTuple) =>
-                $$"""proof "row" forall (n: Integer) where n >= 0 { ({{slot}}) >= n }""",
+                $$"""proof "row" forall ({{bind}}) where n >= 0 { ({{slot}}) >= n }""",
             (RowSurface.ProofRow, NarrowingLandingSite.IntegerCallArgument) =>
-                $$"""proof "row" forall (n: Integer) where n >= 0 { (Sink({{slot}})) >= n }""",
+                $$"""proof "row" forall ({{bind}}) where n >= 0 { (Sink({{slot}})) >= n }""",
             (RowSurface.ProofWhere, NarrowingLandingSite.IntegerCallArgument) =>
-                $$"""proof "row" forall (n: Integer) where Sink({{slot}}) >= 0 { (n) >= n }""",
+                $$"""proof "row" forall ({{bind}}) where Sink({{slot}}) >= 0 { (n) >= n }""",
 
             (RowSurface.ConjectureRow, NarrowingLandingSite.ImplicitInputTuple) =>
-                $$"""conjecture "row" forall (n: Integer) where n >= 0 { ({{slot}}) >= n }""",
+                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { ({{slot}}) >= n }""",
             (RowSurface.ConjectureRow, NarrowingLandingSite.IntegerCallArgument) =>
-                $$"""conjecture "row" forall (n: Integer) where n >= 0 { (Sink({{slot}})) >= n }""",
+                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { (Sink({{slot}})) >= n }""",
             (RowSurface.ConjectureWhere, NarrowingLandingSite.IntegerCallArgument) =>
-                $$"""conjecture "row" forall (n: Integer) where Sink({{slot}}) >= 0 { (n) >= n }""",
+                $$"""conjecture "row" forall ({{bind}}) where Sink({{slot}}) >= 0 { (n) >= n }""",
 
             (RowSurface.VerifyRow, NarrowingLandingSite.IntegerCallArgumentInTheExpectation) =>
                 $$"""verify "row" { (4) == Sink({{slot}}) }""",
             (RowSurface.ProofRow, NarrowingLandingSite.IntegerCallArgumentInTheExpectation) =>
-                $$"""proof "row" forall (n: Integer) where n >= 0 { (n) == Sink({{slot}}) }""",
+                $$"""proof "row" forall ({{bind}}) where n >= 0 { (n) == Sink({{slot}}) }""",
             (RowSurface.ConjectureRow, NarrowingLandingSite.IntegerCallArgumentInTheExpectation) =>
-                $$"""conjecture "row" forall (n: Integer) where n >= 0 { (n) == Sink({{slot}}) }""",
+                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { (n) == Sink({{slot}}) }""",
+
+            (RowSurface.VerifyRow, NarrowingLandingSite.IntegerPatternPosition) =>
+                $$"""verify "row" { (4) == {{Match("4", pat)}} }""",
+            (RowSurface.ProofRow, NarrowingLandingSite.IntegerPatternPosition) =>
+                $$"""proof "row" forall ({{bind}}) where n >= 0 { ({{Match("n", pat)}}) >= n }""",
+            (RowSurface.ProofWhere, NarrowingLandingSite.IntegerPatternPosition) =>
+                $$"""proof "row" forall ({{bind}}) where {{Match("n", pat)}} >= 0 { (n) >= n }""",
+            (RowSurface.ConjectureRow, NarrowingLandingSite.IntegerPatternPosition) =>
+                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { ({{Match("n", pat)}}) >= n }""",
+            (RowSurface.ConjectureWhere, NarrowingLandingSite.IntegerPatternPosition) =>
+                $$"""conjecture "row" forall ({{bind}}) where {{Match("n", pat)}} >= 0 { (n) >= n }""",
 
             _ => null,
         };
@@ -616,12 +667,28 @@ public class NumericNarrowingAnalyzerTests
             ? null
             : $$"""
                 module Test.Narrow
+                union Signal {
+                  Idle
+                  Ready(Amount: Integer)
+                }
                 pure Sink(k: Integer): Integer { return k; }
                 pure Twice(n: Integer): Integer
                   {{spec}}
                 { return n + n; }
                 """;
+
     }
+
+    /// <summary>A match whose one payload position is <paramref name="payload"/>
+    /// — the pattern-door fixture, written once so every surface's cell differs
+    /// only in where it sits.</summary>
+    private static string Match(string subject, string payload) =>
+        $$"""
+        (match Signal.Ready({{subject}}) {
+              Ready({{payload}}) => {{subject}}
+              _ => {{subject}}
+            })
+        """.Trim();
 
     /// <summary>
     /// Clean is the default: every cell of the surface × landing-site grid must
@@ -632,23 +699,33 @@ public class NumericNarrowingAnalyzerTests
     [Theory]
     [MemberData(nameof(SurfaceLandingSiteCells))]
     public void EverySpecificationSurfaceAndLandingSite_ReportsTheNarrowing_AndIsOtherwiseSilent(
-        RowSurface surface, NarrowingLandingSite site)
+        RowSurface surface, NarrowingLandingSite site, BindingAnnotation annotation)
     {
-        var narrowing = BuildCell(surface, site, narrowing: true);
+        var narrowing = BuildCell(surface, site, narrowing: true, annotation);
         if (narrowing is null)
         {
-            // A `where` filter is a bare Boolean expression: no subject
-            // application, so no implicit input tuple, and no expectation. Those
-            // are the only cells the grid drops; any other gap is a missing
-            // fixture, and a new surface with none fails here.
+            // Two gaps, and only two. A `verify` row has no quantifier, so the
+            // annotation axis has nothing to vary. A `where` filter is a bare
+            // Boolean expression: no subject application, so no implicit input
+            // tuple and no expectation. Any other gap is a missing fixture, and
+            // a new surface with none fails here.
+            if (surface == RowSurface.VerifyRow)
+            {
+                Assert.Equal(BindingAnnotation.Inherited, annotation);
+                return;
+            }
+
             Assert.True(
                 surface is RowSurface.ProofWhere or RowSurface.ConjectureWhere,
                 $"no fixture for {surface} / {site} — add one, or say why the cell cannot be spelled");
-            Assert.NotEqual(NarrowingLandingSite.IntegerCallArgument, site);
+            Assert.True(
+                site is NarrowingLandingSite.ImplicitInputTuple
+                    or NarrowingLandingSite.IntegerCallArgumentInTheExpectation,
+                $"no fixture for {surface} / {site} — add one, or say why the cell cannot be spelled");
             return;
         }
 
-        Assert.Empty(Analyze(BuildCell(surface, site, narrowing: false)!));
+        Assert.Empty(Analyze(BuildCell(surface, site, narrowing: false, annotation)!));
 
         var d = Assert.Single(Analyze(narrowing));
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
@@ -1109,6 +1186,87 @@ public class NumericNarrowingAnalyzerTests
         Assert.DoesNotContain("Children", called);
     }
 
+    // --- Pattern SPELLING is its own axis --------------------------------------
+
+    /// <summary>
+    /// The two spellings a destructuring pattern has (ADR-0013): positional at
+    /// payload arity ≤ 1, and the named-record form, which is required at arity
+    /// ≥ 2 and legal at any arity.
+    /// <para>
+    /// They are separate arms of <c>PatternSlots.Collect</c> — a
+    /// <see cref="CallExpr"/> and a <see cref="ConstructExpr"/> — reaching
+    /// different payload lookups and producing different slot designators. A
+    /// grid that exercises only the positional arm can have the named-record
+    /// arm deleted outright and stay green, which is exactly what a check of
+    /// this door was measured to allow.
+    /// </para>
+    /// </summary>
+    public enum PatternSpelling
+    {
+        /// <summary><c>Ready(4 / 2)</c>.</summary>
+        Positional,
+
+        /// <summary><c>Ready { Amount: 4 / 2 }</c>.</summary>
+        NamedRecord,
+    }
+
+    public static TheoryData<PatternSpelling, bool> PatternSpellingCells()
+    {
+        var data = new TheoryData<PatternSpelling, bool>();
+        foreach (PatternSpelling spelling in Enum.GetValues<PatternSpelling>())
+            foreach (var narrowing in new[] { true, false })
+                data.Add(spelling, narrowing);
+        return data;
+    }
+
+    /// <summary>
+    /// Both spellings bind into the same declared payload slot, so both report
+    /// the narrowing and both stay silent when the slot accepts the value. The
+    /// designator differs — a positional position is named by its INDEX and a
+    /// named-record position by its FIELD — and that is asserted here, because
+    /// it is the only thing distinguishing which arm actually ran.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PatternSpellingCells))]
+    public void BothPatternSpellings_ReportTheNarrowing_AndAreSilentOnADecimalSlot(
+        PatternSpelling spelling, bool narrowing)
+    {
+        var slot = narrowing ? "Integer" : "Decimal";
+        var value = narrowing ? "4 / 2" : "4.0 / 2";
+        var pattern = spelling == PatternSpelling.Positional
+            ? $"Ready({value})"
+            : $"Ready {{ Amount: {value} }}";
+
+        var diags = Analyze($$"""
+            module Test.Narrow
+            union Signal {
+              Idle
+              Ready(Amount: {{slot}})
+            }
+            pure F(s: Signal): Integer
+            {
+              let t: Signal = s;
+              return match t {
+                {{pattern}} => 1
+                _ => 0
+              };
+            }
+            """);
+
+        if (!narrowing)
+        {
+            Assert.Empty(diags);
+            return;
+        }
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Contains(
+            spelling == PatternSpelling.Positional ? "'Ready(1)'" : "'Ready.Amount'",
+            d.Message,
+            StringComparison.Ordinal);
+    }
+
     // --- The six doors one syntax opens (ADR-0030) ----------------------------
 
     /// <summary>
@@ -1171,17 +1329,17 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
-    /// The fixture for one door. <paramref name="narrowing"/> switches the slot
-    /// between an integer one and a `Decimal` one; the division is written
-    /// either way, so a cell that goes silent did so because the SLOT is not
-    /// integer-typed and not because the door stopped being walked.
-    /// </summary>
-    /// <summary>
     /// A door's DECLARATIONS (the union, error, shape, entity or function whose
     /// slot is written into) and its USE (the expression that writes). Splitting
     /// them is what lets the declaration site vary: the same use text is read
     /// against a local declaration, an imported one, and one reached through an
     /// alias or a selective list.
+    /// <para>
+    /// <paramref name="narrowing"/> switches the slot between an integer one and
+    /// a <c>Decimal</c> one; the division is written either way, so a cell that
+    /// goes silent did so because the SLOT is not integer-typed and not because
+    /// the door stopped being walked.
+    /// </para>
     /// </summary>
     private static (string Declarations, string Use)? DoorParts(SyntaxDoor door, bool narrowing)
     {
@@ -1419,16 +1577,20 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
-    /// The ADR-0030 poison in action: `Ready` names a function AND a variant,
-    /// so the spelling names no single declaration and the call door answers
-    /// for neither. Silent, not wrong — reading the function would report
-    /// against a signature the program never selected.
-    /// <c>probes/763-poisoned-spelling-declines</c> records the classification.
+    /// `Ready` names a function AND a variant — and the language RESOLVES that.
+    /// <c>VariantConstructionAnalyzer</c>'s shadowing set holds every function
+    /// name in scope, so the resolver refuses the construction and the emitter
+    /// lowers a call of <c>Ready(k: Integer)</c>. The call door must therefore
+    /// answer, and with the FUNCTION's slot: declining loses a real check on a
+    /// position the emitted code has already committed to.
+    /// <c>CallSpellingResolutionTests</c> pins the agreement with the resolver;
+    /// <c>probes/763-a-function-and-a-variant-share-a-spelling</c> pins the
+    /// end-to-end classification.
     /// </summary>
     [Fact]
-    public void APoisonedSpelling_Declines_RatherThanReadingTheFunction()
+    public void ASpellingAFunctionAndAVariantShare_ReadsTheFunctionTheEmitterCalls()
     {
-        Assert.Empty(Analyze("""
+        var d = Assert.Single(Analyze("""
             module Test.Narrow
             union Signal {
               Idle
@@ -1437,6 +1599,11 @@ public class NumericNarrowingAnalyzerTests
             pure Ready(k: Integer): Integer { return k; }
             pure F(a: Integer): Integer { return Ready(a / 2); }
             """));
+
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        // The FUNCTION's slot, not the variant's `Decimal` payload — the
+        // variant's payload would accept the division and report nothing.
+        Assert.Contains("parameter 'k'", d.Message, StringComparison.Ordinal);
     }
 
     // --- The call index answers about a SPELLING, in a SCOPE ------------------
@@ -1522,16 +1689,22 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
-    /// The ADR-0030 poison has to match the spelling however it is qualified.
     /// <c>import … as Signal</c> keys an imported <c>Ready</c> as
     /// <c>Signal.Ready</c>, which is also how a local
-    /// <c>union Signal { Ready(…) }</c> is constructed — so the expression names
-    /// the VARIANT and the index must not answer with the function.
+    /// <c>union Signal { Ready(…) }</c> is constructed. The spelling is shared,
+    /// and the language resolves it to the IMPORT: the emitted body is
+    /// <c>Test.Library.LibraryFunctions.Ready(...)</c>. So the call door must
+    /// answer with the function's <c>Integer</c> slot.
+    /// <para>
+    /// This test previously asserted the opposite, on the stated rationale that
+    /// "the expression names the VARIANT" — which the emitted code contradicts.
+    /// It is the case that made the poison look justified.
+    /// </para>
     /// </summary>
     [Fact]
-    public void AQualifiedSpellingAConstructorClaims_Declines()
+    public void AQualifiedSpellingSharedWithAnImport_ReadsTheImportedFunction()
     {
-        Assert.Empty(AnalyzeWith(
+        var d = Assert.Single(AnalyzeWith(
             """
             module Test.Consumer
             import Test.Library as Signal
@@ -1539,12 +1712,15 @@ public class NumericNarrowingAnalyzerTests
               Idle
               Ready(Amount: Decimal)
             }
-            pure F(a: Integer): Signal { return Signal.Ready(a / 2); }
+            pure F(a: Integer): Integer { return Signal.Ready(a / 2); }
             """,
             """
             module Test.Library
             pure Ready(k: Integer): Integer { return k; }
             """));
+
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Contains("parameter 'k'", d.Message, StringComparison.Ordinal);
     }
 
     // --- A decline must be no wider than the thing it declines about ----------

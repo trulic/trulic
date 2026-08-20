@@ -22,7 +22,17 @@ a payload.
 | `Go(Doc.Start, 10 / 4) is { … }` | the synthesized head of a transition verify row — call-**shaped**, and not a construct at all |
 
 `ConstructExpr` is written by record construction (`Box { Size: … }`),
-named-record variant and error construction, and named-record destructuring.
+named-record variant and error construction, named-record destructuring, and —
+the mirror of the row head above — the synthesized `_Init` head a projection's
+`init { … }` block parses to (`Parser.Declarations.cs`), which names no
+declaration at all. Its type is the projection's state, known at the
+declaration, so it is answerable rather than declinable.
+
+A `CallExpr` also carries one more source spelling than the five: a UFCS or
+intrinsic call (`a.Sink(x)`) is a `CallExpr` over a `MemberAccessExpr`.
+`SemanticAnalyzer` runs its consumers over rewritten modules, so that spelling
+has been rewritten before any of the doors below see it — a consumer that runs
+BEFORE the rewriter must handle it itself.
 
 ADR-0013 chose *which* of the positional and named-record forms is legal at
 each payload arity. It did not say what a consumer should do when it meets one
@@ -36,17 +46,25 @@ recurred at five more positions in the same walk.
 ## Decision
 
 **A consumer must never classify a `CallExpr` or a `ConstructExpr` by testing
-the node.** The question is what the *spelling* names in the *consuming
-module's* scope, and it is answered from the declarations, by an owner:
+the node — and must never treat the shared spelling as an ambiguity either.**
+The language resolves it, and one owner decides:
+`VariantConstructionAnalyzer.VariantCallResolver`, which `ExpressionEmitter`
+consults to choose between lowering a construction and lowering a call. Its
+shadowing set holds every function, shape, entity, union, error, alias and
+trait name in scope, so a bare spelling any of them shares is lowered as a
+call, never as a construction.
+
+So the question is what the *spelling* names in the *consuming module's* scope,
+it has an answer, and each door looks it up rather than declining:
 
 - `ModuleAnalysis.CallParameterSlots(target)` pairs a spelling's arguments with
-  the parameters of the function it names. It **poisons** — declines to answer
-  about — any spelling that a declared union variant, error variant, or extern
-  fault also claims, because at that spelling the two constructs are
-  indistinguishable without the answer the consumer came to get.
+  the parameters of the function it names. It withholds an answer only where
+  the index genuinely cannot state a slot — two visible functions with
+  different signatures under one spelling, or a parameter type name the
+  consuming scope binds to a different declaration than the callee's scope
+  does.
 - `ModuleAnalysis` indexes variant and error payloads under their
-  owner-qualified spelling, which is unambiguous, so the constructor doors stay
-  answerable after the poison closes the bare one.
+  owner-qualified spelling, and that door answers where the call door does not.
 - `Binding/PatternSlots` types a pattern position from its **subject**, never
   from its head's name — a pattern head names a variant of whatever the subject
   already is (#680, #696).
@@ -54,38 +72,41 @@ module's* scope, and it is answered from the declarations, by an owner:
   identifies the synthesized head, and `OfTransition` pairs the row's inputs
   against the **entry** the row names.
 
-Every one of these declines rather than guesses. A decline is not free: these
-consumers uphold *if `compile check` passes, the emitted C# compiles*, so each
-decline site carries a `probes/` entry recording which side of that line it
-lands on.
+Where a door does decline, the decline is not free: these consumers uphold *if
+`compile check` passes, the emitted C# compiles*, so each decline site carries a
+`probes/` entry recording which side of that line it lands on.
 
 ## Consequences
 
 - Resolution is scoped, so an import alias, a selective import, and a
   module-local declaration of the same spelling are three different answers.
   Any test grid over these doors that is single-module is vacuous.
-- The poison costs real coverage: a spelling shared by a function and a
-  constructor form is checked at neither door. It is kept as narrow as the
-  ambiguity actually is — declared unions and errors plus extern faults, not
-  built-in union domains and not transition entries, which no bare spelling can
-  name — and its width is measured against the samples corpus by
-  `CallSpellingPoisonWidthTests` rather than assumed.
-- The transition row head is declined **by position**, by the one consumer that
-  walks it, not by poisoning the entry's spelling: poisoning it cost every
-  module an ordinary function that happened to share an entry name. This leaves
-  the decline per-consumer rather than structural — see below.
-- **Known gap: the decline is per-consumer, not structural.** The row head's
-  "call-shaped, not a call" fact has an owner
-  (`RowInputSlots.TransitionRowHead`) that a consumer *may* ask, but nothing
-  makes it ask. Three consumers still re-derive it inline —
-  `TypeChecker.CheckTransitionVerifyInputs`, `ContractValidator.cs:127`, and
-  `ManifestEmitter.cs:798`, the last as an unguarded cast — and
-  `NumericNarrowingAnalyzer` asks the owner but then has to carry the answer
-  itself, in a per-analysis set of declined nodes. A new consumer that walks
-  `CallExpr` nodes inherits no protection and must remember. (`SmtEncoder` and
-  `ConjectureSampler` do not make this test at all: they pair a row's inputs
-  against a function's parameters by arity, which is a different assumption
-  about the same position.) Making the synthesized head its own AST node kind
-  would make the decline structural — inherited by anything that switches on
-  node kind — and is the standing fix; it is not taken here because it touches
-  the parser and every consumer at once.
+- **Declining on a shared spelling is a bug, not a safeguard.** The first
+  version of this rule withheld the call door's answer wherever a constructor
+  form claimed the same name. That silenced the check on positions the emitter
+  had already resolved — `Ready(a / 2)` beside `pure Ready(k: Integer)` reached
+  Roslyn as CS1503 with `compile check` clean — and it silenced them widely: the
+  built-in `ExternFault.Unexpected` is in scope for every module in the
+  language, and a variant of payload arity ≥ 2 cannot be spelled with
+  parentheses at all ([ADR-0013](0013-arity-based-variant-construction.md);
+  TRULIC2067 refuses it), so no such spelling was ever ambiguous.
+  `CallSpellingResolutionTests` now pins that the call door and the resolver
+  never both claim one node, in either direction.
+- A consumer that asks only "does a constructor claim this name" is asking a
+  question the language does not decide on. It must ask which declaration the
+  spelling *resolves to* in this scope.
+
+## Known gap
+
+The synthesized transition-row head's "call-shaped, not a call" fact has an
+owner (`RowInputSlots.TransitionRowHead`) that a consumer *may* ask, but
+nothing makes it ask. Two consumers still re-derive it inline —
+`ContractValidator.cs:127` and `ManifestEmitter.cs:798`, the latter as an
+unguarded cast — and
+`NumericNarrowingAnalyzer` asks the owner but then carries the answer itself in
+a per-analysis set of declined nodes. A new consumer that walks `CallExpr`
+nodes inherits no protection and must remember. (`SmtEncoder` and
+`ConjectureSampler` do not make this test at all: they pair a row's inputs
+against a function's parameters by arity, which is a different assumption about
+the same position.) Making the synthesized head its own AST node kind would
+make the decline structural — inherited by anything that switches on node kind.

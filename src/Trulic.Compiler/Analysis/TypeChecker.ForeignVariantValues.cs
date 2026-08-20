@@ -424,9 +424,8 @@ public sealed partial class TypeChecker
                 // The head is call-SHAPED and is not a call: resolving its
                 // target by name and pairing by arity answers about a
                 // declaration the row never names. `RowInputSlots` owns both
-                // that fact and the receiver-first alignment behind it — this
-                // rule had its own copy of the alignment, and a second copy is
-                // a second chance to drift from what the emitter lowers.
+                // that fact and the receiver-first alignment behind it, so a
+                // second copy here could drift from what the emitter lowers.
                 if (RowInputSlots.TransitionRowHead(assertion) is not { } call)
                     continue;
                 var entryName = ((IdentifierExpr)call.Target).Name;

@@ -49,7 +49,7 @@ internal interface IPatternSubjectResolver<TSubject>
 /// information the type lacks — it could only fail to compute it. Accepting it
 /// as a parameter made a starved context a legal value that silently degrades
 /// <see cref="PatternSlots{TSubject}"/>'s head condition to "accept", which is
-/// a wrong answer wearing a decline's clothes. It happened, twice: one consumer
+/// a wrong answer wearing a decline's clothes. One consumer
 /// passed <see langword="null"/>, and the other was held up only by a private
 /// memoised helper whose accidental deletion was caught by the compiler rather
 /// than by any test.
@@ -88,6 +88,47 @@ internal sealed class PatternScope(
             return _bindings;
         }
     }
+
+    /// <summary>
+    /// Whether a payload's declared type NAME means the same declaration in the
+    /// consuming module as it did where the owner was written.
+    /// <para>
+    /// A payload's declared type is a name the LIBRARY author wrote in the
+    /// library's scope; resolving it in the consumer's asks a different module
+    /// what it means. A library <c>type Count: Decimal</c>, imported
+    /// selectively so the alias itself never enters the consumer's scope, under
+    /// a consumer declaring its own <c>type Count: Integer</c>, makes the legal
+    /// <c>Signal.Ready(n / 2)</c> report a non-overridable error.
+    /// </para>
+    /// <para>
+    /// It lives on the SCOPE rather than inside any one door because the
+    /// question is about the two scopes, not about patterns: the pattern door
+    /// and the variant-construction value door both bind into a payload slot
+    /// indexed by a bare type name, so both must ask it. Both sides come from
+    /// one body, so the two scopes cannot disagree about what "declares" means.
+    /// A built-in binds in neither and agrees trivially.
+    /// </para>
+    /// </summary>
+    public bool PayloadTypeMeansTheSame(string ownerTypeName, string typeName)
+    {
+        if (moduleLookup is null || consumingModule is null
+            || !moduleLookup.TryGetValue(consumingModule, out var consumer))
+        {
+            // No module set: there is no second scope to disagree with.
+            return true;
+        }
+
+        // Where the owner is declared is where its fields' type names were
+        // written.
+        var declaringOwner = VariantDomains.TypeDeclaringModule(
+            consumer, ownerTypeName, moduleLookup);
+        if (declaringOwner is null)
+            return true;
+
+        return ReferenceEquals(
+            VariantDomains.TypeDeclaringModule(declaringOwner, typeName, moduleLookup),
+            VariantDomains.TypeDeclaringModule(consumer, typeName, moduleLookup));
+    }
 }
 
 /// <summary>
@@ -111,7 +152,8 @@ internal sealed class PatternScope(
 /// variant set), <b>head</b> (the head agrees with that identity, module prefix
 /// included), <b>key</b> (the lookup is owner-qualified, so a poisoned bare key
 /// is never consulted), <b>scope</b>
-/// (<see cref="ResolvesTheSameInBothScopes"/>). Anything short of all four
+/// (<see cref="PatternScope.PayloadTypeMeansTheSame"/>). Anything short of all
+/// four
 /// declines, because a decline costs a true positive while a wrong positive is
 /// a non-overridable error on legal code.
 /// </para>
@@ -217,7 +259,7 @@ internal static class PatternSlots<TSubject>
         IPatternSubjectResolver<TSubject> resolver,
         PatternScope scope) =>
         owner is not { } o || declared is null
-        || !ResolvesTheSameInBothScopes(o.Owner, declared, scope)
+        || !scope.PayloadTypeMeansTheSame(o.Owner, declared)
             ? null
             : resolver.Resolve(declared);
 
@@ -307,40 +349,6 @@ internal static class PatternSlots<TSubject>
         owner.IsUnion
             ? analysis.VariantPayloadTypeName(owner.Owner, head!, index)
             : null;
-
-    /// <summary>
-    /// The scope condition. A payload's declared type is a name the LIBRARY
-    /// author wrote in the library's scope; resolving it in the consumer's asks
-    /// a different module what it means. A library-private
-    /// <c>type Count: Integer</c> under a consumer declaring its own
-    /// <c>type Count: String</c> would make the legal <c>V { N: 1 }</c> report a
-    /// non-overridable error.
-    /// <para>
-    /// Both sides come from one body, so the two scopes cannot disagree about
-    /// what "declares" means. A built-in binds in neither and agrees trivially.
-    /// </para>
-    /// </summary>
-    private static bool ResolvesTheSameInBothScopes(
-        string ownerTypeName, string typeName, PatternScope scope)
-    {
-        if (scope.ModuleLookup is null || scope.ConsumingModule is null
-            || !scope.ModuleLookup.TryGetValue(scope.ConsumingModule, out var consumer))
-        {
-            // No module set: there is no second scope to disagree with.
-            return true;
-        }
-
-        // Where the owner is declared is where its fields' type names were
-        // written.
-        var declaringOwner = VariantDomains.TypeDeclaringModule(
-            consumer, ownerTypeName, scope.ModuleLookup);
-        if (declaringOwner is null)
-            return true;
-
-        return ReferenceEquals(
-            VariantDomains.TypeDeclaringModule(declaringOwner, typeName, scope.ModuleLookup),
-            VariantDomains.TypeDeclaringModule(consumer, typeName, scope.ModuleLookup));
-    }
 
     /// <summary>
     /// The qualifier and variant a destructuring head names.

@@ -724,23 +724,16 @@ internal sealed class ModuleAnalysis
     /// different set than <see cref="CallReturnTypeName"/>: a <c>rejects</c>,
     /// <c>extern</c>, generic-returning or emitting callee still declares its
     /// parameters plainly, and those poisons are about what a call's VALUE is.
-    /// What it adds instead is the ADR-0030 poison. One syntax spells a
-    /// function call, a variant construction, an error form, a record
-    /// construction and a pattern destructuring, so a spelling that a visible
-    /// variant, error form or transition entry ALSO claims names no single
-    /// declaration and must answer for none — reading the function anyway
-    /// checked arguments against a signature the program never selected and
-    /// reported a non-overridable error against it.
     /// </para>
     /// <para>
-    /// The width this rule silences is re-measured by
-    /// <c>CallSpellingPoisonWidthTests</c> rather than restated here: it sweeps
-    /// the gated corpus and fails if any SHIPPED module has a spelling a
-    /// function and a constructor form both claim. It costs nothing there —
-    /// though not on a program that DOES collide:
-    /// <c>probes/763-poisoned-spelling-declines</c> is that price, an
-    /// <c>invariant-violation</c> where the poison silences the check and the
-    /// emitted call passes a decimal into a long.
+    /// One syntax spells a function call, a variant construction, an error
+    /// form, a record construction and a pattern destructuring (ADR-0030) — and
+    /// that sharing is NOT a reason to withhold an answer here. The language
+    /// resolves the spelling: <c>VariantConstructionAnalyzer</c>'s shadowing
+    /// set holds every function name in scope, so a spelling a function shares
+    /// is lowered as a call, and this index is what that call binds into.
+    /// <c>CallSpellingResolutionTests</c> pins that this and that resolver
+    /// never both claim one node.
     /// </para>
     /// <para>
     /// This is the call half of what <b>#763</b> prescribes — one owner
@@ -845,128 +838,24 @@ internal sealed class ModuleAnalysis
             }
         }
 
-        // ADR-0030: a call head is a spelling, not a call. A spelling any CONSTRUCTOR
-        // form claims is not a function spelling, whatever else claims it.
-        // Variant names come from the variant-domain owner (#613), never the
-        // raw AST: a poison set that UNDER-reports is the unsafe direction —
-        // an injected `InvalidState` or an extern fault sharing a function's
-        // name would go unpoisoned and the index would answer for it.
-        var constructorNames = ConstructorSpellings(module, byName);
-
-        // Poisoning the BARE name alone leaves the door open under every
-        // qualified spelling: an imported `Ready` indexed under the alias of
-        // `import Foreign.Functions as Signal` is keyed `Signal.Ready`, which
-        // is also how a local `union Signal { Ready(…) }` is constructed. The
-        // constructor claims the spelling by its FINAL segment however it is
-        // qualified, so that is what the poison matches.
-        foreach (var key in slots.Keys)
-        {
-            var lastDot = key.LastIndexOf('.');
-            var final = lastDot < 0 ? key : key.Substring(lastDot + 1);
-            if (constructorNames.Contains(final))
-                poisoned.Add(key);
-        }
+        // NOTHING is poisoned here for sharing a spelling with a constructor
+        // form. The language resolves the spelling, and the resolver that
+        // decides it is `VariantConstructionAnalyzer.VariantCallResolver` —
+        // the one `ExpressionEmitter` consults. Its shadowing set holds every
+        // FUNCTION name in scope, so a bare spelling a function shares is
+        // lowered as a call, never as a construction; and a qualified key
+        // exists in this index only because an import qualifier supplied that
+        // function, which is what the emitter lowers it to. Removing the
+        // answer here contradicted what is emitted and silenced the check on a
+        // position that then reached Roslyn.
+        //
+        // `CallSpellingResolutionTests` re-takes the agreement rather than
+        // restating it, and `probes/763-a-function-and-a-variant-share-a-spelling`
+        // pins which declaration the emitted code selects.
 
         foreach (var key in poisoned)
             slots.Remove(key);
         return slots;
-    }
-
-    /// <summary>
-    /// Every name a CONSTRUCTOR form claims in <paramref name="module"/>'s
-    /// scope — the poison set <see cref="CallParameterSlots"/> subtracts.
-    /// <para>
-    /// Exposed so the gate that measures this rule's WIDTH reads the same set
-    /// the rule subtracts. A gate that re-derives it measures a different
-    /// question and certifies a claim it never computed — which is exactly what
-    /// happened: the first version of this method read <c>union.Variants</c>
-    /// off the raw AST, the #613 ratchet rejected it, and the test written to
-    /// certify the fix re-derived the very shape the ratchet had refused.
-    /// </para>
-    /// <para>
-    /// Variant names come from the variant-domain owner (#613), never the raw
-    /// AST: a poison set that UNDER-reports is the unsafe direction, since an
-    /// injected <c>InvalidState</c> or an extern fault sharing a function's
-    /// name would go unpoisoned and the index would answer for it.
-    /// </para>
-    /// </summary>
-    internal static HashSet<string> ConstructorSpellings(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
-    {
-        var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
-        foreach (var m in allModules)
-            if (!byName.ContainsKey(m.Name))
-                byName[m.Name] = m;
-        return ConstructorSpellings(module, byName);
-    }
-
-    private static HashSet<string> ConstructorSpellings(
-        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
-    {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-
-        // DECLARED unions and errors only, read through the variant-domain
-        // owner (#613) so an injected `InvalidState` and an extern fault
-        // are included — a poison set that under-reports is the unsafe
-        // direction.
-        //
-        // Deliberately NOT `VisibleVariantOwners`: it appends the BUILT-IN
-        // union domains, and a built-in variant is not call-shaped in an
-        // expression. Poisoning `Monday` in every module because
-        // `DayOfWeek.Monday` exists is a wide answer to a narrow question, and
-        // the width is what costs — every poisoned spelling is a slot the
-        // narrowing check stops covering, on emitted code.
-        //
-        // A TRANSITION ENTRY is not here either, for the same reason and with a
-        // measured cost: an entry name is not constructible in an expression
-        // at all, so poisoning it silenced ordinary calls to a same-named
-        // function. A transition row's head is call-SHAPED without being a
-        // call, but that is a fact about the POSITION, so the consumer declines
-        // it by position rather than having every module lose the spelling.
-        var scope = VariantDomains.InjectionScope.Build(byName.Values.ToList());
-        foreach (var u in VisibleUnions(module, byName))
-            foreach (var variant in VariantDomains.DomainOf(module.Name, u, scope)!.EffectiveVariants)
-                names.Add(variant.Name);
-        foreach (var (declaringModule, e) in VisibleErrors(module, byName))
-            foreach (var variant in VariantDomains.DomainOf(declaringModule, e, scope)!.EffectiveVariants)
-                names.Add(variant.Name);
-        foreach (var variant in VariantDomains.ExternFaultDomain(scope).EffectiveVariants)
-            names.Add(variant.Name);
-        return names;
-    }
-
-    /// <summary>The transition blocks a module can NAME — its own and those of
-    /// the shapes/entities its direct imports expose.</summary>
-    private static IEnumerable<TransitionsBlock> VisibleTransitionOwners(
-        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
-    {
-        foreach (var block in TransitionOwners(module))
-            yield return block;
-        foreach (var import in module.Imports)
-        {
-            if (!byName.TryGetValue(import.ModulePath, out var source)
-                || ReferenceEquals(source, module))
-            {
-                continue;
-            }
-            foreach (var block in TransitionOwners(source))
-                yield return block;
-        }
-    }
-
-    private static IEnumerable<TransitionsBlock> TransitionOwners(ModuleDecl module)
-    {
-        foreach (var decl in module.Declarations)
-        {
-            var transitions = decl switch
-            {
-                ShapeDecl shape => shape.Transitions,
-                EntityDecl entity => entity.Transitions,
-                _ => null,
-            };
-            if (transitions is not null)
-                yield return transitions;
-        }
     }
 
     private static bool SameSignature(IReadOnlyList<ParamDecl> a, IReadOnlyList<ParamDecl> b)

@@ -100,7 +100,7 @@ public static class NumericNarrowingAnalyzer
             lookup,
             module.Name,
             new HashSet<AstNode>(ByReference.Instance),
-            ModuleAnalysis.ConstructorSpellings(module, modules),
+            InitOwners(module),
             diagnostics);
 
         // A transition verify row's single input is a synthesized `CallExpr`
@@ -126,10 +126,11 @@ public static class NumericNarrowingAnalyzer
                         continue;
                     // Declined by POSITION, not by poisoning the entry's name.
                     // The head is call-shaped and is not a call, but that is a
-                    // fact about where it sits — poisoning the spelling instead
-                    // made every module lose an ordinary function that happened
-                    // to share an entry name, measured as a live narrowing
-                    // silently going unchecked on emitted code.
+                    // fact about where it sits: an entry name is not
+                    // constructible in an expression, so poisoning the spelling
+                    // costs every module an ordinary function that shares it.
+                    // `probes/763-a-transition-entry-does-not-poison-a-spelling`
+                    // pins both halves.
                     ctx.NotCalls.Add(head);
                     // The slot's owner is the entry the row names, not the
                     // entity: `amount` is a parameter of `Pay`, and `Order`
@@ -227,9 +228,11 @@ public static class NumericNarrowingAnalyzer
     private static string SourceOf(RowInputSlot slot, string ownerPhrase) => slot.Kind switch
     {
         RowInputSlotKind.Capability => $"capability '{slot.Name}' of {ownerPhrase}",
-        // The receiver is the instance the entry runs against. The entry
-        // declares no parameter of that name, so calling it one sends the
-        // author looking for a declaration that does not exist.
+        // Not reachable today: a receiver's declared type is a shape or entity
+        // name, which never classifies as an integer, so this rule returns
+        // before naming the slot. It is stated because the KIND is part of the
+        // owner's answer — a consumer that does reach it must not be told the
+        // receiver is a parameter the entry declares.
         RowInputSlotKind.Receiver => $"the receiver of {ownerPhrase}",
         _ => $"parameter '{slot.Name}' of {ownerPhrase}",
     };
@@ -240,6 +243,25 @@ public static class NumericNarrowingAnalyzer
         foreach (var assertion in assertions)
             foreach (var slot in RowInputSlots.Of(assertion, func))
                 CheckValue(slot.Input, slot.Type, ctx, SourceOf(slot, $"function '{func.Name}'"));
+    }
+
+    /// <summary>
+    /// The declared type each projection's synthesized <c>_Init</c> head builds.
+    /// A projection's state type is its own name
+    /// (<c>ProjectionEmitter</c>: <c>stateType = decl.Name</c>), and the marker
+    /// discards it, so the owner is recovered here by node identity rather than
+    /// by resolving a name that names nothing.
+    /// </summary>
+    private static Dictionary<AstNode, string> InitOwners(ModuleDecl module)
+    {
+        var owners = new Dictionary<AstNode, string>(ByReference.Instance);
+        foreach (var decl in module.Declarations)
+            if (decl is ProjectionDecl projection
+                && projection.InitBlock.TrailingExpr is ConstructExpr init)
+            {
+                owners[init] = projection.Name;
+            }
+        return owners;
     }
 
     /// <summary>Identity, not value: two structurally identical nodes at
@@ -255,15 +277,15 @@ public static class NumericNarrowingAnalyzer
 
     /// <summary>Threaded state — the symbol table and the module analysis the
     /// owners are asked through, the module scope a spelling is resolved in,
-    /// the call-SHAPED nodes that are not calls, the spellings a constructor
-    /// form claims, and the diagnostic sink.</summary>
+    /// the call-SHAPED nodes that are not calls, the type each synthesized
+    /// <c>_Init</c> head really names, and the diagnostic sink.</summary>
     private sealed record Context(
         SymbolTable Symbols,
         ModuleAnalysis? Analysis,
         IReadOnlyDictionary<string, ModuleDecl>? ModuleLookup,
         string? ConsumingModule,
         HashSet<AstNode> NotCalls,
-        IReadOnlyCollection<string> ConstructorSpellings,
+        IReadOnlyDictionary<AstNode, string> InitOwners,
         List<Diagnostic> Diagnostics)
     {
         public Surface Surface { get; init; } = Surface.Executable;
@@ -463,7 +485,15 @@ public static class NumericNarrowingAnalyzer
         {
             case ConstructExpr construct:
             {
-                var declFields = FieldsOf(construct.Type.Name, ctx);
+                // A projection's `init { … }` parses to a ConstructExpr over the
+                // marker `_Init`, which names no declaration — the ConstructExpr
+                // analogue of the transition row's synthesized head. The type it
+                // builds is the projection's state, known at the declaration, so
+                // the position is ANSWERABLE rather than declinable.
+                var typeName = ctx.InitOwners.TryGetValue(construct, out var owner)
+                    ? owner
+                    : construct.Type.Name;
+                var declFields = FieldsOf(typeName, ctx);
                 if (declFields is not null)
                 {
                     foreach (var assignment in construct.Assignments)
@@ -476,7 +506,7 @@ public static class NumericNarrowingAnalyzer
                         var field = declFields.FirstOrDefault(f => f.Name == assignment.Path[0]);
                         if (field is not null)
                             CheckValue(assignment.Value, field.Type, ctx,
-                                $"field '{field.Name}' of '{construct.Type.Name}'");
+                                $"field '{field.Name}' of '{typeName}'");
                     }
                 }
                 break;
@@ -506,8 +536,7 @@ public static class NumericNarrowingAnalyzer
             // the same one the pattern door reads. Only a QUALIFIED spelling is
             // checkable: a bare `Ready(…)` names no owner, and the bare-name
             // index is poisoned across unions by design.
-            case CallExpr ctorCall when ctx.Analysis is not null
-                                        && VariantPayloadSlots(ctorCall, ctx.Analysis) is { } payloads:
+            case CallExpr ctorCall when VariantPayloadSlots(ctorCall, ctx) is { } payloads:
             {
                 for (var i = 0; i < ctorCall.Arguments.Count && i < payloads.Count; i++)
                 {
@@ -626,12 +655,22 @@ public static class NumericNarrowingAnalyzer
     /// bare key — the same key the pattern door uses, so a value and a pattern
     /// over one variant cannot be typed differently.
     /// </summary>
-    private static List<string?>? VariantPayloadSlots(CallExpr call, ModuleAnalysis analysis)
+    private static List<string?>? VariantPayloadSlots(CallExpr call, Context ctx)
     {
+        if (ctx.Analysis is not { } analysis)
+            return null;
         if (call.Target is not QualifiedIdentifierExpr qualified || qualified.Parts.Count < 2)
             return null;
         if (ExpressionTypes.PatternUnionOwner(call.Target) is not { } owner)
             return null;
+
+        // The SCOPE condition, asked here for the same reason the pattern door
+        // asks it: the index carries a payload's declared type as a bare NAME,
+        // written in the LIBRARY's scope, and this module re-resolves it in its
+        // own. A consumer's unrelated `type Count: Integer` beside a library
+        // `type Count: Decimal` otherwise turns a legal construction into a
+        // non-overridable error. One owner answers it for both doors.
+        var scope = new PatternScope(ctx.ModuleLookup, ctx.ConsumingModule);
 
         var variant = qualified.Parts[^1];
         var payloads = new List<string?>(call.Arguments.Count);
@@ -639,6 +678,8 @@ public static class NumericNarrowingAnalyzer
         for (var i = 0; i < call.Arguments.Count; i++)
         {
             var declared = analysis.VariantPayloadTypeName(owner, variant, i);
+            if (declared is not null && !scope.PayloadTypeMeansTheSame(owner, declared))
+                declared = null;
             any |= declared is not null;
             payloads.Add(declared);
         }
@@ -655,14 +696,12 @@ public static class NumericNarrowingAnalyzer
     };
 
     /// <summary>The declared fields a construction's type name owns, or null to
-    /// decline. A spelling a variant or error form also claims is not a record
-    /// construction, and the poison set is the one the call door subtracts, so
-    /// the two doors answer from one set of declarations rather than two.
+    /// decline. A brace form names a TYPE, and a name a variant also claims is
+    /// still lowered as the shape or entity it names — so this asks the symbol
+    /// table, which is the declaration the emitted `new T(…)` selects.
     /// </summary>
     private static IReadOnlyList<FieldDecl>? FieldsOf(string typeName, Context ctx) =>
-        ctx.ConstructorSpellings.Contains(typeName)
-            ? null
-            : ctx.Symbols.ResolveType(typeName)?.Declaration switch
+        ctx.Symbols.ResolveType(typeName)?.Declaration switch
             {
                 ShapeDecl s => s.Fields,
                 EntityDecl e => e.Fields,
