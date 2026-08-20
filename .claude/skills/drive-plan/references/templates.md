@@ -139,7 +139,9 @@ entry got wrong, rather than restating it.>
   landing outside everything recorded as covered re-runs the analysis, and a new
   area is on neither list.
 - COST OF CONTINUING: what the next 2-3 rounds buy if the PR keeps patching
-  angles instead — and whether this is heading for split / re-scope / redo.
+  angles instead, then TRAJECTORY as exactly one of `keep going` / `split` /
+  `re-scope` / `redo` — the token, not a narrative equivalent, because it is
+  stored verbatim on the `rca <R>:` line and read back by the round-10 call.
 ```
 
 ## Tracking file
