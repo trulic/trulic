@@ -67,6 +67,17 @@ here:
   where no grill skill is available, fall back to `AskUserQuestion`. Either way,
   lead with **your recommendation** and the concrete options so the owner decides
   in as few passes as possible.
+  - **Brief the grill before you ask.** Your questions and the recommendation
+    you lead with are only as good as what you knew when you drafted them, so
+    put the candidate answers through two passes first:
+    - **`/review-with-personas`** over the decision — the finding, the options,
+      and the code or docs each would change. Where the personas agree you have
+      your recommendation; where they conflict you have the question, and the
+      conflict itself is what you put to the owner.
+    - **The guarantees** — check each option against **What Trulic Guarantees**
+      (`README.md`). An option that breaks one is not an option: drop it, and
+      say so in a line. If every option breaks one, the guarantee *is* the
+      decision — put that to the owner rather than the implementation choice.
   - **Keep grill outputs inside the gate.** `grill-with-docs` writes
     `CONTEXT.md`/ADR edits inline as decisions crystallize — but a coordinator
     runs it *outside* any one PR's workspace, so letting those land would slip
@@ -482,7 +493,8 @@ tool mapping (adapt to whatever you have):
 - Grill the owner → the `grill-me` skill (plan interrogation) or
   `grill-with-docs` (also challenges the domain vocabulary and updates
   `CONTEXT.md`/ADRs); `AskUserQuestion` where neither is available.
-  Recommendation-first, one question at a time.
+  Recommendation-first, one question at a time, briefed by
+  `/review-with-personas` and the guarantees.
 - Tracking → a file in your scratchpad directory.
 
 If the review bots, webhooks, or scheduler aren't available, keep the *shape*
