@@ -85,14 +85,80 @@ regardless of novelty.
 ## Report in headlines
 
 Everything you say in chat rides in the context that must last the whole run, so
-chat carries **headlines**: one sentence per event saying what happened and what
-you're doing about it ("PR #12 round 3: two real findings, fix delegated." /
-"#14 merged; launching #17."). An agent report-back, a review round, a triage
-verdict each earn a headline, not a retelling — the detail (per-finding
-dispositions, thread ids, your reasoning) goes in the tracking file and the PR
-threads, which are durable and cost the context nothing. Expand past a headline
-only where the owner must act: a grill, the hand-off tail, a residual they need
-to weigh.
+chat carries **headlines**: one line per event, saying what happened and what
+you're doing next. That is the entire report for a review round, an agent
+report-back, a CI result, a triage verdict, a merge:
+
+- "#12 round 3: two real findings, fix delegated."
+- "#815 round 7: clean round, merging."
+- "#824 CI red on a known flake, re-triggered."
+- "#14 merged; launching #17."
+
+The detail — per-finding dispositions, thread ids, measurements, the reasoning
+that got you there — goes in the tracking file and the PR threads, which are
+durable, searchable, and cost the context nothing. Point at the tracker rather
+than reprinting it; the owner can open it.
+
+**Three things buy more than a line**, and only while the owner still has to act
+on them:
+
+1. **A decision that is theirs** (per "Escalate new decisions, decide the rest")
+   — recommendation first, then the options and the tradeoff.
+2. **A blocker or residual you can't clear** — what's stuck, what you tried, what
+   you need from them.
+3. **A breaking change or user-visible semantics shift** a PR is about to merge.
+
+Everything else stays one line, including what feels like it earned a retelling:
+an elegant finding, a fix that took four rounds, a measurement you're pleased
+with, a tally of how the run has gone. Write that into the tracking file and give
+chat the headline — the retrospective below is where it surfaces, once per merge,
+on a schedule rather than whenever something feels interesting.
+
+You've drifted when a message grows section headings, walks findings one by one,
+reprints the queue, or quotes numbers nobody asked for ("verification 1369/1373,
+ratchet 4/4"). Those live in the PR body and the tracker. Chat gets the verdict:
+"green, clean, merged."
+
+Stay quiet between tool calls, too. A multi-step fix reports once when it lands,
+not at each step; a reconcile that found nothing re-arms without a message.
+
+## Retrospectives
+
+Two land in chat, both on a schedule.
+
+**Per PR, immediately after it merges.** Fixed shape, about five lines, no
+section headings:
+
+> **Retro #814** — 3 rounds, 2 real findings, 1 declined.
+> *Cost:* one self-inflicted round — a guard I added refused legal programs.
+> *Learned:* sort identity isn't sort compatibility; `SortsMeet` names the real test.
+> *Changed:* the silence-corpus rule in `AGENTS.md` now covers both branch orders.
+> *Residual:* #835 filed — runtime offset conversion, out of this PR's scope.
+
+Report what the **next** PR can act on, not what happened to this one. A round
+that converged needs no line of its own; drop *Learned* / *Changed* / *Residual*
+when they're empty rather than filling them in. A PR that merged in one clean
+round is one line: "Retro #814 — one round, clean, nothing learned."
+
+**Write the same facts into the tracking file as you post them** (`retro:` in
+`references/templates.md`). Chat gets compacted; the plan retrospective is built
+from those lines, and a run that skips this reconstructs its own history at the
+end from whatever happened to survive.
+
+**Once per plan, when the last item merges** — before the hand-off tail, so the
+owner reads it while deciding. This one is about the **plan**, not a
+concatenation of the PR retros:
+
+- **Delivered** — PRs merged, issues closed vs filed, straight from the ledger.
+- **Where the plan was wrong** — grouping that should have been by cause, items
+  already fixed before you started, the causes nobody had filed.
+- **What drove the cost** — the pattern *across* PRs: the same stale base biting
+  three times, review rounds clustering on one subsystem, an item that thrashed.
+- **Change for the next run** — at most three, each concrete enough to act on.
+
+**A one-PR plan gets one retrospective.** When the run produced a single PR, its
+per-PR retro is the whole story — go straight to the hand-off rather than
+restating it under a second heading.
 
 ## The loop
 
@@ -270,7 +336,9 @@ When a PR opens:
   at round 1. Splitting and regrouping is your call (say what you're doing and
   why); dropping promised scope is the owner's — grill them, recommendation
   first.
-- **Merge** (squash) only when the three invariants converge. Then unsubscribe.
+- **Merge** (squash) only when the three invariants converge. Then unsubscribe,
+  and post the PR's **retrospective** (above) — merged is when you know what it
+  cost.
 - **Flakes:** a known-flaky check (host crash, `Failed: 0`, infra segfault) is a
   re-trigger, not a real failure. But if the task is "get it green," re-kick
   until it is — one red round is not the terminal state. A failure reported for
@@ -311,6 +379,9 @@ When a PR opens:
 
 - When the last item merges, the plan is done. Update tracking; close any
   umbrella/tracking issue.
+- **Post the plan retrospective** (above), assembled from the tracking file's
+  `retro:` lines — unless the run was a single PR, whose own retro already told
+  the story.
 - **Surface the irreversible tail** (invariant 3) to the user for a go-ahead.
   Prepare everything you safely can first — draft release notes, write the
   account-gated runbook, run read-only safety checks (e.g. a secret scan) — then

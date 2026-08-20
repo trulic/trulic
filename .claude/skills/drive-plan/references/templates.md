@@ -111,6 +111,11 @@ CAUSE LIST (unlinked findings — they live here or they are lost to compaction)
       <bot> <thread-id> <finding> → <delegated | replied+resolved | fixed | cause-listed>
     next: <the single next action>
     notes: <sequencing (held behind #X), conflicts, disposition, residuals>
+    retro: <written AT MERGE, same facts as the chat retro> rounds <R>, <N> real
+      / <N> declined; cost <what made it expensive, self-inflicted or inherent>;
+      learned <what would have saved a round>; changed <rule/doc/guard that now
+      holds it>. The PLAN retro is assembled from these lines — chat is
+      compacted by then, so an unwritten retro is a lost one.
 
 ## HAND-OFF (after all merged, needs USER go-ahead — do NOT act unilaterally)
 - <tag / publish / deploy / external-repo steps>; what I can do vs account-gated.
@@ -142,7 +147,9 @@ regrouped cause-level fixes, because that work is what produces the next
 closure. A stop that blocks it too cannot clear itself: every later fire re-runs
 step 0 and the run never recovers. (A merge later in this list raises closures
 and would hide a breach that was real when the fire started.) (1) poll each open PR's CI; if all checks green +
-findings addressed + mergeable-clean → squash-merge + unsubscribe. (2) new bot finding or real CI failure
+findings addressed + mergeable-clean → squash-merge + unsubscribe + post that
+PR's RETRO to chat (~5 lines: rounds/findings, cost, learned, changed, residual)
+and write the same facts to its `retro:` line. (2) new bot finding or real CI failure
 → triage (real→delegate owning agent test-first→push→**re-request bots on the new
 head**→re-pull; noise/flake→reply+resolve or re-trigger; **new owner-level
 decision** — semantics fork / scope or breaking-change jump / unforeseen blocker →
@@ -151,7 +158,11 @@ until a full round is clean or only-minor — but a PR past ~10 rounds still dra
 real high-prio findings is thrashing: stop fixing, split/re-scope/redo from the
 accumulated findings. (3) a merge frees a hold or a slot →
 launch the next queued item per the tracking file — unless step 0 stopped you.
-(4) flake <SIG> → re-trigger. (5) when ALL merged → surface the hand-off tail to
-the USER for go-ahead (do NOT act without it). (6) nothing changed → re-arm
-~<delay> silently.
+(4) flake <SIG> → re-trigger. (5) when ALL merged → post the PLAN RETRO (assembled
+from the `retro:` lines: delivered / where the plan was wrong / what drove the
+cost / at most 3 changes for next run — SKIP it entirely if this run was one PR),
+then surface the hand-off tail to the USER for go-ahead (do NOT act without it). (6) nothing changed → re-arm
+~<delay> silently. (7) REPORT this fire as ONE headline line — detail (findings,
+dispositions, measurements) goes in the tracking file; expand only for an owner
+decision, a blocker you can't clear, or a breaking change.
 ```
