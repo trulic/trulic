@@ -173,6 +173,9 @@ nothing and stays silent.
   - `(SmtSort.RealSort, false)` == true
   - `(SmtSort.RealSort, true)` == true
   - `(SmtSort.BoolSort, false)` == true
+  - `(SmtSort.BoolSort, true)` == true
   - `(SmtSort.SeqSort, false)` == true
+  - `(SmtSort.SeqSort, true)` == true
   - `(SmtSort.Uninterpreted, false)` == true
+  - `(SmtSort.Uninterpreted, true)` == true
 

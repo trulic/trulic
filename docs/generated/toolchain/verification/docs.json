@@ -1825,6 +1825,16 @@
                 },
                 {
                   "inputs": [
+                    "SmtSort.BoolSort",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
                     "SmtSort.SeqSort",
                     "false"
                   ],
@@ -1835,8 +1845,28 @@
                 },
                 {
                   "inputs": [
+                    "SmtSort.SeqSort",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
                     "SmtSort.Uninterpreted",
                     "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "SmtSort.Uninterpreted",
+                    "true"
                   ],
                   "expected": {
                     "kind": "equality",
