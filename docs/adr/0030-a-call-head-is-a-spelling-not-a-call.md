@@ -112,10 +112,18 @@ Where a door does decline, the decline is not free: these consumers uphold *if
   language, and a variant of payload arity ≥ 2 cannot be spelled with
   parentheses at all ([ADR-0013](0013-arity-based-variant-construction.md);
   TRULIC2067 refuses it), so no such spelling was ever ambiguous.
-  `CallSpellingResolutionTests` now pins the claim that survived measurement:
-  where both owners *do* claim one node — and the corpus is asserted to contain
-  such nodes, or the sweep never asked the question — that spelling is qualified
-  by an import the module admits.
+  `CallSpellingResolutionTests` pins the claim that survived measurement, where
+  both owners *do* claim one node — and the corpus is asserted to contain such
+  nodes, or the sweep never asked the question. It pins it on two sides that
+  `ModuleAnalysis.BuildCallParameterSlots` does not read: the qualifier is one
+  this module's `import` declarations WRITE, taken from the declarations rather
+  than from `ImportBindings.QualifiersOf`, and the EMITTED C# at that node binds
+  to the function rather than to the variant factory the resolver claimed.
+  Reading `QualifiersOf` for the expectation would state a tautology — the index
+  keys its qualified entries by iterating that accessor, so a dropped qualifier
+  removes the node from the sweep and an added one is admitted by both sides at
+  once. The accessor's own contract is therefore not a corpus question and is
+  pinned where it is declared, by `ImportBindingsAgreementTests`.
 - A consumer that asks only "does a constructor claim this name" is asking a
   question the language does not decide on. It must ask which declaration the
   spelling *resolves to* in this scope.
