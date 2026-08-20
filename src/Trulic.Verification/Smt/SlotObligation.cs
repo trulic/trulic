@@ -21,7 +21,10 @@ internal static class SlotObligation
     /// <para>
     /// Keyed on the slot's sort FAMILY rather than a list of type names, so a
     /// name the encoding policy later places on <c>IntSort</c> inherits the
-    /// rule without a further edit here.
+    /// rule without a further edit here. That is the same predicate
+    /// <see cref="SmtExprEncoder.SeedIntWidth"/> and the arithmetic tracker
+    /// already key on, so all three agree by construction; a name list would
+    /// be a second question that can drift from theirs.
     /// </para>
     /// </summary>
     public static bool CanCarry(Expr written, string slotBaseTypeName) =>

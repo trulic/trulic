@@ -1055,20 +1055,35 @@ internal sealed class SmtEncoder : IDisposable
         => SmtExprEncoder.WidthForBaseType(_analysis.ResolveBaseTypeName(typeRef.Name));
 
     /// <summary>
-    /// The one seam where a written term enters a declared slot (#838): refuse
-    /// when the term cannot carry the slot's obligations, then seed the slot's
-    /// runtime width so the arithmetic reading it is checked at that width
-    /// (ADR-0009). Returns the seeded width for the callers that also bound the
-    /// slot's own runtime range.
+    /// The one seam where a term enters a declared slot (#838): refuse when the
+    /// term cannot carry the slot's obligations, then seed the slot's runtime
+    /// width so the arithmetic reading it is checked at that width (ADR-0009).
+    /// Returns the seeded width for the callers that also bound the slot's own
+    /// runtime range.
+    /// <para>
+    /// This rule is permanently encoder-resident. It is not a statement about
+    /// what the language permits — the analyzer owns legality — but about this
+    /// encoder's reading ability: whether the obligations the slot carries can
+    /// be recorded against the term at all.
+    /// </para>
+    /// <para>
+    /// Only the two sites binding a WRITTEN term (row-input tuple, callee
+    /// argument) can reach the refusal; the forall-binding and parameter sites
+    /// mint their const at the slot's own sort, so the term matches by
+    /// construction. They share this method so the slot bind has one spelling
+    /// rather than two that drift apart, and
+    /// <c>SlotObligationTests.ConstMintedSites_NeverRefuse</c> holds that.
+    /// </para>
     /// </summary>
     private SmtExprEncoder.IntWidth BindIntoSlot(Expr written, TypeRef slotType, string slotName)
     {
         var baseName = _analysis.ResolveBaseTypeName(slotType.Name);
         if (!SlotObligation.CanCarry(written, baseName))
         {
+            // Names the Trulic type of the slot, never the Z3 sort behind it.
             throw new SlotObligationRefusalException(
                 $"defect-freedom could not be established — the term bound into the `{baseName}` slot " +
-                $"`{slotName}` is not integer-sorted, so no runtime-width obligation is recorded for it " +
+                $"`{slotName}` is not an `{baseName}`, so no runtime-width obligation is recorded for it " +
                 "and every `+`/`-`/`*` reading that slot goes unchecked; write the term at the slot's " +
                 "own type so `Verified` can promise defect-freedom (ADR-0009)");
         }
