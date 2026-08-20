@@ -127,7 +127,9 @@ raised again after a decline is evidence about the cause.>
   OWNER-DECISION instead) / OWNER-DECISION (the fork, the options, your
   recommendation).
 - UNCOVERED: the findings and areas the cause does NOT explain. They go back to
-  ordinary triage, and they are the re-run test for a later round.
+  ordinary triage. The re-run test is COVERAGE, not this list: a later round
+  landing outside everything recorded as covered re-runs the analysis, and a new
+  area is on neither list.
 - COST OF CONTINUING: what the next 2-3 rounds buy if the PR keeps patching
   angles instead — and whether this is heading for split / re-scope / redo.
 ```
@@ -162,16 +164,22 @@ CAUSE LIST (unlinked findings — they live here or they are lost to compaction)
     review: round <R> (4th round still landing real high/medium = run root-cause
       analysis before the next fix; ~10 with real high-prio left = thrashing →
       split/re-scope/redo)
-      <bot> <thread-id> <finding> → <delegated | replied+resolved | fixed | cause-listed>
-    rca: <written at the 4th round of real high/medium findings> cause <the one
-      decision>; prior art <#N or path, state | none, searched <queries+paths>>;
-      verdict <FIX-AT-CAUSE | UNDERNEATH | ALREADY-SETTLED | OWNER-DECISION>;
-      covers <the findings/areas the cause explains>; uncovered <the rest — back
-      to ordinary triage>. The ~10-round split/re-scope/redo call is made from
-      this line, and so is the re-run test — a later round landing OUTSIDE
-      `covers` re-runs the analysis (test against `covers`, not `uncovered`: a
-      new area is on neither list). After compaction this line is the only
-      record of both, so an unwritten verdict costs the round that bought it.
+      r<R> <bot> <thread-id> <finding> → <delegated | replied+resolved | fixed |
+        cause-listed>; fix changed <what the push actually changed>
+      Keep EVERY round's lines and the "fix changed" clause, not just the current
+      round's: the root-cause brief is assembled from them, and after compaction
+      this is the only record that rounds 1..R-1 happened at all.
+    rca <R>: <one entry PER analysis — the first at the 4th round of real
+      high/medium findings, each later one APPENDED, never overwriting an
+      earlier entry> cause <the one decision>; prior art <#N or path, state |
+      none, searched <queries+paths>>; verdict <FIX-AT-CAUSE | UNDERNEATH |
+      ALREADY-SETTLED | OWNER-DECISION>; covers <the findings/areas this cause
+      explains>; uncovered <the rest — back to ordinary triage>.
+      The ~10-round split/re-scope/redo call reads the whole history, and so does
+      the re-run test: a later round landing outside the UNION of every entry's
+      `covers` re-runs the analysis. Test against coverage, not against
+      `uncovered` — a genuinely new area is on neither list. Overwriting an entry
+      loses the round that bought it.
     next: <the single next action>
     notes: <sequencing (held behind #X), conflicts, disposition, residuals>
     retro: <written AT MERGE, same facts as the chat retro> rounds <R>, <N> real
@@ -221,7 +229,8 @@ until a full round is clean or only-minor — but a FOURTH round still landing r
 high/medium findings pauses the fixes for a ROOT-CAUSE-ANALYSIS agent — brief it from
 the Root-cause-analysis brief above, which is the ONLY list of prior-art sources; a
 narrower search run from memory here reports a false "none found". Act on its verdict,
-not on the round, and write it to the item's `rca:` line. A PR past ~10 rounds still drawing
+not on the round, and APPEND it as a new `rca <R>:` entry on the item (never over
+an earlier entry — the round-10 call and the re-run test read the whole history). A PR past ~10 rounds still drawing
 real high-prio findings is thrashing: stop fixing, split/re-scope/redo from the
 accumulated findings and that verdict. (3) a merge frees a hold or a slot →
 launch the next queued item per the tracking file — unless step 0 stopped you.

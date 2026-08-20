@@ -368,7 +368,9 @@ When a PR opens:
   angles, and the next patch only treats the newest angle. Launch a
   **root-cause-analysis agent** (brief in `references/templates.md`) and hold
   that round's fix until it reports. Hand it the accumulated rounds — every
-  finding, its disposition, and what each fix changed — and require two answers:
+  finding, its disposition, and what each fix changed, which is why the tracking
+  file keeps all of that per round rather than only the current one — and
+  require two answers:
   - **The cause.** The single decision — in the diff, or in the code underneath
     that the diff exposed — producing these findings, with the chain from it to
     each round's findings, and the findings it does *not* explain named as such.
@@ -400,13 +402,13 @@ When a PR opens:
 
   The verdict covers the findings the cause explains; the rest **go back to
   ordinary triage** rather than riding on it. Write the verdict, what it covers,
-  and what it leaves unexplained to the item's `rca:` line — the ~10-round call
-  below is made from that line, and so is the re-run test: one analysis per PR,
-  re-run when a later round lands **outside what `covers` records**. Test
-  against `covers`, not against the unexplained list: that list is a snapshot of
-  what was known at the time, so a finding in a genuinely new area appears on
-  neither list, and a membership test would skip exactly the re-run it exists
-  for.
+  and what it leaves unexplained to the item's `rca <R>:` line, **appended as its
+  own entry** rather than over the last one — the ~10-round call below reads the
+  whole history, and so does the re-run test: re-run when a later round lands
+  **outside the union of what those entries cover**. Test against coverage, not
+  against the unexplained list: that list is a snapshot of what was known at the
+  time, so a finding in a genuinely new area appears on neither list, and a
+  membership test would skip exactly the re-run it exists for.
 - **A PR that thrashes is a scoping bug, not a review bug.** Keep the round count
   per PR in the tracking file — compaction loses it otherwise. Rounds that
   *converge* shrink and localize; rounds that **wander** — real high-priority
