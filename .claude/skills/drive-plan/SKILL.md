@@ -427,9 +427,13 @@ Built against a GitHub-integrated remote environment. Concrete tool mapping
   resume with `SendMessage`. Root-cause analysis → `Agent` (read-only) per
   `references/convergence.md`.
 - Gate (steward-side; also you, inline) → `subscribe_pr_activity`,
-  `request_copilot_review`, `add_issue_comment` ("@codex review"),
-  `pull_request_read` (minimal fields), `add_reply_to_pull_request_comment`,
-  `resolve_review_thread`.
+  `request_copilot_review`, `add_issue_comment` ("@codex review"; also
+  creates the gate-log comment — update it in place via the platform's
+  comment-edit operation, e.g. REST
+  `PATCH /repos/{owner}/{repo}/issues/comments/{id}`; where the toolset has
+  no edit operation, post a versioned replacement log comment — the newest
+  is the record), `pull_request_read` (minimal fields),
+  `add_reply_to_pull_request_comment`, `resolve_review_thread`.
 - Preflight & merge (coordinator only) → `pull_request_read` (get /
   get_reviews — the suppressed-comment payloads live in the review bodies,
   not the threads — / get_review_comments / get_check_runs),

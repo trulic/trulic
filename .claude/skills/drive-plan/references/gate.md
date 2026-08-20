@@ -174,9 +174,11 @@ against the current head's run before any diagnosis.
 After every round, refresh your status line (it is what the coordinator polls)
 with: PR #, head SHA, round number, findings open/total, next action.
 
-**Keep the gate log on the PR.** Maintain **one** PR comment (edited in place,
-`<details>`-collapsed) holding the per-round table: source → finding one-liner
-→ disposition → fixing commit. **Findings enter the log verbatim, before
+**Keep the gate log on the PR.** Maintain **one** PR comment (edited in place
+where the environment can edit comments; otherwise post a versioned
+replacement — the newest log comment is the record), `<details>`-collapsed,
+holding the per-round table: source → finding one-liner → disposition →
+fixing commit. **Findings enter the log verbatim, before
 triage begins** — the entry precedes its disposition, which fills in as triage
 settles; a finding that never entered the log is invisible to the preflight
 and to every successor. Suppressed-comment and launched-agent findings have no

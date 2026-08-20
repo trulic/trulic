@@ -95,7 +95,9 @@ contributor-fork head via the fork's remote when it is writable, and when it
 is not, report the item BLOCKED (review-only: findings triaged and replied,
 no pushes) rather than duplicating the work into a new PR. Do NOT branch
 from the base and do NOT open a new PR; every push goes to the PR's own head
-branch so the existing PR updates and re-runs CI. Start at the gate loop,
+branch so the existing PR updates and re-runs CI. The brief's closing push
+line is overridden to match: `git push <head-remote> <pr-branch>` — "do not
+push elsewhere" then binds to that remote and branch, not to origin. Start at the gate loop,
 building fixes test-first as findings demand; with no backing issue, the
 issue-less rule above applies.
 
@@ -152,8 +154,10 @@ RECONCILE (every fire follows this; the wakeup message is a pointer only):
     the run's branch prefix AND every Adopted PR by number vs the items below
     — a PR this file doesn't know is a finding; (b) live steward sessions vs
     the items; (c) LEDGER lines vs
-    the issue tracker in BOTH directions since RUN STARTED — this file cannot
-    audit itself. Filings overtaking closures → stop sweeps, re-group open
+    the issue tracker in BOTH directions since RUN STARTED, scoped to THIS
+    RUN's issues — the items' planned mappings plus issues this run filed;
+    other contributors' unrelated activity is not ledger drift — this file
+    cannot audit itself. Filings overtaking closures → stop sweeps, re-group open
     issues by cause (keep launching the regrouped fixes — that work produces
     the next closure).
  1. Poll each live steward's status line and each open PR's CI (minimal
