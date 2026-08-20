@@ -205,9 +205,8 @@ public class ProofSurfaceNarrowingE2ETests
 
     /// <summary>
     /// The fire case through the real pipeline: the narrowing is refused at
-    /// <c>compile check</c>, so the program never reaches the encoder whose
-    /// backstop (#840) used to be the only thing standing between it and a
-    /// false <c>Verified</c>.
+    /// <c>compile check</c>, so the program never reaches the encoder backstop
+    /// (#840) at all.
     /// </summary>
     [Fact]
     public void DivisionIntoAnIntegerSlotOnAProofRow_FailsCompileCheck()

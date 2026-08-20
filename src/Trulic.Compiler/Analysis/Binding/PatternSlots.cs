@@ -209,7 +209,8 @@ internal static class PatternSlots<TSubject>
     /// Walks <paramref name="pattern"/> and records every position where the
     /// walk can descend no further, with the subject that position holds.
     /// <paramref name="isLeaf"/> is the consumer's stopping rule, asked before
-    /// any descent so a consumer that stops early sees exactly what it used to.
+    /// any descent, so this walk never descends past a position the consumer
+    /// calls a leaf.
     /// </summary>
     public static void Collect(
         AstNode pattern,

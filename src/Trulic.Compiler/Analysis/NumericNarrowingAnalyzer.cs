@@ -726,7 +726,7 @@ public static class NumericNarrowingAnalyzer
     /// <c>probes/763-a-qualified-brace-form-read-as-the-imported-shape</c> is
     /// the false refusal and
     /// <c>probes/763-a-qualified-brace-form-the-check-does-not-reach</c> is the
-    /// miss. Both reproduce unchanged before this rule existed.
+    /// miss.
     /// </para>
     /// </summary>
     private static IReadOnlyList<FieldDecl>? FieldsOf(string typeName, Context ctx) =>

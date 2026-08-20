@@ -210,8 +210,7 @@ public class CallSpellingResolutionTests
         var root = GoldenFile.RepoRoot();
         // `probes/` is swept too. It is where this repo commits the spellings
         // that are hard, so a sweep that excludes it measures a narrower set
-        // than the rule it certifies — and the counterexample to the invariant
-        // this file used to assert lives there.
+        // than the rule it certifies.
         string[] gated = ["examples", "stdlib", "patterns", "samples", "src", "probes"];
         var parsed = new List<(string, ModuleDecl)>();
 

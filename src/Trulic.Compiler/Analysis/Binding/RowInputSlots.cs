@@ -97,14 +97,12 @@ internal static class RowInputSlots
     /// order, then the declaration's capabilities in declaration order. Null
     /// past both.
     /// <para>
-    /// This alignment is the one <c>ManifestEmitter.BuildFunctionCall</c>
-    /// target-types each positional argument with, and it is read from here
-    /// rather than restated there. Restating it is how the trailing capability
-    /// positions came to be lowered through the capability's type while
-    /// analysis checked nothing at all: a zoneless literal reached the
-    /// <c>Instant</c> parse's <c>AssumeUniversal</c> with <c>compile check</c>
-    /// clean. <c>CapabilityVocabularyAgreementTests</c> crosses the supply form
-    /// with every surface that declares a capability.
+    /// <c>ManifestEmitter.BuildFunctionCall</c> target-types each positional
+    /// argument from this answer rather than from a second copy of the
+    /// arithmetic, so a trailing capability position is typed by analysis and
+    /// lowered by codegen as one slot.
+    /// <c>CapabilityVocabularyAgreementTests</c> crosses the supply form with
+    /// every surface that declares a capability.
     /// </para>
     /// </summary>
     public static RowSlot? PositionalSlot(FunctionDecl fn, int positionalIndex)

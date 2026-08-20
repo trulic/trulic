@@ -1456,8 +1456,8 @@ public class NumericNarrowingAnalyzerTests
     /// <para>
     /// <paramref name="narrowing"/> switches the slot between an integer one and
     /// a <c>Decimal</c> one; the division is written either way, so a cell that
-    /// goes silent did so because the SLOT is not integer-typed and not because
-    /// the door stopped being walked.
+    /// goes silent did so because the SLOT is not integer-typed, not because
+    /// the door is unwalked.
     /// </para>
     /// </summary>
     private static (string Declarations, string Use)? DoorParts(SyntaxDoor door, bool narrowing)
@@ -1847,11 +1847,10 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
-    /// A qualified variant construction and a qualified error form fired on
-    /// NOTHING before this change: the walk read their heads as calls, found no
-    /// function, and declined. They are new firing positions even though the
-    /// code around them is old, so the corpus is no evidence for them
-    /// (AGENTS.md) and their silence is written out explicitly.
+    /// A qualified variant construction and a qualified error form are firing
+    /// positions the corpus is no evidence for (AGENTS.md): it holds no such
+    /// spelling this rule can fire on, so the silence is written out here
+    /// explicitly rather than inferred from a clean sweep.
     /// </summary>
     [Theory]
     [InlineData("Integer", "6 / 2 rounded Floor to 0")]
@@ -2030,9 +2029,8 @@ public class NumericNarrowingAnalyzerTests
     /// <c>Test.Library.LibraryFunctions.Ready(...)</c>. So the call door must
     /// answer with the function's <c>Integer</c> slot.
     /// <para>
-    /// This test previously asserted the opposite, on the stated rationale that
-    /// "the expression names the VARIANT" — which the emitted code contradicts.
-    /// It is the case that made the poison look justified.
+    /// The spelling alone does not say which construct it names; the emitted
+    /// code does, and it is the authority (ADR-0030).
     /// </para>
     /// </summary>
     [Fact]
@@ -2211,13 +2209,11 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
-    /// `RowInputSlots.ResolveEntry` is a SHARED owner: extracting it moved a
-    /// decision that `TypeChecker.CheckTransitionVerifyInputs` had already made
-    /// for itself, so the extraction has to be measured in both directions —
-    /// the one-claimant path must resolve exactly the entry the old inline
-    /// `matching.Count == 1 ? matching[0] : null` resolved, and the ambiguous
-    /// path must still decline. An extraction that changed either would move a
-    /// second rule (TRULIC2099) silently.
+    /// `RowInputSlots.ResolveEntry` is a SHARED owner: the narrowing rule and
+    /// `TypeChecker.CheckTransitionVerifyInputs` both read it, so both
+    /// directions are asserted here — the one-claimant path resolves that
+    /// entry, and the ambiguous path declines. A change to either moves
+    /// TRULIC2099 as well as TRULIC2076.
     /// </summary>
     [Fact]
     public void ResolveEntry_ReturnsTheOneClaimant_AndDeclinesOnTwo()
