@@ -78,8 +78,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ManifestEmitter` had stated it separately and disagreed about the type
   (`Instant`, which is what the emitted `DateTimeOffset` parameter is the
   mapping of, against `DateTime`), about which label casings they matched, and
-  about what to do with a name neither declares. A row labelled `MOMENT:` had
-  been emitting the named argument `mOMENT`, which names no parameter.
+  about what to do with a name neither declares. The casing half was a defect
+  and is listed under Fixed. The type half is a form correction with no
+  observable difference: the emitted argument now parses into the parameter's
+  own `DateTimeOffset` rather than into a `System.DateTime` converted to one,
+  and for every literal the slot admits the two denote the same instant in every
+  time zone — `TRULIC2105` refuses the zoneless literal that would separate
+  them, and `CapabilityVocabularyAgreementTests` pins that refusal at this slot.
+  `manifest-capabilities.txt` pins the emitted argument, which nothing did
+  before.
 - **BREAKING: `Zone`, `DayOfWeek` and the civil components** (#795, ADR-0029).
   A rule could not read a calendar. The host computed "is this Sunday after
   02:00 in Stockholm" and passed the answer in. The rule now states the
@@ -594,6 +601,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Money.public.txt` ABI pin is retired.
 
 ### Fixed
+
+- **A `verify` row's capability label reached the host under the label's own
+  casing** (#839). The emitted parameter is built from the DECLARED capability
+  name, so a row written `MOMENT:` or `causeid:` emitted the named argument
+  `mOMENT` / `causeid`, which names no parameter: the module passed
+  `compile check` and the generated C# was `CS1739`. Every casing is accepted at
+  analysis, so every casing now resolves to the declared capability before it is
+  camel-cased. `probes/839-a-capability-label-in-any-casing` classifies the
+  program in both directions, and `manifest-capabilities.txt` pins the emitted
+  argument.
 
 - **Test Explorer groups a Trulic row by module and then by declaration**
   (ADR-0025). A run over 308 rows drew `<Empty Namespace>`, `<Empty Class>`

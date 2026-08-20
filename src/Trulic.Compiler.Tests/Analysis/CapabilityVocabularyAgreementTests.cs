@@ -105,6 +105,45 @@ public class CapabilityVocabularyAgreementTests
         Assert.Null(ManifestEmitter.CapabilityTypeRef("NotACapability"));
     }
 
+    /// <summary>
+    /// The `Moment` slot admits no zoneless literal, and this rule is what keeps
+    /// the emitted coercion honest rather than merely well-typed. The row's
+    /// literal is lowered through the capability's declared type, so an
+    /// `Instant` parse carries `AssumeUniversal` — which would read a zoneless
+    /// literal as UTC instead of refusing it. `TRULIC2105` at analysis is the
+    /// only thing standing between an author and that silent reading, so it is
+    /// pinned HERE, against the capability slot, and not only against a field.
+    /// <para>
+    /// Measured across `UTC`, `Pacific/Midway`, `Pacific/Kiritimati` and
+    /// `Europe/Stockholm`: for a ZONED literal every parse form of this slot
+    /// denotes the same instant, and only a zoneless one is machine-dependent.
+    /// That is why this refusal, and not the parse form, is the correctness
+    /// boundary — and why the three timezone CI jobs cannot stand in for it.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("\"2026-01-20T12:00:00\"", true)]
+    [InlineData("\"2026-01-20T12:00:00Z\"", false)]
+    [InlineData("\"2026-01-20T12:00:00+02:00\"", false)]
+    public void AZonelessLiteral_CannotReachAnInstantCapabilitySlot(string literal, bool refused)
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Test.Cap
+            contextual Stamp(userId: String): String
+              using [Moment]
+              verify "stamp" {
+                ("u", moment: {{literal}}) == "u"
+              }
+            {
+              return userId;
+            }
+            """)]).Diagnostics;
+
+        Assert.Equal(
+            refused,
+            diagnostics.Any(d => d.Code == DiagnosticCodes.InstantLiteralWithoutOffset));
+    }
+
     private static List<Diagnostic> Diagnose(string usingClause) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
             module Test.Cap

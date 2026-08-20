@@ -73,4 +73,41 @@ public class ManifestEmitterGoldenTests
             "DomainOutcome-aware manifest output drift — a verify Run body's " +
             "DomainOutcome/Result unwrap or emits-field mismatch rendering changed.");
     }
+
+    /// <summary>
+    /// Pins the whole manifest emitted for a <c>contextual</c> function, which
+    /// is where a capability INPUT is lowered. The sibling
+    /// <c>CodegenSnapshotTests</c> golden covers the same fixture's declaration
+    /// side — the parameter's type, its camel-cased name, and the
+    /// <c>ToUniversalTime</c> normalization — and stops there, because
+    /// <c>CSharpEmitter</c> does not emit the manifest. So the argument a verify
+    /// row's <c>moment:</c> becomes was pinned by nothing, and a divergence
+    /// between the type analysis binds that input into and the type codegen
+    /// coerced it to lived in the emitted C# of two shipped examples until a
+    /// review found it (#839).
+    /// <para>
+    /// Two facts only this golden carries: the argument is the coercion for the
+    /// capability's DECLARED Trulic type (<c>Instant</c>, whose C# mapping is
+    /// the parameter's own <c>DateTimeOffset</c>), and the emitted argument NAME
+    /// is the declared capability camel-cased rather than the row's label —
+    /// the row spelling <c>MOMENT:</c> must still reach the parameter
+    /// <c>moment</c>.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void CapabilityManifest_MatchesGolden()
+    {
+        var source = File.ReadAllText(Path.Combine(CodegenSnapshotsDir, "capabilities.trulic"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+        var module = TrulicParser.Parse(source);
+
+        var outputs = ManifestEmitter.Emit(module).ToList();
+        Assert.Single(outputs);
+
+        var rendered = $"// HintName: {outputs[0].HintName}\n{outputs[0].SourceText}";
+        GoldenFile.AssertMatches(
+            Path.Combine(CodegenSnapshotsDir, "manifest-capabilities.txt"), rendered,
+            "Capability manifest output drift — the type a capability input is " +
+            "coerced through, or the argument name it is passed under, changed.");
+    }
 }
