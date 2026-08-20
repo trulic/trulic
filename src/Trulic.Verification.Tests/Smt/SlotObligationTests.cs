@@ -73,10 +73,13 @@ public class SlotObligationTests
     /// A fixture that writes a division into an integer slot is refused at
     /// <c>compile check</c> (TRULIC2076, #839). That tier is the author's
     /// diagnostic and is not what this class tests: the encoder's refusal is
-    /// the backstop ADR-0009 puts underneath it, and it is reached by callers
-    /// that run no <c>compile check</c> at all — the mutation runner and the
-    /// equivalence prover synthesize rows straight into the encoder — so
-    /// dropping it would reopen #838 for them. The two tiers are also not the
+    /// the backstop ADR-0009 puts underneath it, and it is reached with no
+    /// <c>compile check</c> in the path at all: <c>SmtEquivalenceProver</c>
+    /// builds a <c>ModuleAnalysis</c> and calls
+    /// <c>ProofDischargeEngine.Discharge</c>, so dropping the encoder's refusal
+    /// would reopen #838 for it. (The mutation runner does analyse each
+    /// variant — <c>MutationRunner</c> classifies an analysis-rejected variant
+    /// as Distinguished before the encoder — so it is not an example of this.) The two tiers are also not the
     /// same rule: a <c>Decimal</c> binding written into an <c>Integer</c> slot
     /// carries no division, passes <c>compile check</c>, and is refused by the
     /// encoder alone — which the grid's <c>decimal</c> / <c>money</c> cells

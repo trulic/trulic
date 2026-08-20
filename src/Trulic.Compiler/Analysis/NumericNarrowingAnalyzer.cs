@@ -77,24 +77,28 @@ public static class NumericNarrowingAnalyzer
     /// </summary>
     private enum Surface { Executable, Proof, Conjecture }
 
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable symbols)
+    public static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         if (symbols is null) throw new System.ArgumentNullException(nameof(symbols));
 
         var diagnostics = new List<Diagnostic>();
+        var modules = allModules ?? [module];
 
-        // Module-local functions, for resolving a call's parameter types (first
-        // declaration wins on a duplicate name, matching symbol registration).
-        var functionsByName = new Dictionary<string, FunctionDecl>();
-        foreach (var f in module.Declarations.OfType<FunctionDecl>())
-            if (!functionsByName.ContainsKey(f.Name))
-                functionsByName[f.Name] = f;
+        // First wins on a duplicate module name, matching how `ModuleAnalysis`
+        // indexes the same set. A duplicated name is TRULIC2060's business and
+        // this rule must not throw on a program it is only inspecting.
+        var lookup = new Dictionary<string, ModuleDecl>(System.StringComparer.Ordinal);
+        foreach (var m in modules)
+            if (!lookup.ContainsKey(m.Name))
+                lookup[m.Name] = m;
 
         var ctx = new Context(
             symbols,
-            functionsByName,
-            new HashSet<AstNode>(ByReference.Instance),
+            ModuleAnalysis.Build(module, modules),
+            lookup,
+            module.Name,
             diagnostics);
 
         // A transition verify row's single input is a synthesized `CallExpr`
@@ -118,7 +122,9 @@ public static class NumericNarrowingAnalyzer
                 {
                     if (RowInputSlots.TransitionRowHead(assertion) is not { } head)
                         continue;
-                    ctx.NotCalls.Add(head);
+                    // The head is not declined by identity any more: its entry
+                    // name is a spelling `CallParameterSlots` poisons, because a
+                    // transition entry claims it too.
                     // The slot's owner is the entry the row names, not the
                     // entity: `amount` is a parameter of `Pay`, and `Order`
                     // declares no such thing for an author to find.
@@ -162,14 +168,15 @@ public static class NumericNarrowingAnalyzer
         foreach (var (root, kind) in ExpressionRootEnumerator.ClaimRoots(module))
         {
             claimNodes.Add(root.Node);
-            WalkValueSites(root.Node, ctx with { Surface = SurfaceOf(kind) });
+            WalkValueSites(
+                root.Node, ctx with { Surface = SurfaceOf(kind), Scope = root.Scope });
         }
 
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
             if (claimNodes.Contains(root.Node))
                 continue;
-            WalkValueSites(root.Node, ctx);
+            WalkValueSites(root.Node, ctx with { Scope = root.Scope });
         }
 
         return diagnostics;
@@ -225,18 +232,9 @@ public static class NumericNarrowingAnalyzer
     /// <summary>Threaded state — the symbol table (alias / field / callee
     /// resolution), the module's functions, the call-SHAPED nodes that are not
     /// calls, and the diagnostic sink.</summary>
-    private sealed record Context(
-        SymbolTable Symbols,
-        IReadOnlyDictionary<string, FunctionDecl> Functions,
-        HashSet<AstNode> NotCalls,
-        List<Diagnostic> Diagnostics)
-    {
-        public Surface Surface { get; init; } = Surface.Executable;
-    }
-
     /// <summary>Identity, not value: two structurally identical nodes at
-    /// different positions are different nodes, and only the one actually
-    /// synthesized by a transition row is declined.</summary>
+    /// different positions are different nodes, and only the root actually
+    /// yielded as a claim is skipped in the module-wide pass.</summary>
     private sealed class ByReference : IEqualityComparer<AstNode>
     {
         public static readonly ByReference Instance = new();
@@ -244,6 +242,26 @@ public static class NumericNarrowingAnalyzer
         public int GetHashCode(AstNode obj) =>
             System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
+
+    private sealed record Context(
+        SymbolTable Symbols,
+        ModuleAnalysis? Analysis,
+        IReadOnlyDictionary<string, ModuleDecl>? ModuleLookup,
+        string? ConsumingModule,
+        List<Diagnostic> Diagnostics)
+    {
+        public Surface Surface { get; init; } = Surface.Executable;
+
+        /// <summary>The value scope visible at the root being walked. A
+        /// pattern's SUBJECT is usually a bound name — a parameter, a
+        /// <c>forall</c> binding — so typing it needs the scope the root
+        /// carries, and the enumerator that yields the root is what knows
+        /// it.</summary>
+        public IReadOnlyDictionary<string, string> Scope { get; init; } =
+            new Dictionary<string, string>(0, System.StringComparer.Ordinal);
+    }
+
+
 
     // -------------------------------------------------------------------------
     // Return positions (mirrors BlockReturnSemantics / TaintAnalyzer)
@@ -429,7 +447,7 @@ public static class NumericNarrowingAnalyzer
         {
             case ConstructExpr construct:
             {
-                var declFields = FieldsOf(construct.Type.Name, ctx.Symbols);
+                var declFields = FieldsOf(construct.Type.Name, ctx);
                 if (declFields is not null)
                 {
                     foreach (var assignment in construct.Assignments)
@@ -448,58 +466,145 @@ public static class NumericNarrowingAnalyzer
                 break;
             }
 
-            case CallExpr call when !ctx.NotCalls.Contains(call)
-                                    && ResolveCallee(call.Target, ctx) is { } callee
-                                    && callee.Params.Count == call.Arguments.Count:
+            // ADR-0013 gives a function call, a variant construction, an error
+            // form, a record construction and a pattern destructuring ONE
+            // syntax, so "is this node a call" is not a question about the
+            // node. `CallParameterSlots` answers about the SPELLING, from the
+            // declarations, and declines where the spelling names more than one
+            // thing — which is what closes this door rather than a list of
+            // nodes to skip.
+            case CallExpr call when ctx.Analysis?.CallParameterSlots(call.Target) is { } slots
+                                    && slots.Count == call.Arguments.Count:
             {
                 for (var i = 0; i < call.Arguments.Count; i++)
-                    CheckValue(call.Arguments[i], callee.Params[i].Type, ctx,
-                        $"parameter '{callee.Params[i].Name}' of function '{callee.Name}'");
+                    CheckValue(call.Arguments[i], slots[i].Type, ctx,
+                        $"parameter '{slots[i].Name}' of {DescribeCallee(call.Target)}");
                 break;
             }
+
+            // A variant construction and an error form are the same syntax as a
+            // call, and `CallParameterSlots` poisons their spellings rather
+            // than answering — correctly, since they are not functions. Their
+            // payload slots are real, though, and the owner-qualified index is
+            // the same one the pattern door reads. Only a QUALIFIED spelling is
+            // checkable: a bare `Ready(…)` names no owner, and the bare-name
+            // index is poisoned across unions by design.
+            case CallExpr ctorCall when ctx.Analysis is not null
+                                        && VariantPayloadSlots(ctorCall, ctx.Analysis) is { } payloads:
+            {
+                for (var i = 0; i < ctorCall.Arguments.Count && i < payloads.Count; i++)
+                {
+                    if (payloads[i] is not { } declared)
+                        continue;
+                    CheckValue(ctorCall.Arguments[i], TypeRef.Simple(declared), ctx,
+                        $"payload {i + 1} of {DescribeCallee(ctorCall.Target)}");
+                }
+                break;
+            }
+
+            // A `match`/`table` pattern is a binder, so the evaluated walk below
+            // never reaches it — correctly, because a pattern head resolved by
+            // NAME lands on whatever function shares it. Its positions are real
+            // typed slots, though, so they are read from the binder's
+            // subject-typed owner instead of skipped.
+            case MatchExpr match:
+                foreach (var arm in match.Arms)
+                    CheckPatternSlots(arm.Pattern, match.Subject, ctx);
+                break;
+
+            case TableExpr table:
+                foreach (var row in table.Rows)
+                    for (var i = 0; i < row.Patterns.Count && i < table.InputVars.Count; i++)
+                        CheckPatternSlots(row.Patterns[i], table.InputVars[i], ctx);
+                break;
         }
 
         foreach (var child in AstWalk.EvaluatedChildren(node))
             WalkValueSites(child, ctx);
     }
 
-    /// <summary>Resolves a call target to its declaring function (module-local
-    /// first, then imported / alias-qualified). Non-function targets — variant
-    /// constructors, intrinsics, unresolved names — return <c>null</c> and are
-    /// not argument-checked.
-    /// <para>
-    /// Resolution is by NAME, so it can only answer for a node that is a call.
-    /// The caller owes it that: a call-SHAPED node that is not one — the
-    /// synthesized head of a transition verify row — is declined before this
-    /// runs, because a name plus an arity is not a positive identification and
-    /// pairing them reports against a declaration the row never names.
-    /// </para></summary>
-    private static FunctionDecl? ResolveCallee(AstNode target, Context ctx)
+    /// <summary>
+    /// Checks the narrowing at every position a destructuring pattern binds
+    /// into. The walk and the four conditions that type each position are
+    /// <see cref="PatternSlots{TSubject}"/>'s (#680); this rule supplies only
+    /// its own stopping rule — a value it can classify — and reads the declared
+    /// slot back off the result.
+    /// </summary>
+    private static void CheckPatternSlots(AstNode pattern, AstNode subject, Context ctx)
     {
-        switch (target)
+        if (ctx.Analysis is null)
+            return;
+
+        var subjectType = ExpressionTypes.ResolveDeclaredType(subject, ctx.Scope, ctx.Analysis);
+        if (subjectType is null)
+            return;
+
+        var resolver = new DeclaredTypeSubjects(ctx.Symbols, ctx.ModuleLookup, ctx.ConsumingModule);
+        if (resolver.Resolve(subjectType) is not { } subjectSubject)
+            return;
+
+        var slots = new List<PatternSlots<DeclaredTypeSubject>.Slot>();
+        PatternSlots<DeclaredTypeSubject>.Collect(
+            pattern,
+            subjectSubject,
+            describes: null,
+            ctx.Analysis,
+            resolver,
+            new PatternScope(null, ctx.ModuleLookup, ctx.ConsumingModule),
+            static node => ClassifyExpr(node) is not NumericClass.Unknown
+                           || ContainsPlainDivision(node),
+            slots);
+
+        foreach (var slot in slots)
         {
-            case IdentifierExpr id:
-                if (ctx.Functions.TryGetValue(id.Name, out var local))
-                    return local;
-                return ctx.Symbols.ResolveFunction(id.Name)?.Declaration as FunctionDecl;
-
-            case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-            {
-                var name = qid.Parts[^1];
-                var qualifier = string.Join(".", qid.Parts.Take(qid.Parts.Count - 1));
-                if (ctx.Symbols.ResolveFunction(qualifier + "." + name)?.Declaration is FunctionDecl direct)
-                    return direct;
-                var last = qid.Parts[^2];
-                return ctx.Symbols.ResolveFunction(last + "." + name)?.Declaration as FunctionDecl;
-            }
-
-            default:
-                return null;
+            if (slot.Subject?.Identity.TerminalTypeName is not { } declared || slot.Describes is null)
+                continue;
+            ReportIfNarrowing(slot.Node, TypeRef.Simple(declared), ctx, slot.Describes);
         }
     }
 
-    private static IReadOnlyList<FieldDecl>? FieldsOf(string typeName, SymbolTable symbols) =>
-        symbols.ResolveType(typeName)?.Declaration switch
+    /// <summary>
+    /// The declared payload types of the variant a QUALIFIED construction
+    /// names, or null to decline. Owner-qualified, so a variant name two unions
+    /// share is read against the one the spelling names rather than a poisoned
+    /// bare key — the same key the pattern door uses, so a value and a pattern
+    /// over one variant cannot be typed differently.
+    /// </summary>
+    private static List<string?>? VariantPayloadSlots(CallExpr call, ModuleAnalysis analysis)
+    {
+        if (call.Target is not QualifiedIdentifierExpr qualified || qualified.Parts.Count < 2)
+            return null;
+        if (ExpressionTypes.PatternUnionOwner(call.Target) is not { } owner)
+            return null;
+
+        var variant = qualified.Parts[^1];
+        var payloads = new List<string?>(call.Arguments.Count);
+        var any = false;
+        for (var i = 0; i < call.Arguments.Count; i++)
+        {
+            var declared = analysis.VariantPayloadTypeName(owner, variant, i);
+            any |= declared is not null;
+            payloads.Add(declared);
+        }
+        return any ? payloads : null;
+    }
+
+    /// <summary>Names the callee for a message. The SPELLING is what the author
+    /// wrote and what the owner keyed, so it is what a reader greps.</summary>
+    private static string DescribeCallee(AstNode target) => target switch
+    {
+        IdentifierExpr id => $"function '{id.Name}'",
+        QualifiedIdentifierExpr q => $"function '{string.Join(".", q.Parts)}'",
+        _ => "the callee",
+    };
+
+    /// <summary>The declared fields a construction's type name owns, or null to
+    /// decline. A spelling a CONSTRUCTOR form also claims is not a record
+    /// construction (ADR-0013), and the call index already knows which
+    /// spellings those are — asking it keeps the two doors answering from one
+    /// set of declarations.</summary>
+    private static IReadOnlyList<FieldDecl>? FieldsOf(string typeName, Context ctx) =>
+        ctx.Symbols.ResolveType(typeName)?.Declaration switch
         {
             ShapeDecl s => s.Fields,
             EntityDecl e => e.Fields,

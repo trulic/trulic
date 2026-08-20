@@ -149,6 +149,7 @@ internal sealed class ModuleAnalysis
     // whose return type is GENERIC, is removed so the call un-types and every
     // consumer refuses honestly rather than reason over the wrong domain (#603).
     private readonly IReadOnlyDictionary<string, string> _callReturnTypes;
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<ParamDecl>> _callParameterSlots;
 
     // The BUILT-IN type names this module's scope rebinds to a declaration of
     // its own (or one an import brings). A resolver that SYNTHESISES such a
@@ -177,6 +178,7 @@ internal sealed class ModuleAnalysis
         IReadOnlyCollection<string> declaredAggregates,
         IReadOnlyCollection<string> declaredNonAggregates,
         IReadOnlyDictionary<string, string> callReturnTypes,
+        IReadOnlyDictionary<string, IReadOnlyList<ParamDecl>> callParameterSlots,
         IReadOnlyCollection<string> reboundBuiltInNames,
         IReadOnlyCollection<string> declarationClaimedBuiltInNames)
     {
@@ -195,6 +197,7 @@ internal sealed class ModuleAnalysis
         _declaredAggregates = declaredAggregates;
         _declaredNonAggregates = declaredNonAggregates;
         _callReturnTypes = callReturnTypes;
+        _callParameterSlots = callParameterSlots;
         _reboundBuiltInNames = reboundBuiltInNames;
         _declarationClaimedBuiltInNames = declarationClaimedBuiltInNames;
     }
@@ -707,8 +710,169 @@ internal sealed class ModuleAnalysis
             withCallReturnTypes
                 ? BuildCallReturnTypes(module, byName, allModules)
                 : new Dictionary<string, string>(StringComparer.Ordinal),
+            BuildCallParameterSlots(module, byName),
             VariantDomains.ReboundBuiltInNames(module, byName),
             VariantDomains.DeclarationClaimedBuiltInNames(module, byName));
+    }
+
+    /// <summary>
+    /// The declared PARAMETER slots of the function a call target names, or
+    /// <see langword="null"/> when this module cannot resolve the spelling to
+    /// exactly one function's signature. Declined, never guessed.
+    /// <para>
+    /// This is the SLOT question, not the value question, so it declines on a
+    /// different set than <see cref="CallReturnTypeName"/>: a <c>rejects</c>,
+    /// <c>extern</c>, generic-returning or emitting callee still declares its
+    /// parameters plainly, and those poisons are about what a call's VALUE is.
+    /// What it adds instead is the ADR-0013 poison. One syntax spells a
+    /// function call, a variant construction, an error form, a record
+    /// construction and a pattern destructuring, so a spelling that a visible
+    /// variant, error form or transition entry ALSO claims names no single
+    /// declaration and must answer for none — reading the function anyway
+    /// checked arguments against a signature the program never selected and
+    /// reported a non-overridable error against it.
+    /// </para>
+    /// <para>
+    /// Measured before it was adopted: across <c>examples</c>, <c>stdlib</c>,
+    /// <c>patterns</c>, <c>samples</c>, <c>probes</c> and the dogfooded
+    /// <c>src/**</c>, four spellings collide and all four are adversarial
+    /// probes whose purpose is that the spelling is ambiguous. The rule costs
+    /// nothing on shipped code; <c>CallParameterSlotPoisonTests</c> re-takes
+    /// that measurement.
+    /// </para>
+    /// </summary>
+    public IReadOnlyList<ParamDecl>? CallParameterSlots(AstNode target) => target switch
+    {
+        IdentifierExpr id =>
+            _callParameterSlots.TryGetValue(id.Name, out var bare) ? bare : null,
+        QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
+            _callParameterSlots.TryGetValue(string.Join(".", q.Parts), out var qualified)
+                ? qualified : null,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Indexes the declared parameter list of every function this module can
+    /// NAME, under every spelling it can write it — the same visibility and
+    /// spelling discipline as <see cref="BuildCallReturnTypes"/>, read from the
+    /// same import owner so the two cannot disagree about what names an import.
+    /// </summary>
+    private static Dictionary<string, IReadOnlyList<ParamDecl>> BuildCallParameterSlots(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        var slots = new Dictionary<string, IReadOnlyList<ParamDecl>>(StringComparer.Ordinal);
+        var poisoned = new HashSet<string>(StringComparer.Ordinal);
+
+        void Offer(string key, FunctionDecl fn)
+        {
+            // A generic parameter's declared type is a name this index cannot
+            // carry, for the same reason a generic RETURN is not indexed.
+            foreach (var p in fn.Params)
+            {
+                if (p.Type.TypeArgs.Count > 0)
+                {
+                    poisoned.Add(key);
+                    return;
+                }
+            }
+
+            if (slots.TryGetValue(key, out var seen))
+            {
+                if (!SameSignature(seen, fn.Params))
+                    poisoned.Add(key);
+                return;
+            }
+            slots[key] = fn.Params;
+        }
+
+        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+            Offer(fn.Name, fn);
+
+        foreach (var import in module.Imports)
+        {
+            if (!byName.TryGetValue(import.ModulePath, out var source)
+                || ReferenceEquals(source, module))
+            {
+                continue;
+            }
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
+            foreach (var fn in source.Declarations.OfType<FunctionDecl>())
+            {
+                if (selected is not null && !selected.Contains(fn.Name))
+                    continue;
+                Offer(fn.Name, fn);
+                foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                    Offer(qualifier + "." + fn.Name, fn);
+            }
+        }
+
+        // ADR-0013: one syntax, five constructs. A spelling any CONSTRUCTOR
+        // form claims is not a function spelling, whatever else claims it.
+        // Variant names come from the variant-domain owner (#613), never the
+        // raw AST: a poison set that UNDER-reports is the unsafe direction —
+        // an injected `InvalidState` or an extern fault sharing a function's
+        // name would go unpoisoned and the index would answer for it.
+        foreach (var owner in VisibleVariantOwners(module, byName))
+            foreach (var variant in owner.EffectiveVariants)
+                poisoned.Add(variant.Name);
+
+        // A transition entry is the fifth constructor form and has no variant
+        // domain; it is read from the declaration that owns the block.
+        foreach (var source in VisibleTransitionOwners(module, byName))
+            foreach (var entry in source.Entries)
+                poisoned.Add(entry.Name);
+
+        foreach (var key in poisoned)
+            slots.Remove(key);
+        return slots;
+    }
+
+    /// <summary>The transition blocks a module can NAME — its own and those of
+    /// the shapes/entities its direct imports expose.</summary>
+    private static IEnumerable<TransitionsBlock> VisibleTransitionOwners(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        foreach (var block in TransitionOwners(module))
+            yield return block;
+        foreach (var import in module.Imports)
+        {
+            if (!byName.TryGetValue(import.ModulePath, out var source)
+                || ReferenceEquals(source, module))
+            {
+                continue;
+            }
+            foreach (var block in TransitionOwners(source))
+                yield return block;
+        }
+    }
+
+    private static IEnumerable<TransitionsBlock> TransitionOwners(ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var transitions = decl switch
+            {
+                ShapeDecl shape => shape.Transitions,
+                EntityDecl entity => entity.Transitions,
+                _ => null,
+            };
+            if (transitions is not null)
+                yield return transitions;
+        }
+    }
+
+    private static bool SameSignature(IReadOnlyList<ParamDecl> a, IReadOnlyList<ParamDecl> b)
+    {
+        if (a.Count != b.Count)
+            return false;
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (!SameDeclaredType(a[i].Type, b[i].Type))
+                return false;
+        }
+        return true;
     }
 
     /// <summary>

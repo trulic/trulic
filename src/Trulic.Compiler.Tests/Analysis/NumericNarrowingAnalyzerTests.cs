@@ -1109,6 +1109,152 @@ public class NumericNarrowingAnalyzerTests
         Assert.DoesNotContain("Children", called);
     }
 
+    // --- The six doors ADR-0013 opens -----------------------------------------
+
+    /// <summary>
+    /// The constructs that share ONE syntax (ADR-0013). A head followed by
+    /// parentheses or braces is any of these, so "is this node a call" is not a
+    /// question about the node — it is a question about what the SPELLING
+    /// names, and every door has to answer it from the declarations.
+    /// </summary>
+    public enum SyntaxDoor
+    {
+        FunctionCall,
+        VariantConstruction,
+        ErrorForm,
+        RecordConstruction,
+        PatternDestructuring,
+        TransitionRowHead,
+    }
+
+    /// <summary>
+    /// Each door twice: a NARROWING spelling that must be reported, and the
+    /// same door over a slot that is not integer-typed, which must stay silent.
+    /// Clean is the default — a door is silent unless its own fixture writes
+    /// the narrowing into an integer slot.
+    /// </summary>
+    public static TheoryData<SyntaxDoor, bool> DoorCells()
+    {
+        var data = new TheoryData<SyntaxDoor, bool>();
+        foreach (SyntaxDoor door in Enum.GetValues<SyntaxDoor>())
+            foreach (var narrowing in new[] { true, false })
+                data.Add(door, narrowing);
+        return data;
+    }
+
+    /// <summary>
+    /// The fixture for one door. <paramref name="narrowing"/> switches the slot
+    /// between an integer one and a `Decimal` one; the division is written
+    /// either way, so a cell that goes silent did so because the SLOT is not
+    /// integer-typed and not because the door stopped being walked.
+    /// </summary>
+    private static string DoorFixture(SyntaxDoor door, bool narrowing)
+    {
+        var slot = narrowing ? "Integer" : "Decimal";
+        var lit = narrowing ? "2" : "2.0";
+
+        return door switch
+        {
+            SyntaxDoor.FunctionCall => $$"""
+                module Test.Narrow
+                pure Sink(k: {{slot}}): {{slot}} { return k; }
+                pure F(a: Integer): Decimal { return Sink(a / 2) + 0.0; }
+                """,
+
+            SyntaxDoor.VariantConstruction => $$"""
+                module Test.Narrow
+                union Signal {
+                  Idle
+                  Ready(Amount: {{slot}})
+                }
+                pure F(a: Integer): Signal { return Signal.Ready(a / 2); }
+                """,
+
+            SyntaxDoor.ErrorForm => $$"""
+                module Test.Narrow
+                error E { Bad(Amount: {{slot}}) }
+                pure F(a: Integer): Integer
+                  rejects E
+                  check a > 0 rejects E.Bad(a / 2)
+                { return a; }
+                """,
+
+            SyntaxDoor.RecordConstruction => $$"""
+                module Test.Narrow
+                shape Box { Size: {{slot}} }
+                pure F(a: Integer): Box { return Box { Size: a / 2 }; }
+                """,
+
+            SyntaxDoor.PatternDestructuring => $$"""
+                module Test.Narrow
+                union Signal {
+                  Idle
+                  Ready(Amount: {{slot}})
+                }
+                pure F(s: Signal): Integer
+                {
+                  return match s {
+                    Ready({{lit}} / 1) => 1
+                    _ => 0
+                  };
+                }
+                """,
+
+            SyntaxDoor.TransitionRowHead => $$"""
+                module Test.Narrow
+                union St {
+                  Start
+                  Done
+                }
+                entity Doc {
+                  Id: Uuid
+                  Status: St
+                  Amount: {{slot}}
+                  example Start {
+                    Id: "11111111-1111-1111-1111-111111111111"
+                    Status: St.Start
+                    Amount: {{lit}}
+                  }
+                  transitions on Status {
+                    Go(next: {{slot}}) {
+                      Start => Done
+                        with { Amount: next }
+                    }
+
+                    verify "go" { Go(Doc.Start, 10 / 4) is { Amount: {{lit}} } }
+                  }
+                }
+                """,
+
+            _ => throw new ArgumentOutOfRangeException(nameof(door)),
+        };
+    }
+
+    /// <summary>
+    /// Every door reports the narrowing, and every door is silent where the
+    /// slot is not integer-typed. One resolver answers all six from the
+    /// declarations, so a door that silently stops being asked fails here
+    /// rather than becoming a false negative nobody sees.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(DoorCells))]
+    public void EverySyntaxDoor_ReportsANarrowing_AndIsSilentOnADecimalSlot(
+        SyntaxDoor door, bool narrowing)
+    {
+        var diags = Analyze(DoorFixture(door, narrowing));
+
+        if (!narrowing)
+        {
+            Assert.Empty(diags);
+            return;
+        }
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Contains("'Integer'", d.Message);
+        Assert.True(d.Location.Line > 0 && d.Location.Column > 0, "location should be populated");
+    }
+
     // --- Transition-entry resolution ------------------------------------------
 
     /// <summary>Whether the entry name a transition row writes identifies

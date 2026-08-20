@@ -2047,6 +2047,14 @@ private static void CollectLiteralSites(
     /// resolution — the domain model, alias walking and effective-variant
     /// enumeration all stay where they were, which is what makes the extraction
     /// behaviour-preserving by construction rather than by argument.
+    /// <para>
+    /// <b>It lives here, not in <c>Binding/</c>, on purpose.</b>
+    /// <see cref="DomainOfDeclaredType"/> is private to this analyzer, and
+    /// moving it would drag <see cref="SubjectDomain"/> and its 25 usages, the
+    /// alias walk and the exhaustiveness model along with it — a change about
+    /// slots putting a shipped exhaustiveness diagnostic in motion. Tidying
+    /// this class into <c>Binding/</c> pulls that behind it.
+    /// </para>
     /// </summary>
     private sealed class SubjectDomainResolver(SymbolTable symbols)
         : IPatternSubjectResolver<SubjectDomain>
