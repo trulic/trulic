@@ -168,9 +168,10 @@ CAUSE LIST (unlinked findings — they live here or they are lost to compaction)
       verdict <FIX-AT-CAUSE | UNDERNEATH | ALREADY-SETTLED | OWNER-DECISION>;
       covers <the findings/areas the cause explains>; uncovered <the rest — back
       to ordinary triage>. The ~10-round split/re-scope/redo call is made from
-      this line, and so is the re-run test (a later round landing in an
-      `uncovered` area re-runs the analysis) — after compaction this line is the
-      only record of both, so an unwritten verdict costs the round that bought it.
+      this line, and so is the re-run test — a later round landing OUTSIDE
+      `covers` re-runs the analysis (test against `covers`, not `uncovered`: a
+      new area is on neither list). After compaction this line is the only
+      record of both, so an unwritten verdict costs the round that bought it.
     next: <the single next action>
     notes: <sequencing (held behind #X), conflicts, disposition, residuals>
     retro: <written AT MERGE, same facts as the chat retro> rounds <R>, <N> real
@@ -217,9 +218,10 @@ re-run the review agents on the new head**→re-pull; noise/flake→reply+resolv
 decision** — semantics fork / scope or breaking-change jump / unforeseen blocker →
 grill the owner, don't decide it yourself). Keep the fix→push→re-review loop going
 until a full round is clean or only-minor — but a FOURTH round still landing real
-high/medium findings pauses the fixes for a ROOT-CAUSE-ANALYSIS agent (the one cause
-behind the rounds + prior art in the OPEN issues and PRs); act on its verdict, not on
-the round, and write it to the item's `rca:` line. A PR past ~10 rounds still drawing
+high/medium findings pauses the fixes for a ROOT-CAUSE-ANALYSIS agent — brief it from
+the Root-cause-analysis brief above, which is the ONLY list of prior-art sources; a
+narrower search run from memory here reports a false "none found". Act on its verdict,
+not on the round, and write it to the item's `rca:` line. A PR past ~10 rounds still drawing
 real high-prio findings is thrashing: stop fixing, split/re-scope/redo from the
 accumulated findings and that verdict. (3) a merge frees a hold or a slot →
 launch the next queued item per the tracking file — unless step 0 stopped you.

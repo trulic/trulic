@@ -402,7 +402,11 @@ When a PR opens:
   ordinary triage** rather than riding on it. Write the verdict, what it covers,
   and what it leaves unexplained to the item's `rca:` line — the ~10-round call
   below is made from that line, and so is the re-run test: one analysis per PR,
-  re-run when later rounds land in an area it recorded as uncovered.
+  re-run when a later round lands **outside what `covers` records**. Test
+  against `covers`, not against the unexplained list: that list is a snapshot of
+  what was known at the time, so a finding in a genuinely new area appears on
+  neither list, and a membership test would skip exactly the re-run it exists
+  for.
 - **A PR that thrashes is a scoping bug, not a review bug.** Keep the round count
   per PR in the tracking file — compaction loses it otherwise. Rounds that
   *converge* shrink and localize; rounds that **wander** — real high-priority
