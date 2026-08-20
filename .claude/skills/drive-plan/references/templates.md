@@ -182,7 +182,9 @@ CAUSE LIST (unlinked findings — they live here or they are lost to compaction)
       earlier entry> cause <the one decision>; prior art <#N or path, state |
       none, searched <queries+paths>>; verdict <FIX-AT-CAUSE | UNDERNEATH |
       ALREADY-SETTLED | OWNER-DECISION>; covers <the findings/areas this cause
-      explains>; uncovered <the rest — back to ordinary triage>.
+      explains>; uncovered <the rest — back to ordinary triage>; cost <what the
+      next 2-3 rounds buy if the PR keeps patching angles>; trajectory <keep
+      going | split | re-scope | redo>.
       The ~10-round split/re-scope/redo call reads the whole history, and so does
       the re-run test: a later round landing outside the UNION of every entry's
       `covers` re-runs the analysis. Test against coverage, not against
