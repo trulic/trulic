@@ -253,7 +253,7 @@ The following capabilities can be declared:
 | `Moment`   | `Instant`   | `DateTimeOffset` | Frozen "now" time (UTC) for the execution                                     |
 | `CauseId`  | `Uuid`      | `Guid`           | Deterministic causality root for ID derivation (Request/Event/Correlation ID) |
 
-The Trulic type is what a verify row's capability input is checked and coerced as; the host type is the parameter the generated code declares, and is that Trulic type's own mapping. A `using [...]` clause names the capability exactly as declared, while a verify row's **label** is matched case-insensitively (`moment:`, `Moment:`) and reaches the host under the declared name either way.
+The Trulic type is what a verify row's capability input is checked and coerced as; the host type is the parameter the generated code declares, and is that Trulic type's own mapping. A `using [...]` clause names the capability exactly as declared, while a verify row's **label** is matched case-insensitively (`moment:`, `Moment:`) and reaches the host under the declared name either way. A row may also supply a capability **positionally**: inputs past the declared parameters pair with the capability list in declaration order, and answer to the same declared type as the labelled form — so `("u", "2026-01-20T12:00:00")` on a `using [Moment]` function is refused by `TRULIC2105` exactly as `("u", moment: "2026-01-20T12:00:00")` is.
 
 Capabilities are:
 

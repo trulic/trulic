@@ -29,6 +29,16 @@ internal readonly record struct RowInputSlot(
     string Name,
     RowInputSlotKind Kind);
 
+/// <summary>A slot named by POSITION rather than by an input node: what the
+/// declaration puts at that index. <see cref="Type"/> is null where the slot is
+/// declared but its type is not — an undeclared capability name — so a consumer
+/// that only needs to know WHICH slot a position consumes is answered without
+/// being handed a type nothing declares.</summary>
+internal readonly record struct RowSlot(
+    TypeRef? Type,
+    string Name,
+    RowInputSlotKind Kind);
+
 /// <summary>
 /// The single owner of "which slot does each input of a verify-shaped row bind
 /// into". A row's implicit tuple is a CALL of the enclosing function, and the
@@ -48,29 +58,23 @@ internal static class RowInputSlots
     /// <summary>
     /// Every input of <paramref name="assertion"/> that binds into a slot whose
     /// declared type is knowable: the positional inputs against the declared
-    /// parameters in order, then the named capability inputs against the
-    /// capability's declared type.
+    /// parameters and then the declaration's capabilities, in order, followed by
+    /// the named capability inputs against the capability's declared type.
     /// <para>
-    /// Positional inputs past the declared parameters supply capabilities in
-    /// declaration order. They are not yielded: the capability's declared type
-    /// is only knowable by NAME (<see cref="CapabilityType"/>), and the name at
-    /// a positional index is the enclosing function's own capability list,
-    /// which a consumer that needs it should read from the declaration rather
-    /// than have guessed here.
+    /// A NAMED input does not advance the positional index, because
+    /// <c>ManifestEmitter.BuildFunctionCall</c> moves named capabilities after
+    /// the positional arguments.
     /// </para>
     /// </summary>
     public static IEnumerable<RowInputSlot> Of(VerifyAssertion assertion, FunctionDecl fn)
     {
-        var paramIndex = 0;
+        var positionalIndex = 0;
         foreach (var input in assertion.Inputs)
         {
             if (input is FieldAssignment)
                 continue;
-            if (paramIndex >= fn.Params.Count)
-                break;
-            var param = fn.Params[paramIndex];
-            yield return new RowInputSlot(input, param.Type, param.Name, RowInputSlotKind.Parameter);
-            paramIndex++;
+            if (PositionalSlot(fn, positionalIndex++) is { Type: { } type } slot)
+                yield return new RowInputSlot(input, type, slot.Name, slot.Kind);
         }
 
         // A NAMED input supplies a capability, whose declared type the manifest
@@ -85,6 +89,78 @@ internal static class RowInputSlots
                 continue;
             yield return new RowInputSlot(named.Value, type, named.Path[0], RowInputSlotKind.Capability);
         }
+    }
+
+    /// <summary>
+    /// The slot a function verify row's positional input at
+    /// <paramref name="positionalIndex"/> binds into: the declared parameters in
+    /// order, then the declaration's capabilities in declaration order. Null
+    /// past both.
+    /// <para>
+    /// This alignment is the one <c>ManifestEmitter.BuildFunctionCall</c>
+    /// target-types each positional argument with, and it is read from here
+    /// rather than restated there. Restating it is how the trailing capability
+    /// positions came to be lowered through the capability's type while
+    /// analysis checked nothing at all: a zoneless literal reached the
+    /// <c>Instant</c> parse's <c>AssumeUniversal</c> with <c>compile check</c>
+    /// clean. <c>CapabilityVocabularyAgreementTests</c> crosses the supply form
+    /// with every surface that declares a capability.
+    /// </para>
+    /// </summary>
+    public static RowSlot? PositionalSlot(FunctionDecl fn, int positionalIndex)
+    {
+        if (positionalIndex < fn.Params.Count)
+        {
+            var param = fn.Params[positionalIndex];
+            return new RowSlot(param.Type, param.Name, RowInputSlotKind.Parameter);
+        }
+        return CapabilitySlot(fn.Capabilities, positionalIndex - fn.Params.Count);
+    }
+
+    /// <summary>
+    /// The slot a TRANSITION verify row's positional argument at
+    /// <paramref name="positionalIndex"/> binds into: position 0 is the
+    /// receiver, 1..N are the ENTRY's declared parameters, and the rest are the
+    /// block's capabilities in declaration order — the alignment
+    /// <c>ManifestEmitter.EmitTransitionRunBody</c> lowers, read from here
+    /// rather than restated there.
+    /// <para>
+    /// The caller supplies the entry, because the two tiers resolve a row's
+    /// head differently on purpose: analysis declines an ambiguous name
+    /// (<see cref="ResolveEntry"/>) where the emitter takes the host's first
+    /// match. An unresolved entry declines here — pairing a positional against
+    /// the capability list while the entry's parameter count is unknown states
+    /// a slot the row never selected.
+    /// </para>
+    /// </summary>
+    public static RowSlot? PositionalSlot(
+        string declName, TransitionEntry? entry, TransitionsBlock transitions, int positionalIndex)
+    {
+        if (positionalIndex == 0)
+            return new RowSlot(TypeRef.Simple(declName), declName, RowInputSlotKind.Receiver);
+        if (entry is null)
+            return null;
+
+        var paramOffset = positionalIndex - 1;
+        if (paramOffset < entry.Params.Count)
+        {
+            var param = entry.Params[paramOffset];
+            return new RowSlot(param.Type, param.Name, RowInputSlotKind.Parameter);
+        }
+        return CapabilitySlot(transitions.Capabilities, paramOffset - entry.Params.Count);
+    }
+
+    /// <summary>The capability at <paramref name="offset"/> of a declaration's
+    /// capability list, or null past its end. The slot is named even when
+    /// <see cref="Capabilities"/> declares no type for it, so a consumer asking
+    /// which capability a position consumes is not answered "none" by a name it
+    /// cannot type.</summary>
+    private static RowSlot? CapabilitySlot(IReadOnlyList<string> capabilities, int offset)
+    {
+        if (offset < 0 || offset >= capabilities.Count)
+            return null;
+        var capability = capabilities[offset];
+        return new RowSlot(CapabilityType(capability), capability, RowInputSlotKind.Capability);
     }
 
     /// <summary>
@@ -122,30 +198,8 @@ internal static class RowInputSlots
             if (arg is FieldAssignment)
                 continue;
 
-            var index = positionalIndex++;
-            if (index == 0)
-            {
-                yield return new RowInputSlot(
-                    arg, TypeRef.Simple(declName), declName, RowInputSlotKind.Receiver);
-                continue;
-            }
-            if (entry is null)
-                continue;
-
-            var paramOffset = index - 1;
-            if (paramOffset < entry.Params.Count)
-            {
-                var param = entry.Params[paramOffset];
-                yield return new RowInputSlot(arg, param.Type, param.Name, RowInputSlotKind.Parameter);
-                continue;
-            }
-
-            var capOffset = paramOffset - entry.Params.Count;
-            if (capOffset >= transitions.Capabilities.Count)
-                continue;
-            var capability = transitions.Capabilities[capOffset];
-            if (CapabilityType(capability) is { } type)
-                yield return new RowInputSlot(arg, type, capability, RowInputSlotKind.Capability);
+            if (PositionalSlot(declName, entry, transitions, positionalIndex++) is { Type: { } type } slot)
+                yield return new RowInputSlot(arg, type, slot.Name, slot.Kind);
         }
     }
 

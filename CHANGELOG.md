@@ -79,14 +79,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`Instant`, which is what the emitted `DateTimeOffset` parameter is the
   mapping of, against `DateTime`), about which label casings they matched, and
   about what to do with a name neither declares. The casing half was a defect
-  and is listed under Fixed. The type half is a form correction with no
-  observable difference: the emitted argument now parses into the parameter's
-  own `DateTimeOffset` rather than into a `System.DateTime` converted to one,
-  and for every literal the slot admits the two denote the same instant in every
-  time zone — `TRULIC2105` refuses the zoneless literal that would separate
-  them, and `CapabilityVocabularyAgreementTests` pins that refusal at this slot.
-  `manifest-capabilities.txt` pins the emitted argument, which nothing did
-  before.
+  and is listed under Fixed; so is the refusal the type half rests on, which
+  reached one of the four ways a row supplies a capability. With every form
+  refused, the type half is a form correction: the emitted argument now parses
+  into the parameter's own `DateTimeOffset` rather than into a `System.DateTime`
+  converted to one, and for every literal the slot still admits the two denote
+  the same instant in every time zone. The positional alignment behind that
+  correction has one owner too — `RowInputSlots` answers which slot a positional
+  input binds into, and `ManifestEmitter` target-types the argument from that
+  answer rather than from its own copy of the arithmetic.
+  `CapabilityVocabularyAgreementTests` crosses the supply form with every
+  surface that declares a capability, and `manifest-capabilities.txt` pins the
+  emitted argument for both forms, which nothing did before.
 - **BREAKING: `Zone`, `DayOfWeek` and the civil components** (#795, ADR-0029).
   A rule could not read a calendar. The host computed "is this Sunday after
   02:00 in Stockholm" and passed the answer in. The rule now states the
@@ -611,6 +615,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   camel-cased. `probes/839-a-capability-label-in-any-casing` classifies the
   program in both directions, and `manifest-capabilities.txt` pins the emitted
   argument.
+
+- **A zoneless `Instant` literal reached a capability slot** (#839).
+  `TRULIC2105` refuses a text that carries no zone at an `Instant` slot, and it
+  is what the emitted coercion rests on: a verify row's capability input is
+  lowered through the capability's DECLARED type, whose parse assumes UTC for a
+  zoneless text rather than refusing it. The refusal reached the named form of a
+  function row and nothing else. `RowInputSlots` stopped at the declared
+  parameters, so a POSITIONAL capability input — which
+  `ManifestEmitter.BuildFunctionCall` target-types from the declaration's
+  capability list — was typed by no one; and a transition row's checker filtered
+  its slots to declared parameters, which silenced both forms there. So
+  `("u", "2026-01-20T12:00:00")` passed `compile check` and emitted
+  `DateTimeOffset.Parse(…, AssumeUniversal)`. Under the previous slot type the
+  same text was read in the RUNNER'S zone instead (measured: `Pacific/Midway`
+  23:00Z, `Pacific/Kiritimati` 22:00Z on the previous day, `Europe/Stockholm`
+  11:00Z, `UTC` 12:00Z), so this position could change a verification result
+  from one machine to the next. `CapabilityVocabularyAgreementTests` crosses the
+  supply form with every surface that declares a capability, and
+  `probes/839-a-positional-capability-is-a-typed-slot` classifies the program.
+  No module in the corpus supplies a capability positionally, so no shipped
+  emitted output moves.
 
 - **Test Explorer groups a Trulic row by module and then by declaration**
   (ADR-0025). A run over 308 rows drew `<Empty Namespace>`, `<Empty Class>`

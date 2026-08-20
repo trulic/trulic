@@ -105,14 +105,136 @@ public class CapabilityVocabularyAgreementTests
         Assert.Null(ManifestEmitter.CapabilityTypeRef("NotACapability"));
     }
 
+    /// <summary>Where a row supplies a capability: the two spellings one slot
+    /// accepts. Both reach the same emitted argument, so a rule that reads one
+    /// and not the other is silence on a position codegen handles.</summary>
+    public enum CapabilitySupply
+    {
+        /// <summary><c>moment: "…"</c> — a labelled input, paired by name.</summary>
+        Named,
+
+        /// <summary>A positional input past the declared parameters, paired
+        /// against the declaration's capability list in order.</summary>
+        Positional,
+    }
+
+    /// <summary>The declaration surfaces that declare capabilities and carry
+    /// verify rows. A projection declares none (<c>ProjectionDecl</c> has no
+    /// capability list), so it has no cell here.</summary>
+    public enum CapabilityRowSurface
+    {
+        /// <summary>A <c>contextual</c> function's verify row.</summary>
+        Function,
+
+        /// <summary>A <c>transitions</c> block's verify row, whose head is
+        /// call-shaped and whose positional 0 is the receiver.</summary>
+        Transition,
+    }
+
+    /// <summary>The literal TEXT axis: what a `Moment` slot is handed.</summary>
+    public enum InstantLiteralZone
+    {
+        /// <summary>A date and a time with no zone. The only text whose meaning
+        /// depends on the machine that parses it.</summary>
+        Zoneless,
+
+        /// <summary><c>Z</c> — an explicit UTC designator.</summary>
+        Utc,
+
+        /// <summary>An explicit numeric offset.</summary>
+        Offset,
+    }
+
+    /// <summary>The full cross, derived from the three axes rather than listed,
+    /// so a new surface or a new supply form crosses every literal the day it
+    /// is added.</summary>
+    public static TheoryData<CapabilityRowSurface, CapabilitySupply, InstantLiteralZone> ZonelessCells()
+    {
+        var data = new TheoryData<CapabilityRowSurface, CapabilitySupply, InstantLiteralZone>();
+        foreach (CapabilityRowSurface surface in Enum.GetValues<CapabilityRowSurface>())
+            foreach (CapabilitySupply supply in Enum.GetValues<CapabilitySupply>())
+                foreach (InstantLiteralZone zone in Enum.GetValues<InstantLiteralZone>())
+                    data.Add(surface, supply, zone);
+        return data;
+    }
+
+    private static string LiteralOf(InstantLiteralZone zone) => zone switch
+    {
+        InstantLiteralZone.Zoneless => "\"2026-01-20T12:00:00\"",
+        InstantLiteralZone.Utc => "\"2026-01-20T12:00:00Z\"",
+        _ => "\"2026-01-20T12:00:00+02:00\"",
+    };
+
+    private static string CellModule(
+        CapabilityRowSurface surface, CapabilitySupply supply, InstantLiteralZone zone)
+    {
+        var literal = LiteralOf(zone);
+        var input = supply == CapabilitySupply.Named ? $"moment: {literal}" : literal;
+
+        return surface == CapabilityRowSurface.Function
+            ? $$"""
+                module Test.Cap
+                contextual Stamp(userId: String): String
+                  using [Moment]
+                  verify "stamp" {
+                    ("u", {{input}}) == "u"
+                  }
+                {
+                  return userId;
+                }
+                """
+            : $$"""
+                module Test.Cap
+
+                union St {
+                  Draft
+                  Done
+                }
+
+                entity Doc {
+                  Id: Uuid
+                  Status: St
+                  At: Instant
+
+                  example D {
+                    Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+                    Status: St.Draft
+                    At: "2026-01-01T00:00:00Z"
+                  }
+
+                  transitions on Status {
+                    using [Moment]
+
+                    Finish() {
+                      Draft => Done
+                        with { At: Moment }
+                    }
+
+                    verify "finish" {
+                      Finish(Doc.D, {{input}}) is { Status: St.Done }
+                    }
+                  }
+                }
+                """;
+    }
+
     /// <summary>
-    /// The `Moment` slot admits no zoneless literal, and this rule is what keeps
-    /// the emitted coercion honest rather than merely well-typed. The row's
-    /// literal is lowered through the capability's declared type, so an
-    /// `Instant` parse carries `AssumeUniversal` — which would read a zoneless
-    /// literal as UTC instead of refusing it. `TRULIC2105` at analysis is the
-    /// only thing standing between an author and that silent reading, so it is
-    /// pinned HERE, against the capability slot, and not only against a field.
+    /// The `Moment` slot admits no zoneless literal, whichever surface declares
+    /// the capability and whichever form the row supplies it in. This rule is
+    /// what keeps the emitted coercion honest rather than merely well-typed:
+    /// the row's literal is lowered through the capability's declared type, so
+    /// an `Instant` parse carries `AssumeUniversal` — which would read a
+    /// zoneless literal as UTC instead of refusing it. `TRULIC2105` at analysis
+    /// is the only thing standing between an author and that silent reading, so
+    /// it is pinned against the capability slot and not only against a field.
+    /// <para>
+    /// The supply form is an axis because it is a discriminator the analysis
+    /// side once turned on: `RowInputSlots.Of` stopped at the declared
+    /// parameters while `ManifestEmitter.BuildFunctionCall` target-typed the
+    /// trailing inputs from the declaration's capability list, so a positional
+    /// zoneless literal reached `DateTimeOffset.Parse(…, AssumeUniversal)` with
+    /// `compile check` clean.
+    /// </para>
     /// <para>
     /// Measured across `UTC`, `Pacific/Midway`, `Pacific/Kiritimati` and
     /// `Europe/Stockholm`: for a ZONED literal every parse form of this slot
@@ -122,26 +244,23 @@ public class CapabilityVocabularyAgreementTests
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("\"2026-01-20T12:00:00\"", true)]
-    [InlineData("\"2026-01-20T12:00:00Z\"", false)]
-    [InlineData("\"2026-01-20T12:00:00+02:00\"", false)]
-    public void AZonelessLiteral_CannotReachAnInstantCapabilitySlot(string literal, bool refused)
+    [MemberData(nameof(ZonelessCells))]
+    public void AZonelessLiteral_CannotReachAnInstantCapabilitySlot(
+        CapabilityRowSurface surface, CapabilitySupply supply, InstantLiteralZone zone)
     {
-        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
-            module Test.Cap
-            contextual Stamp(userId: String): String
-              using [Moment]
-              verify "stamp" {
-                ("u", moment: {{literal}}) == "u"
-              }
-            {
-              return userId;
-            }
-            """)]).Diagnostics;
+        var diagnostics = SemanticAnalyzer.Analyze(
+            [TrulicParser.Parse(CellModule(surface, supply, zone))]).Diagnostics;
 
+        var refused = zone == InstantLiteralZone.Zoneless;
         Assert.Equal(
             refused,
             diagnostics.Any(d => d.Code == DiagnosticCodes.InstantLiteralWithoutOffset));
+
+        // A zoned cell is not merely un-refused: the fixture analyses clean, so
+        // the un-refused half cannot pass because the module was rejected for
+        // some other reason.
+        if (!refused)
+            Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
     private static List<Diagnostic> Diagnose(string usingClause) =>

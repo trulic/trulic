@@ -168,8 +168,10 @@
 839-a-drifting-parameter-does-not-discard-its-siblings
 839-a-drifting-parameter-does-not-hand-the-node-to-another-door
 839-a-forall-binding-shadows-its-parameter
+839-a-positional-capability-is-a-typed-slot
 839-a-qualified-brace-form-names-the-qualifier-verbatim
 839-a-qualified-owner-does-not-retype-the-slot
+839-a-transition-row-head-that-names-no-entry
 839-ambiguous-transition-entry-in-a-row
 839-an-ambiguous-qualifier-never-reaches-the-door
 839-an-import-qualifier-read-as-a-variant-owner

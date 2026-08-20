@@ -398,6 +398,18 @@ public sealed partial class TypeChecker
         }
     }
 
+    /// <summary>Names the slot a transition row's input binds into, for the
+    /// sentence a refusal completes. The receiver is not a parameter of
+    /// anything — the entry declares no such name — so it is named as the
+    /// subject it is.</summary>
+    private static string TransitionSlotPosition(
+        RowInputSlot slot, string entryName, string declName) => slot.Kind switch
+    {
+        RowInputSlotKind.Receiver => $"the subject '{declName}' of transition '{entryName}'",
+        RowInputSlotKind.Capability => $"capability '{slot.Name}' of transition '{entryName}'",
+        _ => $"parameter '{slot.Name}' of transition '{entryName}'",
+    };
+
     /// <summary>
     /// A transition verify row is a call of the transition entry:
     /// <c>Go(Doc.Start, arg, …)</c>, where positional argument 0 is the shape
@@ -432,15 +444,16 @@ public sealed partial class TypeChecker
 
                 foreach (var slot in RowInputSlots.OfTransition(assertion, declName, transitions))
                 {
-                    // Only declared parameters. The receiver is an example
-                    // reference and a capability is never union-typed, so
-                    // neither carries the foreign variant this rule looks for.
-                    if (slot.Kind != RowInputSlotKind.Parameter)
-                        continue;
+                    // Every slot, named by what it is. Filtering to declared
+                    // parameters was written for the foreign-variant rule — a
+                    // capability is never union-typed — and it silenced the
+                    // literal-TEXT rule this walk also carries, which is the
+                    // one refusal standing between a zoneless literal and an
+                    // `Instant` slot that reads it as UTC.
                     CheckValueAgainst(
                         slot.Input,
                         slot.Type,
-                        $"parameter '{slot.Name}' of transition '{entryName}'",
+                        TransitionSlotPosition(slot, entryName, declName),
                         emptyScope);
                 }
 

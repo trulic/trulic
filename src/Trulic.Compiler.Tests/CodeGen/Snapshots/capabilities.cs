@@ -22,6 +22,7 @@ public static class CapabilitiesFunctions
     ///   <item><description>stamps a label: &quot;ready&quot; == &quot;ready&quot;</description></item>
     ///   <item><description>stamps a label: (&quot;supplied&quot;, moment: &quot;2026-02-01T10:00:00Z&quot;, causeId: &quot;10000000-0000-0000-0000-000000000001&quot;) == &quot;supplied&quot;</description></item>
     ///   <item><description>stamps a label: (&quot;relabelled&quot;, MOMENT: &quot;2026-02-01T10:00:00Z&quot;, CauseId: &quot;10000000-0000-0000-0000-000000000002&quot;) == &quot;relabelled&quot;</description></item>
+    ///   <item><description>stamps a label: (&quot;positional&quot;, &quot;2026-02-01T10:00:00Z&quot;, &quot;10000000-0000-0000-0000-000000000003&quot;) == &quot;positional&quot;</description></item>
     /// </list>
     /// </remarks>
     public static string Stamp(string label, DateTimeOffset moment, Guid causeId)

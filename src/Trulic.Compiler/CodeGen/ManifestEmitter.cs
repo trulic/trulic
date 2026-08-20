@@ -1,6 +1,8 @@
 using System;
 using System.Text;
 using Trulic.Compiler.Analysis;
+using RowInputSlots = Trulic.Compiler.Analysis.Binding.RowInputSlots;
+using RowInputSlotKind = Trulic.Compiler.Analysis.Binding.RowInputSlotKind;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Runtime.Verification;
@@ -811,15 +813,13 @@ public static class ManifestEmitter
             }
             else
             {
-                var paramType = ResolveTransitionPositionalType(positionalIndex, declName, entry, transitions);
-                emittedArgs.Add(CoerceValue(arg, paramType));
-                // Positional args beyond entity + declared params consume
-                // capabilities in declaration order — track them so we don't
-                // double-forward from ctx below.
-                var capOffset = positionalIndex - 1 - (entry?.Params.Count ?? 0);
-                if (capOffset >= 0 && capOffset < transitions.Capabilities.Count)
-                    providedCapabilities.Add(transitions.Capabilities[capOffset]);
-                positionalIndex++;
+                var slot = RowInputSlots.PositionalSlot(declName, entry, transitions, positionalIndex++);
+                emittedArgs.Add(CoerceValue(arg, slot?.Type));
+                // A positional past the entity and the declared params consumes
+                // a capability — track it so it is not double-forwarded from
+                // ctx below.
+                if (slot is { Kind: RowInputSlotKind.Capability } capability)
+                    providedCapabilities.Add(capability.Name);
             }
         }
         // Forward IVerificationRunContext values (ctx.Now / ctx.CauseId) for
@@ -875,28 +875,6 @@ public static class ManifestEmitter
         }
     }
 
-    /// <summary>
-    /// Resolves the declared type of a positional argument to an emitted
-    /// transition method. Position 0 is the entity itself; positions
-    /// 1..(N+M) cover the transition's declared parameters followed by the
-    /// trailing capability parameters in declaration order.
-    /// </summary>
-    private static TypeRef? ResolveTransitionPositionalType(
-        int positionalIndex, string declName, TransitionEntry? entry, TransitionsBlock transitions)
-    {
-        if (positionalIndex == 0)
-            return TypeRef.Simple(declName);
-        if (entry is null)
-            return null;
-        var paramOffset = positionalIndex - 1;
-        if (paramOffset < entry.Params.Count)
-            return entry.Params[paramOffset].Type;
-        var capOffset = paramOffset - entry.Params.Count;
-        return capOffset < transitions.Capabilities.Count
-            ? CapabilityTypeRef(transitions.Capabilities[capOffset])
-            : null;
-    }
-
     private static string BuildFunctionCall(
         VerifyAssertion assertion, FunctionDecl func, string functionsClass)
     {
@@ -914,21 +892,13 @@ public static class ManifestEmitter
                     providedCapabilities.Add(fa.Path[0]);
                     break;
                 default:
-                    TypeRef? paramType = paramIndex < func.Params.Count
-                        ? func.Params[paramIndex].Type
-                        : paramIndex - func.Params.Count < func.Capabilities.Count
-                            ? CapabilityTypeRef(func.Capabilities[paramIndex - func.Params.Count])
-                            : null;
-                    args.Add(CoerceValue(input, paramType));
-                    // Positional args beyond the declared params consume
-                    // capabilities in declaration order — track them so we
-                    // don't double-forward from ctx.
-                    if (paramIndex >= func.Params.Count
-                        && paramIndex - func.Params.Count < func.Capabilities.Count)
-                    {
-                        providedCapabilities.Add(func.Capabilities[paramIndex - func.Params.Count]);
-                    }
-                    paramIndex++;
+                    var slot = RowInputSlots.PositionalSlot(func, paramIndex++);
+                    args.Add(CoerceValue(input, slot?.Type));
+                    // A positional past the declared params consumes a
+                    // capability — track it so it is not double-forwarded
+                    // from ctx.
+                    if (slot is { Kind: RowInputSlotKind.Capability } capability)
+                        providedCapabilities.Add(capability.Name);
                     break;
             }
         }
