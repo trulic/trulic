@@ -148,18 +148,50 @@ pure Caller(m: {slot}): {slot}
     }
 
     /// <summary>
-    /// The refusal names the Trulic type of the SLOT, which the encoder reads
-    /// off the declaration, and never the Z3 sort behind it — a message reading
-    /// <c>Int</c> or <c>Real</c> sends the author looking for a type the
-    /// language does not have.
+    /// The refusal detail is user-facing output, so it is pinned WHOLE rather
+    /// than by substring (AGENTS.md: output is pinned by the whole output). The
+    /// slot's declared type and the slot's name are both interpolated, so the
+    /// three cases below cover both the row-input and callee-argument sites and
+    /// two different slot types.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RefusalDetails))]
+    public void TheRefusalDetail_IsPinnedWhole(string source, string expected)
+    {
+        var r = Discharge(source);
+
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(expected, r.Detail);
+    }
+
+    public static TheoryData<string, string> RefusalDetails()
+    {
+        static string Detail(string slot, string name) =>
+            "defect-freedom could not be established — no whole-number width obligation can be "
+            + $"recorded for the value written into the `{slot}` slot `{name}`, so every "
+            + "`+`/`-`/`*` reading that slot goes unchecked; write the input at the slot's declared "
+            + "type, or state the claim as a `conjecture` or as concrete `verify` rows (ADR-0009)";
+
+        return new TheoryData<string, string>
+        {
+            { Contradict("n / 1", "Integer"), Detail("Integer", "n") },
+            { Contradict("n / 1", "Int32"), Detail("Int32", "n") },
+            { CalleeArg("m / 1", "Integer"), Detail("Integer", "n") },
+        };
+    }
+
+    /// <summary>
+    /// Properties held alongside the whole-output pins, because they are the
+    /// reasons the wording is what it is: no Z3 sort name reaches the author,
+    /// and the refusal states only what the encoder can know — never a claim
+    /// about the value, which it cannot type.
     /// </summary>
     [Fact]
-    public void TheRefusal_NamesTheSlotsTrulicType_NotTheZ3Sort()
+    public void TheRefusal_UsesTrulicVocabulary_NotZ3SortNames()
     {
         var r = Discharge(Contradict("n / 1", "Int32"));
 
         Assert.Contains("`Int32`", r.Detail, StringComparison.Ordinal);
-        Assert.Contains("narrowing", r.Detail, StringComparison.Ordinal);
         Assert.Contains("ADR-0009", r.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("`Int`", r.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("Real", r.Detail, StringComparison.Ordinal);
@@ -167,13 +199,43 @@ pure Caller(m: {slot}): {slot}
     }
 
     /// <summary>
-    /// The refusal must not name the WRITTEN value's type, because the encoder
-    /// cannot know it. <c>Decimal</c> and <c>Money</c> both encode to the same
-    /// Z3 sort, so a type read back off that sort is a guess that is wrong for
-    /// one of them; and the term that actually reaches this refusal is a
-    /// division, which <c>ExpressionTypes.ResolveDeclaredType</c> deliberately
-    /// leaves untyped, so the declaration side cannot supply it either. The
-    /// message says what is true of every case instead.
+    /// `n / 1` IS a whole number, and a `Decimal` or `Money` term may be
+    /// constrained to an integral value too. The encoder knows only that it
+    /// cannot record the slot's width obligation against the term, so the
+    /// refusal must not assert anything about the value itself.
+    /// </summary>
+    [Theory]
+    [InlineData("n / 1", "n: Integer")]
+    [InlineData("d", "d: Decimal")]
+    [InlineData("y", "y: Money")]
+    public void TheRefusal_ClaimsNothingAboutTheValue(string term, string binding)
+    {
+        var r = Discharge($@"
+module T
+
+pure F(p: Integer): Integer
+  verify ""identity"" {{ (3) == 3 }}
+  proof ""identity"" forall ({binding}) {{
+    ({term}) == ({term})
+  }}
+{{
+  return p;
+}}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Contains("no whole-number width obligation can be recorded", r.Detail,
+            StringComparison.Ordinal);
+        // Never a verdict on the value: `n / 1` is a whole number.
+        Assert.DoesNotContain("is not a whole number", r.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("narrowing", r.Detail, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The refusal must not name the WRITTEN value's type. <c>Decimal</c> and
+    /// <c>Money</c> share one Z3 sort, so a type read back off the term is a
+    /// guess wrong for one of them, and the term that reaches this refusal is a
+    /// division, which <c>ExpressionTypes.ResolveDeclaredType</c> leaves
+    /// untyped by design — neither side can supply the name.
     /// </summary>
     [Theory]
     [InlineData("n / 1", "n: Integer")]
@@ -194,7 +256,6 @@ pure F(p: Integer): Integer
 }}
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Contains("not a whole number", r.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("`Decimal`", r.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("`Money`", r.Detail, StringComparison.Ordinal);
     }
@@ -363,7 +424,7 @@ pure Caller(m: Integer): Integer
     /// every slot type. It does NOT gate the routing, and an outcome never
     /// could — seeding directly and seeding through the seam discharge
     /// identically.
-    /// <see cref="SmtEncoder_SeedsASlotsWidth_OnlyThroughTheOneSeam"/> is what
+    /// <see cref="EveryBindingSite_ReachesTheSeam_AndOnlyTheSeamSeeds"/> is what
     /// gates that.
     /// </summary>
     [Theory]
@@ -392,35 +453,64 @@ pure F(q: {slot}, extra: {slot}): {slot}
     }
 
     /// <summary>
-    /// The routing claim, derived from the code rather than from an outcome: a
-    /// slot's runtime width is seeded in exactly one place, so every binding
-    /// site necessarily passes through the rule. Replacing any site's
-    /// <c>BindIntoSlot</c> call with direct width seeding reintroduces a second
-    /// caller here and fails this test — which an outcome assertion cannot do,
-    /// because both spellings discharge identically.
+    /// The routing claim, derived from the code rather than from an outcome,
+    /// and stated in BOTH directions. Neither half implies the other: the seam
+    /// being the only seeder still permits a binding site that seeds nothing at
+    /// all, and a site count alone would not stop a second seeder appearing
+    /// elsewhere. No outcome can observe either half, because a site that seeds
+    /// directly and a site that seeds through the seam discharge identically —
+    /// and a site that seeds nothing discharges identically too, on any fixture
+    /// whose arithmetic is not width-sensitive.
     /// <para>
-    /// One side is read from the IL; only the expected side is written by hand.
+    /// Both sides are read from the IL; only the expectations are written by
+    /// hand.
     /// </para>
     /// </summary>
     [Fact]
-    public void SmtEncoder_SeedsASlotsWidth_OnlyThroughTheOneSeam()
+    public void EveryBindingSite_ReachesTheSeam_AndOnlyTheSeamSeeds()
     {
         var seed = typeof(SmtExprEncoder).GetMethod(
             nameof(SmtExprEncoder.SeedIntWidth),
             BindingFlags.Public | BindingFlags.Instance);
         Assert.NotNull(seed);
 
-        var callers = typeof(SmtEncoder)
-            .GetMethods(BindingFlags.Public | BindingFlags.NonPublic
-                | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
-            .Where(m => CalledMethods(m).Any(c => c.MetadataToken == seed!.MetadataToken
-                && c.Module == seed.Module))
-            .Select(m => m.Name)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(n => n, StringComparer.Ordinal)
-            .ToList();
+        // Direction 1 — the seam is the only place a slot's width is seeded.
+        Assert.Equal(new[] { "BindIntoSlot" }, CallSiteCounts(seed!).Keys.ToArray());
 
-        Assert.Equal(new[] { "BindIntoSlot" }, callers);
+        // Direction 2 — every binding site reaches the seam, counted so a site
+        // that stops calling it is caught rather than absorbed by its siblings.
+        // Two forall/parameter const sites in DischargeInternal, the row-input
+        // tuple in EncodeAssertion, the callee argument in EncodeCall.
+        var bind = typeof(SmtEncoder).GetMethod("BindIntoSlot",
+            BindingFlags.NonPublic | BindingFlags.Instance);
+        Assert.NotNull(bind);
+
+        Assert.Equal(
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["DischargeInternal"] = 2,
+                ["EncodeAssertion"] = 1,
+                ["EncodeCall"] = 1,
+            },
+            CallSiteCounts(bind!));
+    }
+
+    /// <summary>
+    /// Every <see cref="SmtEncoder"/> method that calls <paramref name="target"/>,
+    /// with how many times it does so, read from the IL.
+    /// </summary>
+    private static Dictionary<string, int> CallSiteCounts(MethodInfo target)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var method in typeof(SmtEncoder).GetMethods(
+            BindingFlags.Public | BindingFlags.NonPublic
+            | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+        {
+            var n = CalledMethods(method).Count(c =>
+                c.MetadataToken == target.MetadataToken && c.Module == target.Module);
+            if (n > 0) counts[method.Name] = counts.TryGetValue(method.Name, out var had) ? had + n : n;
+        }
+        return counts;
     }
 
     // The methods a method calls, resolved from its IL call / callvirt operands.

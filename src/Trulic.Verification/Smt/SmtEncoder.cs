@@ -1052,24 +1052,15 @@ internal sealed class SmtEncoder : IDisposable
     /// The one seam where a term enters a declared slot (#838): refuse when the
     /// term cannot carry the slot's obligations, then seed the slot's runtime
     /// width so the arithmetic reading it is checked at that width (ADR-0009).
-    /// The width is resolved through the alias chain, so <c>type Count: Int32</c>
-    /// carries the 32-bit bound and <c>type Quantity: Integer</c> the 64-bit one.
-    /// Returns it for the callers that also bound the slot's own runtime range.
+    /// The width resolves through the alias chain, so <c>type Count: Int32</c>
+    /// carries the 32-bit bound. Returns it for the callers that also bound the
+    /// slot's own runtime range. The rule is about this encoder's reading
+    /// ability, not about what the language permits — the analyzer owns
+    /// legality.
     /// <para>
-    /// This rule is permanently encoder-resident. It is not a statement about
-    /// what the language permits — the analyzer owns legality — but about this
-    /// encoder's reading ability: whether the obligations the slot carries can
-    /// be recorded against the term at all.
-    /// </para>
-    /// <para>
-    /// Only the two sites binding a WRITTEN term (row-input tuple, callee
-    /// argument) can reach the refusal; the forall-binding and parameter sites
-    /// mint their const at the slot's own sort, so the term matches by
-    /// construction. They share this method so the slot bind has one spelling
-    /// rather than two that drift apart, and
-    /// <c>SlotObligationTests.SmtEncoder_SeedsASlotsWidth_OnlyThroughTheOneSeam</c>
-    /// derives that routing from the IL, because no outcome can observe it:
-    /// seeding directly and seeding through this method discharge identically.
+    /// Every binding site routes through here, and
+    /// <c>SlotObligationTests.EveryBindingSite_ReachesTheSeam_AndOnlyTheSeamSeeds</c>
+    /// holds that in both directions.
     /// </para>
     /// </summary>
     private SmtExprEncoder.IntWidth BindIntoSlot(Expr written, TypeRef slotType, string slotName)
@@ -1077,21 +1068,15 @@ internal sealed class SmtEncoder : IDisposable
         var baseName = _analysis.ResolveBaseTypeName(slotType.Name);
         if (!SlotObligation.CanCarry(written, baseName))
         {
-            // Names the SLOT's Trulic type, read off its declaration, and never
-            // the Z3 sort behind either side. The written value's own type is
-            // not named because nothing here can know it; "not a whole number"
-            // is TRULIC2076's vocabulary for the same narrowing.
-            // The remedies are the ones §4.8.8 lists for a refused proof. An
-            // explicit `rounded … to 0` is deliberately NOT among them:
-            // ProofRefusalPredicate refuses every rounded division before this
-            // encoder runs, so advising it would send the author to a second
-            // refusal rather than to a discharge.
+            // States what the encoder knows — that it cannot record the
+            // obligation — never a claim about the value, which it cannot type.
+            // `rounded ... to 0` is not offered: ProofRefusalPredicate refuses
+            // every rounded division before this encoder runs.
             throw new SlotObligationRefusalException(
-                $"defect-freedom could not be established — the value written into the `{baseName}` " +
-                $"slot `{slotName}` is not a whole number, and the narrowing to `{baseName}` is " +
-                "implicit here, so no runtime-width obligation is recorded for the slot and every " +
-                "`+`/`-`/`*` reading it goes unchecked; write the input at the slot's declared type, " +
-                "or state the claim as a `conjecture` or as concrete `verify` rows (ADR-0009)");
+                "defect-freedom could not be established — no whole-number width obligation can be " +
+                $"recorded for the value written into the `{baseName}` slot `{slotName}`, so every " +
+                "`+`/`-`/`*` reading that slot goes unchecked; write the input at the slot's declared " +
+                "type, or state the claim as a `conjecture` or as concrete `verify` rows (ADR-0009)");
         }
         var width = SmtExprEncoder.WidthForBaseType(baseName);
         _exprEncoder.SeedIntWidth(written, width);

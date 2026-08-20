@@ -155,3 +155,24 @@ was made for (#729, ADR-0028).
   - `SmtSort.Uninterpreted` == EqualityEncoding.Inexpressible
   - `SmtSort.SeqSort` == EqualityEncoding.Inexpressible
 
+### `pure CanCarrySlotObligation(slotSort: SmtSort, termIsWholeNumber: Boolean): Boolean`
+
+Whether a term bound into a declared slot can carry that slot's runtime
+width obligation (ADR-0009). An integer slot's obligation can only be
+recorded against a whole-number term: a wider term records no width, so the
+arithmetic reading that slot raises no overflow obligation at all. Every
+other sort family carries no width obligation, so a widening bind loses
+nothing and stays silent.
+
+**Verified behaviors:**
+
+- **An integer slot records its obligation only against a whole number** _[verified]_
+  - `(SmtSort.IntSort, true)` == true
+  - `(SmtSort.IntSort, false)` == false
+- **Every other slot family carries no width obligation to lose** _[verified]_
+  - `(SmtSort.RealSort, false)` == true
+  - `(SmtSort.RealSort, true)` == true
+  - `(SmtSort.BoolSort, false)` == true
+  - `(SmtSort.SeqSort, false)` == true
+  - `(SmtSort.Uninterpreted, false)` == true
+

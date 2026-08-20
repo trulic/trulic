@@ -1746,6 +1746,106 @@
               ]
             }
           ]
+        },
+        {
+          "name": "CanCarrySlotObligation",
+          "docs": "Whether a term bound into a declared slot can carry that slot's runtime\nwidth obligation (ADR-0009). An integer slot's obligation can only be\nrecorded against a whole-number term: a wider term records no width, so the\narithmetic reading that slot raises no overflow obligation at all. Every\nother sort family carries no width obligation, so a widening bind loses\nnothing and stays silent.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "slotSort",
+              "type": "SmtSort"
+            },
+            {
+              "name": "termIsWholeNumber",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "An integer slot records its obligation only against a whole number",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "SmtSort.IntSort",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "SmtSort.IntSort",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Every other slot family carries no width obligation to lose",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "SmtSort.RealSort",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "SmtSort.RealSort",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "SmtSort.BoolSort",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "SmtSort.SeqSort",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "SmtSort.Uninterpreted",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "projections": []
