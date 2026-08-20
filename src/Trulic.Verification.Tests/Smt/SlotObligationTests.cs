@@ -129,10 +129,60 @@ pure Caller(m: {slot}): {slot}
         var r = Discharge(Contradict("n / 1", "Int32"));
 
         Assert.Contains("`Int32`", r.Detail, StringComparison.Ordinal);
+        Assert.Contains("`Decimal`", r.Detail, StringComparison.Ordinal);
+        Assert.Contains("narrowing", r.Detail, StringComparison.Ordinal);
         Assert.Contains("ADR-0009", r.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("`Int`", r.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("Real", r.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("sort", r.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Decimal arithmetic that reaches no slot is not this rule's business, and
+    /// must not be refused by it. `(n / 1) + (n / 1)` is legal `Decimal`
+    /// arithmetic — Trulic division never truncates — so it carries no
+    /// integer-overflow obligation, correctly. The claim `n <= 2n` is simply
+    /// false for negative `n`, so the promise-conformant outcome is a
+    /// counter-example, not a refusal.
+    /// </summary>
+    [Fact]
+    public void DecimalArithmeticReachingNoSlot_IsDisproven_NotRefused()
+    {
+        var r = Discharge(@"
+module T
+
+pure F(n: Integer): Integer
+  proof ""twice is at or above n"" forall (n: Integer) {
+    (n) <= (n / 1) + (n / 1)
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, r.Reason);
+        Assert.Contains("-1", r.Detail, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The same arithmetic in a `where` clause, where it restricts the domain
+    /// rather than stating the claim. Still no slot, so still no refusal.
+    /// </summary>
+    [Fact]
+    public void DecimalArithmeticInAWhereClause_IsNotRefused()
+    {
+        var r = Discharge(@"
+module T
+
+pure F(n: Integer): Integer
+  proof ""identity"" forall (n: Integer) where (((n / 1) + (n / 1)) >= 0) {
+    (n) == n
+  }
+{
+  return n;
+}
+");
+        Assert.NotEqual(ProofDischargeEngine.Outcome.Refused, r.Outcome);
     }
 
     /// <summary>

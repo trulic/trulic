@@ -1048,18 +1048,13 @@ internal sealed class SmtEncoder : IDisposable
         return SmtTypeMapping.SortFor(_ctx, baseName);
     }
 
-    // Runtime integer width of a binding / parameter type (ADR-0009). Resolved
-    // through the alias chain so `type Count: Int32` carries the 32-bit bound
-    // and `type Quantity: Integer` the 64-bit bound.
-    private SmtExprEncoder.IntWidth WidthForType(TypeRef typeRef)
-        => SmtExprEncoder.WidthForBaseType(_analysis.ResolveBaseTypeName(typeRef.Name));
-
     /// <summary>
     /// The one seam where a term enters a declared slot (#838): refuse when the
     /// term cannot carry the slot's obligations, then seed the slot's runtime
     /// width so the arithmetic reading it is checked at that width (ADR-0009).
-    /// Returns the seeded width for the callers that also bound the slot's own
-    /// runtime range.
+    /// The width is resolved through the alias chain, so <c>type Count: Int32</c>
+    /// carries the 32-bit bound and <c>type Quantity: Integer</c> the 64-bit one.
+    /// Returns it for the callers that also bound the slot's own runtime range.
     /// <para>
     /// This rule is permanently encoder-resident. It is not a statement about
     /// what the language permits — the analyzer owns legality — but about this
@@ -1080,12 +1075,14 @@ internal sealed class SmtEncoder : IDisposable
         var baseName = _analysis.ResolveBaseTypeName(slotType.Name);
         if (!SlotObligation.CanCarry(written, baseName))
         {
-            // Names the Trulic type of the slot, never the Z3 sort behind it.
+            // Names Trulic types, never the Z3 sorts behind them, and borrows
+            // TRULIC2076's vocabulary for the same narrowing.
             throw new SlotObligationRefusalException(
-                $"defect-freedom could not be established — the term bound into the `{baseName}` slot " +
-                $"`{slotName}` is not an `{baseName}`, so no runtime-width obligation is recorded for it " +
-                "and every `+`/`-`/`*` reading that slot goes unchecked; write the term at the slot's " +
-                "own type so `Verified` can promise defect-freedom (ADR-0009)");
+                $"defect-freedom could not be established — {SlotObligation.WrittenDescription(written)} " +
+                $"is written into the `{baseName}` slot `{slotName}`, and the narrowing to `{baseName}` " +
+                "is implicit here, so no runtime-width obligation is recorded for the slot and every " +
+                "`+`/`-`/`*` reading it goes unchecked; make the narrowing explicit so `Verified` can " +
+                "promise defect-freedom (ADR-0009)");
         }
         var width = SmtExprEncoder.WidthForBaseType(baseName);
         _exprEncoder.SeedIntWidth(written, width);
