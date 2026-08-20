@@ -324,7 +324,7 @@ internal static class ExpressionRootEnumerator
     /// <c>forall</c> bindings over the top.
     /// <para>
     /// This is the scope the discharge engine builds
-    /// (<c>SmtEncoder.EncodeProof</c>): each binding is introduced first, then
+    /// (<c>SmtEncoder.DischargeInternal</c>): each binding is introduced first, then
     /// every parameter the bindings did not already claim. So a claim may
     /// reference a parameter it never quantified, and a binding that names a
     /// parameter SHADOWS it — the order here is the encoder's, so a typing

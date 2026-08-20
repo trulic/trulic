@@ -568,7 +568,7 @@ public class NumericNarrowingAnalyzerTests
     /// <para>
     /// All three spellings describe one program. The discharge engine binds the
     /// quantifier first and then introduces every parameter the bindings did not
-    /// claim (<c>SmtEncoder.EncodeProof</c>), and an untyped binding takes its
+    /// claim (<c>SmtEncoder.DischargeInternal</c>), and an untyped binding takes its
     /// same-named parameter's type (<c>SmtEncoder.ResolveBindingType</c>). So a
     /// cell that behaves differently across this axis makes <c>compile check</c>
     /// depend on how the author wrote the quantifier rather than on what is
