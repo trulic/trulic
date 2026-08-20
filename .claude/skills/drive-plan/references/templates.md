@@ -104,20 +104,30 @@ raised again after a decline is evidence about the cause.>
    each round's findings, and name the findings it does NOT explain.
 2. THE PRIOR ART. Search this project's OPEN issues and OPEN PRs, then recently
    closed issues and merged PRs, for this same defect: an issue that already
-   describes it, a PR that attempted or reverted this fix, an ADR or review
-   thread that already settled the semantics. Report every hit with its number,
-   state, and what it settles or attempted — and say plainly when there is none,
-   naming the queries you ran.
+   describes it, a PR that attempted or reverted this fix, a review thread that
+   already settled the semantics. Then search the DECISION DOCUMENTS in the repo
+   itself — `docs/adr/`, `CONTEXT.md`, the spec — because a decision that
+   settles this was often never argued in an issue, and an issue-and-PR search
+   alone then reports "none found" for a question the repo already answered.
+   Report every hit with its number or path, state, and what it settles or
+   attempted — and say plainly when there is none, naming the queries you ran
+   and the paths you searched.
 
 ## Report back
 - CAUSE: one sentence, then the chain, then the findings it doesn't cover.
-- PRIOR ART: <#N, state — what it settles or attempted>, or "none found;
-  searched <queries>".
-- VERDICT, exactly one: FIX-AT-CAUSE (inside the diff — the one change that
-  retires the rounds) / UNDERNEATH (outside the diff — what to cause-list or
-  file, with the prior-art number if it is already filed) / ALREADY-SETTLED (the
-  decision that answers the findings, with its link) / OWNER-DECISION (the fork,
-  the options, your recommendation).
+- PRIOR ART: <#N or path, state — what it settles or attempted>, or "none
+  found; searched <queries + paths>".
+- VERDICT, exactly one, for the cause you named: FIX-AT-CAUSE (inside the diff —
+  the one change that retires the rounds) / UNDERNEATH (below the diff — say
+  whether it states a link to the diff, because a linked cause is fixed in this
+  PR and only an unlinked, feature-sized, or owner-dependent one is cause-listed
+  or filed, with the prior-art number if it is already filed) / ALREADY-SETTLED
+  (the decision that answers the findings, with its link — and say whether any
+  finding brings NEW evidence against that decision, which makes it
+  OWNER-DECISION instead) / OWNER-DECISION (the fork, the options, your
+  recommendation).
+- UNCOVERED: the findings and areas the cause does NOT explain. They go back to
+  ordinary triage, and they are the re-run test for a later round.
 - COST OF CONTINUING: what the next 2-3 rounds buy if the PR keeps patching
   angles instead — and whether this is heading for split / re-scope / redo.
 ```
@@ -153,11 +163,14 @@ CAUSE LIST (unlinked findings — they live here or they are lost to compaction)
       analysis before the next fix; ~10 with real high-prio left = thrashing →
       split/re-scope/redo)
       <bot> <thread-id> <finding> → <delegated | replied+resolved | fixed | cause-listed>
-    rca: <written at the 4th major-finding round> cause <the one decision>;
-      prior art <#N state | none, searched <queries>>; verdict <FIX-AT-CAUSE |
-      UNDERNEATH | ALREADY-SETTLED | OWNER-DECISION>. The ~10-round
-      split/re-scope/redo call is made from this line, so an unwritten verdict
-      costs the round it was bought with.
+    rca: <written at the 4th round of real high/medium findings> cause <the one
+      decision>; prior art <#N or path, state | none, searched <queries+paths>>;
+      verdict <FIX-AT-CAUSE | UNDERNEATH | ALREADY-SETTLED | OWNER-DECISION>;
+      covers <the findings/areas the cause explains>; uncovered <the rest — back
+      to ordinary triage>. The ~10-round split/re-scope/redo call is made from
+      this line, and so is the re-run test (a later round landing in an
+      `uncovered` area re-runs the analysis) — after compaction this line is the
+      only record of both, so an unwritten verdict costs the round that bought it.
     next: <the single next action>
     notes: <sequencing (held behind #X), conflicts, disposition, residuals>
     retro: <written AT MERGE, same facts as the chat retro> rounds <R>, <N> real

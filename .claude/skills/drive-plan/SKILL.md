@@ -362,10 +362,10 @@ When a PR opens:
   resolve those). This matters because fixing one finding routinely exposes an
   adjacent one, and a concern raised again after a partial fix is signal, not
   noise. Merge on the round where the substantive findings have gone to zero.
-- **A fourth round of majors is a cause nobody has named — diagnose it before
-  fixing it.** When the **fourth** review round still comes back with real
-  high/medium findings, the rounds are describing one wrong decision from
-  several angles, and the next patch only treats the newest angle. Launch a
+- **A fourth round of real high/medium findings is a cause nobody has named —
+  diagnose it before fixing it.** When the **fourth** review round still comes
+  back with them, the rounds are describing one wrong decision from several
+  angles, and the next patch only treats the newest angle. Launch a
   **root-cause-analysis agent** (brief in `references/templates.md`) and hold
   that round's fix until it reports. Hand it the accumulated rounds — every
   finding, its disposition, and what each fix changed — and require two answers:
@@ -374,19 +374,35 @@ When a PR opens:
     each round's findings, and the findings it does *not* explain named as such.
   - **The prior art.** A search of the project's **open issues and open PRs**,
     then recently closed issues and merged PRs, for this same defect: an issue
-    already describing it, a PR that attempted or reverted this fix, an ADR or
-    review thread that already settled the semantics. Whether the bug is already
+    already describing it, a PR that attempted or reverted this fix, a review
+    thread that already settled the semantics. Search the **decision documents
+    too** (`docs/adr/`, `CONTEXT.md`) — a decision that settles this was often
+    never argued in an issue, so an issue-and-PR search alone reports "none
+    found" for a question the repo already answered. Whether the bug is already
     recognized changes what you do with it — and it is how a run stops itself
     from filing what is already filed.
 
-  Then act on the **verdict** rather than on the round: a cause **inside** the
-  diff → one fix at the cause, replacing that round's patches; a cause
-  **underneath** it → the cause list or a filing carrying the prior-art link,
-  not more PR scope; **already settled** by prior art → that decision is the
-  answer, and the findings arguing against it are declined with the link; a
-  **design fork** → grill the owner. Write the verdict to the item's `rca:`
-  line; the ~10-round call below is made from it. One analysis per PR — re-run
-  it only when later rounds move into an area the first verdict didn't cover.
+  Then act on the **verdict** rather than on the round:
+
+  - **FIX-AT-CAUSE** (cause inside the diff) → one fix at it, replacing that
+    round's patches.
+  - **UNDERNEATH** (cause below the diff) → **"fix what you find" still governs**:
+    a cause that states its link to the diff is fixed in this PR, at the cause.
+    The cause list or a filing — carrying the prior-art number when one exists —
+    is for the cause that names no link, is feature-sized, or turns on a
+    decision only the owner can make.
+  - **ALREADY-SETTLED** → the prior decision answers the findings that
+    re-litigate it *without new evidence*; those are declined with the link. A
+    finding carrying **new** evidence against that decision is an
+    **OWNER-DECISION** instead — an ADR is a record, not a lock, and superseding
+    one is the owner's call, not a decline you issue on its behalf.
+  - **OWNER-DECISION** → grill the owner.
+
+  The verdict covers the findings the cause explains; the rest **go back to
+  ordinary triage** rather than riding on it. Write the verdict, what it covers,
+  and what it leaves unexplained to the item's `rca:` line — the ~10-round call
+  below is made from that line, and so is the re-run test: one analysis per PR,
+  re-run when later rounds land in an area it recorded as uncovered.
 - **A PR that thrashes is a scoping bug, not a review bug.** Keep the round count
   per PR in the tracking file — compaction loses it otherwise. Rounds that
   *converge* shrink and localize; rounds that **wander** — real high-priority
@@ -511,8 +527,9 @@ tool mapping (adapt to whatever you have):
   `SendMessage`.
 - Root-cause analysis → `Agent` (background, read-only — it reports rather than
   pushes, so it needs no worktree), with the issue/PR search tools for the prior
-  art: `search_issues`, `list_issues`, `search_pull_requests`,
-  `pull_request_read`.
+  art — `search_issues`, `list_issues`, `search_pull_requests`,
+  `pull_request_read` — plus a local `Grep` over `docs/adr/` and `CONTEXT.md`,
+  which no issue search reaches.
 - Gate → `subscribe_pr_activity`, `request_copilot_review`, `add_issue_comment`
   ("@codex review"), `pull_request_read` (get_reviews / get_review_comments /
   get_check_runs), `add_reply_to_pull_request_comment`, `resolve_review_thread`,
