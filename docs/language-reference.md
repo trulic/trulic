@@ -3111,7 +3111,7 @@ pure SplitEvenly(total: Money, parts: Integer): Money
 
 ### 4.8.4 Narrowing to an Integer is explicit
 
-`/` never truncates, so a `Decimal` division result used where an integer is required — an `Integer`/`Int64`/`Int32` return, an integer-annotated `let`, or an integer-typed construction field — is a compile-time error (`TRULIC2076`). Convert explicitly with Decorated Division (`rounded <Mode> to 0`), whose `to 0` whole-number result is usable as an integer:
+`/` never truncates, so a `Decimal` division result used where an integer is required — an `Integer`/`Int64`/`Int32` return, an integer-annotated `let`, an integer-typed field or construction field, or an integer parameter of a call — is a compile-time error (`TRULIC2076`). Convert explicitly with Decorated Division (`rounded <Mode> to 0`), whose `to 0` whole-number result is usable as an integer:
 
 ```trulic ignore
 // ❌ Compile error (TRULIC2076): a Decimal division result is not an Integer
@@ -3124,6 +3124,20 @@ pure Half(a: Integer): Integer {
 // ✅ Explicit narrowing — Floor truncates toward negative infinity
 pure Half(a: Integer): Integer {
   return a / 2 rounded Floor to 0;
+}
+```
+
+The check reaches every expression the language carries a slot for, not only executable code: a `verify` row's input tuple, a `proof` or `conjecture` row's input tuple, and a call argument anywhere in a row body or a `where` filter. A row's implicit tuple binds positionally to the enclosing function's parameters, so `(n / 1)` over `pure Twice(n: Integer)` is a narrowing wherever the row sits — including on the `proof` and `conjecture` surfaces, which lower to no host code at all and were therefore reaching the discharge engine untyped (`#839`).
+
+```trulic ignore
+// ❌ Compile error (TRULIC2076): the row's input tuple binds `n / 1` into
+//    the Integer parameter `n`
+pure Twice(n: Integer): Integer
+  proof "twice is at or above n" forall (n: Integer) where n >= 0 {
+    (n / 1) >= n
+  }
+{
+  return n + n;
 }
 ```
 
@@ -3207,6 +3221,8 @@ A refused proof reports `TRULIC3006` and produces the `refused` verification out
 - Keep the claim as concrete `verify` rows.
 
 The day-one refusal predicate only short-circuits literal division by `1` (the identity); any other `/` over `Decimal` is refused. Widening the accept set — interval analysis closing some `/` cases, a `where`-aware exactness check, a fixed-point bit-vector tier accepting some `rounded` cases — is enabled by the predicate's pure-AST contract but not in this release.
+
+That identity short-circuit is why the `proof` surface is type-checked for numeric narrowing before discharge is ever attempted: `n / 1` is the same value on a different sort, and written into an `Integer` slot it erased every overflow obligation the slot carried. `compile check` now refuses it as `TRULIC2076` (§4.8.4), and the encoder keeps its own refusal underneath as the ADR-0009 backstop — the encoder is also reached by tools that run no `compile check` at all, such as the mutation runner.
 
 `Money` is mapped to Z3 `Real` for its amount component. Currency tags ride on the Trulic type system: a `MoneyValue` shape carries `Currency: String`, and the existing semantic checks reject cross-currency operations, so the day-one encoder can leave currency out of the SMT theory. A widening to a proper opaque `Currency` uninterpreted sort (parametrising every Money value, so cross-currency comparisons fail by sort distinction inside the solver) is the natural extension when adopters start writing proofs that reason about currency directly. `Integer` arithmetic maps to Z3 `Int` and is unaffected by the refusal predicate.
 

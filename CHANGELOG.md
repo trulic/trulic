@@ -524,6 +524,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A numeric narrowing on the `proof` surface is refused at `compile check`**
+  (#839). `/` is unconditionally `Decimal`, so `(n / 1)` over an `Integer`
+  parameter is a `Decimal`-valued expression, and a row's implicit input tuple
+  binds positionally into that parameter's slot. On a `verify` row the row is
+  lowered and Roslyn refuses it; a `proof` or `conjecture` row lowers to no
+  host code, so nothing type-checked it and the narrowing reached the SMT
+  encoder — where it erased every overflow obligation the slot carried (#838).
+  `NumericNarrowingAnalyzer` now reports `TRULIC2076` on every specification
+  surface: a `verify`, `proof` or `conjecture` row's input tuple, and a call
+  argument bound to an integer parameter anywhere in a row body or a `where`
+  filter. It reaches them by riding `ExpressionRootEnumerator` — the owner of
+  "every expression a module carries" — instead of naming the surfaces, so a
+  future one is inherited rather than hand-added. The encoder's own refusal
+  stays underneath as the ADR-0009 backstop: tools that run no `compile check`
+  reach it directly.
 - **Test Explorer groups a Trulic row by module and then by declaration**
   (ADR-0025). A run over 308 rows drew `<Empty Namespace>`, `<Empty Class>`
   and `.` above every row. `VerificationNodes` set no

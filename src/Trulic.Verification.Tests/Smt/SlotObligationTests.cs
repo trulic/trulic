@@ -29,31 +29,64 @@ namespace Trulic.Verification.Tests.Smt;
 /// </summary>
 public class SlotObligationTests
 {
-    private static ProofDischargeEngine.Result Discharge(string source)
+    private static ProofDischargeEngine.Result Discharge(string source) =>
+        Discharge(source, compileCheckRefuses: false);
+
+    private static ProofDischargeEngine.Result Discharge(string source, bool compileCheckRefuses)
     {
         var module = TrulicParser.Parse(source);
-        AssertAnalysisClean(module);
+        AssertCompileCheckVerdict(module, compileCheckRefuses);
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
         return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
     }
 
     /// <summary>
+    /// True when the fixture writes a plain division into a slot on the
+    /// <c>IntSort</c> family — the program <c>compile check</c> refuses with
+    /// TRULIC2076 (#839). The slot side is read from the encoding policy, so a
+    /// name joining <c>IntSort</c> later joins this predicate too.
+    /// </summary>
+    private static bool NarrowsIntoAnIntegerSlot(string term, string slot) =>
+        term.Contains('/', StringComparison.Ordinal)
+        && SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(slot)
+            is SmtEncodingPolicy.SmtSort.Variants.IntSort;
+
+    /// <summary>
     /// Production aborts on analysis errors before any verify phase runs
     /// (<c>VerifyRunner.cs</c>), so a parse-only fixture can be a program the
-    /// pipeline would never reach. Every fixture below is a program
-    /// <c>compile check</c> accepts — which is also what makes the defect real
-    /// rather than hypothetical: nothing type-checks the proof surface (#839),
-    /// so these reach the encoder exactly as written.
+    /// pipeline would never reach. Each fixture states its <c>compile check</c>
+    /// verdict and it is asserted in both directions.
+    /// <para>
+    /// A fixture that writes a division into an integer slot is refused at
+    /// <c>compile check</c> (TRULIC2076, #839). That tier is the author's
+    /// diagnostic and is not what this class tests: the encoder's refusal is
+    /// the backstop ADR-0009 puts underneath it, and it is reached by callers
+    /// that run no <c>compile check</c> at all — the mutation runner and the
+    /// equivalence prover synthesize rows straight into the encoder — so
+    /// dropping it would reopen #838 for them. The two tiers are also not the
+    /// same rule: a <c>Decimal</c> binding written into an <c>Integer</c> slot
+    /// carries no division, passes <c>compile check</c>, and is refused by the
+    /// encoder alone — which the grid's <c>decimal</c> / <c>money</c> cells
+    /// hold.
+    /// </para>
     /// </summary>
-    private static void AssertAnalysisClean(ModuleDecl module)
+    private static void AssertCompileCheckVerdict(ModuleDecl module, bool compileCheckRefuses)
     {
         var errors = SemanticAnalyzer.Analyze(new[] { module }).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        var narrowing = errors
+            .Where(d => d.Code == DiagnosticCodes.DivisionResultRequiresExplicitRounding)
+            .ToList();
+
+        Assert.Equal(compileCheckRefuses, narrowing.Count > 0);
+
+        var rest = errors.Except(narrowing)
             .Select(d => $"{d.Code}: {d.Message}")
             .ToList();
-        Assert.True(errors.Count == 0,
+        Assert.True(rest.Count == 0,
             "Fixture is not analysis-clean, so VerifyRunner would abort before discharge:\n  "
-            + string.Join("\n  ", errors));
+            + string.Join("\n  ", rest));
     }
 
     /// <summary>A happy-path literal at the slot's declared type.</summary>
@@ -82,7 +115,7 @@ pure Twice(n: {slot}): {slot}
     [InlineData("Int64")]
     public void RowInputTuple_ANonIntegerTerm_IsRefused(string slot)
     {
-        var r = Discharge(Contradict("n / 1", slot));
+        var r = Discharge(Contradict("n / 1", slot), NarrowsIntoAnIntegerSlot("n / 1", slot));
 
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
@@ -95,7 +128,7 @@ pure Twice(n: {slot}): {slot}
     public void RowInputTuple_BothSpellings_Agree(string slot)
     {
         var bare = Discharge(Contradict("n", slot));
-        var divided = Discharge(Contradict("n / 1", slot));
+        var divided = Discharge(Contradict("n / 1", slot), NarrowsIntoAnIntegerSlot("n / 1", slot));
 
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, bare.Outcome);
         Assert.Equal(bare.Outcome, divided.Outcome);
@@ -127,7 +160,7 @@ pure Caller(m: {slot}): {slot}
     [InlineData("Int64")]
     public void CalleeArgument_ANonIntegerTerm_IsRefused(string slot)
     {
-        var r = Discharge(CalleeArg("m / 1", slot));
+        var r = Discharge(CalleeArg("m / 1", slot), NarrowsIntoAnIntegerSlot("m / 1", slot));
 
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
@@ -140,7 +173,7 @@ pure Caller(m: {slot}): {slot}
     public void CalleeArgument_BothSpellings_Agree(string slot)
     {
         var bare = Discharge(CalleeArg("m", slot));
-        var divided = Discharge(CalleeArg("m / 1", slot));
+        var divided = Discharge(CalleeArg("m / 1", slot), NarrowsIntoAnIntegerSlot("m / 1", slot));
 
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, bare.Outcome);
         Assert.Equal(bare.Outcome, divided.Outcome);
@@ -158,7 +191,9 @@ pure Caller(m: {slot}): {slot}
     [MemberData(nameof(RefusalDetails))]
     public void TheRefusalDetail_IsPinnedWhole(string source, string expected)
     {
-        var r = Discharge(source);
+        // Every detail pin is a divided term in an integer slot, so each one is
+        // also a program `compile check` refuses.
+        var r = Discharge(source, compileCheckRefuses: true);
 
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Equal(expected, r.Detail);
@@ -189,7 +224,7 @@ pure Caller(m: {slot}): {slot}
     [Fact]
     public void TheRefusal_UsesTrulicVocabulary_NotZ3SortNames()
     {
-        var r = Discharge(Contradict("n / 1", "Int32"));
+        var r = Discharge(Contradict("n / 1", "Int32"), compileCheckRefuses: true);
 
         Assert.Contains("`Int32`", r.Detail, StringComparison.Ordinal);
         Assert.Contains("ADR-0009", r.Detail, StringComparison.Ordinal);
@@ -221,7 +256,7 @@ pure F(p: Integer): Integer
 {{
   return p;
 }}
-");
+", NarrowsIntoAnIntegerSlot(term, "Integer"));
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Contains("no whole-number width obligation can be recorded", r.Detail,
             StringComparison.Ordinal);
@@ -254,7 +289,7 @@ pure F(p: Integer): Integer
 {{
   return p;
 }}
-");
+", NarrowsIntoAnIntegerSlot(term, "Integer"));
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.DoesNotContain("`Decimal`", r.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("`Money`", r.Detail, StringComparison.Ordinal);
@@ -271,7 +306,7 @@ pure F(p: Integer): Integer
     [Fact]
     public void TheRefusal_DoesNotPromiseAnOutcomeTheEngineCannotReach()
     {
-        var r = Discharge(Contradict("n / 1", "Integer"));
+        var r = Discharge(Contradict("n / 1", "Integer"), compileCheckRefuses: true);
 
         Assert.DoesNotContain("rounded", r.Detail, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("can promise", r.Detail, StringComparison.Ordinal);
@@ -371,7 +406,7 @@ pure F(p: {slot}): {slot}
 {{
   return p;
 }}
-");
+", NarrowsIntoAnIntegerSlot(term, slot));
         AssertCell(termName, slot, r);
     }
 
@@ -400,7 +435,7 @@ pure Caller(m: Integer): Integer
 {{
   return m;
 }}
-");
+", NarrowsIntoAnIntegerSlot(term, slot));
         AssertCell(termName, slot, r);
     }
 

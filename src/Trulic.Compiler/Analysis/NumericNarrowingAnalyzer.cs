@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -19,17 +20,30 @@ namespace Trulic.Compiler.Analysis;
 ///
 /// <para>
 /// <b>Soundness goal.</b> No plain <c>/</c> whose <c>Decimal</c> result lands in
-/// an integer-typed position may reach codegen unflagged. Return positions are
-/// walked with the shared <see cref="BlockReturnSemantics"/> rule so the analyzer
-/// sees exactly the expressions the emitter turns into <c>return …;</c> —
-/// including nested <c>if</c>-expression branches and match-arm bodies (which the
-/// parser stores as <c>ExprStatement</c> wrappers). The other integer landing
-/// sites are found directly: an integer-annotated <c>let</c>, a call argument
-/// bound to an integer parameter, and integer-typed fields assigned in a
-/// construction, an <c>example</c>, a transition <c>with</c> update, or a field
-/// default. Bare trailing-expression block values (a block-valued <c>if</c>/match
-/// branch) are handled defensively but are not producible from valid source — the
-/// parser requires an explicit <c>return</c>.
+/// an integer-typed position may reach codegen OR the SMT encoder unflagged.
+/// Landing sites split by where their required type comes from.
+/// <list type="bullet">
+///   <item><b>Declaration-typed</b> — the slot's type is a property of the
+///   DECLARATION, not of the expression's own surroundings, so it is paired
+///   here: a return (walked with the shared <see cref="BlockReturnSemantics"/>
+///   rule, so the analyzer sees exactly the expressions the emitter turns into
+///   <c>return …;</c>, nested <c>if</c>-expression branches and
+///   <c>ExprStatement</c>-wrapped match-arm bodies included), an
+///   integer-annotated <c>let</c>, a field default, an <c>example</c> or
+///   transition <c>with</c> assignment, and a specification row's implicit
+///   input tuple.</item>
+///   <item><b>Self-typed</b> — a construction field and a call argument carry
+///   their required type on the field / parameter they resolve to, so they are
+///   found by walking expressions with no context. That walk rides
+///   <see cref="ExpressionRootEnumerator"/>, the owner of "every expression
+///   this module carries", so the unlowered <c>proof</c> / <c>conjecture</c>
+///   rows and their <c>where</c> filters are inherited rather than re-derived
+///   (#839). A field default is walked directly beside it: no emitter lowers
+///   one, so it is legitimately not an enumerator root.</item>
+/// </list>
+/// Bare trailing-expression block values (a block-valued <c>if</c>/match
+/// branch) are handled defensively but are not producible from valid source —
+/// the parser requires an explicit <c>return</c>.
 /// </para>
 ///
 /// <para>
@@ -69,13 +83,12 @@ public static class NumericNarrowingAnalyzer
         {
             switch (decl)
             {
-                case FunctionDecl { Body: { } body } func:
+                case FunctionDecl func:
                     // Return sites: every expression the emitter lowers into
                     // `return …;`, checked against the declared return type.
-                    WalkReturns(body, func.ReturnType, isReturnPosition: true, ctx);
-                    // Construction-field and call-argument landing sites anywhere
-                    // in the body's expression tree.
-                    WalkValueSites(body, ctx);
+                    if (func.Body is { } body)
+                        WalkReturns(body, func.ReturnType, isReturnPosition: true, ctx);
+                    CheckRowInputs(func, ctx);
                     break;
 
                 case ShapeDecl s:
@@ -85,19 +98,57 @@ public static class NumericNarrowingAnalyzer
                 case EntityDecl e:
                     WalkStructureMembers(e.Fields, e.Examples, e.Transitions, ctx);
                     break;
-
-                case ProjectionDecl p:
-                    // A projection builds its state through constructions / calls;
-                    // those field/argument landing sites are the reachable
-                    // integer narrowing positions in a handler.
-                    WalkValueSites(p.InitBlock, ctx);
-                    foreach (var handler in p.Handlers)
-                        WalkValueSites(handler.Body, ctx);
-                    break;
             }
         }
 
+        // Construction-field and call-argument landing sites over every
+        // expression the module carries. Riding the shared enumeration is what
+        // reaches the surfaces nothing lowers — a `proof` / `conjecture` row and
+        // its `where` filter — without this consumer knowing they exist (#839).
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+            WalkValueSites(root.Node, ctx);
+
         return diagnostics;
+    }
+
+    /// <summary>
+    /// A specification row's implicit input tuple binds positionally to the
+    /// enclosing function's parameter slots — the same pairing
+    /// <c>ManifestEmitter.BuildFunctionCall</c> lowers and
+    /// <c>SmtEncoder.EncodeAssertion</c> encodes — so a division written into an
+    /// integer parameter's slot is a narrowing on every row surface. A
+    /// <c>verify</c> row is lowered, and Roslyn refuses a <c>decimal</c> in a
+    /// <c>long</c>; a <c>proof</c> / <c>conjecture</c> row is not lowered at
+    /// all, so the narrowing reached the encoder untyped (#838, #839).
+    /// Positional inputs past the declared parameters bind capabilities, and a
+    /// <see cref="FieldAssignment"/> input names one by keyword; neither is a
+    /// numeric slot.
+    /// </summary>
+    private static void CheckRowInputs(FunctionDecl func, Context ctx)
+    {
+        foreach (var block in func.VerifyBlocks)
+            CheckAssertionInputs(block.Assertions, func, ctx);
+        foreach (var proof in func.ProofBlocks)
+            CheckAssertionInputs(proof.Assertions, func, ctx);
+        foreach (var conjecture in func.ConjectureBlocks)
+            CheckAssertionInputs(conjecture.Assertions, func, ctx);
+    }
+
+    private static void CheckAssertionInputs(
+        IReadOnlyList<VerifyAssertion> assertions, FunctionDecl func, Context ctx)
+    {
+        foreach (var assertion in assertions)
+        {
+            var paramIndex = 0;
+            foreach (var input in assertion.Inputs)
+            {
+                if (input is FieldAssignment)
+                    continue;
+                if (paramIndex < func.Params.Count)
+                    CheckValue(input, func.Params[paramIndex].Type, ctx);
+                paramIndex++;
+            }
+        }
     }
 
     /// <summary>Threaded state — the symbol table (alias / field / callee
@@ -222,7 +273,10 @@ public static class NumericNarrowingAnalyzer
         TransitionsBlock? transitions,
         Context ctx)
     {
-        // Field defaults narrow to the field's own type.
+        // Field defaults narrow to the field's own type. No parser production
+        // fills `FieldDecl.Default` today and no emitter lowers one, so it is
+        // not an expression root; the branch stands so the position is covered
+        // the day the parser starts producing it.
         foreach (var field in fields)
         {
             if (field.Default is not { } def)
@@ -237,24 +291,20 @@ public static class NumericNarrowingAnalyzer
 
         if (transitions is not null)
         {
-            foreach (var arrow in transitions.Entries.SelectMany(e => e.Arrows))
+            foreach (var update in transitions.Entries
+                         .SelectMany(e => e.Arrows)
+                         .SelectMany(a => a.WithUpdates))
             {
-                foreach (var update in arrow.WithUpdates)
-                    CheckFieldAssignment(update, fields, ctx);
-                // A check condition or the target variant can carry a division
-                // into a call / construction argument.
-                foreach (var check in arrow.Checks)
-                    WalkValueSites(check.Condition, ctx);
-                WalkValueSites(arrow.TargetVariant, ctx);
+                CheckFieldAssignment(update, fields, ctx);
             }
         }
     }
 
     /// <summary>Checks a field assignment (an example row or a transition
-    /// <c>with</c> update) against the declared field's type, then walks its
-    /// value for nested construction / call landing sites. Deep-path assignments
-    /// (<c>a.b: …</c>) are left to codegen's construct-field coercion, matching
-    /// the construction-field handling.</summary>
+    /// <c>with</c> update) against the declared field's type. Deep-path
+    /// assignments (<c>a.b: …</c>) are left to codegen's construct-field
+    /// coercion, matching the construction-field handling; the value's own
+    /// construction / call landing sites are reached by the shared sweep.</summary>
     private static void CheckFieldAssignment(
         FieldAssignment assignment, IReadOnlyList<FieldDecl> fields, Context ctx)
     {
@@ -263,7 +313,6 @@ public static class NumericNarrowingAnalyzer
         {
             CheckValue(assignment.Value, field.Type, ctx);
         }
-        WalkValueSites(assignment.Value, ctx);
     }
 
     // -------------------------------------------------------------------------

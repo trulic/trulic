@@ -143,3 +143,4 @@
 795-zone-trait-declaration
 795-zone-value-receiver
 838-real-term-in-an-integer-slot
+839-narrowing-in-a-where-clause
