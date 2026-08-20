@@ -348,6 +348,47 @@ public class ForeignVariantPatternTests
         Assert.All(diags, d => Assert.True(d.Location.Column > 0, "column must be populated"));
     }
 
+    /// <summary>
+    /// A claim row is written in the enclosing function's scope, so a subject
+    /// the <c>forall</c> never quantified still types — and a dead arm inside a
+    /// <c>proof</c> is refused exactly as one in a body is. This rule reads the
+    /// subject through <c>ExpressionRootEnumerator</c>'s scope like the
+    /// narrowing rule does, so the claim scope is not one consumer's concern:
+    /// while that scope held only the quantified names, this program passed
+    /// <c>compile check</c> with an arm no execution can reach, and the
+    /// verification tier typed its bindings from the foreign union.
+    /// </summary>
+    [Theory]
+    [InlineData("Started", 1)]
+    [InlineData("Idle", 0)]
+    public void ADeadArmInAClaimRow_OverAnUnquantifiedParameter_IsDiagnosed(
+        string arm, int expected)
+    {
+        Assert.Equal(expected, Foreign($$"""
+            module Test.Foreign
+            union Other {
+              Started
+            }
+            union Signal {
+              Idle
+              Ready(Amount: Integer)
+            }
+            pure Rate(s: Signal, n: Integer): Integer
+              proof "rate is at or above zero" forall (n) {
+                (Signal.Idle, n) >= match s {
+                  {{arm}} => 0
+                  _ => 0
+                }
+              }
+            {
+              return match s {
+                Idle => 0
+                Ready(v) => v
+              };
+            }
+            """).Count);
+    }
+
     // -----------------------------------------------------------------------
     // Positive cases — nothing that is legal today may start failing
     // -----------------------------------------------------------------------
