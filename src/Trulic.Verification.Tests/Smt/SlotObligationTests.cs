@@ -693,11 +693,10 @@ pure F(n: Integer): Integer
 
     /// <summary>
     /// The rule is keyed on the slot's sort FAMILY, not on a list of type
-    /// names. On <c>main</c> the two are the same set, which is why this fix
-    /// could have been written either way; the derived side is read from the
-    /// policy so a name added to the <c>IntSort</c> arm later joins the rule
-    /// instead of slipping past it. Only the expected side is written by hand
-    /// (AGENTS.md: derive one side of a comparison, not both).
+    /// names. The derived side is read from the policy, so a name added to the
+    /// <c>IntSort</c> arm later joins the rule instead of slipping past it.
+    /// Only the expected side is written by hand (AGENTS.md: derive one side of
+    /// a comparison, not both).
     /// </summary>
     [Fact]
     public void TheIntSortFamily_IsExactlyTheNamesCarryingARuntimeWidth()
