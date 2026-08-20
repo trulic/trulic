@@ -70,4 +70,4 @@ useful output.
     *   Provide a final recommendation that weighs these views, with the
         specific improvements it implies.
 
-Use this structured approach whenever a personas review is requested.
+Use this structured approach whenever a review with personas is requested.

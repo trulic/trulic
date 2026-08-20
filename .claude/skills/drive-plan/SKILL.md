@@ -304,8 +304,8 @@ bug. The four facets, checked cheaply with minimal-field fetches:
 - **Disposition** — enumerate every finding each source produced and check
   each reached a disposition in the durable record: review threads all
   replied+resolved (fixed-in-code but never answered is indistinguishable
-  from dropped); every round's suppressed-comment payloads — one reviews
-  listing carries them all — matched against the gate log; each launched
+  from dropped); every round's suppressed-comment payloads — a single
+  `get_reviews` listing carries them all — matched against the gate log; each launched
   review's gate-log entries consistent with the per-source finding counts in
   the steward's READY report, the log being a launched review's only durable
   record (which is why gate.md has findings enter it verbatim before triage
@@ -373,8 +373,8 @@ decide the rest" — the steward waits in BLOCKED, everything else keeps moving.
 - When the last item merges: run the world audit one final time — **no open
   PRs on the run's branch prefix, no adopted PR still open, no live stewards,
   ledger reconciled** —
-  then update tracking, close the umbrella issue (if the run has one), and **delete the dead-man
-  Routine**.
+  then update tracking, close the umbrella issue (if the run has one), and
+  **delete the dead-man Routine**.
 - **Post the plan retrospective** (above), assembled from the `retro:` lines —
   unless the run was a single PR, whose own retro already told the story.
 - **Surface the irreversible tail** (invariant 3) to the user for a go-ahead.
