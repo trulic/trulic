@@ -65,8 +65,10 @@ open/total, next action (or `BLOCKED: <fork + recommendation>`). Maintain the
 PR's gate-log comment per gate.md — it is the durable per-round record your
 successor and the convergence analyses read. When a full round is clean, run
 gate.md's self-check and report READY TO MERGE in at most 20 lines: head SHA,
-base SHA verified against, rounds, per-source reviewed SHA (each bot and each
-picked review source), findings by disposition, self-check results, and a
+base SHA verified against, rounds, per-source reviewed SHA AND finding count
+(each bot and each picked review source — the counts are the coordinator's
+cross-check against the gate log), findings by disposition, self-check
+results, and a
 disposition PER NUMBERED REQUIREMENT (P1, P2, …): "shipped" or an honest
 residual with the reason — a residual is a PROPOSAL the coordinator accepts
 or bounces, never something you grant yourself. Detail lives in the PR

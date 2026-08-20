@@ -130,10 +130,12 @@ entry got wrong, rather than restating it.>
 
 Keep the round count per PR in the tracking file — compaction loses it
 otherwise. Rounds that *converge* shrink and localize; rounds that **wander** —
-real high-priority findings in a new area each time — say the change's shape is
+real high/medium findings in a new area each time — say the change's shape is
 wrong, and more fixes only patch a shape that can't hold. Once a PR is past
-**~10 rounds** and still drawing real high-priority findings, treat that as
-settled: stop fixing and pick one — **split** it along the seams the findings
+**~10 rounds** and still drawing real high/medium findings — the same
+threshold that keeps the gate.md loop running, so a medium-only PR cannot
+loop forever below the cutoff — treat that as settled: stop fixing and pick
+one — **split** it along the seams the findings
 cluster on, **re-scope** it to the slice that genuinely converged (bank that,
 hold the rest), or **redo** it from a fresh branch. The rounds are the asset
 either way: they're the most thorough review this change will ever get, so

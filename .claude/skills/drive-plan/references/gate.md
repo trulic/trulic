@@ -119,9 +119,11 @@ its own preflight.
 
 ## Comment discipline — say it once
 
-Every disposition is written exactly once, in the **inline reply on its
-thread**. Everything else stays minimal, because each extra copy is context
-some session re-reads forever:
+Every disposition is written exactly once: a thread-backed finding's in the
+**inline reply on its thread**; a finding with no thread — suppressed or
+launched-agent — has its only disposition in the **gate log**. Everything
+else stays minimal, because each extra copy is context some session re-reads
+forever:
 
 - Re-review requests are **bare** — `@codex review`, nothing appended. One
   audited PR spent ~1,700 chars per request restating fixes already written in
