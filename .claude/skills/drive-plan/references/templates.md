@@ -65,10 +65,11 @@ open/total, next action (or `BLOCKED: <fork + recommendation>`). Maintain the
 PR's gate-log comment per gate.md — it is the durable per-round record your
 successor and the convergence analyses read. When a full round is clean, run
 gate.md's self-check and report READY TO MERGE in at most 20 lines: head SHA,
-base SHA verified against, rounds, per-source reviewed SHA AND finding count
-(each bot and each picked review source — the counts are the coordinator's
-cross-check against the gate log), findings by disposition, self-check
-results, and a
+base SHA verified against, rounds, per-source reviewed head, compared base
+(launched reviewers report the base SHA they actually compared against), AND
+finding count (each bot and each picked review source — the counts are the
+coordinator's cross-check against the gate log), findings by disposition,
+self-check results, and a
 disposition PER NUMBERED REQUIREMENT (P1, P2, …): "shipped" or an honest
 residual with the reason — a residual is a PROPOSAL the coordinator accepts
 or bounces, never something you grant yourself. Detail lives in the PR
@@ -195,6 +196,10 @@ blocker, or a breaking change.
     MERGED | CLOSED | FAILED>
     steward <session-id> (or agent <id> inline), branch <branch>,
     head <SHA>. Closes #<N>.
+    spec: <issue-less items only — the numbered requirements verbatim,
+      written AT SPAWN: a steward that dies before its PR takes the only
+      other copy with it>
+
     rounds: <R> — copied from the steward's status each fire; the per-round
       finding record lives in the PR's gate-log comment (steward mode) or
       here as full lines in inline mode (r<R> <source> <finding> →

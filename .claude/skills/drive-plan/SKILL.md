@@ -254,6 +254,10 @@ reading.
   tell the user roughly how many batches that implies.
 - **Pin the base by SHA in every brief**, and require the steward's first step
   to verify it. Never assume a fresh checkout implies correct parentage.
+- **An issue-less item's spec is written into the tracker at spawn** — the
+  numbered requirements verbatim, not a pointer to the brief. A steward that
+  dies before opening its PR otherwise takes the only copy of what it was
+  building with it.
 - **Deliberate parallel overlap uses file-ownership contracts**: each brief
   names the files it owns and the files its neighbor owns.
 - **Communication is one-way by default.** You can message a steward; a cloud
