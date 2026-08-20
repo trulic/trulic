@@ -21,7 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   argument bound to an integer parameter anywhere in a row body or a `where`
   filter. It reaches them by riding `ExpressionRootEnumerator` — the owner of
   "every expression a module carries" — instead of naming the surfaces, so a
-  future one is inherited rather than hand-added. The encoder's own refusal
+  future one is inherited rather than hand-added. A claim's rows and `where`
+  filter are read in the enclosing function's scope — every parameter, with the
+  `forall` bindings over the top, which is the scope the discharge engine
+  itself builds — so a `match` whose subject the row quantified, inherited or
+  never quantified at all types the same way, and `compile check` does not
+  depend on how the quantifier was written. The encoder's own refusal
   stays underneath as the ADR-0009 backstop: tools that run no `compile check`
   reach it directly, and the two tiers are incomparable — a `Decimal` binding
   in an `Integer` slot carries no division and only the encoder refuses it.

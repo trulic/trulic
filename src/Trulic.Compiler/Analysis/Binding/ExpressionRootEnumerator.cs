@@ -319,14 +319,24 @@ internal static class ExpressionRootEnumerator
     }
 
     /// <summary>
-    /// A <c>forall</c> quantifier's bindings are in scope across the block's
-    /// <c>where</c> filter and every assertion row.
+    /// The value scope a claim block's <c>where</c> filter and assertion rows
+    /// are written in: EVERY parameter of the enclosing function, then the
+    /// <c>forall</c> bindings over the top.
     /// <para>
-    /// An untyped binding INHERITS the enclosing function's same-named
-    /// parameter, so its declared type is that parameter's — not nothing. This
-    /// is the rule the discharge engine itself applies
-    /// (<c>SmtEncoder.ResolveBindingType</c>), so a typing consumer that reads
-    /// the binding as untyped disagrees with what is actually proved.
+    /// This is the scope the discharge engine builds
+    /// (<c>SmtEncoder.EncodeProof</c>): each binding is introduced first, then
+    /// every parameter the bindings did not already claim. So a claim may
+    /// reference a parameter it never quantified, and a binding that names a
+    /// parameter SHADOWS it — the order here is the encoder's, so a typing
+    /// consumer and the proof agree about which declaration a name denotes.
+    /// <c>probes/839-a-claim-references-an-unquantified-parameter</c> and
+    /// <c>probes/839-a-forall-binding-shadows-its-parameter</c> pin both
+    /// directions.
+    /// </para>
+    /// <para>
+    /// An untyped binding INHERITS the same-named parameter's type — read off
+    /// the parameter list, exactly as <c>SmtEncoder.ResolveBindingType</c>
+    /// does, so a preceding binding of the same name cannot stand in for it.
     /// <c>probes/839-untyped-forall-binding-inherits-its-type</c> pins it.
     /// </para>
     /// <para>
@@ -340,20 +350,13 @@ internal static class ExpressionRootEnumerator
         FunctionDecl owner, bool valueReferencesOnly)
     {
         var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var param in owner.Params)
+            scope[param.Name] = param.Type.Name;
         foreach (var binding in bindings)
         {
             var declared = binding.Type?.Name;
             if (string.IsNullOrEmpty(declared))
-            {
-                foreach (var param in owner.Params)
-                {
-                    if (string.Equals(param.Name, binding.Name, StringComparison.Ordinal))
-                    {
-                        declared = param.Type?.Name;
-                        break;
-                    }
-                }
-            }
+                declared = ParameterType(owner, binding.Name);
             scope[binding.Name] = declared ?? "";
         }
 
@@ -361,6 +364,14 @@ internal static class ExpressionRootEnumerator
             yield return new ExpressionRoot(where, scope);
         foreach (var root in AssertionRoots(assertions, scope, valueReferencesOnly))
             yield return root;
+    }
+
+    private static string? ParameterType(FunctionDecl owner, string name)
+    {
+        foreach (var param in owner.Params)
+            if (string.Equals(param.Name, name, StringComparison.Ordinal))
+                return param.Type.Name;
+        return null;
     }
 
     /// <summary>

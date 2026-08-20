@@ -564,22 +564,29 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
-    /// Whether a quantified surface SPELLS its binding's type or inherits it.
+    /// How a name a claim row USES got into the claim's scope.
     /// <para>
-    /// <c>forall (n)</c> carries no type and takes the enclosing function's
-    /// same-named parameter — the rule the discharge engine applies
-    /// (<c>SmtEncoder.ResolveBindingType</c>). So the two spellings describe one
-    /// program, and any cell that behaves differently across this axis makes
-    /// <c>compile check</c> depend on whether the author wrote an annotation.
+    /// All three spellings describe one program. The discharge engine binds the
+    /// quantifier first and then introduces every parameter the bindings did not
+    /// claim (<c>SmtEncoder.EncodeProof</c>), and an untyped binding takes its
+    /// same-named parameter's type (<c>SmtEncoder.ResolveBindingType</c>). So a
+    /// cell that behaves differently across this axis makes <c>compile check</c>
+    /// depend on how the author wrote the quantifier rather than on what is
+    /// proved.
     /// </para>
     /// </summary>
     public enum BindingAnnotation
     {
-        /// <summary><c>forall (n: Integer)</c>.</summary>
+        /// <summary><c>forall (n: Integer, s: Signal)</c>.</summary>
         Spelled,
 
-        /// <summary><c>forall (n)</c>, inheriting the parameter's type.</summary>
+        /// <summary><c>forall (n, s)</c>, each inheriting its parameter's
+        /// type.</summary>
         Inherited,
+
+        /// <summary><c>forall (n)</c> — the row still references <c>s</c>, which
+        /// the claim never quantified.</summary>
+        Unquantified,
     }
 
     /// <summary>The full cross product, derived from the two enums rather than
@@ -606,59 +613,76 @@ public class NumericNarrowingAnalyzerTests
         RowSurface surface, NarrowingLandingSite site, bool narrowing,
         BindingAnnotation annotation)
     {
-        // A `verify` row has no quantifier, so there is no binding to leave
-        // unannotated and the axis has one cell there rather than two.
-        if (surface == RowSurface.VerifyRow && annotation == BindingAnnotation.Inherited)
+        // A `verify` row has no quantifier, so there is no binding to annotate,
+        // inherit or omit and the axis has one cell there rather than three.
+        if (surface == RowSurface.VerifyRow && annotation != BindingAnnotation.Spelled)
             return null;
 
         // A `verify` row supplies concrete inputs; a quantified row and its
         // filter range over the `forall` binding.
         var value = surface == RowSurface.VerifyRow ? "4" : "n";
         var slot = narrowing ? $"{value} / 1" : value;
+        var call = $"Sink({slot})";
 
         // A pattern position holds a LITERAL, not the binding, so its value does
         // not vary with the surface.
         var pat = narrowing ? "4 / 1" : "4";
-        var bind = annotation == BindingAnnotation.Spelled ? "n: Integer" : "n";
+        var bind = annotation switch
+        {
+            BindingAnnotation.Spelled => "n: Integer, s: Signal",
+            BindingAnnotation.Inherited => "n, s",
+            _ => "n",
+        };
+
+        // The pattern's subject is where the claim's scope is load-bearing: a
+        // `verify` row carries no scope, so its subject must type itself, while
+        // a claim row names `s` and the scope answers for it — whether `s` was
+        // quantified or only inherited from the enclosing signature.
+        var subject = surface == RowSurface.VerifyRow ? "Signal.Ready(4)" : "s";
+
+        // The implicit input tuple is a call of the enclosing function, so it
+        // carries one element per parameter.
+        string Tuple(string first) =>
+            surface == RowSurface.VerifyRow ? $"({first}, Signal.Idle)" : $"({first}, s)";
 
         var spec = (surface, site) switch
         {
             (RowSurface.VerifyRow, NarrowingLandingSite.ImplicitInputTuple) =>
-                $$"""verify "row" { ({{slot}}) == 8 }""",
+                $$"""verify "row" { {{Tuple(slot)}} == 8 }""",
             (RowSurface.VerifyRow, NarrowingLandingSite.IntegerCallArgument) =>
-                $$"""verify "row" { (Sink({{slot}})) == 8 }""",
+                $$"""verify "row" { {{Tuple(call)}} == 8 }""",
 
             (RowSurface.ProofRow, NarrowingLandingSite.ImplicitInputTuple) =>
-                $$"""proof "row" forall ({{bind}}) where n >= 0 { ({{slot}}) >= n }""",
+                $$"""proof "row" forall ({{bind}}) where n >= 0 { {{Tuple(slot)}} >= n }""",
             (RowSurface.ProofRow, NarrowingLandingSite.IntegerCallArgument) =>
-                $$"""proof "row" forall ({{bind}}) where n >= 0 { (Sink({{slot}})) >= n }""",
+                $$"""proof "row" forall ({{bind}}) where n >= 0 { {{Tuple(call)}} >= n }""",
             (RowSurface.ProofWhere, NarrowingLandingSite.IntegerCallArgument) =>
-                $$"""proof "row" forall ({{bind}}) where Sink({{slot}}) >= 0 { (n) >= n }""",
+                $$"""proof "row" forall ({{bind}}) where {{call}} >= 0 { {{Tuple("n")}} >= n }""",
 
             (RowSurface.ConjectureRow, NarrowingLandingSite.ImplicitInputTuple) =>
-                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { ({{slot}}) >= n }""",
+                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { {{Tuple(slot)}} >= n }""",
             (RowSurface.ConjectureRow, NarrowingLandingSite.IntegerCallArgument) =>
-                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { (Sink({{slot}})) >= n }""",
+                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { {{Tuple(call)}} >= n }""",
             (RowSurface.ConjectureWhere, NarrowingLandingSite.IntegerCallArgument) =>
-                $$"""conjecture "row" forall ({{bind}}) where Sink({{slot}}) >= 0 { (n) >= n }""",
+                $$"""conjecture "row" forall ({{bind}}) where {{call}} >= 0 { {{Tuple("n")}} >= n }""",
 
             (RowSurface.VerifyRow, NarrowingLandingSite.IntegerCallArgumentInTheExpectation) =>
-                $$"""verify "row" { (4) == Sink({{slot}}) }""",
+                $$"""verify "row" { {{Tuple("4")}} == {{call}} }""",
             (RowSurface.ProofRow, NarrowingLandingSite.IntegerCallArgumentInTheExpectation) =>
-                $$"""proof "row" forall ({{bind}}) where n >= 0 { (n) == Sink({{slot}}) }""",
+                $$"""proof "row" forall ({{bind}}) where n >= 0 { {{Tuple("n")}} == {{call}} }""",
             (RowSurface.ConjectureRow, NarrowingLandingSite.IntegerCallArgumentInTheExpectation) =>
-                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { (n) == Sink({{slot}}) }""",
+                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { {{Tuple("n")}} == {{call}} }""",
 
             (RowSurface.VerifyRow, NarrowingLandingSite.IntegerPatternPosition) =>
-                $$"""verify "row" { (4) == {{Match("4", pat)}} }""",
+                $$"""verify "row" { {{Tuple("4")}} == {{Match(subject, pat)}} }""",
             (RowSurface.ProofRow, NarrowingLandingSite.IntegerPatternPosition) =>
-                $$"""proof "row" forall ({{bind}}) where n >= 0 { ({{Match("n", pat)}}) >= n }""",
+                $$"""proof "row" forall ({{bind}}) where n >= 0 { {{Tuple(Match(subject, pat))}} >= n }""",
             (RowSurface.ProofWhere, NarrowingLandingSite.IntegerPatternPosition) =>
-                $$"""proof "row" forall ({{bind}}) where {{Match("n", pat)}} >= 0 { (n) >= n }""",
+                $$"""proof "row" forall ({{bind}}) where {{Match(subject, pat)}} >= 0 { {{Tuple("n")}} >= n }""",
             (RowSurface.ConjectureRow, NarrowingLandingSite.IntegerPatternPosition) =>
-                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { ({{Match("n", pat)}}) >= n }""",
+                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { {{Tuple(Match(subject, pat))}} >= n }""",
             (RowSurface.ConjectureWhere, NarrowingLandingSite.IntegerPatternPosition) =>
-                $$"""conjecture "row" forall ({{bind}}) where {{Match("n", pat)}} >= 0 { (n) >= n }""",
+                $$"""conjecture "row" forall ({{bind}}) where {{Match(subject, pat)}} >= 0 { {{Tuple("n")}} >= n }""",
 
             _ => null,
         };
@@ -672,21 +696,27 @@ public class NumericNarrowingAnalyzerTests
                   Ready(Amount: Integer)
                 }
                 pure Sink(k: Integer): Integer { return k; }
-                pure Twice(n: Integer): Integer
+                pure Twice(n: Integer, s: Signal): Integer
                   {{spec}}
-                { return n + n; }
+                {
+                  return n + (match s {
+                    Ready(v) => v
+                    _ => 0
+                  });
+                }
                 """;
 
     }
 
-    /// <summary>A match whose one payload position is <paramref name="payload"/>
-    /// — the pattern-door fixture, written once so every surface's cell differs
-    /// only in where it sits.</summary>
+    /// <summary>A match over <paramref name="subject"/> whose one payload
+    /// position is <paramref name="payload"/> — the pattern-door fixture,
+    /// written once so every surface's cell differs only in where it sits and
+    /// in what types its subject.</summary>
     private static string Match(string subject, string payload) =>
         $$"""
-        (match Signal.Ready({{subject}}) {
-              Ready({{payload}}) => {{subject}}
-              _ => {{subject}}
+        (match {{subject}} {
+              Ready({{payload}}) => 1
+              _ => 0
             })
         """.Trim();
 
@@ -711,7 +741,7 @@ public class NumericNarrowingAnalyzerTests
             // a new surface with none fails here.
             if (surface == RowSurface.VerifyRow)
             {
-                Assert.Equal(BindingAnnotation.Inherited, annotation);
+                Assert.NotEqual(BindingAnnotation.Spelled, annotation);
                 return;
             }
 
@@ -732,6 +762,44 @@ public class NumericNarrowingAnalyzerTests
         Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Contains("'Integer'", d.Message);
         Assert.True(d.Location.Line > 0 && d.Location.Column > 0, "location should be populated");
+    }
+
+    /// <summary>
+    /// Seeding the claim's scope from the enclosing parameters must not let a
+    /// parameter answer for a name the quantifier rebound. The two unions differ
+    /// only in their payload type, so the position is legal under the binding's
+    /// union and a narrowing under the parameter's — the assertion is which
+    /// declaration typed it, not whether anything fired.
+    /// <c>probes/839-a-forall-binding-shadows-its-parameter</c> pins the other
+    /// direction, where only the binding can produce the refusal.
+    /// </summary>
+    [Theory]
+    [InlineData("Loose", 0)]
+    [InlineData("Signal", 1)]
+    public void AForallBindingShadowingAParameter_TypesThePosition(
+        string quantifiedAs, int expected)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Narrow
+            union Signal {
+              Idle
+              Ready(Amount: Integer)
+            }
+            union Loose {
+              Idle
+              Ready(Amount: Decimal)
+            }
+            pure Rate(s: Signal, n: Integer): Integer
+              proof "row" forall (s: {{quantifiedAs}}, n) {
+                (Signal.Idle, n) >= (match s {
+                  Ready(4 / 2) => n
+                  _ => 0
+                })
+              }
+            { return n; }
+            """);
+
+        Assert.Equal(expected, diagnostics.Count);
     }
 
     // --- Both directions of riding the shared expression walk ------------------
@@ -1762,6 +1830,7 @@ public class NumericNarrowingAnalyzerTests
 
     /// <summary>
     /// `Ready` names a function AND a variant — and the language RESOLVES that.
+    /// On a BARE spelling, which is the only arm that applies it,
     /// <c>VariantConstructionAnalyzer</c>'s shadowing set holds every function
     /// name in scope, so the resolver refuses the construction and the emitter
     /// lowers a call of <c>Ready(k: Integer)</c>. The call door must therefore

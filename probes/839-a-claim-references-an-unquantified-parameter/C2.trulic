@@ -1,0 +1,33 @@
+module Probe.C2
+
+// A claim may reference an enclosing parameter it never quantified: the
+// discharge engine introduces every parameter the `forall` list did not claim
+// (`SmtEncoder.EncodeProof`), so `s` is in scope here and the proof is about it.
+// A typing consumer that seeds the claim's scope from the BINDINGS alone cannot
+// resolve `s`, so the pattern's union goes unread and the narrowing inside it is
+// never refused — on the surface #839 is about, where nothing is lowered and
+// Roslyn never gets a second look.
+//
+// The control beside this file quantifies `s`. Both must classify the same.
+
+union Signal {
+  Idle
+  Ready(Amount: Integer)
+}
+
+pure Rate(s: Signal, n: Integer): Integer
+  verify "idle" {
+    (Signal.Idle, 1) == 0
+  }
+  proof "rate is at or above zero" forall (n) {
+    (Signal.Idle, n) >= match s {
+      Ready(4 / 2) => n
+      _ => 0
+    }
+  }
+{
+  return match s {
+    Ready(2) => n
+    _ => 0
+  };
+}

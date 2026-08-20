@@ -25,6 +25,13 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// argument — with a distinct name each, so the exact-set assertion names the
 /// position that dropped out.
 /// </para>
+/// <para>
+/// <c>ProofBinding</c> is deliberately untyped and names no parameter, so it
+/// inherits nothing. It is still a binder, and the exact set says so: the claim
+/// scope records such a name against the empty string rather than leaving it
+/// out, because this consumer asks which names are BOUND and a type it cannot
+/// state is not an answer to that question.
+/// </para>
 /// </summary>
 public class BoundNamesTests
 {
@@ -92,7 +99,7 @@ public class BoundNamesTests
               Ev.Tock => 0
             }) == 1
           }
-          proof "proof block" forall (ProofBinding: Integer) {
+          proof "proof block" forall (ProofBinding) {
             (ProofBinding) == ProofBinding
           }
           conjecture "conjecture block" forall (ConjectureBinding: Integer) {
