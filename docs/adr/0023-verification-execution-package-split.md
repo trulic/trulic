@@ -55,7 +55,7 @@ explicit `IsPackable=false`.
   separates the ABI adopters deploy from the tooling that runs at build and
   edit time. This would put an executor in every production deployment.
 - **Keep one assembly and re-implement execution in the consumer.** Rejected.
-  It forks the executor and breaks the single-runtime promise of ADR-0002.
+  It forks the executor and breaks the single-runtime guarantee of ADR-0002.
 
 ## Consequences
 

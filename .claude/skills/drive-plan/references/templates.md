@@ -92,9 +92,11 @@ a top summary. Update at every state change.
 RUN STARTED: <ISO timestamp> — the boundary the tracker query uses. Without it
 the coordinator has to reconstruct "what this run opened" from the ledger, and
 an audit whose question comes from the record it audits is not independent.
-Base: main@<SHA>. Parallelism cap: <N> agents (user-set). Gate: open→subscribe
-+Copilot+@codex → all findings addressed + all CI green + mergeable-clean →
-squash-merge. Flake <SIG> = re-trigger. Queue (beyond cap): #<...>.
+Base: main@<SHA>. User-set: <N> build agents in parallel; review agents per PR =
+<the picked subset of Standards&spec / Expert-perspectives / Trulic's-guarantees>.
+Gate: open→subscribe → ALWAYS Copilot+@codex, PLUS the picked review agents →
+all findings addressed + all CI green + mergeable-clean → squash-merge.
+A guarantee finding outranks a standards one and blocks the merge alone. Flake <SIG> = re-trigger. Queue (beyond cap): #<...>.
 LEDGER (totals are DERIVED from the lines below — never kept separately):
   closed: #<N> by PR #<P>; #<N> by PR #<P>; ...
   filed:  #<N> — could not fold into <item>, because <reason>; evidence <probe/test>
@@ -150,8 +152,8 @@ and would hide a breach that was real when the fire started.) (1) poll each open
 findings addressed + mergeable-clean → squash-merge + unsubscribe + post that
 PR's RETRO to chat (~5 lines: rounds/findings, cost, learned, changed, residual)
 and write the same facts to its `retro:` line. (2) new bot finding or real CI failure
-→ triage (real→delegate owning agent test-first→push→**re-request bots on the new
-head**→re-pull; noise/flake→reply+resolve or re-trigger; **new owner-level
+→ triage (real→delegate owning agent test-first→push→**re-request bots AND
+re-run the review agents on the new head**→re-pull; noise/flake→reply+resolve or re-trigger; **new owner-level
 decision** — semantics fork / scope or breaking-change jump / unforeseen blocker →
 grill the owner, don't decide it yourself). Keep the fix→push→re-review loop going
 until a full round is clean or only-minor — but a PR past ~10 rounds still drawing

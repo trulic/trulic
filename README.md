@@ -74,6 +74,42 @@ Where Trulic diverges from C#, it does so because the domain demands it:
 
 ---
 
+## What Trulic Guarantees
+
+- Every function terminates. Recursion is rejected.
+- Every function is deterministic. Time and identity arrive only as declared
+  capabilities, never ambiently.
+- A value that exists is valid.
+- A function exits only through the rejections it declares.
+- A forbidden transition is unreachable, directly and transitively.
+- Accepted source compiles. Trulic never emits C# that fails to build or means
+  something other than the source.
+- Every public function carries the verifications its contract requires, or the
+  build fails.
+- A verdict is Verified, Failed, Unverified, or Refused. Trulic refuses out loud
+  rather than reporting a weaker check as green.
+- Verified means the claim holds and no defect is reachable.
+- The verifications are themselves checked. `compile mutate` rewrites the logic
+  and reports every edit the verifications fail to catch.
+- The documentation is rendered from the same model as the code.
+- Nothing documented as shipped is missing, and nothing shipped contradicts the
+  spec.
+
+Not guaranteed:
+
+- Defects throw. Overflow, division by zero, and out-of-bounds indexing are
+  programmer errors, not domain outcomes.
+- I/O, persistence, retries, and raw input validation belong to the host.
+
+Both omissions are deliberate. They keep the language small, honest, and
+suitable for long-lived domain cores.
+
+0.x does not meet all of this yet. The mutation badges above are the current
+honest number. A gap between this list and the shipped behavior is a bug, not a
+scope decision.
+
+---
+
 ## How Trulic Fits into an Architecture
 
 Trulic enforces a **Functional Core / Imperative Shell** architecture.
@@ -168,16 +204,6 @@ The repository keeps a small, non-exhaustive set of examples focused on practica
 - `examples/EventsAndProjections.trulic` — write-side event emission and read-side projections
 - `examples/Governance.trulic` — typed tags, governance metadata, and sanitization boundaries
 - `examples/AdvancedPatterns.trulic` — contextual capabilities, generic envelopes, and bytes usage
-
----
-
-## Summary
-
-Trulic's goal is **domain correctness**, not universal runtime safety.
-
-It prevents the most costly class of bugs — **invalid business logic** — while deliberately leaving low-level execution concerns to the host language and surrounding tooling.
-
-This keeps the language small, honest, and suitable for long-lived domain cores.
 
 ---
 

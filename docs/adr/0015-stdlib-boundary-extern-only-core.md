@@ -57,7 +57,7 @@ opt-in **package**, still not core.
 ## Consequences
 
 - `Standard.Money` leaves the public stdlib surface (its `.public.txt` ABI
-  pin is retired — one fewer 0.x compatibility promise).
+  pin is retired — one fewer 0.x compatibility guarantee).
 - The sample app (#273) adopts Money via the template workflow, demonstrating
   the intended path.
 - The stdlib hardening work (#436: PBKDF2 floors) is unaffected.

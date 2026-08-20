@@ -23,7 +23,7 @@ namespace Trulic.Verification.Smt;
 ///     <c>Dead</c> (never call a live variant dead).</item>
 /// </list>
 /// SAT → <see cref="Verdict.Producible"/>; all sites UNSAT →
-/// <see cref="Verdict.Dead"/> (the "No Dead Contract Members" promise enforced);
+/// <see cref="Verdict.Dead"/> (the "No Dead Contract Members" guarantee enforced);
 /// a site the encoder cannot translate with none SAT → <see cref="Verdict.Unknown"/>.
 /// </summary>
 internal static class RejectionProducibility

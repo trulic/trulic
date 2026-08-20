@@ -383,7 +383,7 @@ public static class DiagnosticCodes
     /// <summary>
     /// A module outside the <c>Examples.*</c> namespace imports from an
     /// <c>Examples.*</c> module (#277). Examples are teaching artifacts with no
-    /// stability promise; depending on them turns a pattern adopters should
+    /// stability guarantee; depending on them turns a pattern adopters should
     /// copy into a hidden dependency that breaks without warning. In-example
     /// imports (one <c>Examples.*</c> module importing another) are exempt — the
     /// rule keys on the importing module's declared namespace, not on disk

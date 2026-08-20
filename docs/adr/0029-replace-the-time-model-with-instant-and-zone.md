@@ -190,7 +190,7 @@ only. A zone-data difference changes which day a payment falls on.
 - **`ZonedDate`.** §3.1 maps it to `DateTimeOffset`, and `docs/architecture.md`
   lists it as a compiler intrinsic. The language carries no zone and offers no
   operation on it. `SymbolTable.BuiltInTypeNames` does not hold the name either,
-  so no module resolves a field of that type. It is a promise the language does
+  so no module resolves a field of that type. It is a guarantee the language does
   not keep.
 - **§10.5 `BusinessCalendar`, and Nager.Date as its backing.** Holidays are
   domain data, not language. A host supplies a holiday calendar as a `List`.

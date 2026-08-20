@@ -87,7 +87,7 @@ Single-axis version key. No separate `z3Version` or `encoderVersion` — the sim
 
 ### Z3 always bundled
 
-Single `trulic` package; Z3 native binaries present unconditionally. No `trulic.proof` split, no graceful-degradation mode. This is what makes "the SMT tier is always available" a credible promise instead of an aspiration.
+Single `trulic` package; Z3 native binaries present unconditionally. No `trulic.proof` split, no graceful-degradation mode. This is what makes "the SMT tier is always available" a credible guarantee instead of an aspiration.
 
 ### Recursion banned
 

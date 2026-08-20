@@ -11,7 +11,7 @@ how decisions are derived. Its numeric surface is two types: `Integer` (Z3
 (`Money`, `Quantity`, `Weight`, `Length`, `Volume`) built on `Decimal`. A
 recurring request is to add `float` / `double`. This ADR records that Trulic
 **does not** admit IEEE 754 floating-point as a domain type, and why that
-follows from the verification promise rather than from missing effort.
+follows from the verification guarantee rather than from missing effort.
 
 ## Decision
 
@@ -21,9 +21,9 @@ permitted **only** as an input format at the boundary parser, where they are
 validated and coerced into `Integer` or `Decimal` — never surfaced into module
 logic, fields, or proofs.
 
-The promise Trulic keeps is not "we verify everything." It is: **a `verified`
+The guarantee Trulic keeps is not "we verify everything." It is: **a `verified`
 result is trustworthy, and anything we cannot soundly prove is visibly
-`refused`, never silently passed.** Floating-point breaks that promise in three
+`refused`, never silently passed.** Floating-point breaks that guarantee in three
 independent ways, any one of which is disqualifying.
 
 ### 1. It is unsound against the existing Real encoding
@@ -40,7 +40,7 @@ require Z3's bit-blasted `FPSort` theory.
 ### 2. The FP theory collapses the narrow, decidable core
 
 The SMT tier is deliberately narrow — linear arithmetic, booleans, structural
-equality — which is what makes discharge fast and the always-available promise
+equality — which is what makes discharge fast and the always-available guarantee
 (Z3 always bundled, ADR-0002) credible. `FPSort` turns linear arithmetic into
 nonlinear bit-vector reasoning. Proofs that discharge in milliseconds today
 would time out and land in `unverified` (an error). Admitting `double` would

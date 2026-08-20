@@ -164,16 +164,28 @@ restating it under a second heading.
 
 ### 1 — Intake & sequence
 
-- **Ask the user how many agents to run in parallel** — how many should be
-  building PRs at once. This is the user's call, not yours, and worth asking up
-  front ("How many agents should I run in parallel?"), because the tradeoff is
-  real: more concurrency finishes faster but multiplies merge-conflict risk,
-  review-gate load on you, and token spend; fewer keeps the run calm, cheap, and
-  easy to supervise. Treat the answer as a **hard cap**. If the user doesn't
-  specify, default to a small batch (**~3–4**) and say so, so they can dial it
-  up or down. This cap is a *ceiling*, separate from and overridden by
-  collision-sequencing (below): two items that touch the same goldens/files
-  never run together even when you're under the cap.
+- **Ask the user two things up front, in one pass.** Both are the user's call,
+  not yours, and both bind for the whole run:
+  - **Build agents in parallel** — how many should be building PRs at once. The
+    tradeoff is real: more concurrency finishes faster but multiplies
+    merge-conflict risk, review-gate load on you, and token spend; fewer keeps
+    the run calm, cheap, and easy to supervise. Unspecified → default to a small
+    batch (**~3–4**) and say so, so they can dial it up or down. This cap is a
+    *ceiling*, separate from and overridden by collision-sequencing (below): two
+    items that touch the same goldens/files never run together even when you're
+    under the cap.
+  - **Which review agents to launch per PR** — a **multi-select, not a number**,
+    so every pick names a distinct lens instead of buying another opinion on the
+    same one. The bots sit **outside** this choice: Copilot and `@codex` are
+    requested on every PR whatever the user picks, so picking none means no
+    *launched* review, not no review.
+    - **Standards & spec** — does the change follow the repo's documented
+      conventions, and does it do what the issue actually asked?
+    - **Expert perspectives** — the diff read through several specialist lenses
+      at once: domain, architecture, formal verification, pragmatics.
+    - **Trulic's guarantees** — does the change break a rule in **What Trulic
+      Guarantees** (`README.md`)?
+    Unspecified → default to **Standards & spec** alone and say so.
 - **Sort each item by what it *is* — work to build, or a PR that already
   exists.** Some runs hand you issues/tasks to implement; others hand you
   **already-open PRs** to drive to green ("babysit these PRs"). For an item
@@ -253,6 +265,22 @@ When a PR opens:
 - **Subscribe** to its activity and **request the review bots** (a Copilot
   review + an `@codex` review comment; a third bot auto-reviews). This is a
   standing rule — every PR, even a trivial docs fix.
+- **Launch the review agents the user picked** — the reviewers *you* spawn,
+  briefed by you, able to build the branch and run the repo's tests. Brief each
+  under the two rules that follow — scoped to the diff, base pinned by SHA — and
+  re-launch after each fix push. One agent per pick, each running its own lens:
+  - **Standards & spec** → the repo's own review skill (`/code-review` or
+    equivalent): its documented conventions, plus the originating issue.
+  - **Expert perspectives** → `/review-with-personas` — several specialist
+    lenses over one diff.
+  - **Trulic's guarantees** → the diff against the rules in **What Trulic
+    Guarantees** (`README.md`). It reports a finding per rule the change breaks,
+    and nothing else. The rules are the whole scope, which is what keeps it from
+    returning an audit. Give it the rules, not a paraphrase.
+
+  A guarantee finding **outranks** a standards one: a broken guarantee blocks
+  the merge however clean the rest of the round is. With nothing picked, the bots are the
+  PR's whole review and the rest of the gate is unchanged.
 - **Poll CI yourself.** In this environment's PR-activity subscription, CI
   *success* isn't pushed to you — you're woken for failures, comments, and
   reviews, but a PR *going green* arrives only when you poll. (GitHub's
@@ -305,18 +333,20 @@ When a PR opens:
     demonstration the case can't occur — a compile/parse/type error on the
     supposed repro, a failing test that no longer fails, the merged change that
     already fixed it).
-  - **Corroboration** — two+ bots (or a bot and you) flagging the same thing —
-    is a strong signal it's real. Fix it.
+  - **Corroboration** — the same thing flagged by two *different* sources (two
+    bots, a bot and a review agent, a review agent and you) — is a strong signal
+    it's real. Fix it.
   - **Owner-level finding** — a finding that isn't just "fix this" but exposes a
     *new decision* (a semantics fork, a scope/breaking-change jump, a blocker the
     plan didn't foresee) → don't resolve it on your own; **grill the owner** per
     "Escalate new decisions, decide the rest." Everything below that bar you
     triage and act on yourself.
-- **Re-review until the bots converge.** Requesting the bots once is not enough.
-  Every time a fix lands, **re-request the reviews on the new commit** (Copilot +
-  `@codex`; the auto-reviewer re-runs on the push) so they re-examine what
-  changed. Keep the loop running — fix → push → re-review — for as long as *any*
-  bot keeps raising **real high/medium** concerns. Stop only when a full review
+- **Re-review until every source converges.** Reviewing once is not enough.
+  Every time a fix lands, put the new commit back through **both** paths on their
+  own terms: **re-request the bots** (Copilot + `@codex`; the auto-reviewer
+  re-runs on the push), and separately **re-launch the review agents** at the
+  user's cap. Keep the loop running — fix → push → re-review — for as long as
+  *any* source keeps raising **real high/medium** concerns. Stop only when a full review
   round comes back clean or with **only minor/nit-level** comments (reply and
   resolve those). This matters because fixing one finding routinely exposes an
   adjacent one, and a concern raised again after a partial fix is signal, not
