@@ -1,0 +1,35 @@
+module Probe.R2
+
+import Test.LibR as Signal { Ready }
+
+// The mirror of `probes/763-a-qualified-brace-form-read-as-the-imported-shape`,
+// with the two owners' payload types swapped. The record door reads the
+// IMPORTED SHAPE's `Amount: Decimal` and stays quiet; the emitter lowers the
+// LOCAL union's variant — `compile emit` gives
+// `Signal.Ready(((decimal)(a) / (2)))` over an `Integer` payload — so the
+// narrowing reaches Roslyn as CS1503 with `compile check` clean.
+//
+// The two probes together say the thing neither says alone: for one collision
+// `Q.N`, the emitter resolves the parenthesised form to the imported function
+// and the brace form to the local union's variant
+// (`probes/839-a-drifting-parameter-does-not-hand-the-node-to-another-door`
+// carries the parenthesised half). A door built on a single rule about "what
+// the spelling names" is wrong at one of the two. The brace half is
+// `ExpressionEmitter.EmitConstruct` reaching `ResolveVariantFactory` on the
+// whole spelling, which is #733's keying — filed as a hazard with no
+// demonstrated symptom, and this is one.
+//
+// Same at b36f4b9, 9c72306 and 80d6eac; no `CodeGen/` file is involved. #763.
+
+union Signal {
+  Idle
+  Ready(Amount: Integer)
+}
+
+pure Emit(a: Integer): Signal
+  verify "emits" {
+    (4) == Signal.Ready { Amount: 2 }
+  }
+{
+  return Signal.Ready { Amount: a / 2 };
+}

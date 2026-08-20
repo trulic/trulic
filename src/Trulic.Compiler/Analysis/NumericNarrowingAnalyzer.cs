@@ -716,9 +716,18 @@ public static class NumericNarrowingAnalyzer
     };
 
     /// <summary>The declared fields a construction's type name owns, or null to
-    /// decline. A brace form names a TYPE, and a name a variant also claims is
-    /// still lowered as the shape or entity it names — so this asks the symbol
-    /// table, which is the declaration the emitted `new T(…)` selects.
+    /// decline. A brace form names a TYPE, so this asks the symbol table.
+    /// <para>
+    /// Known gap (#763), measured rather than assumed: for a QUALIFIED brace
+    /// head whose qualifier is both an import alias and a local union — the
+    /// spelling <c>Signal.Ready { … }</c> — the emitter lowers the LOCAL
+    /// union's variant while this reads the imported declaration. Both
+    /// directions of the disagreement are pinned:
+    /// <c>probes/763-a-qualified-brace-form-read-as-the-imported-shape</c> is
+    /// the false refusal and
+    /// <c>probes/763-a-qualified-brace-form-the-check-does-not-reach</c> is the
+    /// miss. Both reproduce unchanged before this rule existed.
+    /// </para>
     /// </summary>
     private static IReadOnlyList<FieldDecl>? FieldsOf(string typeName, Context ctx) =>
         ctx.Symbols.ResolveType(typeName)?.Declaration switch

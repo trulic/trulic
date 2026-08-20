@@ -1,0 +1,5 @@
+module Test.LibR
+
+shape Ready {
+  Amount: Decimal
+}

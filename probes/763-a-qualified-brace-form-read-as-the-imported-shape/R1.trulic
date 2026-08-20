@@ -1,0 +1,32 @@
+module Probe.R1
+
+import Test.LibS as Signal { Ready }
+
+// A FALSE refusal, recorded as it behaves rather than as it should behave.
+// `Signal` is both an import qualifier and this module's own union, and for the
+// BRACE form the emitter picks the union: `compile emit` lowers the body to
+// `Signal.Ready(((decimal)(a) / (2)))`, the local variant, whose payload is
+// `Decimal` and accepts it. The record door asks the symbol table instead and
+// reads the IMPORTED SHAPE's `Amount: Integer`, so it reports a non-overridable
+// TRULIC2076 on a program the host compiles.
+//
+// Same at b36f4b9, 9c72306 and 80d6eac; no `CodeGen/` file is involved. The
+// mirror is `probes/763-a-qualified-brace-form-the-check-does-not-reach`, where
+// the two owners are swapped and the miss reaches Roslyn instead. #763 owns
+// both: the brace door must resolve the spelling the way the emitter does.
+//
+// One-token control, measured: rename this module's union to `Sigma` and the
+// refusal disappears, which isolates the qualifier/union collision as the cause.
+
+union Signal {
+  Idle
+  Ready(Amount: Decimal)
+}
+
+pure Emit(a: Integer): Signal
+  verify "emits" {
+    (4) == Signal.Ready { Amount: 2.0 }
+  }
+{
+  return Signal.Ready { Amount: a / 2 };
+}

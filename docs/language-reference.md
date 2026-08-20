@@ -3142,6 +3142,8 @@ pure Half(a: Integer): Integer {
 
 A declined position is not checked by anything else, so a narrowing there still reaches the C# compiler. Each decline is recorded as a probe under `probes/`.
 
+One known gap is not a decline but a disagreement, and it predates this rule. Where a qualifier names both an import and a local union, the two brace-form owners part company: the emitter builds the local union's variant, while the record door reads the imported declaration. Depending on which way the payload types fall this is a refusal the host would have accepted, or a narrowing the check never sees. Both directions are pinned under `probes/763-a-qualified-brace-form-*`.
+
 The check reaches the specification surfaces as well as executable code: a `verify` row's input tuple, a `proof` or `conjecture` row's input tuple, and a call argument anywhere in a row body or a `where` filter. A row's implicit tuple binds positionally to the enclosing function's parameters, so `(n / 1)` over `pure Twice(n: Integer)` is a narrowing wherever the row sits — including on the `proof` and `conjecture` surfaces, which lower to no host code at all and were therefore reaching the discharge engine untyped (`#839`).
 
 ```trulic ignore

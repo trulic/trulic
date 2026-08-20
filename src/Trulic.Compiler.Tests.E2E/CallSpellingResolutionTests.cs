@@ -5,29 +5,48 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// One syntax spells several constructs (ADR-0030), but the language RESOLVES
-/// the spelling, and one owner decides it:
-/// <c>VariantConstructionAnalyzer.VariantCallResolver</c>, which
-/// <c>ExpressionEmitter</c> consults to choose between lowering a construction
-/// and lowering a call.
+/// One syntax spells several constructs (ADR-0030), and a consumer asking "what
+/// slot does this argument bind into" does not face an ambiguity — it faces an
+/// answer it can look up. Declining instead silences the check on a position the
+/// emitter has already resolved, and the program then reaches Roslyn with
+/// nothing having typed it.
 /// <para>
-/// So a consumer asking "what slot does this argument bind into" does not face
-/// an ambiguity — it faces an answer it can look up. Declining instead silences
-/// the check on a position the emitter has already resolved, and the program
-/// then reaches Roslyn with nothing having typed it. These tests pin the
-/// AGREEMENT: the call door answers exactly where the resolver says the
-/// spelling is not a construction.
+/// The owner the call door and the emitters genuinely share is the IMPORT
+/// DISCIPLINE — <c>ImportBindings.QualifiersOf</c> plus the import's selective
+/// list — not <c>VariantConstructionAnalyzer.VariantCallResolver</c>. That
+/// resolver is an emit-time SUPPRESSION predicate: <c>ExpressionEmitter</c> asks
+/// it whether to lower a construction instead of a call, and it applies its
+/// shadowing set to BARE names only. Its qualified arm reads the spelling's last
+/// two segments against the variant index with no shadowing test and no
+/// import-qualifier test, so on a qualified collision it and the emitter
+/// disagree. These tests measure exactly where.
 /// </para>
 /// </summary>
 public class CallSpellingResolutionTests
 {
     /// <summary>
-    /// The two owners must never both claim one node. A spelling the resolver
-    /// calls a construction must not also carry parameter slots, and this is
-    /// swept over the shipped corpus rather than argued.
+    /// Where the call door and the construction resolver both claim a node, the
+    /// spelling is always qualified by a name this module's own imports admit.
+    /// <para>
+    /// That is the true statement. The one it replaces — "the two owners never
+    /// both claim a node" — is false, and it passed only because the sweep
+    /// excluded <c>probes/</c>, where the counterexample was committed by the
+    /// same pull request. On a BARE spelling the resolver applies its shadowing
+    /// set, so a name a function shares is never called a construction and the
+    /// two cannot both claim it. On a QUALIFIED spelling it applies neither
+    /// shadowing nor the import discipline: it claims <c>Q.N</c> whenever some
+    /// visible union <c>Q</c> declares <c>N</c>, while a key exists in the call
+    /// index only because an import supplied <c>Q</c>. The emitter follows the
+    /// import there, so the call door's answer is the one that matches.
+    /// </para>
+    /// <para>
+    /// Read off the UFCS-rewritten tree, because that is what both the analyzer
+    /// consumers and the emitters take as input; a raw-source sweep measures
+    /// nodes neither stage sees.
+    /// </para>
     /// </summary>
     [Fact]
-    public void NoShippedCall_IsClaimedByBothTheCallDoorAndTheConstructionResolver()
+    public void WhereBothOwnersClaimANode_TheSpellingIsQualifiedByAnImport()
     {
         var parsed = ShippedModules();
         Assert.True(parsed.Count > 100, $"expected a real corpus, parsed {parsed.Count}");
@@ -37,43 +56,91 @@ public class CallSpellingResolutionTests
             if (!byName.ContainsKey(module.Name))
                 byName[module.Name] = module;
 
-        var conflicts = new List<string>();
+        var offenders = new List<string>();
+        var shared = new List<string>();
         var constructions = 0;
-        foreach (var (file, module) in parsed)
+        foreach (var (file, raw) in parsed)
         {
-            var scope = new List<ModuleDecl> { module };
-            foreach (var import in module.Imports)
+            var scope = new List<ModuleDecl> { raw };
+            foreach (var import in raw.Imports)
                 if (byName.TryGetValue(import.ModulePath, out var source)
-                    && !ReferenceEquals(source, module))
+                    && !ReferenceEquals(source, raw))
                 {
                     scope.Add(source);
                 }
 
+            var module = Rewritten(raw, scope);
             var resolver = VariantConstructionAnalyzer.BuildCallResolver(scope);
             var analysis = ModuleAnalysis.Build(module, scope);
+
+            // Every qualifier this module's imports admit, read from the owner
+            // the emitters read. Derived from the declarations, never listed.
+            var importQualifiers = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var import in module.Imports)
+                foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                    importQualifiers.Add(qualifier);
 
             foreach (var call in Calls(module))
             {
                 if (!resolver.IsVariantConstruction(call.Target))
                     continue;
                 constructions++;
-                if (analysis.CallParameterSlots(call.Target) is not null)
+                if (analysis.CallParameterSlots(call.Target) is null)
+                    continue;
+
+                var where = $"  {Path.GetRelativePath(GoldenFile.RepoRoot(), file)}: "
+                    + Spelling(call.Target);
+                shared.Add(where);
+                if (call.Target is not QualifiedIdentifierExpr q || q.Parts.Count < 2
+                    || !importQualifiers.Contains(q.Parts[^2]))
                 {
-                    conflicts.Add(
-                        $"  {Path.GetRelativePath(GoldenFile.RepoRoot(), file)}: "
-                        + Spelling(call.Target));
+                    offenders.Add(where);
                 }
             }
         }
 
-        // Non-vacuity: a sweep that met no construction at all would pass by
-        // never asking the question.
+        // Non-vacuity, both halves: a sweep that met no construction never asked
+        // the question, and one that met no shared node would pass whatever the
+        // claim below said.
         Assert.True(constructions > 0, "the corpus holds no variant construction to disagree about");
+        Assert.True(shared.Count > 0,
+            "no node is claimed by both owners, so the claim below was never tested — the "
+            + "qualified-collision probes are what make it non-vacuous");
 
-        Assert.True(conflicts.Count == 0,
-            "A call spelling is claimed as a construction by the resolver the emitter uses AND "
-            + "answered for by the call door. One of them is wrong about what the emitted code "
-            + "does:\n" + string.Join("\n", conflicts));
+        Assert.True(offenders.Count == 0,
+            "The call door and the construction resolver both claim a node whose spelling is "
+            + "NOT qualified by one of this module's import qualifiers. The resolver's bare arm "
+            + "is supposed to make that impossible, so either it or the call index is wrong "
+            + "about what the emitted code does:\n" + string.Join("\n", offenders));
+    }
+
+    /// <summary>The UFCS-rewritten module — what <c>SemanticAnalyzer</c>'s
+    /// consumers and the emitters both take as input.</summary>
+    private static ModuleDecl Rewritten(ModuleDecl module, IReadOnlyList<ModuleDecl> scope)
+    {
+        var tables = new Dictionary<string, SymbolTable>(StringComparer.Ordinal);
+        foreach (var m in scope)
+        {
+            if (tables.ContainsKey(m.Name))
+                continue;
+            var table = new SymbolTable(m.Name);
+            table.Register(m);
+            tables[m.Name] = table;
+        }
+        foreach (var m in scope)
+            foreach (var import in m.Imports)
+                if (!string.Equals(import.ModulePath, m.Name, StringComparison.Ordinal)
+                    && tables.TryGetValue(import.ModulePath, out var source))
+                {
+                    tables[m.Name].ImportFrom(source, import);
+                }
+
+        return UfcsRewriter.RewriteModule(
+            module,
+            tables[module.Name],
+            allModules: scope,
+            moduleLookup: UfcsRewriter.BuildModuleLookup(scope),
+            calleeEmits: UfcsRewriter.BuildCalleeEmits(scope));
     }
 
     /// <summary>
@@ -141,7 +208,11 @@ public class CallSpellingResolutionTests
     private static List<(string File, ModuleDecl Module)> ShippedModules()
     {
         var root = GoldenFile.RepoRoot();
-        string[] gated = ["examples", "stdlib", "patterns", "samples", "src"];
+        // `probes/` is swept too. It is where this repo commits the spellings
+        // that are hard, so a sweep that excludes it measures a narrower set
+        // than the rule it certifies — and the counterexample to the invariant
+        // this file used to assert lives there.
+        string[] gated = ["examples", "stdlib", "patterns", "samples", "src", "probes"];
         var parsed = new List<(string, ModuleDecl)>();
 
         foreach (var dir in gated)

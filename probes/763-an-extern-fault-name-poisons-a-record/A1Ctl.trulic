@@ -1,6 +1,6 @@
 module Probe.A1Ctl
 
-// The control: `Plain` collides with nothing. Nothing else varies.
+// The control: `Bucket` collides with nothing. Nothing else varies.
 
 shape Bucket {
   Size: Integer

@@ -47,15 +47,37 @@ recurred at five more positions in the same walk.
 
 **A consumer must never classify a `CallExpr` or a `ConstructExpr` by testing
 the node — and must never treat the shared spelling as an ambiguity either.**
-The language resolves it, and one owner decides:
-`VariantConstructionAnalyzer.VariantCallResolver`, which `ExpressionEmitter`
-consults to choose between lowering a construction and lowering a call. Its
-shadowing set holds every function, shape, entity, union, error, alias and
-trait name in scope, so a bare spelling any of them shares is lowered as a
-call, never as a construction.
+The question is what the *spelling* names in the *consuming module's* scope, and
+that question has an answer, because analysis and codegen already read one
+owner for it: `ImportBindings.QualifiersOf` plus the import's selective list
+decide which qualifiers name which module's declarations, and
+`VariantDomains.TypeDeclaringModule` decides which declaration a type name
+binds to. `ExpressionEmitter`, `CSharpEmitter` and `ModuleAnalysis` all read
+that owner — `ImportBindingsAgreementTests` holds the line — so a door that
+resolves a spelling through it agrees with what is emitted.
 
-So the question is what the *spelling* names in the *consuming module's* scope,
-it has an answer, and each door looks it up rather than declining:
+`VariantConstructionAnalyzer.VariantCallResolver` is **not** that owner, and a
+door must not be built on it. It is an emit-time *suppression* predicate:
+`ExpressionEmitter` asks it whether to lower a construction instead of a call,
+and its shadowing set — every function, shape, entity, union, error, alias and
+trait name in scope — is applied to BARE names only. Its qualified arm reads
+`ByQualified` off the spelling's last two segments with no shadowing test and
+no import-qualifier test, so it calls a spelling a construction that the
+emitter itself lowers as a call
+(`probes/839-an-import-qualifier-read-as-a-variant-owner`, measured).
+
+**The resolution is not uniform across the emitter's own doors, and this ADR
+does not claim it is.** For one collision `Q.N` — an import qualifier `Q` and a
+local union `Q` both declaring `N` — the emitter resolves the parenthesised
+form `Q.N(…)` through the import discipline to the imported function, and the
+brace form `Q.N { … }` through `EmitConstruct`'s variant-factory registry to
+the local union's variant. Measured with `compile emit` at both forms; the
+probe pair is `763-a-qualified-brace-form-read-as-the-imported-shape` and
+`763-a-qualified-brace-form-the-check-does-not-reach`, and the keying that
+produces the second is #733. Each door must therefore be measured against the
+form it serves, not argued from a single rule.
+
+Each door looks the spelling up rather than declining:
 
 - `ModuleAnalysis.CallParameterSlots(target)` pairs a spelling's arguments with
   the parameters of the function it names. It withholds an answer only where

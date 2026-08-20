@@ -739,12 +739,15 @@ internal sealed class ModuleAnalysis
     /// <para>
     /// One syntax spells a function call, a variant construction, an error
     /// form, a record construction and a pattern destructuring (ADR-0030) — and
-    /// that sharing is NOT a reason to withhold an answer here. The language
-    /// resolves the spelling: <c>VariantConstructionAnalyzer</c>'s shadowing
-    /// set holds every function name in scope, so a spelling a function shares
-    /// is lowered as a call, and this index is what that call binds into.
-    /// <c>CallSpellingResolutionTests</c> pins that this and that resolver
-    /// never both claim one node.
+    /// that sharing is NOT a reason to withhold an answer here. A key exists in
+    /// this index only where the import discipline admits it: the qualifier
+    /// comes from <c>ImportBindings.QualifiersOf</c> and the name passes the
+    /// import's selective list, which is the same reader the emitters use to
+    /// decide what a qualified spelling names. So a spelling this index answers
+    /// for is one the emitter lowers as a call to that function.
+    /// <c>CallSpellingResolutionTests</c> measures that against what
+    /// <c>ExpressionEmitter</c> lowers, and records the collision class where
+    /// the emitter's two doors resolve one spelling in opposite directions.
     /// </para>
     /// <para>
     /// This is the call half of what <b>#763</b> prescribes — one owner
@@ -850,18 +853,25 @@ internal sealed class ModuleAnalysis
         }
 
         // NOTHING is poisoned here for sharing a spelling with a constructor
-        // form. The language resolves the spelling, and the resolver that
-        // decides it is `VariantConstructionAnalyzer.VariantCallResolver` —
-        // the one `ExpressionEmitter` consults. Its shadowing set holds every
-        // FUNCTION name in scope, so a bare spelling a function shares is
-        // lowered as a call, never as a construction; and a qualified key
-        // exists in this index only because an import qualifier supplied that
-        // function, which is what the emitter lowers it to. Removing the
-        // answer here contradicted what is emitted and silenced the check on a
-        // position that then reached Roslyn.
+        // form. What makes that safe is the VISIBILITY DISCIPLINE this index
+        // and the emitter genuinely share: a key exists here only because
+        // `ImportBindings.QualifiersOf` admits that qualifier and the import's
+        // selective list admits that name — the same reader `ExpressionEmitter`
+        // and `CSharpEmitter` use to decide what a qualified spelling names,
+        // pinned by `ImportBindingsAgreementTests`. A spelling this index
+        // answers for is one the emitter lowers as a call to that function, so
+        // withholding the answer contradicted what is emitted and silenced the
+        // check on a position that then reached Roslyn.
         //
-        // `CallSpellingResolutionTests` re-takes the agreement rather than
-        // restating it, and `probes/763-a-function-and-a-variant-share-a-spelling`
+        // It is NOT `VariantConstructionAnalyzer.VariantCallResolver`. That
+        // resolver applies its shadowing set to BARE names only; its qualified
+        // arm reads `ByQualified` off the last two segments with no shadowing
+        // and no import-qualifier check, so it calls a spelling a construction
+        // that the emitter lowers as a call
+        // (`probes/839-an-import-qualifier-read-as-a-variant-owner`). It is an
+        // emit-time suppression predicate, not the owner of what a spelling
+        // names. `CallSpellingResolutionTests` measures where the two agree and
+        // where they do not; `probes/763-a-function-and-a-variant-share-a-spelling`
         // pins which declaration the emitted code selects.
 
         foreach (var key in poisoned)
