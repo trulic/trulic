@@ -346,46 +346,13 @@ public sealed partial class TypeChecker
         {
             foreach (var assertion in block.Assertions)
             {
-                // Alignment mirrors ManifestEmitter.BuildFunctionCall: a NAMED
-                // capability input (`moment: "…"`) does NOT advance the
-                // parameter index — the emitter moves capabilities after the
-                // positional arguments — so only POSITIONAL inputs pair with
-                // declared parameters, in order. A raw index over Inputs would
-                // pair a leading capability with the first parameter and skip
-                // the real argument entirely (PR #624 review, round 4).
-                // Positional inputs beyond the declared parameters supply
-                // capabilities in declaration order, never a union-typed
-                // parameter, so the pairing stops there.
-                var paramIndex = 0;
-                foreach (var input in assertion.Inputs)
+                foreach (var slot in RowInputSlots.Of(assertion, fn))
                 {
-                    if (input is FieldAssignment)
-                        continue;
-                    if (paramIndex >= fn.Params.Count)
-                        break;
+                    var what = slot.IsCapability ? "capability" : "parameter";
                     CheckValueAgainst(
-                        input,
-                        fn.Params[paramIndex].Type,
-                        $"parameter '{fn.Params[paramIndex].Name}' of function '{fn.Name}'",
-                        emptyScope);
-                    paramIndex++;
-                }
-
-                // A NAMED input supplies a capability, whose declared type the
-                // manifest coerces the value against exactly as it does a
-                // parameter — `moment: "…"` lowers through the same
-                // `EmitCoerced` call. Pairing by NAME rather than by position
-                // is what the emitter does, so the two agree.
-                foreach (var input in assertion.Inputs)
-                {
-                    if (input is not FieldAssignment { Path.Count: 1 } named)
-                        continue;
-                    if (CapabilityTypeOf(named.Path[0]) is not { } capabilityType)
-                        continue;
-                    CheckValueAgainst(
-                        named.Value,
-                        capabilityType,
-                        $"capability '{named.Path[0]}' of function '{fn.Name}'",
+                        slot.Input,
+                        slot.Type,
+                        $"{what} '{slot.Name}' of function '{fn.Name}'",
                         emptyScope);
                 }
 
@@ -428,18 +395,6 @@ public sealed partial class TypeChecker
             }
         }
     }
-
-    /// <summary>
-    /// The declared type a capability's verify-row input answers to, or null
-    /// when the name is not a capability. The manifest coerces such an input
-    /// against this type, so the rules over declared types reach it.
-    /// </summary>
-    private static TypeRef? CapabilityTypeOf(string name) => name switch
-    {
-        "moment" or "Moment" => TypeRef.Simple("Instant"),
-        "causeId" or "CauseId" => TypeRef.Simple("Uuid"),
-        _ => null,
-    };
 
     /// <summary>
     /// A transition verify row is a call of the transition entry:

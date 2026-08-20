@@ -63,6 +63,13 @@ public static class NumericNarrowingAnalyzer
 {
     private enum NumericClass { Unknown, Integer, Decimal }
 
+    /// <summary>What the offending slot is part of, which decides the REMEDY.
+    /// An executable slot runs, so decorated division fixes it. A claim row is
+    /// discharged by the SMT tier, which refuses every <c>rounded</c> operator
+    /// before the encoder runs — so advising it there sends the author to a
+    /// second refusal and never to a proof.</summary>
+    private enum Surface { Executable, Claim }
+
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable symbols)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
@@ -77,7 +84,38 @@ public static class NumericNarrowingAnalyzer
             if (!functionsByName.ContainsKey(f.Name))
                 functionsByName[f.Name] = f;
 
-        var ctx = new Context(symbols, functionsByName, diagnostics);
+        var ctx = new Context(
+            symbols,
+            functionsByName,
+            new HashSet<AstNode>(ByReference.Instance),
+            diagnostics);
+
+        // A transition verify row's single input is a synthesized `CallExpr`
+        // over the ENTRY's name, not a call of any function. Its slots are
+        // paired against the entry's declaration here; the untyped sweep is
+        // told to decline the node itself.
+        foreach (var decl in module.Declarations)
+        {
+            var (declName, transitions) = decl switch
+            {
+                ShapeDecl s => (s.Name, s.Transitions),
+                EntityDecl e => (e.Name, e.Transitions),
+                _ => (null, null),
+            };
+            if (declName is null || transitions is null)
+                continue;
+
+            foreach (var block in transitions.VerifyBlocks)
+            {
+                foreach (var assertion in block.Assertions)
+                {
+                    if (RowInputSlots.TransitionRowHead(assertion) is { } head)
+                        ctx.NotCalls.Add(head);
+                    foreach (var slot in RowInputSlots.OfTransition(assertion, declName, transitions))
+                        CheckValue(slot.Input, slot.Type, ctx, SourceOf(slot, declName));
+                }
+            }
+        }
 
         foreach (var decl in module.Declarations)
         {
@@ -105,58 +143,90 @@ public static class NumericNarrowingAnalyzer
         // expression the module carries. Riding the shared enumeration is what
         // reaches the surfaces nothing lowers — a `proof` / `conjecture` row and
         // its `where` filter — without this consumer knowing they exist (#839).
+        // The claim roots are walked first and skipped in the module-wide pass:
+        // the diagnostic is the same, the remedy is not.
+        var claimCtx = ctx with { Surface = Surface.Claim };
+        var claimNodes = new HashSet<AstNode>(ByReference.Instance);
+        foreach (var root in ExpressionRootEnumerator.ClaimRoots(module))
+        {
+            claimNodes.Add(root.Node);
+            WalkValueSites(root.Node, claimCtx);
+        }
+
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        {
+            if (claimNodes.Contains(root.Node))
+                continue;
             WalkValueSites(root.Node, ctx);
+        }
 
         return diagnostics;
     }
 
     /// <summary>
-    /// A specification row's implicit input tuple binds positionally to the
-    /// enclosing function's parameter slots — the same pairing
+    /// A specification row's implicit input tuple is a CALL of the enclosing
+    /// function, so each input binds into a declared slot — the same pairing
     /// <c>ManifestEmitter.BuildFunctionCall</c> lowers and
-    /// <c>SmtEncoder.EncodeAssertion</c> encodes — so a division written into an
-    /// integer parameter's slot is a narrowing on every row surface. A
+    /// <c>SmtEncoder.EncodeAssertion</c> encodes. A division written into an
+    /// integer slot is therefore a narrowing on every row surface: a
     /// <c>verify</c> row is lowered, and Roslyn refuses a <c>decimal</c> in a
     /// <c>long</c>; a <c>proof</c> / <c>conjecture</c> row is not lowered at
     /// all, so the narrowing reached the encoder untyped (#838, #839).
-    /// Positional inputs past the declared parameters bind capabilities, and a
-    /// <see cref="FieldAssignment"/> input names one by keyword; neither is a
-    /// numeric slot.
+    /// <para>
+    /// The pairing itself is <see cref="RowInputSlots"/>'s, not re-derived
+    /// here: it is not the raw index, and getting it wrong pairs a leading
+    /// capability with the first parameter. Every slot the owner yields is
+    /// checked, capability slots included — the rule keys on the slot's
+    /// DECLARED TYPE, so a capability that is one day numeric joins it rather
+    /// than sitting in an unchecked position.
+    /// </para>
     /// </summary>
     private static void CheckRowInputs(FunctionDecl func, Context ctx)
     {
+        var claimCtx = ctx with { Surface = Surface.Claim };
         foreach (var block in func.VerifyBlocks)
             CheckAssertionInputs(block.Assertions, func, ctx);
         foreach (var proof in func.ProofBlocks)
-            CheckAssertionInputs(proof.Assertions, func, ctx);
+            CheckAssertionInputs(proof.Assertions, func, claimCtx);
         foreach (var conjecture in func.ConjectureBlocks)
-            CheckAssertionInputs(conjecture.Assertions, func, ctx);
+            CheckAssertionInputs(conjecture.Assertions, func, claimCtx);
     }
+
+    private static string SourceOf(RowInputSlot slot, string owner) =>
+        slot.IsCapability
+            ? $"capability '{slot.Name}' of '{owner}'"
+            : $"parameter '{slot.Name}' of '{owner}'";
 
     private static void CheckAssertionInputs(
         IReadOnlyList<VerifyAssertion> assertions, FunctionDecl func, Context ctx)
     {
         foreach (var assertion in assertions)
-        {
-            var paramIndex = 0;
-            foreach (var input in assertion.Inputs)
-            {
-                if (input is FieldAssignment)
-                    continue;
-                if (paramIndex < func.Params.Count)
-                    CheckValue(input, func.Params[paramIndex].Type, ctx);
-                paramIndex++;
-            }
-        }
+            foreach (var slot in RowInputSlots.Of(assertion, func))
+                CheckValue(slot.Input, slot.Type, ctx, SourceOf(slot, func.Name));
     }
 
     /// <summary>Threaded state — the symbol table (alias / field / callee
-    /// resolution), the module's functions, and the diagnostic sink.</summary>
+    /// resolution), the module's functions, the call-SHAPED nodes that are not
+    /// calls, and the diagnostic sink.</summary>
     private sealed record Context(
         SymbolTable Symbols,
         IReadOnlyDictionary<string, FunctionDecl> Functions,
-        List<Diagnostic> Diagnostics);
+        HashSet<AstNode> NotCalls,
+        List<Diagnostic> Diagnostics)
+    {
+        public Surface Surface { get; init; } = Surface.Executable;
+    }
+
+    /// <summary>Identity, not value: two structurally identical nodes at
+    /// different positions are different nodes, and only the one actually
+    /// synthesized by a transition row is declined.</summary>
+    private sealed class ByReference : IEqualityComparer<AstNode>
+    {
+        public static readonly ByReference Instance = new();
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(AstNode obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
 
     // -------------------------------------------------------------------------
     // Return positions (mirrors BlockReturnSemantics / TaintAnalyzer)
@@ -236,23 +306,23 @@ public static class NumericNarrowingAnalyzer
     /// (how a plain match arm body is stored) is unwrapped first; every other form
     /// is tested directly for a narrowing division.
     /// </summary>
-    private static void CheckValue(AstNode value, TypeRef requiredType, Context ctx)
+    private static void CheckValue(AstNode value, TypeRef requiredType, Context ctx, string? source = null)
     {
         switch (Unwrap(value))
         {
             case IfExpr ife:
-                CheckValue(ife.ThenBranch, requiredType, ctx);
-                CheckValue(ife.ElseBranch, requiredType, ctx);
+                CheckValue(ife.ThenBranch, requiredType, ctx, source);
+                CheckValue(ife.ElseBranch, requiredType, ctx, source);
                 return;
             case MatchExpr match:
                 foreach (var arm in match.Arms)
-                    CheckValue(arm.Body, requiredType, ctx);
+                    CheckValue(arm.Body, requiredType, ctx, source);
                 return;
             case Block block when block.TrailingExpr is not null:
-                CheckValue(block.TrailingExpr, requiredType, ctx);
+                CheckValue(block.TrailingExpr, requiredType, ctx, source);
                 return;
             case var unwrapped:
-                ReportIfNarrowing(unwrapped, requiredType, ctx);
+                ReportIfNarrowing(unwrapped, requiredType, ctx, source);
                 return;
         }
     }
@@ -319,6 +389,23 @@ public static class NumericNarrowingAnalyzer
     // Construction-field and call-argument landing sites
     // -------------------------------------------------------------------------
 
+    /// <summary>
+    /// Finds the self-typed landing sites in one expression tree: a
+    /// construction field and a call argument, each checked against the type
+    /// the field / parameter it resolves to declares.
+    /// <para>
+    /// Recursion rides <see cref="AstWalk.EvaluatedChildren"/>, NOT
+    /// <c>Children</c>: a pattern is syntactically an expression and
+    /// semantically a binder, so <c>Ready(4 / 2) =&gt;</c> parses as a
+    /// <see cref="CallExpr"/> indistinguishable from a call. Descending into it
+    /// resolved the variant's name to a same-named module-local function and
+    /// checked the pattern against THAT function's parameter type — a
+    /// non-overridable TRULIC2076 read off an unrelated declaration, on a
+    /// program that analyses clean and emit-compiles without it. A pattern
+    /// binds a name and writes into no slot, so it holds no landing site to
+    /// find.
+    /// </para>
+    /// </summary>
     private static void WalkValueSites(AstNode node, Context ctx)
     {
         switch (node)
@@ -337,29 +424,39 @@ public static class NumericNarrowingAnalyzer
                             continue;
                         var field = declFields.FirstOrDefault(f => f.Name == assignment.Path[0]);
                         if (field is not null)
-                            CheckValue(assignment.Value, field.Type, ctx);
+                            CheckValue(assignment.Value, field.Type, ctx,
+                                $"field '{field.Name}' of '{construct.Type.Name}'");
                     }
                 }
                 break;
             }
 
-            case CallExpr call when ResolveCallee(call.Target, ctx) is { } callee
+            case CallExpr call when !ctx.NotCalls.Contains(call)
+                                    && ResolveCallee(call.Target, ctx) is { } callee
                                     && callee.Params.Count == call.Arguments.Count:
             {
                 for (var i = 0; i < call.Arguments.Count; i++)
-                    CheckValue(call.Arguments[i], callee.Params[i].Type, ctx);
+                    CheckValue(call.Arguments[i], callee.Params[i].Type, ctx,
+                        $"parameter '{callee.Params[i].Name}' of function '{callee.Name}'");
                 break;
             }
         }
 
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in AstWalk.EvaluatedChildren(node))
             WalkValueSites(child, ctx);
     }
 
     /// <summary>Resolves a call target to its declaring function (module-local
     /// first, then imported / alias-qualified). Non-function targets — variant
     /// constructors, intrinsics, unresolved names — return <c>null</c> and are
-    /// not argument-checked.</summary>
+    /// not argument-checked.
+    /// <para>
+    /// Resolution is by NAME, so it can only answer for a node that is a call.
+    /// The caller owes it that: a call-SHAPED node that is not one — the
+    /// synthesized head of a transition verify row — is declined before this
+    /// runs, because a name plus an arity is not a positive identification and
+    /// pairing them reports against a declaration the row never names.
+    /// </para></summary>
     private static FunctionDecl? ResolveCallee(AstNode target, Context ctx)
     {
         switch (target)
@@ -396,29 +493,52 @@ public static class NumericNarrowingAnalyzer
     // Narrowing test
     // -------------------------------------------------------------------------
 
-    private static void ReportIfNarrowing(AstNode value, TypeRef requiredType, Context ctx)
+    private static void ReportIfNarrowing(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
     {
         if (ClassifyType(requiredType, ctx.Symbols) != NumericClass.Integer)
             return;
         if (ClassifyExpr(value) != NumericClass.Decimal)
             return;
-        // Require an actual `/` on the value path so the diagnostic (and its
-        // rounding fix) is precisely about division, never a bare Decimal.
+        // Require an actual `/` on the value path so the diagnostic is precisely
+        // about division, never a bare Decimal.
         if (!ContainsPlainDivision(value))
             return;
+
+        // A row's implicit tuple binds positionally, so the author never wrote
+        // the call the requirement comes from — naming the slot is what makes
+        // "required here" point at something.
+        var where = source is null ? "here" : $"here by {source}";
 
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.DivisionResultRequiresExplicitRounding,
             $"this division produces a Decimal, but a value of type '{requiredType.Format()}' is " +
-            "required here; `/` never truncates, so the narrowing must be explicit",
+            $"required {where}; `/` never truncates, so the narrowing must be explicit",
             DiagnosticSeverity.Error,
             value.Location)
         {
-            Help = "convert with decorated division — `… rounded Floor to 0` (truncate toward " +
-                   "negative infinity) or `… rounded HalfUp to 0` (nearest); the `to 0` " +
-                   "whole-number result is usable where an integer is required",
+            Help = ctx.Surface == Surface.Claim ? ClaimHelp : ExecutableHelp,
         });
     }
+
+    private const string ExecutableHelp =
+        "convert with decorated division — `… rounded Floor to 0` (truncate toward negative " +
+        "infinity) or `… rounded HalfUp to 0` (nearest); the `to 0` whole-number result is " +
+        "usable where an integer is required";
+
+    /// <summary>
+    /// The remedy for a CLAIM row. Decorated division is deliberately absent:
+    /// <c>ProofRefusalPredicate</c> refuses every <c>rounded</c> operator before
+    /// the encoder runs, so an author following that advice here lands on
+    /// TRULIC3006 and never on a proof. The word does not appear at all, for
+    /// the same reason the encoder's own refusal never says it, and
+    /// <c>SlotObligationTests.TheRefusal_DoesNotPromiseAnOutcomeTheEngineCannotReach</c>
+    /// holds the same line one tier down.
+    /// </summary>
+    private const string ClaimHelp =
+        "write the input at the slot's declared type, or state the claim as a `conjecture` or " +
+        "as concrete `verify` rows; a claim is discharged by the SMT tier, which models only " +
+        "what it can encode exactly (ADR-0009)";
 
     /// <summary>The numeric class an arithmetic expression evaluates to.
     /// <c>/</c> is fixed to <see cref="NumericClass.Decimal"/> (Trulic division

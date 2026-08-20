@@ -41,15 +41,28 @@ public class SlotObligationTests
     }
 
     /// <summary>
-    /// True when the fixture writes a plain division into a slot on the
-    /// <c>IntSort</c> family — the program <c>compile check</c> refuses with
-    /// TRULIC2076 (#839). The slot side is read from the encoding policy, so a
+    /// True when the fixture is a program <c>compile check</c> refuses with
+    /// TRULIC2076 (#839). The TERM half is cell data — a spelling declares
+    /// whether it is a plain division, because re-deciding that in the test
+    /// would be a second implementation of <c>ContainsPlainDivision</c> that
+    /// can disagree with it (a `rounded` spelling contains a `/` and is not a
+    /// plain division). The SLOT half is read from the encoding policy, so a
     /// name joining <c>IntSort</c> later joins this predicate too.
     /// </summary>
-    private static bool NarrowsIntoAnIntegerSlot(string term, string slot) =>
-        term.Contains('/', StringComparison.Ordinal)
+    private static bool NarrowsIntoAnIntegerSlot(Term term, string slot) =>
+        term.IsPlainDivision
         && SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(slot)
             is SmtEncodingPolicy.SmtSort.Variants.IntSort;
+
+    private static Term TermNamed(string name) =>
+        Terms.Single(t => string.Equals(t.Name, name, StringComparison.Ordinal));
+
+    /// <summary>The declared cell for a spelling the theory passes as a bare
+    /// string. Looking it up keeps the spelling and its facts in one place —
+    /// a spelling with no declared cell is a fixture the axis does not
+    /// describe, and fails here rather than being classified by guesswork.</summary>
+    private static Term TermForSpelling(string spelling) =>
+        Terms.Single(t => string.Equals(t.Spelling, spelling, StringComparison.Ordinal));
 
     /// <summary>
     /// Production aborts on analysis errors before any verify phase runs
@@ -115,7 +128,7 @@ pure Twice(n: {slot}): {slot}
     [InlineData("Int64")]
     public void RowInputTuple_ANonIntegerTerm_IsRefused(string slot)
     {
-        var r = Discharge(Contradict("n / 1", slot), NarrowsIntoAnIntegerSlot("n / 1", slot));
+        var r = Discharge(Contradict("n / 1", slot), NarrowsIntoAnIntegerSlot(TermNamed("dividedInteger"), slot));
 
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
@@ -128,7 +141,7 @@ pure Twice(n: {slot}): {slot}
     public void RowInputTuple_BothSpellings_Agree(string slot)
     {
         var bare = Discharge(Contradict("n", slot));
-        var divided = Discharge(Contradict("n / 1", slot), NarrowsIntoAnIntegerSlot("n / 1", slot));
+        var divided = Discharge(Contradict("n / 1", slot), NarrowsIntoAnIntegerSlot(TermNamed("dividedInteger"), slot));
 
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, bare.Outcome);
         Assert.Equal(bare.Outcome, divided.Outcome);
@@ -160,7 +173,7 @@ pure Caller(m: {slot}): {slot}
     [InlineData("Int64")]
     public void CalleeArgument_ANonIntegerTerm_IsRefused(string slot)
     {
-        var r = Discharge(CalleeArg("m / 1", slot), NarrowsIntoAnIntegerSlot("m / 1", slot));
+        var r = Discharge(CalleeArg("m / 1", slot), NarrowsIntoAnIntegerSlot(TermNamed("dividedInteger"), slot));
 
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
@@ -173,7 +186,7 @@ pure Caller(m: {slot}): {slot}
     public void CalleeArgument_BothSpellings_Agree(string slot)
     {
         var bare = Discharge(CalleeArg("m", slot));
-        var divided = Discharge(CalleeArg("m / 1", slot), NarrowsIntoAnIntegerSlot("m / 1", slot));
+        var divided = Discharge(CalleeArg("m / 1", slot), NarrowsIntoAnIntegerSlot(TermNamed("dividedInteger"), slot));
 
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, bare.Outcome);
         Assert.Equal(bare.Outcome, divided.Outcome);
@@ -256,7 +269,7 @@ pure F(p: Integer): Integer
 {{
   return p;
 }}
-", NarrowsIntoAnIntegerSlot(term, "Integer"));
+", NarrowsIntoAnIntegerSlot(TermForSpelling(term), "Integer"));
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Contains("no whole-number width obligation can be recorded", r.Detail,
             StringComparison.Ordinal);
@@ -289,7 +302,7 @@ pure F(p: Integer): Integer
 {{
   return p;
 }}
-", NarrowsIntoAnIntegerSlot(term, "Integer"));
+", NarrowsIntoAnIntegerSlot(TermForSpelling(term), "Integer"));
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.DoesNotContain("`Decimal`", r.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("`Money`", r.Detail, StringComparison.Ordinal);
@@ -358,14 +371,34 @@ pure Bump(n: Int32): Int32
     // The derived grid. Axes crossed, clean by default.
     // ------------------------------------------------------------------
 
-    /// <summary>Term spellings, paired with the forall binding each needs.</summary>
-    private static readonly (string Name, string Binding, string Term)[] Terms =
+    /// <summary>
+    /// A term spelling, the forall binding it needs, and the two facts about it
+    /// no test may re-derive: whether it is a PLAIN division (what
+    /// `compile check` refuses in an integer slot) and whether it carries a
+    /// `rounded` operator (what `ProofRefusalPredicate` refuses before the
+    /// encoder runs, at every slot type).
+    /// </summary>
+    private readonly record struct Term(
+        string Name,
+        string Binding,
+        string Spelling,
+        bool IsPlainDivision = false,
+        bool IsRounded = false);
+
+    private static readonly Term[] Terms =
     {
-        ("integer", "n: Integer", "n"),
-        ("int32", "i: Int32", "i"),
-        ("decimal", "d: Decimal", "d"),
-        ("money", "y: Money", "y"),
-        ("dividedInteger", "n: Integer", "n / 1"),
+        new("integer", "n: Integer", "n"),
+        new("int32", "i: Int32", "i"),
+        new("decimal", "d: Decimal", "d"),
+        new("money", "y: Money", "y"),
+        new("dividedInteger", "n: Integer", "n / 1", IsPlainDivision: true),
+        // `rounded … to 0` is the language's explicit integer narrowing, so
+        // `compile check` accepts it where the plain division above is refused
+        // — and the SMT tier refuses it at EVERY slot, because it cannot model
+        // rounding exactly. The two tiers disagreeing here is the point: it is
+        // why TRULIC2076 must not offer this spelling as the remedy on a claim
+        // row (#839).
+        new("roundedInteger", "n: Integer", "n / 1 rounded Floor to 0", IsRounded: true),
     };
 
     /// <summary>Slot types, one per sort family the encoder maps a scalar to.</summary>
@@ -379,10 +412,10 @@ pure Bump(n: Int32): Int32
     public static TheoryData<string, string, string, string> Grid()
     {
         var data = new TheoryData<string, string, string, string>();
-        foreach (var (name, binding, term) in Terms)
+        foreach (var term in Terms)
             foreach (var slot in Slots)
             {
-                data.Add(name, binding, term, slot);
+                data.Add(term.Name, term.Binding, term.Spelling, slot);
             }
         return data;
     }
@@ -406,7 +439,7 @@ pure F(p: {slot}): {slot}
 {{
   return p;
 }}
-", NarrowsIntoAnIntegerSlot(term, slot));
+", NarrowsIntoAnIntegerSlot(TermForSpelling(term), slot));
         AssertCell(termName, slot, r);
     }
 
@@ -435,12 +468,23 @@ pure Caller(m: Integer): Integer
 {{
   return m;
 }}
-", NarrowsIntoAnIntegerSlot(term, slot));
+", NarrowsIntoAnIntegerSlot(TermForSpelling(term), slot));
         AssertCell(termName, slot, r);
     }
 
     private static void AssertCell(string termName, string slot, ProofDischargeEngine.Result r)
     {
+        // A `rounded` operator is refused by ProofRefusalPredicate BEFORE the
+        // encoder runs, so it never reaches the slot rule — at any slot type.
+        // That precedence is the cell's content, not an exception to it.
+        if (TermNamed(termName).IsRounded)
+        {
+            Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+            Assert.Contains("not exact under the Decimal→Real encoding", r.Detail,
+                StringComparison.Ordinal);
+            return;
+        }
+
         if (ExpectRefusal(termName, slot))
         {
             Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
@@ -450,6 +494,43 @@ pure Caller(m: Integer): Integer
         {
             Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
         }
+    }
+
+    /// <summary>
+    /// The cell that separates the tiers, stated on its own because it is the
+    /// reason TRULIC2076's remedy is position-dependent: `rounded … to 0` is
+    /// what `compile check` ASKS FOR on an executable slot, it is accepted
+    /// there, and the SMT tier refuses it — so offering it on a claim row
+    /// trades one refusal for another. `NumericNarrowingAnalyzerTests`
+    /// `.OnAClaimSurface_TheRemedyIsNotDecoratedDivision` holds the other half.
+    /// </summary>
+    [Theory]
+    [InlineData("Integer")]
+    [InlineData("Int32")]
+    [InlineData("Int64")]
+    [InlineData("Decimal")]
+    [InlineData("Money")]
+    public void ADecoratedDivision_PassesCompileCheck_AndIsRefusedByTheEncoder(string slot)
+    {
+        var term = TermNamed("roundedInteger");
+        var r = Discharge($@"
+module T
+
+pure F(p: {slot}): {slot}
+  verify ""identity"" {{ ({Lit(slot)}) == {Lit(slot)} }}
+  proof ""identity"" forall ({term.Binding}) {{
+    ({term.Spelling}) == ({term.Spelling})
+  }}
+{{
+  return p;
+}}
+", NarrowsIntoAnIntegerSlot(term, slot));
+
+        Assert.False(NarrowsIntoAnIntegerSlot(term, slot),
+            "`rounded … to 0` is the explicit narrowing, so `compile check` accepts it");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Contains("not exact under the Decimal→Real encoding", r.Detail,
+            StringComparison.Ordinal);
     }
 
     /// <summary>

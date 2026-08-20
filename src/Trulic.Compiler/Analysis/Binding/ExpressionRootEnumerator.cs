@@ -99,6 +99,34 @@ internal static class ExpressionRootEnumerator
     public static IEnumerable<ExpressionRoot> NonExecutableValueRoots(ModuleDecl module) =>
         NonExecutableRoots(module, valueReferencesOnly: true);
 
+    /// <summary>
+    /// The CLAIM roots only — a <c>proof</c> / <c>conjecture</c> block's
+    /// <c>where</c> filter and assertion rows. These are the expressions no
+    /// emitter lowers and the SMT tier discharges, which makes them the one
+    /// surface where a remedy the encoder refuses is worse than no remedy: a
+    /// consumer whose ADVICE differs by surface reads the split from here
+    /// rather than deciding per node kind. The rows themselves are
+    /// <see cref="QuantifiedRoots"/>'s, the same enumeration
+    /// <see cref="Enumerate"/> folds in, so the two cannot drift.
+    /// </summary>
+    public static IEnumerable<ExpressionRoot> ClaimRoots(ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            if (decl is not FunctionDecl fn)
+                continue;
+            foreach (var proof in fn.ProofBlocks)
+                foreach (var root in QuantifiedRoots(
+                    proof.Bindings, proof.Where, proof.Assertions, valueReferencesOnly: false))
+                    yield return root;
+            foreach (var conjecture in fn.ConjectureBlocks)
+                foreach (var root in QuantifiedRoots(
+                    conjecture.Bindings, conjecture.Where, conjecture.Assertions,
+                    valueReferencesOnly: false))
+                    yield return root;
+        }
+    }
+
     private static IEnumerable<ExpressionRoot> NonExecutableRoots(ModuleDecl module, bool valueReferencesOnly)
     {
         foreach (var decl in module.Declarations)

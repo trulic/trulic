@@ -1,0 +1,27 @@
+module Probe.PayloadPattern
+
+// Nothing types a literal pattern against the variant payload field it matches.
+// `Ready(4 / 2)` is a Decimal-valued pattern over an Integer payload: analysis
+// is clean and the emitted comparison is `decimal` against `long`, which Roslyn
+// refuses (CS0266). Pre-existing and independent of the numeric-narrowing rule
+// — with no same-named function in the module, no analyzer ever saw it.
+//
+// TRULIC2076 covered the sliver of this where a module-local function happened
+// to share the variant's name and take one integer parameter, which is a
+// coincidence rather than a check; #839 round 2 removed that accidental cover
+// and this probe records what it was masking.
+
+union Signal {
+  Idle
+  Ready(Amount: Integer)
+}
+
+pure Classify(s: Signal): Integer
+  verify "ready" { (Signal.Ready(2)) == 1 }
+  verify "idle" { (Signal.Idle) == 0 }
+{
+  return match s {
+    Ready(4 / 2) => 1
+    _ => 0
+  };
+}

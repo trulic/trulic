@@ -120,7 +120,21 @@ public class ProofSurfaceNarrowingE2ETests
         Assert.True(errors.Count == 0,
             $"{what}: analysis is not clean:\n  " + string.Join("\n  ", errors));
 
-        var emitted = CSharpEmitter.Emit(module).ToList();
+        var (compilation, emitted) = Lower(module, rows: true);
+        RoslynCompilationAssert.NoErrors(compilation, emitted, $"{what}: emitted C# does not compile");
+    }
+
+    /// <summary>
+    /// Lowers a module to C#. <paramref name="rows"/> adds the manifest, which
+    /// is where a `verify` row is lowered — and a row input is the slot this
+    /// rule is about, so leaving it out is what makes the corpus vacuous.
+    /// </summary>
+    private static (CSharpCompilation Compilation, List<(string HintName, string SourceText)> Emitted)
+        Lower(Trulic.Compiler.Ast.ModuleDecl module, bool rows)
+    {
+        var emitted = CSharpEmitter.Emit(module)
+            .Concat(rows ? ManifestEmitter.Emit(module) : [])
+            .ToList();
         Assert.NotEmpty(emitted);
 
         var compilation = CSharpCompilation.Create(
@@ -128,8 +142,36 @@ public class ProofSurfaceNarrowingE2ETests
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
             RoslynReferences.Shared,
             new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        return (compilation, emitted);
+    }
 
-        RoslynCompilationAssert.NoErrors(compilation, emitted, $"{what}: emitted C# does not compile");
+    private static List<string> RoslynErrors(CSharpCompilation compilation) =>
+        compilation.GetDiagnostics()
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .Select(d => d.Id)
+            .Distinct()
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>
+    /// The corpus above certifies "this program is legal", and half that claim
+    /// is that the emitted C# compiles. A `verify` row is lowered by
+    /// <c>ManifestEmitter</c>, not by <c>CSharpEmitter</c>, so a harness that
+    /// compiles only the domain code cannot see a row-slot type error at all —
+    /// it would certify this program, which the real pipeline refuses.
+    /// </summary>
+    [Fact]
+    public void TheHarnessLowersTheRows_NotOnlyTheDomainCode()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.RowSlot
+            pure Twice(n: Integer): Integer
+              verify "a Decimal in an Integer row slot" { (4.0) == 8 }
+            { return n + n; }
+            """);
+
+        Assert.Empty(RoslynErrors(Lower(module, rows: false).Compilation));
+        Assert.Equal(["CS1503"], RoslynErrors(Lower(module, rows: true).Compilation));
     }
 
     /// <summary>

@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Reflection.Emit;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
@@ -430,7 +432,59 @@ public class NumericNarrowingAnalyzerTests
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
         Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Contains("'Integer'", d.Message);
-        Assert.True(d.Location.Line > 0 && d.Location.Column > 0, "location should be populated");
+        // The row's tuple binds positionally, so the author never wrote the
+        // call: the message has to say which slot required it.
+        Assert.Contains("parameter 'n' of 'Twice'", d.Message);
+        // The exact division, not merely a populated location: line 4 is the
+        // row, column 6 is the `n` of `(n / 1)`.
+        Assert.Equal(4, d.Location.Line);
+        Assert.Equal(6, d.Location.Column);
+    }
+
+    /// <summary>
+    /// The remedy has to be reachable. `rounded … to 0` is the language's only
+    /// explicit integer narrowing and it fixes an executable slot — but
+    /// `ProofRefusalPredicate` refuses every rounded division before the
+    /// encoder runs, so on a claim row that advice ends at TRULIC3006 and never
+    /// at a proof. The encoder's own refusal is held to the same line one tier
+    /// down by
+    /// `SlotObligationTests.TheRefusal_DoesNotPromiseAnOutcomeTheEngineCannotReach`.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(SurfaceLandingSiteCells))]
+    public void OnAClaimSurface_TheRemedyIsNotDecoratedDivision(
+        RowSurface surface, NarrowingLandingSite site)
+    {
+        var narrowing = BuildCell(surface, site, narrowing: true);
+        if (narrowing is null)
+            return; // the inexpressible cells, named by the grid above
+
+        var help = Assert.Single(Analyze(narrowing)).Help ?? "";
+
+        if (surface == RowSurface.VerifyRow)
+        {
+            // A `verify` row is EXECUTED, not discharged, so the rounded
+            // remedy is honest there — and this is the half that proves the
+            // claim wording is not simply the wording everywhere.
+            Assert.Contains("rounded Floor to 0", help);
+            return;
+        }
+
+        Assert.DoesNotContain("rounded", help, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("conjecture", help);
+        Assert.Contains("ADR-0009", help);
+    }
+
+    [Fact]
+    public void OnAnExecutableSlot_TheRemedyIsDecoratedDivision()
+    {
+        var d = Assert.Single(Analyze("""
+            module Test.Narrow
+            pure Div(a: Integer): Integer
+            { return a / 2; }
+            """));
+
+        Assert.Contains("rounded Floor to 0", d.Help ?? "");
     }
 
     // --- The derived surface × landing-site grid ------------------------------
@@ -555,10 +609,7 @@ public class NumericNarrowingAnalyzerTests
 
     // --- Both directions of riding the shared expression walk ------------------
 
-    /// <summary>Every position whose call arguments the analyzer walks. The
-    /// four marked NEW became visible when the walk moved onto
-    /// <c>ExpressionRootEnumerator</c>; the rest were already walked and must
-    /// not have been lost in the move.</summary>
+    /// <summary>Every position whose call arguments the analyzer walks.</summary>
     public enum WalkedPosition
     {
         FunctionBody,
@@ -568,10 +619,11 @@ public class NumericNarrowingAnalyzerTests
         TransitionWithUpdate,
         ProjectionInit,
         ProjectionHandler,
-        FunctionCheckCondition,   // NEW
-        TypeAliasCheckCondition,  // NEW
-        ShapeCheckCondition,      // NEW
-        FieldTagArgument,         // NEW
+        TransitionVerifyRow,
+        FunctionCheckCondition,
+        TypeAliasCheckCondition,
+        ShapeCheckCondition,
+        FieldTagArgument,
     }
 
     private const string SinkDecl = "pure Sink(k: Integer): Integer { return k; }";
@@ -679,6 +731,33 @@ public class NumericNarrowingAnalyzerTests
             }
             """,
 
+        WalkedPosition.TransitionVerifyRow => $$"""
+            module Test.Narrow
+            {{SinkDecl}}
+            union St {
+              Draft
+              Done
+            }
+            entity Ent {
+              Id: Uuid
+              Status: St
+              Count: Integer
+              example Start {
+                Id: "11111111-1111-1111-1111-111111111111"
+                Status: St.Draft
+                Count: 0
+              }
+              transitions on Status {
+                Go(n: Integer) {
+                  Draft => Done
+                    with { Count: n }
+                }
+
+                verify "go" { Go(Ent.Start, 6 / 2) is { Count: 3 } }
+              }
+            }
+            """,
+
         WalkedPosition.FunctionCheckCondition => $$"""
             module Test.Narrow
             error E { Bad }
@@ -721,14 +800,15 @@ public class NumericNarrowingAnalyzerTests
     };
 
     /// <summary>
-    /// Routing the call-argument sweep through the shared expression walk is a
-    /// widening as well as a fix, so both directions are pinned here: nothing
-    /// the hand-rolled walk reached may be lost, and the positions the shared
-    /// walk newly reaches may not silently stop being reached either.
+    /// Every lowered position that can host a narrowing reports one. The list
+    /// is the whole surface, not the part one change touched:
+    /// riding a shared expression walk decides what is visited in both
+    /// directions at once, so a position dropping out is as much a defect as a
+    /// position never reached.
     /// </summary>
     [Theory]
     [MemberData(nameof(WalkedPositions))]
-    public void EveryWalkedPosition_ReportsANarrowingCallArgument(WalkedPosition position)
+    public void EveryWalkedPosition_ReportsANarrowing(WalkedPosition position)
     {
         var d = Assert.Single(Analyze(PositionFixture(position)));
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
@@ -775,7 +855,273 @@ public class NumericNarrowingAnalyzerTests
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
     }
 
+    // --- Pattern edges are binders, not call sites ----------------------------
+
+    /// <summary>A position holding a PATTERN, on each of the routes the walk
+    /// reaches one: the two pattern-bearing node kinds, crossed with an emitted
+    /// and an unemitted surface.</summary>
+    public enum PatternPosition
+    {
+        MatchArmInAFunctionBody,
+        TableRowInAFunctionBody,
+        MatchArmInAProofRow,
+        MatchArmInAWhereClause,
+    }
+
+    /// <summary>
+    /// `Ready` names a variant AND a function. A pattern is syntactically a
+    /// call, so a walk that descends into one resolves `Ready(…)` to the
+    /// FUNCTION and checks the pattern against its `Integer` parameter. The
+    /// variant's payload is `Decimal`, so every pattern below is well-typed and
+    /// every module lowers to compiling C# — any fire is read off the wrong
+    /// declaration. `probes/839-pattern-edge-in-the-value-site-walk` holds the
+    /// same programs through the full pipeline.
+    /// </summary>
+    private const string PatternPreamble = """
+        union Signal {
+          Idle
+          Ready(Amount: Decimal)
+        }
+        pure Ready(k: Integer): Integer { return k; }
+        """;
+
+    private static string PatternFixture(PatternPosition position) => position switch
+    {
+        PatternPosition.MatchArmInAFunctionBody => $$"""
+            module Test.Narrow
+            {{PatternPreamble}}
+            pure Classify(s: Signal): Integer
+            {
+              return match s {
+                Ready(4 / 2) => 1
+                _ => 0
+              };
+            }
+            """,
+
+        PatternPosition.TableRowInAFunctionBody => $$"""
+            module Test.Narrow
+            {{PatternPreamble}}
+            pure Grade(s: Signal): Integer
+            {
+              return table (s) {
+                (Ready(4 / 2)) => 1
+                (_) => 0
+              };
+            }
+            """,
+
+        PatternPosition.MatchArmInAProofRow => $$"""
+            module Test.Narrow
+            {{PatternPreamble}}
+            pure Classify(s: Signal): Integer
+              proof "classify is non-negative" forall (s: Signal) {
+                (s) >= match s { Ready(4 / 2) => 0
+                  _ => 0 }
+              }
+            { return 0; }
+            """,
+
+        PatternPosition.MatchArmInAWhereClause => $$"""
+            module Test.Narrow
+            {{PatternPreamble}}
+            pure Classify(s: Signal): Integer
+              proof "classify is non-negative" forall (s: Signal)
+                where (match s { Ready(4 / 2) => 0
+                  _ => 0 }) == 0 {
+                (s) >= 0
+              }
+            { return 0; }
+            """,
+
+        _ => throw new ArgumentOutOfRangeException(nameof(position)),
+    };
+
+    public static TheoryData<PatternPosition> PatternPositions()
+    {
+        var data = new TheoryData<PatternPosition>();
+        foreach (PatternPosition p in Enum.GetValues<PatternPosition>())
+            data.Add(p);
+        return data;
+    }
+
+    /// <summary>
+    /// A pattern binds a name and writes into no slot, so it holds no landing
+    /// site. Descending into one turned a same-named function's parameter into
+    /// the required type of a pattern and reported a non-overridable TRULIC2076
+    /// against legal code — on a function body before this rule ever reached the
+    /// specification surfaces, and on a `proof` row and a `where` filter after.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PatternPositions))]
+    public void APatternEdge_IsNeverAValueSite(PatternPosition position)
+    {
+        Assert.Empty(Analyze(PatternFixture(position)));
+    }
+
+    /// <summary>
+    /// The behavioural pins above can only fail for a pattern shape someone
+    /// thought of. This one fails for any of them: the value-site recursion
+    /// must ride <c>EvaluatedChildren</c>, read out of its IL. Both directions
+    /// are asserted — riding the evaluated walk, and NOT riding the raw one —
+    /// because a walk that called both would satisfy either half alone.
+    /// </summary>
+    [Fact]
+    public void TheValueSiteWalk_RidesTheEvaluatedChildWalk_NotTheRawOne()
+    {
+        var walk = typeof(NumericNarrowingAnalyzer).GetMethod(
+            "WalkValueSites", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(walk);
+
+        var called = CalledMethodNames(walk!);
+
+        Assert.Contains("EvaluatedChildren", called);
+        Assert.DoesNotContain("Children", called);
+    }
+
+    /// <summary>The names of the methods a method calls, resolved from its IL
+    /// call operands.</summary>
+    private static HashSet<string> CalledMethodNames(MethodBase method)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var body = method.GetMethodBody();
+        if (body is null) return names;
+        var il = body.GetILAsByteArray() ?? [];
+        var module = method.Module;
+
+        for (var i = 0; i < il.Length;)
+        {
+            OpCode op;
+            if (il[i] == 0xFE)
+            {
+                if (i + 1 >= il.Length) break;
+                op = TwoByteOpCodes[il[i + 1]];
+                i += 2;
+            }
+            else
+            {
+                op = OneByteOpCodes[il[i]];
+                i += 1;
+            }
+
+            var size = OperandSize(op.OperandType, il, i);
+            if (size < 0 || i + size > il.Length) break;
+            if ((op == OpCodes.Call || op == OpCodes.Callvirt) && size == 4)
+            {
+                try { names.Add(module.ResolveMethod(BitConverter.ToInt32(il, i))!.Name); }
+                catch (ArgumentException) { /* vararg / generic edge — never the walk call */ }
+            }
+            i += size;
+        }
+
+        return names;
+    }
+
+    private static int OperandSize(OperandType type, byte[] il, int at) => type switch
+    {
+        OperandType.InlineNone => 0,
+        OperandType.ShortInlineBrTarget or OperandType.ShortInlineI
+            or OperandType.ShortInlineVar => 1,
+        OperandType.InlineVar => 2,
+        OperandType.InlineBrTarget or OperandType.InlineField or OperandType.InlineI
+            or OperandType.InlineMethod or OperandType.InlineSig or OperandType.InlineString
+            or OperandType.InlineTok or OperandType.InlineType or OperandType.ShortInlineR => 4,
+        OperandType.InlineI8 or OperandType.InlineR => 8,
+        OperandType.InlineSwitch => at + 4 <= il.Length
+            ? 4 + (BitConverter.ToInt32(il, at) * 4)
+            : -1,
+        _ => -1,
+    };
+
+    private static readonly OpCode[] OneByteOpCodes = BuildOpCodes(single: true);
+    private static readonly OpCode[] TwoByteOpCodes = BuildOpCodes(single: false);
+
+    private static OpCode[] BuildOpCodes(bool single)
+    {
+        var table = new OpCode[256];
+        foreach (var field in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
+        {
+            if (field.GetValue(null) is not OpCode op) continue;
+            if (single && op.Size == 1) table[op.Value & 0xFF] = op;
+            else if (!single && op.Size == 2) table[op.Value & 0xFF] = op;
+        }
+        return table;
+    }
+
     // --- Silence corpus: TRULIC2076 is band-2, so an over-fire is unsuppressable
+
+    [Fact]
+    public void Silence_DivisionIntoADecimalTransitionParameter_IsAccepted()
+    {
+        // A transition row's synthesized head is call-SHAPED over the ENTRY's
+        // name. Resolving it as a call to the same-named function pairs the
+        // receiver with the first parameter and lands `10 / 4` in an `Integer`
+        // that appears nowhere at that position.
+        Assert.Empty(Analyze("""
+            module Test.Narrow
+            union St {
+              Open
+              Paid
+            }
+            pure Pay(a: Integer, b: Integer): Integer { return a + b; }
+            entity Order {
+              Id: Uuid
+              Status: St
+              Amount: Decimal
+              example Open {
+                Id: "11111111-1111-1111-1111-111111111111"
+                Status: St.Open
+                Amount: 0.00
+              }
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Open => Paid
+                    with { Amount: amount }
+                }
+
+                verify "pay records the amount" {
+                  Pay(Order.Open, 10 / 4) is { Amount: 2.5 }
+                }
+              }
+            }
+            """));
+    }
+
+    [Fact]
+    public void Silence_DecoratedDivisionThroughAnIntegerAlias_IsAccepted()
+    {
+        // The alias chain resolves through to a fire for a PLAIN division, so
+        // the decorated spelling is the half that needs pinning: `rounded Floor
+        // to 0` is the explicit narrowing, alias or no alias.
+        Assert.Empty(Analyze("""
+            module Test.Narrow
+            type Quantity: Integer
+            pure Twice(q: Quantity): Quantity
+              proof "twice is at or above q" forall (q: Quantity) where q >= 0 {
+                (q / 1 rounded Floor to 0) >= q
+              }
+            { return q + q; }
+            """));
+    }
+
+    [Fact]
+    public void DivisionThroughAnIntegerAliasOnAProofRow_IsError()
+    {
+        // The fire half of the same axis, so the silence above is not a pin on
+        // an alias the rule simply cannot see.
+        var d = Assert.Single(Analyze("""
+            module Test.Narrow
+            type Quantity: Integer
+            pure Twice(q: Quantity): Quantity
+              proof "twice is at or above q" forall (q: Quantity) where q >= 0 {
+                (q / 1) >= q
+              }
+            { return q + q; }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Contains("'Quantity'", d.Message);
+    }
 
     [Fact]
     public void Silence_DivisionIntoADecimalSlotOnAProofRow_IsAccepted()

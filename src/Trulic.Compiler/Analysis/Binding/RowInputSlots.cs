@@ -1,0 +1,156 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Analysis.Binding;
+
+/// <summary>One input of a verify-shaped row, paired with the slot it binds
+/// into: the slot's declared type, its name (for a message), and whether it is
+/// a capability rather than a declared parameter.</summary>
+internal readonly record struct RowInputSlot(
+    AstNode Input,
+    TypeRef Type,
+    string Name,
+    bool IsCapability);
+
+/// <summary>
+/// The single owner of "which slot does each input of a verify-shaped row bind
+/// into". A row's implicit tuple is a CALL of the enclosing function, and the
+/// alignment is not the raw index: a NAMED capability input
+/// (<c>moment: "…"</c>) does NOT advance the parameter index, because
+/// <c>ManifestEmitter.BuildFunctionCall</c> moves capabilities after the
+/// positional arguments. A raw index pairs a leading capability with the first
+/// parameter and skips the real argument entirely (PR #624 review, round 4).
+/// <para>
+/// Consumers ask here rather than re-deriving it — the alignment has been
+/// gotten wrong once already, and a second copy is a second chance to drift
+/// from what the emitter lowers and the encoder
+/// (<c>SmtEncoder.EncodeAssertion</c>) binds.
+/// </para>
+/// </summary>
+internal static class RowInputSlots
+{
+    /// <summary>
+    /// Every input of <paramref name="assertion"/> that binds into a slot whose
+    /// declared type is knowable: the positional inputs against the declared
+    /// parameters in order, then the named capability inputs against the
+    /// capability's declared type.
+    /// <para>
+    /// Positional inputs past the declared parameters supply capabilities in
+    /// declaration order. They are not yielded: the capability's declared type
+    /// is only knowable by NAME (<see cref="CapabilityType"/>), and the name at
+    /// a positional index is the enclosing function's own capability list,
+    /// which a consumer that needs it should read from the declaration rather
+    /// than have guessed here.
+    /// </para>
+    /// </summary>
+    public static IEnumerable<RowInputSlot> Of(VerifyAssertion assertion, FunctionDecl fn)
+    {
+        var paramIndex = 0;
+        foreach (var input in assertion.Inputs)
+        {
+            if (input is FieldAssignment)
+                continue;
+            if (paramIndex >= fn.Params.Count)
+                break;
+            var param = fn.Params[paramIndex];
+            yield return new RowInputSlot(input, param.Type, param.Name, IsCapability: false);
+            paramIndex++;
+        }
+
+        // A NAMED input supplies a capability, whose declared type the manifest
+        // coerces the value against exactly as it does a parameter — the same
+        // `EmitCoerced` call. Pairing by NAME rather than by position is what
+        // the emitter does, so the two agree.
+        foreach (var input in assertion.Inputs)
+        {
+            if (input is not FieldAssignment { Path.Count: 1 } named)
+                continue;
+            if (CapabilityType(named.Path[0]) is not { } type)
+                continue;
+            yield return new RowInputSlot(named.Value, type, named.Path[0], IsCapability: true);
+        }
+    }
+
+    /// <summary>
+    /// The slots of a TRANSITION verify row. Its single input is a SYNTHESIZED
+    /// <see cref="CallExpr"/> over the entry's name
+    /// (<c>ParseTransitionVerifyAssertion</c>), and it is not a call of any
+    /// function: positional 0 is the receiver, 1..N are the ENTRY's declared
+    /// parameters, and the rest are the block's capabilities in declaration
+    /// order — the alignment <c>ManifestEmitter.ResolveTransitionPositionalType</c>
+    /// lowers. Reading it as a function call pairs the receiver with the first
+    /// parameter and resolves the entry's name against whatever function
+    /// happens to share it.
+    /// </summary>
+    public static IEnumerable<RowInputSlot> OfTransition(
+        VerifyAssertion assertion, string declName, TransitionsBlock transitions)
+    {
+        if (assertion.Inputs.Count == 0
+            || assertion.Inputs[0] is not CallExpr call
+            || call.Target is not IdentifierExpr target)
+        {
+            yield break;
+        }
+
+        var entry = transitions.Entries.FirstOrDefault(e => e.Name == target.Name);
+        var positionalIndex = 0;
+        foreach (var arg in call.Arguments)
+        {
+            if (arg is FieldAssignment { Path.Count: 1 } named)
+            {
+                if (CapabilityType(named.Path[0]) is { } namedType)
+                    yield return new RowInputSlot(named.Value, namedType, named.Path[0], IsCapability: true);
+                continue;
+            }
+            if (arg is FieldAssignment)
+                continue;
+
+            var index = positionalIndex++;
+            if (index == 0)
+            {
+                yield return new RowInputSlot(arg, TypeRef.Simple(declName), declName, IsCapability: false);
+                continue;
+            }
+            if (entry is null)
+                continue;
+
+            var paramOffset = index - 1;
+            if (paramOffset < entry.Params.Count)
+            {
+                var param = entry.Params[paramOffset];
+                yield return new RowInputSlot(arg, param.Type, param.Name, IsCapability: false);
+                continue;
+            }
+
+            var capOffset = paramOffset - entry.Params.Count;
+            if (capOffset >= transitions.Capabilities.Count)
+                continue;
+            var capability = transitions.Capabilities[capOffset];
+            if (CapabilityType(capability) is { } type)
+                yield return new RowInputSlot(arg, type, capability, IsCapability: true);
+        }
+    }
+
+    /// <summary>The synthesized head of a transition verify row, or null when
+    /// the row is not one. A consumer that classifies <see cref="CallExpr"/>
+    /// nodes must decline on this node: it is call-SHAPED and is not a call,
+    /// so resolving its target by name and pairing by arity answers about a
+    /// declaration the row never names.</summary>
+    public static CallExpr? TransitionRowHead(VerifyAssertion assertion) =>
+        assertion.Inputs.Count > 0 && assertion.Inputs[0] is CallExpr { Target: IdentifierExpr } call
+            ? call
+            : null;
+
+    /// <summary>The declared type of a capability, matched case-insensitively
+    /// — a verify block labels its capability inputs in camelCase
+    /// (<c>moment:</c>), the declaration in PascalCase. The set is CLOSED: an
+    /// unrecognised name resolves to nothing rather than to a type named after
+    /// itself, so a consumer states a slot type only where one is declared.</summary>
+    public static TypeRef? CapabilityType(string name) => name switch
+    {
+        "moment" or "Moment" => TypeRef.Simple("Instant"),
+        "causeId" or "CauseId" => TypeRef.Simple("Uuid"),
+        _ => null,
+    };
+}

@@ -538,7 +538,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "every expression a module carries" — instead of naming the surfaces, so a
   future one is inherited rather than hand-added. The encoder's own refusal
   stays underneath as the ADR-0009 backstop: tools that run no `compile check`
-  reach it directly.
+  reach it directly, and the two tiers are incomparable — a `Decimal` binding
+  in an `Integer` slot carries no division and only the encoder refuses it.
+  The suggested fix is position-dependent. Decorated division fixes an
+  executable slot; a claim row is discharged by the SMT tier, which refuses
+  every `rounded` operator, so on a `proof` / `conjecture` row the diagnostic
+  asks for the input at the slot's declared type or the claim restated as a
+  `conjecture` or as concrete `verify` rows. The message also names the slot
+  that required the value — a row's tuple binds positionally, so the author
+  never wrote the call the requirement comes from.
+  Which slot each row input binds into is now owned once, by
+  `Analysis/Binding/RowInputSlots`, against `ManifestEmitter.BuildFunctionCall`
+  as the authority: a named capability input does not advance the parameter
+  index, and a transition row's synthesized head is receiver-first over the
+  ENTRY's parameters rather than a call of any function.
 - **Test Explorer groups a Trulic row by module and then by declaration**
   (ADR-0025). A run over 308 rows drew `<Empty Namespace>`, `<Empty Class>`
   and `.` above every row. `VerificationNodes` set no

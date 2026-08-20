@@ -3141,6 +3141,8 @@ pure Twice(n: Integer): Integer
 }
 ```
 
+**The remedy differs on a claim row.** Decorated division fixes an executable slot, because the slot runs. A `proof` or `conjecture` row is discharged by the SMT tier instead, and that tier refuses every `rounded` operator before the solver is invoked (§4.8.8) — so narrowing a claim row with `rounded … to 0` trades a `TRULIC2076` at `compile check` for a `TRULIC3006` refusal at `compile verify`, and the claim is never proved. On a claim row, write the input at the slot's declared type, or state the claim as a `conjecture` or as concrete `verify` rows. `TRULIC2076` says so itself: its suggested fix is position-dependent.
+
 ### 4.8.5 Decorated Division (Explicit Rounding)
 
 For operations where the result must fit into a specific grid, use **Decorated Division** with an explicit rounding strategy.
@@ -3223,6 +3225,8 @@ A refused proof reports `TRULIC3006` and produces the `refused` verification out
 The day-one refusal predicate only short-circuits literal division by `1` (the identity); any other `/` over `Decimal` is refused. Widening the accept set — interval analysis closing some `/` cases, a `where`-aware exactness check, a fixed-point bit-vector tier accepting some `rounded` cases — is enabled by the predicate's pure-AST contract but not in this release.
 
 That identity short-circuit is why the `proof` surface is type-checked for numeric narrowing before discharge is ever attempted: `n / 1` is the same value on a different sort, and written into an `Integer` slot it erased every overflow obligation the slot carried. `compile check` now refuses it as `TRULIC2076` (§4.8.4), and the encoder keeps its own refusal underneath as the ADR-0009 backstop — the encoder is also reached by tools that run no `compile check` at all, such as the mutation runner.
+
+The two tiers agree on the remedy, and neither offers `rounded … to 0` here: this section refuses every `rounded` operator, so an author narrowing a claim row that way would only reach a second refusal. Both tiers say the same thing instead — write the input at the slot's declared type, or state the claim as a `conjecture` or as concrete `verify` rows.
 
 `Money` is mapped to Z3 `Real` for its amount component. Currency tags ride on the Trulic type system: a `MoneyValue` shape carries `Currency: String`, and the existing semantic checks reject cross-currency operations, so the day-one encoder can leave currency out of the SMT theory. A widening to a proper opaque `Currency` uninterpreted sort (parametrising every Money value, so cross-currency comparisons fail by sort distinction inside the solver) is the natural extension when adopters start writing proofs that reason about currency directly. `Integer` arithmetic maps to Z3 `Int` and is unaffected by the refusal predicate.
 
