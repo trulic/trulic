@@ -91,6 +91,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CapabilityVocabularyAgreementTests` crosses the supply form with every
   surface that declares a capability, and `manifest-capabilities.txt` pins the
   emitted argument for both forms, which nothing did before.
+  The closed decision itself is dogfooded: `Analysis/CapabilityPolicy.trulic`
+  holds the declared set, the case-insensitive spelling match and the slot type,
+  compiled into `Trulic.Compiler` through the stage-0 snapshot (ADR-0018), with
+  `Analysis/Capabilities.cs` reduced to the seam that turns the policy's empty
+  name into a null decline and a type name into a `TypeRef`. The C#-vocabulary
+  tables stay where the ABI is written — the emitted parameter type, the run
+  context's forwarded expression, the hover doc — and every one of them is now
+  crossed with the DECLARED set, so a capability added to the policy fails the
+  gate until each seam carries it.
 - **BREAKING: `Zone`, `DayOfWeek` and the civil components** (#795, ADR-0029).
   A rule could not read a calendar. The host computed "is this Sunday after
   02:00 in Stockholm" and passed the answer in. The rule now states the

@@ -1,18 +1,22 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// The contextual-capability vocabulary: which names a <c>using [...]</c> clause
-/// may declare, and what type each one's slot holds.
+/// may declare, and what type each one's slot holds. One owner, because three
+/// tiers read it — the checker refuses an undeclared name,
+/// <c>Binding.RowInputSlots</c> types a verify row's capability input, and
+/// codegen coerces that input into the parameter it emitted.
 /// <para>
-/// One owner because three tiers read it — the checker refuses an undeclared
-/// name, <c>Binding.RowInputSlots</c> types a verify row's capability input, and
-/// codegen coerces that input into the parameter it emitted. While two of them
-/// stated the type separately they disagreed about the type itself, about which
-/// spellings they matched, and about what to do with a name neither declares.
+/// The decisions themselves live in
+/// <c>Analysis/CapabilityPolicy.trulic</c> and reach here through the
+/// checked-in stage-0 snapshot (ADR-0018); this type is the seam that turns
+/// the policy's vocabulary into the compiler's — the empty name into a null
+/// decline, and a type NAME into a <see cref="TypeRef"/>.
 /// </para>
 /// <para>
 /// The C# side stays where the ABI is written: <c>CommonEmitter.MapCapabilityType</c>
@@ -23,43 +27,29 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 internal static class Capabilities
 {
-    /// <summary>
-    /// The capabilities a <c>using [...]</c> clause may declare. <c>Seed</c> was
-    /// withdrawn (ADR-0017): its only documented consumption API never existed,
-    /// so <c>using [Seed]</c> resolves to the unknown-capability diagnostic like
-    /// any other typo.
-    /// </summary>
+    /// <summary>The capabilities a <c>using [...]</c> clause may declare.</summary>
     public static IReadOnlyCollection<string> Declared { get; } =
-        new HashSet<string>(StringComparer.Ordinal) { "Moment", "CauseId" };
+        new HashSet<string>(
+            CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapabilities().ToList(),
+            StringComparer.Ordinal);
 
-    /// <summary>
-    /// The declared capability a written spelling names, or null when it names
-    /// none. A verify row labels its capability inputs freely — the label is not
-    /// checked against the declaration's casing — so the match is
-    /// case-insensitive, and every consumer reads the DECLARED name back rather
-    /// than re-casing whatever the author wrote.
-    /// </summary>
-    public static string? Resolve(string? spelling)
-    {
-        if (string.IsNullOrEmpty(spelling))
-            return null;
-        foreach (var declared in Declared)
-            if (string.Equals(declared, spelling, StringComparison.OrdinalIgnoreCase))
-                return declared;
-        return null;
-    }
+    /// <summary>The declared capability a written spelling names, or null when
+    /// it names none.</summary>
+    public static string? Resolve(string? spelling) =>
+        Declined(CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability(spelling ?? string.Empty));
 
     /// <summary>
     /// The Trulic type a capability's slot holds, or null when the spelling
     /// names no capability. Null is a DECLINE: a consumer must not name the slot
     /// after the spelling, which would state a type nothing declares.
     /// </summary>
-    public static TypeRef? DeclaredType(string? spelling) => Resolve(spelling) switch
-    {
-        // `Instant` is the Trulic name for a zoned point in time, and it is what
-        // the emitted parameter's `DateTimeOffset` is the C# mapping of.
-        "Moment" => TypeRef.Simple("Instant"),
-        "CauseId" => TypeRef.Simple("Uuid"),
-        _ => null,
-    };
+    public static TypeRef? DeclaredType(string? spelling) =>
+        Declined(CapabilityPolicy.CapabilityPolicyFunctions.SlotType(spelling ?? string.Empty)) is { } name
+            ? TypeRef.Simple(name)
+            : null;
+
+    /// <summary>The policy spells a decline as the empty name, because a closed
+    /// table returns a name of the same type it is asked for. C# spells one as
+    /// null.</summary>
+    private static string? Declined(string name) => name.Length == 0 ? null : name;
 }

@@ -13,8 +13,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// A capability is one vocabulary read by three tiers — the checker decides
 /// which names a <c>using [...]</c> clause may declare, the row-slot owner says
 /// what type a verify row's capability input binds into, and codegen declares
-/// the C# parameter the host supplies. Two of those stated the type separately
-/// and disagreed, so this holds them together the way
+/// the C# parameter the host supplies. This holds the three together the way
 /// <c>ImportBindingsAgreementTests</c> holds the import spellings.
 /// <para>
 /// The axis is DERIVED from the declared set, so a new capability crosses every
@@ -76,9 +75,9 @@ public class CapabilityVocabularyAgreementTests
     }
 
     /// <summary>
-    /// Analysis and codegen read one answer. They reached the slot through
-    /// separate mappings that differed in the type, in which spellings they
-    /// matched, and in what they did with a name neither declares.
+    /// Analysis and codegen read one answer for every spelling a row may write
+    /// — the type, the casings that match, and the decline on a name neither
+    /// declares.
     /// </summary>
     [Theory]
     [MemberData(nameof(DeclaredCapabilities))]
@@ -90,6 +89,35 @@ public class CapabilityVocabularyAgreementTests
             Assert.True(slot is not null, $"analysis declines the spelling `{spelling}`");
             Assert.Equal(slot!.Name, ManifestEmitter.CapabilityTypeRef(spelling)?.Name);
         }
+    }
+
+    /// <summary>
+    /// A capability parameter is required (ADR-0011), so a verify row that
+    /// supplies nothing must still be handed a value: the manifest forwards the
+    /// run context's frozen one. That forwarding reads a table keyed by
+    /// capability name, and a capability the table misses is silently omitted
+    /// from a call whose parameter has no default. The axis is the DECLARED set,
+    /// so a capability added to the policy fails here until the seam carries it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(DeclaredCapabilities))]
+    public void EveryDeclaredCapability_IsForwardedFromTheRunContext(string capability)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Cap
+            contextual Stamp(userId: String): String
+              using [{{capability}}]
+              verify "stamp" {
+                ("u") == "u"
+              }
+            {
+              return userId;
+            }
+            """);
+
+        var manifest = ManifestEmitter.Emit(module).Single().SourceText;
+        var argument = $"{char.ToLowerInvariant(capability[0]) + capability.Substring(1)}: ctx.";
+        Assert.Contains(argument, manifest, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -228,12 +256,10 @@ public class CapabilityVocabularyAgreementTests
     /// is the only thing standing between an author and that silent reading, so
     /// it is pinned against the capability slot and not only against a field.
     /// <para>
-    /// The supply form is an axis because it is a discriminator the analysis
-    /// side once turned on: `RowInputSlots.Of` stopped at the declared
-    /// parameters while `ManifestEmitter.BuildFunctionCall` target-typed the
-    /// trailing inputs from the declaration's capability list, so a positional
-    /// zoneless literal reached `DateTimeOffset.Parse(…, AssumeUniversal)` with
-    /// `compile check` clean.
+    /// The supply form is an axis because correctness once depended on it: a
+    /// row's positional inputs run past the declared parameters into the
+    /// capability list, and codegen target-types them from there, so a rule
+    /// that reads only the parameters is silent on a position codegen handles.
     /// </para>
     /// <para>
     /// Measured across `UTC`, `Pacific/Midway`, `Pacific/Kiritimati` and
