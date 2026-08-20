@@ -194,15 +194,10 @@ internal static class RowInputSlots
             ? call
             : null;
 
-    /// <summary>The declared type of a capability, matched case-insensitively
-    /// — a verify block labels its capability inputs in camelCase
-    /// (<c>moment:</c>), the declaration in PascalCase. The set is CLOSED: an
-    /// unrecognised name resolves to nothing rather than to a type named after
-    /// itself, so a consumer states a slot type only where one is declared.</summary>
-    public static TypeRef? CapabilityType(string name) => name switch
-    {
-        "moment" or "Moment" => TypeRef.Simple("Instant"),
-        "causeId" or "CauseId" => TypeRef.Simple("Uuid"),
-        _ => null,
-    };
+    /// <summary>The declared type of a capability slot, from the one owner of
+    /// the capability vocabulary (<see cref="Capabilities"/>). The set is
+    /// CLOSED: an unrecognised name resolves to nothing rather than to a type
+    /// named after itself, so a consumer states a slot type only where one is
+    /// declared.</summary>
+    public static TypeRef? CapabilityType(string name) => Capabilities.DeclaredType(name);
 }

@@ -248,10 +248,12 @@ Characteristics:
 
 The following capabilities can be declared:
 
-| Capability | Type             | Purpose                                                                       |
-| :--------- | :--------------- | :---------------------------------------------------------------------------- |
-| `Moment`   | `DateTimeOffset` | Frozen "now" time (UTC) for the execution                                     |
-| `CauseId`  | `Guid`           | Deterministic causality root for ID derivation (Request/Event/Correlation ID) |
+| Capability | Trulic type | Host type        | Purpose                                                                       |
+| :--------- | :---------- | :--------------- | :---------------------------------------------------------------------------- |
+| `Moment`   | `Instant`   | `DateTimeOffset` | Frozen "now" time (UTC) for the execution                                     |
+| `CauseId`  | `Uuid`      | `Guid`           | Deterministic causality root for ID derivation (Request/Event/Correlation ID) |
+
+The Trulic type is what a verify row's capability input is checked and coerced as; the host type is the parameter the generated code declares, and is that Trulic type's own mapping. A `using [...]` clause names the capability exactly as declared, while a verify row's **label** is matched case-insensitively (`moment:`, `Moment:`) and reaches the host under the declared name either way.
 
 Capabilities are:
 

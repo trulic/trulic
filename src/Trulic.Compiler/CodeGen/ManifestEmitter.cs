@@ -805,7 +805,8 @@ public static class ManifestEmitter
         {
             if (arg is FieldAssignment fa)
             {
-                emittedArgs.Add($"{CommonEmitter.ToCamelCase(fa.Path[0])}: {CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))}");
+                emittedArgs.Add(
+                    $"{CapabilityArgumentName(fa.Path[0])}: {CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))}");
                 providedCapabilities.Add(fa.Path[0]);
             }
             else
@@ -951,7 +952,7 @@ public static class ManifestEmitter
 
         var allArgs = new List<string>(args);
         foreach (var (name, value) in capabilityArgs)
-            allArgs.Add($"{CommonEmitter.ToCamelCase(name)}: {value}");
+            allArgs.Add($"{CapabilityArgumentName(name)}: {value}");
 
         return $"{functionsClass}.{func.Name}({string.Join(", ", allArgs)})";
     }
@@ -970,18 +971,26 @@ public static class ManifestEmitter
     };
 
     /// <summary>
-    /// The TypeRef a contextual capability resolves to. Matched
-    /// case-insensitively — a verify block labels its capability inputs
-    /// in camelCase (moment:), the declaration in PascalCase.
+    /// The TypeRef a contextual capability's slot holds, from the one owner of
+    /// the capability vocabulary (<c>Analysis.Capabilities</c>) — the same
+    /// answer <c>Binding.RowInputSlots</c> types the row's input with, so the
+    /// coercion emitted here cannot disagree with the slot analysis checked.
+    /// Null for a name no capability answers to: the checker refuses one before
+    /// codegen runs, and naming the slot after the spelling would state a type
+    /// nothing declares.
     /// </summary>
-    private static TypeRef CapabilityTypeRef(string capability)
-    {
-        if (string.Equals(capability, "Moment", StringComparison.OrdinalIgnoreCase))
-            return TypeRef.Simple("DateTime");
-        if (string.Equals(capability, "CauseId", StringComparison.OrdinalIgnoreCase))
-            return TypeRef.Simple("Uuid");
-        return TypeRef.Simple(capability);
-    }
+    internal static TypeRef? CapabilityTypeRef(string capability) =>
+        Analysis.Capabilities.DeclaredType(capability);
+
+    /// <summary>
+    /// The C# named-argument spelling for a capability input. The parameter was
+    /// emitted from the DECLARED name (<c>CommonEmitter.CapabilityParameter</c>),
+    /// so the row's own label is resolved to that name before camel-casing —
+    /// camel-casing the label instead turned `MOMENT:` into the argument name
+    /// `mOMENT`, which names no parameter.
+    /// </summary>
+    private static string CapabilityArgumentName(string written) =>
+        CommonEmitter.ToCamelCase(Analysis.Capabilities.Resolve(written) ?? written);
 
     /// <summary>
     /// Resolves the success-value shape of a function for verify checking. A
