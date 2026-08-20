@@ -61,12 +61,15 @@ fixed.>
 
 ## Status contract — the coordinator can only POLL you; keep this current
 End every turn with a one-line status: PR #, head SHA, round, findings
-open/total, next action (or `BLOCKED: <fork + recommendation>`). When a full
-round is clean, run gate.md's self-check and report READY TO MERGE in at most
-20 lines: head SHA, base SHA verified against, rounds, findings by
-disposition, self-check results, and a disposition PER NUMBERED REQUIREMENT
-(P1, P2, …): "shipped" or an honest residual with the reason. Detail lives in
-the PR threads — do not retell it.
+open/total, next action (or `BLOCKED: <fork + recommendation>`). Maintain the
+PR's gate-log comment per gate.md — it is the durable per-round record your
+successor and the convergence analyses read. When a full round is clean, run
+gate.md's self-check and report READY TO MERGE in at most 20 lines: head SHA,
+base SHA verified against, rounds, per-source reviewed SHA (each bot and each
+picked review source), findings by disposition, self-check results, and a
+disposition PER NUMBERED REQUIREMENT (P1, P2, …): "shipped" or an honest
+residual with the reason. Detail lives in the PR threads and the gate log —
+do not retell it.
 
 git push -u origin <branch> (retry with backoff on network errors). Do not
 push elsewhere.
@@ -105,10 +108,13 @@ change.
 RUN STARTED: <ISO timestamp> — the boundary every audit query uses.
 Base: main@<SHA>. Branch prefix: <prefix> — the world audit greps open PRs by
 it. User-set: <N> stewards in parallel; review agents per PR = <picks>.
-Umbrella issue: #<N>. Dead-man Routine: <trig_id> (hourly; delete at hand-off).
+Umbrella issue: #<N> | none — with none, stall status posts to the run's most
+central issue or PR instead. Dead-man Routine: <trig_id> (hourly; delete at
+hand-off).
 Gate: steward drives rounds per references/gate.md; merge only via coordinator
-PREFLIGHT P1-P6 (bots on head / threads replied+resolved / suppressed swept /
-CI green on head / head contains base tip / Closes matches ledger) →
+PREFLIGHT P1-P6 (all sources on head — bots, auto-reviewer, picked sources /
+threads replied+resolved / suppressed swept / CI green on head / head contains
+base tip / Closes matches ledger) →
 squash-merge. A guarantee finding outranks a standards one. Flake <SIG> =
 re-trigger. Queue (beyond cap): #<...>.
 
@@ -140,12 +146,13 @@ RECONCILE (every fire follows this; the wakeup message is a pointer only):
     never park it as an issue comment); update BLOCKED-ON-OWNER.
  4. Steward stalled (status unchanged ~2 fires while its PR isn't advancing)
     → nudge it; dead → spawn a successor briefed from this file + the PR's
-    own threads.
+    threads + its gate-log comment.
  5. A merge frees a slot or a hold → launch the next queued item.
  6. BLOCKED-ON-OWNER changed since the last fire → one line to the owner.
  7. The run cannot proceed at all → status to the owner AND a comment on the
-    umbrella issue naming what is open and each item's next action — a silent
-    stall strands green PRs.
+    umbrella issue (or the run's most central issue/PR when there is none)
+    naming what is open and each item's next action — a silent stall strands
+    green PRs.
  8. ALL merged → final world audit (no open prefix-PRs, no live stewards,
     ledger clean) → plan retro from the `retro:` lines (skip if a one-PR run)
     → hand-off tail to the USER (never act on it unilaterally) → delete the
@@ -159,10 +166,11 @@ blocker, or a breaking change.
     MERGED | CLOSED | FAILED>
     steward <session-id> (or agent <id> inline), branch <branch>,
     head <SHA>. Closes #<N>.
-    rounds: <R> — copied from the steward's status each fire; inline mode
-      keeps the full per-round finding lines here instead (r<R> <source>
-      <finding> → <disposition>; fix changed <what>), because the
-      convergence machinery reads them.
+    rounds: <R> — copied from the steward's status each fire; the per-round
+      finding record lives in the PR's gate-log comment (steward mode) or
+      here as full lines in inline mode (r<R> <source> <finding> →
+      <disposition>; fix changed <what>), because the convergence machinery
+      reads the whole history.
     rca <R>: <appended per analysis, never overwritten — cause; prior art;
       verdict FIX-AT-CAUSE|UNDERNEATH|ALREADY-SETTLED|OWNER-DECISION; covers;
       uncovered; cost; trajectory keep going|split|re-scope|redo. The

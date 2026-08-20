@@ -197,8 +197,9 @@ go straight to the hand-off rather than restating it under a second heading.
     - **Standards & spec** — repo conventions plus the originating issue.
     - **Expert perspectives** — `/review-with-personas`: language design,
       domain modeling, verification soundness, toolchain surfaces, pragmatics.
-      Runs on a design cadence — at intake over the plan, once when a PR
-      opens, and on shape changes — never per fix push (`references/gate.md`).
+      Runs on a design cadence — once when a PR opens and on shape changes,
+      never per fix push (`references/gate.md`) — plus, at your judgment, at
+      intake over the plan itself when it is large or uncertain.
     - **Trulic's guarantees** — the diff against **What Trulic Guarantees**
       (`README.md`).
     Unspecified → default to **Standards & spec** alone and say so. The picks
@@ -268,8 +269,9 @@ reading.
 - **A steward killed by a usage/session limit is resumed, never relaunched.**
   Its session and PR survive; message it at the reset time (via a scheduled
   poke). A steward that is genuinely dead gets a **successor briefed from the
-  tracker and the PR's own threads** — the PR is the durable state, so nothing
-  is lost but the spawn cost.
+  tracker, the PR's threads, and the PR's gate-log comment** (the per-round
+  record gate.md has stewards maintain) — the PR is the durable state, so
+  nothing is lost but the spawn cost.
 - **Feature-branch plans:** when several agents' worktrees assemble one shared
   feature branch before a single PR, do the ff-merge and push from the main
   (non-worktree) checkout — a worktree push reports "Everything up-to-date"
@@ -282,9 +284,12 @@ The steward runs the rounds; you run the **preflight** — verification, not
 re-litigation. When a steward reports ready (or inline mode's rounds converge),
 check, against the PR's live state, cheaply (minimal fields):
 
-1. **Both bots reviewed the current head SHA.** The standing rule has failed
-   silently before — heavy PRs shipped with zero codex reviews. Missing →
-   request it; the round isn't over.
+1. **Every review source covered the current head SHA** — both requested
+   bots, the auto-reviewer, and each picked convergence source. The steward's
+   report carries the per-source reviewed-SHA list; verify the bots' latest
+   reviews against the head yourself. The standing rule has failed silently
+   before — heavy PRs shipped with zero codex reviews. Missing → back to the
+   steward; the round isn't over.
 2. **Review threads: unresolved == 0, and every thread carries a reply.** A
    thread fixed-in-code but never answered is indistinguishable from a dropped
    one.
@@ -325,15 +330,16 @@ decide the rest" — the steward waits in BLOCKED, everything else keeps moving.
 - **A run that cannot proceed says so — twice.** If you are blocked (limits,
   every item waiting on the owner) or the run must stop early: tell the owner
   in chat what is open and what each item needs, *and* post the same status to
-  the plan's umbrella issue. A stalled run that goes silent strands work that
-  was one command from merged; the umbrella comment is what lets any future
-  session — or the owner — pick it up cold.
+  the plan's umbrella issue — or, when the run has none, to its most central
+  issue or PR; somewhere durable a cold session will find. A stalled run that
+  goes silent strands work that was one command from merged; the status
+  comment is what lets any future session — or the owner — pick it up cold.
 
 ### 5 — Complete & hand off
 
 - When the last item merges: run the world audit one final time — **no open
   PRs on the run's branch prefix, no live stewards, ledger reconciled** —
-  then update tracking, close the umbrella issue, and **delete the dead-man
+  then update tracking, close the umbrella issue (if the run has one), and **delete the dead-man
   Routine**.
 - **Post the plan retrospective** (above), assembled from the `retro:` lines —
   unless the run was a single PR, whose own retro already told the story.

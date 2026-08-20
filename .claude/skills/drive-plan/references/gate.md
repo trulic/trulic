@@ -168,10 +168,22 @@ against the current head's run before any diagnosis.
 ## The steward's report
 
 After every round, refresh your status line (it is what the coordinator polls)
-with: PR #, head SHA, round number, findings open/total, next action. When a
-full round is clean, run the **self-check** — every thread replied+resolved,
-suppressed comments dispositioned, CI green on the current head, base tip
-contained in the head — then report **ready to merge** in at most ~20 lines:
-head SHA, base SHA verified against, rounds, findings totals by disposition,
-self-check results, residuals. The detail already lives in the threads; do not
-retell it.
+with: PR #, head SHA, round number, findings open/total, next action.
+
+**Keep the gate log on the PR.** Maintain **one** PR comment (edited in place,
+`<details>`-collapsed) holding the per-round table: source → finding one-liner
+→ disposition → fixing commit. Suppressed-comment and launched-agent findings
+have no thread of their own, so this log is their only durable record — and
+your session is not durable: `convergence.md`'s analyses and any successor
+steward read their history from here. Thread findings get a one-liner pointing
+at their thread; the full disposition still lives only in the inline reply.
+
+When a full round is clean, run the **self-check** — every thread
+replied+resolved, suppressed comments dispositioned, **every review source
+covered the final head** (both requested bots, the auto-reviewer, and each
+picked convergence source — a source's last review must be of this head, or of
+its delta up to it), CI green on the current head, base tip contained in the
+head — then report **ready to merge** in at most ~20 lines: head SHA, base SHA
+verified against, rounds, **per-source reviewed SHA** (each bot and each
+picked source), findings totals by disposition, self-check results, residuals.
+The detail already lives in the threads and the gate log; do not retell it.

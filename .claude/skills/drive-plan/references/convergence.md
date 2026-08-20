@@ -3,7 +3,7 @@
 Rare-path machinery for the review gate (`gate.md`), reached when rounds keep
 landing real findings. Both calls read the per-round history — every finding
 and every `rca <R>:` entry — kept by whoever runs the gate: the PR's threads
-plus the steward's records, or the coordinator's tracking file in inline mode.
+plus its gate-log comment, or the coordinator's tracking file in inline mode.
 The RCA agent is launched by the gate's runner; the ~10-round
 split/re-scope/redo call is the coordinator's either way.
 
