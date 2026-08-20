@@ -1109,10 +1109,10 @@ public class NumericNarrowingAnalyzerTests
         Assert.DoesNotContain("Children", called);
     }
 
-    // --- The six doors ADR-0013 opens -----------------------------------------
+    // --- The six doors one syntax opens (ADR-0030) ----------------------------
 
     /// <summary>
-    /// The constructs that share ONE syntax (ADR-0013). A head followed by
+    /// The positions that share ONE syntax (ADR-0030). A head followed by
     /// parentheses or braces is any of these, so "is this node a call" is not a
     /// question about the node — it is a question about what the SPELLING
     /// names, and every door has to answer it from the declarations.
@@ -1419,7 +1419,7 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
-    /// The ADR-0013 poison in action: `Ready` names a function AND a variant,
+    /// The ADR-0030 poison in action: `Ready` names a function AND a variant,
     /// so the spelling names no single declaration and the call door answers
     /// for neither. Silent, not wrong — reading the function would report
     /// against a signature the program never selected.
@@ -1522,7 +1522,7 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
-    /// The ADR-0013 poison has to match the spelling however it is qualified.
+    /// The ADR-0030 poison has to match the spelling however it is qualified.
     /// <c>import … as Signal</c> keys an imported <c>Ready</c> as
     /// <c>Signal.Ready</c>, which is also how a local
     /// <c>union Signal { Ready(…) }</c> is constructed — so the expression names

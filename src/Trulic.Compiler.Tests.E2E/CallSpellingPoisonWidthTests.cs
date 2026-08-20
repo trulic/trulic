@@ -6,7 +6,7 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// <c>ModuleAnalysis.CallParameterSlots</c> refuses to answer for a spelling
-/// that a function AND a constructor form both claim (ADR-0013: one syntax,
+/// that a function AND a constructor form both claim (ADR-0030: one syntax,
 /// five constructs). That poison silences the narrowing check on such a
 /// spelling, so its WIDTH is the rule's cost, and a number in a comment cannot
 /// fail when the corpus grows.

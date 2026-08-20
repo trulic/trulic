@@ -175,7 +175,7 @@ public static class AliasMixingAnalyzer
     /// imported / alias-qualified through the symbol table). Non-function
     /// targets return <c>null</c> and are not argument-checked.
     /// <para>
-    /// Resolution is by NAME and arity, which ADR-0013's shared call syntax
+    /// Resolution is by NAME and arity, which ADR-0030's shared call syntax
     /// makes an unsound question in general — a spelling a variant or error
     /// form also claims names no single declaration.
     /// <c>ModuleAnalysis.CallParameterSlots</c> is the owner that answers it

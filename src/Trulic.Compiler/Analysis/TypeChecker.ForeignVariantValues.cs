@@ -180,7 +180,8 @@ public sealed partial class TypeChecker
                     if (shape.Transitions is not null)
                     {
                         CheckTransitionUpdates(shape.Name, shape.Fields, shape.Transitions, analysis);
-                        CheckTransitionVerifyInputs(shape.Transitions, analysis, moduleFunctions);
+                        CheckTransitionVerifyInputs(
+                            shape.Name, shape.Transitions, analysis, moduleFunctions);
                     }
                     CheckExampleBlocks(shape.Name, shape.Examples, analysis, moduleFunctions);
                     break;
@@ -188,7 +189,8 @@ public sealed partial class TypeChecker
                     if (entity.Transitions is not null)
                     {
                         CheckTransitionUpdates(entity.Name, entity.Fields, entity.Transitions, analysis);
-                        CheckTransitionVerifyInputs(entity.Transitions, analysis, moduleFunctions);
+                        CheckTransitionVerifyInputs(
+                            entity.Name, entity.Transitions, analysis, moduleFunctions);
                     }
                     CheckExampleBlocks(entity.Name, entity.Examples, analysis, moduleFunctions);
                     break;
@@ -348,7 +350,7 @@ public sealed partial class TypeChecker
             {
                 foreach (var slot in RowInputSlots.Of(assertion, fn))
                 {
-                    var what = slot.IsCapability ? "capability" : "parameter";
+                    var what = slot.Kind == RowInputSlotKind.Capability ? "capability" : "parameter";
                     CheckValueAgainst(
                         slot.Input,
                         slot.Type,
@@ -406,6 +408,7 @@ public sealed partial class TypeChecker
     /// a raw CS1503 over the verify manifest (PR #624 review, round 3).
     /// </summary>
     private void CheckTransitionVerifyInputs(
+        string declName,
         TransitionsBlock transitions,
         ModuleAnalysis analysis,
         Dictionary<string, FunctionDecl> moduleFunctions)
@@ -418,39 +421,28 @@ public sealed partial class TypeChecker
         {
             foreach (var assertion in block.Assertions)
             {
-                if (assertion.Inputs.Count == 0
-                    || assertion.Inputs[0] is not CallExpr call
-                    || call.Target is not IdentifierExpr entryName)
-                {
+                // The head is call-SHAPED and is not a call: resolving its
+                // target by name and pairing by arity answers about a
+                // declaration the row never names. `RowInputSlots` owns both
+                // that fact and the receiver-first alignment behind it — this
+                // rule had its own copy of the alignment, and a second copy is
+                // a second chance to drift from what the emitter lowers.
+                if (RowInputSlots.TransitionRowHead(assertion) is not { } call)
                     continue;
-                }
+                var entryName = ((IdentifierExpr)call.Target).Name;
 
-                // TRANSITION ENTRY is its own symbol kind, resolved by name
-                // inside one block, and two entries may share a name. The rule
-                // that a name must identify exactly one is RowInputSlots' — it
-                // was re-derived here and in the narrowing analyzer, and the
-                // third copy got it wrong.
-                var entry = RowInputSlots.ResolveEntry(transitions, entryName.Name);
-                if (entry is not null)
+                foreach (var slot in RowInputSlots.OfTransition(assertion, declName, transitions))
                 {
-                    var positionalIndex = 0;
-                    foreach (var arg in call.Arguments)
-                    {
-                        // Named assignments supply capabilities; positional 0
-                        // is the shape instance (an example reference — not a
-                        // union, declines naturally either way).
-                        if (arg is FieldAssignment)
-                            continue;
-                        var paramIndex = positionalIndex - 1;
-                        positionalIndex++;
-                        if (paramIndex < 0 || paramIndex >= entry.Params.Count)
-                            continue;
-                        CheckValueAgainst(
-                            arg,
-                            entry.Params[paramIndex].Type,
-                            $"parameter '{entry.Params[paramIndex].Name}' of transition '{entry.Name}'",
-                            emptyScope);
-                    }
+                    // Only declared parameters. The receiver is an example
+                    // reference and a capability is never union-typed, so
+                    // neither carries the foreign variant this rule looks for.
+                    if (slot.Kind != RowInputSlotKind.Parameter)
+                        continue;
+                    CheckValueAgainst(
+                        slot.Input,
+                        slot.Type,
+                        $"parameter '{slot.Name}' of transition '{entryName}'",
+                        emptyScope);
                 }
 
                 // Nested constructions / calls / payloads inside any argument

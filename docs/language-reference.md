@@ -3111,7 +3111,7 @@ pure SplitEvenly(total: Money, parts: Integer): Money
 
 ### 4.8.4 Narrowing to an Integer is explicit
 
-`/` never truncates, so a `Decimal` division result used where an integer is required — an `Integer`/`Int64`/`Int32` return, an integer-annotated `let`, an integer-typed construction field, `example` assignment or transition `with` update, or an integer parameter of a call — is a compile-time error (`TRULIC2076`). The call-argument case is checked wherever the spelling names one declaration: Trulic gives a function call, a variant construction, an error form, a record construction and a pattern destructuring the same syntax, so a name a *constructor* form also claims names no single declaration and the check declines there rather than guessing. A bare, unqualified variant construction declines for the same reason — it names no owner, and two unions may declare one variant name with different payloads. Qualify it (`Signal.Ready(…)`) and the check applies. Convert explicitly with Decorated Division (`rounded <Mode> to 0`), whose `to 0` whole-number result is usable as an integer:
+`/` never truncates, so a `Decimal` division result used where an integer is required — an `Integer`/`Int64`/`Int32` return, an integer-annotated `let`, an integer-typed construction field, `example` assignment or transition `with` update, or an integer payload slot named by a call — is a compile-time error (`TRULIC2076`). Convert explicitly with Decorated Division (`rounded <Mode> to 0`), whose `to 0` whole-number result is usable as an integer:
 
 ```trulic ignore
 // ❌ Compile error (TRULIC2076): a Decimal division result is not an Integer
@@ -3126,6 +3126,19 @@ pure Half(a: Integer): Integer {
   return a / 2 rounded Floor to 0;
 }
 ```
+
+**A payload slot is reached through a spelling, and some spellings name more than one declaration.** Trulic gives a function call, a variant construction, an error form, a record construction and a pattern destructuring one syntax ([ADR-0030](adr/0030-a-call-head-is-a-spelling-not-a-call.md)), so a head followed by parentheses or braces does not say which of them it is. The check answers that from the declarations, and where the declarations do not settle it, it **declines** rather than guessing — a wrong `TRULIC2076` is a non-overridable error on a legal program. What that means per position:
+
+| position | checked when | declines when |
+| :--- | :--- | :--- |
+| argument of a function call | the spelling names exactly one function | a variant, error variant or extern fault also claims that spelling |
+| payload of a variant construction | the spelling is owner-qualified (`Signal.Ready(…)`) | it is bare (`Ready(…)`) — two unions may declare one variant name with different payloads, and a bare name picks no owner |
+| payload of an error form | the spelling is owner-qualified (`E.Bad(…)`) | it is bare, for the same reason |
+| field of a record construction | the type name names exactly one shape or entity | a variant or error form also claims that name |
+| a destructuring position — a `match` arm, a `table` row pattern, an `is { … }` expectation payload | the pattern's **subject** has a declared type visible at that point | the subject's type is not resolvable there, or the two scopes involved disagree about what the name means |
+| input of a transition `verify` row | exactly one entry in the block claims the row's name | two entries share it — the row binds to whichever the host's overload resolution picks, which a name alone cannot predict |
+
+A declined position is not checked by anything else, so a narrowing there still reaches the C# compiler. Each decline is recorded as a probe under `probes/`.
 
 The check reaches the specification surfaces as well as executable code: a `verify` row's input tuple, a `proof` or `conjecture` row's input tuple, and a call argument anywhere in a row body or a `where` filter. A row's implicit tuple binds positionally to the enclosing function's parameters, so `(n / 1)` over `pure Twice(n: Integer)` is a narrowing wherever the row sits — including on the `proof` and `conjecture` surfaces, which lower to no host code at all and were therefore reaching the discharge engine untyped (`#839`).
 

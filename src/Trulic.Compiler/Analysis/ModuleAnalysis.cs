@@ -724,7 +724,7 @@ internal sealed class ModuleAnalysis
     /// different set than <see cref="CallReturnTypeName"/>: a <c>rejects</c>,
     /// <c>extern</c>, generic-returning or emitting callee still declares its
     /// parameters plainly, and those poisons are about what a call's VALUE is.
-    /// What it adds instead is the ADR-0013 poison. One syntax spells a
+    /// What it adds instead is the ADR-0030 poison. One syntax spells a
     /// function call, a variant construction, an error form, a record
     /// construction and a pattern destructuring, so a spelling that a visible
     /// variant, error form or transition entry ALSO claims names no single
@@ -845,7 +845,7 @@ internal sealed class ModuleAnalysis
             }
         }
 
-        // ADR-0013: one syntax, five constructs. A spelling any CONSTRUCTOR
+        // ADR-0030: a call head is a spelling, not a call. A spelling any CONSTRUCTOR
         // form claims is not a function spelling, whatever else claims it.
         // Variant names come from the variant-domain owner (#613), never the
         // raw AST: a poison set that UNDER-reports is the unsafe direction —

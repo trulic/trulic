@@ -224,10 +224,15 @@ public static class NumericNarrowingAnalyzer
     /// message finds the declaration that actually carries the slot. A
     /// transition row's owner is the ENTRY, not the entity the block hangs
     /// off.</summary>
-    private static string SourceOf(RowInputSlot slot, string ownerPhrase) =>
-        slot.IsCapability
-            ? $"capability '{slot.Name}' of {ownerPhrase}"
-            : $"parameter '{slot.Name}' of {ownerPhrase}";
+    private static string SourceOf(RowInputSlot slot, string ownerPhrase) => slot.Kind switch
+    {
+        RowInputSlotKind.Capability => $"capability '{slot.Name}' of {ownerPhrase}",
+        // The receiver is the instance the entry runs against. The entry
+        // declares no parameter of that name, so calling it one sends the
+        // author looking for a declaration that does not exist.
+        RowInputSlotKind.Receiver => $"the receiver of {ownerPhrase}",
+        _ => $"parameter '{slot.Name}' of {ownerPhrase}",
+    };
 
     private static void CheckAssertionInputs(
         IReadOnlyList<VerifyAssertion> assertions, FunctionDecl func, Context ctx)
@@ -477,7 +482,7 @@ public static class NumericNarrowingAnalyzer
                 break;
             }
 
-            // ADR-0013 gives a function call, a variant construction, an error
+            // ADR-0030: one syntax gives a function call, a variant construction, an error
             // form, a record construction and a pattern destructuring ONE
             // syntax, so "is this node a call" is not a question about the
             // node. `CallParameterSlots` answers about the SPELLING, from the
@@ -509,7 +514,7 @@ public static class NumericNarrowingAnalyzer
                     if (payloads[i] is not { } declared)
                         continue;
                     CheckValue(ctorCall.Arguments[i], TypeRef.Simple(declared), ctx,
-                        $"payload {i + 1} of {DescribeCallee(ctorCall.Target)}");
+                        $"payload {i + 1} of {DescribeCallee(ctorCall.Target, "variant")}");
                 }
                 break;
             }
@@ -603,7 +608,14 @@ public static class NumericNarrowingAnalyzer
         {
             if (slot.Subject?.Identity.TerminalTypeName is not { } declared || slot.Describes is null)
                 continue;
-            ReportIfNarrowing(slot.Node, TypeRef.Simple(declared), ctx, slot.Describes);
+            // `Describes` is a position DESIGNATOR - `Ready(1)`, `Ready.Amount`
+            // - shared byte-for-byte with TRULIC2101, which quotes it as a
+            // noun. This message needs a clause after "required here by", so
+            // the phrase is built HERE rather than by changing the shared
+            // string out from under the other consumer.
+            ReportIfNarrowing(
+                slot.Node, TypeRef.Simple(declared), ctx,
+                $"the pattern position '{slot.Describes}'");
         }
     }
 
@@ -635,10 +647,10 @@ public static class NumericNarrowingAnalyzer
 
     /// <summary>Names the callee for a message. The SPELLING is what the author
     /// wrote and what the owner keyed, so it is what a reader greps.</summary>
-    private static string DescribeCallee(AstNode target) => target switch
+    private static string DescribeCallee(AstNode target, string noun = "function") => target switch
     {
-        IdentifierExpr id => $"function '{id.Name}'",
-        QualifiedIdentifierExpr q => $"function '{string.Join(".", q.Parts)}'",
+        IdentifierExpr id => $"{noun} '{id.Name}'",
+        QualifiedIdentifierExpr q => $"{noun} '{string.Join(".", q.Parts)}'",
         _ => "the callee",
     };
 

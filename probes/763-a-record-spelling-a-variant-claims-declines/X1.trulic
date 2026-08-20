@@ -1,0 +1,27 @@
+module Probe.X1
+
+// The RECORD-construction door and the CALL door read one set of declarations,
+// so a spelling a variant form also claims is declined at both. `Box` names a
+// shape AND a variant of `Kind`, so `Box { Size: ... }` is not resolvable to a
+// single declaration by name, and the check declines rather than guessing which
+// `Box` the author meant.
+//
+// This is the price of the decline, recorded rather than assumed: `compile
+// check` passes and the emitted C# does not compile. The standing fix is #763 —
+// consult the DECLARED type of the position (the `let`/return slot the
+// construction lands in) instead of resolving the head's spelling at all.
+
+union Kind {
+  Box(N: Integer)
+  Other
+}
+
+shape Box {
+  Size: Integer
+}
+
+pure Make(a: Integer): Box
+  verify "makes" { (4) == Box { Size: 2 } }
+{
+  return Box { Size: a / 2 };
+}

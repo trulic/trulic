@@ -1,6 +1,6 @@
 module Probe.Poisoned
 
-// `Ready` names a function AND a variant. ADR-0013 gives both the same syntax,
+// `Ready` names a function AND a variant. ADR-0030 gives both the same syntax,
 // so the spelling names no single declaration and the call door answers for
 // neither — reading the function would check `a / 2` against a signature the
 // program never selected, which is a non-overridable error on legal code.

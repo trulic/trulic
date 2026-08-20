@@ -117,6 +117,9 @@
 739-untyped-member-access-reads-machine
 739-zone-value-receiver-reads-the-host
 743-transition-verify-rejects-unresolved
+763-a-generic-parameter-does-not-poison-a-spelling
+763-a-record-spelling-a-variant-claims-declines
+763-a-transition-entry-does-not-poison-a-spelling
 763-bare-variant-construction-payload
 763-poisoned-spelling-declines
 781-map-literal-param-key
@@ -150,4 +153,6 @@
 839-pattern-edge-in-the-value-site-walk
 839-transition-row-namesake-function
 842-call-in-a-decision-table-row-condition
+842-division-in-a-table-row-variant-pattern
 842-division-in-a-variant-payload-pattern
+842-division-in-an-is-expectation-payload

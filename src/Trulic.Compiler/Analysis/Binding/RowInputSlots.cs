@@ -3,14 +3,31 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
+/// <summary>What a row input binds into. A consumer that checks only declared
+/// parameters says so by NAME rather than by re-deriving which positions are
+/// parameters, which is the alignment this file owns.</summary>
+internal enum RowInputSlotKind
+{
+    /// <summary>A declared parameter of the function or transition entry.</summary>
+    Parameter,
+
+    /// <summary>Positional 0 of a transition row: the shape or entity instance
+    /// the entry runs against. Not a parameter of anything — the entry declares
+    /// no such name, so a message must not call it one.</summary>
+    Receiver,
+
+    /// <summary>A capability the row supplies, named or positional.</summary>
+    Capability,
+}
+
 /// <summary>One input of a verify-shaped row, paired with the slot it binds
-/// into: the slot's declared type, its name (for a message), and whether it is
-/// a capability rather than a declared parameter.</summary>
+/// into: the slot's declared type, its name (for a message), and what kind of
+/// slot it is.</summary>
 internal readonly record struct RowInputSlot(
     AstNode Input,
     TypeRef Type,
     string Name,
-    bool IsCapability);
+    RowInputSlotKind Kind);
 
 /// <summary>
 /// The single owner of "which slot does each input of a verify-shaped row bind
@@ -53,7 +70,7 @@ internal static class RowInputSlots
             if (paramIndex >= fn.Params.Count)
                 break;
             var param = fn.Params[paramIndex];
-            yield return new RowInputSlot(input, param.Type, param.Name, IsCapability: false);
+            yield return new RowInputSlot(input, param.Type, param.Name, RowInputSlotKind.Parameter);
             paramIndex++;
         }
 
@@ -67,7 +84,7 @@ internal static class RowInputSlots
                 continue;
             if (CapabilityType(named.Path[0]) is not { } type)
                 continue;
-            yield return new RowInputSlot(named.Value, type, named.Path[0], IsCapability: true);
+            yield return new RowInputSlot(named.Value, type, named.Path[0], RowInputSlotKind.Capability);
         }
     }
 
@@ -99,7 +116,8 @@ internal static class RowInputSlots
             if (arg is FieldAssignment { Path.Count: 1 } named)
             {
                 if (CapabilityType(named.Path[0]) is { } namedType)
-                    yield return new RowInputSlot(named.Value, namedType, named.Path[0], IsCapability: true);
+                    yield return new RowInputSlot(
+                        named.Value, namedType, named.Path[0], RowInputSlotKind.Capability);
                 continue;
             }
             if (arg is FieldAssignment)
@@ -108,7 +126,8 @@ internal static class RowInputSlots
             var index = positionalIndex++;
             if (index == 0)
             {
-                yield return new RowInputSlot(arg, TypeRef.Simple(declName), declName, IsCapability: false);
+                yield return new RowInputSlot(
+                    arg, TypeRef.Simple(declName), declName, RowInputSlotKind.Receiver);
                 continue;
             }
             if (entry is null)
@@ -118,7 +137,7 @@ internal static class RowInputSlots
             if (paramOffset < entry.Params.Count)
             {
                 var param = entry.Params[paramOffset];
-                yield return new RowInputSlot(arg, param.Type, param.Name, IsCapability: false);
+                yield return new RowInputSlot(arg, param.Type, param.Name, RowInputSlotKind.Parameter);
                 continue;
             }
 
@@ -127,7 +146,7 @@ internal static class RowInputSlots
                 continue;
             var capability = transitions.Capabilities[capOffset];
             if (CapabilityType(capability) is { } type)
-                yield return new RowInputSlot(arg, type, capability, IsCapability: true);
+                yield return new RowInputSlot(arg, type, capability, RowInputSlotKind.Capability);
         }
     }
 
