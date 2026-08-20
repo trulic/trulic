@@ -107,7 +107,9 @@ change.
 # <plan name> — driving to merged
 RUN STARTED: <ISO timestamp> — the boundary every audit query uses.
 Base: main@<SHA>. Branch prefix: <prefix> — the world audit greps open PRs by
-it. User-set: <N> stewards in parallel; review agents per PR = <picks>.
+it. Adopted PRs: #<...> | none — existing-PR items keep their own branch
+names, so the audit checks these by number, not prefix.
+User-set: <N> stewards in parallel; review agents per PR = <picks>.
 Umbrella issue: #<N> | none — with none, stall status posts to the run's most
 central issue or PR instead. Dead-man Routine: <trig_id> (hourly; delete at
 hand-off).
@@ -132,8 +134,9 @@ CAUSE LIST (unlinked findings — they live here or they are lost):
 
 RECONCILE (every fire follows this; the wakeup message is a pointer only):
  0. WORLD AUDIT — from the platform, never from this file: (a) open PRs on
-    the run's branch prefix vs the items below — a PR this file doesn't know
-    is a finding; (b) live steward sessions vs the items; (c) LEDGER lines vs
+    the run's branch prefix AND every Adopted PR by number vs the items below
+    — a PR this file doesn't know is a finding; (b) live steward sessions vs
+    the items; (c) LEDGER lines vs
     the issue tracker in BOTH directions since RUN STARTED — this file cannot
     audit itself. Filings overtaking closures → stop sweeps, re-group open
     issues by cause (keep launching the regrouped fixes — that work produces
@@ -153,8 +156,9 @@ RECONCILE (every fire follows this; the wakeup message is a pointer only):
     umbrella issue (or the run's most central issue/PR when there is none)
     naming what is open and each item's next action — a silent stall strands
     green PRs.
- 8. ALL merged → final world audit (no open prefix-PRs, no live stewards,
-    ledger clean) → plan retro from the `retro:` lines (skip if a one-PR run)
+ 8. ALL merged → final world audit (no open prefix-PRs, no adopted PR still
+    open, no live stewards, ledger clean) → plan retro from the `retro:`
+    lines (skip if a one-PR run)
     → hand-off tail to the USER (never act on it unilaterally) → delete the
     dead-man Routine.
  9. Nothing changed → re-arm silently.

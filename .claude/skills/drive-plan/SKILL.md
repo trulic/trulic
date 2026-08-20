@@ -284,17 +284,22 @@ The steward runs the rounds; you run the **preflight** — verification, not
 re-litigation. When a steward reports ready (or inline mode's rounds converge),
 check, against the PR's live state, cheaply (minimal fields):
 
-1. **Every review source covered the current head SHA** — both requested
-   bots, the auto-reviewer, and each picked convergence source. The steward's
-   report carries the per-source reviewed-SHA list; verify the bots' latest
-   reviews against the head yourself. The standing rule has failed silently
-   before — heavy PRs shipped with zero codex reviews. Missing → back to the
-   steward; the round isn't over.
+1. **Every review source covered per its cadence** — both requested bots,
+   the auto-reviewer, and each picked convergence source on the current head
+   SHA; the persona panel, when picked, on the current *shape* (its recorded
+   last-run head must postdate any redo/re-scope/FIX-AT-CAUSE rewrite). The
+   steward's report carries the per-source reviewed-SHA list; verify the
+   bots' latest reviews against the head yourself. The standing rule has
+   failed silently before — heavy PRs shipped with zero codex reviews.
+   Missing → back to the steward; the round isn't over.
 2. **Review threads: unresolved == 0, and every thread carries a reply.** A
    thread fixed-in-code but never answered is indistinguishable from a dropped
    one.
-3. **Suppressed bot comments dispositioned** — the steward's report says so;
-   spot-check one against the newest review.
+3. **Suppressed bot comments dispositioned** — pull the newest review's full
+   suppressed-comment payload and check every entry has a gate-log
+   disposition; spot-check one disposition for substance. The steward's
+   summary alone can't reveal an omission, because suppressed comments never
+   become threads for P2 to catch.
 4. **All checks green on the current head**, not an earlier one.
 5. **The head contains the current base tip.** Base moved since the last green
    run → update the branch and wait for green on the merged head. "Green +
@@ -320,8 +325,10 @@ decide the rest" — the steward waits in BLOCKED, everything else keeps moving.
   message itself is three lines (`references/templates.md`); process lives in
   the file so dozens of fires don't each carry a copy. The checklist's core:
   audit the **world against the tracker** (open PRs by the run's branch
-  prefix, live steward sessions, and the issue ledger in both directions —
-  the tracker cannot audit itself), poll steward statuses and open-PR CI,
+  prefix *plus every adopted existing-PR item by number* — adopted PRs keep
+  their own branch names, so the prefix query can't see them — live steward
+  sessions, and the issue ledger in both directions; the tracker cannot audit
+  itself), poll steward statuses and open-PR CI,
   preflight-and-merge what's ready, launch queued items into freed slots,
   nudge stalled stewards, re-surface BLOCKED-ON-OWNER when it changed, then
   re-arm.
@@ -338,7 +345,8 @@ decide the rest" — the steward waits in BLOCKED, everything else keeps moving.
 ### 5 — Complete & hand off
 
 - When the last item merges: run the world audit one final time — **no open
-  PRs on the run's branch prefix, no live stewards, ledger reconciled** —
+  PRs on the run's branch prefix, no adopted PR still open, no live stewards,
+  ledger reconciled** —
   then update tracking, close the umbrella issue (if the run has one), and **delete the dead-man
   Routine**.
 - **Post the plan retrospective** (above), assembled from the `retro:` lines —

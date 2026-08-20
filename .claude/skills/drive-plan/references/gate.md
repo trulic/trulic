@@ -180,10 +180,13 @@ at their thread; the full disposition still lives only in the inline reply.
 
 When a full round is clean, run the **self-check** — every thread
 replied+resolved, suppressed comments dispositioned, **every review source
-covered the final head** (both requested bots, the auto-reviewer, and each
-picked convergence source — a source's last review must be of this head, or of
-its delta up to it), CI green on the current head, base tip contained in the
-head — then report **ready to merge** in at most ~20 lines: head SHA, base SHA
-verified against, rounds, **per-source reviewed SHA** (each bot and each
-picked source), findings totals by disposition, self-check results, residuals.
-The detail already lives in the threads and the gate log; do not retell it.
+covered per its cadence** (both requested bots, the auto-reviewer, and each
+picked convergence source on this head or its delta up to it; the persona
+panel, when picked, ran on the current *shape* — its last run must postdate
+any redo/re-scope/FIX-AT-CAUSE rewrite), CI green on the current head, base
+tip contained in the head — then report **ready to merge** in at most ~20
+lines: head SHA, base SHA verified against, rounds, **per-source reviewed
+SHA** (each bot, each picked convergence source, and the persona panel's
+last-run head when picked), findings totals by disposition, self-check
+results, residuals. The detail already lives in the threads and the gate log;
+do not retell it.
