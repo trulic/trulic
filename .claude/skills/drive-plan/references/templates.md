@@ -88,10 +88,14 @@ contract — is unchanged, and reviewer briefs name this same specification in
 place of the originating issue.
 
 **Existing-PR variant** (a babysit run — the PR already exists). Swap the
-branch lines and Method step 5: get onto the PR's own head branch
-(`git fetch origin <pr-branch> && git checkout -B <pr-branch> FETCH_HEAD`) —
-do NOT branch from the base and do NOT open a new PR; every push goes to
-<pr-branch> so the existing PR updates and re-runs CI. Start at the gate loop,
+branch lines and Method step 5: resolve the PR's head repository and ref
+first, then get onto its head branch — a same-repo head via
+`git fetch origin <pr-branch> && git checkout -B <pr-branch> FETCH_HEAD`; a
+contributor-fork head via the fork's remote when it is writable, and when it
+is not, report the item BLOCKED (review-only: findings triaged and replied,
+no pushes) rather than duplicating the work into a new PR. Do NOT branch
+from the base and do NOT open a new PR; every push goes to the PR's own head
+branch so the existing PR updates and re-runs CI. Start at the gate loop,
 building fixes test-first as findings demand; with no backing issue, the
 issue-less rule above applies.
 
@@ -165,7 +169,9 @@ RECONCILE (every fire follows this; the wakeup message is a pointer only):
  5. A merge frees a slot or a hold → launch the next queued item.
  6. BLOCKED-ON-OWNER changed since the last fire → one line to the owner.
  7. The run cannot proceed at all → status to the owner AND a comment on the
-    umbrella issue (or the run's most central issue/PR when there is none)
+    umbrella issue (or the run's most central issue/PR when there is none; a
+    run with no umbrella, no issue, and no PR yet FIRST creates a minimal
+    umbrella issue, GitHub issue type `Task`)
     naming what is open and each item's next action, WITH this tracking
     file's full content in a collapsed block — the scratchpad dies with the
     container, and a successor rebuilt from a summary loses the queue,

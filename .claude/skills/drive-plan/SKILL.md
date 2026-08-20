@@ -359,7 +359,8 @@ decide the rest" — the steward waits in BLOCKED, everything else keeps moving.
   **with the tracking file's full current content in a collapsed block** — to
   the plan's umbrella issue; or, when the run has none, to its most central
   issue or PR; a run with neither yet (a task-only plan stalling before its
-  first PR) creates a minimal umbrella issue for the purpose. The hand-off
+  first PR) creates a minimal umbrella issue for the purpose — GitHub issue
+  type `Task`, per the repo's typing rule. The hand-off
   must land somewhere the platform keeps — the scratchpad dies with the
   container, and a successor rebuilt from a summary re-derives everything the
   summary dropped: the queue, the picks, the holds, the ledger, the blocked
