@@ -408,7 +408,10 @@ When a PR opens:
   **outside the union of what those entries cover**. Test against coverage, not
   against the unexplained list: that list is a snapshot of what was known at the
   time, so a finding in a genuinely new area appears on neither list, and a
-  membership test would skip exactly the re-run it exists for.
+  membership test would skip exactly the re-run it exists for. Brief a re-run
+  with the earlier entries and scope it to what fell outside them — unscoped, it
+  re-derives the dominant cause already on record and the area that triggered it
+  goes unanalyzed.
 - **A PR that thrashes is a scoping bug, not a review bug.** Keep the round count
   per PR in the tracking file — compaction loses it otherwise. Rounds that
   *converge* shrink and localize; rounds that **wander** — real high-priority

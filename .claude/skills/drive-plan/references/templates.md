@@ -97,6 +97,14 @@ do NOT change code, push, or reply on threads. Report to me.
 disposition, and what the fix changed. Include the DECLINED ones — a finding
 raised again after a decline is evidence about the cause.>
 
+## Prior analyses <RE-RUNS ONLY — omit this section on the first analysis>
+<Every earlier `rca <R>:` entry: its cause, verdict, and what it covers. This
+re-run was triggered by findings landing OUTSIDE the union of that coverage, so
+those findings are your scope: naming a cause already recorded here explains
+nothing new and leaves the area that triggered the re-run unanalyzed. If the
+right answer genuinely is an earlier cause, say so and say what the earlier
+entry got wrong, rather than restating it.>
+
 ## Answer two questions
 1. THE CAUSE. Read the PR head <SHA> against its base <BASE-SHA> and name the
    single decision that produces these findings — in the diff, or in the code
