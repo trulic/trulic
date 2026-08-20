@@ -453,18 +453,10 @@ pure F(q: {slot}, extra: {slot}): {slot}
     }
 
     /// <summary>
-    /// The routing claim, derived from the code rather than from an outcome,
-    /// and stated in BOTH directions. Neither half implies the other: the seam
-    /// being the only seeder still permits a binding site that seeds nothing at
-    /// all, and a site count alone would not stop a second seeder appearing
-    /// elsewhere. No outcome can observe either half, because a site that seeds
-    /// directly and a site that seeds through the seam discharge identically —
-    /// and a site that seeds nothing discharges identically too, on any fixture
-    /// whose arithmetic is not width-sensitive.
-    /// <para>
-    /// Both sides are read from the IL; only the expectations are written by
-    /// hand.
-    /// </para>
+    /// Neither direction implies the other: the seam being the only seeder
+    /// still permits a binding site that seeds nothing, and a site count alone
+    /// would not stop a second seeder appearing elsewhere. No outcome can
+    /// observe either half, which is why both are read from the IL.
     /// </summary>
     [Fact]
     public void EveryBindingSite_ReachesTheSeam_AndOnlyTheSeamSeeds()
