@@ -1067,7 +1067,9 @@ internal sealed class SmtEncoder : IDisposable
     /// mint their const at the slot's own sort, so the term matches by
     /// construction. They share this method so the slot bind has one spelling
     /// rather than two that drift apart, and
-    /// <c>SlotObligationTests.ConstMintedSites_NeverRefuse</c> holds that.
+    /// <c>SlotObligationTests.SmtEncoder_SeedsASlotsWidth_OnlyThroughTheOneSeam</c>
+    /// derives that routing from the IL, because no outcome can observe it:
+    /// seeding directly and seeding through this method discharge identically.
     /// </para>
     /// </summary>
     private SmtExprEncoder.IntWidth BindIntoSlot(Expr written, TypeRef slotType, string slotName)
@@ -1075,14 +1077,21 @@ internal sealed class SmtEncoder : IDisposable
         var baseName = _analysis.ResolveBaseTypeName(slotType.Name);
         if (!SlotObligation.CanCarry(written, baseName))
         {
-            // Names Trulic types, never the Z3 sorts behind them, and borrows
-            // TRULIC2076's vocabulary for the same narrowing.
+            // Names the SLOT's Trulic type, read off its declaration, and never
+            // the Z3 sort behind either side. The written value's own type is
+            // not named because nothing here can know it; "not a whole number"
+            // is TRULIC2076's vocabulary for the same narrowing.
+            // The remedies are the ones §4.8.8 lists for a refused proof. An
+            // explicit `rounded … to 0` is deliberately NOT among them:
+            // ProofRefusalPredicate refuses every rounded division before this
+            // encoder runs, so advising it would send the author to a second
+            // refusal rather than to a discharge.
             throw new SlotObligationRefusalException(
-                $"defect-freedom could not be established — {SlotObligation.WrittenDescription(written)} " +
-                $"is written into the `{baseName}` slot `{slotName}`, and the narrowing to `{baseName}` " +
-                "is implicit here, so no runtime-width obligation is recorded for the slot and every " +
-                "`+`/`-`/`*` reading it goes unchecked; make the narrowing explicit so `Verified` can " +
-                "promise defect-freedom (ADR-0009)");
+                $"defect-freedom could not be established — the value written into the `{baseName}` " +
+                $"slot `{slotName}` is not a whole number, and the narrowing to `{baseName}` is " +
+                "implicit here, so no runtime-width obligation is recorded for the slot and every " +
+                "`+`/`-`/`*` reading it goes unchecked; write the input at the slot's declared type, " +
+                "or state the claim as a `conjecture` or as concrete `verify` rows (ADR-0009)");
         }
         var width = SmtExprEncoder.WidthForBaseType(baseName);
         _exprEncoder.SeedIntWidth(written, width);

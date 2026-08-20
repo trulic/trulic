@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -17,9 +20,9 @@ namespace Trulic.Verification.Tests.Smt;
 /// proof discharges a false <c>Verified</c> over a domain where the executable
 /// body throws.
 /// <para>
-/// The grid below crosses the discriminator the fix turns on — term sort ×
-/// slot type × binding site × claim position — with CLEAN as the default:
-/// a cell is expected to refuse exactly when the slot's sort family is
+/// The grid below crosses the discriminator the fix turns on — term numeric
+/// class × slot type × binding site × claim position — with CLEAN as the
+/// default: a cell is expected to refuse exactly when the slot's sort family is
 /// <c>IntSort</c> and the term is not integer-sorted. Everything else must stay
 /// quiet, which is this rule's silence corpus.
 /// </para>
@@ -29,9 +32,32 @@ public class SlotObligationTests
     private static ProofDischargeEngine.Result Discharge(string source)
     {
         var module = TrulicParser.Parse(source);
+        AssertAnalysisClean(module);
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
         return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
     }
+
+    /// <summary>
+    /// Production aborts on analysis errors before any verify phase runs
+    /// (<c>VerifyRunner.cs</c>), so a parse-only fixture can be a program the
+    /// pipeline would never reach. Every fixture below is a program
+    /// <c>compile check</c> accepts — which is also what makes the defect real
+    /// rather than hypothetical: nothing type-checks the proof surface (#839),
+    /// so these reach the encoder exactly as written.
+    /// </summary>
+    private static void AssertAnalysisClean(ModuleDecl module)
+    {
+        var errors = SemanticAnalyzer.Analyze(new[] { module }).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}: {d.Message}")
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Fixture is not analysis-clean, so VerifyRunner would abort before discharge:\n  "
+            + string.Join("\n  ", errors));
+    }
+
+    /// <summary>A happy-path literal at the slot's declared type.</summary>
+    private static string Lit(string slot) => slot is "Decimal" or "Money" ? "3.0" : "3";
 
     // ------------------------------------------------------------------
     // Fire cells — the issue's two routes, and the same shape at each width.
@@ -41,6 +67,7 @@ public class SlotObligationTests
 module Probe.Contradict
 
 pure Twice(n: {slot}): {slot}
+  verify ""doubles"" {{ (0) == 0 }}
   proof ""twice is at or above n"" forall (n: {slot}) where n >= 0 {{
     ({term}) >= n
   }}
@@ -79,11 +106,13 @@ pure Twice(n: {slot}): {slot}
 module Probe.Contradict
 
 pure Twice(n: {slot}): {slot}
+  verify ""doubles"" {{ (0) == 0 }}
 {{
   return n + n;
 }}
 
 pure Caller(m: {slot}): {slot}
+  verify ""identity"" {{ (0) == 0 }}
   proof ""caller is at or above m"" forall (m: {slot}) where (m >= 0 && Twice({term}) >= m) {{
     (m) == m
   }}
@@ -119,17 +148,17 @@ pure Caller(m: {slot}): {slot}
     }
 
     /// <summary>
-    /// The refusal names the Trulic type of the slot, never the Z3 sort behind
-    /// it — a message reading `Int` or `Real` sends the author looking for a
-    /// type the language does not have.
+    /// The refusal names the Trulic type of the SLOT, which the encoder reads
+    /// off the declaration, and never the Z3 sort behind it — a message reading
+    /// <c>Int</c> or <c>Real</c> sends the author looking for a type the
+    /// language does not have.
     /// </summary>
     [Fact]
-    public void TheRefusal_NamesTheTrulicType_NotTheZ3Sort()
+    public void TheRefusal_NamesTheSlotsTrulicType_NotTheZ3Sort()
     {
         var r = Discharge(Contradict("n / 1", "Int32"));
 
         Assert.Contains("`Int32`", r.Detail, StringComparison.Ordinal);
-        Assert.Contains("`Decimal`", r.Detail, StringComparison.Ordinal);
         Assert.Contains("narrowing", r.Detail, StringComparison.Ordinal);
         Assert.Contains("ADR-0009", r.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("`Int`", r.Detail, StringComparison.Ordinal);
@@ -138,58 +167,76 @@ pure Caller(m: {slot}): {slot}
     }
 
     /// <summary>
-    /// Decimal arithmetic that reaches no slot is not this rule's business, and
-    /// must not be refused by it. `(n / 1) + (n / 1)` is legal `Decimal`
-    /// arithmetic — Trulic division never truncates — so it carries no
-    /// integer-overflow obligation, correctly. The claim `n <= 2n` is simply
-    /// false for negative `n`, so the promise-conformant outcome is a
-    /// counter-example, not a refusal.
+    /// The refusal must not name the WRITTEN value's type, because the encoder
+    /// cannot know it. <c>Decimal</c> and <c>Money</c> both encode to the same
+    /// Z3 sort, so a type read back off that sort is a guess that is wrong for
+    /// one of them; and the term that actually reaches this refusal is a
+    /// division, which <c>ExpressionTypes.ResolveDeclaredType</c> deliberately
+    /// leaves untyped, so the declaration side cannot supply it either. The
+    /// message says what is true of every case instead.
     /// </summary>
-    [Fact]
-    public void DecimalArithmeticReachingNoSlot_IsDisproven_NotRefused()
+    [Theory]
+    [InlineData("n / 1", "n: Integer")]
+    [InlineData("d", "d: Decimal")]
+    [InlineData("y", "y: Money")]
+    public void TheRefusal_DoesNotNameTheWrittenValuesType(string term, string binding)
     {
-        var r = Discharge(@"
+        var r = Discharge($@"
 module T
 
-pure F(n: Integer): Integer
-  proof ""twice is at or above n"" forall (n: Integer) {
-    (n) <= (n / 1) + (n / 1)
-  }
-{
-  return n;
-}
+pure F(p: Integer): Integer
+  verify ""identity"" {{ (3) == 3 }}
+  proof ""identity"" forall ({binding}) {{
+    ({term}) == ({term})
+  }}
+{{
+  return p;
+}}
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
-        Assert.Equal(VerificationFailureReason.ProofDisproven, r.Reason);
-        Assert.Contains("-1", r.Detail, StringComparison.Ordinal);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Contains("not a whole number", r.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("`Decimal`", r.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("`Money`", r.Detail, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// The same arithmetic in a `where` clause, where it restricts the domain
-    /// rather than stating the claim. Still no slot, so still no refusal.
+    /// The refusal must not recommend a remedy the engine cannot honour.
+    /// <c>rounded … to 0</c> is the language's only explicit integer narrowing,
+    /// and <c>ProofRefusalPredicate</c> refuses every rounded division before
+    /// the encoder runs — so an author following that advice lands on a second
+    /// refusal, never <c>Verified</c>. The message therefore promises no
+    /// outcome and points at the §4.8.8 options instead.
     /// </summary>
     [Fact]
-    public void DecimalArithmeticInAWhereClause_IsNotRefused()
+    public void TheRefusal_DoesNotPromiseAnOutcomeTheEngineCannotReach()
     {
-        var r = Discharge(@"
-module T
+        var r = Discharge(Contradict("n / 1", "Integer"));
 
-pure F(n: Integer): Integer
-  proof ""identity"" forall (n: Integer) where (((n / 1) + (n / 1)) >= 0) {
-    (n) == n
-  }
-{
-  return n;
-}
-");
-        Assert.NotEqual(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.DoesNotContain("rounded", r.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("can promise", r.Detail, StringComparison.Ordinal);
+        Assert.Contains("conjecture", r.Detail, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The advice the refusal gives is reachable: writing the input at the
+    /// slot's declared type removes THIS refusal. What the proof then reports is
+    /// the claim's own business — here the ADR-0009 overflow refusal, which is
+    /// the honest answer for <c>n + n</c> over an unbounded domain.
+    /// </summary>
+    [Fact]
+    public void TheAdviceIsReachable_WritingTheInputAtTheSlotsType_RemovesThisRefusal()
+    {
+        var r = Discharge(Contradict("n", "Integer"));
+
+        Assert.DoesNotContain("not a whole number", r.Detail ?? "", StringComparison.Ordinal);
+        Assert.Contains("overflow", r.Detail ?? "", StringComparison.Ordinal);
     }
 
     /// <summary>
     /// The sibling case: a LITERAL row input carries no width of its own, so
-    /// without the slot's width seeded onto it the body's `n + 1` is checked at
-    /// the 64-bit default and misses the Int32 overflow the generated
-    /// `checked int` throws on. The seam must still seed, not only refuse.
+    /// without the slot's width seeded onto it the body's <c>n + 1</c> is
+    /// checked at the 64-bit default and misses the Int32 overflow the generated
+    /// <c>checked int</c> throws on. The seam must still seed, not only refuse.
     /// </summary>
     [Fact]
     public void ALiteralRowInput_IsCheckedAtTheSlotsWidth_NotThe64BitDefault()
@@ -198,6 +245,7 @@ pure F(n: Integer): Integer
 module T
 
 pure Bump(n: Int32): Int32
+  verify ""bumps"" { (1) == 2 }
   proof ""bump stays in range"" forall (n: Int32) {
     (2147483647) >= 0
   }
@@ -255,6 +303,7 @@ pure Bump(n: Int32): Int32
 module T
 
 pure F(p: {slot}): {slot}
+  verify ""identity"" {{ ({Lit(slot)}) == {Lit(slot)} }}
   proof ""identity"" forall ({binding}) {{
     ({term}) == ({term})
   }}
@@ -267,7 +316,7 @@ pure F(p: {slot}): {slot}
 
     /// <summary>
     /// Callee-argument site: the written term binds into a DIFFERENT function's
-    /// parameter slot, inside the proof's `where` clause.
+    /// parameter slot, inside the proof's <c>where</c> clause.
     /// </summary>
     [Theory]
     [MemberData(nameof(Grid))]
@@ -277,11 +326,13 @@ pure F(p: {slot}): {slot}
 module T
 
 pure Callee(p: {slot}): {slot}
+  verify ""identity"" {{ ({Lit(slot)}) == {Lit(slot)} }}
 {{
   return p;
 }}
 
 pure Caller(m: Integer): Integer
+  verify ""identity"" {{ (3) == 3 }}
   proof ""identity"" forall ({binding}, m: Integer) where Callee({term}) == Callee({term}) {{
     (m) == m
   }}
@@ -307,10 +358,13 @@ pure Caller(m: Integer): Integer
 
     /// <summary>
     /// The two const-minting sites — forall binding and function parameter —
-    /// build their term at the slot's own sort, so the term matches by
-    /// construction and the refusal is unreachable there. They route through
-    /// the same seam so the slot bind has one spelling; this holds that
-    /// routing harmless across every slot type.
+    /// build their term at the slot's own sort, so the refusal is unreachable
+    /// there. This is a SILENCE cell: it says those sites discharge cleanly at
+    /// every slot type. It does NOT gate the routing, and an outcome never
+    /// could — seeding directly and seeding through the seam discharge
+    /// identically.
+    /// <see cref="SmtEncoder_SeedsASlotsWidth_OnlyThroughTheOneSeam"/> is what
+    /// gates that.
     /// </summary>
     [Theory]
     [InlineData("Integer")]
@@ -318,7 +372,7 @@ pure Caller(m: Integer): Integer
     [InlineData("Int64")]
     [InlineData("Decimal")]
     [InlineData("Money")]
-    public void ConstMintedSites_NeverRefuse(string slot)
+    public void ConstMintedSites_DischargeCleanly_AtEverySlotType(string slot)
     {
         // `q` exercises the forall-binding site; `extra`, named by no binding,
         // exercises the function-parameter site.
@@ -326,6 +380,7 @@ pure Caller(m: Integer): Integer
 module T
 
 pure F(q: {slot}, extra: {slot}): {slot}
+  verify ""identity"" {{ ({Lit(slot)}, {Lit(slot)}) == {Lit(slot)} }}
   proof ""identity"" forall (q: {slot}) {{
     (q, q) == q
   }}
@@ -336,15 +391,125 @@ pure F(q: {slot}, extra: {slot}): {slot}
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 
+    /// <summary>
+    /// The routing claim, derived from the code rather than from an outcome: a
+    /// slot's runtime width is seeded in exactly one place, so every binding
+    /// site necessarily passes through the rule. Replacing any site's
+    /// <c>BindIntoSlot</c> call with direct width seeding reintroduces a second
+    /// caller here and fails this test — which an outcome assertion cannot do,
+    /// because both spellings discharge identically.
+    /// <para>
+    /// One side is read from the IL; only the expected side is written by hand.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void SmtEncoder_SeedsASlotsWidth_OnlyThroughTheOneSeam()
+    {
+        var seed = typeof(SmtExprEncoder).GetMethod(
+            nameof(SmtExprEncoder.SeedIntWidth),
+            BindingFlags.Public | BindingFlags.Instance);
+        Assert.NotNull(seed);
+
+        var callers = typeof(SmtEncoder)
+            .GetMethods(BindingFlags.Public | BindingFlags.NonPublic
+                | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Where(m => CalledMethods(m).Any(c => c.MetadataToken == seed!.MetadataToken
+                && c.Module == seed.Module))
+            .Select(m => m.Name)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(new[] { "BindIntoSlot" }, callers);
+    }
+
+    // The methods a method calls, resolved from its IL call / callvirt operands.
+    private static IEnumerable<MethodBase> CalledMethods(MethodBase method)
+    {
+        var body = method.GetMethodBody();
+        if (body is null) yield break;
+        var il = body.GetILAsByteArray() ?? Array.Empty<byte>();
+        var module = method.Module;
+        var typeArgs = method.DeclaringType?.GetGenericArguments();
+        var methodArgs = method is MethodInfo generic ? generic.GetGenericArguments() : Type.EmptyTypes;
+        foreach (var token in CallTokens(il))
+        {
+            MethodBase? resolved = null;
+            try { resolved = module.ResolveMethod(token, typeArgs, methodArgs); }
+            catch (ArgumentException) { /* vararg / generic edge — never the seed call */ }
+            if (resolved is not null) yield return resolved;
+        }
+    }
+
+    // Minimal IL walker: the operand tokens of every call / callvirt.
+    private static IEnumerable<int> CallTokens(byte[] il)
+    {
+        for (var i = 0; i < il.Length;)
+        {
+            OpCode op;
+            if (il[i] == 0xFE)
+            {
+                if (i + 1 >= il.Length) yield break;
+                op = TwoByteOpCodes[il[i + 1]];
+                i += 2;
+            }
+            else
+            {
+                op = OneByteOpCodes[il[i]];
+                i += 1;
+            }
+
+            var size = OperandSize(op.OperandType, il, i);
+            if (size < 0 || i + size > il.Length) yield break;
+            if ((op == OpCodes.Call || op == OpCodes.Callvirt) && size == 4)
+            {
+                yield return BitConverter.ToInt32(il, i);
+            }
+            i += size;
+        }
+    }
+
+    private static int OperandSize(OperandType type, byte[] il, int at) => type switch
+    {
+        OperandType.InlineNone => 0,
+        OperandType.ShortInlineBrTarget or OperandType.ShortInlineI
+            or OperandType.ShortInlineVar => 1,
+        OperandType.InlineVar => 2,
+        OperandType.InlineBrTarget or OperandType.InlineField or OperandType.InlineI
+            or OperandType.InlineMethod or OperandType.InlineSig or OperandType.InlineString
+            or OperandType.InlineTok or OperandType.InlineType or OperandType.ShortInlineR => 4,
+        OperandType.InlineI8 or OperandType.InlineR => 8,
+        // A switch carries a count followed by that many 4-byte targets.
+        OperandType.InlineSwitch => at + 4 <= il.Length
+            ? 4 + (BitConverter.ToInt32(il, at) * 4)
+            : -1,
+        _ => -1,
+    };
+
+    private static readonly OpCode[] OneByteOpCodes = BuildOpCodes(single: true);
+    private static readonly OpCode[] TwoByteOpCodes = BuildOpCodes(single: false);
+
+    private static OpCode[] BuildOpCodes(bool single)
+    {
+        var table = new OpCode[256];
+        foreach (var field in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
+        {
+            if (field.GetValue(null) is not OpCode op) continue;
+            if (single && op.Size == 1) table[op.Value & 0xFF] = op;
+            else if (!single && op.Size == 2) table[op.Value & 0xFF] = op;
+        }
+        return table;
+    }
+
     // ------------------------------------------------------------------
     // Silence cells the record asked for beyond the grid.
     // ------------------------------------------------------------------
 
     /// <summary>
-    /// An `if` merging an integer and a decimal branch is a legal numeric
+    /// An <c>if</c> merging an integer and a decimal branch is a legal numeric
     /// unification — Z3 coerces the integer side exactly — so it must stay
-    /// quiet. Crossed over the POSITION axis, because a `where` clause is never
-    /// emitted while a body is.
+    /// quiet. Crossed over the POSITION axis, because a <c>where</c> clause is
+    /// never emitted while a body is.
     /// </summary>
     [Fact]
     public void AnIfOverAnIntegerAndADecimal_InAWhereClause_StaysQuiet()
@@ -353,6 +518,7 @@ pure F(q: {slot}, extra: {slot}): {slot}
 module T
 
 pure F(p: Decimal): Decimal
+  verify ""identity"" { (3.0) == 3.0 }
   proof ""identity"" forall (n: Integer, p: Decimal) where (if (n > 0) { n } else { p }) >= 0 {
     (p) == p
   }
@@ -370,6 +536,7 @@ pure F(p: Decimal): Decimal
 module T
 
 pure Pick(flag: Boolean, n: Int32, d: Decimal): Decimal
+  verify ""picks the decimal"" { (false, 1, 2.0) == 2.0 }
   proof ""pick is one of its inputs"" forall (flag: Boolean, n: Int32, d: Decimal) {
     (flag, n, d) == (if (flag) { n } else { d })
   }
@@ -380,16 +547,66 @@ pure Pick(flag: Boolean, n: Int32, d: Decimal): Decimal
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 
+    /// <summary>
+    /// Decimal arithmetic that reaches no slot is not this rule's business, and
+    /// must not be refused by it. <c>(n / 1) + (n / 1)</c> is legal
+    /// <c>Decimal</c> arithmetic — Trulic division never truncates — so it
+    /// carries no integer-overflow obligation, correctly. The claim
+    /// <c>n &lt;= 2n</c> is simply false for negative <c>n</c>, so the
+    /// promise-conformant outcome is a counter-example, not a refusal.
+    /// </summary>
+    [Fact]
+    public void DecimalArithmeticReachingNoSlot_IsDisproven_NotRefused()
+    {
+        var r = Discharge(@"
+module T
+
+pure F(n: Integer): Integer
+  verify ""identity"" { (3) == 3 }
+  proof ""twice is at or above n"" forall (n: Integer) {
+    (n) <= (n / 1) + (n / 1)
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, r.Reason);
+        Assert.Contains("-1", r.Detail, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The same arithmetic in a <c>where</c> clause, where it restricts the
+    /// domain rather than stating the claim. Still no slot, so still no refusal.
+    /// </summary>
+    [Fact]
+    public void DecimalArithmeticInAWhereClause_IsNotRefused()
+    {
+        var r = Discharge(@"
+module T
+
+pure F(n: Integer): Integer
+  verify ""identity"" { (3) == 3 }
+  proof ""identity"" forall (n: Integer) where (((n / 1) + (n / 1)) >= 0) {
+    (n) == n
+  }
+{
+  return n;
+}
+");
+        Assert.NotEqual(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+    }
+
     // ------------------------------------------------------------------
     // The predicate itself.
     // ------------------------------------------------------------------
 
     /// <summary>
     /// The rule is keyed on the slot's sort FAMILY, not on a list of type
-    /// names. On `main` the two are the same set, which is why this fix could
-    /// have been written either way; the derived side is read from the policy
-    /// so a name added to the <c>IntSort</c> arm later joins the rule instead
-    /// of slipping past it. Only the expected side is written by hand
+    /// names. On <c>main</c> the two are the same set, which is why this fix
+    /// could have been written either way; the derived side is read from the
+    /// policy so a name added to the <c>IntSort</c> arm later joins the rule
+    /// instead of slipping past it. Only the expected side is written by hand
     /// (AGENTS.md: derive one side of a comparison, not both).
     /// </summary>
     [Fact]
