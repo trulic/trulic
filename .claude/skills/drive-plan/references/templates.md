@@ -110,8 +110,9 @@ entry got wrong, rather than restating it.>
    single decision that produces these findings — in the diff, or in the code
    underneath it that the diff exposed. Give the chain from that decision to
    each round's findings, and name the findings it does NOT explain.
-2. THE PRIOR ART. Search this project's OPEN issues and OPEN PRs, then recently
-   closed issues and merged PRs, for this same defect: an issue that already
+2. THE PRIOR ART. Search this project's OPEN issues and OPEN PRs, then CLOSED
+   issues and merged PRs with no date cutoff — a decision that settles this is
+   more likely to be old than recent — for this same defect: an issue that already
    describes it, a PR that attempted or reverted this fix, a review thread that
    already settled the semantics. Then search the DECISION DOCUMENTS in the repo
    itself — `docs/adr/`, `CONTEXT.md`, the spec — because a decision that
@@ -119,7 +120,9 @@ entry got wrong, rather than restating it.>
    alone then reports "none found" for a question the repo already answered.
    Report every hit with its number or path, state, and what it settles or
    attempted — and say plainly when there is none, naming the queries you ran
-   and the paths you searched.
+   and the paths you searched. If you did bound the search at all, say what the
+   bound was: "none found" is only as good as its scope, and a coordinator
+   acting on it needs to know what it did not cover.
 
 ## Report back
 - CAUSE: one sentence, then the chain, then the findings it doesn't cover.

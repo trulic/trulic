@@ -375,8 +375,8 @@ When a PR opens:
     that the diff exposed — producing these findings, with the chain from it to
     each round's findings, and the findings it does *not* explain named as such.
   - **The prior art.** A search of the project's **open issues and open PRs**,
-    then recently closed issues and merged PRs, for this same defect: an issue
-    already describing it, a PR that attempted or reverted this fix, a review
+    then closed issues and merged PRs with no date cutoff, for this defect: an
+    issue already describing it, a PR that attempted or reverted this fix, a review
     thread that already settled the semantics. Search the **decision documents
     too** (`docs/adr/`, `CONTEXT.md`) — a decision that settles this was often
     never argued in an issue, so an issue-and-PR search alone reports "none
