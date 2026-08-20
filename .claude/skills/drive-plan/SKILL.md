@@ -281,41 +281,54 @@ reading.
 ### 3 — Preflight & merge
 
 The steward runs the rounds; you run the **preflight** — verification, not
-re-litigation. When a steward reports ready (or inline mode's rounds converge),
-check, against the PR's live state, cheaply (minimal fields):
+re-litigation. It verifies one invariant:
 
-1. **Every review source covered per its cadence** — both requested bots,
-   the auto-reviewer, and each picked convergence source on the current head
-   SHA; the persona panel, when picked, on the current *shape* (its recorded
-   last-run head must postdate any redo/re-scope/FIX-AT-CAUSE rewrite). The
-   steward's report carries the per-source reviewed-SHA list; verify the
-   bots' latest reviews against the head yourself. The standing rule has
-   failed silently before — heavy PRs shipped with zero codex reviews.
-   Missing → back to the steward; the round isn't over.
-2. **Review threads: unresolved == 0, and every thread carries a reply.** A
-   thread fixed-in-code but never answered is indistinguishable from a dropped
-   one.
-3. **Suppressed bot comments dispositioned** — pull every bot review's
-   suppressed-comment payload (one reviews listing carries all rounds) and
-   check each entry, from every round, has a gate-log disposition;
-   spot-check one disposition for substance. The newest review alone is not
-   enough: a finding an earlier round raised and later reviews dropped would
-   vanish before preflight. The steward's summary alone can't reveal an
-   omission, because suppressed comments never become threads for P2 to
-   catch.
-4. **All checks green on the current head**, not an earlier one.
-5. **The head contains the current base tip, and the live merge state is
-   clean** — not a draft, mergeable per the platform, no unmet required
-   review or check: a blocked merge is a gap returned to the steward, not a
-   failure discovered at the button. Base moved since the last green run →
-   update the branch and wait for green on the merged head. "Green +
-   mergeable-clean" against a stale base has nearly broken main before: a
-   PR's gate had never compiled the four `cref` lines main had grown since.
-6. **`Closes` lines match the ledger.**
+> Every source this PR owes a review has covered it; every finding any source
+> produced has a disposition in a durable record; every commitment the item
+> made is met or explicitly re-scoped; and the platform will accept the merge.
 
-All six hold → **squash-merge**, unsubscribe/archive the steward, update the
-ledger, post the PR's **retrospective**. Any fail → back to the steward with
-the specific gap; a preflight failure is a gate bug worth a `retro:` line.
+**Derive the checklist from the PR and the brief each time — never from a
+remembered case list.** Four consecutive review rounds on this gate's own
+design each found an unenumerated case a hand-written list had missed
+(unpicked sources, suppressed comments, panel re-runs, launched-agent
+findings): a gate that needs manual extension to see a new case is the next
+bug. The four facets, checked cheaply with minimal-field fetches:
+
+- **Coverage** — enumerate the sources this PR owes, from the brief and the
+  standing rules (requested bots, the auto-reviewer, each picked review
+  agent), and check each covered the current head per its cadence:
+  convergence sources on the head or its delta up to it; the persona panel,
+  when picked, on the current *shape* (its recorded last run postdates any
+  redo/re-scope/FIX-AT-CAUSE rewrite). Heavy PRs have shipped with zero
+  codex reviews because nobody checked this ran.
+- **Disposition** — enumerate every finding each source produced and check
+  each reached a disposition in the durable record: review threads all
+  replied+resolved (fixed-in-code but never answered is indistinguishable
+  from dropped); every round's suppressed-comment payloads — one reviews
+  listing carries them all — matched against the gate log; each launched
+  review's gate-log entries consistent with the per-source finding counts in
+  the steward's READY report, the log being a launched review's only durable
+  record (which is why gate.md has findings enter it verbatim before triage
+  begins). Spot-check one disposition for substance.
+- **Commitments** — every numbered requirement in the brief is "shipped", or
+  its residual is one *you* accept as a stated scope decision: a steward
+  proposes residuals, it does not grant them, and a drop of promised scope
+  goes to the owner. And the PR's `Closes` lines match the **item's planned
+  issue mapping** on its tracker line — not the ledger, which records a
+  closure only after the merge.
+- **Platform** — all checks green on the current head, not an earlier one;
+  the head contains the current base tip (base moved since the last green
+  run → update the branch and wait for green on the merged head — a
+  stale-base green has nearly broken main before: a PR's gate had never
+  compiled the four `cref` lines main had grown since); live merge state
+  clean — not a draft, mergeable per the platform, no unmet required review
+  or check. A blocked merge is a gap returned to the steward, not a failure
+  discovered at the button.
+
+All four facets hold → **squash-merge**, unsubscribe/archive the steward,
+update the ledger, post the PR's **retrospective**. Any fail → back to the
+steward with the specific gap; a preflight failure is a gate bug worth a
+`retro:` line.
 
 Owner-level findings a steward escalates go through "Escalate new decisions,
 decide the rest" — the steward waits in BLOCKED, everything else keeps moving.

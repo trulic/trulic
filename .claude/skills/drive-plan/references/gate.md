@@ -172,13 +172,18 @@ with: PR #, head SHA, round number, findings open/total, next action.
 
 **Keep the gate log on the PR.** Maintain **one** PR comment (edited in place,
 `<details>`-collapsed) holding the per-round table: source → finding one-liner
-→ disposition → fixing commit. Suppressed-comment and launched-agent findings
-have no thread of their own, so this log is their only durable record — and
-your session is not durable: `convergence.md`'s analyses and any successor
-steward read their history from here. Thread findings get a one-liner pointing
-at their thread; the full disposition still lives only in the inline reply.
-Root-cause analyses append an `rca` entry here too (cause, verdict, covers,
-trajectory — see `convergence.md`).
+→ disposition → fixing commit. **Findings enter the log verbatim, before
+triage begins** — the entry precedes its disposition, which fills in as triage
+settles; a finding that never entered the log is invisible to the preflight
+and to every successor. Suppressed-comment and launched-agent findings have no
+thread of their own, so this log is their only durable record — and your
+session is not durable: `convergence.md`'s analyses and any successor steward
+read their history from here. Thread findings get a one-liner pointing at
+their thread; the full disposition still lives only in the inline reply.
+Root-cause analyses append an `rca` entry here too, carrying the **full entry
+`convergence.md` specifies** — cause, prior art, verdict, covers, uncovered,
+cost, trajectory — because the ~10-round replacement brief is built from
+those fields.
 
 When a full round is clean, run the **self-check** — every thread
 replied+resolved, suppressed comments dispositioned, **every review source
@@ -187,8 +192,10 @@ picked convergence source on this head or its delta up to it; the persona
 panel, when picked, ran on the current *shape* — its last run must postdate
 any redo/re-scope/FIX-AT-CAUSE rewrite), CI green on the current head, base
 tip contained in the head — then report **ready to merge** in at most ~20
-lines: head SHA, base SHA verified against, rounds, **per-source reviewed
-SHA** (each bot, each picked convergence source, and the persona panel's
-last-run head when picked), findings totals by disposition, self-check
-results, residuals. The detail already lives in the threads and the gate log;
-do not retell it.
+lines: head SHA, base SHA verified against, rounds, **per-source reviewed SHA
+and finding count** (each bot, each picked convergence source, and the
+persona panel's last-run head when picked — the counts let the coordinator
+cross-check the gate log), findings totals by disposition, self-check
+results, and residuals **as proposals**: the coordinator accepts a residual
+as a stated scope decision or bounces the READY — you do not grant your own.
+The detail already lives in the threads and the gate log; do not retell it.

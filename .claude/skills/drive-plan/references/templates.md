@@ -68,8 +68,9 @@ gate.md's self-check and report READY TO MERGE in at most 20 lines: head SHA,
 base SHA verified against, rounds, per-source reviewed SHA (each bot and each
 picked review source), findings by disposition, self-check results, and a
 disposition PER NUMBERED REQUIREMENT (P1, P2, …): "shipped" or an honest
-residual with the reason. Detail lives in the PR threads and the gate log —
-do not retell it.
+residual with the reason — a residual is a PROPOSAL the coordinator accepts
+or bounces, never something you grant yourself. Detail lives in the PR
+threads and the gate log — do not retell it.
 
 git push -u origin <branch> (retry with backoff on network errors). Do not
 push elsewhere.
@@ -117,10 +118,8 @@ Umbrella issue: #<N> | none — with none, stall status posts to the run's most
 central issue or PR instead. Dead-man Routine: <trig_id> (hourly; delete at
 hand-off).
 Gate: steward drives rounds per references/gate.md; merge only via coordinator
-PREFLIGHT P1-P6 (all sources on head — bots, auto-reviewer, picked sources /
-threads replied+resolved / suppressed swept / CI green on head / head contains
-base tip / Closes matches ledger) →
-squash-merge. A guarantee finding outranks a standards one. Flake <SIG> =
+PREFLIGHT (coverage / disposition / commitments / platform — DERIVED from the
+PR and the brief each fire, never a remembered case list) → squash-merge. A guarantee finding outranks a standards one. Flake <SIG> =
 re-trigger. Queue (beyond cap): #<...>.
 
 BLOCKED-ON-OWNER (re-post to chat when this list CHANGES; an unanswered
@@ -146,8 +145,9 @@ RECONCILE (every fire follows this; the wakeup message is a pointer only):
     the next closure).
  1. Poll each live steward's status line and each open PR's CI (minimal
     fields).
- 2. READY reported → PREFLIGHT P1-P6 → squash-merge + archive steward + retro
-    to chat + `retro:` line here.
+ 2. READY reported → PREFLIGHT (coverage / disposition / commitments /
+    platform) → squash-merge + archive steward + retro to chat + `retro:`
+    line here.
  3. BLOCKED on an owner fork → grill the owner (never decide it yourself,
     never park it as an issue comment); update BLOCKED-ON-OWNER.
  4. Steward stalled (status unchanged ~2 fires while its PR isn't advancing)
