@@ -82,6 +82,46 @@ Final step: push to <pr-branch> so the existing PR updates and re-runs CI.
 Do NOT approve or merge.
 ```
 
+## Root-cause-analysis brief
+
+Sent when a PR's **fourth** review round still lands real high/medium findings.
+This agent diagnoses and reports — it does not push a fix, so hold the round's
+fix until its verdict is in.
+
+```
+Root-cause analysis for <ORG>/<REPO> PR #<P>, review rounds 1-<R>. Read-only:
+do NOT change code, push, or reply on threads. Report to me.
+
+## The rounds so far
+<Per round: each finding, its source (which bot / which review agent / me), its
+disposition, and what the fix changed. Include the DECLINED ones — a finding
+raised again after a decline is evidence about the cause.>
+
+## Answer two questions
+1. THE CAUSE. Read the PR head <SHA> against its base <BASE-SHA> and name the
+   single decision that produces these findings — in the diff, or in the code
+   underneath it that the diff exposed. Give the chain from that decision to
+   each round's findings, and name the findings it does NOT explain.
+2. THE PRIOR ART. Search this project's OPEN issues and OPEN PRs, then recently
+   closed issues and merged PRs, for this same defect: an issue that already
+   describes it, a PR that attempted or reverted this fix, an ADR or review
+   thread that already settled the semantics. Report every hit with its number,
+   state, and what it settles or attempted — and say plainly when there is none,
+   naming the queries you ran.
+
+## Report back
+- CAUSE: one sentence, then the chain, then the findings it doesn't cover.
+- PRIOR ART: <#N, state — what it settles or attempted>, or "none found;
+  searched <queries>".
+- VERDICT, exactly one: FIX-AT-CAUSE (inside the diff — the one change that
+  retires the rounds) / UNDERNEATH (outside the diff — what to cause-list or
+  file, with the prior-art number if it is already filed) / ALREADY-SETTLED (the
+  decision that answers the findings, with its link) / OWNER-DECISION (the fork,
+  the options, your recommendation).
+- COST OF CONTINUING: what the next 2-3 rounds buy if the PR keeps patching
+  angles instead — and whether this is heading for split / re-scope / redo.
+```
+
 ## Tracking file
 
 A durable scratchpad that survives context compaction. One block per item, plus
@@ -109,8 +149,15 @@ CAUSE LIST (unlinked findings — they live here or they are lost to compaction)
 ## <TIER / GROUP>
 - #<N> <title> → <status: BUILDING | PR #<P> OPEN | REVIEWING | MERGED | CLOSED | BLOCKED | FAILED>
     agent <id>, branch <branch>, head <SHA>. Closes #<N>.
-    review: round <R> (~10 with real high-prio left = thrashing → split/re-scope/redo)
+    review: round <R> (4th round still landing real high/medium = run root-cause
+      analysis before the next fix; ~10 with real high-prio left = thrashing →
+      split/re-scope/redo)
       <bot> <thread-id> <finding> → <delegated | replied+resolved | fixed | cause-listed>
+    rca: <written at the 4th major-finding round> cause <the one decision>;
+      prior art <#N state | none, searched <queries>>; verdict <FIX-AT-CAUSE |
+      UNDERNEATH | ALREADY-SETTLED | OWNER-DECISION>. The ~10-round
+      split/re-scope/redo call is made from this line, so an unwritten verdict
+      costs the round it was bought with.
     next: <the single next action>
     notes: <sequencing (held behind #X), conflicts, disposition, residuals>
     retro: <written AT MERGE, same facts as the chat retro> rounds <R>, <N> real
@@ -156,9 +203,12 @@ and write the same facts to its `retro:` line. (2) new bot finding or real CI fa
 re-run the review agents on the new head**→re-pull; noise/flake→reply+resolve or re-trigger; **new owner-level
 decision** — semantics fork / scope or breaking-change jump / unforeseen blocker →
 grill the owner, don't decide it yourself). Keep the fix→push→re-review loop going
-until a full round is clean or only-minor — but a PR past ~10 rounds still drawing
+until a full round is clean or only-minor — but a FOURTH round still landing real
+high/medium findings pauses the fixes for a ROOT-CAUSE-ANALYSIS agent (the one cause
+behind the rounds + prior art in the OPEN issues and PRs); act on its verdict, not on
+the round, and write it to the item's `rca:` line. A PR past ~10 rounds still drawing
 real high-prio findings is thrashing: stop fixing, split/re-scope/redo from the
-accumulated findings. (3) a merge frees a hold or a slot →
+accumulated findings and that verdict. (3) a merge frees a hold or a slot →
 launch the next queued item per the tracking file — unless step 0 stopped you.
 (4) flake <SIG> → re-trigger. (5) when ALL merged → post the PLAN RETRO (assembled
 from the `retro:` lines: delivered / where the plan was wrong / what drove the
