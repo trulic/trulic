@@ -290,6 +290,12 @@ public static class NumericNarrowingAnalyzer
     {
         public Surface Surface { get; init; } = Surface.Executable;
 
+        /// <summary>The two-scope question every door that reads a slot type
+        /// off a DECLARATION has to ask, held once: <c>PatternScope</c>
+        /// memoises the consumer's import bindings, and one per node throws
+        /// that away.</summary>
+        public PatternScope TypeScope { get; } = new(ModuleLookup, ConsumingModule);
+
         /// <summary>The value scope visible at the root being walked. A
         /// pattern's SUBJECT is usually a bound name — a parameter, a
         /// <c>forall</c> binding — so typing it needs the scope the root
@@ -504,35 +510,48 @@ public static class NumericNarrowingAnalyzer
                         if (assignment.Path.Count != 1)
                             continue;
                         var field = declFields.FirstOrDefault(f => f.Name == assignment.Path[0]);
-                        if (field is not null)
+                        // A field's declared type is a bare name written in the
+                        // module that declares the shape; the SCOPE condition is
+                        // what stops it being re-resolved here. This door reads a
+                        // slot off a declaration exactly as the payload doors do,
+                        // so it asks their question through the same owner.
+                        if (field is not null
+                            && ctx.TypeScope.MemberTypeMeansTheSame(typeName, field.Type.Name))
+                        {
                             CheckValue(assignment.Value, field.Type, ctx,
                                 $"field '{field.Name}' of '{typeName}'");
+                        }
                     }
                 }
                 break;
             }
 
-            // ADR-0030: one syntax gives a function call, a variant construction, an error
-            // form, a record construction and a pattern destructuring ONE
-            // syntax, so "is this node a call" is not a question about the
+            // A function call, a variant construction, an error form, a record
+            // construction and a pattern destructuring share one syntax
+            // (ADR-0030), so "is this node a call" is not a question about the
             // node. `CallParameterSlots` answers about the SPELLING, from the
-            // declarations, and declines where the spelling names more than one
-            // thing — which is what closes this door rather than a list of
-            // nodes to skip.
+            // declarations — which is what closes this door rather than a list
+            // of nodes to skip. A slot it declines individually is skipped
+            // individually; the rest of the signature still answers.
             case CallExpr call when !ctx.NotCalls.Contains(call)
                                     && ctx.Analysis?.CallParameterSlots(call.Target) is { } slots
                                     && slots.Count == call.Arguments.Count:
             {
                 for (var i = 0; i < call.Arguments.Count; i++)
-                    CheckValue(call.Arguments[i], slots[i].Type, ctx,
-                        $"parameter '{slots[i].Name}' of {DescribeCallee(call.Target)}");
+                {
+                    if (slots[i] is not { } slot)
+                        continue;
+                    CheckValue(call.Arguments[i], slot.Type, ctx,
+                        $"parameter '{slot.Name}' of {DescribeCallee(call.Target)}");
+                }
                 break;
             }
 
             // A variant construction and an error form are the same syntax as a
-            // call, and `CallParameterSlots` poisons their spellings rather
-            // than answering — correctly, since they are not functions. Their
-            // payload slots are real, though, and the owner-qualified index is
+            // call. The arm above runs first and claims the node wherever the
+            // spelling names a function, matching what the emitter lowers; this
+            // one answers for the spellings that name only a constructor form.
+            // Their payload slots are real, and the owner-qualified index is
             // the same one the pattern door reads. Only a QUALIFIED spelling is
             // checkable: a bare `Ready(…)` names no owner, and the bare-name
             // index is poisoned across unions by design.
@@ -628,7 +647,7 @@ public static class NumericNarrowingAnalyzer
             describes: null,
             ctx.Analysis,
             resolver,
-            new PatternScope(ctx.ModuleLookup, ctx.ConsumingModule),
+            ctx.TypeScope,
             static node => ClassifyExpr(node) is not NumericClass.Unknown
                            || ContainsPlainDivision(node),
             slots);
@@ -669,8 +688,9 @@ public static class NumericNarrowingAnalyzer
         // written in the LIBRARY's scope, and this module re-resolves it in its
         // own. A consumer's unrelated `type Count: Integer` beside a library
         // `type Count: Decimal` otherwise turns a legal construction into a
-        // non-overridable error. One owner answers it for both doors.
-        var scope = new PatternScope(ctx.ModuleLookup, ctx.ConsumingModule);
+        // non-overridable error. One owner answers it for every door that reads
+        // a slot type off a declaration.
+        var scope = ctx.TypeScope;
 
         var variant = qualified.Parts[^1];
         var payloads = new List<string?>(call.Arguments.Count);
@@ -678,7 +698,7 @@ public static class NumericNarrowingAnalyzer
         for (var i = 0; i < call.Arguments.Count; i++)
         {
             var declared = analysis.VariantPayloadTypeName(owner, variant, i);
-            if (declared is not null && !scope.PayloadTypeMeansTheSame(owner, declared))
+            if (declared is not null && !scope.MemberTypeMeansTheSame(owner, declared))
                 declared = null;
             any |= declared is not null;
             payloads.Add(declared);

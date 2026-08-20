@@ -149,7 +149,7 @@ internal sealed class ModuleAnalysis
     // whose return type is GENERIC, is removed so the call un-types and every
     // consumer refuses honestly rather than reason over the wrong domain (#603).
     private readonly IReadOnlyDictionary<string, string> _callReturnTypes;
-    private readonly IReadOnlyDictionary<string, IReadOnlyList<ParamDecl>> _callParameterSlots;
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<ParamDecl?>> _callParameterSlots;
 
     // The BUILT-IN type names this module's scope rebinds to a declaration of
     // its own (or one an import brings). A resolver that SYNTHESISES such a
@@ -178,7 +178,7 @@ internal sealed class ModuleAnalysis
         IReadOnlyCollection<string> declaredAggregates,
         IReadOnlyCollection<string> declaredNonAggregates,
         IReadOnlyDictionary<string, string> callReturnTypes,
-        IReadOnlyDictionary<string, IReadOnlyList<ParamDecl>> callParameterSlots,
+        IReadOnlyDictionary<string, IReadOnlyList<ParamDecl?>> callParameterSlots,
         IReadOnlyCollection<string> reboundBuiltInNames,
         IReadOnlyCollection<string> declarationClaimedBuiltInNames)
     {
@@ -720,6 +720,17 @@ internal sealed class ModuleAnalysis
     /// <see langword="null"/> when this module cannot resolve the spelling to
     /// exactly one function's signature. Declined, never guessed.
     /// <para>
+    /// One entry per declared parameter, in order. An entry is
+    /// <see langword="null"/> where THAT slot alone has no answer this module
+    /// can state, so a caller reads the slot it is asking about and nothing
+    /// else. A slot declines on its own because the facts that spoil one are
+    /// properties of one parameter's declared type, and a signature-wide
+    /// decline would silence the plain slots beside it — a false negative on a
+    /// position the emitter has already committed to.
+    /// <c>NumericNarrowingAnalyzerTests.EveryDoor_AnswersIdentityPerSlot</c>
+    /// crosses that against every door.
+    /// </para>
+    /// <para>
     /// This is the SLOT question, not the value question, so it declines on a
     /// different set than <see cref="CallReturnTypeName"/>: a <c>rejects</c>,
     /// <c>extern</c>, generic-returning or emitting callee still declares its
@@ -744,7 +755,7 @@ internal sealed class ModuleAnalysis
     /// those rather than building a third owner.
     /// </para>
     /// </summary>
-    public IReadOnlyList<ParamDecl>? CallParameterSlots(AstNode target) => target switch
+    public IReadOnlyList<ParamDecl?>? CallParameterSlots(AstNode target) => target switch
     {
         IdentifierExpr id =>
             _callParameterSlots.TryGetValue(id.Name, out var bare) ? bare : null,
@@ -760,24 +771,31 @@ internal sealed class ModuleAnalysis
     /// spelling discipline as <see cref="BuildCallReturnTypes"/>, read from the
     /// same import owner so the two cannot disagree about what names an import.
     /// </summary>
-    private static Dictionary<string, IReadOnlyList<ParamDecl>> BuildCallParameterSlots(
+    private static Dictionary<string, IReadOnlyList<ParamDecl?>> BuildCallParameterSlots(
         ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
-        var slots = new Dictionary<string, IReadOnlyList<ParamDecl>>(StringComparer.Ordinal);
+        var slots = new Dictionary<string, IReadOnlyList<ParamDecl?>>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
 
-        // Whether every parameter's declared type name means the same
+        // Each parameter kept only if ITS OWN declared type name means the same
         // declaration in the consuming module as where the function was
-        // written. A parameter's type name drifts across scopes for exactly the
-        // reason a RETURN type's does — the index carries a bare name and every
-        // consumer re-resolves it in ITS scope — so a library `Sink(k: Count)`
-        // over `type Count: Decimal`, read by a consumer declaring its own
-        // `type Count: Integer`, would answer about a slot the callee never
-        // declares. Asks the ownership owner, exactly as `IdentityPreserved`
-        // does for the return type.
-        bool ParameterIdentityPreserved(FunctionDecl fn, ModuleDecl declaringModule)
+        // written; the others stand. A parameter's type name drifts across
+        // scopes for exactly the reason a RETURN type's does — the index
+        // carries a bare name and every consumer re-resolves it in ITS scope —
+        // so a library `Sink(k: Count)` over `type Count: Decimal`, read by a
+        // consumer declaring its own `type Count: Integer`, would answer about
+        // a slot the callee never declares. Asks the ownership owner, exactly
+        // as `IdentityPreserved` does for the return type.
+        //
+        // Per SLOT, because identity is a fact about one parameter's type name.
+        // A return type is one type and its drift spoils the whole answer; a
+        // signature is a list, and discarding it for one entry silences the
+        // plain slots beside it — a false negative on a position the emitter
+        // has already committed to.
+        IReadOnlyList<ParamDecl?> PreservedSlots(FunctionDecl fn, ModuleDecl declaringModule)
         {
-            if (ReferenceEquals(declaringModule, module)) return true;
+            if (ReferenceEquals(declaringModule, module)) return fn.Params;
+            var kept = new List<ParamDecl?>(fn.Params.Count);
             foreach (var p in fn.Params)
             {
                 var declared = VariantDomains.TypeDeclaringModule(declaringModule, p.Type.Name, byName);
@@ -785,34 +803,27 @@ internal sealed class ModuleAnalysis
                 var agrees = declared is null
                     ? used is null
                     : used is not null && string.Equals(declared.Name, used.Name, StringComparison.Ordinal);
-                if (!agrees) return false;
+                kept.Add(agrees ? p : null);
             }
-            return true;
+            return kept;
         }
 
         void Offer(string key, FunctionDecl fn, ModuleDecl declaringModule)
         {
-            if (!ParameterIdentityPreserved(fn, declaringModule))
-            {
-                poisoned.Add(key);
-                return;
-            }
-
             // A GENERIC parameter is NOT poisoned, and this is where the
             // parallel with the return index genuinely stops. A generic return
             // poisons because the index carries a bare NAME, so a consumer
             // reading `Option` without its argument mis-types a match domain.
             // A slot carries the whole `TypeRef`, arguments included, so a
-            // consumer sees `List<String>` and answers about it correctly —
-            // and poisoning the function would silence its PLAIN slots too,
-            // which is a false negative on an emitted position.
+            // consumer sees `List<String>` and answers about it correctly.
+            var offered = PreservedSlots(fn, declaringModule);
             if (slots.TryGetValue(key, out var seen))
             {
-                if (!SameSignature(seen, fn.Params))
+                if (!SameSignature(seen, offered))
                     poisoned.Add(key);
                 return;
             }
-            slots[key] = fn.Params;
+            slots[key] = offered;
         }
 
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
@@ -858,13 +869,23 @@ internal sealed class ModuleAnalysis
         return slots;
     }
 
-    private static bool SameSignature(IReadOnlyList<ParamDecl> a, IReadOnlyList<ParamDecl> b)
+    /// <summary>Whether two offers of one spelling declare the same slots. A
+    /// declined slot matches only another declined slot: two functions one name
+    /// claims are interchangeable at a position only where both state it.
+    /// </summary>
+    private static bool SameSignature(IReadOnlyList<ParamDecl?> a, IReadOnlyList<ParamDecl?> b)
     {
         if (a.Count != b.Count)
             return false;
         for (var i = 0; i < a.Count; i++)
         {
-            if (!SameDeclaredType(a[i].Type, b[i].Type))
+            if (a[i] is not { } left || b[i] is not { } right)
+            {
+                if (a[i] is not null || b[i] is not null)
+                    return false;
+                continue;
+            }
+            if (!SameDeclaredType(left.Type, right.Type))
                 return false;
         }
         return true;

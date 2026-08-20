@@ -41,6 +41,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   construction and a pattern destructuring, so each door asks which declaration
   the spelling names rather than testing the node — and, crucially, does not
   treat a shared spelling as an ambiguity to decline on.
+  A slot's declared type is a bare NAME written in the module that declared it,
+  so every door that reads one asks whether that name still means the same
+  declaration in the consuming module — and asks it per SLOT. A library
+  `Sink(a: Integer, b: Count)` over `type Count: Decimal`, called from a module
+  with its own `type Count: Integer`, keeps the check on `a`; only `b` declines.
+  The record door asks the same question, through the same owner as the two
+  payload doors, so a consumer's unrelated `type Count: Integer` no longer
+  retypes an imported shape's field and refuses a construction the host
+  compiles.
   Which slot each row input binds into is now owned once, by
   `Analysis/Binding/RowInputSlots`, against `ManifestEmitter.BuildFunctionCall`
   as the authority: a named capability input does not advance the parameter

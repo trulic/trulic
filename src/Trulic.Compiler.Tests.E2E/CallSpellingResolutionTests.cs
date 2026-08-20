@@ -108,7 +108,9 @@ public class CallSpellingResolutionTests
 
         var slots = analysis.CallParameterSlots(call.Target);
         Assert.NotNull(slots);
-        Assert.Equal("Integer", Assert.Single(slots!).Type.Name);
+        var slot = Assert.Single(slots!);
+        Assert.NotNull(slot);
+        Assert.Equal("Integer", slot!.Type.Name);
     }
 
     private static string Spelling(AstNode target) => target switch

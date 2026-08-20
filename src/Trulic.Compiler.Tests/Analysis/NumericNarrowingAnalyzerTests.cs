@@ -1513,6 +1513,190 @@ public class NumericNarrowingAnalyzerTests
         Assert.True(d.Location.Line > 0 && d.Location.Column > 0, "location should be populated");
     }
 
+    // --- Identity across the two scopes --------------------------------------
+
+    /// <summary>
+    /// Whether a slot's declared type NAME still means the same declaration
+    /// here as where the slot was written. Every door reads its slot type off a
+    /// DECLARATION as a bare name and this module re-resolves it, so this is
+    /// the axis every door that can reach a second module sits on.
+    /// <para>
+    /// It is a fact about ONE slot, which is what the last two values separate.
+    /// A door answering it for the whole declaration is wrong in both
+    /// directions at once: it either reports a narrowing the declaration never
+    /// asked for, or discards the plain slots beside the drifting one.
+    /// </para>
+    /// </summary>
+    public enum SlotIdentity
+    {
+        /// <summary>Neither slot is typed by a name the two scopes bind to
+        /// different declarations.</summary>
+        NeitherDrifts,
+
+        /// <summary>The slot the division is written into is. The library's
+        /// <c>Count</c> is <c>Decimal</c> and this module's is <c>Integer</c>,
+        /// so a door re-resolving the name reports a non-overridable error on a
+        /// program the library's declaration accepts;
+        /// <c>probes/839-a-drifting-field-type-does-not-retype-the-slot</c>
+        /// emit-compiles and verifies that program.</summary>
+        TheWrittenSlotDrifts,
+
+        /// <summary>The slot BESIDE it is, and the written one is plainly
+        /// <c>Integer</c>. A signature-wide answer silences it — a false
+        /// negative on a position the emitter has already committed to, which
+        /// <c>probes/839-a-drifting-parameter-does-not-discard-its-siblings</c>
+        /// pins end to end.</summary>
+        ItsNeighbourDrifts,
+    }
+
+    /// <summary>Every door on the identity axis. Drift needs two scopes that
+    /// bind one name differently, so the site is fixed at the selective import:
+    /// a wholesale import brings the library's own alias in, and a local
+    /// declaration has no second scope. The declaration-site axis above covers
+    /// the rest.</summary>
+    public static TheoryData<SyntaxDoor, SlotIdentity> IdentityCells()
+    {
+        var data = new TheoryData<SyntaxDoor, SlotIdentity>();
+        foreach (SyntaxDoor door in Enum.GetValues<SyntaxDoor>())
+            foreach (SlotIdentity identity in Enum.GetValues<SlotIdentity>())
+                data.Add(door, identity);
+        return data;
+    }
+
+    /// <summary>
+    /// A door's declarations and use for one identity cell, or null where the
+    /// cell cannot be spelled. <paramref name="written"/> types the slot the
+    /// division lands in and <paramref name="neighbour"/> the one beside it; a
+    /// door with only one slot returns null for a neighbour cell.
+    /// </summary>
+    private static (string Declarations, string Use)? IdentityParts(
+        SyntaxDoor door, string written, string neighbour, bool neighbourDrifts) => door switch
+    {
+        SyntaxDoor.FunctionCall => (
+            $$"""pure Sink(k: {{written}}, other: {{neighbour}}): Integer { return 0; }""",
+            """pure F(a: Integer): Integer { return Sink(a / 2, 1.0); }"""),
+
+        SyntaxDoor.RecordConstruction => (
+            $$"""
+            shape Box {
+              Size: {{written}}
+              Other: {{neighbour}}
+            }
+            """,
+            """pure F(a: Integer): Box { return Box { Size: a / 2, Other: 1.0 }; }"""),
+
+        // ADR-0013 refuses a positional head at arity >= 2 (TRULIC2067), so a
+        // positional payload door has exactly one slot and no neighbour to
+        // drift. The named spelling that would give it one is not a checked
+        // position at all — `probes/763-a-named-variant-construction-is-unchecked`
+        // records that, and it is #763's, not this axis's.
+        SyntaxDoor.VariantConstruction => neighbourDrifts ? null : (
+            $$"""
+            union Signal {
+              Idle
+              Ready(Amount: {{written}})
+            }
+            """,
+            """pure F(a: Integer): Signal { return Signal.Ready(a / 2); }"""),
+
+        SyntaxDoor.ErrorForm => neighbourDrifts ? null : (
+            $$"""error E { Bad(Amount: {{written}}) }""",
+            """
+            pure F(a: Integer): Integer
+              rejects E
+              check a > 0 rejects E.Bad(a / 2)
+            { return a; }
+            """),
+
+        // A pattern reaches its second slot: the named spelling IS a checked
+        // position here, unlike the construction above.
+        SyntaxDoor.PatternDestructuring => (
+            $$"""
+            union Signal {
+              Idle
+              Ready(Amount: {{written}}, Extra: {{neighbour}})
+            }
+            """,
+            """
+            pure F(s: Signal): Integer
+            {
+              let t: Signal = s;
+              return match t {
+                Ready { Amount: 2 / 1, Extra: e } => 1
+                _ => 0
+              };
+            }
+            """),
+
+        // A transition verify row lives inside the block it exercises, so it
+        // has no imported cells and no second scope. Same drop, same reason as
+        // the declaration-site grid.
+        _ => null,
+    };
+
+    /// <summary>The consumer and the library for one identity cell, or null
+    /// where the cell cannot be spelled. Only the library's slot types vary
+    /// between cells; the use and the consumer's own <c>Count</c> are the same
+    /// text throughout, so a cell that moves did so because of the slot.
+    /// </summary>
+    private static (string Consumer, string[] Libraries)? IdentityModules(
+        SyntaxDoor door, SlotIdentity identity)
+    {
+        var written = identity == SlotIdentity.TheWrittenSlotDrifts ? "Count" : "Integer";
+        var neighbour = identity == SlotIdentity.ItsNeighbourDrifts ? "Count" : "Decimal";
+
+        if (IdentityParts(
+                door, written, neighbour,
+                identity == SlotIdentity.ItsNeighbourDrifts) is not { } parts)
+        {
+            return null;
+        }
+
+        // The library's `Count` is what the slot's declared name means where it
+        // was written; the consumer's is an unrelated declaration of the same
+        // name. The import is selective, so the library's alias never enters
+        // this scope and the two cannot be told apart by visibility.
+        var library = $"module Test.Lib\ntype Count: Decimal\n{parts.Declarations}";
+        var consumer =
+            $"module Test.Narrow\nimport Test.Lib {{ {ImportedNames(door)} }}\n"
+            + $"type Count: Integer\n{parts.Use}";
+        return (consumer, [library]);
+    }
+
+    /// <summary>
+    /// Identity is answered per SLOT at every door. A drifting slot is
+    /// declined; the slot beside it is still answered. Both directions are
+    /// cells here, so a door that discards a signature for one entry fails on
+    /// the neighbour cell and a door that re-resolves the name in this scope
+    /// fails on the written one.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(IdentityCells))]
+    public void EveryDoor_AnswersIdentityPerSlot(SyntaxDoor door, SlotIdentity identity)
+    {
+        if (IdentityModules(door, identity) is not { } fixture)
+        {
+            Assert.True(
+                door == SyntaxDoor.TransitionRowHead
+                || (identity == SlotIdentity.ItsNeighbourDrifts
+                    && door is SyntaxDoor.VariantConstruction or SyntaxDoor.ErrorForm),
+                $"{door} / {identity} has no fixture and no reason to lack one");
+            return;
+        }
+
+        var diags = AnalyzeWith(fixture.Consumer, fixture.Libraries);
+
+        if (identity == SlotIdentity.TheWrittenSlotDrifts)
+        {
+            Assert.Empty(diags);
+            return;
+        }
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Contains("'Integer'", d.Message);
+    }
+
     /// <summary>
     /// A qualified variant construction and a qualified error form fired on
     /// NOTHING before this change: the walk read their heads as calls, found no

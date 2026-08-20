@@ -90,26 +90,28 @@ internal sealed class PatternScope(
     }
 
     /// <summary>
-    /// Whether a payload's declared type NAME means the same declaration in the
-    /// consuming module as it did where the owner was written.
+    /// Whether a member's declared type NAME — a variant payload's or a
+    /// shape/entity field's — means the same declaration in the consuming
+    /// module as it did where the owner was written.
     /// <para>
-    /// A payload's declared type is a name the LIBRARY author wrote in the
-    /// library's scope; resolving it in the consumer's asks a different module
-    /// what it means. A library <c>type Count: Decimal</c>, imported
-    /// selectively so the alias itself never enters the consumer's scope, under
-    /// a consumer declaring its own <c>type Count: Integer</c>, makes the legal
+    /// That type is a name the LIBRARY author wrote in the library's scope;
+    /// resolving it in the consumer's asks a different module what it means. A
+    /// library <c>type Count: Decimal</c>, imported selectively so the alias
+    /// itself never enters the consumer's scope, under a consumer declaring its
+    /// own <c>type Count: Integer</c>, makes the legal
     /// <c>Signal.Ready(n / 2)</c> report a non-overridable error.
     /// </para>
     /// <para>
     /// It lives on the SCOPE rather than inside any one door because the
-    /// question is about the two scopes, not about patterns: the pattern door
-    /// and the variant-construction value door both bind into a payload slot
-    /// indexed by a bare type name, so both must ask it. Both sides come from
-    /// one body, so the two scopes cannot disagree about what "declares" means.
-    /// A built-in binds in neither and agrees trivially.
+    /// question is about the two scopes, not about patterns: the pattern door,
+    /// the variant-construction value door and the record-construction door all
+    /// bind into a slot the declaration names by a bare type name, so all three
+    /// must ask it. Both sides come from one body, so the two scopes cannot
+    /// disagree about what "declares" means. A built-in binds in neither and
+    /// agrees trivially.
     /// </para>
     /// </summary>
-    public bool PayloadTypeMeansTheSame(string ownerTypeName, string typeName)
+    public bool MemberTypeMeansTheSame(string ownerTypeName, string typeName)
     {
         if (moduleLookup is null || consumingModule is null
             || !moduleLookup.TryGetValue(consumingModule, out var consumer))
@@ -152,7 +154,7 @@ internal sealed class PatternScope(
 /// variant set), <b>head</b> (the head agrees with that identity, module prefix
 /// included), <b>key</b> (the lookup is owner-qualified, so a poisoned bare key
 /// is never consulted), <b>scope</b>
-/// (<see cref="PatternScope.PayloadTypeMeansTheSame"/>). Anything short of all
+/// (<see cref="PatternScope.MemberTypeMeansTheSame"/>). Anything short of all
 /// four
 /// declines, because a decline costs a true positive while a wrong positive is
 /// a non-overridable error on legal code.
@@ -259,7 +261,7 @@ internal static class PatternSlots<TSubject>
         IPatternSubjectResolver<TSubject> resolver,
         PatternScope scope) =>
         owner is not { } o || declared is null
-        || !scope.PayloadTypeMeansTheSame(o.Owner, declared)
+        || !scope.MemberTypeMeansTheSame(o.Owner, declared)
             ? null
             : resolver.Resolve(declared);
 

@@ -1,0 +1,7 @@
+module Test.LibG
+
+type Size: Integer
+
+shape Crate {
+  Amount: Size
+}

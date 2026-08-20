@@ -3131,10 +3131,10 @@ pure Half(a: Integer): Integer {
 
 | position | checked when | declines when |
 | :--- | :--- | :--- |
-| argument of a function call | the spelling resolves to exactly one function | two visible functions share the spelling with different signatures, or a parameter's declared type name binds to a different declaration in the calling module than in the callee's |
+| argument of a function call | the spelling resolves to exactly one function, and that argument's parameter is one whose declared type name means the same declaration in both modules | two visible functions share the spelling with different signatures (the call as a whole), or — for **that argument alone** — the parameter's declared type name binds to a different declaration here than in the callee's module. Identity is a fact about one parameter, so the plain slots beside a drifting one are still checked |
 | payload of a variant construction | the spelling is owner-qualified (`Signal.Ready(…)`) | it is bare (`Ready(…)`) — two unions may declare one variant name with different payloads, and a bare name picks no owner |
 | payload of an error form | the spelling is owner-qualified (`E.Bad(…)`) | it is bare, for the same reason |
-| field of a record construction | the type name names a shape or entity | the name resolves to no declared type |
+| field of a record construction | the type name names a shape or entity, and that field's declared type name means the same declaration in both modules | the name resolves to no declared type, or — for **that field alone** — its declared type name binds to a different declaration here than in the module that declared the shape |
 | a destructuring position — a `match` arm, a `table` row pattern, an `is { … }` expectation payload | the pattern's **subject** has a declared type visible at that point | the subject's type is not resolvable there, or the two scopes involved disagree about what the name means |
 | input of a transition `verify` row | exactly one entry in the block claims the row's name | two entries share it — the row binds to whichever the host's overload resolution picks, which a name alone cannot predict |
 | field of a projection's `init { … }` | always — the head names the projection's state type | — |
