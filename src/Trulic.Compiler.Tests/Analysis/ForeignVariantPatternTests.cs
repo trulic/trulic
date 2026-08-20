@@ -364,7 +364,30 @@ public class ForeignVariantPatternTests
     public void ADeadArmInAClaimRow_OverAnUnquantifiedParameter_IsDiagnosed(
         string arm, int expected)
     {
-        Assert.Equal(expected, Foreign($$"""
+        Assert.Equal(expected, Foreign(ClaimOverAnUnquantifiedParameter("proof", arm)).Count);
+    }
+
+    /// <summary>
+    /// The same program under the other claim tier is SILENT, and that is the
+    /// tier speaking rather than a gap in this rule. A <c>conjecture</c> is
+    /// sampled within each binding's domain (§6.10), so <c>ConjectureSampler</c>
+    /// reports an unquantified parameter <c>unbound</c> and the claim scope does
+    /// not type what the tier cannot bind — the subject then has no union and
+    /// this rule declines, exactly as it declines on any untypeable subject.
+    /// The proof row above is the control: the two differ only in the keyword.
+    /// <c>ClaimScopeTierAgreementTests</c> (verification tests) derives both
+    /// sides of that correspondence.
+    /// </summary>
+    [Theory]
+    [InlineData("Started")]
+    [InlineData("Idle")]
+    public void ADeadArmInAConjectureRow_OverAnUnquantifiedParameter_IsNotReached(string arm)
+    {
+        Assert.Empty(Foreign(ClaimOverAnUnquantifiedParameter("conjecture", arm)));
+    }
+
+    private static string ClaimOverAnUnquantifiedParameter(string keyword, string arm) =>
+        $$"""
             module Test.Foreign
             union Other {
               Started
@@ -374,7 +397,7 @@ public class ForeignVariantPatternTests
               Ready(Amount: Integer)
             }
             pure Rate(s: Signal, n: Integer): Integer
-              proof "rate is at or above zero" forall (n) {
+              {{keyword}} "rate is at or above zero" forall (n) {
                 (Signal.Idle, n) >= match s {
                   {{arm}} => 0
                   _ => 0
@@ -386,8 +409,7 @@ public class ForeignVariantPatternTests
                 Ready(v) => v
               };
             }
-            """).Count);
-    }
+            """;
 
     // -----------------------------------------------------------------------
     // Positive cases — nothing that is legal today may start failing

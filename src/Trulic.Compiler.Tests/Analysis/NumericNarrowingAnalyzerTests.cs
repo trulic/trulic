@@ -460,6 +460,14 @@ public class NumericNarrowingAnalyzerTests
         if (narrowing is null)
             return; // the inexpressible cells, named by the grid above
 
+        if (TheConjectureTierDeclines(surface, site, annotation))
+        {
+            // No diagnostic, so no remedy to word. The sibling theory holds
+            // that this is the tier declining rather than the fixture failing.
+            Assert.Empty(Analyze(narrowing));
+            return;
+        }
+
         var help = Assert.Single(Analyze(narrowing)).Help ?? "";
 
         if (surface == RowSurface.VerifyRow)
@@ -566,13 +574,20 @@ public class NumericNarrowingAnalyzerTests
     /// <summary>
     /// How a name a claim row USES got into the claim's scope.
     /// <para>
-    /// All three spellings describe one program. The discharge engine binds the
-    /// quantifier first and then introduces every parameter the bindings did not
-    /// claim (<c>SmtEncoder.DischargeInternal</c>), and an untyped binding takes its
-    /// same-named parameter's type (<c>SmtEncoder.ResolveBindingType</c>). So a
-    /// cell that behaves differently across this axis makes <c>compile check</c>
-    /// depend on how the author wrote the quantifier rather than on what is
-    /// proved.
+    /// On the PROOF surface all three spellings describe one program:
+    /// <c>SmtEncoder.DischargeInternal</c> binds the quantifier first and then
+    /// introduces every parameter the bindings did not claim, and an untyped
+    /// binding takes its same-named parameter's type
+    /// (<c>SmtEncoder.ResolveBindingType</c>). So a proof cell that behaves
+    /// differently across this axis makes <c>compile check</c> depend on how the
+    /// author wrote the quantifier rather than on what is proved.
+    /// </para>
+    /// <para>
+    /// On the CONJECTURE surface they do not, and that is the tier speaking
+    /// rather than a gap: <c>ConjectureSampler</c> draws its assignment from the
+    /// bindings alone (§6.10), so an unquantified parameter is
+    /// <c>unbound</c> at discharge and the claim scope declines to type it.
+    /// <see cref="TheConjectureTierDeclines"/> derives those cells.
     /// </para>
     /// </summary>
     public enum BindingAnnotation
@@ -588,6 +603,29 @@ public class NumericNarrowingAnalyzerTests
         /// the claim never quantified.</summary>
         Unquantified,
     }
+
+    /// <summary>
+    /// The cells the CONJECTURE tier declines, derived from the axes rather
+    /// than listed. A conjecture is sampled within each binding's domain
+    /// (§6.10), so a name it never quantified has no domain to draw from —
+    /// <c>ConjectureSampler</c> reports <c>unbound</c> — and the claim scope
+    /// does not type what the tier cannot bind. The only landing site whose
+    /// typing reads that scope is the pattern SUBJECT: every other site binds
+    /// positionally into a declared slot.
+    /// <c>ClaimScopeTierAgreementTests</c> (verification tests) derives both
+    /// sides of that correspondence, so teaching the sampler parameter
+    /// semantics reddens there before it reaches here.
+    /// </summary>
+    private static bool TheConjectureTierDeclines(
+        RowSurface surface, NarrowingLandingSite site, BindingAnnotation annotation) =>
+        surface is RowSurface.ConjectureRow or RowSurface.ConjectureWhere
+        && annotation == BindingAnnotation.Unquantified
+        && site == NarrowingLandingSite.IntegerPatternPosition;
+
+    /// <summary>The proof cell this conjecture cell mirrors — the same fixture
+    /// under the tier that DOES bind an unquantified parameter.</summary>
+    private static RowSurface ProofMirrorOf(RowSurface surface) =>
+        surface == RowSurface.ConjectureWhere ? RowSurface.ProofWhere : RowSurface.ProofRow;
 
     /// <summary>The full cross product, derived from the two enums rather than
     /// hand-listed, so a new surface crosses every landing site the day it is
@@ -756,6 +794,19 @@ public class NumericNarrowingAnalyzerTests
         }
 
         Assert.Empty(Analyze(BuildCell(surface, site, narrowing: false, annotation)!));
+
+        if (TheConjectureTierDeclines(surface, site, annotation))
+        {
+            // The decline, stated as a TRUE claim rather than an absence: the
+            // identical fixture on the PROOF surface still reports, so what is
+            // silent here is the tier and not the fixture.
+            Assert.Empty(Analyze(narrowing));
+            Assert.Equal(
+                DiagnosticCodes.DivisionResultRequiresExplicitRounding,
+                Assert.Single(Analyze(
+                    BuildCell(ProofMirrorOf(surface), site, narrowing: true, annotation)!)).Code);
+            return;
+        }
 
         var d = Assert.Single(Analyze(narrowing));
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);

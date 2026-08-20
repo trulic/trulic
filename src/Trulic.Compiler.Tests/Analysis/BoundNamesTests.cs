@@ -132,4 +132,42 @@ public class BoundNamesTests
             }.OrderBy(n => n, StringComparer.Ordinal),
             BoundNames.OfModule(module).OrderBy(n => n, StringComparer.Ordinal));
     }
+
+    /// <summary>
+    /// The claim scope's reach into this consumer, measured rather than
+    /// assumed. An <c>extern</c> declaration lowers no body, so its parameters
+    /// reach the module's bound-name set through a claim scope or not at all —
+    /// and the two claim tiers answer differently, because each scope is the
+    /// one its own tier discharges in. A <c>proof</c> introduces every
+    /// unquantified parameter (<c>SmtEncoder.DischargeInternal</c>) and a
+    /// <c>conjecture</c> samples its bindings alone, so only the proof spelling
+    /// binds <c>Payload</c> here.
+    /// <para>
+    /// Over-approximation is this consumer's safe direction (a name it holds is
+    /// a qualifier strip it declines), so the narrower conjecture answer is
+    /// stated here rather than left to be discovered: nothing an emitter lowers
+    /// is in an extern's scope, so the name it drops cannot root a member path.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("proof", true)]
+    [InlineData("conjecture", false)]
+    public void AnExternsParameter_IsBound_ExactlyWhereItsClaimTierBindsIt(
+        string keyword, bool bound)
+    {
+        var module = TrulicParser.Parse($$"""
+            extern module Probe.Ext impl "Ext.impl.cs"
+
+            public extern Widen(Payload: Integer): Integer
+              verify "widen" {
+                (1) == 1
+              }
+              {{keyword}} "widen is at or above its input" forall (k: Integer) {
+                (k) >= k
+              }
+            """);
+
+        Assert.Equal(bound, BoundNames.OfModule(module).Contains("Payload"));
+        Assert.Contains("k", BoundNames.OfModule(module));
+    }
 }

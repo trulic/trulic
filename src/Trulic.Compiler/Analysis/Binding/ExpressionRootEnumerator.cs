@@ -118,7 +118,9 @@ internal static class ExpressionRootEnumerator
     /// sends a proof to the SMT encoder and a conjecture to
     /// <c>ConjectureSampler</c>, so what is true of one is false of the other.
     /// A consumer whose ADVICE differs by tier reads the split from here rather
-    /// than deciding per node kind.
+    /// than deciding per node kind — and so does the SCOPE each root carries,
+    /// which is the one its own tier discharges in
+    /// (see <see cref="QuantifiedRoots"/>).
     /// <para>
     /// This does not re-enumerate the claim blocks:
     /// <see cref="ClaimRootsOf"/> is the ONE list of them, and
@@ -143,11 +145,12 @@ internal static class ExpressionRootEnumerator
     {
         foreach (var proof in fn.ProofBlocks)
             foreach (var root in QuantifiedRoots(
-                proof.Bindings, proof.Where, proof.Assertions, fn, valueReferencesOnly))
+                proof.Bindings, proof.Where, proof.Assertions, fn, ClaimKind.Proof, valueReferencesOnly))
                 yield return (root, ClaimKind.Proof);
         foreach (var conjecture in fn.ConjectureBlocks)
             foreach (var root in QuantifiedRoots(
-                conjecture.Bindings, conjecture.Where, conjecture.Assertions, fn, valueReferencesOnly))
+                conjecture.Bindings, conjecture.Where, conjecture.Assertions, fn,
+                ClaimKind.Conjecture, valueReferencesOnly))
                 yield return (root, ClaimKind.Conjecture);
     }
 
@@ -320,23 +323,35 @@ internal static class ExpressionRootEnumerator
 
     /// <summary>
     /// The value scope a claim block's <c>where</c> filter and assertion rows
-    /// are written in: EVERY parameter of the enclosing function, then the
-    /// <c>forall</c> bindings over the top.
+    /// are written in — <b>the scope the claim's own tier discharges it in</b>,
+    /// which is not one scope for the two tiers.
     /// <para>
-    /// This is the scope the discharge engine builds
-    /// (<c>SmtEncoder.DischargeInternal</c>): each binding is introduced first, then
-    /// every parameter the bindings did not already claim. So a claim may
+    /// A <c>proof</c> is encoded for the solver, and
+    /// <c>SmtEncoder.DischargeInternal</c> introduces each binding first, then
+    /// every parameter the bindings did not already claim. So a proof may
     /// reference a parameter it never quantified, and a binding that names a
-    /// parameter SHADOWS it — the order here is the encoder's, so a typing
-    /// consumer and the proof agree about which declaration a name denotes.
+    /// parameter SHADOWS it — the order here is the encoder's.
     /// <c>probes/839-a-claim-references-an-unquantified-parameter</c> and
     /// <c>probes/839-a-forall-binding-shadows-its-parameter</c> pin both
     /// directions.
     /// </para>
     /// <para>
+    /// A <c>conjecture</c> is SAMPLED, and <c>ConjectureSampler</c> draws its
+    /// runtime assignment from <c>conjecture.Bindings</c> alone — §6.10's
+    /// "within each binding's domain". An enclosing parameter the claim never
+    /// quantified has no domain to draw from and evaluates as
+    /// <c>unbound `s`</c>, so seeding one here would type a name the tier
+    /// cannot bind. The parameter list is therefore read for INHERITANCE only.
+    /// <c>ClaimScopeTierAgreementTests</c> (verification tests) derives both
+    /// sides and fails if either tier moves;
+    /// <c>probes/839-a-conjecture-references-an-unquantified-parameter</c>
+    /// records the decline.
+    /// </para>
+    /// <para>
     /// An untyped binding INHERITS the same-named parameter's type — read off
-    /// the parameter list, exactly as <c>SmtEncoder.ResolveBindingType</c>
-    /// does, so a preceding binding of the same name cannot stand in for it.
+    /// the parameter list, exactly as <c>SmtEncoder.ResolveBindingType</c> and
+    /// the sampler's own <c>b.Type ?? enclosingFunction.Params…</c> both do, so
+    /// a preceding binding of the same name cannot stand in for it.
     /// <c>probes/839-untyped-forall-binding-inherits-its-type</c> pins it.
     /// </para>
     /// <para>
@@ -347,11 +362,12 @@ internal static class ExpressionRootEnumerator
     /// </summary>
     private static IEnumerable<ExpressionRoot> QuantifiedRoots(
         IReadOnlyList<ForallBinding> bindings, AstNode? where, IReadOnlyList<VerifyAssertion> assertions,
-        FunctionDecl owner, bool valueReferencesOnly)
+        FunctionDecl owner, ClaimKind kind, bool valueReferencesOnly)
     {
         var scope = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var param in owner.Params)
-            scope[param.Name] = param.Type.Name;
+        if (kind == ClaimKind.Proof)
+            foreach (var param in owner.Params)
+                scope[param.Name] = param.Type.Name;
         foreach (var binding in bindings)
         {
             var declared = binding.Type?.Name;
