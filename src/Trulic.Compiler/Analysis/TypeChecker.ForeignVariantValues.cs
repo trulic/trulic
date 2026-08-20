@@ -426,15 +426,11 @@ public sealed partial class TypeChecker
                 }
 
                 // TRANSITION ENTRY is its own symbol kind, resolved by name
-                // inside one block. Two entries sharing a name are not reported
-                // anywhere today, and first-wins here disagreed with what the
-                // manifest emitter calls — so the refusal fired on a program
-                // that analysed otherwise clean and compiled (PR #624 review,
-                // round 14). Exactly one claimant, or decline.
-                var matching = transitions.Entries
-                    .Where(e => string.Equals(e.Name, entryName.Name, StringComparison.Ordinal))
-                    .ToList();
-                var entry = matching.Count == 1 ? matching[0] : null;
+                // inside one block, and two entries may share a name. The rule
+                // that a name must identify exactly one is RowInputSlots' — it
+                // was re-derived here and in the narrowing analyzer, and the
+                // third copy got it wrong.
+                var entry = RowInputSlots.ResolveEntry(transitions, entryName.Name);
                 if (entry is not null)
                 {
                     var positionalIndex = 0;

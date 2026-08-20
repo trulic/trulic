@@ -526,8 +526,10 @@ pure F(p: {slot}): {slot}
 }}
 ", NarrowsIntoAnIntegerSlot(term, slot));
 
-        Assert.False(NarrowsIntoAnIntegerSlot(term, slot),
-            "`rounded … to 0` is the explicit narrowing, so `compile check` accepts it");
+        // That `compile check` accepts it is already asserted: the false above
+        // is threaded into AssertCompileCheckVerdict, which fails if the
+        // program is refused. Restating it here would compare the Terms table
+        // with itself.
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Contains("not exact under the Decimal→Real encoding", r.Detail,
             StringComparison.Ordinal);

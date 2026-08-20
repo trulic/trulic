@@ -63,12 +63,19 @@ public static class NumericNarrowingAnalyzer
 {
     private enum NumericClass { Unknown, Integer, Decimal }
 
-    /// <summary>What the offending slot is part of, which decides the REMEDY.
-    /// An executable slot runs, so decorated division fixes it. A claim row is
-    /// discharged by the SMT tier, which refuses every <c>rounded</c> operator
-    /// before the encoder runs — so advising it there sends the author to a
-    /// second refusal and never to a proof.</summary>
-    private enum Surface { Executable, Claim }
+    /// <summary>
+    /// What the offending slot is part of, which decides the REMEDY. An
+    /// executable slot runs, so decorated division fixes it. A claim row does
+    /// not run, and the two claim kinds do not even share a tier
+    /// (<c>ProofConjectureDispatcher</c>): a <c>proof</c> is encoded for the
+    /// solver, which refuses every <c>rounded</c> operator before the encoder
+    /// runs; a <c>conjecture</c> is evaluated over sampled inputs by an
+    /// interpreter that has no case for one at all. Decorated division is a
+    /// dead end on both, by different routes — and advice that names the wrong
+    /// tier, or tells the author of a conjecture to write a conjecture, is
+    /// worse than none.
+    /// </summary>
+    private enum Surface { Executable, Proof, Conjecture }
 
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable symbols)
     {
@@ -109,10 +116,16 @@ public static class NumericNarrowingAnalyzer
             {
                 foreach (var assertion in block.Assertions)
                 {
-                    if (RowInputSlots.TransitionRowHead(assertion) is { } head)
-                        ctx.NotCalls.Add(head);
+                    if (RowInputSlots.TransitionRowHead(assertion) is not { } head)
+                        continue;
+                    ctx.NotCalls.Add(head);
+                    // The slot's owner is the entry the row names, not the
+                    // entity: `amount` is a parameter of `Pay`, and `Order`
+                    // declares no such thing for an author to find.
+                    var entryName = ((IdentifierExpr)head.Target).Name;
                     foreach (var slot in RowInputSlots.OfTransition(assertion, declName, transitions))
-                        CheckValue(slot.Input, slot.Type, ctx, SourceOf(slot, declName));
+                        CheckValue(slot.Input, slot.Type, ctx,
+                            SourceOf(slot, $"transition '{entryName}'"));
                 }
             }
         }
@@ -145,12 +158,11 @@ public static class NumericNarrowingAnalyzer
         // its `where` filter — without this consumer knowing they exist (#839).
         // The claim roots are walked first and skipped in the module-wide pass:
         // the diagnostic is the same, the remedy is not.
-        var claimCtx = ctx with { Surface = Surface.Claim };
         var claimNodes = new HashSet<AstNode>(ByReference.Instance);
-        foreach (var root in ExpressionRootEnumerator.ClaimRoots(module))
+        foreach (var (root, kind) in ExpressionRootEnumerator.ClaimRoots(module))
         {
             claimNodes.Add(root.Node);
-            WalkValueSites(root.Node, claimCtx);
+            WalkValueSites(root.Node, ctx with { Surface = SurfaceOf(kind) });
         }
 
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
@@ -183,26 +195,31 @@ public static class NumericNarrowingAnalyzer
     /// </summary>
     private static void CheckRowInputs(FunctionDecl func, Context ctx)
     {
-        var claimCtx = ctx with { Surface = Surface.Claim };
         foreach (var block in func.VerifyBlocks)
             CheckAssertionInputs(block.Assertions, func, ctx);
         foreach (var proof in func.ProofBlocks)
-            CheckAssertionInputs(proof.Assertions, func, claimCtx);
+            CheckAssertionInputs(proof.Assertions, func, ctx with { Surface = Surface.Proof });
         foreach (var conjecture in func.ConjectureBlocks)
-            CheckAssertionInputs(conjecture.Assertions, func, claimCtx);
+            CheckAssertionInputs(
+                conjecture.Assertions, func, ctx with { Surface = Surface.Conjecture });
     }
 
-    private static string SourceOf(RowInputSlot slot, string owner) =>
+    /// <summary>Names the slot the way the sibling rule names it
+    /// (<c>TypeChecker.CheckVerifyRowInputs</c>), so an author who greps the
+    /// message finds the declaration that actually carries the slot. A
+    /// transition row's owner is the ENTRY, not the entity the block hangs
+    /// off.</summary>
+    private static string SourceOf(RowInputSlot slot, string ownerPhrase) =>
         slot.IsCapability
-            ? $"capability '{slot.Name}' of '{owner}'"
-            : $"parameter '{slot.Name}' of '{owner}'";
+            ? $"capability '{slot.Name}' of {ownerPhrase}"
+            : $"parameter '{slot.Name}' of {ownerPhrase}";
 
     private static void CheckAssertionInputs(
         IReadOnlyList<VerifyAssertion> assertions, FunctionDecl func, Context ctx)
     {
         foreach (var assertion in assertions)
             foreach (var slot in RowInputSlots.Of(assertion, func))
-                CheckValue(slot.Input, slot.Type, ctx, SourceOf(slot, func.Name));
+                CheckValue(slot.Input, slot.Type, ctx, SourceOf(slot, $"function '{func.Name}'"));
     }
 
     /// <summary>Threaded state — the symbol table (alias / field / callee
@@ -517,7 +534,12 @@ public static class NumericNarrowingAnalyzer
             DiagnosticSeverity.Error,
             value.Location)
         {
-            Help = ctx.Surface == Surface.Claim ? ClaimHelp : ExecutableHelp,
+            Help = ctx.Surface switch
+            {
+                Surface.Proof => ProofHelp,
+                Surface.Conjecture => ConjectureHelp,
+                _ => ExecutableHelp,
+            },
         });
     }
 
@@ -527,18 +549,39 @@ public static class NumericNarrowingAnalyzer
         "usable where an integer is required";
 
     /// <summary>
-    /// The remedy for a CLAIM row. Decorated division is deliberately absent:
-    /// <c>ProofRefusalPredicate</c> refuses every <c>rounded</c> operator before
-    /// the encoder runs, so an author following that advice here lands on
-    /// TRULIC3006 and never on a proof. The word does not appear at all, for
-    /// the same reason the encoder's own refusal never says it, and
+    /// The remedy for a <c>proof</c> row. Decorated division is deliberately
+    /// absent: <c>ProofRefusalPredicate</c> refuses every <c>rounded</c>
+    /// operator before the encoder runs, so an author following that advice
+    /// here lands on TRULIC3006 and never on a proof. The word does not appear
+    /// at all, for the same reason the encoder's own refusal never says it, and
     /// <c>SlotObligationTests.TheRefusal_DoesNotPromiseAnOutcomeTheEngineCannotReach</c>
     /// holds the same line one tier down.
     /// </summary>
-    private const string ClaimHelp =
+    private const string ProofHelp =
         "write the input at the slot's declared type, or state the claim as a `conjecture` or " +
-        "as concrete `verify` rows; a claim is discharged by the SMT tier, which models only " +
+        "as concrete `verify` rows; a `proof` is discharged by the SMT tier, which models only " +
         "what it can encode exactly (ADR-0009)";
+
+    /// <summary>
+    /// The remedy for a <c>conjecture</c> row, which is a different tier and so
+    /// a different sentence. A conjecture is never encoded for the solver —
+    /// <c>ProofConjectureDispatcher</c> routes it to <c>ConjectureSampler</c>,
+    /// which EVALUATES the row over sampled inputs — so naming SMT discharge
+    /// here would be false, and offering "state it as a conjecture" to the
+    /// author of a conjecture is circular. Decorated division is absent for a
+    /// third reason again: the sampler's interpreter has no case for
+    /// <c>RoundedDivisionExpr</c> and reports the claim Unverified rather than
+    /// sampling it, which
+    /// <c>ConjectureSamplerTests.ARoundedDivision_IsUnverified_NotSampled</c>
+    /// pins.
+    /// </summary>
+    private const string ConjectureHelp =
+        "write the input at the slot's declared type, or state the claim as concrete `verify` " +
+        "rows; a `conjecture` is evaluated over sampled inputs, so the value must already be " +
+        "of the slot's declared type";
+
+    private static Surface SurfaceOf(ClaimKind kind) =>
+        kind == ClaimKind.Conjecture ? Surface.Conjecture : Surface.Proof;
 
     /// <summary>The numeric class an arithmetic expression evaluates to.
     /// <c>/</c> is fixed to <see cref="NumericClass.Decimal"/> (Trulic division

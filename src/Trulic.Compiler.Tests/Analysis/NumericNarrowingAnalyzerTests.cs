@@ -1,9 +1,10 @@
 using System.Reflection;
-using System.Reflection.Emit;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Tests.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -434,7 +435,7 @@ public class NumericNarrowingAnalyzerTests
         Assert.Contains("'Integer'", d.Message);
         // The row's tuple binds positionally, so the author never wrote the
         // call: the message has to say which slot required it.
-        Assert.Contains("parameter 'n' of 'Twice'", d.Message);
+        Assert.Contains("parameter 'n' of function 'Twice'", d.Message);
         // The exact division, not merely a populated location: line 4 is the
         // row, column 6 is the `n` of `(n / 1)`.
         Assert.Equal(4, d.Location.Line);
@@ -470,9 +471,44 @@ public class NumericNarrowingAnalyzerTests
             return;
         }
 
+        // Neither claim tier accepts a decorated division, by two different
+        // routes: the SMT refusal predicate rejects it, and the sampler's
+        // interpreter cannot evaluate it at all.
         Assert.DoesNotContain("rounded", help, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("conjecture", help);
-        Assert.Contains("ADR-0009", help);
+
+        if (surface is RowSurface.ConjectureRow or RowSurface.ConjectureWhere)
+        {
+            // A conjecture is SAMPLED, not discharged. Naming the solver here
+            // would be false, and offering "state it as a `conjecture`" to the
+            // author of a conjecture is circular — it is the one remedy that
+            // cannot help on this surface.
+            Assert.DoesNotContain("SMT", help, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("as a `conjecture`", help, StringComparison.Ordinal);
+            Assert.Contains("sampled", help, StringComparison.Ordinal);
+            Assert.Contains("`verify` rows", help, StringComparison.Ordinal);
+            return;
+        }
+
+        // A proof IS SMT-discharged, and downgrading to a conjecture is a real
+        // escape hatch there.
+        Assert.Contains("SMT", help, StringComparison.Ordinal);
+        Assert.Contains("conjecture", help, StringComparison.Ordinal);
+        Assert.Contains("ADR-0009", help, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The two claim tiers must not share a sentence. A single help text can
+    /// satisfy every per-surface assertion above only by saying nothing
+    /// specific, so this pins that the two are actually different strings.
+    /// </summary>
+    [Fact]
+    public void TheProofAndConjectureRemedies_AreNotTheSameSentence()
+    {
+        static string HelpOn(RowSurface surface) =>
+            Assert.Single(Analyze(BuildCell(surface, NarrowingLandingSite.ImplicitInputTuple,
+                narrowing: true)!)).Help ?? "";
+
+        Assert.NotEqual(HelpOn(RowSurface.ProofRow), HelpOn(RowSurface.ConjectureRow));
     }
 
     [Fact]
@@ -510,8 +546,14 @@ public class NumericNarrowingAnalyzerTests
         ImplicitInputTuple,
 
         /// <summary>An argument of a call to a function with an integer
-        /// parameter.</summary>
+        /// parameter, in the row BODY or the <c>where</c> filter.</summary>
         IntegerCallArgument,
+
+        /// <summary>The same call, in the row's EXPECTATION. A row has two
+        /// halves and only one of them was crossed: the expectation is lowered
+        /// by a different <c>ManifestEmitter</c> path than the inputs, so it is
+        /// its own landing site.</summary>
+        IntegerCallArgumentInTheExpectation,
     }
 
     /// <summary>The full cross product, derived from the two enums rather than
@@ -560,6 +602,13 @@ public class NumericNarrowingAnalyzerTests
             (RowSurface.ConjectureWhere, NarrowingLandingSite.IntegerCallArgument) =>
                 $$"""conjecture "row" forall (n: Integer) where Sink({{slot}}) >= 0 { (n) >= n }""",
 
+            (RowSurface.VerifyRow, NarrowingLandingSite.IntegerCallArgumentInTheExpectation) =>
+                $$"""verify "row" { (4) == Sink({{slot}}) }""",
+            (RowSurface.ProofRow, NarrowingLandingSite.IntegerCallArgumentInTheExpectation) =>
+                $$"""proof "row" forall (n: Integer) where n >= 0 { (n) == Sink({{slot}}) }""",
+            (RowSurface.ConjectureRow, NarrowingLandingSite.IntegerCallArgumentInTheExpectation) =>
+                $$"""conjecture "row" forall (n: Integer) where n >= 0 { (n) == Sink({{slot}}) }""",
+
             _ => null,
         };
 
@@ -588,13 +637,14 @@ public class NumericNarrowingAnalyzerTests
         var narrowing = BuildCell(surface, site, narrowing: true);
         if (narrowing is null)
         {
-            // A `where` filter is a bare Boolean expression with no subject
-            // application, so it has no implicit input tuple. That is the only
-            // cell the grid drops; any other gap is a missing fixture.
-            Assert.Equal(NarrowingLandingSite.ImplicitInputTuple, site);
+            // A `where` filter is a bare Boolean expression: no subject
+            // application, so no implicit input tuple, and no expectation. Those
+            // are the only cells the grid drops; any other gap is a missing
+            // fixture, and a new surface with none fails here.
             Assert.True(
                 surface is RowSurface.ProofWhere or RowSurface.ConjectureWhere,
                 $"no fixture for {surface} / {site} — add one, or say why the cell cannot be spelled");
+            Assert.NotEqual(NarrowingLandingSite.IntegerCallArgument, site);
             return;
         }
 
@@ -609,7 +659,18 @@ public class NumericNarrowingAnalyzerTests
 
     // --- Both directions of riding the shared expression walk ------------------
 
-    /// <summary>Every position whose call arguments the analyzer walks.</summary>
+    /// <summary>
+    /// The lowered positions this suite has MEASURED the analyzer reaching.
+    /// <para>
+    /// It is not derived, and it does not claim to be the whole surface — a
+    /// hand-written list cannot make that claim, and one that did was short by
+    /// five (#839 round 4). What it is for is the other direction: the walk
+    /// rides a shared enumeration, so a change to that enumeration silently
+    /// moves every position at once, and each value here is a position that
+    /// must not stop being reached. The completeness question belongs to
+    /// <c>BindingWalkConvergenceTests</c>, which asks it of the emitters' IL.
+    /// </para>
+    /// </summary>
     public enum WalkedPosition
     {
         FunctionBody,
@@ -619,10 +680,15 @@ public class NumericNarrowingAnalyzerTests
         TransitionWithUpdate,
         ProjectionInit,
         ProjectionHandler,
+        ProjectionVerifyRow,
         TransitionVerifyRow,
         FunctionCheckCondition,
+        FunctionCheckRejectsPayload,
         TypeAliasCheckCondition,
         ShapeCheckCondition,
+        ShapeCheckRejectsPayload,
+        VerifyRowExpectation,
+        ProofRowExpectation,
         FieldTagArgument,
     }
 
@@ -796,15 +862,64 @@ public class NumericNarrowingAnalyzerTests
             }
             """,
 
+        WalkedPosition.FunctionCheckRejectsPayload => $$"""
+            module Test.Narrow
+            error E { Bad(Amount: Integer) }
+            {{SinkDecl}}
+            pure F(a: Integer): Integer
+              rejects E
+              check a > 0 rejects E.Bad(Sink(a / 2))
+            { return a; }
+            """,
+
+        WalkedPosition.ShapeCheckRejectsPayload => $$"""
+            module Test.Narrow
+            error E { Bad(Amount: Integer) }
+            {{SinkDecl}}
+            shape S {
+              Count: Integer
+              check Count > 0 rejects E.Bad(Sink(Count / 2))
+            }
+            """,
+
+        WalkedPosition.VerifyRowExpectation => $$"""
+            module Test.Narrow
+            {{SinkDecl}}
+            pure Twice(n: Integer): Integer
+              verify "row" { (4) == Sink(6 / 2) }
+            { return n + n; }
+            """,
+
+        WalkedPosition.ProofRowExpectation => $$"""
+            module Test.Narrow
+            {{SinkDecl}}
+            pure Twice(n: Integer): Integer
+              proof "row" forall (n: Integer) { (n) == Sink(n / 1) }
+            { return n + n; }
+            """,
+
+        WalkedPosition.ProjectionVerifyRow => $$"""
+            module Test.Narrow
+            {{SinkDecl}}
+            union Ev {
+              Bumped(Amount: Integer)
+            }
+            shape Tally { Count: Integer }
+            projection Tally handles Ev {
+              init { Count: 0 }
+              when Bumped(evt) { return state with { Count: state.Count + evt.Amount }; }
+
+              verify "sums" { [Ev.Bumped { Amount: Sink(6 / 2) }] is { Count: 3 } }
+            }
+            """,
+
         _ => throw new ArgumentOutOfRangeException(nameof(position)),
     };
 
     /// <summary>
-    /// Every lowered position that can host a narrowing reports one. The list
-    /// is the whole surface, not the part one change touched:
-    /// riding a shared expression walk decides what is visited in both
-    /// directions at once, so a position dropping out is as much a defect as a
-    /// position never reached.
+    /// Every measured position still reports a narrowing. Riding a shared
+    /// expression walk decides what is visited in both directions at once, so
+    /// a position dropping out is as much a defect as one never reached.
     /// </summary>
     [Theory]
     [MemberData(nameof(WalkedPositions))]
@@ -813,6 +928,21 @@ public class NumericNarrowingAnalyzerTests
         var d = Assert.Single(Analyze(PositionFixture(position)));
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
         Assert.Contains("'Integer'", d.Message);
+    }
+
+    /// <summary>
+    /// A transition row's slot belongs to the ENTRY, not to the entity whose
+    /// block holds it: `Order` declares no `amount`, so an author who greps the
+    /// message for it finds nothing. The sibling rule
+    /// (<c>TypeChecker.CheckVerifyRowInputs</c>) already words it this way.
+    /// </summary>
+    [Fact]
+    public void ATransitionRowMessage_NamesTheEntry_NotTheEntity()
+    {
+        var d = Assert.Single(Analyze(EntryFixture(EntryResolution.Unambiguous)));
+
+        Assert.Contains("parameter 'next' of transition 'Go'", d.Message);
+        Assert.DoesNotContain("of 'Doc'", d.Message);
     }
 
     public static TheoryData<WalkedPosition> WalkedPositions()
@@ -973,79 +1103,100 @@ public class NumericNarrowingAnalyzerTests
             "WalkValueSites", BindingFlags.NonPublic | BindingFlags.Static);
         Assert.NotNull(walk);
 
-        var called = CalledMethodNames(walk!);
+        var called = MethodIl.Callees(walk!).Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
 
         Assert.Contains("EvaluatedChildren", called);
         Assert.DoesNotContain("Children", called);
     }
 
-    /// <summary>The names of the methods a method calls, resolved from its IL
-    /// call operands.</summary>
-    private static HashSet<string> CalledMethodNames(MethodBase method)
+    // --- Transition-entry resolution ------------------------------------------
+
+    /// <summary>Whether the entry name a transition row writes identifies
+    /// exactly one entry. Nothing reports two entries sharing a name, so the
+    /// ambiguous case is a program the compiler accepts — and the row binds to
+    /// whichever the host's overload resolution picks, which a name alone
+    /// cannot predict.</summary>
+    public enum EntryResolution
     {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        var body = method.GetMethodBody();
-        if (body is null) return names;
-        var il = body.GetILAsByteArray() ?? [];
-        var module = method.Module;
-
-        for (var i = 0; i < il.Length;)
-        {
-            OpCode op;
-            if (il[i] == 0xFE)
-            {
-                if (i + 1 >= il.Length) break;
-                op = TwoByteOpCodes[il[i + 1]];
-                i += 2;
-            }
-            else
-            {
-                op = OneByteOpCodes[il[i]];
-                i += 1;
-            }
-
-            var size = OperandSize(op.OperandType, il, i);
-            if (size < 0 || i + size > il.Length) break;
-            if ((op == OpCodes.Call || op == OpCodes.Callvirt) && size == 4)
-            {
-                try { names.Add(module.ResolveMethod(BitConverter.ToInt32(il, i))!.Name); }
-                catch (ArgumentException) { /* vararg / generic edge — never the walk call */ }
-            }
-            i += size;
-        }
-
-        return names;
+        Unambiguous,
+        Ambiguous,
     }
 
-    private static int OperandSize(OperandType type, byte[] il, int at) => type switch
-    {
-        OperandType.InlineNone => 0,
-        OperandType.ShortInlineBrTarget or OperandType.ShortInlineI
-            or OperandType.ShortInlineVar => 1,
-        OperandType.InlineVar => 2,
-        OperandType.InlineBrTarget or OperandType.InlineField or OperandType.InlineI
-            or OperandType.InlineMethod or OperandType.InlineSig or OperandType.InlineString
-            or OperandType.InlineTok or OperandType.InlineType or OperandType.ShortInlineR => 4,
-        OperandType.InlineI8 or OperandType.InlineR => 8,
-        OperandType.InlineSwitch => at + 4 <= il.Length
-            ? 4 + (BitConverter.ToInt32(il, at) * 4)
-            : -1,
-        _ => -1,
-    };
-
-    private static readonly OpCode[] OneByteOpCodes = BuildOpCodes(single: true);
-    private static readonly OpCode[] TwoByteOpCodes = BuildOpCodes(single: false);
-
-    private static OpCode[] BuildOpCodes(bool single)
-    {
-        var table = new OpCode[256];
-        foreach (var field in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
-        {
-            if (field.GetValue(null) is not OpCode op) continue;
-            if (single && op.Size == 1) table[op.Value & 0xFF] = op;
-            else if (!single && op.Size == 2) table[op.Value & 0xFF] = op;
+    private static string EntryFixture(EntryResolution resolution) => $$"""
+        module Test.Narrow
+        union St {
+          Start
+          Done
         }
-        return table;
+        entity Doc {
+          Id: Uuid
+          Status: St
+          Count: Integer
+          Rate: Decimal
+          example Start {
+            Id: "11111111-1111-1111-1111-111111111111"
+            Status: St.Start
+            Count: 0
+            Rate: 0.00
+          }
+          transitions on Status {
+            Go(next: Integer) {
+              Start => Done
+                with { Count: next }
+            }
+        {{(resolution == EntryResolution.Ambiguous ? """
+            Go(next: Decimal) {
+              Start => Done
+                with { Rate: next }
+            }
+        """ : "")}}
+            verify "go" { Go(Doc.Start, 10 / 4) is { Count: 2 } }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// One entry claiming the name is a positive identification and the row's
+    /// slot is known. Two is not: the fix that stopped reading a row's head as
+    /// a call to a same-named FUNCTION would otherwise read it as a call to
+    /// whichever same-named ENTRY comes first, which is the same defect one
+    /// level in. Determine positively, or decline.
+    /// </summary>
+    [Theory]
+    [InlineData(EntryResolution.Unambiguous, 1)]
+    [InlineData(EntryResolution.Ambiguous, 0)]
+    public void ATransitionRowSlot_IsCheckedOnlyWhenTheEntryNameIdentifiesOne(
+        EntryResolution resolution, int expected)
+    {
+        Assert.Equal(expected, Analyze(EntryFixture(resolution)).Count);
+    }
+
+    /// <summary>
+    /// `RowInputSlots.ResolveEntry` is a SHARED owner: extracting it moved a
+    /// decision that `TypeChecker.CheckTransitionVerifyInputs` had already made
+    /// for itself, so the extraction has to be measured in both directions —
+    /// the one-claimant path must resolve exactly the entry the old inline
+    /// `matching.Count == 1 ? matching[0] : null` resolved, and the ambiguous
+    /// path must still decline. An extraction that changed either would move a
+    /// second rule (TRULIC2099) silently.
+    /// </summary>
+    [Fact]
+    public void ResolveEntry_ReturnsTheOneClaimant_AndDeclinesOnTwo()
+    {
+        static TransitionsBlock TransitionsOf(string source) =>
+            TrulicParser.Parse(source).Declarations.OfType<EntityDecl>().Single().Transitions!;
+
+        var one = TransitionsOf(EntryFixture(EntryResolution.Unambiguous));
+        var resolved = RowInputSlots.ResolveEntry(one, "Go");
+        Assert.NotNull(resolved);
+        Assert.Same(one.Entries.Single(e => e.Name == "Go"), resolved);
+
+        var two = TransitionsOf(EntryFixture(EntryResolution.Ambiguous));
+        Assert.Equal(2, two.Entries.Count(e => e.Name == "Go"));
+        Assert.Null(RowInputSlots.ResolveEntry(two, "Go"));
+
+        // A name no entry claims is the third direction, and it declines too.
+        Assert.Null(RowInputSlots.ResolveEntry(one, "Nope"));
     }
 
     // --- Silence corpus: TRULIC2076 is band-2, so an over-fire is unsuppressable

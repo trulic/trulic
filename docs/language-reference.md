@@ -3141,7 +3141,15 @@ pure Twice(n: Integer): Integer
 }
 ```
 
-**The remedy differs on a claim row.** Decorated division fixes an executable slot, because the slot runs. A `proof` or `conjecture` row is discharged by the SMT tier instead, and that tier refuses every `rounded` operator before the solver is invoked (§4.8.8) — so narrowing a claim row with `rounded … to 0` trades a `TRULIC2076` at `compile check` for a `TRULIC3006` refusal at `compile verify`, and the claim is never proved. On a claim row, write the input at the slot's declared type, or state the claim as a `conjecture` or as concrete `verify` rows. `TRULIC2076` says so itself: its suggested fix is position-dependent.
+**The remedy differs by claim tier, and there are three.** Decorated division fixes an executable slot, because the slot runs. Neither claim tier accepts it, for two different reasons — so `TRULIC2076`'s suggested fix is position-dependent and names the tier it is talking about.
+
+| position | tier | narrowing with `rounded … to 0` | remedy |
+| :--- | :--- | :--- | :--- |
+| executable code, `verify` row | runs | works | decorated division |
+| `proof` row, its `where` filter | SMT discharge (§4.8.8) | `TRULIC3006` refusal — the tier refuses every `rounded` operator before the solver is invoked | write the input at the slot's declared type, downgrade to a `conjecture`, or state concrete `verify` rows |
+| `conjecture` row, its `where` filter | sampled (§6.10) | `Unverified` — the sampler evaluates the row, and its interpreter has no case for a decorated division | write the input at the slot's declared type, or state concrete `verify` rows |
+
+A `conjecture` is **not** SMT-discharged: `ProofConjectureDispatcher` routes it to the sampler. So "downgrade to a `conjecture`" is a real escape hatch from a `proof` and is no help at all on a conjecture, which is why the diagnostic does not offer it there.
 
 ### 4.8.5 Decorated Division (Explicit Rounding)
 
@@ -3226,7 +3234,7 @@ The day-one refusal predicate only short-circuits literal division by `1` (the i
 
 That identity short-circuit is why the `proof` surface is type-checked for numeric narrowing before discharge is ever attempted: `n / 1` is the same value on a different sort, and written into an `Integer` slot it erased every overflow obligation the slot carried. `compile check` now refuses it as `TRULIC2076` (§4.8.4), and the encoder keeps its own refusal underneath as the ADR-0009 backstop — the encoder is also reached by tools that run no `compile check` at all, such as the mutation runner.
 
-The two tiers agree on the remedy, and neither offers `rounded … to 0` here: this section refuses every `rounded` operator, so an author narrowing a claim row that way would only reach a second refusal. Both tiers say the same thing instead — write the input at the slot's declared type, or state the claim as a `conjecture` or as concrete `verify` rows.
+Neither `compile check` nor this tier offers `rounded … to 0` as the fix for a narrowing on a `proof` row: this section refuses every `rounded` operator, so an author narrowing that way would only reach a second refusal. Both say the same thing instead — write the input at the slot's declared type, downgrade the claim to a `conjecture`, or state it as concrete `verify` rows. This paragraph is about the `proof` tier only; a `conjecture` never reaches the encoder at all, and §4.8.4 gives its remedy.
 
 `Money` is mapped to Z3 `Real` for its amount component. Currency tags ride on the Trulic type system: a `MoneyValue` shape carries `Currency: String`, and the existing semantic checks reject cross-currency operations, so the day-one encoder can leave currency out of the SMT theory. A widening to a proper opaque `Currency` uninterpreted sort (parametrising every Money value, so cross-currency comparisons fail by sort distinction inside the solver) is the natural extension when adopters start writing proofs that reason about currency directly. `Integer` arithmetic maps to Z3 `Int` and is unaffected by the refusal predicate.
 

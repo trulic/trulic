@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
@@ -93,7 +92,7 @@ internal static class RowInputSlots
             yield break;
         }
 
-        var entry = transitions.Entries.FirstOrDefault(e => e.Name == target.Name);
+        var entry = ResolveEntry(transitions, target.Name);
         var positionalIndex = 0;
         foreach (var arg in call.Arguments)
         {
@@ -130,6 +129,30 @@ internal static class RowInputSlots
             if (CapabilityType(capability) is { } type)
                 yield return new RowInputSlot(arg, type, capability, IsCapability: true);
         }
+    }
+
+    /// <summary>
+    /// The transition entry a row's head names, or <see langword="null"/> when
+    /// the name does not identify exactly one. Two entries in a block may share
+    /// a name — nothing reports that today — and the row binds to whichever the
+    /// host's overload resolution picks, which a name alone cannot predict. So
+    /// the answer is "exactly one claimant, or decline": a consumer that took
+    /// the FIRST match paired arguments against a signature the row never
+    /// selected and reported against it (PR #624 review round 14 found this in
+    /// the type checker; #839 round 3 found the same shape here).
+    /// </summary>
+    public static TransitionEntry? ResolveEntry(TransitionsBlock transitions, string name)
+    {
+        TransitionEntry? found = null;
+        foreach (var entry in transitions.Entries)
+        {
+            if (!string.Equals(entry.Name, name, System.StringComparison.Ordinal))
+                continue;
+            if (found is not null)
+                return null;
+            found = entry;
+        }
+        return found;
     }
 
     /// <summary>The synthesized head of a transition verify row, or null when

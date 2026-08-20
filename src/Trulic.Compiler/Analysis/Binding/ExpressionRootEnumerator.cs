@@ -10,6 +10,17 @@ internal readonly record struct ExpressionRoot(
     AstNode Node,
     IReadOnlyDictionary<string, string> Scope);
 
+/// <summary>Which tier discharges a claim. A <c>proof</c> is encoded for the
+/// SMT solver; a <c>conjecture</c> is EVALUATED over sampled inputs by
+/// <c>ConjectureSampler</c>'s interpreter. The two accept different programs
+/// and fail differently, so a consumer that explains the tier to an author
+/// must not treat them as one.</summary>
+internal enum ClaimKind
+{
+    Proof,
+    Conjecture,
+}
+
 /// <summary>
 /// EVERY expression tree a module carries — a strictly wider set than
 /// <see cref="CodeRootEnumerator"/>'s, and the two differ on purpose.
@@ -100,31 +111,44 @@ internal static class ExpressionRootEnumerator
         NonExecutableRoots(module, valueReferencesOnly: true);
 
     /// <summary>
-    /// The CLAIM roots only — a <c>proof</c> / <c>conjecture</c> block's
-    /// <c>where</c> filter and assertion rows. These are the expressions no
-    /// emitter lowers and the SMT tier discharges, which makes them the one
-    /// surface where a remedy the encoder refuses is worse than no remedy: a
-    /// consumer whose ADVICE differs by surface reads the split from here
-    /// rather than deciding per node kind. The rows themselves are
-    /// <see cref="QuantifiedRoots"/>'s, the same enumeration
-    /// <see cref="Enumerate"/> folds in, so the two cannot drift.
+    /// The CLAIM roots only, each tagged with the tier that discharges it — a
+    /// <c>proof</c> block's <c>where</c> filter and rows, then a
+    /// <c>conjecture</c>'s. These are the expressions no emitter lowers, and
+    /// the two kinds are NOT one surface: <c>ProofConjectureDispatcher</c>
+    /// sends a proof to the SMT encoder and a conjecture to
+    /// <c>ConjectureSampler</c>, so what is true of one is false of the other.
+    /// A consumer whose ADVICE differs by tier reads the split from here rather
+    /// than deciding per node kind.
+    /// <para>
+    /// This does not re-enumerate the claim blocks:
+    /// <see cref="ClaimRootsOf"/> is the ONE list of them, and
+    /// <see cref="SpecificationRoots"/> folds the same list into
+    /// <see cref="Enumerate"/>. A second hand-list here would have let a future
+    /// claim-block owner reach <c>Enumerate</c> while missing this, and silently
+    /// take the executable tier's answer.
+    /// </para>
     /// </summary>
-    public static IEnumerable<ExpressionRoot> ClaimRoots(ModuleDecl module)
+    public static IEnumerable<(ExpressionRoot Root, ClaimKind Kind)> ClaimRoots(ModuleDecl module)
     {
         foreach (var decl in module.Declarations)
-        {
-            if (decl is not FunctionDecl fn)
-                continue;
-            foreach (var proof in fn.ProofBlocks)
-                foreach (var root in QuantifiedRoots(
-                    proof.Bindings, proof.Where, proof.Assertions, valueReferencesOnly: false))
-                    yield return root;
-            foreach (var conjecture in fn.ConjectureBlocks)
-                foreach (var root in QuantifiedRoots(
-                    conjecture.Bindings, conjecture.Where, conjecture.Assertions,
-                    valueReferencesOnly: false))
-                    yield return root;
-        }
+            if (decl is FunctionDecl fn)
+                foreach (var tagged in ClaimRootsOf(fn, valueReferencesOnly: false))
+                    yield return tagged;
+    }
+
+    /// <summary>Every claim block a function carries, each root tagged with the
+    /// tier that discharges it. The single list of claim-block owners.</summary>
+    private static IEnumerable<(ExpressionRoot Root, ClaimKind Kind)> ClaimRootsOf(
+        FunctionDecl fn, bool valueReferencesOnly)
+    {
+        foreach (var proof in fn.ProofBlocks)
+            foreach (var root in QuantifiedRoots(
+                proof.Bindings, proof.Where, proof.Assertions, valueReferencesOnly))
+                yield return (root, ClaimKind.Proof);
+        foreach (var conjecture in fn.ConjectureBlocks)
+            foreach (var root in QuantifiedRoots(
+                conjecture.Bindings, conjecture.Where, conjecture.Assertions, valueReferencesOnly))
+                yield return (root, ClaimKind.Conjecture);
     }
 
     private static IEnumerable<ExpressionRoot> NonExecutableRoots(ModuleDecl module, bool valueReferencesOnly)
@@ -169,14 +193,8 @@ internal static class ExpressionRootEnumerator
                 foreach (var block in fn.VerifyBlocks)
                     foreach (var root in AssertionRoots(block.Assertions, EmptyScope, valueReferencesOnly))
                         yield return root;
-                foreach (var proof in fn.ProofBlocks)
-                    foreach (var root in QuantifiedRoots(
-                        proof.Bindings, proof.Where, proof.Assertions, valueReferencesOnly))
-                        yield return root;
-                foreach (var conjecture in fn.ConjectureBlocks)
-                    foreach (var root in QuantifiedRoots(
-                        conjecture.Bindings, conjecture.Where, conjecture.Assertions, valueReferencesOnly))
-                        yield return root;
+                foreach (var (root, _) in ClaimRootsOf(fn, valueReferencesOnly))
+                    yield return root;
                 break;
 
             case ShapeDecl shape:

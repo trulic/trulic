@@ -143,8 +143,9 @@
 795-zone-trait-declaration
 795-zone-value-receiver
 838-real-term-in-an-integer-slot
+839-ambiguous-transition-entry-in-a-row
 839-narrowing-in-a-where-clause
 839-pattern-edge-in-the-value-site-walk
-841-transition-row-namesake-function
+839-transition-row-namesake-function
 842-call-in-a-decision-table-row-condition
 842-division-in-a-variant-payload-pattern
