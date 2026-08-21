@@ -2,16 +2,15 @@ module Probe.Verbatim
 
 import Test.LibV as V { Crate }
 
-// PRE-EXISTING, and not this rule's. A brace form qualified by an import ALIAS
-// (or by the module path's last segment) is lowered with the qualifier written
-// verbatim — `new V.Crate(...)` — and `V` names no C# namespace, so analysis is
-// clean and Roslyn reports CS0246. The full module path is the one qualifier
-// that survives, because it is also the emitted namespace.
+// Not the numeric-narrowing rule's, and no diagnostic of it is involved — the
+// program divides nowhere. A brace form qualified by an import ALIAS (or by the
+// module path's last segment) is lowered with the qualifier written verbatim —
+// `new V.Crate(...)` — and `V` names no C# namespace, so analysis is clean and
+// Roslyn reports CS0246. The full module path is the one qualifier that
+// survives, because it is also the emitted namespace.
 //
-// Measured identical at b36f4b9 and at this head, with no narrowing anywhere in
-// the program, so no diagnostic of this pull request is involved. Recorded here
-// rather than filed: the same brace-form resolution is #763's, and this is a
-// second face of it.
+// Recorded here rather than filed: the same brace-form resolution is #763's,
+// and this is a second face of it.
 
 pure Make(n: Integer): Crate
   verify "makes" {

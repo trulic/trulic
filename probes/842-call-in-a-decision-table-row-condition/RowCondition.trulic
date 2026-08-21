@@ -6,12 +6,11 @@ module Probe.RowCondition
 // the pair is the point — `GradeDivided` differs from `GradeUndivided` only in
 // containing a division.
 //
-// TRULIC2076 used to reject the divided spelling alone, by descending into the
-// pattern edge and treating `Sink(...)` as a call. That covered one of the two
-// spellings of one defect while the other stayed an invariant violation, and it
-// cost false positives on legal programs
-// (`probes/839-pattern-edge-in-the-value-site-walk`). The cover is gone; the
-// defect it partly hid is recorded here instead.
+// Descending into the pattern edge to read `Sink(...)` as a call would reject
+// the divided spelling alone — one of the two spellings of one defect, while
+// the other stays an invariant violation — and costs false positives on legal
+// programs (`probes/839-pattern-edge-in-the-value-site-walk`). The narrowing
+// rule does not descend there, so this probe carries the defect instead.
 
 pure Sink(k: Integer): Integer
   verify "identity" { (1) == 1 }

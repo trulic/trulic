@@ -353,10 +353,10 @@ public class ForeignVariantPatternTests
     /// the <c>forall</c> never quantified still types — and a dead arm inside a
     /// <c>proof</c> is refused exactly as one in a body is. This rule reads the
     /// subject through <c>ExpressionRootEnumerator</c>'s scope like the
-    /// narrowing rule does, so the claim scope is not one consumer's concern:
-    /// while that scope held only the quantified names, this program passed
+    /// narrowing rule does, so the claim scope is not one consumer's concern: a
+    /// scope holding only the quantified names leaves this program clean at
     /// <c>compile check</c> with an arm no execution can reach, and the
-    /// verification tier typed its bindings from the foreign union.
+    /// verification tier types its bindings from the foreign union.
     /// </summary>
     [Theory]
     [InlineData("Started", 1)]

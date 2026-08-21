@@ -77,19 +77,19 @@ public class CapabilityVocabularyAgreementTests
     /// <summary>
     /// Every casing a row may write resolves to the capability's DECLARED type.
     /// <para>
-    /// This asserts the SPELLING axis only. Analysis and codegen no longer hold
-    /// separate answers to compare — <c>RowInputSlots.CapabilityType</c> and
-    /// <c>ManifestEmitter.CapabilityTypeRef</c> both forward to
-    /// <c>Capabilities.DeclaredType</c>, so asserting they agree would assert a
-    /// forwarder equals a forwarder and could never fail. Agreement across the
-    /// seam is structural now, and what still needs testing is the seam the
-    /// policy does NOT own: see
+    /// This asserts the SPELLING axis only. <c>RowInputSlots.CapabilityType</c>
+    /// and <c>ManifestEmitter.CapabilityTypeRef</c> both forward to
+    /// <c>Capabilities.DeclaredType</c>, so agreement across that seam is
+    /// structural and asserting it would state a tautology. The seam the policy
+    /// does NOT own is the scalar ABI table — see
     /// <see cref="TheSlotType_MapsToTheEmittedParametersType"/>, which crosses
-    /// the declared type against the scalar ABI table.
+    /// the declared type against it.
     /// </para>
     /// <para>
-    /// The casings are the live axis: a row labelled <c>MOMENT:</c> was accepted
-    /// by <c>compile check</c> and emitted an argument naming no parameter.
+    /// The casings are the live axis, because <c>compile check</c> accepts every
+    /// one of them and each must reach the host under the DECLARED name;
+    /// <c>probes/839-a-capability-label-in-any-casing</c> classifies a module
+    /// that writes them.
     /// </para>
     /// </summary>
     [Theory]

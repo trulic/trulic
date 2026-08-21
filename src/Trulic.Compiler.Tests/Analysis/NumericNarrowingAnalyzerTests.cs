@@ -413,9 +413,9 @@ public class NumericNarrowingAnalyzerTests
     /// <summary>
     /// The narrowing is caught at `compile check`, where every other narrowing
     /// position is caught, rather than only at discharge time. #840's encoder
-    /// guard refuses this program at discharge, so the claim was never unsound
-    /// — but the author learned of it from a proof refusal rather than from the
-    /// analyzer that owns narrowing.
+    /// guard refuses the same program at discharge, so what this rule moves is
+    /// WHERE the author learns of it — the analyzer that owns narrowing, not a
+    /// proof refusal — and not whether the claim is sound.
     /// </summary>
     [Fact]
     public void DivisionInAProofRowInput_IsError_NamingRequiredType()
@@ -859,8 +859,8 @@ public class NumericNarrowingAnalyzerTests
     /// The lowered positions this suite has MEASURED the analyzer reaching.
     /// <para>
     /// It is not derived, and it does not claim to be the whole surface — a
-    /// hand-written list cannot make that claim, and one that did was short by
-    /// five (#839 round 4). What it is for is the other direction: the walk
+    /// hand-written list cannot make that claim. What it is for is the other
+    /// direction: the walk
     /// rides a shared enumeration, so a change to that enumeration silently
     /// moves every position at once, and each value here is a position that
     /// must not stop being reached. The completeness question belongs to
@@ -1410,8 +1410,7 @@ public class NumericNarrowingAnalyzerTests
     /// module's scope says it means — so the module axis is not a variation on
     /// the doors, it is the axis they are answered in. A grid that is entirely
     /// single-module cannot see an import alias, a selective import, or a type
-    /// name the two scopes bind differently, which is where every defect in the
-    /// first review round of this owner lived.
+    /// name the two scopes bind differently.
     /// </summary>
     public enum DeclarationSite
     {

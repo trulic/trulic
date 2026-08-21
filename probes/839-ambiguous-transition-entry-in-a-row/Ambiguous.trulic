@@ -3,13 +3,11 @@ module Probe.Ambiguous
 // Two transition entries may share a name, and nothing reports that. A row
 // naming `Go` therefore identifies no single entry: the emitted call resolves
 // by the host's overload rules, which a name alone cannot predict. A consumer
-// that took the FIRST match paired `10 / 4` against the Integer entry while the
-// row's own expectation names `Rate`, and reported a non-overridable TRULIC2076
+// taking the FIRST match pairs `10 / 4` against the Integer entry while the
+// row's own expectation names `Rate`, and reports a non-overridable TRULIC2076
 // on a program that analyses otherwise clean and compiles.
 //
-// The type checker learned this in PR #624 review round 14; the numeric
-// narrowing rule re-derived the resolution and repeated it (#839 round 3).
-// `RowInputSlots.ResolveEntry` now owns the rule for both: exactly one
+// `RowInputSlots.ResolveEntry` owns the rule for every consumer: exactly one
 // claimant, or decline.
 
 union St {
