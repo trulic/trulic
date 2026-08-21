@@ -10,6 +10,17 @@ internal readonly record struct ExpressionRoot(
     AstNode Node,
     IReadOnlyDictionary<string, string> Scope);
 
+/// <summary>Which tier discharges a claim. A <c>proof</c> is encoded for the
+/// SMT solver; a <c>conjecture</c> is EVALUATED over sampled inputs by
+/// <c>ConjectureSampler</c>'s interpreter. The two accept different programs
+/// and fail differently, so a consumer that explains the tier to an author
+/// must not treat them as one.</summary>
+internal enum ClaimKind
+{
+    Proof,
+    Conjecture,
+}
+
 /// <summary>
 /// EVERY expression tree a module carries — a strictly wider set than
 /// <see cref="CodeRootEnumerator"/>'s, and the two differ on purpose.
@@ -99,6 +110,50 @@ internal static class ExpressionRootEnumerator
     public static IEnumerable<ExpressionRoot> NonExecutableValueRoots(ModuleDecl module) =>
         NonExecutableRoots(module, valueReferencesOnly: true);
 
+    /// <summary>
+    /// The CLAIM roots only, each tagged with the tier that discharges it — a
+    /// <c>proof</c> block's <c>where</c> filter and rows, then a
+    /// <c>conjecture</c>'s. These are the expressions no emitter lowers, and
+    /// the two kinds are NOT one surface: <c>ProofConjectureDispatcher</c>
+    /// sends a proof to the SMT encoder and a conjecture to
+    /// <c>ConjectureSampler</c>, so what is true of one is false of the other.
+    /// A consumer whose ADVICE differs by tier reads the split from here rather
+    /// than deciding per node kind — and so does the SCOPE each root carries,
+    /// which is the one its own tier discharges in
+    /// (see <see cref="QuantifiedRoots"/>).
+    /// <para>
+    /// This does not re-enumerate the claim blocks:
+    /// <see cref="ClaimRootsOf"/> is the ONE list of them, and
+    /// <see cref="SpecificationRoots"/> folds the same list into
+    /// <see cref="Enumerate"/>. A second hand-list here would have let a future
+    /// claim-block owner reach <c>Enumerate</c> while missing this, and silently
+    /// take the executable tier's answer.
+    /// </para>
+    /// </summary>
+    public static IEnumerable<(ExpressionRoot Root, ClaimKind Kind)> ClaimRoots(ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+            if (decl is FunctionDecl fn)
+                foreach (var tagged in ClaimRootsOf(fn, valueReferencesOnly: false))
+                    yield return tagged;
+    }
+
+    /// <summary>Every claim block a function carries, each root tagged with the
+    /// tier that discharges it. The single list of claim-block owners.</summary>
+    private static IEnumerable<(ExpressionRoot Root, ClaimKind Kind)> ClaimRootsOf(
+        FunctionDecl fn, bool valueReferencesOnly)
+    {
+        foreach (var proof in fn.ProofBlocks)
+            foreach (var root in QuantifiedRoots(
+                proof.Bindings, proof.Where, proof.Assertions, fn, ClaimKind.Proof, valueReferencesOnly))
+                yield return (root, ClaimKind.Proof);
+        foreach (var conjecture in fn.ConjectureBlocks)
+            foreach (var root in QuantifiedRoots(
+                conjecture.Bindings, conjecture.Where, conjecture.Assertions, fn,
+                ClaimKind.Conjecture, valueReferencesOnly))
+                yield return (root, ClaimKind.Conjecture);
+    }
+
     private static IEnumerable<ExpressionRoot> NonExecutableRoots(ModuleDecl module, bool valueReferencesOnly)
     {
         foreach (var decl in module.Declarations)
@@ -141,14 +196,8 @@ internal static class ExpressionRootEnumerator
                 foreach (var block in fn.VerifyBlocks)
                     foreach (var root in AssertionRoots(block.Assertions, EmptyScope, valueReferencesOnly))
                         yield return root;
-                foreach (var proof in fn.ProofBlocks)
-                    foreach (var root in QuantifiedRoots(
-                        proof.Bindings, proof.Where, proof.Assertions, valueReferencesOnly))
-                        yield return root;
-                foreach (var conjecture in fn.ConjectureBlocks)
-                    foreach (var root in QuantifiedRoots(
-                        conjecture.Bindings, conjecture.Where, conjecture.Assertions, valueReferencesOnly))
-                        yield return root;
+                foreach (var (root, _) in ClaimRootsOf(fn, valueReferencesOnly))
+                    yield return root;
                 break;
 
             case ShapeDecl shape:
@@ -272,23 +321,73 @@ internal static class ExpressionRootEnumerator
                 yield return root;
     }
 
-    /// <summary>A <c>forall</c> quantifier's bindings are in scope across the
-    /// block's <c>where</c> filter and every assertion row. An untyped binding
-    /// inherits the enclosing function's same-named parameter; it is recorded
-    /// with an empty declared type rather than dropped, because a consumer
-    /// asking WHICH NAMES ARE BOUND must still see it.</summary>
+    /// <summary>
+    /// The value scope a claim block's <c>where</c> filter and assertion rows
+    /// are written in — <b>the scope the claim's own tier discharges it in</b>,
+    /// which is not one scope for the two tiers.
+    /// <para>
+    /// A <c>proof</c> is encoded for the solver, and
+    /// <c>SmtEncoder.DischargeInternal</c> introduces each binding first, then
+    /// every parameter the bindings did not already claim. So a proof may
+    /// reference a parameter it never quantified, and a binding that names a
+    /// parameter SHADOWS it — the order here is the encoder's.
+    /// <c>probes/839-a-claim-references-an-unquantified-parameter</c> and
+    /// <c>probes/839-a-forall-binding-shadows-its-parameter</c> pin both
+    /// directions.
+    /// </para>
+    /// <para>
+    /// A <c>conjecture</c> is SAMPLED, and <c>ConjectureSampler</c> draws its
+    /// runtime assignment from <c>conjecture.Bindings</c> alone — §6.10's
+    /// "within each binding's domain". An enclosing parameter the claim never
+    /// quantified has no domain to draw from and evaluates as
+    /// <c>unbound `s`</c>, so seeding one here would type a name the tier
+    /// cannot bind. The parameter list is therefore read for INHERITANCE only.
+    /// <c>ClaimScopeTierAgreementTests</c> (verification tests) derives both
+    /// sides and fails if either tier moves;
+    /// <c>probes/839-a-conjecture-references-an-unquantified-parameter</c>
+    /// records the decline.
+    /// </para>
+    /// <para>
+    /// An untyped binding INHERITS the same-named parameter's type — read off
+    /// the parameter list, exactly as <c>SmtEncoder.ResolveBindingType</c> and
+    /// the sampler's own <c>b.Type ?? enclosingFunction.Params…</c> both do, so
+    /// a preceding binding of the same name cannot stand in for it.
+    /// <c>probes/839-untyped-forall-binding-inherits-its-type</c> pins it.
+    /// </para>
+    /// <para>
+    /// The empty string remains for a binding that inherits nothing — no
+    /// same-named parameter — because a consumer asking WHICH NAMES ARE BOUND
+    /// must still see the name. It means "bound, and genuinely untypeable".
+    /// </para>
+    /// </summary>
     private static IEnumerable<ExpressionRoot> QuantifiedRoots(
         IReadOnlyList<ForallBinding> bindings, AstNode? where, IReadOnlyList<VerifyAssertion> assertions,
-        bool valueReferencesOnly)
+        FunctionDecl owner, ClaimKind kind, bool valueReferencesOnly)
     {
         var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (kind == ClaimKind.Proof)
+            foreach (var param in owner.Params)
+                scope[param.Name] = param.Type.Name;
         foreach (var binding in bindings)
-            scope[binding.Name] = binding.Type?.Name ?? "";
+        {
+            var declared = binding.Type?.Name;
+            if (string.IsNullOrEmpty(declared))
+                declared = ParameterType(owner, binding.Name);
+            scope[binding.Name] = declared ?? "";
+        }
 
         if (where is not null)
             yield return new ExpressionRoot(where, scope);
         foreach (var root in AssertionRoots(assertions, scope, valueReferencesOnly))
             yield return root;
+    }
+
+    private static string? ParameterType(FunctionDecl owner, string name)
+    {
+        foreach (var param in owner.Params)
+            if (string.Equals(param.Name, name, StringComparison.Ordinal))
+                return param.Type.Name;
+        return null;
     }
 
     /// <summary>

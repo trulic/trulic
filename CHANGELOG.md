@@ -9,6 +9,97 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed (breaking)
 
+- **A numeric narrowing on the `proof` surface is refused at `compile check`**
+  (#839). `/` is unconditionally `Decimal`, so `(n / 1)` over an `Integer`
+  parameter is a `Decimal`-valued expression, and a row's implicit input tuple
+  binds positionally into that parameter's slot. On a `verify` row the row is
+  lowered and Roslyn refuses it; a `proof` or `conjecture` row lowers to no host
+  code at all, so nothing type-checked either of them. On the `proof` surface
+  the narrowing then reached the SMT encoder, where it erased every overflow
+  obligation the slot carried (#838). A `conjecture` never reaches the encoder —
+  `ProofConjectureDispatcher` routes it to `ConjectureSampler` — so there the
+  cost is that the row was interpreted untyped.
+  `NumericNarrowingAnalyzer` now reports `TRULIC2076` on every specification
+  surface: a `verify`, `proof` or `conjecture` row's input tuple, and a call
+  argument bound to an integer parameter anywhere in a row body or a `where`
+  filter. It reaches them by riding `ExpressionRootEnumerator` — the owner of
+  "every expression a module carries" — instead of naming the surfaces, so a
+  future one is inherited rather than hand-added. A claim's rows and `where`
+  filter are read in the scope **its own tier discharges it in**, and the two
+  tiers differ. A `proof` is read in the enclosing function's scope — every
+  parameter, with the `forall` bindings over the top, which is the scope
+  `SmtEncoder` builds — so a `match` whose subject the row quantified, inherited
+  or never quantified at all types the same way, and `compile check` does not
+  depend on how the quantifier was written. A `conjecture` is sampled within
+  each binding's domain, so a parameter it never quantified has no domain to
+  draw from and is reported `unbound` at discharge; its rows are read in the
+  bindings' scope alone rather than typed against a name the sampler cannot
+  bind. The encoder's own refusal
+  stays underneath as the ADR-0009 backstop: tools that run no `compile check`
+  reach it directly, and the two tiers are incomparable — a `Decimal` binding
+  in an `Integer` slot carries no division and only the encoder refuses it.
+  The suggested fix is position-dependent across three tiers. Decorated
+  division fixes an executable slot. A `proof` is SMT-discharged and that tier
+  refuses every `rounded` operator, so the remedy there is the input at the
+  slot's declared type, a downgrade to `conjecture`, or concrete `verify` rows.
+  A `conjecture` is not SMT-discharged at all — `ProofConjectureDispatcher`
+  routes it to the sampler, whose interpreter cannot evaluate a decorated
+  division — so its remedy names neither the solver nor a downgrade to the kind
+  the author already wrote. The message also names the slot that required the
+  value: a row's tuple binds positionally, so the author never wrote the call
+  the requirement comes from.
+  A call head is a spelling, not a call, and the language resolves it
+  ([ADR-0030](docs/adr/0030-a-call-head-is-a-spelling-not-a-call.md)): the same
+  syntax writes a function call, a variant construction, an error form, a record
+  construction and a pattern destructuring, so each door asks which declaration
+  the spelling names rather than testing the node — and, crucially, does not
+  treat a shared spelling as an ambiguity to decline on.
+  A slot's declared type is a bare NAME written in the module that declared it,
+  so every door that reads one asks whether that name still means the same
+  declaration in the consuming module — and asks it per SLOT. A library
+  `Sink(a: Integer, b: Count)` over `type Count: Decimal`, called from a module
+  with its own `type Count: Integer`, keeps the check on `a`; only `b` declines.
+  The record door asks the same question, through the same owner as the two
+  payload doors, so a consumer's unrelated `type Count: Integer` no longer
+  retypes an imported shape's field and refuses a construction the host
+  compiles. The owner reaches that question as a SPELLING, so a module-qualified
+  one resolves through the import bindings rather than through a bare-name
+  matcher, and a spelling that resolves to nothing declines instead of answering
+  "the same declaration" unread.
+  Which slot each row input binds into is now owned once, by
+  `Analysis/Binding/RowInputSlots`, against `ManifestEmitter.BuildFunctionCall`
+  as the authority: a named capability input does not advance the parameter
+  index, and a transition row's synthesized head is receiver-first over the
+  ENTRY's parameters rather than a call of any function. Two entries may share
+  a name and nothing reports it, so the entry a row names is resolved as
+  "exactly one claimant, or decline" — the rule the type checker already
+  reached independently, now owned once. What a contextual capability's slot
+  holds is owned once too, by `Analysis/Capabilities`: the row-slot owner and
+  `ManifestEmitter` had stated it separately and disagreed about the type
+  (`Instant`, which is what the emitted `DateTimeOffset` parameter is the
+  mapping of, against `DateTime`), about which label casings they matched, and
+  about what to do with a name neither declares. The casing half was a defect
+  and is listed under Fixed; so is the refusal the type half rests on, which
+  reached one of the four ways a row supplies a capability. With every form
+  refused, the type half is a form correction: the emitted argument now parses
+  into the parameter's own `DateTimeOffset` rather than into a `System.DateTime`
+  converted to one, and for every literal the slot still admits the two denote
+  the same instant in every time zone. The positional alignment behind that
+  correction has one owner too — `RowInputSlots` answers which slot a positional
+  input binds into, and `ManifestEmitter` target-types the argument from that
+  answer rather than from its own copy of the arithmetic.
+  `CapabilityVocabularyAgreementTests` crosses the supply form with every
+  surface that declares a capability, and `manifest-capabilities.txt` pins the
+  emitted argument for both forms, which nothing did before.
+  The closed decision itself is dogfooded: `Analysis/CapabilityPolicy.trulic`
+  holds the declared set, the case-insensitive spelling match and the slot type,
+  compiled into `Trulic.Compiler` through the stage-0 snapshot (ADR-0018), with
+  `Analysis/Capabilities.cs` reduced to the seam that turns the policy's empty
+  name into a null decline and a type name into a `TypeRef`. The C#-vocabulary
+  tables stay where the ABI is written — the emitted parameter type, the run
+  context's forwarded expression, the hover doc — and every one of them is now
+  crossed with the DECLARED set, so a capability added to the policy fails the
+  gate until each seam carries it.
 - **BREAKING: `Zone`, `DayOfWeek` and the civil components** (#795, ADR-0029).
   A rule could not read a calendar. The host computed "is this Sunday after
   02:00 in Stockholm" and passed the answer in. The rule now states the
@@ -523,6 +614,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Money.public.txt` ABI pin is retired.
 
 ### Fixed
+
+- **A `verify` row's capability label reached the host under the label's own
+  casing** (#839). The emitted parameter is built from the DECLARED capability
+  name, so a row written `MOMENT:` or `causeid:` emitted the named argument
+  `mOMENT` / `causeid`, which names no parameter: the module passed
+  `compile check` and the generated C# was `CS1739`. Every casing is accepted at
+  analysis, so every casing now resolves to the declared capability before it is
+  camel-cased. `probes/839-a-capability-label-in-any-casing` classifies the
+  program in both directions, and `manifest-capabilities.txt` pins the emitted
+  argument.
+
+- **A zoneless `Instant` literal reached a capability slot** (#839).
+  `TRULIC2105` refuses a text that carries no zone at an `Instant` slot, and it
+  is what the emitted coercion rests on: a verify row's capability input is
+  lowered through the capability's DECLARED type, whose parse assumes UTC for a
+  zoneless text rather than refusing it. The refusal reached the named form of a
+  function row and nothing else. `RowInputSlots` stopped at the declared
+  parameters, so a POSITIONAL capability input — which
+  `ManifestEmitter.BuildFunctionCall` target-types from the declaration's
+  capability list — was typed by no one; and a transition row's checker filtered
+  its slots to declared parameters, which silenced both forms there. So
+  `("u", "2026-01-20T12:00:00")` passed `compile check` and emitted
+  `DateTimeOffset.Parse(…, AssumeUniversal)`. Under the previous slot type the
+  same text was read in the RUNNER'S zone instead (measured: `Pacific/Midway`
+  23:00Z, `Pacific/Kiritimati` 22:00Z on the previous day, `Europe/Stockholm`
+  11:00Z, `UTC` 12:00Z), so this position could change a verification result
+  from one machine to the next. `CapabilityVocabularyAgreementTests` crosses the
+  supply form with every surface that declares a capability, and
+  `probes/839-a-positional-capability-is-a-typed-slot` classifies the program.
+  No module in the corpus supplies a capability positionally, so no shipped
+  emitted output moves.
 
 - **Test Explorer groups a Trulic row by module and then by declaration**
   (ADR-0025). A run over 308 rows drew `<Empty Namespace>`, `<Empty Class>`

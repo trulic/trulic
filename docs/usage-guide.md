@@ -441,7 +441,7 @@ contextual RecordPayment(order: Order, amount: Money): Order
 - `Moment` provides a frozen timestamp (not a live clock)
 - `CauseId` provides a correlation identifier
 - Capabilities are supplied by the host at the call boundary
-- In verification blocks, capability values are passed as named inputs (`moment: "..."`)
+- In verification blocks, capability values are supplied by label (`moment: "..."`) or positionally, past the declared parameters in `using` order; a row that supplies neither observes the canonical defaults
 
 Contextual functions remain deterministic — the same inputs always produce the same outputs.
 

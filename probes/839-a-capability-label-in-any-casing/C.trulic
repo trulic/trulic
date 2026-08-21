@@ -1,0 +1,24 @@
+module Probe.CapCase
+
+// A verify row's capability label is free text: `compile check` accepts every
+// casing, so every casing must reach the host. The emitted parameter is built
+// from the DECLARED name (`moment`), and codegen camel-cased the LABEL rather
+// than the declaration — `MOMENT:` became the C# named argument `mOMENT`, which
+// names no parameter, so analysis was clean and Roslyn refused the call.
+//
+// The slot's type is the same fact: the parameter is `DateTimeOffset`, which is
+// what Trulic's `Instant` maps to, so the row coerces through `Instant` and not
+// through `DateTime`.
+
+type UserId: String
+  check value.length > 0 rejects InvalidUserId("User ID cannot be empty")
+
+contextual CreateAuditStamp(userId: UserId): String
+  using [Moment, CauseId]
+  verify "audit stamp" {
+    ("user-1", MOMENT: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001") == "user-1"
+    ("user-2", moment: "2026-02-01T10:00:00Z", causeid: "10000000-0000-0000-0000-000000000002") == "user-2"
+  }
+{
+  return userId;
+}

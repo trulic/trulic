@@ -149,6 +149,7 @@ internal sealed class ModuleAnalysis
     // whose return type is GENERIC, is removed so the call un-types and every
     // consumer refuses honestly rather than reason over the wrong domain (#603).
     private readonly IReadOnlyDictionary<string, string> _callReturnTypes;
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<ParamDecl?>> _callParameterSlots;
 
     // The BUILT-IN type names this module's scope rebinds to a declaration of
     // its own (or one an import brings). A resolver that SYNTHESISES such a
@@ -177,6 +178,7 @@ internal sealed class ModuleAnalysis
         IReadOnlyCollection<string> declaredAggregates,
         IReadOnlyCollection<string> declaredNonAggregates,
         IReadOnlyDictionary<string, string> callReturnTypes,
+        IReadOnlyDictionary<string, IReadOnlyList<ParamDecl?>> callParameterSlots,
         IReadOnlyCollection<string> reboundBuiltInNames,
         IReadOnlyCollection<string> declarationClaimedBuiltInNames)
     {
@@ -195,6 +197,7 @@ internal sealed class ModuleAnalysis
         _declaredAggregates = declaredAggregates;
         _declaredNonAggregates = declaredNonAggregates;
         _callReturnTypes = callReturnTypes;
+        _callParameterSlots = callParameterSlots;
         _reboundBuiltInNames = reboundBuiltInNames;
         _declarationClaimedBuiltInNames = declarationClaimedBuiltInNames;
     }
@@ -707,8 +710,195 @@ internal sealed class ModuleAnalysis
             withCallReturnTypes
                 ? BuildCallReturnTypes(module, byName, allModules)
                 : new Dictionary<string, string>(StringComparer.Ordinal),
+            BuildCallParameterSlots(module, byName),
             VariantDomains.ReboundBuiltInNames(module, byName),
             VariantDomains.DeclarationClaimedBuiltInNames(module, byName));
+    }
+
+    /// <summary>
+    /// The declared PARAMETER slots of the function a call target names, or
+    /// <see langword="null"/> when this module cannot resolve the spelling to
+    /// exactly one function's signature. Declined, never guessed.
+    /// <para>
+    /// One entry per declared parameter, in order. An entry is
+    /// <see langword="null"/> where THAT slot alone has no answer this module
+    /// can state, so a caller reads the slot it is asking about and nothing
+    /// else. A slot declines on its own because the facts that spoil one are
+    /// properties of one parameter's declared type, and a signature-wide
+    /// decline would silence the plain slots beside it — a false negative on a
+    /// position the emitter has already committed to.
+    /// <c>NumericNarrowingAnalyzerTests.EveryDoor_AnswersIdentityPerSlot</c>
+    /// crosses that against every door.
+    /// </para>
+    /// <para>
+    /// This is the SLOT question, not the value question, so it declines on a
+    /// different set than <see cref="CallReturnTypeName"/>: a <c>rejects</c>,
+    /// <c>extern</c>, generic-returning or emitting callee still declares its
+    /// parameters plainly, and those poisons are about what a call's VALUE is.
+    /// </para>
+    /// <para>
+    /// One syntax spells a function call, a variant construction, an error
+    /// form, a record construction and a pattern destructuring (ADR-0030) — and
+    /// that sharing is NOT a reason to withhold an answer here. A key exists in
+    /// this index only where the import discipline admits it: the qualifier
+    /// comes from <c>ImportBindings.QualifiersOf</c> and the name passes the
+    /// import's selective list, which is the same reader the emitters use to
+    /// decide what a qualified spelling names. So a spelling this index answers
+    /// for is one the emitter lowers as a call to that function.
+    /// <c>CallSpellingResolutionTests</c> measures that against what
+    /// <c>ExpressionEmitter</c> lowers, and records the collision class where
+    /// the emitter's two doors resolve one spelling in opposite directions.
+    /// </para>
+    /// <para>
+    /// This is the call half of what <b>#763</b> prescribes — one owner
+    /// answering "what type does this position declare?" that every position
+    /// consults. The pattern half is <c>Binding.PatternSlots</c>, and
+    /// <c>NumericNarrowingAnalyzerTests.EverySyntaxDoor…</c> is the derived
+    /// gate over the positions for this subset. Anyone continuing #763 extends
+    /// those rather than building a third owner.
+    /// </para>
+    /// </summary>
+    public IReadOnlyList<ParamDecl?>? CallParameterSlots(AstNode target) => target switch
+    {
+        IdentifierExpr id =>
+            _callParameterSlots.TryGetValue(id.Name, out var bare) ? bare : null,
+        QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
+            _callParameterSlots.TryGetValue(string.Join(".", q.Parts), out var qualified)
+                ? qualified : null,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Indexes the declared parameter list of every function this module can
+    /// NAME, under every spelling it can write it — the same visibility and
+    /// spelling discipline as <see cref="BuildCallReturnTypes"/>, read from the
+    /// same import owner so the two cannot disagree about what names an import.
+    /// </summary>
+    private static Dictionary<string, IReadOnlyList<ParamDecl?>> BuildCallParameterSlots(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        var slots = new Dictionary<string, IReadOnlyList<ParamDecl?>>(StringComparer.Ordinal);
+        var poisoned = new HashSet<string>(StringComparer.Ordinal);
+
+        // Each parameter kept only if ITS OWN declared type name means the same
+        // declaration in the consuming module as where the function was
+        // written; the others stand. A parameter's type name drifts across
+        // scopes for exactly the reason a RETURN type's does — the index
+        // carries a bare name and every consumer re-resolves it in ITS scope —
+        // so a library `Sink(k: Count)` over `type Count: Decimal`, read by a
+        // consumer declaring its own `type Count: Integer`, would answer about
+        // a slot the callee never declares. Asks the ownership owner, exactly
+        // as `IdentityPreserved` does for the return type.
+        //
+        // Per SLOT, because identity is a fact about one parameter's type name.
+        // A return type is one type and its drift spoils the whole answer; a
+        // signature is a list, and discarding it for one entry silences the
+        // plain slots beside it — a false negative on a position the emitter
+        // has already committed to.
+        IReadOnlyList<ParamDecl?> PreservedSlots(FunctionDecl fn, ModuleDecl declaringModule)
+        {
+            if (ReferenceEquals(declaringModule, module)) return fn.Params;
+            var kept = new List<ParamDecl?>(fn.Params.Count);
+            foreach (var p in fn.Params)
+            {
+                var declared = VariantDomains.TypeDeclaringModule(declaringModule, p.Type.Name, byName);
+                var used = VariantDomains.TypeDeclaringModule(module, p.Type.Name, byName);
+                var agrees = declared is null
+                    ? used is null
+                    : used is not null && string.Equals(declared.Name, used.Name, StringComparison.Ordinal);
+                kept.Add(agrees ? p : null);
+            }
+            return kept;
+        }
+
+        void Offer(string key, FunctionDecl fn, ModuleDecl declaringModule)
+        {
+            // A GENERIC parameter is NOT poisoned, and this is where the
+            // parallel with the return index genuinely stops. A generic return
+            // poisons because the index carries a bare NAME, so a consumer
+            // reading `Option` without its argument mis-types a match domain.
+            // A slot carries the whole `TypeRef`, arguments included, so a
+            // consumer sees `List<String>` and answers about it correctly.
+            var offered = PreservedSlots(fn, declaringModule);
+            if (slots.TryGetValue(key, out var seen))
+            {
+                if (!SameSignature(seen, offered))
+                    poisoned.Add(key);
+                return;
+            }
+            slots[key] = offered;
+        }
+
+        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+            Offer(fn.Name, fn, module);
+
+        foreach (var import in module.Imports)
+        {
+            if (!byName.TryGetValue(import.ModulePath, out var source)
+                || ReferenceEquals(source, module))
+            {
+                continue;
+            }
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
+            foreach (var fn in source.Declarations.OfType<FunctionDecl>())
+            {
+                if (selected is not null && !selected.Contains(fn.Name))
+                    continue;
+                Offer(fn.Name, fn, source);
+                foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                    Offer(qualifier + "." + fn.Name, fn, source);
+            }
+        }
+
+        // NOTHING is poisoned here for sharing a spelling with a constructor
+        // form. What makes that safe is the VISIBILITY DISCIPLINE this index
+        // and the emitter genuinely share: a key exists here only because
+        // `ImportBindings.QualifiersOf` admits that qualifier and the import's
+        // selective list admits that name — the same reader `ExpressionEmitter`
+        // and `CSharpEmitter` use to decide what a qualified spelling names,
+        // pinned by `ImportBindingsAgreementTests`. A spelling this index
+        // answers for is one the emitter lowers as a call to that function, so
+        // withholding the answer contradicted what is emitted and silenced the
+        // check on a position that then reached Roslyn.
+        //
+        // It is NOT `VariantConstructionAnalyzer.VariantCallResolver`. That
+        // resolver applies its shadowing set to BARE names only; its qualified
+        // arm reads `ByQualified` off the last two segments with no shadowing
+        // and no import-qualifier check, so it calls a spelling a construction
+        // that the emitter lowers as a call
+        // (`probes/839-an-import-qualifier-read-as-a-variant-owner`). It is an
+        // emit-time suppression predicate, not the owner of what a spelling
+        // names. `CallSpellingResolutionTests` measures where the two agree and
+        // where they do not; `probes/763-a-function-and-a-variant-share-a-spelling`
+        // pins which declaration the emitted code selects.
+
+        foreach (var key in poisoned)
+            slots.Remove(key);
+        return slots;
+    }
+
+    /// <summary>Whether two offers of one spelling declare the same slots. A
+    /// declined slot matches only another declined slot: two functions one name
+    /// claims are interchangeable at a position only where both state it.
+    /// </summary>
+    private static bool SameSignature(IReadOnlyList<ParamDecl?> a, IReadOnlyList<ParamDecl?> b)
+    {
+        if (a.Count != b.Count)
+            return false;
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (a[i] is not { } left || b[i] is not { } right)
+            {
+                if (a[i] is not null || b[i] is not null)
+                    return false;
+                continue;
+            }
+            if (!SameDeclaredType(left.Type, right.Type))
+                return false;
+        }
+        return true;
     }
 
     /// <summary>
@@ -1145,7 +1335,8 @@ internal sealed class ModuleAnalysis
     // Resolve an alias by name, preferring the current module's declaration so a
     // local alias always wins a cross-module name clash, then falling back to any
     // alias imported into scope. Only the module-VC resolution paths use this;
-    // the proof / conjecture encoders read the module-scoped AliasesByName.
+    // the proof encoder and the conjecture sampler read the module-scoped
+    // AliasesByName.
     private TypeAliasDecl? LookupAlias(string name) =>
         AliasesByName.TryGetValue(name, out var local) ? local
         : _allAliasesByName.TryGetValue(name, out var imported) ? imported

@@ -1,0 +1,3 @@
+status: rejected TRULIC2076
+issue: #763
+agreement-pin: a generic parameter in an unrelated slot must not change how the call's spelling resolves

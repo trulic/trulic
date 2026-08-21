@@ -172,9 +172,18 @@ public static class AliasMixingAnalyzer
 
     /// <summary>Resolves a call target to its declaring function (the binder's
     /// module-local <see cref="ModuleAnalysis.FunctionsByName"/> first, then
-    /// imported / alias-qualified through the symbol table), mirroring
-    /// <c>NumericNarrowingAnalyzer.ResolveCallee</c>. Non-function targets
-    /// return <c>null</c> and are not argument-checked.</summary>
+    /// imported / alias-qualified through the symbol table). Non-function
+    /// targets return <c>null</c> and are not argument-checked.
+    /// <para>
+    /// Resolution is by NAME and arity, which ADR-0030's shared call syntax
+    /// makes an unsound question in general — a spelling a variant or error
+    /// form also claims names no single declaration.
+    /// <c>ModuleAnalysis.CallParameterSlots</c> is the owner that answers it
+    /// from the declarations. This walk rides <c>CodeRootEnumerator</c>, so
+    /// specification rows and transition heads are out of its reach and no
+    /// wrong diagnostic has been produced from it; routing it through the owner
+    /// belongs to #763 with the other surviving name-resolvers, not here.
+    /// </para></summary>
     private static FunctionDecl? ResolveCallee(
         AstNode target,
         IReadOnlyDictionary<string, FunctionDecl> functions,

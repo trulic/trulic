@@ -1,0 +1,9 @@
+module Acme.Signal
+
+pure Ready(k: Decimal): Decimal
+  verify "identity" {
+    (1.0) == 1.0
+  }
+{
+  return k;
+}

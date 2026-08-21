@@ -1,0 +1,3 @@
+status: rejected TRULIC2076
+issue: #763
+agreement-pin: a union and an error variant of arity two must both leave the spelling alone

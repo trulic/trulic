@@ -11,13 +11,6 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public sealed partial class TypeChecker
 {
-    // Seed was withdrawn (ADR-0017): its only documented consumption API
-    // (Seed.nextInteger via tuple destructuring) never existed, so `using [Seed]`
-    // now resolves to the unknown-capability diagnostic like any other typo.
-    private static readonly HashSet<string> ValidCapabilities = new()
-    {
-        "Moment", "CauseId"
-    };
 
     private readonly SymbolTable _symbols;
     private readonly IReadOnlyList<ModuleDecl>? _allModules;
@@ -632,7 +625,7 @@ public sealed partial class TypeChecker
         // Capabilities
         foreach (var cap in func.Capabilities)
         {
-            if (!ValidCapabilities.Contains(cap))
+            if (!Capabilities.Declared.Contains(cap))
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.InvalidCapability,

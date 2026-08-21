@@ -1,0 +1,3 @@
+status: rejected TRULIC2076
+issue: #839
+agreement-pin: a parameter the claim does not quantify types exactly as a quantified one does

@@ -1,0 +1,5 @@
+module Test.LibV
+
+shape Crate {
+  Weight: Integer
+}

@@ -1,0 +1,5 @@
+module Alpha.LibA
+
+shape Box {
+  Size: Integer
+}

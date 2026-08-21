@@ -1,0 +1,7 @@
+module Test.LibF
+
+type Count: Decimal
+
+shape Box {
+  Value: Count
+}

@@ -1,0 +1,3 @@
+status: rejected TRULIC2076
+issue: #839
+agreement-pin: an untyped forall binding must type exactly as the spelled-out one does

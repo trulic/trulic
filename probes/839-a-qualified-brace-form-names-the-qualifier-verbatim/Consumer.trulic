@@ -1,0 +1,21 @@
+module Probe.Verbatim
+
+import Test.LibV as V { Crate }
+
+// Not the numeric-narrowing rule's, and no diagnostic of it is involved — the
+// program divides nowhere. A brace form qualified by an import ALIAS (or by the
+// module path's last segment) is lowered with the qualifier written verbatim —
+// `new V.Crate(...)` — and `V` names no C# namespace, so analysis is clean and
+// Roslyn reports CS0246. The full module path is the one qualifier that
+// survives, because it is also the emitted namespace.
+//
+// Recorded here rather than filed: the same brace-form resolution is #763's,
+// and this is a second face of it.
+
+pure Make(n: Integer): Crate
+  verify "makes" {
+    (4) is { Weight: 4 }
+  }
+{
+  return V.Crate { Weight: n };
+}

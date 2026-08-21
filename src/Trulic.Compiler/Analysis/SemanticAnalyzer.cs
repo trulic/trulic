@@ -479,7 +479,7 @@ public sealed class SemanticAnalyzer
         // module's symbol table so alias chains (`type Quantity: Integer`) and
         // construction field types resolve as the emitter resolves them.
         foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, NumericNarrowingAnalyzer.Analyze(module, tables[module.Name]));
+            AddModuleDiagnostics(module.Name, NumericNarrowingAnalyzer.Analyze(module, tables[module.Name], rewrittenModules));
 
         // Phase 19: forbid `==` / `!=` on a trait-typed operand (#397 case 4).
         // Traits lower to bare interfaces with no declared equality, so the
