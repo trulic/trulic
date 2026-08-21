@@ -17,7 +17,9 @@ env:
   # Capture a crash dump when the runtime/test host aborts on a native fault —
   # the recurring Z3-load segfault (exit 139) otherwise dies with no stack
   # (#524). createdump handles SIGSEGV too when this is set, so a native Z3
-  # crash in the test host yields a triage dump uploaded below on failure.
+  # crash in the test host yields a dump. It is uploaded below on failure.
+  # Type 2 is a Heap dump (1=Mini, 2=Heap, 3=Triage, 4=Full). Heap keeps the
+  # managed state a native Z3 fault needs.
   DOTNET_DbgEnableMiniDump: '1'
   DOTNET_DbgMiniDumpType: '2'
   DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
@@ -232,6 +234,11 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Create crash-dump directory
+        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
+        # target directory to exist before a native test-host fault (#524).
+        run: mkdir -p dumps
+
       - name: Restore dependencies
         run: dotnet restore src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
 
@@ -242,6 +249,20 @@ jobs:
         env:
           TZ: ${{ matrix.tz }}
         run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release
+
+      - name: Upload crash dumps
+        # A zone name carries a slash, which an artifact name refuses, so the
+        # matrix index names the cell. The index is positional: it maps to a
+        # zone only through the matrix order in this file at that run.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-dumps-timezone-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dumps/**
+            **/*.dmp
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The SMT/Z3 verification suite, sharded across independent runners. It is
   # fully serialized within a process (Z3 native-init race, #524) and has no
