@@ -602,6 +602,49 @@ public class WorkflowCrashDumpTests
         Assert.Equal(NoCreate, Report(yaml));
     }
 
+    // ---- Where the create lands is not checked yet (#833) --------------------
+
+    /// <summary>
+    /// A container carries its own working directory, so <c>mkdir -p dumps</c>
+    /// makes <c>/work/dumps</c> while <c>DOTNET_DbgMiniDumpName</c> still names
+    /// the workspace. The dump is written where nothing was created, and the
+    /// upload collects an empty directory. This is the failure #806 reports,
+    /// reached by a spelling the ordering gate credits.
+    /// </summary>
+    /// <remarks>
+    /// This is an eleventh member of the family #833 records. It repeats the
+    /// mistake of the other ten. A path that is not the workspace root is
+    /// read as if it were. The reader never looks at <c>container</c>.
+    /// <para>
+    /// The fixture is synthetic on purpose. A test reading the committed
+    /// workflows would pass as soon as those four files are correct.
+    /// Unskipping it later would then certify nothing.
+    /// </para>
+    /// <para>
+    /// This test fails today when the skip is removed. That was measured
+    /// rather than assumed. It asserts only that the job is reported, so it
+    /// holds whether #833 resolves the path or refuses the spelling.
+    /// </para>
+    /// </remarks>
+    [Fact(Skip = "Requires #833: the gate does not verify where the create lands")]
+    public void AContainerWorkingDirectory_MovesTheCreateOffTheWorkspace()
+    {
+        var yaml = CompleteJob.Replace(
+            "    runs-on: ubuntu-latest\n",
+            "    runs-on: ubuntu-latest\n"
+            + "    container:\n"
+            + "      image: mcr.microsoft.com/dotnet/sdk:9.0\n"
+            + "      options: --workdir /work\n",
+            StringComparison.Ordinal);
+
+        Assert.NotEqual(CompleteJob, yaml);
+
+        var report = Report(yaml);
+
+        Assert.NotEqual("", report);
+        Assert.Contains("ci.yml job 'suites'", report, StringComparison.Ordinal);
+    }
+
     // ---- Conditions that survive a failure -----------------------------------
 
     [Theory]
