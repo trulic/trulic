@@ -5,7 +5,7 @@ module Probe.TimeTypeLiteralSpellings
 // call nothing declares (#677). This probe pins that they are clean now.
 //
 // The `DateTime` text carries no zone. A zone there is TRULIC2109, which
-// `TimeTypeLiteralTests` asserts.
+// `TimeTypeSetTests` asserts.
 pure Epoch(): Instant
   verify "the instant spelling" {
     () == Instant("2026-01-01T00:00:00Z")

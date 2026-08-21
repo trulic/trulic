@@ -20,12 +20,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// text, so nothing resolves it. The same holds for a probe directory.</para>
 ///
 /// <para>This test closes those two gaps. It reads every comment-bearing file
-/// under <c>src/</c> — <c>.cs</c>, <c>.trulic</c> and the project files alike —
-/// and every live Markdown design surface. It collects each token that names a
-/// test type and each <c>probes/</c> path, then resolves them against what the
-/// projects actually compile and what the corpus actually runs. Those two sets
-/// are narrower than the files it reads, deliberately: see
-/// <see cref="CompiledFiles"/>.</para>
+/// in the tree — source, probe modules, workflows, project files and Markdown
+/// alike — and collects each token naming a test type and each <c>probes/</c>
+/// path. It resolves them against what the projects actually compile and what
+/// the corpus actually runs. Those two sets are narrower than the files it
+/// reads, deliberately: see <see cref="CompiledFiles"/>.</para>
 ///
 /// <para><b>The limit.</b> No gate here finds an uncited paraphrase. See
 /// <see cref="Citation_LimitIsRecordedNotHidden"/> for the evidence.</para>
@@ -33,6 +32,10 @@ namespace Trulic.Compiler.Tests.E2E;
 public class CitationIntegrityTests
 {
     private static readonly Regex TestTypeCitation = new(@"\b([A-Z]\w*Tests)\b", RegexOptions.Compiled);
+    private static readonly Regex DefaultItemExcludes = new(
+        @"<DefaultItemExcludes>([^<]*)</DefaultItemExcludes>",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     private static readonly Regex CompileRemove = new(
         @"<Compile\s+Remove=""([^""]+)""", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
@@ -81,8 +84,8 @@ public class CitationIntegrityTests
     {
         // A probe is a DIRECTORY, because that is what ProbeCorpusTests runs.
         // A same-named file left behind by a deleted probe would otherwise keep
-        // this green while nothing executes it. probes/README.md is a file and
-        // a real citation target, so it is named rather than glob-accepted.
+        // this green while nothing executes it. The corpus documentation is the
+        // one exception, so every Markdown file beside the probes counts too.
         var probesDir = Path.Combine(GoldenFile.RepoRoot(), "probes");
         var probes = Directory
             .EnumerateDirectories(probesDir)
@@ -103,21 +106,24 @@ public class CitationIntegrityTests
             {
                 var name = match.Groups[1].Value.TrimEnd('.', ',', ';', ')');
                 var end = match.Index + match.Length;
+
+                // A glob names a family. A trailing hyphen at end of line is a
+                // citation the author wrapped. Both are a prefix, and both rot
+                // the same way: when no probe carries that prefix any more.
                 var isGlob = end < text.Length && text[end] == '*';
+                var isWrapped = end == text.Length && name.EndsWith('-');
                 if (name.Length == 0)
                 {
                     continue;
                 }
 
                 cited++;
-                if (isGlob)
+                if (isGlob || isWrapped)
                 {
-                    // A glob is a citation too. It holds while the corpus keeps a
-                    // probe it names, and it rots the same way when none is left.
                     if (!probes.Any(entry => entry.StartsWith(name, StringComparison.Ordinal)))
                     {
                         report.AppendLine(
-                            $"{Show(path)}:{line} cites probe glob '{name}', which matches no probe.");
+                            $"{Show(path)}:{line} cites probe '{name}', which prefixes no probe.");
                     }
                 }
                 else if (!probes.Contains(name))
@@ -141,56 +147,91 @@ public class CitationIntegrityTests
     /// share no phrase beyond the subject noun. A lexical rule wide enough to
     /// join them fires on ordinary prose.
     ///
-    /// <para>This counts the corpus the figure names — comment lines under
-    /// <c>src/</c>, not Markdown — and reports the ratio it implies. It guards
-    /// nothing, and reading it as a health check on the extractors would be the
-    /// aggregate-vacuity error this repository has already made once. The floor
-    /// that guards each extractor lives inside that extractor's own test.</para>
+    /// <para>It counts C# comment lines carrying that vocabulary, which is the
+    /// corpus #813's figure named. The bound is a COARSE FLOOR and not evidence
+    /// for any particular figure — dividing by a literal three would have been
+    /// the same floor wearing a ratio. It fires only if the corpus collapses,
+    /// at which point the question is worth re-opening. The number a reader
+    /// wants is in the message, recomputed every run.</para>
+    ///
+    /// <para>It guards nothing else. Reading it as a health check on the
+    /// extractors would be the aggregate-vacuity error this repository has
+    /// already made once. The floor that guards each extractor lives inside
+    /// that extractor's own test.</para>
     /// </summary>
     [Fact]
     public void Citation_LimitIsRecordedNotHidden()
     {
         string[] genericVocabulary = ["refuse", "surface", "member"];
 
-        var candidates = CommentsInSource()
+        var commentLines = CommentsInSource()
+            .Where(c => Path.GetExtension(c.Path) == ".cs")
             .Select(c => c.Text)
             .Where(t => t.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 5)
             .Count(t => genericVocabulary.Any(word =>
                 t.Contains(word, StringComparison.OrdinalIgnoreCase)));
 
-        // Three surfaces is what #813 measured, and it is the numerator the
-        // ratio is about. The assertion is on the RATIO, so shrinking the
-        // corpus cannot quietly turn a bad detector into an acceptable one.
-        var noisePerSignal = candidates / 3;
-
         Assert.True(
-            noisePerSignal >= 100,
-            $"A detector on that vocabulary triages {candidates} comment lines to find three, "
-            + $"a ratio of {noisePerSignal} to 1. If that ratio has collapsed, the corpus changed "
-            + "enough that a paraphrase gate is worth re-opening. Do not lower this to pass.");
+            commentLines >= 500,
+            $"A detector on this vocabulary would triage {commentLines} comment lines to reach "
+            + "the three restatements #813 found. That is the reason a paraphrase gate is "
+            + "declined. If this floor has fired, the corpus shrank enough to re-open it.");
     }
 
     /// <summary>
-    /// The pin under <see cref="CompiledFiles"/>. A generated snapshot declares
-    /// a type whose name ends in Tests, and no assembly runs it, so a citation
-    /// to one must not resolve. This fails if the exclusions stop being read.
+    /// The pin under <see cref="CompiledFiles"/>. Every exclusion route this
+    /// repository uses gets a row, because a route nobody pins is a route that
+    /// can be dropped while this stays green.
     /// </summary>
     [Fact]
     public void CompiledSet_HonoursEachProjectsExclusions()
     {
+        var compiled = CompiledFiles().ToHashSet(StringComparer.Ordinal);
         var citable = CitableTypeNames();
 
+        // Route 1: Compile Remove, forward-slash glob. These names are declared
+        // in generated snapshots that no assembly runs.
         foreach (var excluded in new[] { "DoubleTests", "IncrementTests", "SafeRootTests" })
         {
             Assert.False(
                 citable.Contains(excluded),
-                $"'{excluded}' is declared only in a directory its project removes from "
-                + "compilation, so nothing runs it and no citation to it can be honest. "
-                + "The Compile Remove derivation has stopped working.");
+                $"'{excluded}' is declared only where its project removes it from compilation, "
+                + "so nothing runs it and no citation to it can be honest.");
         }
 
-        // The same derivation must still admit a type that IS compiled.
+        // Route 2: Compile Remove, BACKSLASH glob. This directory declares no
+        // test-shaped name, so only a file check exercises the separator
+        // normalisation — without this row, dropping it stays green.
+        AssertNotCompiled(compiled, "src/Trulic.Compiler.Tests.E2E/AliasChainGoldens/foreign-terminal.cs");
+
+        // Route 3: DefaultItemExcludes, which removes whole subtrees before the
+        // default globs run. No file pins this: each excluded subtree holds its
+        // own project, which legitimately compiles what the parent drops. So
+        // the pin is on the READING of the property.
+        var subtreeExcluder = Path.Combine(
+            GoldenFile.RepoRoot(), "src", "Trulic.Testing.Tests", "Trulic.Testing.Tests.csproj");
+        var patterns = CompileExclusions(subtreeExcluder);
+
+        foreach (var dropped in new[] { "Adopter/X.cs", "Dogfood/X.cs", "Child/X.cs" })
+        {
+            Assert.True(
+                patterns.Any(pattern => pattern.IsMatch(dropped)),
+                $"'{dropped}' is inside a DefaultItemExcludes subtree, and the derivation no "
+                + "longer matches it. That property has stopped being read.");
+        }
+
+        // The same derivation must still admit what IS compiled.
         Assert.Contains("CitationIntegrityTests", citable);
+    }
+
+    private static void AssertNotCompiled(HashSet<string> compiled, string relative)
+    {
+        var path = Path.Combine(GoldenFile.RepoRoot(), relative.Replace('/', Path.DirectorySeparatorChar));
+        Assert.True(File.Exists(path), $"the pin names '{relative}', which no longer exists");
+        Assert.False(
+            compiled.Contains(path),
+            $"'{relative}' is excluded from compilation by its project, but the derivation "
+            + "counted it. An exclusion route has stopped being read.");
     }
 
     /// <summary>
@@ -238,18 +279,15 @@ public class CitationIntegrityTests
     /// "What types exist to be cited?" — the files the projects actually
     /// compile, so a type nothing builds cannot satisfy a citation.
     ///
-    /// <para>Derived from each project's own <c>Compile Remove</c> rather than
-    /// from a list here. Two directories of generated snapshots are excluded
-    /// that way today, and they declare test-shaped type names that no assembly
-    /// runs; <see cref="CompiledSet_HonoursEachProjectsExclusions"/> names them
-    /// and fails if they become citable. A plain glob would let a citation to
-    /// one of those pass. The next artifact directory someone excludes is
-    /// picked up with no edit to this file.</para>
+    /// <para>Derived from each project's own exclusions rather than from a list
+    /// here. A directory of generated snapshots declares test-shaped type names
+    /// that no assembly runs, and a plain glob would let a citation to one of
+    /// those pass. The next subtree someone excludes is picked up with no edit
+    /// to this file, by either route.</para>
     ///
-    /// <para>The residual limit: only <c>Compile Remove</c> is read, which is
-    /// how this repo excludes a generated source.
-    /// <see cref="CompiledSet_HonoursEachProjectsExclusions"/> fails if that
-    /// stops being true.</para>
+    /// <para>Both exclusion routes are read: <c>Compile Remove</c> and
+    /// <c>DefaultItemExcludes</c>. <see cref="CompiledSet_HonoursEachProjectsExclusions"/>
+    /// pins one of each, so dropping either route turns it red.</para>
     /// </summary>
     private static IEnumerable<string> CompiledFiles()
     {
@@ -257,7 +295,7 @@ public class CitationIntegrityTests
             Path.Combine(GoldenFile.RepoRoot(), "src"), "*.csproj", SearchOption.AllDirectories))
         {
             var directory = Path.GetDirectoryName(project)!;
-            var removals = CompileRemovals(project);
+            var removals = CompileExclusions(project);
 
             foreach (var path in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
             {
@@ -276,10 +314,10 @@ public class CitationIntegrityTests
     }
 
     /// <summary>
-    /// The files a project removes from compilation. A generated snapshot is
+    /// The files a project takes out of a compilation. A generated snapshot is
     /// not an authored surface: nobody maintains its text, and a name inside it
-    /// is emitted rather than cited. So it supplies no citable type and holds
-    /// no citation either. One derivation answers both.
+    /// is emitted rather than cited. So it supplies no citable type, and it is
+    /// not read as a citation site either. One derivation answers both.
     /// </summary>
     private static HashSet<string> ExcludedFromCompilation()
     {
@@ -288,7 +326,7 @@ public class CitationIntegrityTests
             Path.Combine(GoldenFile.RepoRoot(), "src"), "*.csproj", SearchOption.AllDirectories))
         {
             var directory = Path.GetDirectoryName(project)!;
-            var removals = CompileRemovals(project);
+            var removals = CompileExclusions(project);
             if (removals.Count == 0)
             {
                 continue;
@@ -307,12 +345,32 @@ public class CitationIntegrityTests
         return excluded;
     }
 
-    private static List<Regex> CompileRemovals(string project)
+    /// <summary>
+    /// Every way this repository takes a source file out of a compilation.
+    /// <c>Compile Remove</c> drops named files. <c>DefaultItemExcludes</c>
+    /// drops whole subtrees before the default globs ever see them, which is
+    /// how the fixture projects under a test project are kept out. Reading one
+    /// and not the other lets a type nothing compiles satisfy a citation.
+    /// </summary>
+    private static List<Regex> CompileExclusions(string project)
     {
-        var patterns = new List<Regex>();
-        foreach (Match match in CompileRemove.Matches(File.ReadAllText(project)))
+        var text = File.ReadAllText(project);
+        var globs = CompileRemove.Matches(text).Select(m => m.Groups[1].Value).ToList();
+
+        foreach (Match match in DefaultItemExcludes.Matches(text))
         {
-            var glob = match.Groups[1].Value.Replace('\\', '/');
+            // The property is a semicolon list and carries inherited values
+            // through $(DefaultItemExcludes); only the literal globs matter.
+            globs.AddRange(match.Groups[1].Value
+                .Split(';', StringSplitOptions.RemoveEmptyEntries)
+                .Select(part => part.Trim())
+                .Where(part => part.Length > 0 && !part.StartsWith("$(", StringComparison.Ordinal)));
+        }
+
+        var patterns = new List<Regex>();
+        foreach (var raw in globs)
+        {
+            var glob = raw.Replace('\\', '/');
             var expression = "^" + Regex.Escape(glob)
                 .Replace(@"\*\*/", "(.*/)?")
                 .Replace(@"\*\*", ".*")
@@ -325,24 +383,29 @@ public class CitationIntegrityTests
     }
 
     /// <summary>
-    /// "Where do citations live?" — every comment-bearing file under
-    /// <c>src/</c>, which is a wider set than the compiled one. A generated
-    /// snapshot cannot supply a citable name but can still carry a citation,
-    /// and a <c>.trulic</c> module or a project file carries one too.
+    /// "Where do citations live?" — every comment-bearing file in the tree,
+    /// which is a wider set than the compiled one. A citation is prose, and
+    /// prose is not confined to the projects: a probe module, a workflow and a
+    /// project file each carry one.
+    ///
+    /// <para>Derived from the repository root for the same reason the Markdown
+    /// side is. Rooting this at <c>src/</c> was an allow-list wearing a glob,
+    /// and it omitted a probe whose citation had already rotted.</para>
     /// </summary>
     private static IEnumerable<string> CommentBearingFiles()
     {
-        var root = Path.Combine(GoldenFile.RepoRoot(), "src");
         var generated = ExcludedFromCompilation();
 
-        foreach (var path in Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories))
+        foreach (var path in Directory.EnumerateFiles(
+            GoldenFile.RepoRoot(), "*.*", SearchOption.AllDirectories))
         {
-            if (IsBuildArtifact(path) || generated.Contains(path))
+            if (IsBuildArtifact(path) || generated.Contains(path) || !InScope(path))
             {
                 continue;
             }
 
-            if (Path.GetExtension(path) is ".cs" or ".trulic" or ".csproj" or ".props" or ".targets")
+            if (Path.GetExtension(path) is ".cs" or ".trulic" or ".csproj"
+                or ".props" or ".targets" or ".yml" or ".yaml")
             {
                 yield return path;
             }

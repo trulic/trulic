@@ -139,9 +139,9 @@ public class PackageLayoutTests : IClassFixture<PackageLayoutTests.Fixture>
 /// costs the gate nothing: resolving a <c>cref</c> is a compile-time effect of
 /// <c>GenerateDocumentationFile</c>, which stays on.
 ///
-/// <para>Measured: the property removes six documentation files, about two
-/// megabytes uncompressed. Nothing asserted that before this test, so the
-/// setting could have been dropped or silently stopped working.</para>
+/// <para>Nothing asserted this before, so the setting could have been dropped
+/// or silently stopped working. The failure message lists whatever XML it
+/// found, which is the number a reader needs and cannot go stale.</para>
 /// </summary>
 [Collection(OutOfProcessBuilds.Name)]
 public class CliPackageLayoutTests : IClassFixture<CliPackageLayoutTests.Fixture>
@@ -154,6 +154,11 @@ public class CliPackageLayoutTests : IClassFixture<CliPackageLayoutTests.Fixture
     public void The_Tool_Package_Ships_No_Documentation_Xml()
     {
         Assert.True(_fixture.PackSucceeded, _fixture.PackLog);
+
+        // Without this the test passes having inspected nothing: pack can exit
+        // 0 while the nupkg glob matches none, leaving Entries empty and an
+        // "is empty" assertion trivially true.
+        Assert.NotEmpty(_fixture.Entries);
 
         var docs = _fixture.Entries
             .Where(entry => entry.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
