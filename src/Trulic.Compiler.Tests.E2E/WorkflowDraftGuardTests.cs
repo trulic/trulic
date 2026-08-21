@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// Fails when a pull-request workflow can spend runner minutes it does not owe:
 /// a job that runs on a draft, a trigger that never fires when the draft is
-/// marked ready, or a superseded head left to run to completion (#846, #802).
+/// marked ready, or a superseded head left to run to completion.
 /// The gate derives the workflow set from the directory. A new pull-request
 /// workflow crosses it with no edit here.
 /// </summary>

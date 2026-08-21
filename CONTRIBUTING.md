@@ -37,20 +37,98 @@ dotnet build src/Trulic.sln
 
 ## Running Tests
 
+Run one project at a time:
+
 ```bash
-# Run all tests
-dotnet test src/Trulic.sln
-
-# Or, run test projects individually:
-# Unit tests
+dotnet test src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj
+dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj
 dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj
-
-# LSP tests
-dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj
-
-# E2E tests (full pipeline on real .trulic files)
 dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
+dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj
+dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj
+dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
 ```
+
+Three rules go with that, and each one exists because breaking it produced a
+wrong answer rather than a slow one.
+
+### Never run `dotnet test src/Trulic.sln`
+
+This page used to present the solution-wide command as "run all tests". It dies
+at a random point roughly half the time. The test host is killed by the
+container's memory cgroup: on the machine where this was measured the limit was
+13.34 GiB and .NET's high-memory threshold sat at 12.89 GiB, leaving about
+450 MB of headroom. Around 10 of the ~12 GB is **native** Z3 memory that
+accumulates across the suite — roughly 8 MB per test over ~1300 verification
+tests, never released.
+
+Solution-wide is worse than per-project rather than merely equivalent, because
+`dotnet test` on a solution runs sibling test hosts in parallel and they all
+share the one cgroup. Per-project runs hand the memory back between projects.
+
+The 31-minute stall people have reported is the same thing seen from outside: a
+process pinned at the memory ceiling, not a slow SMT query.
+
+Nothing on this page fixes that growth; these are all ways of running beside it.
+Verification-shard reliability is tracked under
+[#695](https://github.com/trulic/trulic/issues/695), and the native growth
+itself had no issue of its own when this was written.
+
+### Cap the managed heap
+
+```bash
+DOTNET_GCHeapHardLimit=0x100000000 \
+  dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
+```
+
+`0x100000000` is 4 GiB, expressed in bytes as hex — the variable takes no other
+format. Capping the managed heap keeps the GC from expanding toward a ceiling
+the native allocations have already claimed. On the container where the kill was
+first seen it made runs clean and slightly faster (128–134s capped against
+140–189s uncapped).
+
+Set it per command. It is deliberately **not** configured in
+`Directory.Build.props` or `runtimeconfig`: the numbers behind it come from one
+container, and a repo-wide GC change would apply to every machine, including
+ones nobody measured.
+
+**Measure before trusting a value on a new machine.** The right cap depends on
+how much memory the container actually has. A cap set too low squeezes the
+managed heap while leaving the native Z3 allocations untouched, which trades a
+memory kill for a different one.
+
+### Gate on the exit code, never on the "Passed!" line
+
+An aborted run prints a summary that looks like success:
+
+```
+The active test run was aborted. Reason: Test host process crashed
+
+Passed!  - Failed:     0, Passed:   612, Skipped:     2, Total:   614, Duration: 3 m 36 s
+Test Run Aborted.
+```
+
+That is a real run of `Trulic.Verification.Tests`, which has ~1310 tests. It got
+through 612 of them, the host crashed, and the summary line still says
+`Passed!` with `Failed: 0`. The TRX for such a run records `outcome="Failed"`.
+Anything that greps the summary is fooled; anything that reads `$?` is not. The
+exit code was 1.
+
+That particular crash is not the memory kill above — it is the intermittent
+native fault in the Z3-loading suites, which appeared once in six runs of
+`Trulic.Verification.Tests` here. Both failures reach you the same way: a
+summary line claiming success and a non-zero exit code. Only one of the two is
+worth reading.
+
+So write scripts and CI steps against the exit code:
+
+```bash
+dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
+echo "exit: $?"   # 0, and only 0, means the run finished and passed
+```
+
+Beware pipelines: `dotnet test ... | tail -5` reports `tail`'s exit code, not
+the test host's. Redirect to a file, or read `${PIPESTATUS[0]}`.
 
 CI enforces **97% line coverage** and **92.5% branch coverage**.
 

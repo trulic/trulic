@@ -32,11 +32,11 @@ on:
     # `ready_for_review` is not one of GitHub's default activity types, and the
     # jobs below skip drafts. The two are one mitigation: drop either and pull
     # requests stop being tested at all. WorkflowDraftGuardTests states why,
-    # and holds both together (#802).
+    # and holds both together.
     types: [opened, synchronize, reopened, ready_for_review]
 
 # One run per workflow per ref: a new head cancels the run it superseded rather
-# than letting both finish. WorkflowDraftGuardTests gates this (#802).
+# than letting both finish. WorkflowDraftGuardTests gates this.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -55,7 +55,7 @@ env:
 
 jobs:
   docs-snippets:
-    # Skips drafts; see the `types` note above (#802).
+    # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
