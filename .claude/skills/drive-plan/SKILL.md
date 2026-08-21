@@ -204,10 +204,18 @@ go straight to the hand-off rather than restating it under a second heading.
       (`README.md`).
     Unspecified → default to **Standards & spec** alone and say so. The picks
     go verbatim into every steward brief.
-- **Sort each item by what it *is* — work to build, or a PR that already
-  exists.** For an item that's *already a PR*, the steward skips building and
-  goes straight to the gate on the PR's own head branch — never a fresh branch
-  or a second PR.
+- **Sort each item by what it *is* — work to build, a PR that already
+  exists, or a decision.** For an item that's *already a PR*, the steward
+  skips building and goes straight to the gate on the PR's own head branch —
+  never a fresh branch or a second PR. **A `Decision`-typed issue — or any
+  item whose text asks a direction question or names an unmeasured blast
+  radius — is not buildable and never gets a steward.** Grill the owner on
+  its forks first; where the blast radius is unmeasured, delegate a
+  **read-only measurement** first, so the grill argues from numbers. The
+  decision plus the measurement re-scope it into ordinary gated items. One
+  run put an issue straight into the build loop that said "needs a direction
+  call" and "blast radius unmeasured" in its own text: thirty commits and
+  158 files later it was still open.
 - **Group by cause before you sequence.** A list of issues is a list of
   *symptoms*, and one PR per symptom is the most expensive shape available.
   Read the whole list first and ask, for each item, which single wrong decision
@@ -260,6 +268,15 @@ reading.
   building with it.
 - **Deliberate parallel overlap uses file-ownership contracts**: each brief
   names the files it owns and the files its neighbor owns.
+- **Diff growth trips the same wire as round count.** Every brief names its
+  expected surface; a steward that finds itself roughly **3× past it**, or
+  inside a **subsystem the brief never named**, parks in BLOCKED with the
+  measurement (files touched, subsystems entered, why) and a
+  split/park/continue recommendation — the call is yours, and a drop of
+  promised scope is the owner's. Depth discovered mid-build is real
+  (UNDERNEATH territory), but the choice point is the moment the boundary
+  is crossed, not review round ten: waiting for the round counter is how a
+  three-surface check became an 8,000-line PR.
 - **Communication is one-way by default.** You can message a steward; a cloud
   steward cannot message you. So you *poll*: each reconcile reads every live
   steward's session status summary (its per-turn status line) and the PR
