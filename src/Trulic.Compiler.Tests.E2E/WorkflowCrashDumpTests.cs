@@ -50,6 +50,10 @@ public class WorkflowCrashDumpTests
         "ci.yml job 'suites' runs `dotnet test`, but a default working directory is set, "
         + "so the create cannot be read";
 
+    private const string MovedByContainerOption =
+        "ci.yml job 'suites' runs `dotnet test`, but a container option can move the "
+        + "working directory, so the create cannot be read";
+
     private static string Report(string yaml) =>
         WorkflowCrashDumps.UncoveredJobReport([("ci.yml", yaml)]);
 
@@ -66,20 +70,52 @@ public class WorkflowCrashDumpTests
     /// </remarks>
     private static readonly Dictionary<string, string[]> PinnedRows = new(StringComparer.Ordinal)
     {
+        ["ConditionsThatSurviveAFailure"] =
+            ["AnUploadThatRunsAfterAFailedStep_IsAccepted", "AnUploadThatSkipsFailedRuns_IsReported"],
+        ["ContainerOptions"] =
+            ["AContainerWithNoOptions_StaysInsideTheGate", "AContainerOptionThatCanMoveTheCreate_IsReported"],
         ["DefaultWorkingDirectory"] =
             ["AWorkingDirectoryOnTheWorkflow_IsReported", "AWorkingDirectoryOnTheJob_IsReported"],
+        ["Creates"] =
+            ["ACreateThatIsNotTheExactCommand_IsReported", "ConditionalCreate_IsReported"],
         ["DirectoryOf"] =
             ["DumpDirectory_ComesFromTheConfiguredDumpName", "ADumpNameTheGateCannotRead_IsReported"],
+        ["DumpDirectory"] =
+            ["DumpDirectory_ComesFromTheConfiguredDumpName", "ADumpNameTheGateCannotRead_IsReported"],
+        ["DumpNameKey"] =
+            ["DumpDirectory_ComesFromTheConfiguredDumpName", "ADumpNameTheGateCannotRead_IsReported"],
+        ["DumpNameShape"] =
+            ["DumpDirectory_ComesFromTheConfiguredDumpName", "ADumpNameTheGateCannotRead_IsReported"],
+        ["EnableKey"] =
+            ["TheSwitchSetInTheEnvMapping_Counts", "TheSwitchNamedOnlyInAComment_DoesNotCount"],
+        ["Entries"] =
+            ["AQuotedJobKeyIsStillAJob", "ATrailingCommentDoesNotHideAJobOrItsSteps"],
+        ["Faults"] =
+            ["CompleteJob_IsNotReported", "BothFaults_AreNamedOnOneLine"],
+        ["FirstTestStep"] =
+            ["CreateAfterTheTestStep_IsReported", "CompleteJob_IsNotReported"],
+        ["GatedJobs"] =
+            ["CommittedWorkflows_GiveTheGateAtLeastOneJobToCheck", "EveryWorkflowThatNamesTheSwitch_ContributesAGatedJob"],
+        ["JobNames"] =
+            ["CommittedWorkflow_ParsesEveryJobItDeclares", "AQuotedJobKeyIsStillAJob"],
         ["JoinContinuations"] =
             ["ABackslashContinuationDoesNotHideTheCommand"],
+        ["LastTestStep"] =
+            ["UploadBeforeTheTestStep_IsReported", "CompleteJob_IsNotReported"],
+        ["Lines"] =
+            ["AnUploadPathWrittenAsASequence_IsRead", "AnUploadPathInAnUnreadableShape_IsReported"],
         ["Map"] =
             ["AnUploadPathInAnUnreadableShape_IsReported"],
+        ["NamesTheCrashDumpSwitch"] =
+            ["TheSwitchSetInTheEnvMapping_Counts", "TheSwitchNamedOnlyInAComment_DoesNotCount"],
         ["OneLine"] =
             ["AWorkflowThatIsNotValidYaml_IsReportedByName"],
         ["Parse"] =
             ["CommittedWorkflow_ParsesEveryJobItDeclares", "AWorkflowThatIsNotValidYaml_IsReportedByName"],
         ["ReadSteps"] =
             ["ABareDashListItemIsStillAStep", "AJobWhoseStepsAreNotASequence_IsNotGated"],
+        ["ReadWorkflows"] =
+            ["CommittedWorkflows_EveryDotnetTestJobCanProduceACrashDump", "CommittedWorkflows_GiveTheGateAtLeastOneJobToCheck"],
         ["RunsAfterAFailedStep"] =
             ["AnUploadWithNoCondition_IsReported", "AnUploadThatSkipsFailedRuns_IsReported"],
         ["RunsDotnetTest"] =
@@ -88,9 +124,34 @@ public class WorkflowCrashDumpTests
             ["AnUploadPathWrittenAsASequence_IsRead", "AnUploadPathInAnUnreadableShape_IsReported"],
         ["IsTheUploadAction"] =
             ["TheUploadActionAtAnyVersion_IsAccepted", "AnotherActionThatIsNotTheUpload_IsReported"],
+        ["UncoveredJobReport"] =
+            ["CompleteJob_IsNotReported", "BothFaults_AreNamedOnOneLine"],
+        ["UnknownMarker"] =
+            ["AnUploadPathInAnUnreadableShape_IsReported", "AnEnableValueInAnUnreadableShape_CountsAsEnabled"],
+        ["UploadAction"] =
+            ["TheUploadActionAtAnyVersion_IsAccepted", "AnotherActionThatIsNotTheUpload_IsReported"],
         ["Uploads"] =
             ["AnUploadThatNamesTheDumpDirectory_IsAccepted", "AnUploadPathThatIsNotTheExactDirectory_IsReported"],
     };
+
+    /// <summary>
+    /// A member that decides nothing carries an excuse rather than a row.
+    /// The excuse names its reason, and pins the member's own text.
+    /// </summary>
+    /// <remarks>
+    /// The pin is the whole member, with whitespace collapsed. Any edit to
+    /// an excused member fails, which asks whoever made it to justify the
+    /// excuse again. That is wider than "it began reading nodes", and it is
+    /// exact. A doc comment is leading trivia, so rewording one is free.
+    /// </remarks>
+    private static readonly Dictionary<string, (string Reason, string Body)> ExcusedMembers =
+        new(StringComparer.Ordinal)
+        {
+            ["Name"] = (
+                "formatting only, decides nothing",
+                """private static string Name(string workflow, Job job) => workflow + " job '" + job.Name + "'";"""),
+        };
+
 
     private static string ReaderSource() =>
         File.ReadAllText(Path.Combine(
@@ -167,27 +228,56 @@ public class WorkflowCrashDumpTests
     // ---- The enumeration is derived from the reader --------------------------
 
     /// <summary>
-    /// The enumeration is derived from the reader, not written beside it. A new
-    /// matcher must be pinned, and a row for a matcher that is gone must go.
+    /// Every member the reader declares carries a row or an excuse.
     /// </summary>
+    /// <remarks>
+    /// The left side comes from the reader's syntax tree, and it is every
+    /// method, property and field. A new member is therefore in the table on
+    /// the day it is written. It cannot wait for somebody to list it.
+    /// <para>
+    /// The earlier version asked which members called a matcher, from a list
+    /// of call names. `Lines` and `Entries` read nodes through LINQ, called
+    /// none of those names, and so were absent. A list cannot enumerate what
+    /// nobody thought of, and deriving from a list is still enumerating.
+    /// </para>
+    /// </remarks>
     [Fact]
-    public void EveryMatcherInTheReaderHasAPinnedRow()
+    public void EveryMemberOfTheReaderIsPinnedOrExcused()
     {
-        var matchers = WorkflowReaderSurface.MatchingMembers(ReaderSource());
+        var declared = WorkflowReaderSurface.DeclaredMembers(ReaderSource());
+        var covered = PinnedRows.Keys.Concat(ExcusedMembers.Keys).ToHashSet(StringComparer.Ordinal);
 
-        var unpinned = matchers.Where(name => !PinnedRows.ContainsKey(name)).ToList();
+        var loose = declared.Where(name => !covered.Contains(name)).ToList();
         Assert.True(
-            unpinned.Count == 0,
-            "These members of the reader match text or read a node, and no row pins them: "
-                + string.Join(", ", unpinned)
+            loose.Count == 0,
+            "The reader declares these members, and nothing pins them: "
+                + string.Join(", ", loose)
                 + ". Add a row to PinnedRows naming the tests that pin what each one "
-                + "understands and what it refuses.");
+                + "understands and what it refuses. Add it to ExcusedMembers only if it "
+                + "decides nothing, and say why.");
 
-        var stale = PinnedRows.Keys.Where(name => !matchers.Contains(name)).ToList();
+        var stale = covered.Where(name => !declared.Contains(name)).OrderBy(
+            name => name, StringComparer.Ordinal).ToList();
         Assert.True(
             stale.Count == 0,
-            "These rows name a member the reader no longer has: " + string.Join(", ", stale)
-                + ". Remove the row, or restore the member.");
+            "These rows or excuses name a member the reader no longer has: "
+                + string.Join(", ", stale) + ". Remove it, or restore the member.");
+    }
+
+    /// <summary>
+    /// An excused member must still be the member that was excused.
+    /// </summary>
+    /// <remarks>
+    /// The excuse says the member decides nothing. That claim ages the moment
+    /// somebody edits it, so the text is pinned and any edit fails here.
+    /// </remarks>
+    [Fact]
+    public void EveryExcusedMemberIsStillTheMemberThatWasExcused()
+    {
+        foreach (var (name, excuse) in ExcusedMembers)
+        {
+            Assert.Equal(excuse.Body, WorkflowReaderSurface.BodyOf(ReaderSource(), name));
+        }
     }
 
     /// <summary>
@@ -602,32 +692,33 @@ public class WorkflowCrashDumpTests
         Assert.Equal(NoCreate, Report(yaml));
     }
 
-    // ---- Where the create lands is not checked yet (#833) --------------------
+    /// <summary>
+    /// A container carries no options, so GitHub mounts the workspace and the
+    /// create lands where the dump name says. The job stays inside the gate.
+    /// </summary>
+    [Fact]
+    public void AContainerWithNoOptions_StaysInsideTheGate()
+    {
+        var yaml = CompleteJob.Replace(
+            "    runs-on: ubuntu-latest\n",
+            "    runs-on: ubuntu-latest\n    container: mcr.microsoft.com/dotnet/sdk:9.0\n",
+            StringComparison.Ordinal);
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal("", Report(yaml));
+    }
 
     /// <summary>
-    /// A container carries its own working directory, so <c>mkdir -p dumps</c>
-    /// makes <c>/work/dumps</c> while <c>DOTNET_DbgMiniDumpName</c> still names
-    /// the workspace. The dump is written where nothing was created, and the
-    /// upload collects an empty directory. This is the failure #806 reports,
-    /// reached by a spelling the ordering gate credits.
+    /// A container option can carry <c>--workdir</c>, which moves the create
+    /// the same way a default working directory does. The gate does not read
+    /// docker options, so it refuses rather than guesses.
     /// </summary>
     /// <remarks>
-    /// This is an eleventh member of the family #833 records. It repeats the
-    /// mistake of the other ten. A path that is not the workspace root is
-    /// read as if it were. The reader never looks at <c>container</c>.
-    /// <para>
-    /// The fixture is synthetic on purpose. A test reading the committed
-    /// workflows would pass as soon as those four files are correct.
-    /// Unskipping it later would then certify nothing.
-    /// </para>
-    /// <para>
-    /// This test fails today when the skip is removed. That was measured
-    /// rather than assumed. It asserts only that the job is reported, so it
-    /// holds whether #833 resolves the path or refuses the spelling.
-    /// </para>
+    /// Presence of the option is the whole test. An option that moves nothing
+    /// is refused too, which is a false report rather than a false pass.
     /// </remarks>
-    [Fact(Skip = "Requires #833: the gate does not verify where the create lands")]
-    public void AContainerWorkingDirectory_MovesTheCreateOffTheWorkspace()
+    [Fact]
+    public void AContainerOptionThatCanMoveTheCreate_IsReported()
     {
         var yaml = CompleteJob.Replace(
             "    runs-on: ubuntu-latest\n",
@@ -635,6 +726,43 @@ public class WorkflowCrashDumpTests
             + "    container:\n"
             + "      image: mcr.microsoft.com/dotnet/sdk:9.0\n"
             + "      options: --workdir /work\n",
+            StringComparison.Ordinal);
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(MovedByContainerOption, Report(yaml));
+    }
+
+    // ---- Where the dump lands is not checked yet (#833) ----------------------
+
+    /// <summary>
+    /// A job sets its own <c>DOTNET_DbgMiniDumpName</c>, so its dumps go to
+    /// <c>other/</c>. The gate takes the dump directory from the workflow env,
+    /// sees <c>mkdir -p dumps</c>, and credits the job. Nothing writes to
+    /// <c>dumps/</c>, so the upload collects an empty directory.
+    /// </summary>
+    /// <remarks>
+    /// This is #833's property stated exactly: the created directory is not
+    /// the one the dump name points at. A job-level env block is ordinary, and
+    /// this PR exists because these variables carry workflow scope.
+    /// <para>
+    /// The fixture is synthetic on purpose. A test reading the committed
+    /// workflows would pass as soon as those four files are correct.
+    /// Unskipping it later would then certify nothing.
+    /// </para>
+    /// <para>
+    /// This test fails today when the skip is removed, and that was measured.
+    /// It asserts only that the job is reported, so it holds whether #833
+    /// resolves the override or refuses it.
+    /// </para>
+    /// </remarks>
+    [Fact(Skip = "Requires #833: the gate does not verify where the dump lands")]
+    public void AJobLevelDumpNameOverride_MovesTheDumpOffTheCreatedDirectory()
+    {
+        var yaml = CompleteJob.Replace(
+            "    runs-on: ubuntu-latest\n",
+            "    runs-on: ubuntu-latest\n"
+            + "    env:\n"
+            + "      DOTNET_DbgMiniDumpName: '${{ github.workspace }}/other/coredump.%p.dmp'\n",
             StringComparison.Ordinal);
 
         Assert.NotEqual(CompleteJob, yaml);

@@ -1,74 +1,71 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Finds every member of the workflow reader that matches text or reads a node.
-/// The set comes from the source, so the enumeration cannot omit a member.
+/// Names every method, property and field the workflow reader declares. A
+/// member enters the table by being written, not by being remembered.
 /// </summary>
 /// <remarks>
+/// An earlier version named only the members that called one of a listed set
+/// of matcher names. That list was itself an enumeration, so it omitted the
+/// members nobody thought to list. <c>Lines</c> and <c>Entries</c> read nodes
+/// through LINQ and called none of the listed names.
+/// <para>
+/// Deriving from a list is still enumerating. The default is inverted here.
+/// Every declared member is in the table. A caller drops one only by
+/// excusing it by name, and saying why.
+/// </para>
+/// <para>
 /// The reader is parsed, not searched. A gate whose lesson is that text
 /// matching loses to structure must not read its own source as text.
+/// </para>
 /// </remarks>
 internal static class WorkflowReaderSurface
 {
-    /// <summary>
-    /// A call by one of these names matches text, or reads a value out of a
-    /// node. Either way its member decides what the gate understands.
-    /// </summary>
-    private static readonly HashSet<string> MatcherCalls = new(StringComparer.Ordinal)
-    {
-        "IsMatch", "Match", "Matches", "Replace", "Split",
-        "Contains", "StartsWith", "EndsWith", "IndexOf",
-        "Scalar", "Map", "Entries", "TryGetValue",
-    };
+    /// <summary>Every method, property and field name the reader declares.</summary>
+    public static IReadOnlyList<string> DeclaredMembers(string source) =>
+        Members(source).Keys.OrderBy(name => name, StringComparer.Ordinal).ToList();
 
     /// <summary>
-    /// Names each member whose body carries at least one such call.
+    /// The member's own text, with runs of whitespace collapsed. A doc comment
+    /// is leading trivia, so rewording one does not change this.
     /// </summary>
-    public static IReadOnlyList<string> MatchingMembers(string source)
+    public static string? BodyOf(string source, string name) =>
+        Members(source).TryGetValue(name, out var text) ? text : null;
+
+    private static Dictionary<string, string> Members(string source)
     {
         var root = CSharpSyntaxTree.ParseText(source).GetRoot();
-        var members = new SortedSet<string>(StringComparer.Ordinal);
+        var members = new Dictionary<string, string>(StringComparer.Ordinal);
 
         foreach (var member in root.DescendantNodes().OfType<MemberDeclarationSyntax>())
         {
-            var name = NameOf(member);
-            if (name is not null && CarriesAMatcher(member))
+            foreach (var name in NamesOf(member))
             {
-                members.Add(name);
+                members[name] = Regex.Replace(member.ToString(), @"\s+", " ").Trim();
             }
         }
 
-        return members.ToList();
+        return members;
     }
 
     /// <summary>
-    /// A call inside a nested member belongs to that member. A containing type
-    /// therefore never absorbs the calls of the members it holds.
+    /// A field declaration can name several variables, and each one is its own
+    /// member. A type declaration names no member of the reader.
     /// </summary>
-    private static bool CarriesAMatcher(MemberDeclarationSyntax member) =>
-        member.DescendantNodes(node => node == member || node is not MemberDeclarationSyntax)
-            .OfType<InvocationExpressionSyntax>()
-            .Select(CalledName)
-            .Any(MatcherCalls.Contains);
-
-    private static string CalledName(InvocationExpressionSyntax invocation) =>
-        invocation.Expression switch
-        {
-            MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
-            IdentifierNameSyntax identifier => identifier.Identifier.ValueText,
-            _ => "",
-        };
-
-    private static string? NameOf(MemberDeclarationSyntax member) =>
+    private static IEnumerable<string> NamesOf(MemberDeclarationSyntax member) =>
         member switch
         {
-            MethodDeclarationSyntax method => method.Identifier.ValueText,
-            PropertyDeclarationSyntax property => property.Identifier.ValueText,
-            _ => null,
+            MethodDeclarationSyntax method => [method.Identifier.ValueText],
+            PropertyDeclarationSyntax property => [property.Identifier.ValueText],
+            FieldDeclarationSyntax field =>
+                field.Declaration.Variables.Select(variable => variable.Identifier.ValueText),
+            _ => [],
         };
 }

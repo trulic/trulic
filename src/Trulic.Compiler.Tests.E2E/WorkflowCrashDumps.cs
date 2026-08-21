@@ -169,6 +169,11 @@ internal static class WorkflowCrashDumps
         {
             faults.Add("a default working directory is set, so the create cannot be read");
         }
+        // A container option can move the working directory the same way.
+        else if (job.ContainerOptions is not null)
+        {
+            faults.Add("a container option can move the working directory, so the create cannot be read");
+        }
         else if (!job.Steps.Take(job.FirstTestStep).Any(step => Creates(step, directory)))
         {
             faults.Add("no step before the first test step runs exactly `mkdir -p " + directory + "`");
@@ -257,7 +262,11 @@ internal static class WorkflowCrashDumps
 
     private sealed record Step(string? Uses, string? If, string? Run, string? Path, string? WorkingDirectory);
 
-    private sealed record Job(string Name, List<Step> Steps, string? WorkingDirectory)
+    private sealed record Job(
+        string Name,
+        List<Step> Steps,
+        string? WorkingDirectory,
+        string? ContainerOptions)
     {
         public int FirstTestStep { get; } = Steps.FindIndex(step => RunsDotnetTest(step.Run));
 
@@ -309,7 +318,11 @@ internal static class WorkflowCrashDumps
             {
                 if (node is YamlMappingNode job)
                 {
-                    jobs.Add(new Job(key, ReadSteps(job), DefaultWorkingDirectory(job)));
+                    jobs.Add(new Job(
+                        key,
+                        ReadSteps(job),
+                        DefaultWorkingDirectory(job),
+                        ContainerOptions(job)));
                 }
             }
 
@@ -334,6 +347,19 @@ internal static class WorkflowCrashDumps
         /// </summary>
         private static string? DefaultWorkingDirectory(YamlMappingNode node) =>
             Scalar(Map(Map(node, "defaults"), "run"), "working-directory");
+
+        /// <summary>
+        /// Reads <c>container.options</c>. A docker option can move the working
+        /// directory, so the gate cannot follow where the create goes.
+        /// </summary>
+        /// <remarks>
+        /// Presence is the whole test. Reading the option text to find
+        /// <c>--workdir</c> would be resolution, and this gate does not
+        /// resolve. A container with no options keeps the workspace that
+        /// GitHub mounts, so it stays inside the gate.
+        /// </remarks>
+        private static string? ContainerOptions(YamlMappingNode node) =>
+            Scalar(Map(node, "container"), "options");
 
         private static List<Step> ReadSteps(YamlMappingNode job)
         {
