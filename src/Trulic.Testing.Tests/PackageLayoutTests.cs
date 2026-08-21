@@ -131,3 +131,91 @@ public class PackageLayoutTests : IClassFixture<PackageLayoutTests.Fixture>
         }
     }
 }
+
+/// <summary>
+/// The CLI packs as a tool, so its <c>tools/</c> folder is populated from the
+/// publish output rather than from a lib folder. That is why
+/// <c>PublishDocumentationFiles</c> governs it, and dropping the XML docs there
+/// costs the gate nothing: resolving a <c>cref</c> is a compile-time effect of
+/// <c>GenerateDocumentationFile</c>, which stays on.
+///
+/// <para>Measured: the property removes six documentation files, about two
+/// megabytes uncompressed. Nothing asserted that before this test, so the
+/// setting could have been dropped or silently stopped working.</para>
+/// </summary>
+[Collection(OutOfProcessBuilds.Name)]
+public class CliPackageLayoutTests : IClassFixture<CliPackageLayoutTests.Fixture>
+{
+    private readonly Fixture _fixture;
+
+    public CliPackageLayoutTests(Fixture fixture) => _fixture = fixture;
+
+    [Fact]
+    public void The_Tool_Package_Ships_No_Documentation_Xml()
+    {
+        Assert.True(_fixture.PackSucceeded, _fixture.PackLog);
+
+        var docs = _fixture.Entries
+            .Where(entry => entry.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+            .Where(entry => !entry.EndsWith("DotnetToolSettings.xml", StringComparison.Ordinal))
+            .Where(entry => !entry.Equals("[Content_Types].xml", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.True(
+            docs.Count == 0,
+            "The tool package carries documentation XML:\n" + string.Join("\n", docs)
+            + "\nPublishDocumentationFiles in Trulic.Cli.csproj is what keeps it out.");
+    }
+
+    [Fact]
+    public void The_Tool_Package_Still_Ships_The_Tool()
+    {
+        Assert.True(_fixture.PackSucceeded, _fixture.PackLog);
+
+        Assert.Contains(_fixture.Entries, entry =>
+            entry.EndsWith("DotnetToolSettings.xml", StringComparison.Ordinal));
+        Assert.Contains(_fixture.Entries, entry =>
+            entry.EndsWith("trulic.dll", StringComparison.Ordinal));
+    }
+
+    public sealed class Fixture : IDisposable
+    {
+        private readonly string _output = Path.Combine(
+            Path.GetTempPath(), "trulic-cli-pack-" + Guid.NewGuid().ToString("N"));
+
+        public Fixture()
+        {
+            Directory.CreateDirectory(_output);
+
+            var project = Path.GetFullPath(Path.Combine(
+                DotnetCli.Recorded("TrulicRepositoryRoot"), "src", "Trulic.Cli", "Trulic.Cli.csproj"));
+            var pack = DotnetCli.Run(
+                $"pack \"{project}\" -c {DotnetCli.Configuration} -o \"{_output}\" --nologo",
+                _output);
+            PackSucceeded = pack.ExitCode == 0;
+            PackLog = pack.Output;
+
+            var nupkg = Directory
+                .EnumerateFiles(_output, "Trulic.Cli.*.nupkg")
+                .FirstOrDefault(path => !path.EndsWith(".snupkg", StringComparison.Ordinal));
+            if (nupkg is null) return;
+
+            Package = ZipFile.OpenRead(nupkg);
+            Entries = Package.Entries.Select(entry => entry.FullName).ToList();
+        }
+
+        public bool PackSucceeded { get; }
+
+        public string PackLog { get; }
+
+        public IReadOnlyList<string> Entries { get; } = Array.Empty<string>();
+
+        private ZipArchive? Package { get; }
+
+        public void Dispose()
+        {
+            Package?.Dispose();
+            if (Directory.Exists(_output)) Directory.Delete(_output, recursive: true);
+        }
+    }
+}
