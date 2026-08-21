@@ -33,7 +33,6 @@ public static class TransitionAnalyzer
     private static string? _consumingModule;
 
     /// <summary>
-    /// <summary>
     /// Establishes the alias walk's context for one analysis and restores
     /// whatever was there before. EVERY public entry point that can reach
     /// <see cref="ResolveSubjectDomain"/> opens one — the module overload with
