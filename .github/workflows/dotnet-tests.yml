@@ -5,9 +5,20 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # `ready_for_review` is not one of GitHub's default activity types, and the
+    # jobs below skip drafts. The two are one mitigation: drop either and pull
+    # requests stop being tested at all. WorkflowDraftGuardTests states why,
+    # and holds both together (#802).
+    types: [opened, synchronize, reopened, ready_for_review]
   # Manual re-run so a transient native test-host crash (#524) can be retried
   # without pushing a content-identical amended head to retrigger.
   workflow_dispatch:
+
+# One run per workflow per ref: a new head cancels the run it superseded rather
+# than letting both finish. WorkflowDraftGuardTests gates this (#802).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   DOTNET_NOLOGO: true
@@ -32,6 +43,8 @@ jobs:
   # SMT/Z3-bound — was pulled into its own sharded job so it no longer sits on
   # this job's critical path.
   suites:
+    # Skips drafts; see the `types` note above (#802).
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
     steps:
@@ -214,6 +227,8 @@ jobs:
   # No coverage is collected. These are the same tests the `suites` job already
   # measured, so a second copy would only duplicate rows in the merged report.
   timezone:
+    # Skips drafts; see the `types` note above (#802).
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
     strategy:
@@ -278,6 +293,8 @@ jobs:
   # run. Merging the per-shard cobertura reports unions their coverage back to
   # the whole-suite signal.
   verification:
+    # Skips drafts; see the `types` note above (#802).
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
     strategy:
@@ -362,6 +379,8 @@ jobs:
   # `no-solver-probe` gate passed and the unioned coverage clears the
   # line/branch floors.
   test:
+    # Skips drafts; see the `types` note above (#802).
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     needs: [suites, timezone, verification, no-solver-probe]
 
@@ -427,6 +446,9 @@ jobs:
     # workloads don't share one runner's memory. The Z3ContextGate serializes
     # native context construction in product code; this split bounds the blast
     # radius of any residual native fault to the harness that produced it.
+    #
+    # Skips drafts; see the `types` note above (#802).
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
     steps:
@@ -485,6 +507,8 @@ jobs:
   # Reviewing for this property is not enough — one `using` restores the
   # dependency and no review catches that reliably.
   no-solver-probe:
+    # Skips drafts; see the `types` note above (#802).
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
     steps:

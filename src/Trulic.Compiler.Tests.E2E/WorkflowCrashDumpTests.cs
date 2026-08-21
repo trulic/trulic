@@ -269,6 +269,9 @@ public class WorkflowCrashDumpTests
     /// </remarks>
     private static readonly Dictionary<string, string> KeysOnGatedJobs = new(StringComparer.Ordinal)
     {
+        ["job:if"] = "skips the whole job on a draft pull request (#802); a job that "
+            + "does not run writes no dump, so this cannot move one. "
+            + "WorkflowDraftGuardTests reads it",
         ["job:permissions"] = "grants token scopes, and moves no file",
         ["job:runs-on"] = "picks the runner; the create is read as literal text, never run (#833)",
         ["job:steps"] = "read: the steps are the gate's subject",
