@@ -18,6 +18,10 @@ approve; the coordinator merges after its own preflight.
 Branch off <base-branch> pinned at <SHA> as `<branch>`. FIRST verify
 `git log --oneline -1` shows <SHA>; if not, `git fetch origin <base-branch> &&
 git reset --hard <SHA>`.
+Expected surface: <the files, directories, or subsystems this change should
+touch, with a rough file count. The SCOPE TRIPWIRE below measures 3× against
+that count; crossing into a subsystem not named here trips it regardless of
+count.>
 [Parallel overlap only: you OWN <files/dirs>; a parallel steward owns
 <files/dirs> — do not touch those.]
 Review agents picked for this run (launch per gate.md): <picks | "none — bots
@@ -52,6 +56,14 @@ fixed.>
   rather than implementing the stale ask.
 - Don't over-build: if a "harden this" direction balloons beyond what the bug
   warrants, park it in your status line as a fork instead of building it.
+- SCOPE TRIPWIRE: STOP the moment the work grows roughly 3× past the
+  Expected surface's file count, or crosses into a subsystem it never
+  named. Go BLOCKED with three things: the measurement (files touched,
+  subsystems entered), why the growth happened, and a split/park/continue
+  recommendation. This is a RESTRUCTURING question the coordinator decides;
+  it is OWNER-LEVEL only if resolving it would drop promised scope or
+  change user-visible semantics. Growing silently is how a three-surface
+  check becomes an 8,000-line PR.
 - Report honestly: real→fixed+test, false-positive→justification,
   already-fixed→evidence + a regression lock.
 - An OWNER-LEVEL fork (semantics choice, scope/breaking-change jump,
@@ -167,7 +179,14 @@ RECONCILE (every fire follows this; the wakeup message is a pointer only):
     platform) → squash-merge + archive steward + retro to chat + `retro:`
     line here.
  3. BLOCKED on an owner fork → grill the owner (never decide it yourself,
-    never park it as an issue comment); update BLOCKED-ON-OWNER.
+    never park it as an issue comment); update BLOCKED-ON-OWNER. BLOCKED on
+    a scope tripwire (diff far past the brief's Expected surface, or a
+    subsystem it never named) → decide it yourself: split, or continue with
+    the widened scope stated out loud, or park. Parking means filing, so it
+    obeys the repo's filing rules: committed evidence, and only for
+    feature-sized work or an owner-dependent decision. Anything else is
+    split or continued, not filed. A drop of promised scope still goes to
+    the owner.
  4. Steward stalled (status unchanged ~2 fires while its PR isn't advancing)
     → nudge it; dead → spawn a successor briefed from this file + the PR's
     threads + its gate-log comment.
@@ -199,6 +218,8 @@ blocker, or a breaking change.
     spec: <issue-less items only — the numbered requirements verbatim,
       written AT SPAWN: a steward that dies before its PR takes the only
       other copy with it>
+    surface: <the brief's Expected surface verbatim, file count included —
+      reconcile and any successor evaluate the scope tripwire against this>
 
     rounds: <R> — copied from the steward's status each fire; the per-round
       finding record lives in the PR's gate-log comment (steward mode) or
