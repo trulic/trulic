@@ -54,6 +54,28 @@ public class WorkflowCrashDumpTests
         "ci.yml job 'suites' runs `dotnet test`, but a container option can move the "
         + "working directory, so the create cannot be read";
 
+    private const string DumpsDisabled =
+        "ci.yml job 'suites' runs `dotnet test`, but crash dumps are disabled at the job "
+        + "or the step, so a crash there writes no dump";
+
+    private const string ContinuesOnError =
+        "ci.yml job 'suites' runs `dotnet test`, but the test step continues on error, so "
+        + "the upload must run under `always()` or `!cancelled()`";
+
+    /// <summary>Puts an env block on the job, under <c>runs-on</c>.</summary>
+    private static string WithJobEnv(string line) =>
+        CompleteJob.Replace(
+            "    runs-on: ubuntu-latest\n",
+            "    runs-on: ubuntu-latest\n    env:\n      " + line + "\n",
+            StringComparison.Ordinal);
+
+    /// <summary>Puts an env block on the one step that runs the tests.</summary>
+    private static string WithTestStepEnv(string line) =>
+        CompleteJob.Replace(
+            "      - name: Unit Tests\n        run: dotnet test",
+            "      - name: Unit Tests\n        env:\n          " + line + "\n        run: dotnet test",
+            StringComparison.Ordinal);
+
     private static string Report(string yaml) =>
         WorkflowCrashDumps.UncoveredJobReport([("ci.yml", yaml)]);
 
@@ -70,12 +92,18 @@ public class WorkflowCrashDumpTests
     /// </remarks>
     private static readonly Dictionary<string, string[]> PinnedRows = new(StringComparer.Ordinal)
     {
+        ["AtScope"] =
+            ["AJobEnvThatAgreesWithTheWorkflow_IsAccepted", "AnEnvBlockThatNamesNeitherKey_ChangesNothing"],
+        ["ConditionsThatRunWithoutAFailure"] =
+            ["AContinueOnErrorTestStep_WithAnUnconditionalUpload_IsAccepted", "AContinueOnErrorTestStep_WithAFailureUpload_IsReported"],
         ["ConditionsThatSurviveAFailure"] =
             ["AnUploadThatRunsAfterAFailedStep_IsAccepted", "AnUploadThatSkipsFailedRuns_IsReported"],
         ["ContainerOptions"] =
             ["AContainerWithNoOptions_StaysInsideTheGate", "AContainerOptionThatCanMoveTheCreate_IsReported"],
         ["DefaultWorkingDirectory"] =
             ["AWorkingDirectoryOnTheWorkflow_IsReported", "AWorkingDirectoryOnTheJob_IsReported"],
+        ["ContinuesOnError"] =
+            ["AContinueOnErrorThatIsFalse_ChangesNothing", "AContinueOnErrorTheGateCannotRead_IsTreatedAsContinuing"],
         ["Creates"] =
             ["ACreateThatIsNotTheExactCommand_IsReported", "ConditionalCreate_IsReported"],
         ["DirectoryOf"] =
@@ -86,8 +114,12 @@ public class WorkflowCrashDumpTests
             ["DumpDirectory_ComesFromTheConfiguredDumpName", "ADumpNameTheGateCannotRead_IsReported"],
         ["DumpNameShape"] =
             ["DumpDirectory_ComesFromTheConfiguredDumpName", "ADumpNameTheGateCannotRead_IsReported"],
+        ["Effective"] =
+            ["ATestStepDumpNameOverride_MovesTheDumpOffTheCreatedDirectory", "AJobEnvThatAgreesWithTheWorkflow_IsAccepted"],
         ["EnableKey"] =
             ["TheSwitchSetInTheEnvMapping_Counts", "TheSwitchNamedOnlyInAComment_DoesNotCount"],
+        ["EnvMap"] =
+            ["AnEnvBlockThatNamesNeitherKey_ChangesNothing", "AJobDumpNameOverrideTheGateCannotRead_IsReported"],
         ["Entries"] =
             ["AQuotedJobKeyIsStillAJob", "ATrailingCommentDoesNotHideAJobOrItsSteps"],
         ["Faults"] =
@@ -96,10 +128,16 @@ public class WorkflowCrashDumpTests
             ["CreateAfterTheTestStep_IsReported", "CompleteJob_IsNotReported"],
         ["GatedJobs"] =
             ["CommittedWorkflows_GiveTheGateAtLeastOneJobToCheck", "EveryWorkflowThatNamesTheSwitch_ContributesAGatedJob"],
+        ["IsEnabled"] =
+            ["AJobThatDisablesCrashDumps_IsReported", "AnEnableValueInAnUnreadableShape_CountsAsEnabled"],
         ["JobNames"] =
             ["CommittedWorkflow_ParsesEveryJobItDeclares", "AQuotedJobKeyIsStillAJob"],
         ["JoinContinuations"] =
             ["ABackslashContinuationDoesNotHideTheCommand"],
+        ["KeysOf"] =
+            ["EveryKeyOnAGatedJob_IsReadOrDismissed", "CommittedWorkflow_ParsesEveryJobItDeclares"],
+        ["KeysOnGatedJobs"] =
+            ["EveryKeyOnAGatedJob_IsReadOrDismissed", "CommittedWorkflows_GiveTheGateAtLeastOneJobToCheck"],
         ["LastTestStep"] =
             ["UploadBeforeTheTestStep_IsReported", "CompleteJob_IsNotReported"],
         ["Lines"] =
@@ -118,6 +156,8 @@ public class WorkflowCrashDumpTests
             ["CommittedWorkflows_EveryDotnetTestJobCanProduceACrashDump", "CommittedWorkflows_GiveTheGateAtLeastOneJobToCheck"],
         ["RunsAfterAFailedStep"] =
             ["AnUploadWithNoCondition_IsReported", "AnUploadThatSkipsFailedRuns_IsReported"],
+        ["RunsWithoutAFailure"] =
+            ["AContinueOnErrorTestStep_WithAnUnconditionalUpload_IsAccepted", "AContinueOnErrorTestStep_WithAFailureUpload_IsReported"],
         ["RunsDotnetTest"] =
             ["ProseThatNamesTheCommandDoesNotEnterTheJobSet", "AScriptFileHidesTheCommand_AndTheJobIsNotGated"],
         ["Scalar"] =
@@ -152,6 +192,37 @@ public class WorkflowCrashDumpTests
                 """private static string Name(string workflow, Job job) => workflow + " job '" + job.Name + "'";"""),
         };
 
+
+    /// <summary>
+    /// Every key the committed gated jobs and their steps declare, and what
+    /// the gate does about it. The left side is read from the workflow files.
+    /// </summary>
+    /// <remarks>
+    /// The member table asks the reader about itself, so it cannot see a key
+    /// the reader never mentions. `container` and step-level `env` were both
+    /// invisible to it for that reason. This table takes its keys from the
+    /// files instead. A key nobody has read about still has to be answered.
+    /// <para>
+    /// It sees the keys this repo uses, and no others. That is narrower than
+    /// GitHub's schema, and it is a real source rather than a remembered one.
+    /// </para>
+    /// </remarks>
+    private static readonly Dictionary<string, string> KeysOnGatedJobs = new(StringComparer.Ordinal)
+    {
+        ["job:permissions"] = "grants token scopes, and moves no file",
+        ["job:runs-on"] = "picks the runner; the create is read as literal text, never run (#833)",
+        ["job:steps"] = "read: the steps are the gate's subject",
+        ["job:strategy"] = "expands the matrix; each cell runs these same steps",
+        ["step:env"] = "read: the dump name and the switch are read at this scope",
+        ["step:id"] = "names the step for a later reference",
+        ["step:if"] = "read: the upload condition, and the create must carry none",
+        ["step:name"] = "display only",
+        ["step:run"] = "read: the create command, and the `dotnet test` match",
+        ["step:timeout-minutes"] = "cancels the step, which `cancelled()` already covers",
+        ["step:uses"] = "read: the upload action",
+        ["step:with"] = "read: the upload path",
+        ["step:working-directory"] = "read: refused, because the create cannot be followed",
+    };
 
     private static string ReaderSource() =>
         File.ReadAllText(Path.Combine(
@@ -300,6 +371,38 @@ public class WorkflowCrashDumpTests
         Assert.True(
             missing.Count == 0,
             "These rows name a test this class does not declare: " + string.Join(", ", missing));
+    }
+
+    /// <summary>
+    /// Every key the committed gated jobs declare has an answer in the table.
+    /// </summary>
+    /// <remarks>
+    /// This fails when a gated job grows a key nobody has classified. The
+    /// answer is one line. The question it forces is the one missed twice.
+    /// Can this key move the dump, or stop it being written?
+    /// </remarks>
+    [Fact]
+    public void EveryKeyOnAGatedJob_IsReadOrDismissed()
+    {
+        var declared = WorkflowCrashDumps.KeysOnGatedJobs(
+            WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot()));
+
+        Assert.NotEmpty(declared);
+
+        var unanswered = declared.Where(key => !KeysOnGatedJobs.ContainsKey(key)).ToList();
+        Assert.True(
+            unanswered.Count == 0,
+            "A gated job or step declares these keys, and the table does not answer them: "
+                + string.Join(", ", unanswered)
+                + ". Say what the gate does about each: read it, or say why it cannot "
+                + "move the dump.");
+
+        var gone = KeysOnGatedJobs.Keys.Where(key => !declared.Contains(key))
+            .OrderBy(key => key, StringComparer.Ordinal).ToList();
+        Assert.True(
+            gone.Count == 0,
+            "The table answers these keys, and no gated job declares them any more: "
+                + string.Join(", ", gone) + ". Remove the row.");
     }
 
     // ---- Rule 1: the workflow must enable crash dumps ------------------------
@@ -732,45 +835,183 @@ public class WorkflowCrashDumpTests
         Assert.Equal(MovedByContainerOption, Report(yaml));
     }
 
-    // ---- Where the dump lands is not checked yet (#833) ----------------------
+    // ---- Env is read at the scope that declares it ---------------------------
 
     /// <summary>
-    /// A job sets its own <c>DOTNET_DbgMiniDumpName</c>, so its dumps go to
-    /// <c>other/</c>. The gate takes the dump directory from the workflow env,
-    /// sees <c>mkdir -p dumps</c>, and credits the job. Nothing writes to
-    /// <c>dumps/</c>, so the upload collects an empty directory.
+    /// A job env block can disable the switch the workflow turned on. A crash
+    /// in that job then writes no dump, which is the failure #524 records.
     /// </summary>
-    /// <remarks>
-    /// This is #833's property stated exactly: the created directory is not
-    /// the one the dump name points at. A job-level env block is ordinary, and
-    /// this PR exists because these variables carry workflow scope.
-    /// <para>
-    /// The fixture is synthetic on purpose. A test reading the committed
-    /// workflows would pass as soon as those four files are correct.
-    /// Unskipping it later would then certify nothing.
-    /// </para>
-    /// <para>
-    /// This test fails today when the skip is removed, and that was measured.
-    /// It asserts only that the job is reported, so it holds whether #833
-    /// resolves the override or refuses it.
-    /// </para>
-    /// </remarks>
-    [Fact(Skip = "Requires #833: the gate does not verify where the dump lands")]
-    public void AJobLevelDumpNameOverride_MovesTheDumpOffTheCreatedDirectory()
+    [Fact]
+    public void AJobThatDisablesCrashDumps_IsReported()
+    {
+        var yaml = WithJobEnv("DOTNET_DbgEnableMiniDump: '0'");
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(DumpsDisabled, Report(yaml));
+    }
+
+    /// <summary>
+    /// A step env block wins over the job and the workflow, so the same switch
+    /// at the closest scope decides.
+    /// </summary>
+    [Fact]
+    public void ATestStepThatDisablesCrashDumps_IsReported()
+    {
+        var yaml = WithTestStepEnv("DOTNET_DbgEnableMiniDump: 'false'");
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(DumpsDisabled, Report(yaml));
+    }
+
+    /// <summary>
+    /// An env block that names neither crash-dump key changes nothing. The
+    /// committed `timezone` job carries exactly this, to set the zone.
+    /// </summary>
+    [Fact]
+    public void AnEnvBlockThatNamesNeitherKey_ChangesNothing()
+    {
+        var job = WithJobEnv("TZ: Pacific/Midway");
+        var step = WithTestStepEnv("TZ: Pacific/Midway");
+
+        Assert.NotEqual(CompleteJob, job);
+        Assert.NotEqual(CompleteJob, step);
+        Assert.Equal("", Report(job));
+        Assert.Equal("", Report(step));
+    }
+
+    /// <summary>
+    /// A job env block that repeats the workflow value is not an override.
+    /// </summary>
+    [Fact]
+    public void AJobEnvThatAgreesWithTheWorkflow_IsAccepted()
+    {
+        var yaml = WithJobEnv(
+            "DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'");
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// A step env block moves the dump the same way a job one does. The gate
+    /// then asks for that directory rather than the workflow's.
+    /// </summary>
+    [Fact]
+    public void ATestStepDumpNameOverride_MovesTheDumpOffTheCreatedDirectory()
+    {
+        var yaml = WithTestStepEnv(
+            "DOTNET_DbgMiniDumpName: '${{ github.workspace }}/other/coredump.%p.dmp'");
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(
+            "ci.yml job 'suites' runs `dotnet test`, but no step before the first test "
+                + "step runs exactly `mkdir -p other` and it does not upload other/ "
+                + "after the last test step, on failure",
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// An override the gate cannot read is refused at the scope that wins,
+    /// exactly as the workflow value is.
+    /// </summary>
+    [Fact]
+    public void AJobDumpNameOverrideTheGateCannotRead_IsReported()
+    {
+        var yaml = WithJobEnv("DOTNET_DbgMiniDumpName: /var/dumps/core.dmp");
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(
+            "ci.yml job 'suites' runs `dotnet test`, but DOTNET_DbgMiniDumpName "
+                + "does not name a directory the gate can read",
+            Report(yaml));
+    }
+
+    // ---- A test step that continues on error ---------------------------------
+
+    /// <summary>
+    /// <c>continue-on-error</c> keeps the job green when the step fails, so
+    /// <c>failure()</c> is false and the upload never runs. The dump is written
+    /// and then thrown away.
+    /// </summary>
+    [Fact]
+    public void AContinueOnErrorTestStep_WithAFailureUpload_IsReported()
     {
         var yaml = CompleteJob.Replace(
-            "    runs-on: ubuntu-latest\n",
-            "    runs-on: ubuntu-latest\n"
-            + "    env:\n"
-            + "      DOTNET_DbgMiniDumpName: '${{ github.workspace }}/other/coredump.%p.dmp'\n",
+            "      - name: Unit Tests\n        run: dotnet test",
+            "      - name: Unit Tests\n        continue-on-error: true\n        run: dotnet test",
             StringComparison.Ordinal);
 
         Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(ContinuesOnError, Report(yaml));
+    }
 
-        var report = Report(yaml);
+    [Theory]
+    [InlineData("always()")]
+    [InlineData("${{ always() }}")]
+    [InlineData("'!cancelled()'")]
+    public void AContinueOnErrorTestStep_WithAnUnconditionalUpload_IsAccepted(string condition)
+    {
+        var yaml = CompleteJob
+            .Replace(
+                "      - name: Unit Tests\n        run: dotnet test",
+                "      - name: Unit Tests\n        continue-on-error: true\n        run: dotnet test",
+                StringComparison.Ordinal)
+            .Replace("if: failure()", "if: " + condition, StringComparison.Ordinal);
 
-        Assert.NotEqual("", report);
-        Assert.Contains("ci.yml job 'suites'", report, StringComparison.Ordinal);
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// A value the gate cannot read is treated as continuing, which refuses
+    /// more rather than less.
+    /// </summary>
+    [Fact]
+    public void AContinueOnErrorTheGateCannotRead_IsTreatedAsContinuing()
+    {
+        var yaml = CompleteJob.Replace(
+            "      - name: Unit Tests\n        run: dotnet test",
+            "      - name: Unit Tests\n        continue-on-error: ${{ matrix.soft }}\n"
+                + "        run: dotnet test",
+            StringComparison.Ordinal);
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(ContinuesOnError, Report(yaml));
+    }
+
+    [Fact]
+    public void AContinueOnErrorThatIsFalse_ChangesNothing()
+    {
+        var yaml = CompleteJob.Replace(
+            "      - name: Unit Tests\n        run: dotnet test",
+            "      - name: Unit Tests\n        continue-on-error: false\n        run: dotnet test",
+            StringComparison.Ordinal);
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// A job env block moves the dump off the created directory. The gate now
+    /// reads the name at the job, so it asks for that directory instead.
+    /// </summary>
+    /// <remarks>
+    /// This case was a skipped reproducer for #833. It read as a gate that
+    /// could not tell where the dump went. Reading env at its declared scope
+    /// closes it here, so the test is unskipped and pins the message.
+    /// #833 keeps the path cases, which all stay refused.
+    /// </remarks>
+    [Fact]
+    public void AJobLevelDumpNameOverride_MovesTheDumpOffTheCreatedDirectory()
+    {
+        var yaml = WithJobEnv(
+            "DOTNET_DbgMiniDumpName: '${{ github.workspace }}/other/coredump.%p.dmp'");
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(
+            "ci.yml job 'suites' runs `dotnet test`, but no step before the first test "
+                + "step runs exactly `mkdir -p other` and it does not upload other/ "
+                + "after the last test step, on failure",
+            Report(yaml));
     }
 
     // ---- Conditions that survive a failure -----------------------------------

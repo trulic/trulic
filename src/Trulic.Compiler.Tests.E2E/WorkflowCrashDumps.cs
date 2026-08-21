@@ -94,14 +94,6 @@ internal static class WorkflowCrashDumps
                 continue;
             }
 
-            if (workflow.DumpDirectory is null)
-            {
-                lines.AddRange(jobs.Select(job =>
-                    Name(name, job) + " runs `dotnet test`, but " + DumpNameKey
-                        + " does not name a directory the gate can read"));
-                continue;
-            }
-
             foreach (var job in jobs)
             {
                 var faults = Faults(job, workflow);
@@ -116,6 +108,29 @@ internal static class WorkflowCrashDumps
     }
 
     private static string Name(string workflow, Job job) => workflow + " job '" + job.Name + "'";
+
+    /// <summary>
+    /// Every key the gated jobs and their steps declare, tagged by the scope
+    /// that declares it. The keys come from the committed workflows, not from
+    /// this reader, so a key the reader never mentions still appears.
+    /// </summary>
+    /// <remarks>
+    /// The completeness check over this reader's own members cannot see a key
+    /// the reader never reads. No mention, no member, and so no missing row.
+    /// This is the other side of that comparison, and it comes from the files.
+    /// </remarks>
+    public static IReadOnlyList<string> KeysOnGatedJobs(
+        IEnumerable<(string Workflow, string Yaml)> workflows) =>
+        workflows
+            .Select(entry => Workflow.Parse(entry.Yaml))
+            .Where(workflow => workflow.CrashDumpsEnabled)
+            .SelectMany(workflow => workflow.Jobs.Where(job => job.FirstTestStep >= 0))
+            .SelectMany(job => job.Keys
+                .Select(key => "job:" + key)
+                .Concat(job.Steps.SelectMany(step => step.Keys.Select(key => "step:" + key))))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(key => key, StringComparer.Ordinal)
+            .ToList();
 
     /// <summary>
     /// Names each job the gate checks, as <c>&lt;workflow&gt; job '&lt;name&gt;'</c>.
@@ -158,10 +173,39 @@ internal static class WorkflowCrashDumps
     /// The create must run before the first test step.
     /// The upload must run after the last test step.
     /// </summary>
+    /// <remarks>
+    /// The switch and the dump name are read at the scope that declares them.
+    /// GitHub lets a step, a job and a workflow each set an env value, and the
+    /// closest one wins. A scope the gate never looked at used to read as
+    /// absent, which credited the job instead of refusing it.
+    /// </remarks>
     private static List<string> Faults(Job job, Workflow workflow)
     {
-        var directory = workflow.DumpDirectory!;
         var faults = new List<string>();
+        var testSteps = job.Steps.Where(step => RunsDotnetTest(step.Run)).ToList();
+
+        // A dump the job never writes cannot be captured by any later step.
+        if (testSteps.Any(step => !IsEnabled(Effective(EnableKey, step, job, workflow))))
+        {
+            faults.Add("crash dumps are disabled at the job or the step, "
+                + "so a crash there writes no dump");
+            return faults;
+        }
+
+        var directories = testSteps
+            .Select(step => Workflow.DirectoryOf(Effective(DumpNameKey, step, job, workflow)))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        if (directories.Any(directory => directory is null))
+        {
+            faults.Add(DumpNameKey + " does not name a directory the gate can read");
+            return faults;
+        }
+
+        // A step that continues on error keeps the job green, so `failure()`
+        // is false and an upload guarded by it never runs.
+        var continues = testSteps.Any(ContinuesOnError);
 
         // A default working directory moves the create somewhere the gate
         // cannot follow, so it is reported rather than resolved.
@@ -174,18 +218,60 @@ internal static class WorkflowCrashDumps
         {
             faults.Add("a container option can move the working directory, so the create cannot be read");
         }
-        else if (!job.Steps.Take(job.FirstTestStep).Any(step => Creates(step, directory)))
+        else
         {
-            faults.Add("no step before the first test step runs exactly `mkdir -p " + directory + "`");
+            faults.AddRange(directories
+                .Where(directory => !job.Steps.Take(job.FirstTestStep)
+                    .Any(step => Creates(step, directory!)))
+                .Select(directory =>
+                    "no step before the first test step runs exactly `mkdir -p " + directory + "`"));
         }
 
-        if (!job.Steps.Skip(job.LastTestStep + 1).Any(step => Uploads(step, directory)))
+        foreach (var directory in directories)
         {
-            faults.Add("it does not upload " + directory + "/ after the last test step, on failure");
+            var after = job.Steps.Skip(job.LastTestStep + 1).ToList();
+            if (after.Any(step => Uploads(step, directory!, continues)))
+            {
+                continue;
+            }
+
+            faults.Add(continues && after.Any(step => Uploads(step, directory!, false))
+                ? "the test step continues on error, so the upload must run under "
+                    + "`always()` or `!cancelled()`"
+                : "it does not upload " + directory + "/ after the last test step, on failure");
         }
 
         return faults;
     }
+
+    /// <summary>
+    /// The value of an env key at the scope that wins. GitHub lets the step,
+    /// the job and the workflow each set one, and the closest wins.
+    /// </summary>
+    private static string? Effective(string key, Step step, Job job, Workflow workflow) =>
+        AtScope(step.Env, key) ?? AtScope(job.Env, key) ?? AtScope(workflow.Env, key);
+
+    private static string? AtScope(Dictionary<string, string> env, string key) =>
+        env.TryGetValue(key, out var value) ? value : null;
+
+    /// <summary>
+    /// Reads the crash-dump switch. An absent key is off, because nothing
+    /// turned it on. A value the gate cannot read counts as on, so the job
+    /// is checked rather than dropped.
+    /// </summary>
+    private static bool IsEnabled(string? value) =>
+        value is not null
+        && !value.Equals("0", StringComparison.Ordinal)
+        && !value.Equals("false", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Reads <c>continue-on-error</c> on a step. Only the literal <c>false</c>
+    /// keeps the ordinary failure path, so a value the gate cannot read counts
+    /// as continuing. That refuses more rather than less.
+    /// </summary>
+    private static bool ContinuesOnError(Step step) =>
+        step.ContinueOnError is not null
+        && !step.ContinueOnError.Equals("false", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// A create counts when the step runs exactly the one command. That step
@@ -215,9 +301,9 @@ internal static class WorkflowCrashDumps
     /// An upload counts when it names the directory as a whole literal line,
     /// under a condition that survives a failure.
     /// </summary>
-    private static bool Uploads(Step step, string directory) =>
+    private static bool Uploads(Step step, string directory, bool withoutAFailure) =>
         IsTheUploadAction(step.Uses)
-        && RunsAfterAFailedStep(step.If)
+        && (withoutAFailure ? RunsWithoutAFailure(step.If) : RunsAfterAFailedStep(step.If))
         && step.Path is not null
         && step.Path.Split('\n')
             .Select(line => line.Trim())
@@ -243,11 +329,26 @@ internal static class WorkflowCrashDumps
     };
 
     /// <summary>
+    /// The conditions that still run when nothing failed. A test step that
+    /// continues on error keeps the job green, so only these reach the upload.
+    /// </summary>
+    private static readonly HashSet<string> ConditionsThatRunWithoutAFailure = new(StringComparer.Ordinal)
+    {
+        "always()",
+        "!cancelled()",
+        "${{ always() }}",
+        "${{ !cancelled() }}",
+    };
+
+    /// <summary>
     /// A step with no condition is skipped once an earlier step failed, so an
     /// upload needs one the gate recognises.
     /// </summary>
     private static bool RunsAfterAFailedStep(string? condition) =>
         condition is not null && ConditionsThatSurviveAFailure.Contains(condition.Trim());
+
+    private static bool RunsWithoutAFailure(string? condition) =>
+        condition is not null && ConditionsThatRunWithoutAFailure.Contains(condition.Trim());
 
     /// <summary>
     /// A backslash continuation splits one command over two lines, so the lines
@@ -260,13 +361,23 @@ internal static class WorkflowCrashDumps
     private static string JoinContinuations(string script) =>
         Regex.Replace(script, @"\\[ \t]*\r?\n[ \t]*", " ");
 
-    private sealed record Step(string? Uses, string? If, string? Run, string? Path, string? WorkingDirectory);
+    private sealed record Step(
+        string? Uses,
+        string? If,
+        string? Run,
+        string? Path,
+        string? WorkingDirectory,
+        string? ContinueOnError,
+        Dictionary<string, string> Env,
+        List<string> Keys);
 
     private sealed record Job(
         string Name,
         List<Step> Steps,
         string? WorkingDirectory,
-        string? ContainerOptions)
+        string? ContainerOptions,
+        Dictionary<string, string> Env,
+        List<string> Keys)
     {
         public int FirstTestStep { get; } = Steps.FindIndex(step => RunsDotnetTest(step.Run));
 
@@ -279,7 +390,8 @@ internal static class WorkflowCrashDumps
         string? WorkingDirectory,
         List<Job> Jobs,
         string? Unreadable,
-        bool NamesTheSwitch)
+        bool NamesTheSwitch,
+        Dictionary<string, string> Env)
     {
         /// <summary>
         /// Reads a workflow with a real YAML parser. Comments, quoting, key
@@ -295,7 +407,7 @@ internal static class WorkflowCrashDumps
             catch (YamlException error)
             {
                 // A stack trace is not a refusal. The gate must name the file.
-                return new Workflow(false, null, null, [], OneLine(error.Message), false);
+                return new Workflow(false, null, null, [], OneLine(error.Message), false, []);
             }
 
             var root = stream.Documents.Count > 0
@@ -304,14 +416,11 @@ internal static class WorkflowCrashDumps
 
             if (root is null)
             {
-                return new Workflow(false, null, null, [], null, false);
+                return new Workflow(false, null, null, [], null, false, []);
             }
 
-            var env = Map(root, "env");
-            var enable = Scalar(env, EnableKey);
-            var enabled = enable is not null
-                && !enable.Equals("0", StringComparison.Ordinal)
-                && !enable.Equals("false", StringComparison.OrdinalIgnoreCase);
+            var env = EnvMap(root);
+            var enable = env.TryGetValue(EnableKey, out var value) ? value : null;
 
             var jobs = new List<Job>();
             foreach (var (key, node) in Entries(Map(root, "jobs")))
@@ -322,17 +431,20 @@ internal static class WorkflowCrashDumps
                         key,
                         ReadSteps(job),
                         DefaultWorkingDirectory(job),
-                        ContainerOptions(job)));
+                        ContainerOptions(job),
+                        EnvMap(job),
+                        KeysOf(job)));
                 }
             }
 
             return new Workflow(
-                enabled,
-                DirectoryOf(Scalar(env, DumpNameKey)),
+                IsEnabled(enable),
+                DirectoryOf(env.TryGetValue(DumpNameKey, out var name) ? name : null),
                 DefaultWorkingDirectory(root),
                 jobs,
                 null,
-                enable is not null);
+                enable is not null,
+                env);
         }
 
         /// <summary>The first line of a parser message, for one report line.</summary>
@@ -347,6 +459,41 @@ internal static class WorkflowCrashDumps
         /// </summary>
         private static string? DefaultWorkingDirectory(YamlMappingNode node) =>
             Scalar(Map(Map(node, "defaults"), "run"), "working-directory");
+
+        /// <summary>Every key a mapping declares, in file order.</summary>
+        private static List<string> KeysOf(YamlMappingNode node) =>
+            Entries(node).Select(entry => entry.Key).ToList();
+
+        /// <summary>
+        /// Reads the <c>env</c> mapping a node declares. An absent block gives
+        /// an empty map. A value the reader cannot parse keeps the unknown
+        /// marker, rather than dropping out.
+        /// </summary>
+        /// <remarks>
+        /// A key that is present but unreadable must not look like a key that
+        /// is absent. One means the gate cannot tell. The other means nothing
+        /// set it, and only that one is safe to treat as a default.
+        /// </remarks>
+        private static Dictionary<string, string> EnvMap(YamlMappingNode node)
+        {
+            var env = new Dictionary<string, string>(StringComparer.Ordinal);
+            var mapping = Map(node, "env");
+            if (mapping is null)
+            {
+                return env;
+            }
+
+            foreach (var (key, _) in Entries(mapping))
+            {
+                var value = Scalar(mapping, key);
+                if (value is not null)
+                {
+                    env[key] = value;
+                }
+            }
+
+            return env;
+        }
 
         /// <summary>
         /// Reads <c>container.options</c>. A docker option can move the working
@@ -372,7 +519,10 @@ internal static class WorkflowCrashDumps
                     Scalar(entry, "if"),
                     Scalar(entry, "run"),
                     Scalar(Map(entry, "with"), "path"),
-                    Scalar(entry, "working-directory"))));
+                    Scalar(entry, "working-directory"),
+                    Scalar(entry, "continue-on-error"),
+                    EnvMap(entry),
+                    KeysOf(entry))));
             }
 
             return steps;
@@ -382,7 +532,7 @@ internal static class WorkflowCrashDumps
         /// The directory segment of the dump file name, or <c>null</c> when the
         /// name has any other shape.
         /// </summary>
-        private static string? DirectoryOf(string? dumpName)
+        public static string? DirectoryOf(string? dumpName)
         {
             if (dumpName is null)
             {

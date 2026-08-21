@@ -22,6 +22,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// excusing it by name, and saying why.
 /// </para>
 /// <para>
+/// This asks the reader about itself, so both sides of the comparison come
+/// from one file. A key GitHub defines and the reader never mentions produces
+/// no member, and so no missing row. That blind spot hid <c>container</c> and
+/// step-level <c>env</c>. <c>KeysOnGatedJobs</c> in the test class is the
+/// other side, and it takes its keys from the committed workflows.
+/// </para>
+/// <para>
 /// The reader is parsed, not searched. A gate whose lesson is that text
 /// matching loses to structure must not read its own source as text.
 /// </para>
