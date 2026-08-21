@@ -49,13 +49,13 @@ dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj
 dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
 ```
 
-Three rules go with that, and each one exists because breaking it produced a
-wrong answer rather than a slow one.
+Three rules go with that. Each one is here because breaking it produces a wrong
+answer rather than a slow one.
 
 ### Never run `dotnet test src/Trulic.sln`
 
-This page used to present the solution-wide command as "run all tests". It dies
-at a random point roughly half the time. The test host is killed by the
+`dotnet test src/Trulic.sln` dies at a random point roughly half the time, so
+there is no solution-wide command here. The test host is killed by the
 container's memory cgroup: on the machine where this was measured the limit was
 13.34 GiB and .NET's high-memory threshold sat at 12.89 GiB, leaving about
 450 MB of headroom. Around 10 of the ~12 GB is **native** Z3 memory that

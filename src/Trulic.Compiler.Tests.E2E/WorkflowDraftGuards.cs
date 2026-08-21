@@ -107,6 +107,43 @@ internal static class WorkflowDraftGuards
         @"^\$\{\{\s*github\.workflow\s*\}\}-\$\{\{\s*github\.ref\s*\}\}$";
 
     /// <summary>
+    /// The shape of an event name: lowercase letters and underscores. Every
+    /// event GitHub defines is written this way.
+    /// </summary>
+    /// <remarks>
+    /// This decides whether a value in event-name position is a name at all,
+    /// not whether it is an event GitHub defines. Answering the second question
+    /// needs the list of events, and a hand-kept copy of an external contract
+    /// is exactly what #846 warns decays. A shape refuses `42` without pretending
+    /// to know what `push` means.
+    /// </remarks>
+    private const string EventNameShape = "^[a-z][a-z_]*$";
+
+    /// <summary>
+    /// The words YAML 1.1 resolves to a boolean or to null. Each one matches
+    /// the shape above and names no event, so a bare <c>on: true</c> is refused
+    /// rather than read as an event called "true".
+    /// </summary>
+    private static readonly HashSet<string> YamlWordsThatNameNoEvent = new(StringComparer.Ordinal)
+    {
+        "true",
+        "false",
+        "null",
+        "on",
+        "off",
+        "yes",
+        "no",
+    };
+
+    /// <summary>
+    /// The one fault for an <c>on:</c> entry the reader cannot read as a name.
+    /// A sequence entry and a mapping key reach it the same way.
+    /// </summary>
+    private const string UnreadableEventEntry =
+        "lists an `on:` entry the gate cannot read as an event name, so it cannot tell "
+        + "whether it runs on pull requests";
+
+    /// <summary>
     /// Reports one line for each fault in a pull-request workflow. An empty
     /// string means every such workflow starts nothing on a draft, resumes when
     /// the draft is marked ready, and cancels a superseded head.
@@ -183,6 +220,15 @@ internal static class WorkflowDraftGuards
     /// </summary>
     private static List<string> Faults(Workflow workflow)
     {
+        // A workflow the reader cannot classify is reported and nothing else is
+        // claimed about it. Falling through would run the job and concurrency
+        // rules over a file whose triggers were never established, and a rule
+        // that passes over an empty trigger list passes vacuously.
+        if (workflow.Fault is not null)
+        {
+            return [workflow.Fault];
+        }
+
         var faults = new List<string>();
         if (workflow.Triggers.Count == 0)
         {
@@ -215,6 +261,15 @@ internal static class WorkflowDraftGuards
         {
             yield return "declares `on: " + trigger.Name + "` as " + trigger.Unreadable
                 + ", so the gate cannot read its activity types";
+            yield break;
+        }
+
+        if (trigger.TypesUnreadable is not null)
+        {
+            yield return "declares `on: " + trigger.Name + "` with a `types` value the gate "
+                + "cannot read (" + trigger.TypesUnreadable + "), so it cannot tell which "
+                + "activity types start a run. Write it as a list: [opened, synchronize, "
+                + "reopened, " + ReadyForReview + "]";
             yield break;
         }
 
@@ -293,7 +348,7 @@ internal static class WorkflowDraftGuards
         if (!DraftGuards.Contains(job.If.Trim()))
         {
             yield return "job '" + job.Name + "' carries a condition the gate cannot vouch for: `"
-                + OneLine(job.If) + "`. The gate reads only "
+                + Describe(job.If) + "`. The gate reads only "
                 + "`github.event.pull_request.draft == false`, with or without `${{ }}`";
         }
     }
@@ -309,12 +364,33 @@ internal static class WorkflowDraftGuards
     private static string OneLine(string message) =>
         Regex.Replace(message, @"\s+", " ").Trim();
 
+    /// <summary>
+    /// Renders a value for the report. The unknown marker is a control
+    /// character, so a value carrying it is described in words instead.
+    /// </summary>
+    /// <remarks>
+    /// A report that interpolates the marker prints something the reader cannot
+    /// see. The gate would then fail with a message that says nothing at the
+    /// moment it matters most.
+    /// </remarks>
+    private static string Describe(string value) =>
+        value.Contains(UnknownMarker, StringComparison.Ordinal)
+            ? "a value the gate cannot read as text"
+            : OneLine(value);
+
+    /// <summary>
+    /// Reports whether a value in event-name position is a name at all.
+    /// </summary>
+    private static bool NamesAnEvent(string value) =>
+        Regex.IsMatch(value, EventNameShape) && !YamlWordsThatNameNoEvent.Contains(value);
+
     private sealed record Job(string Name, string? If, bool IsMapping);
 
     private sealed record Trigger(
         string Name,
         IReadOnlyList<string>? Types,
         string? Unreadable,
+        string? TypesUnreadable,
         List<string> Keys);
 
     private sealed record Concurrency(string? Group, string? CancelInProgress);
@@ -323,7 +399,8 @@ internal static class WorkflowDraftGuards
         List<Trigger> Triggers,
         Concurrency? Concurrency,
         List<Job> Jobs,
-        string? Unreadable)
+        string? Unreadable,
+        string? Fault)
     {
         /// <summary>
         /// Reads a workflow with a real YAML parser. Comments, quoting, key
@@ -334,7 +411,7 @@ internal static class WorkflowDraftGuards
         /// YAML 1.1 resolves a bare <c>on</c> to a boolean, and a reader that
         /// let that happen would find no trigger in any file here and pass
         /// every workflow vacuously. The representation model keeps the scalar
-        /// text, and <see cref="OnBlock"/> is where that is pinned.
+        /// text, and <see cref="ReadTriggers"/> is where that is pinned.
         /// </remarks>
         public static Workflow Parse(string yaml)
         {
@@ -346,77 +423,128 @@ internal static class WorkflowDraftGuards
             catch (YamlException error)
             {
                 // A stack trace is not a refusal. The gate must name the file.
-                return new Workflow([], null, [], OneLine(error.Message));
+                return new Workflow([], null, [], OneLine(error.Message), null);
             }
 
-            var root = stream.Documents.Count > 0
-                ? stream.Documents[0].RootNode as YamlMappingNode
-                : null;
-
-            if (root is null)
+            // A document that parses is not yet a workflow. Neither shape below
+            // carries an `on:` or a `jobs:` to read, so neither can be credited
+            // as a workflow that does not run on pull requests.
+            if (stream.Documents.Count == 0)
             {
-                return new Workflow([], null, [], null);
+                return new Workflow([], null, [], null,
+                    "is empty, so the gate can read no trigger and no job from it");
             }
+
+            if (stream.Documents[0].RootNode is not YamlMappingNode root)
+            {
+                return new Workflow([], null, [], null,
+                    "is not a mapping at its root, so the gate can read no trigger and no "
+                    + "job from it");
+            }
+
+            var (triggers, fault) = ReadTriggers(root);
 
             return new Workflow(
-                ReadTriggers(root),
+                triggers,
                 ReadConcurrency(root),
                 ReadJobs(root),
-                null);
+                null,
+                fault);
         }
 
         /// <summary>
-        /// The <c>on:</c> node, whatever shape it has. Absent gives
-        /// <c>null</c>, which is a workflow that fires on nothing.
-        /// </summary>
-        private static YamlNode? OnBlock(YamlMappingNode root) =>
-            root.Children.TryGetValue(new YamlScalarNode("on"), out var node) ? node : null;
-
-        /// <summary>
-        /// Every pull-request trigger the workflow declares. A trigger written
-        /// in a shape that carries no activity types is still returned, marked
-        /// unreadable or type-less, because dropping it would drop the gate.
+        /// Every pull-request trigger the workflow declares, or the one fault
+        /// that stops the reader deciding.
         /// </summary>
         /// <remarks>
+        /// <para>
+        /// This is the detector, and it must never under-report. A workflow it
+        /// drops is a workflow with no gate, and it drops with no line in the
+        /// report to notice. So every shape it cannot classify returns a fault
+        /// rather than an empty list, because an empty list is also what a
+        /// correctly classified non-pull-request workflow returns.
+        /// </para>
+        /// <para>
         /// GitHub allows three shapes for <c>on:</c>. A mapping names each
         /// trigger and can configure it. A sequence and a bare scalar name
         /// triggers and configure nothing, so both take the default activity
         /// types, which is a real answer rather than a refusal.
+        /// </para>
+        /// <para>
+        /// A name that is not a pull-request trigger is classified, not
+        /// refused. Membership in a known set is decidable for a name, so
+        /// refusing every <c>on: push</c> would fire on valid files and buy
+        /// nothing. A value that is not a name at all is a different question,
+        /// and that one is refused.
+        /// </para>
         /// </remarks>
-        private static List<Trigger> ReadTriggers(YamlMappingNode root)
+        private static (List<Trigger> Triggers, string? Fault) ReadTriggers(YamlMappingNode root)
         {
+            if (!root.Children.TryGetValue(new YamlScalarNode("on"), out var node))
+            {
+                return ([], "declares no `on:` block, so the gate cannot tell whether it runs "
+                    + "on pull requests");
+            }
+
             var triggers = new List<Trigger>();
 
-            switch (OnBlock(root))
+            switch (node)
             {
                 case YamlMappingNode mapping:
-                    foreach (var (key, node) in Entries(mapping))
+                    foreach (var entry in mapping.Children)
                     {
-                        if (PullRequestTriggers.Contains(key))
+                        if (entry.Key is not YamlScalarNode { Value: not null } key
+                            || !NamesAnEvent(key.Value))
                         {
-                            triggers.Add(ReadTrigger(key, node));
+                            return ([], UnreadableEventEntry);
+                        }
+
+                        if (PullRequestTriggers.Contains(key.Value))
+                        {
+                            triggers.Add(ReadTrigger(key.Value, entry.Value));
                         }
                     }
 
-                    break;
+                    return (triggers, null);
 
                 case YamlSequenceNode sequence:
-                    triggers.AddRange(sequence.Children
-                        .OfType<YamlScalarNode>()
-                        .Where(entry => entry.Value is not null && PullRequestTriggers.Contains(entry.Value))
-                        .Select(entry => new Trigger(entry.Value!, null, null, [])));
-                    break;
+                    foreach (var entry in sequence.Children)
+                    {
+                        if (entry is not YamlScalarNode { Value: not null } name
+                            || !NamesAnEvent(name.Value))
+                        {
+                            return ([], UnreadableEventEntry);
+                        }
 
-                case YamlScalarNode { Value: not null } scalar
-                    when PullRequestTriggers.Contains(scalar.Value):
-                    triggers.Add(new Trigger(scalar.Value, null, null, []));
-                    break;
+                        if (PullRequestTriggers.Contains(name.Value))
+                        {
+                            triggers.Add(new Trigger(name.Value, null, null, null, []));
+                        }
+                    }
+
+                    return (triggers, null);
+
+                // `on:` with nothing under it fires on nothing at all.
+                case YamlScalarNode { Value: null or "" }:
+                    return ([], "declares an `on:` block with no value, so the gate cannot "
+                        + "tell whether it runs on pull requests");
+
+                case YamlScalarNode scalar when !NamesAnEvent(scalar.Value!):
+                    return ([], "declares `on: " + scalar.Value + "`, which names no event, "
+                        + "so the gate cannot tell whether it runs on pull requests");
+
+                case YamlScalarNode scalar:
+                    if (PullRequestTriggers.Contains(scalar.Value!))
+                    {
+                        triggers.Add(new Trigger(scalar.Value!, null, null, null, []));
+                    }
+
+                    return (triggers, null);
 
                 default:
-                    break;
+                    return ([], "declares an `on:` block in a shape the gate does not read, "
+                        + "so it cannot tell whether it runs on pull requests");
             }
-
-            return triggers;
         }
 
         /// <summary>
@@ -424,45 +552,74 @@ internal static class WorkflowDraftGuards
         /// activity types. An empty value takes the defaults. Any other shape
         /// is refused, and named in the report.
         /// </summary>
-        private static Trigger ReadTrigger(string name, YamlNode node) => node switch
+        private static Trigger ReadTrigger(string name, YamlNode node)
         {
-            YamlMappingNode mapping => new Trigger(
-                name,
-                ReadTypes(mapping),
-                null,
-                Entries(mapping).Select(entry => entry.Key).ToList()),
+            switch (node)
+            {
+                case YamlMappingNode mapping:
+                    var (types, unreadable) = ReadTypes(mapping);
 
-            // `pull_request:` with nothing under it is the default configuration.
-            YamlScalarNode { Value: null or "" } => new Trigger(name, null, null, []),
+                    return new Trigger(
+                        name,
+                        types,
+                        null,
+                        unreadable,
+                        Entries(mapping).Select(entry => entry.Key).ToList());
 
-            YamlScalarNode => new Trigger(name, null, "a scalar", []),
-            YamlSequenceNode => new Trigger(name, null, "a sequence", []),
-            _ => new Trigger(name, null, "a shape the gate does not read", []),
-        };
+                // `pull_request:` with nothing under it is the default configuration.
+                case YamlScalarNode { Value: null or "" }:
+                    return new Trigger(name, null, null, null, []);
+
+                case YamlScalarNode:
+                    return new Trigger(name, null, "a scalar", null, []);
+
+                case YamlSequenceNode:
+                    return new Trigger(name, null, "a sequence", null, []);
+
+                default:
+                    return new Trigger(name, null, "a shape the gate does not read", null, []);
+            }
+        }
 
         /// <summary>
-        /// The activity types a trigger lists. <c>null</c> means the key is
-        /// absent, so GitHub's defaults apply. A present key in a shape the
-        /// reader cannot parse keeps the unknown marker rather than dropping
-        /// out, so it can never be mistaken for the listed type.
+        /// The activity types a trigger lists, or the shape that stopped the
+        /// reader. A <c>null</c> list with no fault means the key is absent, so
+        /// GitHub's defaults apply.
         /// </summary>
-        private static List<string>? ReadTypes(YamlMappingNode trigger)
+        /// <remarks>
+        /// The two are returned apart so that "absent" and "present and
+        /// unreadable" can never arrive as the same value. They call for
+        /// opposite answers: one is a default the gate can reason about, the
+        /// other is a refusal.
+        /// </remarks>
+        private static (List<string>? Types, string? Unreadable) ReadTypes(YamlMappingNode trigger)
         {
             if (!trigger.Children.TryGetValue(new YamlScalarNode("types"), out var node))
             {
-                return null;
+                return (null, null);
             }
 
-            return node switch
+            // GitHub defines `on.<event>.types` as a list. A scalar there is a
+            // workflow shape that cannot start the event this gate promises, so
+            // reading it as a one-entry list would vouch for a run that never
+            // happens.
+            if (node is not YamlSequenceNode sequence)
             {
-                YamlSequenceNode sequence => sequence.Children
-                    .Select(entry => entry is YamlScalarNode { Value: not null } scalar
-                        ? scalar.Value
-                        : UnknownMarker)
-                    .ToList(),
-                YamlScalarNode { Value: not null } scalar => new List<string> { scalar.Value },
-                _ => new List<string> { UnknownMarker },
-            };
+                return (null, node is YamlScalarNode ? "a scalar" : "a mapping");
+            }
+
+            var types = new List<string>();
+            foreach (var entry in sequence.Children)
+            {
+                if (entry is not YamlScalarNode { Value: not null } scalar)
+                {
+                    return (null, "an entry that is not a name");
+                }
+
+                types.Add(scalar.Value);
+            }
+
+            return (types, null);
         }
 
         /// <summary>

@@ -144,6 +144,10 @@ Single-context: `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/
 - LSP tests: `dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj`
 - Verification tests: `dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj`
 - E2E tests: `dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj`
+- Analyzer tests: `dotnet test src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj`
+- CLI tests: `dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj`
+- Testing-harness tests: `dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj`
+- Those seven are every test project in `src/Trulic.sln`. Verify with `ls -d src/*Tests*` rather than trusting this list — a rule that says "run these instead of the solution" is worse than the solution-wide command it replaces if the list is a subset, because the reader gets a green run and believes it complete
 - Benchmarks: `dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release -- --filter '*'`
 - BenchmarkDotNet requires `dotnet` on PATH; if installed in a non-standard location, prepend: `PATH="/root/.dotnet:$PATH"`
 - Filter specific benchmarks: `--filter '*ParserBenchmarks*'`

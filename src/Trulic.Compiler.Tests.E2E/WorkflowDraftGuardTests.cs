@@ -134,6 +134,20 @@ public class WorkflowDraftGuardTests
             ["AWorkflowThatDoesNotRunOnPullRequests_IsNotThisGatesSubject", "PullRequestTarget_IsGatedTheSameWay"],
         ["Workflow.Unreadable"] =
             ["AWorkflowThatIsNotValidYaml_IsReportedByName", "CompleteWorkflow_IsNotReported"],
+        ["Describe"] =
+            ["AConditionTheGateCannotReadAsText_IsDescribedInWords", "NoReportCarriesTheUnreadableSentinel"],
+        ["EventNameShape"] =
+            ["AnOnValueThatNamesNoEvent_IsReported", "AnOnBlockNamingOnlyOtherEvents_IsNotThisGatesSubject"],
+        ["NamesAnEvent"] =
+            ["AnOnValueThatNamesNoEvent_IsReported", "AnOnSequenceEntryTheGateCannotRead_IsReported"],
+        ["Trigger.TypesUnreadable"] =
+            ["ActivityTypesWrittenAsAScalar_AreReported", "ActivityTypesWithAnEntryTheGateCannotRead_AreReported"],
+        ["UnreadableEventEntry"] =
+            ["AnOnSequenceEntryTheGateCannotRead_IsReported", "AnOnMappingKeyTheGateCannotRead_IsReported"],
+        ["Workflow.Fault"] =
+            ["AnOnBlockThatIsAbsent_IsReported", "ADocumentWhoseRootIsNotAMapping_IsReported"],
+        ["YamlWordsThatNameNoEvent"] =
+            ["AnOnValueThatNamesNoEvent_IsReported", "AnOnBlockNamingOnlyOtherEvents_IsNotThisGatesSubject"],
         ["ConcurrencyFaults"] =
             ["AWorkflowWithNoConcurrencyBlock_IsReported", "AConcurrencyBlockThatDoesNotCancel_IsReported"],
         ["ConcurrencyGroupShape"] =
@@ -154,8 +168,6 @@ public class WorkflowDraftGuardTests
             ["CommittedWorkflow_ParsesEveryJobItDeclares", "AQuotedJobKeyIsStillAJob"],
         ["KeysOnPullRequestTriggers"] =
             ["EveryKeyOnAPullRequestTrigger_IsReadOrDismissed", "CommittedWorkflows_GiveTheGateAtLeastOneJobToCheck"],
-        ["OnBlock"] =
-            ["TheOnKeyIsReadAsAString_NotAsYamlTrue", "AWorkflowThatDoesNotRunOnPullRequests_IsNotThisGatesSubject"],
         ["OneLine"] =
             ["AMultiLineConditionIsReportedOnOneLine", "AWorkflowThatIsNotValidYaml_IsReportedByName"],
         ["Parse"] =
@@ -169,7 +181,8 @@ public class WorkflowDraftGuardTests
         ["ReadTrigger"] =
             ["AnEmptyTriggerValue_TakesTheDefaultTypes", "ATriggerInAShapeTheGateCannotRead_IsReported"],
         ["ReadTriggers"] =
-            ["TheOnKeyIsReadAsAString_NotAsYamlTrue", "AnOnSequence_TakesTheDefaultTypes"],
+            ["TheOnKeyIsReadAsAString_NotAsYamlTrue", "AnOnSequence_TakesTheDefaultTypes",
+             "AWorkflowThatDoesNotRunOnPullRequests_IsNotThisGatesSubject", "AnOnBlockThatIsAbsent_IsReported"],
         ["ReadTypes"] =
             ["ActivityTypesWithoutReadyForReview_AreReported", "ActivityTypesInAShapeTheGateCannotRead_AreReported"],
         ["ReadyForReview"] =
@@ -177,13 +190,13 @@ public class WorkflowDraftGuardTests
         ["RunsOnPullRequests"] =
             ["EveryPullRequestWorkflow_ContributesAGuardedJob", "AWorkflowThatDoesNotRunOnPullRequests_IsNotThisGatesSubject"],
         ["Scalar"] =
-            ["ACancelInProgressExpression_IsRefused", "AConditionInAShapeTheGateCannotRead_IsReported"],
+            ["ACancelInProgressExpression_IsRefused", "AConditionTheGateCannotReadAsText_IsDescribedInWords"],
         ["TriggerFaults"] =
             ["DefaultActivityTypes_AreReported", "ATriggerInAShapeTheGateCannotRead_IsReported"],
         ["UnguardedJobReport"] =
             ["CompleteWorkflow_IsNotReported", "EveryFault_IsNamedOnItsOwnLine"],
         ["UnknownMarker"] =
-            ["ActivityTypesInAShapeTheGateCannotRead_AreReported", "AConditionInAShapeTheGateCannotRead_IsReported"],
+            ["ActivityTypesInAShapeTheGateCannotRead_AreReported", "AConditionTheGateCannotReadAsText_IsDescribedInWords"],
     };
 
     /// <summary>
@@ -455,10 +468,9 @@ public class WorkflowDraftGuardTests
     /// </remarks>
     [Fact]
     public void ABangConditionIsAYamlTag_AndIsReported() =>
-        Assert.Contains(
-            "carries a condition the gate cannot vouch for",
-            Report(WithCondition("!github.event.pull_request.draft")),
-            StringComparison.Ordinal);
+        Assert.Equal(
+            UnvouchedCondition(""),
+            Report(WithCondition("!github.event.pull_request.draft")));
 
     /// <summary>
     /// The inverted guard is the one that must never be credited: it runs the
@@ -469,17 +481,6 @@ public class WorkflowDraftGuardTests
         Assert.Equal(
             UnvouchedCondition("github.event.pull_request.draft == true"),
             Report(WithCondition("github.event.pull_request.draft == true")));
-
-    [Fact]
-    public void AConditionInAShapeTheGateCannotRead_IsReported()
-    {
-        var yaml = CompleteWorkflow.Replace(
-            "    if: github.event.pull_request.draft == false\n",
-            "    if:\n      - github.event.pull_request.draft == false\n",
-            StringComparison.Ordinal);
-
-        Assert.Contains("carries a condition the gate cannot vouch for", Report(yaml), StringComparison.Ordinal);
-    }
 
     [Fact]
     public void AMultiLineConditionIsReportedOnOneLine()
@@ -546,12 +547,18 @@ public class WorkflowDraftGuardTests
                 + "and the guarded jobs never run",
             Report(WithTypes("[opened, synchronize, reopened]")));
 
+    /// <summary>
+    /// A mapping where a list belongs. The fault names the shape, so the report
+    /// does not claim <c>ready_for_review</c> is "not among" a list the reader
+    /// never read — a true sentence about the wrong cause.
+    /// </summary>
     [Fact]
     public void ActivityTypesInAShapeTheGateCannotRead_AreReported() =>
-        Assert.Contains(
-            "ready_for_review is not among them",
-            Report(WithTypes("{ opened: true }")),
-            StringComparison.Ordinal);
+        Assert.Equal(
+            "ci.yml declares `on: pull_request` with a `types` value the gate cannot read "
+                + "(a mapping), so it cannot tell which activity types start a run. Write it "
+                + "as a list: [opened, synchronize, reopened, ready_for_review]",
+            Report(WithTypes("{ opened: true }")));
 
     [Fact]
     public void AnEmptyTriggerValue_TakesTheDefaultTypes()
@@ -614,11 +621,11 @@ public class WorkflowDraftGuardTests
 
         Assert.True(WorkflowDraftGuards.RunsOnPullRequests(yaml));
         Assert.Empty(Report(yaml));
-        Assert.Contains(
-            "ready_for_review is not among them",
-            Report(yaml.Replace(
-                ", ready_for_review]", "]", StringComparison.Ordinal)),
-            StringComparison.Ordinal);
+        Assert.Equal(
+            "ci.yml lists `on: pull_request_target` types [opened, synchronize, reopened], "
+                + "and ready_for_review is not among them, so marking a draft ready fires "
+                + "nothing and the guarded jobs never run",
+            Report(yaml.Replace(", ready_for_review]", "]", StringComparison.Ordinal)));
     }
 
     /// <summary>
@@ -634,6 +641,173 @@ public class WorkflowDraftGuardTests
         var quoted = CompleteWorkflow.Replace("on:", "\"on\":", StringComparison.Ordinal);
         Assert.True(WorkflowDraftGuards.RunsOnPullRequests(quoted));
     }
+
+    // ---- The detector refuses rather than skips ------------------------------
+
+    /// <summary>
+    /// The detector must never answer "not my subject" for a shape it cannot
+    /// classify. A workflow the gate drops is a workflow with no gate, and it
+    /// drops silently — there is no line in the report to notice.
+    /// </summary>
+    /// <remarks>
+    /// Each case below reaches the reader as a document that parses cleanly, so
+    /// none of them is caught by the YAML error path. Each must produce a fault
+    /// of its own instead, because the alternative — no triggers and no report
+    /// — is exactly what a correctly classified non-pull-request workflow
+    /// produces, and the gate would then be silent about a file it never read.
+    /// That collision is the cause #815's root-cause analysis named: a value
+    /// the reader cannot classify returning what a value that classified clean
+    /// returns.
+    /// </remarks>
+    [Fact]
+    public void AnOnBlockThatIsAbsent_IsReported() =>
+        Assert.Equal(
+            "ci.yml declares no `on:` block, so the gate cannot tell whether it runs on "
+                + "pull requests",
+            Report("jobs:\n  suites:\n    runs-on: ubuntu-latest\n"));
+
+    [Fact]
+    public void AnEmptyOnBlock_IsReported() =>
+        Assert.Equal(
+            "ci.yml declares an `on:` block with no value, so the gate cannot tell whether "
+                + "it runs on pull requests",
+            Report("on:\n\njobs:\n  suites:\n    runs-on: ubuntu-latest\n"));
+
+    /// <summary>
+    /// <c>on: 42</c> is valid YAML. It names no event, so the reader cannot
+    /// decide the question it exists to answer.
+    /// </summary>
+    /// <remarks>
+    /// The test is a shape: the plain scalars YAML resolves to a number, a
+    /// boolean or null are the ones that cannot be an event name. That is
+    /// checked against the value rather than against a list of the events
+    /// GitHub defines, because keeping such a list is the trap #846 describes.
+    /// </remarks>
+    [Theory]
+    [InlineData("42")]
+    [InlineData("4.5")]
+    [InlineData("true")]
+    [InlineData("null")]
+    [InlineData("-7")]
+    public void AnOnValueThatNamesNoEvent_IsReported(string value) =>
+        Assert.Equal(
+            "ci.yml declares `on: " + value + "`, which names no event, so the gate cannot "
+                + "tell whether it runs on pull requests",
+            Report("on: " + value + "\n\njobs:\n  suites:\n    runs-on: ubuntu-latest\n"));
+
+    [Fact]
+    public void AnOnSequenceEntryTheGateCannotRead_IsReported() =>
+        Assert.Equal(
+            "ci.yml lists an `on:` entry the gate cannot read as an event name, so it cannot "
+                + "tell whether it runs on pull requests",
+            Report("on:\n  - push\n  - { a: b }\n\njobs:\n  suites:\n    runs-on: ubuntu-latest\n"));
+
+    [Fact]
+    public void AnOnMappingKeyTheGateCannotRead_IsReported() =>
+        Assert.Equal(
+            "ci.yml lists an `on:` entry the gate cannot read as an event name, so it cannot "
+                + "tell whether it runs on pull requests",
+            Report("on:\n  ? [a, b]\n  : c\n\njobs:\n  suites:\n    runs-on: ubuntu-latest\n"));
+
+    /// <summary>
+    /// The accepted side of the same rule. A sequence or scalar naming real
+    /// events, none of them a pull-request trigger, is classified rather than
+    /// refused: membership in a known set is decidable for a name, so refusing
+    /// it would fire on valid files and buy nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("on: push\n")]
+    [InlineData("on: [push, workflow_dispatch]\n")]
+    [InlineData("on:\n  push:\n    branches: [main]\n")]
+    public void AnOnBlockNamingOnlyOtherEvents_IsNotThisGatesSubject(string on)
+    {
+        var yaml = on + "\njobs:\n  suites:\n    runs-on: ubuntu-latest\n";
+
+        Assert.False(WorkflowDraftGuards.RunsOnPullRequests(yaml));
+        Assert.Empty(Report(yaml));
+    }
+
+    /// <summary>
+    /// A document that parses but is not a workflow. The root must be a
+    /// mapping; anything else carries no `on:` and no `jobs:` to read.
+    /// </summary>
+    [Theory]
+    [InlineData("- a\n- b\n")]
+    [InlineData("just a string\n")]
+    public void ADocumentWhoseRootIsNotAMapping_IsReported(string yaml) =>
+        Assert.Equal(
+            "ci.yml is not a mapping at its root, so the gate can read no trigger and no job "
+                + "from it",
+            Report(yaml));
+
+    [Fact]
+    public void AnEmptyDocument_IsReported() =>
+        Assert.Equal(
+            "ci.yml is empty, so the gate can read no trigger and no job from it",
+            Report(""));
+
+    /// <summary>
+    /// GitHub defines <c>on.&lt;event&gt;.types</c> as a list. A scalar there
+    /// is a workflow shape that cannot start the event the gate promises, so
+    /// crediting it would vouch for a run that never happens.
+    /// </summary>
+    [Fact]
+    public void ActivityTypesWrittenAsAScalar_AreReported() =>
+        Assert.Equal(
+            "ci.yml declares `on: pull_request` with a `types` value the gate cannot read "
+                + "(a scalar), so it cannot tell which activity types start a run. Write it "
+                + "as a list: [opened, synchronize, reopened, ready_for_review]",
+            Report(WithTypes("ready_for_review")));
+
+    [Fact]
+    public void ActivityTypesWithAnEntryTheGateCannotRead_AreReported() =>
+        Assert.Equal(
+            "ci.yml declares `on: pull_request` with a `types` value the gate cannot read "
+                + "(an entry that is not a name), so it cannot tell which activity types "
+                + "start a run. Write it as a list: [opened, synchronize, reopened, "
+                + "ready_for_review]",
+            Report(WithTypes("[opened, { a: b }]")));
+
+    // ---- No report ever carries the sentinel --------------------------------
+
+    /// <summary>
+    /// The unknown marker is a control character. A report that interpolates it
+    /// carries something the reader cannot see, which is a gate whose message
+    /// says nothing at the moment it matters.
+    /// </summary>
+    [Fact]
+    public void NoReportCarriesTheUnreadableSentinel()
+    {
+        string[] yamls =
+        [
+            WithTypes("{ opened: true }"),
+            WithTypes("ready_for_review"),
+            CompleteWorkflow.Replace(
+                "    if: github.event.pull_request.draft == false\n",
+                "    if:\n      - a\n",
+                StringComparison.Ordinal),
+            WithConcurrency("concurrency:\n  group:\n    a: b\n  cancel-in-progress: true\n\n"),
+        ];
+
+        foreach (var yaml in yamls)
+        {
+            var report = Report(yaml);
+
+            Assert.NotEmpty(report);
+            Assert.DoesNotContain('\u0002', report);
+        }
+    }
+
+    [Fact]
+    public void AConditionTheGateCannotReadAsText_IsDescribedInWords() =>
+        Assert.Equal(
+            "ci.yml job 'suites' carries a condition the gate cannot vouch for: `a value the "
+                + "gate cannot read as text`. The gate reads only "
+                + "`github.event.pull_request.draft == false`, with or without `${{ }}`",
+            Report(CompleteWorkflow.Replace(
+                "    if: github.event.pull_request.draft == false\n",
+                "    if:\n      - github.event.pull_request.draft == false\n",
+                StringComparison.Ordinal)));
 
     // ---- Rule 3: a superseded head must stop --------------------------------
 
