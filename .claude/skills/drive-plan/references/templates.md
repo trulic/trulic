@@ -52,11 +52,12 @@ fixed.>
   rather than implementing the stale ask.
 - Don't over-build: if a "harden this" direction balloons beyond what the bug
   warrants, park it in your status line as a fork instead of building it.
-- SCOPE TRIPWIRE: the moment the work grows roughly 3× past this brief's
-  named surface, or crosses into a subsystem this brief never named, STOP —
-  go BLOCKED with the measurement (files touched, subsystems entered, why)
-  and a split/park/continue recommendation. Growing silently is how a
-  three-surface check becomes an 8,000-line PR.
+- SCOPE TRIPWIRE: STOP the moment the work grows roughly 3× past this
+  brief's named surface, or crosses into a subsystem this brief never
+  named. Go BLOCKED with three things: the measurement (files touched,
+  subsystems entered), why the growth happened, and a split/park/continue
+  recommendation. Growing silently is how a three-surface check becomes an
+  8,000-line PR.
 - Report honestly: real→fixed+test, false-positive→justification,
   already-fixed→evidence + a regression lock.
 - An OWNER-LEVEL fork (semantics choice, scope/breaking-change jump,
@@ -174,8 +175,8 @@ RECONCILE (every fire follows this; the wakeup message is a pointer only):
  3. BLOCKED on an owner fork → grill the owner (never decide it yourself,
     never park it as an issue comment); update BLOCKED-ON-OWNER. BLOCKED on
     a scope tripwire (diff far past the brief, or a subsystem the brief
-    never named) → YOUR call: split, park with a filed follow-up, or
-    continue with the widened scope stated out loud — a drop of promised
+    never named) → decide it yourself: split, park with a filed follow-up,
+    or continue with the widened scope stated out loud. A drop of promised
     scope still goes to the owner.
  4. Steward stalled (status unchanged ~2 fires while its PR isn't advancing)
     → nudge it; dead → spawn a successor briefed from this file + the PR's
