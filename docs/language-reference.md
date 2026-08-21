@@ -263,25 +263,28 @@ Capabilities are:
 
 ### Handling Contextual Logic in Verifications
 
-Verifications must be deterministic. For `contextual` functions, capabilities are passed as **named arguments** within the input tuple.
+Verifications must be deterministic, so a row observes frozen capability values rather than a live clock. A row supplies them by **label** or **positionally**, both described above.
 
-- **Implicit Injection:** If omitted, the test runner injects standard deterministic defaults (e.g., Epoch time for Moment)
-- **Explicit Override:** Capabilities can be passed as named arguments to override defaults
+- **Implicit injection:** a row that supplies nothing observes the canonical defaults — `Moment` is `2026-01-01T00:00:00Z`, `CauseId` is `00000000-0000-0000-0000-000000000001`. `CanonicalCapabilityDefaultsTests` pins them, and changing one changes a shipped verification outcome.
+- **Explicit override:** a labelled input, or an input past the declared parameters, replaces the default for that row alone.
 
-```trulic ignore
-contextual Process(order: Order): ProcessedOrder
-  rejects ProcessError
+```trulic emit
+module Docs.ContextualVerification
+
+contextual Process(label: String): Instant
   using [Moment]
+  verify "time-dependent processing" {
+    // No capability input: the canonical default.
+    ("standard") == "2026-01-01T00:00:00Z"
 
-  verify "Time-dependent Processing" {
-    // Implicit moment - uses default (Epoch time)
-    (Order.Standard) is { ProcessedAt: "1970-01-01T00:00:00Z" }
+    // By label.
+    ("standard", moment: "2025-01-01T00:00:00Z") == "2025-01-01T00:00:00Z"
 
-    // Explicit moment override
-    (Order.Standard, moment: "2025-01-01T00:00:00Z") is { ProcessedAt: "2025-01-01T00:00:00Z" }
+    // Positionally, past the declared parameters, in `using` order.
+    ("standard", "2025-01-01T00:00:00Z") == "2025-01-01T00:00:00Z"
   }
 {
-  // ...
+  return Moment;
 }
 ```
 
@@ -3786,10 +3789,7 @@ pure CalculateDiscount(amount: Decimal, tier: Tier): Decimal
 
 ## 6.5 Contextual Capabilities in Verifications
 
-For `contextual` functions, capabilities (like `Moment`, `CauseId`) are passed as **Named Arguments** within the input tuple.
-
-- **Implicit**: If omitted, the test runner injects standard deterministic defaults (e.g., Epoch time)
-- **Explicit**: If specific values are needed for logic (e.g., expiration), they are passed by name
+For `contextual` functions, capabilities (like `Moment`, `CauseId`) are supplied by **label** or **positionally** within the input tuple — see [Available Capabilities](#available-capabilities) for the two forms and [Handling Contextual Logic in Verifications](#handling-contextual-logic-in-verifications) for the values a row observes when it supplies neither.
 
 ```trulic ignore
 contextual ProcessOrder(order: Order): Receipt
@@ -3797,10 +3797,10 @@ contextual ProcessOrder(order: Order): Receipt
   using [Moment, CauseId]
 
   verify {
-    // Implicit - uses default moment and causeId
-    (Order.Standard) == Receipt { ProcessedAt: "1970-01-01T00:00:00Z" }
+    // Neither supplied - the canonical defaults
+    (Order.Standard) == Receipt { ProcessedAt: "2026-01-01T00:00:00Z" }
 
-    // Explicit - override specific capabilities
+    // Labelled - overrides that capability for this row
     (Order.Standard, moment: "2024-01-01T12:00:00Z") == Receipt { ProcessedAt: "2024-01-01T12:00:00Z" }
   }
 {
