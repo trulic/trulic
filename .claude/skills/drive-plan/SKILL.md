@@ -216,7 +216,11 @@ go straight to the hand-off rather than restating it under a second heading.
   from those numbers; then re-scope the decision plus the measurement into
   ordinary gated items. The measurement obeys the repo's spike rule: its
   artifact (a probe, test, or benchmark) rides into one of the re-scoped
-  gated items rather than evaporating with the grill. One run put an issue straight into the build loop that said
+  gated items rather than evaporating with the grill. Re-scoping also
+  retires the `Decision` itself: re-type it to Bug, Feature, or Task per
+  the repo's issue-typing rule, or close it in favor of correctly typed
+  implementation items. An item still typed `Decision` can never receive a
+  steward. One run put an issue straight into the build loop that said
   "needs a direction call" and "blast radius unmeasured" in its own text:
   thirty commits and 158 files later it was still open.
 - **Group by cause before you sequence.** A list of issues is a list of
