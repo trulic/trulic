@@ -12,21 +12,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// member enters the table by being written, not by being remembered.
 /// </summary>
 /// <remarks>
-/// An earlier version named only the members that called one of a listed set
-/// of matcher names. That list was itself an enumeration, so it omitted the
-/// members nobody thought to list. <c>Lines</c> and <c>Entries</c> read nodes
-/// through LINQ and called none of the listed names.
-/// <para>
-/// Deriving from a list is still enumerating. The default is inverted here.
-/// Every declared member is in the table. A caller drops one only by
-/// excusing it by name, and saying why.
-/// </para>
+/// Selecting members by a list of matcher names would be an enumeration. Such
+/// a list omits whatever nobody thought to put in it. Every declared member is in
+/// the table instead. A caller drops one only by excusing it by name.
 /// <para>
 /// This asks the reader about itself, so both sides of the comparison come
 /// from one file. A key GitHub defines and the reader never mentions produces
-/// no member, and so no missing row. That blind spot hid <c>container</c> and
-/// step-level <c>env</c>. <c>KeysOnGatedJobs</c> in the test class is the
-/// other side, and it takes its keys from the committed workflows.
+/// no member, and so no missing row. <c>KeysOnGatedJobs</c> in the test class
+/// is the other side, and it takes its keys from the committed workflows.
 /// </para>
 /// <para>
 /// The reader is parsed, not searched. A gate whose lesson is that text
@@ -64,7 +57,8 @@ internal static class WorkflowReaderSurface
 
     /// <summary>
     /// A field declaration can name several variables, and each one is its own
-    /// member. A type declaration names no member of the reader.
+    /// member. A record's positional parameters are members too. Each is named
+    /// by its record, so two records can carry the same field name.
     /// </summary>
     private static IEnumerable<string> NamesOf(MemberDeclarationSyntax member) =>
         member switch
@@ -73,6 +67,10 @@ internal static class WorkflowReaderSurface
             PropertyDeclarationSyntax property => [property.Identifier.ValueText],
             FieldDeclarationSyntax field =>
                 field.Declaration.Variables.Select(variable => variable.Identifier.ValueText),
+            RecordDeclarationSyntax record => record.ParameterList is null
+                ? []
+                : record.ParameterList.Parameters.Select(parameter =>
+                    record.Identifier.ValueText + "." + parameter.Identifier.ValueText),
             _ => [],
         };
 }

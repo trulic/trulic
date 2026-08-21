@@ -87,13 +87,6 @@ internal static class WorkflowCrashDumps
                 continue;
             }
 
-            if (!workflow.CrashDumpsEnabled)
-            {
-                lines.AddRange(jobs.Select(job =>
-                    Name(name, job) + " runs `dotnet test`, but the workflow does not enable crash dumps"));
-                continue;
-            }
-
             foreach (var job in jobs)
             {
                 var faults = Faults(job, workflow);
@@ -176,19 +169,47 @@ internal static class WorkflowCrashDumps
     /// <remarks>
     /// The switch and the dump name are read at the scope that declares them.
     /// GitHub lets a step, a job and a workflow each set an env value, and the
-    /// closest one wins. A scope the gate never looked at used to read as
-    /// absent, which credited the job instead of refusing it.
+    /// closest one wins. A scope this reader cannot resolve is refused. No job
+    /// is credited on a setting the gate did not read.
     /// </remarks>
     private static List<string> Faults(Job job, Workflow workflow)
     {
         var faults = new List<string>();
         var testSteps = job.Steps.Where(step => RunsDotnetTest(step.Run)).ToList();
 
-        // A dump the job never writes cannot be captured by any later step.
-        if (testSteps.Any(step => !IsEnabled(Effective(EnableKey, step, job, workflow))))
+        // Every scope must be readable before any of them can be resolved.
+        if (workflow.Env is null || job.Env is null || testSteps.Any(step => step.Env is null))
         {
-            faults.Add("crash dumps are disabled at the job or the step, "
-                + "so a crash there writes no dump");
+            faults.Add("an env block cannot be read, "
+                + "so the crash-dump setting cannot be resolved");
+            return faults;
+        }
+
+        // A step can write a fourth scope while the job runs, and it then wins
+        // over all three written here. Reading it needs a shell, not a parser.
+        if (job.Steps.Take(job.LastTestStep).Any(WritesToGithubEnv))
+        {
+            faults.Add("a step writes to GITHUB_ENV before the tests, "
+                + "so the crash-dump setting cannot be read");
+            return faults;
+        }
+
+        // A dump the job never writes cannot be captured by any later step.
+        // The report names the scope that decided, which is the one to edit.
+        var dark = testSteps
+            .Where(step => !IsEnabled(Effective(EnableKey, step, job, workflow)))
+            .ToList();
+
+        if (dark.Count > 0)
+        {
+            var closerThanTheWorkflow = dark.Any(step =>
+                AtScope(step.Env!, EnableKey) is not null
+                || AtScope(job.Env!, EnableKey) is not null);
+
+            faults.Add(closerThanTheWorkflow
+                ? "crash dumps are disabled at the job or the step, "
+                    + "so a crash there writes no dump"
+                : "the workflow does not enable crash dumps");
             return faults;
         }
 
@@ -213,10 +234,11 @@ internal static class WorkflowCrashDumps
         {
             faults.Add("a default working directory is set, so the create cannot be read");
         }
-        // A container option can move the working directory the same way.
-        else if (job.ContainerOptions is not null)
+        // A container setting can move the working directory the same way.
+        else if (job.ContainerHazard is not null)
         {
-            faults.Add("a container option can move the working directory, so the create cannot be read");
+            faults.Add("the container declares " + job.ContainerHazard
+                + ", which can move the working directory, so the create cannot be read");
         }
         else
         {
@@ -249,7 +271,31 @@ internal static class WorkflowCrashDumps
     /// the job and the workflow each set one, and the closest wins.
     /// </summary>
     private static string? Effective(string key, Step step, Job job, Workflow workflow) =>
-        AtScope(step.Env, key) ?? AtScope(job.Env, key) ?? AtScope(workflow.Env, key);
+        AtScope(step.Env!, key) ?? AtScope(job.Env!, key) ?? AtScope(workflow.Env!, key);
+
+    /// <summary>
+    /// A step that writes <c>GITHUB_ENV</c> sets a scope for every later step.
+    /// That scope wins over all three the gate reads. The name is matched
+    /// anywhere in the script, because any mention means the gate cannot tell.
+    /// </summary>
+    private static bool WritesToGithubEnv(Step step) =>
+        step.Run is not null && step.Run.Contains("GITHUB_ENV", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The container keys that cannot move where the create lands. Any other
+    /// key is refused, so a key GitHub adds later refuses rather than credits.
+    /// </summary>
+    /// <remarks>
+    /// <c>env</c> is here because the workflow, the job and the step each
+    /// override it for the steps that run. Rule 1 also needs the switch at
+    /// workflow scope. <c>volumes</c> and <c>options</c> are not here.
+    /// </remarks>
+    private static readonly HashSet<string> ContainerKeysThatKeepTheWorkspace = new(StringComparer.Ordinal)
+    {
+        "image",
+        "credentials",
+        "env",
+    };
 
     private static string? AtScope(Dictionary<string, string> env, string key) =>
         env.TryGetValue(key, out var value) ? value : null;
@@ -259,8 +305,14 @@ internal static class WorkflowCrashDumps
     /// turned it on. A value the gate cannot read counts as on, so the job
     /// is checked rather than dropped.
     /// </summary>
+    /// <remarks>
+    /// An empty value is off. The runtime reads an empty variable as unset, so
+    /// a crash writes no dump. That is a different answer from a shape the
+    /// reader cannot parse, and the unknown marker keeps the two apart.
+    /// </remarks>
     private static bool IsEnabled(string? value) =>
         value is not null
+        && value.Length > 0
         && !value.Equals("0", StringComparison.Ordinal)
         && !value.Equals("false", StringComparison.OrdinalIgnoreCase);
 
@@ -368,15 +420,15 @@ internal static class WorkflowCrashDumps
         string? Path,
         string? WorkingDirectory,
         string? ContinueOnError,
-        Dictionary<string, string> Env,
+        Dictionary<string, string>? Env,
         List<string> Keys);
 
     private sealed record Job(
         string Name,
         List<Step> Steps,
         string? WorkingDirectory,
-        string? ContainerOptions,
-        Dictionary<string, string> Env,
+        string? ContainerHazard,
+        Dictionary<string, string>? Env,
         List<string> Keys)
     {
         public int FirstTestStep { get; } = Steps.FindIndex(step => RunsDotnetTest(step.Run));
@@ -391,7 +443,7 @@ internal static class WorkflowCrashDumps
         List<Job> Jobs,
         string? Unreadable,
         bool NamesTheSwitch,
-        Dictionary<string, string> Env)
+        Dictionary<string, string>? Env)
     {
         /// <summary>
         /// Reads a workflow with a real YAML parser. Comments, quoting, key
@@ -420,7 +472,7 @@ internal static class WorkflowCrashDumps
             }
 
             var env = EnvMap(root);
-            var enable = env.TryGetValue(EnableKey, out var value) ? value : null;
+            var enable = env is not null && env.TryGetValue(EnableKey, out var value) ? value : null;
 
             var jobs = new List<Job>();
             foreach (var (key, node) in Entries(Map(root, "jobs")))
@@ -431,7 +483,7 @@ internal static class WorkflowCrashDumps
                         key,
                         ReadSteps(job),
                         DefaultWorkingDirectory(job),
-                        ContainerOptions(job),
+                        ContainerHazard(job),
                         EnvMap(job),
                         KeysOf(job)));
                 }
@@ -439,7 +491,7 @@ internal static class WorkflowCrashDumps
 
             return new Workflow(
                 IsEnabled(enable),
-                DirectoryOf(env.TryGetValue(DumpNameKey, out var name) ? name : null),
+                DirectoryOf(env is not null && env.TryGetValue(DumpNameKey, out var name) ? name : null),
                 DefaultWorkingDirectory(root),
                 jobs,
                 null,
@@ -474,22 +526,24 @@ internal static class WorkflowCrashDumps
         /// is absent. One means the gate cannot tell. The other means nothing
         /// set it, and only that one is safe to treat as a default.
         /// </remarks>
-        private static Dictionary<string, string> EnvMap(YamlMappingNode node)
+        private static Dictionary<string, string>? EnvMap(YamlMappingNode node)
         {
-            var env = new Dictionary<string, string>(StringComparer.Ordinal);
-            var mapping = Map(node, "env");
-            if (mapping is null)
+            if (!node.Children.TryGetValue(new YamlScalarNode("env"), out var child))
             {
-                return env;
+                return new Dictionary<string, string>(StringComparer.Ordinal);
             }
 
-            foreach (var (key, _) in Entries(mapping))
+            if (child is not YamlMappingNode mapping)
             {
-                var value = Scalar(mapping, key);
-                if (value is not null)
-                {
-                    env[key] = value;
-                }
+                return null;
+            }
+
+            var env = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (key, value) in Entries(mapping))
+            {
+                env[key] = value is YamlScalarNode { Value: not null } scalar
+                    ? scalar.Value
+                    : UnknownMarker;
             }
 
             return env;
@@ -505,8 +559,12 @@ internal static class WorkflowCrashDumps
         /// resolve. A container with no options keeps the workspace that
         /// GitHub mounts, so it stays inside the gate.
         /// </remarks>
-        private static string? ContainerOptions(YamlMappingNode node) =>
-            Scalar(Map(node, "container"), "options");
+        private static string? ContainerHazard(YamlMappingNode node) =>
+            Entries(Map(node, "container"))
+                .Select(entry => entry.Key)
+                .Where(key => !ContainerKeysThatKeepTheWorkspace.Contains(key))
+                .OrderBy(key => key, StringComparer.Ordinal)
+                .FirstOrDefault();
 
         private static List<Step> ReadSteps(YamlMappingNode job)
         {
