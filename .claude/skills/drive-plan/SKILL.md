@@ -101,9 +101,10 @@ here:
     the coordinator workspace.
 
 The bar is *new **and** the owner's to make* — not merely *hard*. A hard call you
-were delegated to make is still yours. The irreversible tail (invariant 3) is the
-one standing exception: tags, publishes, and deletes always wait for the owner
-regardless of novelty.
+were delegated to make is still yours. Two standing exceptions ignore novelty:
+the irreversible tail (invariant 3), where tags, publishes, and deletes always
+wait for the owner; and a `Decision`-typed intake item, whose forks are the
+owner's even though the plan carried it from the start.
 
 ## Report in headlines
 
@@ -213,7 +214,9 @@ go straight to the hand-off rather than restating it under a second heading.
   in order: first, where the blast radius is unmeasured, delegate a
   **read-only measurement**; then grill the owner on its forks, arguing
   from those numbers; then re-scope the decision plus the measurement into
-  ordinary gated items. One run put an issue straight into the build loop that said
+  ordinary gated items. The measurement obeys the repo's spike rule: its
+  artifact (a probe, test, or benchmark) rides into one of the re-scoped
+  gated items rather than evaporating with the grill. One run put an issue straight into the build loop that said
   "needs a direction call" and "blast radius unmeasured" in its own text:
   thirty commits and 158 files later it was still open.
 - **Group by cause before you sequence.** A list of issues is a list of
@@ -269,8 +272,9 @@ reading.
 - **Deliberate parallel overlap uses file-ownership contracts**: each brief
   names the files it owns and the files its neighbor owns.
 - **Diff growth trips the same wire as round count.** Every brief names its
-  expected surface. A steward that finds itself roughly **3× past it**, or
-  inside a **subsystem the brief never named**, stops and parks in BLOCKED.
+  expected surface with a rough file count. A steward that finds itself
+  roughly **3× past that count**, or inside a **subsystem the brief never
+  named**, stops and parks in BLOCKED.
   The BLOCKED status carries the measurement (files touched, subsystems
   entered, why) and a split/park/continue recommendation. The call is
   yours; a drop of promised scope is the owner's. Depth discovered
