@@ -90,7 +90,7 @@ public static class DiagnosticCodes
     /// division, any <c>rounded</c> operator, or a transitive call into a
     /// function that does. Per #268, refusal is a deliberate soundness gate,
     /// not a timeout or a missing tier. Emitted by
-    /// <see cref="P:Trulic.Verification.Smt.ProofConjectureDispatcher.Output.Diagnostics"/>
+    /// <c>ProofConjectureDispatcher.Output.Diagnostics</c>
     /// alongside the result row. Default severity is <c>warning</c> across
     /// verify / author-proof / module-VC contexts per ADR-0002 §Severity;
     /// overridable per #194 via <c>trulic.json</c>.
@@ -102,7 +102,7 @@ public static class DiagnosticCodes
     /// SMT solver returned <c>unknown</c> or timed out. Distinct from
     /// <c>refused</c> (deliberate decline) and <c>failed</c> (counter-example
     /// produced). Emitted by
-    /// <see cref="P:Trulic.Verification.Smt.ProofConjectureDispatcher.Output.Diagnostics"/>
+    /// <c>ProofConjectureDispatcher.Output.Diagnostics</c>
     /// alongside the result row. Default severity per ADR-0002 §Severity:
     /// <c>error</c> for verify and author <c>proof</c>, <c>warning</c> at
     /// module-VC scope; reused for unverified conjectures because the
@@ -116,7 +116,7 @@ public static class DiagnosticCodes
     /// recognized constraint (<c>in</c>, <c>matches</c>, <c>length in</c>);
     /// see #279 for the day-1 generator scope. Refusal is by design, not a
     /// missing feature. Emitted by
-    /// <see cref="P:Trulic.Verification.Smt.ProofConjectureDispatcher.Output.Diagnostics"/>
+    /// <c>ProofConjectureDispatcher.Output.Diagnostics</c>
     /// alongside the result row. Default severity is <c>warning</c>;
     /// overridable per #194.
     /// </summary>

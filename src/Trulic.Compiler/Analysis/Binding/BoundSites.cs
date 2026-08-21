@@ -26,7 +26,7 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// <see cref="Binders"/> is the SYNTACTIC name set in scope AT this position.
 /// It holds the root's own scope. It also holds each <c>let</c>, lambda
 /// parameter, match-arm payload and table row binding that encloses the site.
-/// It answers "is this name bound HERE". <see cref="BindersUnder"/> answers "is
+/// It answers "is this name bound HERE". <see cref="BoundSites.BindersUnder"/> answers "is
 /// this name bound ANYWHERE under the root", which is wider. A sibling match
 /// arm binds a name the other arm cannot see, so the two answers differ. A
 /// consumer whose declining branch makes a positive claim must read this one

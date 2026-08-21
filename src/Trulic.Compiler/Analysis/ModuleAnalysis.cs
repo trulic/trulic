@@ -377,7 +377,7 @@ internal sealed class ModuleAnalysis
 
     /// <summary>
     /// Everything <see cref="Build(ModuleDecl, IReadOnlyList{ModuleDecl})"/>
-    /// indexes EXCEPT <see cref="CallReturnType"/> — the declaration, scope and
+    /// indexes EXCEPT <see cref="CallReturnTypeName"/> — the declaration, scope and
     /// binder tier, which is the tier that can be built without first knowing
     /// what a call RETURNS.
     /// <para>

@@ -2057,7 +2057,7 @@ public class NumericNarrowingAnalyzerTests
     // --- A decline must be no wider than the thing it declines about ----------
 
     /// <summary>
-    /// The shipped shape: `TopMedia(rows: List<MediaImpression>, n: Integer)`.
+    /// The shipped shape: `TopMedia(rows: List&lt;MediaImpression&gt;, n: Integer)`.
     /// Poisoning the whole SIGNATURE because one parameter is generic silences
     /// the plain `Integer` slot beside it — a check turned off on emitted code
     /// by a decline wider than the thing it declines about, which is the defect

@@ -11,7 +11,7 @@ namespace Trulic.Verification;
 /// per-entry verification results produced by the in-process executor.
 /// </summary>
 /// <param name="Diagnostics">Parse and semantic-analysis diagnostics.</param>
-/// <param name="Results">One per executed <see cref="VerifyEntry"/>.</param>
+/// <param name="Results">One per executed <see cref="Trulic.Runtime.Verification.VerifyEntry"/>.</param>
 public sealed record VerifyRun(
     IReadOnlyList<Diagnostic> Diagnostics,
     IReadOnlyList<VerificationResult> Results)

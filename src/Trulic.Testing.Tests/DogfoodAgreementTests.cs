@@ -28,7 +28,7 @@ namespace Trulic.Testing.Tests;
 /// Agreement is scoped to rows the manifest can name. A whole-module
 /// verification condition is synthesised at discharge time with no owning
 /// declaration (<c>VerifyEntryNaming</c>), so the framework does not reproduce
-/// it; <see cref="Every_Cli_Row_The_Framework_Skips_Is_A_Whole_Module_Vc"/>
+/// it; <see cref="The_Dropped_Cli_Rows_Are_Whole_Module_Vcs_The_Manifest_Cannot_Name"/>
 /// holds that boundary where a reader can see it.
 /// </para>
 /// </summary>

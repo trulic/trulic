@@ -9,7 +9,7 @@
          analyzers/dotnet/cs folder (see that project's ProjectReference and
          _BundleAnalyzerAssemblies target), so a host that references the
          generator gets this analyzer in its own compilation. It is not a
-         package of its own. AnalyzerPackagingTests pins the shipping claim. -->
+         package of its own. -->
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>

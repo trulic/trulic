@@ -242,7 +242,7 @@ public static class DocumentationManifest
     /// paths, making cleanup delete arbitrary files).
     /// </para>
     /// <para>
-    /// Hand-written because <see cref="Path.GetRelativePath"/> is not
+    /// Hand-written because <c>Path.GetRelativePath</c> is not
     /// available on <c>netstandard2.0</c>, which is the target framework
     /// required for source-generator compatibility.
     /// </para>

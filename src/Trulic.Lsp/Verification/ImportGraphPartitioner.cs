@@ -7,7 +7,7 @@ namespace Trulic.Lsp.Verification;
 /// <em>undirected</em> import graph (ADR-0004 §multi-driver). Two modules
 /// share a component when one imports the other (directly or transitively);
 /// modules in different components never reference each other, so they can be
-/// compiled and verified by independent <see cref="IncrementalDriver"/>s — the
+/// compiled and verified by independent <see cref="Trulic.Verification.IncrementalDriver"/>s — the
 /// soundness condition for the per-import-closure driver split.
 ///
 /// <para>The graph is keyed by module <see cref="ModuleDecl.Name"/>, the same
@@ -28,7 +28,7 @@ internal static class ImportGraphPartitioner
     /// <summary>
     /// Group <paramref name="modules"/> into import-closure components. A file
     /// path appearing more than once keeps its last occurrence (mirrors the
-    /// driver's own last-write-wins on <see cref="IncrementalDriver.ApplyEdit"/>).
+    /// driver's own last-write-wins on <see cref="Trulic.Verification.IncrementalDriver.ApplyEdit"/>).
     /// </summary>
     internal static IReadOnlyList<Component> Partition(
         IReadOnlyList<(string FilePath, ModuleDecl Module)> modules)

@@ -11,7 +11,7 @@ namespace Trulic.Cli.Tests;
 /// Runs a single CLI command through a real <see cref="CommandApp"/> with the
 /// global Spectre console and <see cref="Console.Out"/> redirected for capture.
 /// Spectre.Console.Testing 0.55 ships no CommandAppTester, so we drive the app
-/// directly. Tests using it share the <see cref="CliConsoleCollection"/> so the
+/// directly. Tests using it share the <see cref="CliConsoleGroup"/> so the
 /// global-console mutation is serialized.
 /// </summary>
 internal static class CliCommandHarness
