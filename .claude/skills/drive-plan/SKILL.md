@@ -209,11 +209,11 @@ go straight to the hand-off rather than restating it under a second heading.
   skips building and goes straight to the gate on the PR's own head branch,
   never a fresh branch or a second PR. **A `Decision`-typed issue is not
   buildable and never gets a steward.** The same holds for any item that
-  asks a direction question or names an unmeasured blast radius. Grill the
-  owner on its forks first. Where the blast radius is unmeasured, delegate
-  a **read-only measurement** before the grill, so the grill argues from
-  numbers. The decision plus the measurement re-scope it into ordinary
-  gated items. One run put an issue straight into the build loop that said
+  asks a direction question or names an unmeasured blast radius. Handle it
+  in order: first, where the blast radius is unmeasured, delegate a
+  **read-only measurement**; then grill the owner on its forks, arguing
+  from those numbers; then re-scope the decision plus the measurement into
+  ordinary gated items. One run put an issue straight into the build loop that said
   "needs a direction call" and "blast radius unmeasured" in its own text:
   thirty commits and 158 files later it was still open.
 - **Group by cause before you sequence.** A list of issues is a list of

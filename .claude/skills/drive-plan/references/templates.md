@@ -18,6 +18,8 @@ approve; the coordinator merges after its own preflight.
 Branch off <base-branch> pinned at <SHA> as `<branch>`. FIRST verify
 `git log --oneline -1` shows <SHA>; if not, `git fetch origin <base-branch> &&
 git reset --hard <SHA>`.
+Expected surface: <the files, directories, or subsystems this change should
+touch. The SCOPE TRIPWIRE below measures against this list.>
 [Parallel overlap only: you OWN <files/dirs>; a parallel steward owns
 <files/dirs> — do not touch those.]
 Review agents picked for this run (launch per gate.md): <picks | "none — bots
@@ -174,10 +176,13 @@ RECONCILE (every fire follows this; the wakeup message is a pointer only):
     line here.
  3. BLOCKED on an owner fork → grill the owner (never decide it yourself,
     never park it as an issue comment); update BLOCKED-ON-OWNER. BLOCKED on
-    a scope tripwire (diff far past the brief, or a subsystem the brief
-    never named) → decide it yourself: split, park with a filed follow-up,
-    or continue with the widened scope stated out loud. A drop of promised
-    scope still goes to the owner.
+    a scope tripwire (diff far past the brief's Expected surface, or a
+    subsystem it never named) → decide it yourself: split, or continue with
+    the widened scope stated out loud, or park. Parking means filing, so it
+    obeys the repo's filing rules: committed evidence, and only for
+    feature-sized work or an owner-dependent decision. Anything else is
+    split or continued, not filed. A drop of promised scope still goes to
+    the owner.
  4. Steward stalled (status unchanged ~2 fires while its PR isn't advancing)
     → nudge it; dead → spawn a successor briefed from this file + the PR's
     threads + its gate-log comment.
