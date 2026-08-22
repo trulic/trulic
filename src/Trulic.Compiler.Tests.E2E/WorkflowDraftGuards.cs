@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -265,13 +266,20 @@ internal static class WorkflowDraftGuards
     /// Names what the <c>on:</c> block misses. The activity types decide
     /// whether the run the draft guard defers is ever started.
     /// </summary>
+    /// <remarks>
+    /// Each message says what the gate could not read, never what the workflow
+    /// does when it runs. A shorthand <c>on: pull_request</c> does start on a
+    /// pull request, with GitHub's default activity types; what it cannot do is
+    /// carry the list this gate requires. A report that told its reader the
+    /// workflow runs on nothing would be false for exactly that file.
+    /// </remarks>
     private static IEnumerable<string> EventFaults(Events events)
     {
         if (!events.DeclaresPullRequest)
         {
-            yield return "declares no `on: " + PullRequest + "` trigger, so nothing it does "
-                + "runs on a pull request. Add `" + PullRequest + ":` with `types: ["
-                + RequiredTypesList + "]`";
+            yield return "declares no `on: " + PullRequest + "` key, so the gate cannot tell "
+                + "that marking a draft ready starts a run. Add `" + PullRequest
+                + ":` with `types: [" + RequiredTypesList + "]`";
             yield break;
         }
 
@@ -437,9 +445,25 @@ internal static class WorkflowDraftGuards
         }
     }
 
-    /// <summary>Collapses a message to one line, so one fault is one report line.</summary>
+    /// <summary>
+    /// Renders one fault as one printable line: runs of whitespace collapse to
+    /// a space, and any character left that the reader could not see becomes
+    /// its own escape.
+    /// </summary>
+    /// <remarks>
+    /// Both hazards arrive the same way — a value read out of a file and
+    /// interpolated into a message — so both are answered once, here, where
+    /// every fault leaves. A message written next year is inside this and
+    /// outside any list of the values the gate quotes today. Two sources reach
+    /// it: <see cref="UnknownMarker"/>, and a workflow that writes a control
+    /// character itself, which YAML allows. <see cref="Describe"/> still names
+    /// the shape at the sites that know it; this holds where nothing does.
+    /// </remarks>
     private static string OneLine(string message) =>
-        Regex.Replace(message, @"\s+", " ").Trim();
+        Regex.Replace(
+            Regex.Replace(message, @"\s+", " ").Trim(),
+            @"\p{Cc}",
+            match => "\\u" + ((int)match.Value[0]).ToString("x4", CultureInfo.InvariantCulture));
 
     /// <summary>
     /// Renders a value for the report. The unknown marker is a control
@@ -556,15 +580,16 @@ internal static class WorkflowDraftGuards
         {
             if (!root.Children.TryGetValue(new YamlScalarNode("on"), out var node))
             {
-                return (NoEvents, "declares no `on:` block, so nothing starts it on a pull "
-                    + "request. Add `on:` with `" + PullRequest + ":` under it");
+                return (NoEvents, "declares no `on:` block, so the gate can read no trigger "
+                    + "from it. Add `on:` with `" + PullRequest + ":` under it");
             }
 
             if (node is not YamlMappingNode on)
             {
                 return (NoEvents, "declares an `on:` block the gate cannot read as a mapping, "
-                    + "so it names no activity types. Write it as `on:` with `" + PullRequest
-                    + ":` under it, and `types:` under that");
+                    + "so it can read no `" + PullRequest + "` activity types from it. Write "
+                    + "it as `on:` with `" + PullRequest + ":` under it, and `types:` under "
+                    + "that");
             }
 
             var againstBaseBranch = on.Children.ContainsKey(new YamlScalarNode(PullRequestTarget));

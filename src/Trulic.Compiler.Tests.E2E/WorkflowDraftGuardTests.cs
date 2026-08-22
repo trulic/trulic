@@ -100,17 +100,18 @@ public class WorkflowDraftGuardTests
         + "converted back to draft. Add `types: [" + RequiredTypes + "]`";
 
     private const string NoPullRequestTrigger =
-        "ci.yml declares no `on: pull_request` trigger, so nothing it does runs on a pull "
-        + "request. Add `pull_request:` with `types: [" + RequiredTypes + "]`";
+        "ci.yml declares no `on: pull_request` key, so the gate cannot tell that marking a "
+        + "draft ready starts a run. Add `pull_request:` with `types: [" + RequiredTypes
+        + "]`";
 
     private const string NoOnBlock =
-        "ci.yml declares no `on:` block, so nothing starts it on a pull request. Add `on:` "
+        "ci.yml declares no `on:` block, so the gate can read no trigger from it. Add `on:` "
         + "with `pull_request:` under it";
 
     private const string OnBlockThatIsNotAMapping =
-        "ci.yml declares an `on:` block the gate cannot read as a mapping, so it names no "
-        + "activity types. Write it as `on:` with `pull_request:` under it, and `types:` "
-        + "under that";
+        "ci.yml declares an `on:` block the gate cannot read as a mapping, so it can read no "
+        + "`pull_request` activity types from it. Write it as `on:` with `pull_request:` "
+        + "under it, and `types:` under that";
 
     private static string MissingTypes(string listed, string missing) =>
         "ci.yml lists `on: pull_request` types [" + listed + "], which leave out ["
@@ -125,6 +126,19 @@ public class WorkflowDraftGuardTests
     private static string CancelSetTo(string value) =>
         "ci.yml sets `concurrency.cancel-in-progress` to `" + value + "`, which the gate "
         + "cannot evaluate. Write it as the literal `true`";
+
+    /// <summary>
+    /// Every rule but the event rule, satisfied, so a report over this fixture
+    /// says only what the <c>on:</c> block above it said.
+    /// </summary>
+    private const string EveryOtherRuleSatisfied =
+        "\nconcurrency:\n"
+        + "  group: ${{ github.workflow }}-${{ github.ref }}\n"
+        + "  cancel-in-progress: true\n"
+        + "\njobs:\n"
+        + "  suites:\n"
+        + "    runs-on: ubuntu-latest\n"
+        + "    if: github.event.pull_request.draft == false\n";
 
     private static string Report(string yaml) =>
         WorkflowDraftGuards.UnguardedJobReport([("ci.yml", yaml)], []);
@@ -303,7 +317,7 @@ public class WorkflowDraftGuardTests
         ["ReadConcurrency"] =
             ["TheShorthandConcurrencyScalar_IsReportedForTheCancelSwitch", "AWorkflowWithNoConcurrencyBlock_IsReported"],
         ["ReadEvents"] =
-            ["AnOnBlockThatIsAbsent_IsReported", "AnOnBlockThatIsNotAMapping_IsReported",
+            ["AnOnBlockThatIsAbsent_IsReported", "NothingAboutAFilesContents_MovesItOutOfTheGate",
              "AnOnMappingWithNoPullRequestKey_IsReported", "AnEmptyTriggerValue_TakesTheDefaultTypes"],
         ["ReadJobs"] =
             ["AWorkflowWhoseJobsAreNotAMapping_IsReported", "AJobThatIsNotAMapping_IsReported"],
@@ -548,31 +562,138 @@ public class WorkflowDraftGuardTests
     /// from that job's own steps rather than from the file as a whole — a
     /// filter in a draft-gated job would otherwise credit this one.
     /// </summary>
-    private static List<string> FilterTermsOf(string job)
+    private static List<string> FilterTermsOf(string key)
     {
-        var named = Regex.Match(job, @"^(?<file>\S+) job '(?<job>.*)'\z");
-        Assert.True(named.Success, "Not a job key: " + job);
-
-        var stream = new YamlStream();
-        stream.Load(new StringReader(File.ReadAllText(Path.Combine(
-            GoldenFile.RepoRoot(), ".github", "workflows", named.Groups["file"].Value))));
-
-        var jobs = (YamlMappingNode)((YamlMappingNode)stream.Documents[0].RootNode)
-            .Children[new YamlScalarNode("jobs")];
-        var steps = (YamlSequenceNode)((YamlMappingNode)jobs
-            .Children[new YamlScalarNode(named.Groups["job"].Value)])
+        var (file, job) = NamedJob(key);
+        var steps = (YamlSequenceNode)((YamlMappingNode)JobsOf(file)
+            .Children[new YamlScalarNode(job)])
             .Children[new YamlScalarNode("steps")];
 
         return steps
             .OfType<YamlMappingNode>()
             .Where(step => step.Children.ContainsKey(new YamlScalarNode("run")))
-            .SelectMany(step => Regex
-                .Matches(
-                    ((YamlScalarNode)step.Children[new YamlScalarNode("run")]).Value ?? "",
-                    @"FullyQualifiedName~([A-Za-z0-9_.]+)")
-                .Select(match => match.Groups[1].Value))
+            .SelectMany(step => TestFilterTerms(
+                ((YamlScalarNode)step.Children[new YamlScalarNode("run")]).Value ?? ""))
             .ToList();
     }
+
+    /// <summary>Splits a <c>&lt;file&gt; job '&lt;name&gt;'</c> key.</summary>
+    private static (string File, string Job) NamedJob(string key)
+    {
+        var named = Regex.Match(key, @"^(?<file>\S+) job '(?<job>.*)'\z");
+        Assert.True(named.Success, "Not a job key: " + key);
+
+        return (named.Groups["file"].Value, named.Groups["job"].Value);
+    }
+
+    /// <summary>The <c>jobs:</c> mapping of a committed workflow file.</summary>
+    private static YamlMappingNode JobsOf(string file)
+    {
+        var stream = new YamlStream();
+        stream.Load(new StringReader(File.ReadAllText(Path.Combine(
+            GoldenFile.RepoRoot(), ".github", "workflows", file))));
+
+        return (YamlMappingNode)((YamlMappingNode)stream.Documents[0].RootNode)
+            .Children[new YamlScalarNode("jobs")];
+    }
+
+    /// <summary>The jobs a job waits for.</summary>
+    private static List<string> Needs(YamlMappingNode job)
+    {
+        if (!job.Children.TryGetValue(new YamlScalarNode("needs"), out var node))
+        {
+            return [];
+        }
+
+        return node switch
+        {
+            YamlSequenceNode sequence =>
+                sequence.OfType<YamlScalarNode>().Select(entry => entry.Value ?? "").ToList(),
+            YamlScalarNode scalar => [scalar.Value ?? ""],
+            _ => [],
+        };
+    }
+
+    /// <summary>
+    /// Nothing waiting on the ungated job is a gate that cannot gate.
+    /// </summary>
+    /// <remarks>
+    /// A check blocks a merge only where branch protection requires it, and
+    /// this repository's settings are not in this file. What the file can carry
+    /// is the edge: the job the rest of the run converges on waits for the
+    /// ungated one, so nothing downstream of it reports success over a run
+    /// whose workflow gates failed. Which job waits comes from the file, so an
+    /// aggregate renamed or replaced still has to answer.
+    /// </remarks>
+    [Fact]
+    public void TheUngatedJob_IsWaitedOnWithinItsWorkflow()
+    {
+        foreach (var key in JobsExemptFromTheDraftGuard.Keys)
+        {
+            var (file, job) = NamedJob(key);
+
+            var waiting = JobsOf(file).Children
+                .Where(entry => entry.Value is YamlMappingNode other
+                    && Needs(other).Contains(job, StringComparer.Ordinal))
+                .Select(entry => entry.Key is YamlScalarNode { Value: { } name } ? name : "?")
+                .ToList();
+
+            Assert.True(
+                waiting.Count > 0,
+                key + " carries no draft guard so that it runs on a draft, and no job in "
+                    + file + " lists it under `needs`. Nothing fails when it fails, so the "
+                    + "exemption buys a check nobody waits for.");
+        }
+    }
+
+    /// <summary>
+    /// The terms a shell script's <c>dotnet test</c> invocations filter on.
+    /// </summary>
+    /// <remarks>
+    /// The terms come from the <c>--filter</c> argument of a <c>dotnet test</c>
+    /// command, and from nowhere else in the script. Anything else that spells
+    /// one — an <c>echo</c>, a comment — is text the job does not run on, and
+    /// counting it would let a job satisfy the gate while testing something
+    /// else. A command this does not recognise yields no term, so the caller
+    /// reports the job rather than crediting it.
+    /// </remarks>
+    private static List<string> TestFilterTerms(string run)
+    {
+        var script = string.Join(
+            "\n",
+            run.Split('\n').Where(line => !line.TrimStart().StartsWith('#')));
+
+        return Regex
+            .Matches(
+                script.Replace("\\\n", " ", StringComparison.Ordinal),
+                @"\bdotnet\s+test\b[^\n]*?--filter\s+'(?<filter>[^']*)'")
+            .SelectMany(command => Regex
+                .Matches(command.Groups["filter"].Value, @"FullyQualifiedName~([A-Za-z0-9_.]+)")
+                .Select(term => term.Groups[1].Value))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Only the command that runs the tests decides what the job runs. A
+    /// mention of a filter term anywhere else in the script — an echo, a
+    /// comment — is text, and a gate that counted it would be satisfied by a
+    /// job running something else entirely.
+    /// </summary>
+    [Theory]
+    [InlineData("echo 'FullyQualifiedName~Workflow'", "")]
+    [InlineData("# dotnet test x.csproj --filter 'FullyQualifiedName~Workflow'", "")]
+    [InlineData("dotnet test x.csproj --filter 'FullyQualifiedName~Workflow'", "Workflow")]
+    [InlineData(
+        "echo 'FullyQualifiedName~Workflow'\ndotnet test x.csproj --filter "
+            + "'FullyQualifiedName~A|FullyQualifiedName~B'",
+        "A, B")]
+    [InlineData(
+        "dotnet test x.csproj \\\n  -c Release --filter 'FullyQualifiedName~A'",
+        "A")]
+    [InlineData("dotnet test x.csproj", "")]
+    public void OnlyTheTestCommandsOwnFilterCounts(string run, string expected) =>
+        Assert.Equal(expected, string.Join(", ", TestFilterTerms(run)));
+
 
     /// <summary>
     /// Pins the parse, not the rule. A job the reader silently drops leaves the
@@ -644,13 +765,20 @@ public class WorkflowDraftGuardTests
     }
 
     /// <summary>
-    /// A row that names a test which does not exist pins nothing.
+    /// A row must name a test, and a test is a method xUnit runs.
     /// </summary>
+    /// <remarks>
+    /// Every method reachable by name is not the same set: a helper, or
+    /// anything inherited, is a name that resolves and runs nothing. A row
+    /// pointing at one would report a reader member as pinned by a test that
+    /// never executes.
+    /// </remarks>
     [Fact]
     public void EveryPinnedRowNamesTestsThatExist()
     {
         var declared = typeof(WorkflowDraftGuardTests)
             .GetMethods()
+            .Where(method => method.GetCustomAttributes(typeof(FactAttribute), false).Length > 0)
             .Select(method => method.Name)
             .ToHashSet(StringComparer.Ordinal);
 
@@ -700,51 +828,43 @@ public class WorkflowDraftGuardTests
 
     /// <summary>
     /// The property the whole gate rests on. Each <c>on:</c> block below parses
-    /// cleanly and none of them declares <c>pull_request</c> in a form the
-    /// rules can read: a YAML 1.1 boolean spelling, a block scalar carrying a
-    /// trailing newline, GitHub's two all-events forms, a typo, other events,
-    /// and values that are not names at all. Every one is reported, because
-    /// whether a file is read is not a question about the file.
+    /// cleanly and none of them declares <c>pull_request</c> in a form the rules
+    /// can read: a YAML 1.1 boolean spelling, a block scalar carrying a trailing
+    /// newline, GitHub's two all-events forms, a typo, other events, and values
+    /// that are not names at all. Every one is reported, because whether a file
+    /// is read is not a question about the file.
     /// </summary>
+    /// <remarks>
+    /// The fixture satisfies every rule but the event rule, and the expectation
+    /// is the whole report. The event fault is therefore the only thing that can
+    /// distinguish these rows: a reader that stopped reading <c>on:</c> at all
+    /// would report nothing here and fail every one of them. Over a fixture that
+    /// also missed the concurrency block or the job guard, those two faults
+    /// would answer for every row whatever <c>on:</c> said.
+    /// </remarks>
     [Theory]
-    [InlineData("on: y\n")]
-    [InlineData("on: |\n  pull_request\n")]
-    [InlineData("on: {}\n")]
-    [InlineData("on: []\n")]
-    [InlineData("on: pull_requst\n")]
-    [InlineData("on: pull_request_review\n")]
-    [InlineData("on: workflow_call\n")]
-    [InlineData("on: push\n")]
-    [InlineData("on: [push, workflow_dispatch]\n")]
-    [InlineData("on: 42\n")]
-    [InlineData("on: true\n")]
-    [InlineData("on:\n  - push\n  - { a: b }\n")]
-    public void NothingAboutAFilesContents_MovesItOutOfTheGate(string on)
-    {
-        var yaml = on + "\njobs:\n  suites:\n    runs-on: ubuntu-latest\n";
-
-        Assert.NotEmpty(Report(yaml));
-    }
+    [InlineData("on: y\n", OnBlockThatIsNotAMapping)]
+    [InlineData("on: |\n  pull_request\n", OnBlockThatIsNotAMapping)]
+    [InlineData("on: {}\n", NoPullRequestTrigger)]
+    [InlineData("on: []\n", OnBlockThatIsNotAMapping)]
+    [InlineData("on: pull_requst\n", OnBlockThatIsNotAMapping)]
+    [InlineData("on: pull_request\n", OnBlockThatIsNotAMapping)]
+    [InlineData("on: pull_request_review\n", OnBlockThatIsNotAMapping)]
+    [InlineData("on: workflow_call\n", OnBlockThatIsNotAMapping)]
+    [InlineData("on: push\n", OnBlockThatIsNotAMapping)]
+    [InlineData("on: [push, workflow_dispatch]\n", OnBlockThatIsNotAMapping)]
+    [InlineData("on: [push, pull_request]\n", OnBlockThatIsNotAMapping)]
+    [InlineData("on: 42\n", OnBlockThatIsNotAMapping)]
+    [InlineData("on: true\n", OnBlockThatIsNotAMapping)]
+    [InlineData("on:\n\n", OnBlockThatIsNotAMapping)]
+    [InlineData("on:\n  - push\n  - { a: b }\n", OnBlockThatIsNotAMapping)]
+    [InlineData("on:\n  push:\n    branches: [main]\n", NoPullRequestTrigger)]
+    public void NothingAboutAFilesContents_MovesItOutOfTheGate(string on, string expected) =>
+        Assert.Equal(expected, Report(on + EveryOtherRuleSatisfied));
 
     [Fact]
     public void AnOnBlockThatIsAbsent_IsReported() =>
         Assert.Equal(NoOnBlock, Report("jobs:\n  suites:\n    runs-on: ubuntu-latest\n"));
-
-    /// <summary>
-    /// A sequence or a bare scalar names events and configures nothing, so it
-    /// can carry no activity types. On a gated file that is a fault.
-    /// </summary>
-    [Theory]
-    [InlineData("on: [push, pull_request]\n")]
-    [InlineData("on: pull_request\n")]
-    [InlineData("on:\n\n")]
-    [InlineData("on: 42\n")]
-    public void AnOnBlockThatIsNotAMapping_IsReported(string on) =>
-        Assert.Equal(
-            OnBlockThatIsNotAMapping,
-            Report(on + "\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n"
-                + "  cancel-in-progress: true\n\njobs:\n  suites:\n    runs-on: ubuntu-latest\n"
-                + "    if: github.event.pull_request.draft == false\n"));
 
     /// <summary>
     /// A mapping the reader can read, with no <c>pull_request</c> key in it.
@@ -1144,10 +1264,17 @@ public class WorkflowDraftGuardTests
     // ---- No report ever carries the sentinel --------------------------------
 
     /// <summary>
-    /// The unknown marker is a control character. A report that interpolates it
-    /// carries something the reader cannot see, which is a gate whose message
-    /// says nothing at the moment it matters.
+    /// No report line carries a character its reader cannot see.
     /// </summary>
+    /// <remarks>
+    /// Two sources, and the property covers both. The unknown marker is a
+    /// control character this reader puts in a value it could not read, and a
+    /// workflow can also just write one: <c>"\x02"</c> is a valid YAML scalar,
+    /// and it arrives as the same character through a `types` list or the
+    /// cancel switch. A report that interpolates either prints something the
+    /// reader cannot see, which is a gate whose message says nothing at the
+    /// moment it matters most.
+    /// </remarks>
     [Fact]
     public void NoReportCarriesTheUnreadableSentinel()
     {
@@ -1161,6 +1288,14 @@ public class WorkflowDraftGuardTests
                 StringComparison.Ordinal),
             WithConcurrency("concurrency:\n  group:\n    a: b\n  cancel-in-progress: true\n\n"),
             WithCancel("\n    - a"),
+
+            // A workflow's own text, not the reader's marker.
+            WithTypes("[\"\\x02\", synchronize]"),
+            WithCancel("\"\\x02\""),
+            CompleteWorkflow.Replace(
+                "    if: github.event.pull_request.draft == false\n",
+                "    if: \"\\x02\"\n",
+                StringComparison.Ordinal),
         ];
 
         foreach (var yaml in yamls)
@@ -1168,7 +1303,10 @@ public class WorkflowDraftGuardTests
             var report = Report(yaml);
 
             Assert.NotEmpty(report);
-            Assert.DoesNotContain('\u0002', report);
+            foreach (var line in report.Split('\n'))
+            {
+                Assert.DoesNotMatch(@"\p{Cc}", line);
+            }
         }
     }
 

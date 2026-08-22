@@ -6,9 +6,11 @@ on:
   pull_request:
     branches: [main]
     # Listing `types` replaces GitHub's defaults, so every type that must start a
-    # run is named: the jobs below skip drafts, `ready_for_review` starts the run
-    # the guard deferred, and `converted_to_draft` starts the one whose creation
-    # cancels a run left in flight. WorkflowDraftGuardTests holds the set.
+    # run is named: the guarded jobs below skip drafts, `ready_for_review` starts
+    # the run the guard deferred, and `converted_to_draft` starts the one whose
+    # creation cancels a run left in flight. `workflow-gates` is the one job with
+    # no guard, and the comment on it says why. WorkflowDraftGuardTests holds
+    # both the set and the exemption.
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # Manual re-run so a transient native test-host crash (#524) can be retried
   # without pushing a content-identical amended head to retrigger.
@@ -382,7 +384,10 @@ jobs:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    needs: [suites, timezone, verification, no-solver-probe]
+    # `workflow-gates` is here so the dependency lives in this file rather than
+    # only in branch-protection settings: this job cannot report success over a
+    # run whose workflow gates failed.
+    needs: [suites, timezone, verification, no-solver-probe, workflow-gates]
 
     steps:
       - name: Setup .NET 10
