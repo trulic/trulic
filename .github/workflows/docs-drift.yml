@@ -30,11 +30,11 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-    # `ready_for_review` is not one of GitHub's default activity types, and the
-    # jobs below skip drafts. The two are one mitigation: drop either and pull
-    # requests stop being tested at all. WorkflowDraftGuardTests states why,
-    # and holds both together.
-    types: [opened, synchronize, reopened, ready_for_review]
+    # Listing `types` replaces GitHub's defaults, so every type that must start a
+    # run is named: the jobs below skip drafts, `ready_for_review` starts the run
+    # the guard deferred, and `converted_to_draft` starts the one whose creation
+    # cancels a run left in flight. WorkflowDraftGuardTests holds the set.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
 
 # One run per workflow per ref: a new head cancels the run it superseded rather
 # than letting both finish. WorkflowDraftGuardTests gates this.

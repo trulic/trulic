@@ -12,9 +12,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// workflow crosses it with no edit here.
 /// </summary>
 /// <remarks>
-/// The draft guard and the <c>ready_for_review</c> activity type are one
-/// mitigation, and <see cref="WorkflowDraftGuards"/> states the whole rule the
-/// workflow files cite. The guard alone is the failure this class exists to prevent:
+/// The draft guard and the activity types are one mitigation, and
+/// <see cref="WorkflowDraftGuards"/> states the whole rule the workflow files
+/// cite. The guard alone is the failure this class exists to prevent:
 /// <c>ready_for_review</c> is not a default type, so a guarded job whose
 /// workflow kept the default types is a job nothing ever starts, and the pull
 /// request reaches review with no CI at all. Both halves are asserted on every
@@ -28,7 +28,7 @@ public class WorkflowDraftGuardTests
             branches: [main]
           pull_request:
             branches: [main]
-            types: [opened, synchronize, reopened, ready_for_review]
+            types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
 
         concurrency:
           group: ${{ github.workflow }}-${{ github.ref }}
@@ -52,17 +52,38 @@ public class WorkflowDraftGuardTests
         + "beside the head that replaced it";
 
     private const string NoCancel =
-        "ci.yml does not set `concurrency.cancel-in-progress: true`, so a superseded head "
-        + "queues behind its replacement instead of stopping";
+        "ci.yml does not set `concurrency.cancel-in-progress: true`, so the superseded head "
+        + "runs to completion while the head that replaced it waits behind it";
 
     private const string UnreadableGroup =
         "ci.yml declares a `concurrency.group` the gate does not read, so it cannot tell "
         + "which runs it cancels. Write it exactly as `${{ github.workflow }}-${{ github.ref }}`";
 
+    private const string UnreadableGroupOnTarget =
+        "ci.yml declares a `concurrency.group` the gate does not read, so it cannot tell "
+        + "which runs it cancels. Write it exactly as `${{ github.workflow }}-"
+        + "${{ github.event.pull_request.number || github.ref }}`";
+
+    /// <summary>The concurrency block a <c>pull_request_target</c> workflow needs.</summary>
+    private const string PerPullRequestConcurrency =
+        """
+        concurrency:
+          group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+          cancel-in-progress: true
+
+        """;
+
     private const string DefaultTypes =
         "ci.yml declares `on: pull_request` with no `types`, so it keeps GitHub's defaults "
-        + "(opened, synchronize, reopened) and never fires when a draft is marked ready. "
-        + "Add `types: [opened, synchronize, reopened, ready_for_review]`";
+        + "(opened, synchronize, reopened) and never fires when a draft is marked ready or "
+        + "converted back to draft. Add `types: [opened, synchronize, reopened, "
+        + "ready_for_review, converted_to_draft]`";
+
+    private static string MissingTypes(string trigger, string listed, string missing) =>
+        "ci.yml lists `on: " + trigger + "` types [" + listed + "], which leave out ["
+        + missing + "]. Listing `types` replaces GitHub's defaults, so every type that must "
+        + "start a run has to be named. Write `types: [opened, synchronize, reopened, "
+        + "ready_for_review, converted_to_draft]`";
 
     private static string UnvouchedCondition(string condition) =>
         "ci.yml job 'suites' carries a condition the gate cannot vouch for: `" + condition
@@ -94,7 +115,7 @@ public class WorkflowDraftGuardTests
     /// <summary>Replaces the activity-type list with the given text.</summary>
     private static string WithTypes(string types) =>
         CompleteWorkflow.Replace(
-            "    types: [opened, synchronize, reopened, ready_for_review]\n",
+            "    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]\n",
             types.Length == 0 ? "" : "    types: " + types + "\n",
             StringComparison.Ordinal);
 
@@ -149,13 +170,21 @@ public class WorkflowDraftGuardTests
         ["YamlWordsThatNameNoEvent"] =
             ["AnOnValueThatNamesNoEvent_IsReported", "AnOnBlockNamingOnlyOtherEvents_IsNotThisGatesSubject"],
         ["ConcurrencyFaults"] =
-            ["AWorkflowWithNoConcurrencyBlock_IsReported", "AConcurrencyBlockThatDoesNotCancel_IsReported"],
-        ["ConcurrencyGroupShape"] =
+            ["AWorkflowWithNoConcurrencyBlock_IsReported", "AConcurrencyBlockThatDoesNotCancel_IsReported",
+             "PullRequestTarget_WithThePerRefGroup_IsReported"],
+        ["PerRefGroup"] =
+            ["AConcurrencyGroupTheGateCannotRead_IsReported", "APullRequestWorkflow_WithThePullRequestNumberGroup_IsReported"],
+        ["PerRefGroupShape"] =
             ["AConcurrencyGroupTheGateCannotRead_IsReported", "AConcurrencyGroupWithExtraWhitespace_IsAccepted"],
+        ["PerPullRequestGroup"] =
+            ["PullRequestTarget_WithThePerRefGroup_IsReported", "PullRequestTarget_IsGatedTheSameWay"],
+        ["PerPullRequestGroupShape"] =
+            ["PullRequestTarget_IsGatedTheSameWay", "ThePerPullRequestGroupWithExtraWhitespace_IsAccepted"],
         ["DraftGuards"] =
             ["TheGuardInsideAnExpressionBlock_IsAccepted", "AConditionTheGateCannotVouchFor_IsReported"],
         ["Entries"] =
-            ["AQuotedJobKeyIsStillAJob", "EveryKeyOnAPullRequestTrigger_IsReadOrDismissed"],
+            ["AQuotedJobKeyIsStillAJob", "EveryKeyOnAPullRequestTrigger_IsReadOrDismissed",
+             "AJobKeyTheGateCannotRead_IsReported", "ATriggerKeyTheGateCannotRead_IsReported"],
         ["Faults"] =
             ["CompleteWorkflow_IsNotReported", "EveryFault_IsNamedOnItsOwnLine"],
         ["GuardedJobs"] =
@@ -163,7 +192,8 @@ public class WorkflowDraftGuardTests
         ["IsTrue"] =
             ["AConcurrencyBlockThatDoesNotCancel_IsReported", "ACancelInProgressExpression_IsRefused"],
         ["JobFaults"] =
-            ["AJobWithNoDraftGuard_IsReported", "AJobThatIsNotAMapping_IsReported"],
+            ["AJobWithNoDraftGuard_IsReported", "AJobThatIsNotAMapping_IsReported",
+             "AJobKeyTheGateCannotRead_IsReported"],
         ["JobNames"] =
             ["CommittedWorkflow_ParsesEveryJobItDeclares", "AQuotedJobKeyIsStillAJob"],
         ["KeysOnPullRequestTriggers"] =
@@ -171,7 +201,10 @@ public class WorkflowDraftGuardTests
         ["OneLine"] =
             ["AMultiLineConditionIsReportedOnOneLine", "AWorkflowThatIsNotValidYaml_IsReportedByName"],
         ["Parse"] =
-            ["CommittedWorkflow_ParsesEveryJobItDeclares", "AWorkflowThatIsNotValidYaml_IsReportedByName"],
+            ["CommittedWorkflow_ParsesEveryJobItDeclares", "AWorkflowThatIsNotValidYaml_IsReportedByName",
+             "AnEmptyDocument_IsReported", "AStreamOfSeveralDocuments_IsReported"],
+        ["PullRequestTarget"] =
+            ["PullRequestTarget_WithThePerRefGroup_IsReported", "PullRequestTarget_IsGatedTheSameWay"],
         ["PullRequestTriggers"] =
             ["PullRequestTarget_IsGatedTheSameWay", "AWorkflowThatDoesNotRunOnPullRequests_IsNotThisGatesSubject"],
         ["ReadConcurrency"] =
@@ -179,14 +212,17 @@ public class WorkflowDraftGuardTests
         ["ReadJobs"] =
             ["AWorkflowWhoseJobsAreNotAMapping_IsReported", "AJobThatIsNotAMapping_IsReported"],
         ["ReadTrigger"] =
-            ["AnEmptyTriggerValue_TakesTheDefaultTypes", "ATriggerInAShapeTheGateCannotRead_IsReported"],
+            ["AnEmptyTriggerValue_TakesTheDefaultTypes", "ATriggerInAShapeTheGateCannotRead_IsReported",
+             "ATriggerKeyTheGateCannotRead_IsReported"],
         ["ReadTriggers"] =
             ["TheOnKeyIsReadAsAString_NotAsYamlTrue", "AnOnSequence_TakesTheDefaultTypes",
              "AWorkflowThatDoesNotRunOnPullRequests_IsNotThisGatesSubject", "AnOnBlockThatIsAbsent_IsReported"],
         ["ReadTypes"] =
             ["ActivityTypesWithoutReadyForReview_AreReported", "ActivityTypesInAShapeTheGateCannotRead_AreReported"],
-        ["ReadyForReview"] =
-            ["DefaultActivityTypes_AreReported", "ActivityTypesWithoutReadyForReview_AreReported"],
+        ["RequiredActivityTypes"] =
+            ["ActivityTypesWithoutReadyForReview_AreReported", "ActivityTypesThatReplaceTheDefaults_AreReported"],
+        ["RequiredTypesList"] =
+            ["DefaultActivityTypes_AreReported", "ActivityTypesWrittenAsAScalar_AreReported"],
         ["RunsOnPullRequests"] =
             ["EveryPullRequestWorkflow_ContributesAGuardedJob", "AWorkflowThatDoesNotRunOnPullRequests_IsNotThisGatesSubject"],
         ["Scalar"] =
@@ -213,7 +249,7 @@ public class WorkflowDraftGuardTests
         {
             ["Name"] = (
                 "formatting only, decides nothing",
-                """private static string Name(string workflow, Job job) => workflow + " job '" + job.Name + "'";"""),
+                """private static string Name(string workflow, Job job) => workflow + " job '" + Describe(job.Name) + "'";"""),
         };
 
     /// <summary>
@@ -233,7 +269,7 @@ public class WorkflowDraftGuardTests
         new(StringComparer.Ordinal)
         {
             ["pull_request:branches"] = "narrows which base branch fires; the draft guard is read per job, not per branch",
-            ["pull_request:types"] = "read: ready_for_review must be listed, or the deferred run never starts",
+            ["pull_request:types"] = "read: it replaces GitHub's defaults, so every type that must start a run has to be listed",
         };
 
     private static string ReaderSource() =>
@@ -490,7 +526,10 @@ public class WorkflowDraftGuardTests
             "    if: >-\n      github.event_name == 'push' ||\n      github.event.pull_request.draft\n",
             StringComparison.Ordinal);
 
-        Assert.DoesNotContain("\n", Report(yaml), StringComparison.Ordinal);
+        Assert.Equal(
+            UnvouchedCondition(
+                "github.event_name == 'push' || github.event.pull_request.draft"),
+            Report(yaml));
     }
 
     [Fact]
@@ -524,6 +563,42 @@ public class WorkflowDraftGuardTests
             Report(yaml));
     }
 
+    /// <summary>
+    /// A job under a key that is not a scalar. Filtering the key away would
+    /// leave a job the gate never checked and never mentioned.
+    /// </summary>
+    [Fact]
+    public void AJobKeyTheGateCannotRead_IsReported()
+    {
+        var yaml = CompleteWorkflow[..CompleteWorkflow.IndexOf("jobs:", StringComparison.Ordinal)]
+            + "jobs:\n  ? [a, b]\n  : { runs-on: ubuntu-latest }\n";
+
+        Assert.Equal(
+            "ci.yml declares a job under a key the gate cannot read as a name, so it cannot "
+                + "check that job's draft guard",
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// The same key on a pull-request trigger. Filtering it away would leave
+    /// the trigger looking complete to both the rule and the key table.
+    /// </summary>
+    [Fact]
+    public void ATriggerKeyTheGateCannotRead_IsReported()
+    {
+        var yaml = CompleteWorkflow.Replace(
+            "  pull_request:\n    branches: [main]\n"
+                + "    types: [opened, synchronize, reopened, ready_for_review, "
+                + "converted_to_draft]\n",
+            "  pull_request:\n    ? [a, b]\n    : c\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(
+            "ci.yml declares `on: pull_request` as a mapping with a key the gate cannot read "
+                + "as a name, so the gate cannot read its activity types",
+            Report(yaml));
+    }
+
     [Fact]
     public void AQuotedJobKeyIsStillAJob()
     {
@@ -542,29 +617,48 @@ public class WorkflowDraftGuardTests
     [Fact]
     public void ActivityTypesWithoutReadyForReview_AreReported() =>
         Assert.Equal(
-            "ci.yml lists `on: pull_request` types [opened, synchronize, reopened], and "
-                + "ready_for_review is not among them, so marking a draft ready fires nothing "
-                + "and the guarded jobs never run",
+            MissingTypes(
+                "pull_request",
+                "opened, synchronize, reopened",
+                "ready_for_review, converted_to_draft"),
             Report(WithTypes("[opened, synchronize, reopened]")));
 
     /// <summary>
+    /// The half of rule 2 a containment check misses. A <c>types</c> list
+    /// replaces GitHub's defaults, so a list holding only the type this gate
+    /// asks for stops a non-draft pull request being tested on open, push and
+    /// reopen — the runs the gate exists to keep.
+    /// </summary>
+    [Fact]
+    public void ActivityTypesThatReplaceTheDefaults_AreReported() =>
+        Assert.Equal(
+            MissingTypes(
+                "pull_request",
+                "ready_for_review",
+                "opened, synchronize, reopened, converted_to_draft"),
+            Report(WithTypes("[ready_for_review]")));
+
+    /// <summary>
     /// A mapping where a list belongs. The fault names the shape, so the report
-    /// does not claim <c>ready_for_review</c> is "not among" a list the reader
-    /// never read — a true sentence about the wrong cause.
+    /// does not claim a required type is missing from a list the reader never
+    /// read — a true sentence about the wrong cause.
     /// </summary>
     [Fact]
     public void ActivityTypesInAShapeTheGateCannotRead_AreReported() =>
         Assert.Equal(
             "ci.yml declares `on: pull_request` with a `types` value the gate cannot read "
                 + "(a mapping), so it cannot tell which activity types start a run. Write it "
-                + "as a list: [opened, synchronize, reopened, ready_for_review]",
+                + "as a list: [opened, synchronize, reopened, ready_for_review, "
+                + "converted_to_draft]",
             Report(WithTypes("{ opened: true }")));
 
     [Fact]
     public void AnEmptyTriggerValue_TakesTheDefaultTypes()
     {
         var yaml = CompleteWorkflow.Replace(
-            "  pull_request:\n    branches: [main]\n    types: [opened, synchronize, reopened, ready_for_review]\n",
+            "  pull_request:\n    branches: [main]\n"
+                + "    types: [opened, synchronize, reopened, ready_for_review, "
+                + "converted_to_draft]\n",
             "  pull_request:\n",
             StringComparison.Ordinal);
 
@@ -575,7 +669,9 @@ public class WorkflowDraftGuardTests
     public void ATriggerInAShapeTheGateCannotRead_IsReported()
     {
         var yaml = CompleteWorkflow.Replace(
-            "  pull_request:\n    branches: [main]\n    types: [opened, synchronize, reopened, ready_for_review]\n",
+            "  pull_request:\n    branches: [main]\n"
+                + "    types: [opened, synchronize, reopened, ready_for_review, "
+                + "converted_to_draft]\n",
             "  pull_request: [main]\n",
             StringComparison.Ordinal);
 
@@ -616,17 +712,52 @@ public class WorkflowDraftGuardTests
     [Fact]
     public void PullRequestTarget_IsGatedTheSameWay()
     {
-        var yaml = CompleteWorkflow.Replace(
+        var yaml = WithConcurrency(PerPullRequestConcurrency).Replace(
             "  pull_request:", "  pull_request_target:", StringComparison.Ordinal);
 
         Assert.True(WorkflowDraftGuards.RunsOnPullRequests(yaml));
         Assert.Empty(Report(yaml));
         Assert.Equal(
-            "ci.yml lists `on: pull_request_target` types [opened, synchronize, reopened], "
-                + "and ready_for_review is not among them, so marking a draft ready fires "
-                + "nothing and the guarded jobs never run",
-            Report(yaml.Replace(", ready_for_review]", "]", StringComparison.Ordinal)));
+            MissingTypes(
+                "pull_request_target",
+                "opened, synchronize, reopened",
+                "ready_for_review, converted_to_draft"),
+            Report(yaml.Replace(
+                ", ready_for_review, converted_to_draft]", "]", StringComparison.Ordinal)));
     }
+
+    /// <summary>
+    /// <c>pull_request_target</c> runs against the base branch, so
+    /// <c>github.ref</c> is <c>refs/heads/main</c> for every pull request onto
+    /// main. The per-ref group would hold them all, and cancelling in progress
+    /// would then cancel unrelated pull requests.
+    /// </summary>
+    [Fact]
+    public void PullRequestTarget_WithThePerRefGroup_IsReported() =>
+        Assert.Equal(
+            UnreadableGroupOnTarget,
+            Report(CompleteWorkflow.Replace(
+                "  pull_request:", "  pull_request_target:", StringComparison.Ordinal)));
+
+    /// <summary>
+    /// The whitespace GitHub allows inside an expression, on the group the
+    /// <c>pull_request_target</c> arm requires.
+    /// </summary>
+    [Fact]
+    public void ThePerPullRequestGroupWithExtraWhitespace_IsAccepted() =>
+        Assert.Empty(Report(WithConcurrency(
+            "concurrency:\n  group: ${{github.workflow}}-${{ github.event.pull_request.number"
+            + "||github.ref }}\n  cancel-in-progress: true\n\n")
+            .Replace("  pull_request:", "  pull_request_target:", StringComparison.Ordinal)));
+
+    /// <summary>
+    /// The other arm. On a <c>pull_request</c> event <c>github.ref</c> is
+    /// <c>refs/pull/&lt;n&gt;/merge</c>, so the per-ref group is already one
+    /// group per pull request, and that is the shape the gate asks for.
+    /// </summary>
+    [Fact]
+    public void APullRequestWorkflow_WithThePullRequestNumberGroup_IsReported() =>
+        Assert.Equal(UnreadableGroup, Report(WithConcurrency(PerPullRequestConcurrency)));
 
     /// <summary>
     /// YAML 1.1 resolves a bare <c>on</c> to a boolean. A reader that let that
@@ -747,6 +878,16 @@ public class WorkflowDraftGuardTests
             Report(""));
 
     /// <summary>
+    /// A stream carrying more than one document. Reading the first one is a
+    /// guess about which document is the workflow, and the gate makes none.
+    /// </summary>
+    [Fact]
+    public void AStreamOfSeveralDocuments_IsReported() =>
+        Assert.Equal(
+            "ci.yml holds 2 YAML documents, so the gate cannot tell which one is the workflow",
+            Report(CompleteWorkflow + "\n---\non: push\n"));
+
+    /// <summary>
     /// GitHub defines <c>on.&lt;event&gt;.types</c> as a list. A scalar there
     /// is a workflow shape that cannot start the event the gate promises, so
     /// crediting it would vouch for a run that never happens.
@@ -756,7 +897,8 @@ public class WorkflowDraftGuardTests
         Assert.Equal(
             "ci.yml declares `on: pull_request` with a `types` value the gate cannot read "
                 + "(a scalar), so it cannot tell which activity types start a run. Write it "
-                + "as a list: [opened, synchronize, reopened, ready_for_review]",
+                + "as a list: [opened, synchronize, reopened, ready_for_review, "
+                + "converted_to_draft]",
             Report(WithTypes("ready_for_review")));
 
     [Fact]
@@ -765,7 +907,7 @@ public class WorkflowDraftGuardTests
             "ci.yml declares `on: pull_request` with a `types` value the gate cannot read "
                 + "(an entry that is not a name), so it cannot tell which activity types "
                 + "start a run. Write it as a list: [opened, synchronize, reopened, "
-                + "ready_for_review]",
+                + "ready_for_review, converted_to_draft]",
             Report(WithTypes("[opened, { a: b }]")));
 
     // ---- No report ever carries the sentinel --------------------------------

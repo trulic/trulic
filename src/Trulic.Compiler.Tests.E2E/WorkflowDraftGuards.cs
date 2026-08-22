@@ -17,10 +17,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <list type="number">
 /// <item>Every job in a pull-request workflow carries the draft guard, so a
 /// draft pull request starts nothing.</item>
-/// <item>Every such workflow lists <c>ready_for_review</c> among its activity
-/// types, so marking a draft ready starts the run the guard deferred.</item>
-/// <item>Every such workflow declares a per-ref concurrency group that cancels
-/// in progress, so a superseded head stops instead of finishing.</item>
+/// <item>Every such workflow names every activity type that must start a run,
+/// so marking a draft ready starts the run the guard deferred and converting
+/// one back to draft starts the run that cancels the head left in flight.</item>
+/// <item>Every such workflow declares a concurrency group that holds one pull
+/// request and cancels in progress, so a superseded head stops instead of
+/// finishing.</item>
 /// </list>
 /// <para>
 /// <b>Rules 1 and 2 are one mitigation, and either alone is worse than
@@ -56,13 +58,38 @@ internal static class WorkflowDraftGuards
 {
     /// <summary>
     /// Stands in for a value that is present and unreadable. It can never equal
-    /// a real activity type, a real condition or a real group, so a shape the
-    /// reader does not understand is refused rather than matched.
+    /// a real name, a real activity type, a real condition or a real group, so a
+    /// shape the reader does not understand is refused rather than matched.
     /// </summary>
     private const string UnknownMarker = "\u0002";
 
-    /// <summary>The activity type that starts the run the draft guard defers.</summary>
-    private const string ReadyForReview = "ready_for_review";
+    /// <summary>
+    /// The activity types that must start a run, read as a lower bound.
+    /// </summary>
+    /// <remarks>
+    /// Declaring <c>types</c> replaces GitHub's defaults rather than adding to
+    /// them, so each default has to be named again beside the two this gate
+    /// depends on. A type beyond this set can only add a run, never remove one,
+    /// so a longer list is accepted. <c>converted_to_draft</c> is here because
+    /// the run it creates is what cancels the run still in flight on a head
+    /// that has just become a draft; the draft guard then skips its jobs.
+    /// </remarks>
+    private static readonly string[] RequiredActivityTypes =
+    [
+        "opened",
+        "synchronize",
+        "reopened",
+        "ready_for_review",
+        "converted_to_draft",
+    ];
+
+    /// <summary>The required set as a workflow author writes it.</summary>
+    private static readonly string RequiredTypesList = string.Join(", ", RequiredActivityTypes);
+
+    /// <summary>
+    /// The trigger that runs against the base branch rather than the merge ref.
+    /// </summary>
+    private const string PullRequestTarget = "pull_request_target";
 
     /// <summary>
     /// The triggers that fire on a pull request. Both carry
@@ -76,7 +103,7 @@ internal static class WorkflowDraftGuards
     private static readonly HashSet<string> PullRequestTriggers = new(StringComparer.Ordinal)
     {
         "pull_request",
-        "pull_request_target",
+        PullRequestTarget,
     };
 
     /// <summary>
@@ -95,16 +122,39 @@ internal static class WorkflowDraftGuards
     };
 
     /// <summary>
-    /// The one concurrency group the gate reads: this workflow, on this ref.
+    /// The concurrency group a workflow needs when every pull-request trigger
+    /// it declares is <c>pull_request</c>: this workflow, on this ref.
     /// </summary>
     /// <remarks>
-    /// Narrower than per-ref shares a group across workflows, so one workflow's
-    /// new head cancels another's. Wider than per-ref — a constant, or a group
-    /// keyed on the run id — either cancels an unrelated branch or cancels
-    /// nothing. Only this shape cancels exactly the superseded head.
+    /// A <c>pull_request</c> run carries <c>refs/pull/&lt;number&gt;/merge</c>,
+    /// so per-ref is already one group per pull request. Narrower shares a group
+    /// across workflows, so one workflow's new head cancels another's. Wider — a
+    /// constant, or a group keyed on the run id — either cancels an unrelated
+    /// branch or cancels nothing.
     /// </remarks>
-    private const string ConcurrencyGroupShape =
+    private const string PerRefGroup = "${{ github.workflow }}-${{ github.ref }}";
+
+    private const string PerRefGroupShape =
         @"^\$\{\{\s*github\.workflow\s*\}\}-\$\{\{\s*github\.ref\s*\}\}$";
+
+    /// <summary>
+    /// The concurrency group a workflow needs once <see cref="PullRequestTarget"/>
+    /// is among its triggers.
+    /// </summary>
+    /// <remarks>
+    /// That event runs against the base branch, so <c>github.ref</c> is
+    /// <c>refs/heads/main</c> for every pull request onto main; one per-ref
+    /// group would hold them all and cancelling in progress would cancel
+    /// unrelated pull requests. The pull-request number keys them apart, and
+    /// falls back to the ref for the events that carry no pull request, so a
+    /// push or a manual run keeps a group of its own.
+    /// </remarks>
+    private const string PerPullRequestGroup =
+        "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}";
+
+    private const string PerPullRequestGroupShape =
+        @"^\$\{\{\s*github\.workflow\s*\}\}-\$\{\{\s*github\.event\."
+        + @"pull_request\.number\s*\|\|\s*github\.ref\s*\}\}$";
 
     /// <summary>
     /// The shape of an event name: lowercase letters and underscores. Every
@@ -189,7 +239,7 @@ internal static class WorkflowDraftGuards
     /// Names every job the workflow declares, in file order.
     /// </summary>
     public static IReadOnlyList<string> JobNames(string yaml) =>
-        Workflow.Parse(yaml).Jobs.Select(job => job.Name).ToList();
+        Workflow.Parse(yaml).Jobs.Select(job => Describe(job.Name)).ToList();
 
     /// <summary>
     /// Every key the pull-request triggers declare, tagged by the trigger that
@@ -212,7 +262,8 @@ internal static class WorkflowDraftGuards
             .OrderBy(key => key, StringComparer.Ordinal)
             .ToList();
 
-    private static string Name(string workflow, Job job) => workflow + " job '" + job.Name + "'";
+    private static string Name(string workflow, Job job) =>
+        workflow + " job '" + Describe(job.Name) + "'";
 
     /// <summary>
     /// Names what a pull-request workflow misses. A workflow with no
@@ -236,7 +287,7 @@ internal static class WorkflowDraftGuards
         }
 
         faults.AddRange(workflow.Triggers.SelectMany(TriggerFaults));
-        faults.AddRange(ConcurrencyFaults(workflow.Concurrency));
+        faults.AddRange(ConcurrencyFaults(workflow));
 
         // A workflow whose jobs cannot be read has no job the gate can credit.
         // Reporting that is the only honest answer, because the alternative is
@@ -268,8 +319,7 @@ internal static class WorkflowDraftGuards
         {
             yield return "declares `on: " + trigger.Name + "` with a `types` value the gate "
                 + "cannot read (" + trigger.TypesUnreadable + "), so it cannot tell which "
-                + "activity types start a run. Write it as a list: [opened, synchronize, "
-                + "reopened, " + ReadyForReview + "]";
+                + "activity types start a run. Write it as a list: [" + RequiredTypesList + "]";
             yield break;
         }
 
@@ -277,16 +327,22 @@ internal static class WorkflowDraftGuards
         {
             yield return "declares `on: " + trigger.Name + "` with no `types`, so it keeps "
                 + "GitHub's defaults (opened, synchronize, reopened) and never fires when a "
-                + "draft is marked ready. Add `types: [opened, synchronize, reopened, "
-                + ReadyForReview + "]`";
+                + "draft is marked ready or converted back to draft. Add `types: ["
+                + RequiredTypesList + "]`";
             yield break;
         }
 
-        if (!trigger.Types.Contains(ReadyForReview, StringComparer.Ordinal))
+        var missing = RequiredActivityTypes
+            .Where(type => !trigger.Types.Contains(type, StringComparer.Ordinal))
+            .ToList();
+
+        if (missing.Count > 0)
         {
-            yield return "lists `on: " + trigger.Name + "` types [" + string.Join(", ", trigger.Types)
-                + "], and " + ReadyForReview + " is not among them, so marking a draft ready "
-                + "fires nothing and the guarded jobs never run";
+            yield return "lists `on: " + trigger.Name + "` types ["
+                + string.Join(", ", trigger.Types) + "], which leave out ["
+                + string.Join(", ", missing) + "]. Listing `types` replaces GitHub's "
+                + "defaults, so every type that must start a run has to be named. Write "
+                + "`types: [" + RequiredTypesList + "]`";
         }
     }
 
@@ -294,27 +350,36 @@ internal static class WorkflowDraftGuards
     /// Names what the concurrency block misses. Both the group and the cancel
     /// switch are read as exact text; either one wrong keeps the waste.
     /// </summary>
-    private static IEnumerable<string> ConcurrencyFaults(Concurrency? concurrency)
+    /// <remarks>
+    /// Which group is required depends on the triggers, because the ref a run
+    /// carries does. <see cref="PerRefGroup"/> and
+    /// <see cref="PerPullRequestGroup"/> state the two cases.
+    /// </remarks>
+    private static IEnumerable<string> ConcurrencyFaults(Workflow workflow)
     {
-        if (concurrency is null)
+        var againstBaseBranch = workflow.Triggers.Any(
+            trigger => trigger.Name.Equals(PullRequestTarget, StringComparison.Ordinal));
+        var required = againstBaseBranch ? PerPullRequestGroup : PerRefGroup;
+        var shape = againstBaseBranch ? PerPullRequestGroupShape : PerRefGroupShape;
+
+        if (workflow.Concurrency is not { } concurrency)
         {
             yield return "declares no `concurrency` block, so a superseded head runs to "
                 + "completion beside the head that replaced it";
             yield break;
         }
 
-        if (concurrency.Group is null
-            || !Regex.IsMatch(concurrency.Group, ConcurrencyGroupShape))
+        if (concurrency.Group is null || !Regex.IsMatch(concurrency.Group, shape))
         {
             yield return "declares a `concurrency.group` the gate does not read, so it cannot "
-                + "tell which runs it cancels. Write it exactly as "
-                + "`${{ github.workflow }}-${{ github.ref }}`";
+                + "tell which runs it cancels. Write it exactly as `" + required + "`";
         }
 
         if (!IsTrue(concurrency.CancelInProgress))
         {
-            yield return "does not set `concurrency.cancel-in-progress: true`, so a superseded "
-                + "head queues behind its replacement instead of stopping";
+            yield return "does not set `concurrency.cancel-in-progress: true`, so the "
+                + "superseded head runs to completion while the head that replaced it waits "
+                + "behind it";
         }
     }
 
@@ -330,6 +395,13 @@ internal static class WorkflowDraftGuards
     /// </remarks>
     private static IEnumerable<string> JobFaults(Job job)
     {
+        if (job.Name.Contains(UnknownMarker, StringComparison.Ordinal))
+        {
+            yield return "declares a job under a key the gate cannot read as a name, so it "
+                + "cannot check that job's draft guard";
+            yield break;
+        }
+
         if (!job.IsMapping)
         {
             yield return "job '" + job.Name + "' is not a mapping, so the gate cannot read its "
@@ -426,13 +498,22 @@ internal static class WorkflowDraftGuards
                 return new Workflow([], null, [], OneLine(error.Message), null);
             }
 
-            // A document that parses is not yet a workflow. Neither shape below
-            // carries an `on:` or a `jobs:` to read, so neither can be credited
-            // as a workflow that does not run on pull requests.
+            // A document that parses is not yet a workflow. None of the three
+            // shapes below gives the reader one `on:` and one `jobs:` to read,
+            // so none can be credited as a workflow that does not run on pull
+            // requests. Picking the first of several documents would be a guess
+            // about which one Actions runs.
             if (stream.Documents.Count == 0)
             {
                 return new Workflow([], null, [], null,
                     "is empty, so the gate can read no trigger and no job from it");
+            }
+
+            if (stream.Documents.Count > 1)
+            {
+                return new Workflow([], null, [], null,
+                    "holds " + stream.Documents.Count + " YAML documents, so the gate cannot "
+                    + "tell which one is the workflow");
             }
 
             if (stream.Documents[0].RootNode is not YamlMappingNode root)
@@ -557,14 +638,20 @@ internal static class WorkflowDraftGuards
             switch (node)
             {
                 case YamlMappingNode mapping:
+                    var keys = Entries(mapping).Select(entry => entry.Key).ToList();
+                    if (keys.Contains(UnknownMarker, StringComparer.Ordinal))
+                    {
+                        return new Trigger(
+                            name,
+                            null,
+                            "a mapping with a key the gate cannot read as a name",
+                            null,
+                            []);
+                    }
+
                     var (types, unreadable) = ReadTypes(mapping);
 
-                    return new Trigger(
-                        name,
-                        types,
-                        null,
-                        unreadable,
-                        Entries(mapping).Select(entry => entry.Key).ToList());
+                    return new Trigger(name, types, null, unreadable, keys);
 
                 // `pull_request:` with nothing under it is the default configuration.
                 case YamlScalarNode { Value: null or "" }:
@@ -684,9 +771,18 @@ internal static class WorkflowDraftGuards
             return child is YamlScalarNode { Value: not null } scalar ? scalar.Value : UnknownMarker;
         }
 
+        /// <summary>
+        /// Every entry of a mapping, in file order. A key that is not a scalar
+        /// keeps its place under <see cref="UnknownMarker"/>.
+        /// </summary>
+        /// <remarks>
+        /// Filtering such a key away would leave the caller a mapping that
+        /// looks complete, and the entry under it would be neither read nor
+        /// reported.
+        /// </remarks>
         private static IEnumerable<(string Key, YamlNode Node)> Entries(YamlMappingNode node) =>
-            node.Children
-                .Where(entry => entry.Key is YamlScalarNode { Value: not null })
-                .Select(entry => (((YamlScalarNode)entry.Key).Value!, entry.Value));
+            node.Children.Select(entry => (
+                entry.Key is YamlScalarNode { Value: not null } key ? key.Value : UnknownMarker,
+                entry.Value));
     }
 }
