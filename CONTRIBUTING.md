@@ -56,11 +56,15 @@ answer rather than a slow one.
 
 `dotnet test src/Trulic.sln` dies at a random point roughly half the time, so
 there is no solution-wide command here. The test host is killed by the
-container's memory cgroup: on the machine where this was measured the limit was
-13.34 GiB and .NET's high-memory threshold sat at 12.89 GiB, leaving about
-450 MB of headroom. Around 10 of the ~12 GB is **native** Z3 memory that
-accumulates across the suite — roughly 8 MB per test over ~1300 verification
-tests, never released.
+container's memory cgroup, and most of what fills that cgroup is **native** Z3
+memory that accumulates across the verification suite and is never released —
+memory no GC setting reclaims.
+
+The figures behind that come from **one sandbox container**, and they describe
+that container rather than this project: a 13.34 GiB cgroup limit against
+.NET's 12.89 GiB high-memory threshold, about 450 MB of headroom, and roughly
+8 MB per test over ~1300 verification tests. Yours will differ. What carries
+over is the shape, not the values.
 
 Solution-wide is worse than per-project rather than merely equivalent, because
 `dotnet test` on a solution runs sibling test hosts in parallel and they all
@@ -76,26 +80,32 @@ itself had no issue of its own when this was written.
 
 ### Cap the managed heap
 
+**Measure on your machine before trusting a value.** A cap is a property of one
+container, not of this repository. It bounds the managed heap only, so the
+native growth above continues underneath it, and a cap set too low squeezes the
+GC toward a crashed test host instead of preventing a memory kill. Set it per
+command, and only when a run is actually being killed for memory.
+
 ```bash
-DOTNET_GCHeapHardLimit=0x100000000 \
+DOTNET_GCHeapHardLimit=0x200000000 \
   dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
 ```
 
-`0x100000000` is 4 GiB, expressed in bytes as hex — the variable takes no other
-format. Capping the managed heap keeps the GC from expanding toward a ceiling
-the native allocations have already claimed. On the container where the kill was
-first seen it made runs clean and slightly faster (128–134s capped against
-140–189s uncapped).
+`0x200000000` is 8 GiB, expressed in bytes as hex — the variable takes no other
+format. It is a starting point for your own measurement, not a recommendation.
+Two containers have been measured and neither result transfers to the other:
 
-Set it per command. It is deliberately **not** configured in
-`Directory.Build.props` or `runtimeconfig`: the numbers behind it come from one
-container, and a repo-wide GC change would apply to every machine, including
+- On the container where the kill was first seen, a 4 GiB cap ran clean and
+  slightly faster than uncapped: 128–134s against 140–189s.
+- On the container this page was last written from — which has no cgroup limit
+  at all, so the kill cannot happen on it — six runs of
+  `Trulic.Verification.Tests` put capped runs inside the spread of the uncapped
+  ones, and one 4 GiB run aborted after 468s on the intermittent native fault
+  ([#524](https://github.com/trulic/trulic/issues/524)).
+
+It is deliberately **not** configured in `Directory.Build.props` or
+`runtimeconfig`: a repo-wide GC change would apply to every machine, including
 ones nobody measured.
-
-**Measure before trusting a value on a new machine.** The right cap depends on
-how much memory the container actually has. A cap set too low squeezes the
-managed heap while leaving the native Z3 allocations untouched, which trades a
-memory kill for a different one.
 
 ### Gate on the exit code, never on the "Passed!" line
 
@@ -124,8 +134,14 @@ So write scripts and CI steps against the exit code:
 
 ```bash
 dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
-echo "exit: $?"   # 0, and only 0, means the run finished and passed
+status=$?
+echo "exit: $status"
+exit "$status"    # 0, and only 0, means the run finished and passed
 ```
+
+Capture it first. Without `set -e`, whatever runs last supplies the script's
+own exit code, so an `echo` after the run reports success for a run that
+failed.
 
 Beware pipelines: `dotnet test ... | tail -5` reports `tail`'s exit code, not
 the test host's. Redirect to a file, or read `${PIPESTATUS[0]}`.
