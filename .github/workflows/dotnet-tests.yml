@@ -6,10 +6,12 @@ on:
   pull_request:
     branches: [main]
     # Listing `types` replaces GitHub's defaults, so every type that must start a
-    # run is named again here. This list and the jobs' draft guard are one
-    # mitigation and must move together: the guard alone leaves a pull request
-    # reaching review with no CI at all. `workflow-gates` is the one job with no
-    # guard, and the comment on it says why.
+    # run is named again here — `converted_to_draft` included, because the run it
+    # creates is what cancels the one still in flight on a head that has just
+    # become a draft. This list and the jobs' draft guard are one mitigation and
+    # must move together: the guard alone leaves a pull request reaching review
+    # with no CI at all. `workflow-gates` is the one job with no guard, and the
+    # comment on it says why.
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # Manual re-run so a transient native test-host crash (#524) can be retried
   # without pushing a content-identical amended head to retrigger.
