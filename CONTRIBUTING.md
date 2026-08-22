@@ -37,7 +37,7 @@ dotnet build src/Trulic.sln
 
 ## Running Tests
 
-Run one project at a time:
+By default, run one project at a time:
 
 ```bash
 dotnet test src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj
@@ -49,29 +49,30 @@ dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj
 dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
 ```
 
-Three rules go with that. Each one is here because breaking it produces a wrong
-answer rather than a slow one.
+Three notes go with that: one about what a run costs, two about whether you can
+believe its answer.
 
-### Never run `dotnet test src/Trulic.sln`
+### Running the whole solution at once is heavy
 
-`dotnet test src/Trulic.sln` dies at a random point roughly half the time, so
-there is no solution-wide command here. The test host is killed by the
-container's memory cgroup, and most of what fills that cgroup is **native** Z3
-memory that accumulates across the verification suite and is never released —
-memory no GC setting reclaims.
+`dotnet test src/Trulic.sln` works. It is also the expensive way to do this, and
+two things stack up underneath it:
 
-The figures behind that come from **one sandbox container**, and they describe
-that container rather than this project: a 13.34 GiB cgroup limit against
-.NET's 12.89 GiB high-memory threshold, about 450 MB of headroom, and roughly
-8 MB per test over ~1300 verification tests. Yours will differ. What carries
-over is the shape, not the values.
+- `dotnet test` on a solution runs the sibling test hosts **in parallel**, and
+  in a container they all share one memory cgroup. Per-project runs hand the
+  memory back between projects.
+- Most of what fills that cgroup is **native** solver memory, which accumulates
+  across the verification suite and is never released — memory no GC setting
+  reclaims.
 
-Solution-wide is worse than per-project rather than merely equivalent, because
-`dotnet test` on a solution runs sibling test hosts in parallel and they all
-share the one cgroup. Per-project runs hand the memory back between projects.
+Together those mean a long solution-wide run can be killed partway through, and
+it does not fail where the problem is: the host dies and the summary still reads
+like a pass (see below). A run that appears to stall is usually the same thing
+seen from outside — a process pinned at the memory ceiling, not a slow SMT
+query.
 
-The 31-minute stall people have reported is the same thing seen from outside: a
-process pinned at the memory ceiling, not a slow SMT query.
+So use it sparingly. Run the per-project commands above while you work, and
+reach for the solution when you genuinely want everything in one go and can
+afford to re-run it.
 
 Nothing on this page fixes that growth; these are all ways of running beside it.
 Verification-shard reliability is tracked under
@@ -93,16 +94,10 @@ DOTNET_GCHeapHardLimit=0x200000000 \
 ```
 
 `0x200000000` is 8 GiB, expressed in bytes as hex — the variable takes no other
-format. It is a starting point for your own measurement, not a recommendation.
-Two containers have been measured and neither result transfers to the other:
-
-- On the container where the kill was first seen, a 4 GiB cap ran clean and
-  slightly faster than uncapped: 128–134s against 140–189s.
-- On the container this page was last written from — which has no cgroup limit
-  at all, so the kill cannot happen on it — six runs of
-  `Trulic.Verification.Tests` put capped runs inside the spread of the uncapped
-  ones, and one 4 GiB run aborted after 468s on the intermittent native fault
-  ([#524](https://github.com/trulic/trulic/issues/524)).
+format. Treat it as a starting point for your own measurement rather than a
+recommendation: whether a cap helps at all, and at what value, is a property of
+the container you are on, and a value that runs clean on one machine has aborted
+a run on another.
 
 ### Gate on the exit code, never on the "Passed!" line
 
