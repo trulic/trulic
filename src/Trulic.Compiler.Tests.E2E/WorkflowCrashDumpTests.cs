@@ -508,11 +508,6 @@ public class WorkflowCrashDumpTests
     }
 
     /// <summary>
-    /// An enable value the reader cannot parse counts as enabled. That checks
-    /// more, never less.
-    /// </summary>
-    [Fact]
-    /// <summary>
     /// A mapping is a shape the reader has no value for. The switch counts as
     /// on, and the job is still checked. That refuses more, rather than less.
     /// </summary>
@@ -520,6 +515,7 @@ public class WorkflowCrashDumpTests
     /// The fixture must be a mapping. A sequence carries scalars, so the
     /// reader has a value for it and the shape would be readable.
     /// </remarks>
+    [Fact]
     public void AnEnableValueInAnUnreadableShape_CountsAsEnabled()
     {
         var yaml = """
