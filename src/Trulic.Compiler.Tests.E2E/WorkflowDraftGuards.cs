@@ -109,20 +109,29 @@ internal static class WorkflowDraftGuards
     /// without evaluating it, and evaluating expressions needs #833.
     /// </para>
     /// <para>
-    /// The <c>always()</c> pair is named rather than read. GitHub documents
-    /// that function as returning <c>true</c>, so those two spellings skip a
-    /// draft exactly when the bare guard does, and a job needs one of them to
-    /// run at all once a job it depends on has failed. Naming two more exact
-    /// spellings is not the gate starting to read conjunctions: every other
-    /// second clause, <c>success()</c> included, is still refused.
+    /// The <c>!cancelled()</c> pair is named rather than read. GitHub documents
+    /// <c>cancelled()</c> as returning <c>true</c> only when the workflow was
+    /// cancelled, so those two spellings skip a draft exactly when the bare
+    /// guard does, and a job needs one of them to run at all once a job it
+    /// depends on has failed. Naming two more exact spellings is not the gate
+    /// starting to read conjunctions: every other second clause is refused.
+    /// </para>
+    /// <para>
+    /// <b><c>always()</c> is refused, and deliberately.</b> Cancelling a run
+    /// re-evaluates each running job's <c>if</c>, and a condition true at that
+    /// moment keeps the job alive — so a guard built on <c>always()</c> outlives
+    /// the cancellation the concurrency rule above exists to cause, and the
+    /// third rule quietly stops holding for that job. <c>success()</c> is
+    /// refused from the other side: it is false once a needed job has failed,
+    /// so it skips exactly when the job would have had something to report.
     /// </para>
     /// </remarks>
     private static readonly HashSet<string> DraftGuards = new(StringComparer.Ordinal)
     {
         "github.event.pull_request.draft == false",
         "${{ github.event.pull_request.draft == false }}",
-        "always() && github.event.pull_request.draft == false",
-        "${{ always() && github.event.pull_request.draft == false }}",
+        "!cancelled() && github.event.pull_request.draft == false",
+        "${{ !cancelled() && github.event.pull_request.draft == false }}",
     };
 
     /// <summary>

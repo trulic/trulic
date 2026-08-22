@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using YamlDotNet.RepresentationModel;
 
@@ -192,8 +193,8 @@ public class WorkflowDraftGuardTests
     /// file. A file's own text can add faults to the report; it can never take
     /// the file out of the report. Every row is checked in both directions:
     /// <see cref="EveryExemptWorkflow_NamesAFileThatExists"/> retires a row whose
-    /// file is gone, and <see cref="EveryExemptWorkflow_WouldFailTheGate"/>
-    /// retires a row the gate would pass anyway.
+    /// file is gone, and <see cref="EveryExemptWorkflow_StartsOnNoPullRequest"/>
+    /// retires a row whose stated reason has stopped being true.
     /// </remarks>
     private static readonly Dictionary<string, string> ExemptWorkflows =
         new(StringComparer.Ordinal)
@@ -217,13 +218,28 @@ public class WorkflowDraftGuardTests
     /// broke — and until then it is mergeable with the gate never having
     /// executed. One job therefore carries no guard, and it is the job that runs
     /// this class.
+    /// <para>
+    /// That job has to be a required status check, and nothing in this
+    /// repository can make it one. A draft that breaks these rules and also
+    /// drops <c>ready_for_review</c> starts no run when it is marked ready, so
+    /// the draft's own verdict is the one that stands: this job red, and the
+    /// aggregate green by having been skipped. The tests below hold everything
+    /// up to that line; the line itself is a repository setting.
+    /// </para>
     /// </remarks>
-    private static readonly Dictionary<string, string> JobsExemptFromTheDraftGuard =
-        new(StringComparer.Ordinal)
+    /// <remarks>
+    /// <c>FailsInto</c> names the job whose failure the exemption depends on
+    /// reaching. It is the aggregate the rest of the run converges on, and it is
+    /// named here rather than looked for, because "some job fails when this one
+    /// does" is satisfied by any job at all — including one nothing requires.
+    /// </remarks>
+    private static readonly Dictionary<string, (string Reason, string FailsInto)>
+        JobsExemptFromTheDraftGuard = new(StringComparer.Ordinal)
         {
-            ["dotnet-tests.yml job 'workflow-gates'"] =
+            ["dotnet-tests.yml job 'workflow-gates'"] = (
                 "runs these gates, and a gate the draft guard switches off cannot see the "
                 + "pull request that breaks it",
+                "test"),
         };
 
     /// <summary>Every workflow file, minus the committed exemptions.</summary>
@@ -458,33 +474,64 @@ public class WorkflowDraftGuardTests
     }
 
     /// <summary>
-    /// The other side of the same table: an exemption is only worth its line if
-    /// the gate would actually report the file. A row over a file the gate would
-    /// pass is a row that says nothing, and it will still be there on the day
-    /// the file changes.
+    /// The other side of the same table: every row's stated reason still holds.
     /// </summary>
+    /// <remarks>
+    /// Each row says some form of "no pull request starts it", so that is what
+    /// is checked — not merely that the gate would find <em>something</em> wrong
+    /// with the file. A file that grew a complete <c>pull_request</c> trigger
+    /// and still lacked a job guard would satisfy a some-fault check on the
+    /// missing guard while spending draft minutes the exemption promised it
+    /// never spends. The keys are read as a prefix rather than by name, so
+    /// <c>pull_request_review</c> and its siblings count too, and no list of
+    /// GitHub's events is kept here to go stale.
+    /// </remarks>
     [Fact]
-    public void EveryExemptWorkflow_WouldFailTheGate()
+    public void EveryExemptWorkflow_StartsOnNoPullRequest()
     {
-        var all = WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot());
-
-        // A row over a file that is gone is the other test's finding, and
-        // reporting it here as well would bury this one's message.
         foreach (var (file, reason) in ExemptWorkflows)
         {
-            if (all.FirstOrDefault(candidate =>
-                candidate.Workflow.Equals(file, StringComparison.Ordinal))
-                is not { Workflow.Length: > 0 } entry)
+            Assert.False(
+                string.IsNullOrWhiteSpace(reason),
+                file + " is exempt with no reason given. A row nobody has to justify is a "
+                    + "row nobody rereads.");
+
+            var path = Path.Combine(GoldenFile.RepoRoot(), ".github", "workflows", file);
+            if (!File.Exists(path))
             {
+                // A row over a file that is gone is the other test's finding,
+                // and repeating it here would bury this one's message.
                 continue;
             }
 
+            var on = OnMappingOf(file);
+
             Assert.True(
-                WorkflowDraftGuards.UnguardedJobReport([entry], []).Length > 0,
-                file + " is exempt (\"" + reason + "\"), and it now satisfies every rule the "
-                    + "gate applies. Delete the row and let it be gated.");
+                on is not null,
+                file + " is exempt (\"" + reason + "\"), and the gate cannot read its `on:` "
+                    + "block as a mapping, so it cannot confirm that reason. Write the "
+                    + "triggers as a mapping, or gate the file.");
+
+            var pullRequest = on!.Children.Keys
+                .OfType<YamlScalarNode>()
+                .Select(key => key.Value ?? "")
+                .Where(key => key.StartsWith("pull_request", StringComparison.Ordinal))
+                .ToList();
+
+            Assert.True(
+                pullRequest.Count == 0,
+                file + " is exempt (\"" + reason + "\"), and it now declares ["
+                    + string.Join(", ", pullRequest) + "]. A pull request starts it after "
+                    + "all, so the reason no longer holds. Delete the row and let it be "
+                    + "gated.");
         }
     }
+
+    /// <summary>The <c>on:</c> mapping of a workflow, or null if it is not one.</summary>
+    private static YamlMappingNode? OnMappingOf(string file) =>
+        RootOf(file).Children.TryGetValue(new YamlScalarNode("on"), out var node)
+            ? node as YamlMappingNode
+            : null;
 
     /// <summary>
     /// The job-level table, both ways. A job that is not there any more, or one
@@ -496,8 +543,15 @@ public class WorkflowDraftGuardTests
         var jobs = WorkflowDraftGuards.GuardedJobs(GatedWorkflows()).ToHashSet(StringComparer.Ordinal);
         var report = WorkflowDraftGuards.UnguardedJobReport(GatedWorkflows(), []);
 
-        foreach (var (job, reason) in JobsExemptFromTheDraftGuard)
+        foreach (var (job, row) in JobsExemptFromTheDraftGuard)
         {
+            var reason = row.Reason;
+
+            Assert.False(
+                string.IsNullOrWhiteSpace(reason),
+                job + " is exempt from the draft guard with no reason given. A row nobody "
+                    + "has to justify is a row nobody rereads.");
+
             Assert.True(
                 jobs.Contains(job),
                 "No such job is gated: " + job + ". Remove the row, or restore the job.");
@@ -510,72 +564,108 @@ public class WorkflowDraftGuardTests
         }
     }
 
+    /// <summary>The one term the ungated job's committed filter selects on.</summary>
+    private const string GateFilterTerm = "Workflow";
+
+    /// <summary>
+    /// The command the ungated job must run, exactly as committed.
+    /// </summary>
+    /// <remarks>
+    /// It is compared as text and never parsed. Shell and filter syntax decide
+    /// what actually executes — a step condition, an <c>&amp;</c> joining a
+    /// second filter clause, a redirect — and re-deriving that from the script
+    /// is the same mistake as re-deriving an external contract by reading it:
+    /// the escapes are unbounded and each round finds two more. Committing the
+    /// command means an edit to it fails here with a one-line question instead.
+    /// </remarks>
+    private const string TheWorkflowGateCommand =
+        "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \\\n"
+        + "  -c Release --filter 'FullyQualifiedName~" + GateFilterTerm + "'\n";
+
     /// <summary>
     /// The ungated job must run every workflow gate this assembly declares.
     /// </summary>
     /// <remarks>
-    /// The exemption above buys one thing: a gate that runs on a draft push. A
-    /// filter naming fewer classes than there are gates spends the exemption
-    /// and leaves the rest draft-only, which is the hole the exemption exists
-    /// to close, one class over. The left side is the assembly's own types and
-    /// the right side is the committed workflow file, so a gate written
-    /// tomorrow is on the left the day it is written.
+    /// One side is derived and the other is committed. The gate classes come
+    /// from the assembly, so a gate written tomorrow is on that side the day it
+    /// is written; the command comes from this file, so what the job runs is a
+    /// fact somebody wrote down rather than something read back out of a shell
+    /// script. The two meet at <see cref="GateFilterTerm"/>: every gate class
+    /// carries it in its name, and the committed command filters on it.
     /// </remarks>
     [Fact]
     public void TheUngatedJob_RunsEveryWorkflowGateInThisAssembly()
     {
-        var gates = typeof(WorkflowDraftGuardTests).Assembly.GetTypes()
-            .Where(type => type.Name.StartsWith("Workflow", StringComparison.Ordinal)
-                && type.Name.EndsWith("Tests", StringComparison.Ordinal)
-                && type.GetMethods().Any(method =>
-                    method.GetCustomAttributes(typeof(FactAttribute), false).Length > 0))
-            .Select(type => type.FullName!)
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToList();
+        var gates = WorkflowGateClasses();
 
         Assert.NotEmpty(gates);
 
-        foreach (var job in JobsExemptFromTheDraftGuard.Keys)
+        var unselected = gates
+            .Where(gate => !gate.Contains(GateFilterTerm, StringComparison.Ordinal))
+            .ToList();
+
+        Assert.True(
+            unselected.Count == 0,
+            "The committed filter selects on `" + GateFilterTerm + "`, and these gate "
+                + "classes do not carry it: " + string.Join(", ", unselected)
+                + ". They would stay draft-only.");
+
+        foreach (var key in JobsExemptFromTheDraftGuard.Keys)
         {
-            var terms = FilterTermsOf(job);
+            var (file, job) = NamedJob(key);
 
-            Assert.True(
-                terms.Count > 0,
-                job + " runs no `dotnet test --filter`, so the gate cannot tell what it runs. "
-                    + "The exemption is only worth its line if that job runs the gates.");
-
-            var unrun = gates
-                .Where(gate => !terms.Any(term => gate.Contains(term, StringComparison.Ordinal)))
+            var running = StepsOf(file, job)
+                .Where(step => Scalar(step, "run") == TheWorkflowGateCommand
+                    && !step.Children.ContainsKey(new YamlScalarNode("if")))
                 .ToList();
 
             Assert.True(
-                unrun.Count == 0,
-                job + " carries no draft guard so that it can run the workflow gates on a "
-                    + "draft, and its filter (" + string.Join(", ", terms) + ") selects none "
-                    + "of these: " + string.Join(", ", unrun)
-                    + ". Widen the filter, or those gates stay draft-only.");
+                running.Count == 1,
+                key + " carries no draft guard so that it runs the workflow gates on a "
+                    + "draft, and it does not run exactly one unconditional step whose "
+                    + "command is the committed one. A step carrying an `if:` may not run "
+                    + "at all, so the exemption would buy nothing. The command must be:\n"
+                    + TheWorkflowGateCommand);
         }
     }
 
     /// <summary>
-    /// Every <c>FullyQualifiedName~</c> term the named job filters on, read
-    /// from that job's own steps rather than from the file as a whole — a
-    /// filter in a draft-gated job would otherwise credit this one.
+    /// Every class in this assembly that gates the workflow directory.
     /// </summary>
-    private static List<string> FilterTermsOf(string key)
-    {
-        var (file, job) = NamedJob(key);
-        var steps = (YamlSequenceNode)((YamlMappingNode)JobsOf(file)
-            .Children[new YamlScalarNode(job)])
-            .Children[new YamlScalarNode("steps")];
-
-        return steps
-            .OfType<YamlMappingNode>()
-            .Where(step => step.Children.ContainsKey(new YamlScalarNode("run")))
-            .SelectMany(step => TestFilterTerms(
-                ((YamlScalarNode)step.Children[new YamlScalarNode("run")]).Value ?? ""))
+    /// <remarks>
+    /// A class whose facts are all skipped is not a gate — it runs nothing —
+    /// so it does not count here, and it cannot make the ungated job look
+    /// busier than it is.
+    /// </remarks>
+    private static List<string> WorkflowGateClasses() =>
+        typeof(WorkflowDraftGuardTests).Assembly.GetTypes()
+            .Where(type => type.Name.StartsWith("Workflow", StringComparison.Ordinal)
+                && type.Name.EndsWith("Tests", StringComparison.Ordinal)
+                && type.GetMethods().Any(IsRunnableTest))
+            .Select(type => type.FullName!)
+            .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();
-    }
+
+    /// <summary>
+    /// Reports whether xUnit will actually run this method.
+    /// </summary>
+    /// <remarks>
+    /// A <c>[Fact(Skip = "…")]</c> is a method that exists and asserts nothing.
+    /// Counting one would let a skipped test stand in for a pin, which is the
+    /// shape this file spends most of its length refusing.
+    /// </remarks>
+    private static bool IsRunnableTest(MethodInfo method) =>
+        method.GetCustomAttributes(typeof(FactAttribute), false)
+            .Cast<FactAttribute>()
+            .Any(fact => fact.Skip is null);
+
+    /// <summary>The steps a named job declares.</summary>
+    private static List<YamlMappingNode> StepsOf(string file, string job) =>
+        JobsOf(file).Children[new YamlScalarNode(job)] is YamlMappingNode node
+            && node.Children.TryGetValue(new YamlScalarNode("steps"), out var steps)
+            && steps is YamlSequenceNode sequence
+            ? sequence.OfType<YamlMappingNode>().ToList()
+            : [];
 
     /// <summary>Splits a <c>&lt;file&gt; job '&lt;name&gt;'</c> key.</summary>
     private static (string File, string Job) NamedJob(string key)
@@ -586,16 +676,19 @@ public class WorkflowDraftGuardTests
         return (named.Groups["file"].Value, named.Groups["job"].Value);
     }
 
-    /// <summary>The <c>jobs:</c> mapping of a committed workflow file.</summary>
-    private static YamlMappingNode JobsOf(string file)
+    /// <summary>The root mapping of a committed workflow file.</summary>
+    private static YamlMappingNode RootOf(string file)
     {
         var stream = new YamlStream();
         stream.Load(new StringReader(File.ReadAllText(Path.Combine(
             GoldenFile.RepoRoot(), ".github", "workflows", file))));
 
-        return (YamlMappingNode)((YamlMappingNode)stream.Documents[0].RootNode)
-            .Children[new YamlScalarNode("jobs")];
+        return (YamlMappingNode)stream.Documents[0].RootNode;
     }
+
+    /// <summary>The <c>jobs:</c> mapping of a committed workflow file.</summary>
+    private static YamlMappingNode JobsOf(string file) =>
+        (YamlMappingNode)RootOf(file).Children[new YamlScalarNode("jobs")];
 
     /// <summary>The jobs a job waits for.</summary>
     private static List<string> Needs(YamlMappingNode job)
@@ -617,10 +710,17 @@ public class WorkflowDraftGuardTests
     /// <summary>
     /// The conditions under which a job still runs after a job it needs failed.
     /// </summary>
+    /// <remarks>
+    /// Not <c>always()</c>. Cancelling a run re-evaluates each running job's
+    /// <c>if</c>, and a condition true at that moment keeps the job alive, so
+    /// <c>always()</c> would carry the aggregate through the cancellation this
+    /// workflow's concurrency block exists to cause. <c>!cancelled()</c> is
+    /// GitHub's own recommended alternative and is false exactly then.
+    /// </remarks>
     private static readonly string[] GuardsThatSurviveAFailedDependency =
     [
-        "always() && github.event.pull_request.draft == false",
-        "${{ always() && github.event.pull_request.draft == false }}",
+        "!cancelled() && github.event.pull_request.draft == false",
+        "${{ !cancelled() && github.event.pull_request.draft == false }}",
     ];
 
     /// <summary>
@@ -657,39 +757,37 @@ public class WorkflowDraftGuardTests
     /// </para>
     /// </remarks>
     [Fact]
-    public void TheUngatedJobsFailure_ReachesAJobThatFails()
+    public void TheUngatedJobsFailure_ReachesTheAggregateThatFails()
     {
-        foreach (var key in JobsExemptFromTheDraftGuard.Keys)
+        foreach (var (key, row) in JobsExemptFromTheDraftGuard)
         {
             var (file, job) = NamedJob(key);
 
-            var waiting = JobsOf(file).Children
-                .Where(entry => entry.Value is YamlMappingNode other
-                    && Needs(other).Contains(job, StringComparer.Ordinal))
-                .Select(entry => (
-                    Name: entry.Key is YamlScalarNode { Value: { } name } ? name : "?",
-                    Job: (YamlMappingNode)entry.Value))
-                .ToList();
+            Assert.True(
+                JobsOf(file).Children.ContainsKey(new YamlScalarNode(row.FailsInto)),
+                file + " declares no job named '" + row.FailsInto + "', which the table "
+                    + "names as where " + key + "'s failure has to land.");
+
+            var aggregate = (YamlMappingNode)JobsOf(file)
+                .Children[new YamlScalarNode(row.FailsInto)];
 
             Assert.True(
-                waiting.Count > 0,
-                key + " carries no draft guard so that it runs on a draft, and no job in "
-                    + file + " lists it under `needs`. Nothing fails when it fails, so the "
-                    + "exemption buys a check nobody waits for.");
-
-            var failing = waiting
-                .Where(entry => RunsAfterAFailedDependency(entry.Job) && FailsOnOne(entry.Job))
-                .Select(entry => entry.Name)
-                .ToList();
+                Needs(aggregate).Contains(job, StringComparer.Ordinal),
+                "'" + row.FailsInto + "' does not list '" + job + "' under `needs`, so "
+                    + key + " failing leaves it untouched. Nothing fails when the gate "
+                    + "fails, and the exemption buys a check nobody waits for.");
 
             Assert.True(
-                failing.Count > 0,
-                key + " is waited on by [" + string.Join(", ", waiting.Select(e => e.Name))
-                    + "], and none of them fails when it fails. A job whose dependency failed "
-                    + "is skipped, and a skipped job satisfies a required check, so the gate "
-                    + "cannot block a merge. One of them needs `if: "
-                    + GuardsThatSurviveAFailedDependency[0] + "` and a step with `if: "
-                    + ANeedThatDidNotSucceed + "` ending in `exit 1`.");
+                RunsAfterAFailedDependency(aggregate),
+                "'" + row.FailsInto + "' is skipped when a job it needs fails, and a "
+                    + "skipped job satisfies a required check. It needs `if: "
+                    + GuardsThatSurviveAFailedDependency[0] + "`.");
+
+            Assert.True(
+                FailsOnOne(aggregate),
+                "'" + row.FailsInto + "' runs after a failed dependency and then passes. "
+                    + "It needs a step with `if: " + ANeedThatDidNotSucceed
+                    + "` ending in `exit 1`.");
         }
     }
 
@@ -722,54 +820,6 @@ public class WorkflowDraftGuardTests
             && child is YamlScalarNode { Value: { } value }
             ? value
             : null;
-
-    /// <summary>
-    /// The terms a shell script's <c>dotnet test</c> invocations filter on.
-    /// </summary>
-    /// <remarks>
-    /// The terms come from the <c>--filter</c> argument of a <c>dotnet test</c>
-    /// command, and from nowhere else in the script. Anything else that spells
-    /// one — an <c>echo</c>, a comment — is text the job does not run on, and
-    /// counting it would let a job satisfy the gate while testing something
-    /// else. A command this does not recognise yields no term, so the caller
-    /// reports the job rather than crediting it.
-    /// </remarks>
-    private static List<string> TestFilterTerms(string run)
-    {
-        var script = string.Join(
-            "\n",
-            run.Split('\n').Where(line => !line.TrimStart().StartsWith('#')));
-
-        return Regex
-            .Matches(
-                script.Replace("\\\n", " ", StringComparison.Ordinal),
-                @"\bdotnet\s+test\b[^\n]*?--filter\s+'(?<filter>[^']*)'")
-            .SelectMany(command => Regex
-                .Matches(command.Groups["filter"].Value, @"FullyQualifiedName~([A-Za-z0-9_.]+)")
-                .Select(term => term.Groups[1].Value))
-            .ToList();
-    }
-
-    /// <summary>
-    /// Only the command that runs the tests decides what the job runs. A
-    /// mention of a filter term anywhere else in the script — an echo, a
-    /// comment — is text, and a gate that counted it would be satisfied by a
-    /// job running something else entirely.
-    /// </summary>
-    [Theory]
-    [InlineData("echo 'FullyQualifiedName~Workflow'", "")]
-    [InlineData("# dotnet test x.csproj --filter 'FullyQualifiedName~Workflow'", "")]
-    [InlineData("dotnet test x.csproj --filter 'FullyQualifiedName~Workflow'", "Workflow")]
-    [InlineData(
-        "echo 'FullyQualifiedName~Workflow'\ndotnet test x.csproj --filter "
-            + "'FullyQualifiedName~A|FullyQualifiedName~B'",
-        "A, B")]
-    [InlineData(
-        "dotnet test x.csproj \\\n  -c Release --filter 'FullyQualifiedName~A'",
-        "A")]
-    [InlineData("dotnet test x.csproj", "")]
-    public void OnlyTheTestCommandsOwnFilterCounts(string run, string expected) =>
-        Assert.Equal(expected, string.Join(", ", TestFilterTerms(run)));
 
 
     /// <summary>
@@ -812,6 +862,16 @@ public class WorkflowDraftGuardTests
         var declared = WorkflowReaderSurface.DeclaredMembers(ReaderSource());
         var covered = PinnedRows.Keys.Concat(ExcusedMembers.Keys).ToHashSet(StringComparer.Ordinal);
 
+        var empty = PinnedRows.Where(row => row.Value.Length == 0)
+            .Select(row => row.Key)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+        Assert.True(
+            empty.Count == 0,
+            "These rows name no test at all, so they satisfy this check while pinning "
+                + "nothing: " + string.Join(", ", empty)
+                + ". Name the tests, or move the member to ExcusedMembers with a reason.");
+
         var loose = declared.Where(name => !covered.Contains(name)).ToList();
         Assert.True(
             loose.Count == 0,
@@ -845,17 +905,18 @@ public class WorkflowDraftGuardTests
     /// A row must name a test, and a test is a method xUnit runs.
     /// </summary>
     /// <remarks>
-    /// Every method reachable by name is not the same set: a helper, or
-    /// anything inherited, is a name that resolves and runs nothing. A row
-    /// pointing at one would report a reader member as pinned by a test that
-    /// never executes.
+    /// Every method reachable by name is not the same set: a helper, anything
+    /// inherited, and a <c>[Fact(Skip = "…")]</c> are all names that resolve
+    /// and run nothing. A row pointing at one would report a reader member as
+    /// pinned by a test that never executes — and a skipped test is not
+    /// hypothetical here, the repository has one.
     /// </remarks>
     [Fact]
     public void EveryPinnedRowNamesTestsThatExist()
     {
         var declared = typeof(WorkflowDraftGuardTests)
             .GetMethods()
-            .Where(method => method.GetCustomAttributes(typeof(FactAttribute), false).Length > 0)
+            .Where(IsRunnableTest)
             .Select(method => method.Name)
             .ToHashSet(StringComparer.Ordinal);
 
@@ -1017,28 +1078,43 @@ public class WorkflowDraftGuardTests
     /// The guard a job needs when a failed dependency must not skip it.
     /// </summary>
     /// <remarks>
-    /// <c>always()</c> is documented as returning <c>true</c>, so
-    /// <c>always() &amp;&amp; X</c> skips a draft exactly when <c>X</c> does.
-    /// That is decidable for this one function and this one shape, which is why
-    /// two more spellings can be named rather than the gate starting to read
-    /// conjunctions. Anything else joined by <c>&amp;&amp;</c> is still refused.
+    /// <c>cancelled()</c> is documented as returning <c>true</c> only when the
+    /// workflow was cancelled, so <c>!cancelled() &amp;&amp; X</c> skips a draft
+    /// exactly when <c>X</c> does and still runs when a job it needs has merely
+    /// failed. That is decidable for this one function and this one shape,
+    /// which is why two more spellings can be named rather than the gate
+    /// starting to read conjunctions.
+    /// </remarks>
+    /// <remarks>
+    /// A leading <c>!</c> opens a YAML tag, so this guard can only be written
+    /// inside <c>${{ }}</c> or in quotes — both are here, and the unwritable
+    /// bare form is covered by <see cref="ABangConditionIsAYamlTag_AndIsReported"/>.
     /// </remarks>
     [Theory]
-    [InlineData("always() && github.event.pull_request.draft == false")]
-    [InlineData("${{ always() && github.event.pull_request.draft == false }}")]
+    [InlineData("${{ !cancelled() && github.event.pull_request.draft == false }}")]
+    [InlineData("\"!cancelled() && github.event.pull_request.draft == false\"")]
     public void TheGuardThatSurvivesAFailedDependency_IsAccepted(string condition) =>
         Assert.Empty(Report(WithCondition(condition)));
 
     /// <summary>
-    /// The near misses. <c>success()</c> is false once a needed job has failed,
-    /// so it skips exactly when the gate needs the job to run; and no function
-    /// rescues an inverted guard.
+    /// The near misses, <c>always()</c> among them.
     /// </summary>
+    /// <remarks>
+    /// <c>always()</c> is the one that matters, and it is refused rather than
+    /// named: cancellation re-evaluates a running job's <c>if</c> and a
+    /// condition true at that moment keeps the job alive, so a guard built on
+    /// it survives the cancellation this gate's own third rule exists to cause.
+    /// <c>success()</c> fails the other way — false once a needed job has
+    /// failed, so it skips exactly when the job must run. No function rescues
+    /// an inverted guard.
+    /// </remarks>
     [Theory]
+    [InlineData("always() && github.event.pull_request.draft == false")]
+    [InlineData("${{ always() && github.event.pull_request.draft == false }}")]
     [InlineData("success() && github.event.pull_request.draft == false")]
-    [InlineData("always() && github.event.pull_request.draft == true")]
-    [InlineData("always()")]
-    [InlineData("always() && github.event.pull_request.draft == false && success()")]
+    [InlineData("${{ !cancelled() && github.event.pull_request.draft == true }}")]
+    [InlineData("${{ !cancelled() }}")]
+    [InlineData("${{ !cancelled() && github.event.pull_request.draft == false && success() }}")]
     public void AGuardWrappedInAnotherFunction_IsStillReported(string condition) =>
         Assert.Equal(UnvouchedCondition(condition), Report(WithCondition(condition)));
 

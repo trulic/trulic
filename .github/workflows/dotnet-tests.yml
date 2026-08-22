@@ -381,14 +381,16 @@ jobs:
   # `no-solver-probe` gate passed and the unioned coverage clears the
   # line/branch floors.
   test:
-    # Skips drafts; see the `types` note above. `always() &&` keeps the draft
-    # guard exactly as it was — `always()` is documented as returning true, so
-    # the conjunction skips a draft precisely when the guard does — while
-    # letting this job run when a job it needs has FAILED. Without that it
-    # would be skipped instead, and GitHub's own guidance is that "the
-    # dependent job is skipped and may not block merging", which would make
-    # every gate this job waits on unable to stop a merge.
-    if: always() && github.event.pull_request.draft == false
+    # Skips drafts; see the `types` note above. `!cancelled() &&` keeps that
+    # guard exactly as it was while letting this job run when a job it needs
+    # has FAILED — without it the job would be skipped instead, and GitHub's
+    # guidance is that "the dependent job is skipped and may not block
+    # merging", which would make every gate this job waits on unable to stop a
+    # merge. It is NOT `always()`: cancellation re-evaluates a running job's
+    # `if`, and a condition that is true then keeps the job alive, so
+    # `always()` here would spend the whole aggregate on superseded runs that
+    # the concurrency block above exists to stop.
+    if: ${{ !cancelled() && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     # `workflow-gates` is here so the dependency lives in this file rather than
     # only in branch-protection settings.
@@ -626,6 +628,15 @@ jobs:
   # WorkflowDraftGuardTests.JobsExemptFromTheDraftGuard, and cancelling in
   # progress is the workflow-level concurrency block above, so draft pushes
   # cancel rather than stack.
+  #
+  # THIS JOB MUST BE A REQUIRED STATUS CHECK. No workflow file can make it one.
+  # Until it is, a draft whose change breaks these rules AND drops
+  # `ready_for_review` from the trigger types above merges with this job red:
+  # `test` skips on a draft and a skipped job satisfies a required check, and
+  # marking that pull request ready starts no run to replace the verdict. This
+  # job is the right one to require precisely because it carries no draft
+  # guard — it reports a real result on every push, so it is never green by
+  # having been skipped.
   workflow-gates:
     runs-on: ubuntu-latest
 
