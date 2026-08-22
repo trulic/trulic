@@ -382,15 +382,9 @@ jobs:
   # `no-solver-probe` gate passed and the unioned coverage clears the
   # line/branch floors.
   test:
-    # Skips drafts; see the `types` note above. `!cancelled() &&` keeps that
-    # guard exactly as it was while letting this job run when a job it needs
-    # has FAILED — without it the job would be skipped instead, and GitHub's
-    # guidance is that "the dependent job is skipped and may not block
-    # merging", which would make every gate this job waits on unable to stop a
-    # merge. It is NOT `always()`: cancellation re-evaluates a running job's
-    # `if`, and a condition that is true then keeps the job alive, so
-    # `always()` here would spend the whole aggregate on superseded runs that
-    # the concurrency block above exists to stop.
+    # Skips drafts (see the `types` note above), survives a FAILED dependency
+    # since a skipped dependent does not block a merge, and stays cancellation-
+    # aware because a condition true during cancellation keeps the job alive.
     if: ${{ !cancelled() && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     # `workflow-gates` is here so the dependency lives in this file rather than
@@ -635,9 +629,13 @@ jobs:
         run: mkdir -p dumps
 
       - name: Workflow gates
+        # TreatNoTestsAsError makes the runner exit non-zero when the filter
+        # matches nothing, so a gate class renamed or deleted fails this job
+        # rather than leaving a required check green over an empty run.
         run: |
           dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \
-            -c Release --filter 'FullyQualifiedName~Workflow'
+            -c Release --filter 'FullyQualifiedName~Workflow' \
+            -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Upload crash dumps
         if: failure()
