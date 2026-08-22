@@ -137,10 +137,17 @@ Single-context: `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/
 ## Running tests and benchmarks
 
 - Requires .NET 10 SDK (`dotnet --version` should show 10.x); if `dotnet` is not on PATH, use the full path (e.g., `/root/.dotnet/dotnet`)
+- **`dotnet test src/Trulic.sln` is heavy — use it sparingly.** A solution run puts the sibling test hosts in parallel under one container memory cgroup, and native solver memory accumulates across the suite without being released, so a long run can be killed partway and the summary still reads like a pass. Run the per-project commands below by default; take the solution run when you actually want everything in one go and can afford to repeat it. `CONTRIBUTING.md` § "Running Tests" carries the why.
+- **Gate on the exit code. Never on the `Passed!` line.** An aborted run still prints a `Passed!` summary with `Failed: 0`, and its TRX says `outcome="Failed"`. Read `$?`, and capture it before anything else runs. Piping breaks it — `dotnet test ... | tail` yields `tail`'s status — so redirect to a file or read `${PIPESTATUS[0]}`.
+- **Cap the managed heap per command when a run is being killed for memory, and measure the cap on the machine you are on** (`DOTNET_GCHeapHardLimit=<bytes-as-hex>`, e.g. `0x200000000` for 8 GiB). Never set it in `Directory.Build.props` or `runtimeconfig`: a cap is a property of one container, and one set too low turns a clean run into a crashed test host.
 - Unit tests: `dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj`
 - LSP tests: `dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj`
 - Verification tests: `dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj`
 - E2E tests: `dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj`
+- Analyzer tests: `dotnet test src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj`
+- CLI tests: `dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj`
+- Testing-harness tests: `dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj`
+- Those seven are every test project in `src/Trulic.sln`. Verify with `ls -d src/*Tests*` rather than trusting this list — a list that has gone stale is worse than no list, because a subset of the projects still produces a green run and the reader believes it covered everything
 - Benchmarks: `dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release -- --filter '*'`
 - BenchmarkDotNet requires `dotnet` on PATH; if installed in a non-standard location, prepend: `PATH="/root/.dotnet:$PATH"`
 - Filter specific benchmarks: `--filter '*ParserBenchmarks*'`
