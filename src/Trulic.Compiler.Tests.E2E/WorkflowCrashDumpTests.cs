@@ -347,7 +347,10 @@ public class WorkflowCrashDumpTests
     public void CommittedWorkflow_ParsesEveryJobItDeclares()
     {
         string[] expected =
-            ["suites", "timezone", "verification", "test", "benchmark-smoke", "no-solver-probe"];
+        [
+            "suites", "timezone", "verification", "test", "benchmark-smoke", "no-solver-probe",
+            "workflow-gates",
+        ];
 
         var actual = WorkflowCrashDumps.JobNames(CommittedWorkflow());
 

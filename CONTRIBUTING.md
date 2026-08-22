@@ -84,7 +84,8 @@ itself had no issue of its own when this was written.
 container, not of this repository. It bounds the managed heap only, so the
 native growth above continues underneath it, and a cap set too low squeezes the
 GC toward a crashed test host instead of preventing a memory kill. Set it per
-command, and only when a run is actually being killed for memory.
+command, never repo-wide, and only when a run is actually being killed for
+memory.
 
 ```bash
 DOTNET_GCHeapHardLimit=0x200000000 \
@@ -102,10 +103,6 @@ Two containers have been measured and neither result transfers to the other:
   `Trulic.Verification.Tests` put capped runs inside the spread of the uncapped
   ones, and one 4 GiB run aborted after 468s on the intermittent native fault
   ([#524](https://github.com/trulic/trulic/issues/524)).
-
-It is deliberately **not** configured in `Directory.Build.props` or
-`runtimeconfig`: a repo-wide GC change would apply to every machine, including
-ones nobody measured.
 
 ### Gate on the exit code, never on the "Passed!" line
 

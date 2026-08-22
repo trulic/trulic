@@ -583,3 +583,52 @@ jobs:
           printf '%s\n' \
             "📦 An adopter's test application carries no solver and no Roslyn" \
             "   Output: ${size} bytes (budget ${BUDGET_BYTES})"
+
+  # The only pre-merge job that carries NO draft guard, and the reason it must
+  # not: every other job here skips a draft, GitHub counts a skipped job as
+  # satisfying a required status check, and so a pull request opened as a draft
+  # leaves these checks green having run nothing. If that draft is the one whose
+  # edit breaks the workflow rules, the gate that would say so never executes,
+  # and the change is mergeable with zero CI — which the gate's own header calls
+  # worse than neither half of the mitigation.
+  #
+  # It runs on every draft push, so it builds one test project and filters to
+  # one class. The exemption is committed per job in
+  # WorkflowDraftGuardTests.JobsExemptFromTheDraftGuard, and cancelling in
+  # progress is the workflow-level concurrency block above, so draft pushes
+  # cancel rather than stack.
+  workflow-gates:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # MinVer derives the version from git tags; a shallow clone hides
+          # them and produces a warning + a default 0.0.0 version.
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Create crash-dump directory
+        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
+        # target directory to exist before a native test-host fault (#524).
+        run: mkdir -p dumps
+
+      - name: Workflow gates
+        run: |
+          dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \
+            -c Release --filter 'FullyQualifiedName~WorkflowDraftGuardTests'
+
+      - name: Upload crash dumps
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-dumps-workflow-gates-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dumps/**
+            **/*.dmp
+          if-no-files-found: ignore
+          retention-days: 7
