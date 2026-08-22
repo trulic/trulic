@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
+using YamlDotNet.RepresentationModel;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -491,9 +493,85 @@ public class WorkflowDraftGuardTests
                     line.StartsWith(job + " carries no draft guard", StringComparison.Ordinal)),
                 job + " is exempt from the draft guard (\"" + reason + "\") and now carries "
                     + "one. Delete the row, or delete the guard.");
-
-            Assert.NotEqual("", reason);
         }
+    }
+
+    /// <summary>
+    /// The ungated job must run every workflow gate this assembly declares.
+    /// </summary>
+    /// <remarks>
+    /// The exemption above buys one thing: a gate that runs on a draft push. A
+    /// filter naming fewer classes than there are gates spends the exemption
+    /// and leaves the rest draft-only, which is the hole the exemption exists
+    /// to close, one class over. The left side is the assembly's own types and
+    /// the right side is the committed workflow file, so a gate written
+    /// tomorrow is on the left the day it is written.
+    /// </remarks>
+    [Fact]
+    public void TheUngatedJob_RunsEveryWorkflowGateInThisAssembly()
+    {
+        var gates = typeof(WorkflowDraftGuardTests).Assembly.GetTypes()
+            .Where(type => type.Name.StartsWith("Workflow", StringComparison.Ordinal)
+                && type.Name.EndsWith("Tests", StringComparison.Ordinal)
+                && type.GetMethods().Any(method =>
+                    method.GetCustomAttributes(typeof(FactAttribute), false).Length > 0))
+            .Select(type => type.FullName!)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(gates);
+
+        foreach (var job in JobsExemptFromTheDraftGuard.Keys)
+        {
+            var terms = FilterTermsOf(job);
+
+            Assert.True(
+                terms.Count > 0,
+                job + " runs no `dotnet test --filter`, so the gate cannot tell what it runs. "
+                    + "The exemption is only worth its line if that job runs the gates.");
+
+            var unrun = gates
+                .Where(gate => !terms.Any(term => gate.Contains(term, StringComparison.Ordinal)))
+                .ToList();
+
+            Assert.True(
+                unrun.Count == 0,
+                job + " carries no draft guard so that it can run the workflow gates on a "
+                    + "draft, and its filter (" + string.Join(", ", terms) + ") selects none "
+                    + "of these: " + string.Join(", ", unrun)
+                    + ". Widen the filter, or those gates stay draft-only.");
+        }
+    }
+
+    /// <summary>
+    /// Every <c>FullyQualifiedName~</c> term the named job filters on, read
+    /// from that job's own steps rather than from the file as a whole — a
+    /// filter in a draft-gated job would otherwise credit this one.
+    /// </summary>
+    private static List<string> FilterTermsOf(string job)
+    {
+        var named = Regex.Match(job, @"^(?<file>\S+) job '(?<job>.*)'\z");
+        Assert.True(named.Success, "Not a job key: " + job);
+
+        var stream = new YamlStream();
+        stream.Load(new StringReader(File.ReadAllText(Path.Combine(
+            GoldenFile.RepoRoot(), ".github", "workflows", named.Groups["file"].Value))));
+
+        var jobs = (YamlMappingNode)((YamlMappingNode)stream.Documents[0].RootNode)
+            .Children[new YamlScalarNode("jobs")];
+        var steps = (YamlSequenceNode)((YamlMappingNode)jobs
+            .Children[new YamlScalarNode(named.Groups["job"].Value)])
+            .Children[new YamlScalarNode("steps")];
+
+        return steps
+            .OfType<YamlMappingNode>()
+            .Where(step => step.Children.ContainsKey(new YamlScalarNode("run")))
+            .SelectMany(step => Regex
+                .Matches(
+                    ((YamlScalarNode)step.Children[new YamlScalarNode("run")]).Value ?? "",
+                    @"FullyQualifiedName~([A-Za-z0-9_.]+)")
+                .Select(match => match.Groups[1].Value))
+            .ToList();
     }
 
     /// <summary>

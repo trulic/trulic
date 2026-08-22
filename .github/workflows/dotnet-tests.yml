@@ -592,8 +592,15 @@ jobs:
   # and the change is mergeable with zero CI — which the gate's own header calls
   # worse than neither half of the mitigation.
   #
-  # It runs on every draft push, so it builds one test project and filters to
-  # one class. The exemption is committed per job in
+  # Every gate over this directory belongs here, not one of them: a class left
+  # behind is the same hole one class over. The filter takes them by name
+  # prefix, so a new Workflow*Tests joins on the day it is written; it matches
+  # WorkflowDraftGuardTests and WorkflowCrashDumpTests today. A class that does
+  # not belong makes this job slower, which is visible, rather than leaving a
+  # gate draft-only, which is not.
+  #
+  # It runs on every draft push, so it builds one test project and runs nothing
+  # else. The exemption is committed per job in
   # WorkflowDraftGuardTests.JobsExemptFromTheDraftGuard, and cancelling in
   # progress is the workflow-level concurrency block above, so draft pushes
   # cancel rather than stack.
@@ -620,7 +627,7 @@ jobs:
       - name: Workflow gates
         run: |
           dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \
-            -c Release --filter 'FullyQualifiedName~WorkflowDraftGuardTests'
+            -c Release --filter 'FullyQualifiedName~Workflow'
 
       - name: Upload crash dumps
         if: failure()
