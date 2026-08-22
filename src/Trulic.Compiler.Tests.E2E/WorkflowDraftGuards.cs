@@ -102,15 +102,27 @@ internal static class WorkflowDraftGuards
     /// The conditions that skip a draft pull request, each matched whole.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// A condition the gate cannot classify exactly is one it cannot vouch for,
     /// so it is refused rather than read. A second clause is refused too: the
     /// gate cannot tell whether <c>A &amp;&amp; B</c> still skips a draft
     /// without evaluating it, and evaluating expressions needs #833.
+    /// </para>
+    /// <para>
+    /// The <c>always()</c> pair is named rather than read. GitHub documents
+    /// that function as returning <c>true</c>, so those two spellings skip a
+    /// draft exactly when the bare guard does, and a job needs one of them to
+    /// run at all once a job it depends on has failed. Naming two more exact
+    /// spellings is not the gate starting to read conjunctions: every other
+    /// second clause, <c>success()</c> included, is still refused.
+    /// </para>
     /// </remarks>
     private static readonly HashSet<string> DraftGuards = new(StringComparer.Ordinal)
     {
         "github.event.pull_request.draft == false",
         "${{ github.event.pull_request.draft == false }}",
+        "always() && github.event.pull_request.draft == false",
+        "${{ always() && github.event.pull_request.draft == false }}",
     };
 
     /// <summary>

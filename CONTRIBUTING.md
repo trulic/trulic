@@ -110,17 +110,17 @@ Passed!  - Failed:     0, Passed:   612, Skipped:     2, Total:   614, Duration:
 Test Run Aborted.
 ```
 
-That is a real run of `Trulic.Verification.Tests`, which has ~1310 tests. It got
-through 612 of them, the host crashed, and the summary line still says
-`Passed!` with `Failed: 0`. The TRX for such a run records `outcome="Failed"`.
-Anything that greps the summary is fooled; anything that reads `$?` is not. The
-exit code was 1.
+That is a real run of `Trulic.Verification.Tests`. It stopped well short of the
+end, the host crashed, and the summary line still says `Passed!` with
+`Failed: 0`. The TRX for such a run records `outcome="Failed"`. Anything that
+greps the summary is fooled; anything that reads `$?` is not. The exit code was
+1.
 
 That particular crash is not the memory kill above — it is the intermittent
-native fault in the Z3-loading suites, which appeared once in six runs of
-`Trulic.Verification.Tests` here. Both failures reach you the same way: a
-summary line claiming success and a non-zero exit code. Only one of the two is
-worth reading.
+native fault in the Z3-loading suites
+([#524](https://github.com/trulic/trulic/issues/524)). Both failures reach you
+the same way: a summary line claiming success and a non-zero exit code. Only one
+of the two is worth reading.
 
 So write scripts and CI steps against the exit code:
 

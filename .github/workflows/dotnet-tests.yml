@@ -381,15 +381,32 @@ jobs:
   # `no-solver-probe` gate passed and the unioned coverage clears the
   # line/branch floors.
   test:
-    # Skips drafts; see the `types` note above.
-    if: github.event.pull_request.draft == false
+    # Skips drafts; see the `types` note above. `always() &&` keeps the draft
+    # guard exactly as it was — `always()` is documented as returning true, so
+    # the conjunction skips a draft precisely when the guard does — while
+    # letting this job run when a job it needs has FAILED. Without that it
+    # would be skipped instead, and GitHub's own guidance is that "the
+    # dependent job is skipped and may not block merging", which would make
+    # every gate this job waits on unable to stop a merge.
+    if: always() && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     # `workflow-gates` is here so the dependency lives in this file rather than
-    # only in branch-protection settings: this job cannot report success over a
-    # run whose workflow gates failed.
+    # only in branch-protection settings.
     needs: [suites, timezone, verification, no-solver-probe, workflow-gates]
 
     steps:
+      - name: Every job this one waits on must have succeeded
+        # Running anyway is only half of it: this job must also FAIL rather
+        # than pass over a broken dependency. `success` is the only acceptable
+        # result, and the other three job results are named here in full.
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "::error::a job this gate waits on did not succeed"
+          printf '%s\n' "$NEEDS"
+          exit 1
+
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:

@@ -615,18 +615,49 @@ public class WorkflowDraftGuardTests
     }
 
     /// <summary>
-    /// Nothing waiting on the ungated job is a gate that cannot gate.
+    /// The conditions under which a job still runs after a job it needs failed.
+    /// </summary>
+    private static readonly string[] GuardsThatSurviveAFailedDependency =
+    [
+        "always() && github.event.pull_request.draft == false",
+        "${{ always() && github.event.pull_request.draft == false }}",
+    ];
+
+    /// <summary>
+    /// The step condition that fires on every job result except <c>success</c>.
     /// </summary>
     /// <remarks>
-    /// A check blocks a merge only where branch protection requires it, and
-    /// this repository's settings are not in this file. What the file can carry
-    /// is the edge: the job the rest of the run converges on waits for the
-    /// ungated one, so nothing downstream of it reports success over a run
-    /// whose workflow gates failed. Which job waits comes from the file, so an
-    /// aggregate renamed or replaced still has to answer.
+    /// GitHub defines four results for a needed job — success, failure,
+    /// cancelled and skipped — so naming the other three is the complement of
+    /// success rather than a list of the ones somebody thought of. Cancelled
+    /// belongs in it: this workflow cancels superseded runs by design, and a
+    /// cancelled gate is not a passed gate.
+    /// </remarks>
+    private const string ANeedThatDidNotSucceed =
+        "contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') "
+        + "|| contains(needs.*.result, 'skipped')";
+
+    /// <summary>
+    /// A failure in the ungated job must reach a job that fails.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Waiting on it is not enough. GitHub's own guidance is that when "a job
+    /// depends on a failed job", "the dependent job is skipped and may not
+    /// block merging" — the same skipped-counts-as-satisfied mechanism the
+    /// exemption exists to escape, arriving one edge further along. So the
+    /// waiting job has to run anyway, and then fail on its own account.
+    /// </para>
+    /// <para>
+    /// Both halves are read as literal text against named spellings, which is
+    /// what this gate does with every expression: it does not evaluate them,
+    /// and #833 is what evaluating would need. The pin is therefore that the
+    /// committed shape is still the committed shape — an edit to either half
+    /// fails here and has to be justified.
+    /// </para>
     /// </remarks>
     [Fact]
-    public void TheUngatedJob_IsWaitedOnWithinItsWorkflow()
+    public void TheUngatedJobsFailure_ReachesAJobThatFails()
     {
         foreach (var key in JobsExemptFromTheDraftGuard.Keys)
         {
@@ -635,7 +666,9 @@ public class WorkflowDraftGuardTests
             var waiting = JobsOf(file).Children
                 .Where(entry => entry.Value is YamlMappingNode other
                     && Needs(other).Contains(job, StringComparer.Ordinal))
-                .Select(entry => entry.Key is YamlScalarNode { Value: { } name } ? name : "?")
+                .Select(entry => (
+                    Name: entry.Key is YamlScalarNode { Value: { } name } ? name : "?",
+                    Job: (YamlMappingNode)entry.Value))
                 .ToList();
 
             Assert.True(
@@ -643,8 +676,52 @@ public class WorkflowDraftGuardTests
                 key + " carries no draft guard so that it runs on a draft, and no job in "
                     + file + " lists it under `needs`. Nothing fails when it fails, so the "
                     + "exemption buys a check nobody waits for.");
+
+            var failing = waiting
+                .Where(entry => RunsAfterAFailedDependency(entry.Job) && FailsOnOne(entry.Job))
+                .Select(entry => entry.Name)
+                .ToList();
+
+            Assert.True(
+                failing.Count > 0,
+                key + " is waited on by [" + string.Join(", ", waiting.Select(e => e.Name))
+                    + "], and none of them fails when it fails. A job whose dependency failed "
+                    + "is skipped, and a skipped job satisfies a required check, so the gate "
+                    + "cannot block a merge. One of them needs `if: "
+                    + GuardsThatSurviveAFailedDependency[0] + "` and a step with `if: "
+                    + ANeedThatDidNotSucceed + "` ending in `exit 1`.");
         }
     }
+
+    /// <summary>Reports whether a failed dependency leaves this job running.</summary>
+    private static bool RunsAfterAFailedDependency(YamlMappingNode job) =>
+        GuardsThatSurviveAFailedDependency.Contains(
+            Scalar(job, "if")?.Trim(), StringComparer.Ordinal);
+
+    /// <summary>
+    /// Reports whether the job carries a step that fails it when a needed job
+    /// did not succeed. The script is read for the property, not pinned whole:
+    /// what it must do is end by failing.
+    /// </summary>
+    private static bool FailsOnOne(YamlMappingNode job) =>
+        job.Children.TryGetValue(new YamlScalarNode("steps"), out var node)
+        && node is YamlSequenceNode steps
+        && steps.OfType<YamlMappingNode>().Any(step =>
+            string.Equals(Scalar(step, "if")?.Trim(), ANeedThatDidNotSucceed, StringComparison.Ordinal)
+            && LastCommandOf(Scalar(step, "run")) == "exit 1");
+
+    /// <summary>The last command a shell script runs, ignoring blank lines.</summary>
+    private static string? LastCommandOf(string? script) =>
+        script?.Split('\n')
+            .Select(line => line.Trim())
+            .LastOrDefault(line => line.Length > 0);
+
+    /// <summary>The text under a key, or null when the key is absent.</summary>
+    private static string? Scalar(YamlMappingNode node, string key) =>
+        node.Children.TryGetValue(new YamlScalarNode(key), out var child)
+            && child is YamlScalarNode { Value: { } value }
+            ? value
+            : null;
 
     /// <summary>
     /// The terms a shell script's <c>dotnet test</c> invocations filter on.
@@ -935,6 +1012,35 @@ public class WorkflowDraftGuardTests
     [Fact]
     public void TheGuardInsideAnExpressionBlock_IsAccepted() =>
         Assert.Empty(Report(WithCondition("${{ github.event.pull_request.draft == false }}")));
+
+    /// <summary>
+    /// The guard a job needs when a failed dependency must not skip it.
+    /// </summary>
+    /// <remarks>
+    /// <c>always()</c> is documented as returning <c>true</c>, so
+    /// <c>always() &amp;&amp; X</c> skips a draft exactly when <c>X</c> does.
+    /// That is decidable for this one function and this one shape, which is why
+    /// two more spellings can be named rather than the gate starting to read
+    /// conjunctions. Anything else joined by <c>&amp;&amp;</c> is still refused.
+    /// </remarks>
+    [Theory]
+    [InlineData("always() && github.event.pull_request.draft == false")]
+    [InlineData("${{ always() && github.event.pull_request.draft == false }}")]
+    public void TheGuardThatSurvivesAFailedDependency_IsAccepted(string condition) =>
+        Assert.Empty(Report(WithCondition(condition)));
+
+    /// <summary>
+    /// The near misses. <c>success()</c> is false once a needed job has failed,
+    /// so it skips exactly when the gate needs the job to run; and no function
+    /// rescues an inverted guard.
+    /// </summary>
+    [Theory]
+    [InlineData("success() && github.event.pull_request.draft == false")]
+    [InlineData("always() && github.event.pull_request.draft == true")]
+    [InlineData("always()")]
+    [InlineData("always() && github.event.pull_request.draft == false && success()")]
+    public void AGuardWrappedInAnotherFunction_IsStillReported(string condition) =>
+        Assert.Equal(UnvouchedCondition(condition), Report(WithCondition(condition)));
 
     /// <summary>
     /// A condition that reads correctly to a human is still refused. The gate
