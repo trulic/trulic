@@ -9,15 +9,16 @@ on:
     # run is named: the guarded jobs below skip drafts, `ready_for_review` starts
     # the run the guard deferred, and `converted_to_draft` starts the one whose
     # creation cancels a run left in flight. `workflow-gates` is the one job with
-    # no guard, and the comment on it says why. WorkflowDraftGuardTests holds
-    # both the set and the exemption.
+    # no guard, and the comment on it says why. The guard and this list are one
+    # mitigation and must move together: the guard alone leaves a pull request
+    # reaching review with no CI at all. Nothing checks that pairing yet (#850).
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # Manual re-run so a transient native test-host crash (#524) can be retried
   # without pushing a content-identical amended head to retrigger.
   workflow_dispatch:
 
 # One run per workflow per ref: a new head cancels the run it superseded rather
-# than letting both finish. WorkflowDraftGuardTests gates this.
+# than letting both finish. Nothing checks this yet (#850).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -611,23 +612,19 @@ jobs:
   # The only pre-merge job that carries NO draft guard, and the reason it must
   # not: every other job here skips a draft, GitHub counts a skipped job as
   # satisfying a required status check, and so a pull request opened as a draft
-  # leaves these checks green having run nothing. If that draft is the one whose
-  # edit breaks the workflow rules, the gate that would say so never executes,
-  # and the change is mergeable with zero CI — which the gate's own header calls
-  # worse than neither half of the mitigation.
+  # leaves those checks green having run nothing. A gate that runs only on
+  # non-drafts cannot see the draft whose own edit breaks it, and that change is
+  # then mergeable with zero CI — worse than neither half of the mitigation.
   #
-  # Every gate over this directory belongs here, not one of them: a class left
-  # behind is the same hole one class over. The filter takes them by name
-  # prefix, so a new Workflow*Tests joins on the day it is written; it matches
-  # WorkflowDraftGuardTests and WorkflowCrashDumpTests today. A class that does
-  # not belong makes this job slower, which is visible, rather than leaving a
-  # gate draft-only, which is not.
+  # The filter takes gate classes by name prefix rather than naming them, so a
+  # new Workflow*Tests joins the day it is written. It matches
+  # WorkflowCrashDumpTests today, and #850's gate the day it lands. Over-
+  # matching makes this job slower, which is visible; naming one class instead
+  # would leave the next one draft-only, which is not.
   #
   # It runs on every draft push, so it builds one test project and runs nothing
-  # else. The exemption is committed per job in
-  # WorkflowDraftGuardTests.JobsExemptFromTheDraftGuard, and cancelling in
-  # progress is the workflow-level concurrency block above, so draft pushes
-  # cancel rather than stack.
+  # else. Cancelling in progress is the workflow-level concurrency block above,
+  # so draft pushes cancel rather than stack.
   #
   # THIS JOB MUST BE A REQUIRED STATUS CHECK. No workflow file can make it one.
   # Until it is, a draft whose change breaks these rules AND drops
