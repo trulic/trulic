@@ -9,6 +9,15 @@ its own preflight.
 
 ## When the PR opens
 
+- **Open it as a draft, and stay draft through the rounds.** The workflows
+  skip every job on a draft (#848), so a fix push during the rounds costs the
+  one always-on gate job instead of the full matrix — the re-run each round
+  needs is the reviewers', not CI's. Local suites carry correctness between
+  pushes: run the repo's verification bar before every push, because no CI
+  will. When a full round comes back clean, mark the PR **ready for review**
+  — that flip is what starts full CI — and hold the READY report until CI is
+  green on that head. An adopted PR that arrived non-draft stays non-draft:
+  flipping someone's open PR to draft is not the steward's call.
 - **Subscribe** to its activity and **request the review bots** (a Copilot
   review + a bare `@codex review` comment; a third bot auto-reviews). This is a
   standing rule — every PR, even a trivial docs fix. It has failed silently
@@ -74,7 +83,9 @@ its own preflight.
 
 - **Poll CI yourself.** The PR-activity subscription wakes you for failures,
   comments, and reviews — a PR *going green* arrives only when you poll. Build
-  the poll into your check-ins.
+  the poll into your check-ins. While the PR is a draft there is no CI to
+  watch beyond the always-on gate job; the poll starts at the
+  ready-for-review flip.
 - **Poll cheap.** Status polls request the minimal fields the decision needs;
   a failing check's logs are fetched by a throwaway subagent that reports the
   one relevant error, not pasted whole into your context. Never pull the full
@@ -87,7 +98,8 @@ its own preflight.
   reflexively forward a bot's output, and don't reflexively dismiss it either:
   - **Real** → a test-first fix (resume the owning agent so it keeps context;
     on a PR with no owning agent, fix on the PR's own head branch — never a
-    new branch or PR). Then push → re-pull the threads.
+    new branch or PR). The fix rides in the round's single batch push
+    (below), then re-pull the threads.
   - **Noise / over-engineering / false-positive** → reply with a concrete
     rationale; when declining a "harden this" suggestion, back it with a
     negative test proving no regression → resolve the thread.
@@ -143,8 +155,11 @@ forever:
 
 ## Re-review until every source converges
 
-Reviewing once is not enough. Every time a fix lands, put the new commit back
-through **both** paths on their own terms: **re-request the bots** (Copilot +
+Reviewing once is not enough. **One push per round:** land every fix the
+round's triage produced as a single batch — a push per finding multiplies
+every re-review below by the finding count for nothing (one audited PR paid
+the full cycle twice a round, fourteen pushes across seven rounds). Then put
+the new head back through **both** paths on their own terms: **re-request the bots** (Copilot +
 `@codex`; the auto-reviewer re-runs on the push), and separately **re-launch
 the convergence sources** the brief picked — the persona panel sits these
 rounds out per its cadence above. Scope a re-launch at the **delta**: the
@@ -199,7 +214,8 @@ replied+resolved, suppressed comments dispositioned, **every review source
 covered per its cadence** (both requested bots, the auto-reviewer, and each
 picked convergence source on this head or its delta up to it; the persona
 panel, when picked, ran on the current *shape* — its last run must postdate
-any redo/re-scope/FIX-AT-CAUSE rewrite), CI green on the current head, base
+any redo/re-scope/FIX-AT-CAUSE rewrite), the PR flipped to ready for review
+and CI green on the current head, base
 tip contained in the head — then report **ready to merge** in at most ~20
 lines: head SHA, base SHA verified against, rounds, **per-source reviewed
 head, compared base, and finding count** (each bot; each picked convergence
