@@ -10,8 +10,8 @@ on:
     # creates is what cancels the one still in flight on a head that has just
     # become a draft. This list and the jobs' draft guard are one mitigation and
     # must move together: the guard alone leaves a pull request reaching review
-    # with no CI at all. `workflow-gates` is the one job with no guard, and the
-    # comment on it says why.
+    # with no CI at all. `workflow-gates` is the one job that runs on drafts,
+    # and the comment on it says why.
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # Manual re-run so a transient native test-host crash (#524) can be retried
   # without pushing a content-identical amended head to retrigger.
@@ -230,8 +230,11 @@ jobs:
   # No coverage is collected. These are the same tests the `suites` job already
   # measured, so a second copy would only duplicate rows in the merged report.
   timezone:
-    # Skips drafts; see the `types` note above.
-    if: github.event.pull_request.draft == false
+    # Runs on main pushes and manual dispatch, never on a pull-request push:
+    # every cell repeats a suite `suites` already ran, so the matrix was the
+    # single largest cost of a fix push. The machine-zone read it hunts (#724)
+    # surfaces on the merge's own main run instead of blocking the PR.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
 
     strategy:
@@ -378,9 +381,9 @@ jobs:
 
   # Merge every suite's cobertura report and enforce the coverage thresholds.
   # This is the job branch protection gates on ("test"): it is green only when
-  # `suites`, every `timezone` cell, every `verification` shard and the
-  # `no-solver-probe` gate passed and the unioned coverage clears the
-  # line/branch floors.
+  # `suites`, every `verification` shard and the `no-solver-probe` gate passed
+  # and the unioned coverage clears the line/branch floors. `timezone` is not
+  # in `needs`: it runs on main pushes only, where nothing gates on this job.
   test:
     # Skips drafts (see the `types` note above), survives a FAILED dependency
     # since a skipped dependent does not block a merge, and stays cancellation-
@@ -389,7 +392,7 @@ jobs:
     runs-on: ubuntu-latest
     # `workflow-gates` is here so the dependency lives in this file rather than
     # only in branch-protection settings.
-    needs: [suites, timezone, verification, no-solver-probe, workflow-gates]
+    needs: [suites, verification, no-solver-probe, workflow-gates]
 
     steps:
       - name: Every job this one waits on must have succeeded

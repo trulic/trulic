@@ -45,10 +45,12 @@ fixed.>
    the relevant suites; regenerate + INSPECT any goldens.
 4. If you add a user-visible construct/diagnostic, update every surface the
    repo's conventions require (grammar/extension, doc emitters, schema, docs).
-5. Open the PR: clear title; body = the change, per-item disposition, test
-   plan, one `Closes #<N>` line per grouped issue — never round-by-round
-   review history. Inline self-review on load-bearing decisions. Then run the
-   gate loop per gate.md until a full round comes back clean.
+5. Open the PR as a DRAFT — the gate loop runs in draft and flips it ready
+   when a full round comes back clean (gate.md). Clear title; body = the
+   change, per-item disposition, test plan, one `Closes #<N>` line per
+   grouped issue — never round-by-round review history. Inline self-review
+   on load-bearing decisions. Then run the gate loop per gate.md until a
+   full round comes back clean.
 
 ## Judgment guardrails
 - Challenge stale premises: if the issue text conflicts with an accepted
