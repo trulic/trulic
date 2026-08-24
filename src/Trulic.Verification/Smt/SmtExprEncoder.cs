@@ -444,13 +444,24 @@ internal sealed class SmtExprEncoder
                   + "this encoder can state as a whole number (ADR-0029)");
     }
 
-    // `!` is not an identifier character, so the name cannot collide with a
-    // user's binding, and one name per (type, count) makes the term stable
-    // across every position that spells the same value.
+    /// <summary>
+    /// Prefix of the constant a time literal is pinned to. `!` is not an
+    /// identifier character, so the name cannot collide with a user's binding.
+    /// <para>
+    /// A pinned constant is a MODEL constant, so it reaches every consumer that
+    /// reads a model — <c>SmtEncoder.IsEncoderInternal</c> is the one that has
+    /// to tell it apart from a witness the author can act on.
+    /// </para>
+    /// </summary>
+    public const string TimeLiteralPrefix = "lit!";
+
+    // One name per (type, count) makes the term stable across every position
+    // that spells the same value.
     private ArithExpr TimeLiteralTerm(string baseTypeName, long count)
     {
         var term = (ArithExpr)_ctx.MkConst(
-            _ctx.MkSymbol($"lit!{baseTypeName}!{count.ToString(CultureInfo.InvariantCulture)}"),
+            _ctx.MkSymbol(
+                TimeLiteralPrefix + baseTypeName + "!" + count.ToString(CultureInfo.InvariantCulture)),
             _ctx.IntSort);
         if (_domainAxiomSeen.Add("timelit:" + term))
             _domainAxioms.Add(_ctx.MkEq(term, _ctx.MkInt(count)));

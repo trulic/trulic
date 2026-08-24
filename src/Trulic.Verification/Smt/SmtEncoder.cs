@@ -1313,7 +1313,11 @@ internal sealed class SmtEncoder : IDisposable
         var bindings = new List<(string Name, string Value)>();
         // Zero-arity decls are plain constants (the forall-bound witnesses).
         foreach (var c in model.ConstDecls)
-            bindings.Add((c.Name.ToString(), CleanValue(model.ConstInterp(c))));
+        {
+            var name = c.Name.ToString();
+            if (IsEncoderInternal(name)) continue;
+            bindings.Add((name, CleanValue(model.ConstInterp(c))));
+        }
         // Member projections are encoded as uninterpreted functions; their
         // model is a FunctionInterpretation, so calling ConstInterp on them
         // throws ("Non-zero arity functions have FunctionInterpretations").
@@ -1323,12 +1327,23 @@ internal sealed class SmtEncoder : IDisposable
         // degrades to a placeholder rather than throwing on a failed proof.
         foreach (var f in model.FuncDecls)
         {
+            var name = f.Name.ToString();
+            if (IsEncoderInternal(name)) continue;
             var interp = model.FuncInterp(f);
-            bindings.Add((f.Name.ToString(), interp is null ? "<unknown>" : CleanFuncInterp(interp)));
+            bindings.Add((name, interp is null ? "<unknown>" : CleanFuncInterp(interp)));
         }
         bindings.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
         return bindings;
     }
+
+    // A symbol the encoder minted for its own bookkeeping. It is a model
+    // constant like any witness, so nothing but the name separates the two, and
+    // left in it spends the MaxModelBindings cap ahead of every input Ordinal
+    // order sorts after it. A `Failed` verdict promises the input that breaks
+    // the rule, and only the inputs can keep that promise. The claim is
+    // EncoderTypeContextTests.ACounterExampleOverManyLiterals_NamesEveryInputAndNothingElse.
+    private static bool IsEncoderInternal(string name) =>
+        name.StartsWith(SmtExprEncoder.TimeLiteralPrefix, StringComparison.Ordinal);
 
     private static string CleanValue(Expr? value) => value?.ToString() ?? "?";
 

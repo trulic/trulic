@@ -1125,7 +1125,130 @@ public class EncoderTypeContextTests : IDisposable
                   return anchor + d;
                 }
                 """,
+            // The route that motivated #836, crossed on the axis this PR's own
+            // defect crossed: the callee's two arms merge, and the declared
+            // return is the only thing that types the arm holding the literal.
+            ["merged if"] = """
+                module Test.Arith
+
+                pure Anchor(c: Boolean, a: {U}): {U}
+                  verify "anchor" { (true, "{L}") == "{L}" }
+                {
+                  if (c) { return "{L}"; } else { return a; }
+                }
+
+                pure Shift(a: {U}, d: Duration): {U}
+                  verify "no shift" { ("{L}", "PT0S") == "{L}" }
+                  proof "a bounded shift" forall (a: {U}, d: Duration) where (d >= "PT0S" && d <= "PT1H") {
+                    (a, d) >= "{L}"
+                  }
+                  proof "an unbounded shift" forall (a: {U}, d: Duration) where (d >= "PT0S") {
+                    (a, d) >= "{L}"
+                  }
+                {
+                  return Anchor(true, a) + d;
+                }
+                """,
         };
+
+    // ------------------------------------------------------------------
+    // The counter-example names the author's inputs, not the encoder's.
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// A time literal mints a constant to carry its count, and a model constant
+    /// is exactly what <c>SmtEncoder.ExtractBindings</c> reports — so the
+    /// literal terms competed with the author's parameters for the
+    /// eight-binding cap, and Ordinal order handed them every slot. A
+    /// <c>Failed</c> verdict promises the input that breaks the rule, and a
+    /// witness list naming the encoder's own symbols does not keep it.
+    /// <para>
+    /// The claim is that the six parameters SURVIVE, not that one prefix is
+    /// absent: an encoder that later minted <c>tmp_0</c> would pass a search for
+    /// <c>lit!</c> and crowd the witnesses out just the same. Asserting the key
+    /// set exactly bites either way.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void ACounterExampleOverManyLiterals_NamesEveryInputAndNothingElse()
+    {
+        var run = Run(CrowdedWitnessModule);
+        var result = Single(run, "every_span_outlasts_its_window");
+
+        Assert.Equal(VerificationState.Failed, result.State);
+
+        var fields = result.Witness?.Fields;
+        Assert.NotNull(fields);
+        Assert.Equal(
+            CrowdedWitnessInputs,
+            fields!.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
+
+        foreach (var input in CrowdedWitnessInputs)
+            Assert.Contains(input + " = ", result.Message);
+    }
+
+    /// <summary>Ordinal order, which is the order the witness renders in.</summary>
+    private static readonly string[] CrowdedWitnessInputs =
+        ["now", "rest", "span", "total", "wait", "window"];
+
+    /// <summary>
+    /// Six <c>Duration</c> inputs, each pinned to a distinct literal, over a
+    /// claim that is false — so the model carries six real witnesses and six
+    /// literal terms, and the cap can hold only one of the two sets.
+    /// </summary>
+    private const string CrowdedWitnessModule = """
+        module Test.CrowdedWitness
+
+        pure WithinWindow(now: Duration, span: Duration, total: Duration, wait: Duration, window: Duration, rest: Duration): Boolean
+          verify "outside the window" {
+            ("PT1S", "PT2S", "PT3S", "PT4S", "PT5S", "PT6S") == false
+          }
+          proof "every span outlasts its window" forall (now: Duration, span: Duration, total: Duration, wait: Duration, window: Duration, rest: Duration) where (now == "PT1S" && span == "PT2S" && total == "PT3S" && wait == "PT4S" && window == "PT5S" && rest == "PT6S") {
+            (now, span, total, wait, window, rest) == true
+          }
+        {
+          return span >= window;
+        }
+        """;
+
+    /// <summary>
+    /// The cap crossed with the literals. Nine inputs over nine literals must
+    /// report ONE omitted binding — the ninth input — so the filter runs before
+    /// <c>MaxModelBindings</c> is spent, not after. Filtered after the cap the
+    /// shown slice would still be right and the count would say ten, which is
+    /// the #424 truncation marker lying about what it dropped.
+    /// </summary>
+    [Fact]
+    public void ACounterExampleOverTheCap_CountsOnlyTheInputsItOmitted()
+    {
+        var run = Run(OverCapWitnessModule);
+        var result = Single(run, "every_input_is_ordered");
+
+        Assert.Equal(VerificationState.Failed, result.State);
+
+        var fields = result.Witness?.Fields;
+        Assert.NotNull(fields);
+        Assert.Equal(
+            ["a", "b", "c", "d", "e", "f", "g", "h", "…"],
+            fields!.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
+        Assert.Equal("1 more binding omitted", fields["…"].PrimitiveValue);
+    }
+
+    /// <summary>Nine pinned <c>Duration</c> inputs — one past the cap.</summary>
+    private const string OverCapWitnessModule = """
+        module Test.OverCapWitness
+
+        pure Ordered(a: Duration, b: Duration, c: Duration, d: Duration, e: Duration, f: Duration, g: Duration, h: Duration, i: Duration): Boolean
+          verify "unordered" {
+            ("PT1S", "PT2S", "PT3S", "PT4S", "PT5S", "PT6S", "PT7S", "PT8S", "PT9S") == false
+          }
+          proof "every input is ordered" forall (a: Duration, b: Duration, c: Duration, d: Duration, e: Duration, f: Duration, g: Duration, h: Duration, i: Duration) where (a == "PT1S" && b == "PT2S" && c == "PT3S" && d == "PT4S" && e == "PT5S" && f == "PT6S" && g == "PT7S" && h == "PT8S" && i == "PT9S") {
+            (a, b, c, d, e, f, g, h, i) == true
+          }
+        {
+          return a >= b;
+        }
+        """;
 
     // ------------------------------------------------------------------
 
