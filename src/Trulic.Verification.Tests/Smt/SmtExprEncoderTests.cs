@@ -373,14 +373,43 @@ public class SmtExprEncoderTests
     }
 
     [Fact]
-    public void Literal_UnsupportedKind_ThrowsEncoderUnknown()
+    public void Literal_StringWithNoDeclaredType_ThrowsEncoderRefusal()
     {
-        // String / None / HexByte literal kinds reach the default arm of
-        // the literal-kind switch — that's a deliberate Refused signal.
+        // The comment here used to say "a deliberate Refused signal" beside an
+        // assertion that the encoder threw the UNKNOWN exception, which reports
+        // undischarged and fails the build. #828 made the two agree: a `String`
+        // is an uninterpreted sort with no term naming one element, and that is
+        // an encoder gap, so it refuses.
         var (ctx, enc, _) = New();
         var strLit = new LiteralExpr(LiteralKind.String, "hi", Loc);
-        Assert.Throws<EncoderUnknownException>(
+        Assert.Throws<EncoderRefusalException>(
             () => enc.Encode(strLit, new Dictionary<string, Expr>()));
+        ctx.Dispose();
+    }
+
+    [Theory]
+    [InlineData(LiteralKind.None)]
+    [InlineData(LiteralKind.HexByte)]
+    public void Literal_UnsupportedKind_ThrowsEncoderUnknown(LiteralKind kind)
+    {
+        // The kinds that still reach the default arm. Held apart from the
+        // `String` row above so the two answers cannot merge unnoticed.
+        var (ctx, enc, _) = New();
+        var lit = new LiteralExpr(kind, "0x41", Loc);
+        Assert.Throws<EncoderUnknownException>(
+            () => enc.Encode(lit, new Dictionary<string, Expr>()));
+        ctx.Dispose();
+    }
+
+    [Fact]
+    public void Literal_StringAtItsDeclaredTimeType_EncodesToItsCount()
+    {
+        // The other side of the same switch: a literal whose position declares
+        // a timeline type encodes to the whole number that unit gives (#828).
+        var (ctx, enc, _) = New();
+        var lit = new LiteralExpr(LiteralKind.String, "PT1H30M", Loc);
+        var encoded = enc.Encode(lit, new Dictionary<string, Expr>(), "Duration");
+        Assert.Equal("54000000000", encoded.ToString());
         ctx.Dispose();
     }
 

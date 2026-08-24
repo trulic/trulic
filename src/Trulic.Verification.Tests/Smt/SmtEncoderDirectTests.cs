@@ -315,12 +315,12 @@ public class SmtEncoderDirectTests
     }
 
     // ----------------------------------------------------------------------
-    // Encoder's literal-kind default arm: literal kind the encoder doesn't
-    // handle (e.g. String).
+    // A `String` literal in a row that declares no time type for it: the
+    // encoder has no term naming one element of an uninterpreted sort.
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Unverified_OnUnsupportedLiteralKind()
+    public void Refused_OnAStringLiteralNoPositionTypes()
     {
         var n = new IdentifierExpr("n", Loc);
         var sLit = new LiteralExpr(LiteralKind.String, "hi", Loc);
@@ -331,7 +331,10 @@ public class SmtEncoderDirectTests
         fn = fn with { ProofBlocks = new[] { proof } };
         var module = BuildModule("T.Direct.StrLit", new AstNode[] { fn });
 
+        // An encoder GAP is a refusal — a warning that leaves the claim
+        // undecided — not an undischarged proof, which is an error that fails
+        // the build on a correct program (#828).
         var r = ProofDischargeEngine.Discharge(proof, fn, module);
-        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
     }
 }

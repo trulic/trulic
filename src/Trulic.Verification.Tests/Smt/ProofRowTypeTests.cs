@@ -705,10 +705,11 @@ public class ProofRowTypeTests : IDisposable
     /// proof's quantified domain.
     /// </para>
     /// <para>
-    /// Taking `DateTime` off the Int sort closes the route. The guard itself is
-    /// still missing, and it is the thing to add the day a widening conversion
-    /// becomes expressible — see the follow-up issue on the return-position
-    /// type rule.
+    /// Taking `DateTime` off the Int sort closed the route. The guard itself
+    /// landed with #836: the RETURN is a slot, and it is now checked against
+    /// `callee.ReturnType` the same way every argument slot is. So the refusal
+    /// names the callee's declared return rather than the arithmetic tier the
+    /// term reached afterwards — the earlier and more precise of the two.
     /// </para>
     /// </summary>
     [Fact]
@@ -739,7 +740,10 @@ public class ProofRowTypeTests : IDisposable
 
         var result = Single(run, "a_window_bounded_shift_of_a_widened_datetime_stays_in_range");
         Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Contains("carries no arithmetic in this tier", result.Message!, StringComparison.Ordinal);
+        Assert.Contains(
+            "the value `ToInstant` returns is a `DateTime`", result.Message!, StringComparison.Ordinal);
+        Assert.Contains("the return of `ToInstant`", result.Message!, StringComparison.Ordinal);
+        Assert.Contains("`Instant`", result.Message!, StringComparison.Ordinal);
     }
 
     /// <summary>

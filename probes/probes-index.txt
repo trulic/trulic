@@ -170,6 +170,8 @@
 796-rejecting-callee-timeline-arithmetic
 796-window-scaled-by-a-decimal
 796-zone-projection-argument-type
+827-civil-component-of-a-date
+828-a-duration-literal-in-a-where-clause
 834-parenless-intrinsic-on-its-own-receiver
 838-real-term-in-an-integer-slot
 839-a-capability-label-in-any-casing

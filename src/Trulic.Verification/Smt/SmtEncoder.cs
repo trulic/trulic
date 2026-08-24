@@ -645,7 +645,8 @@ internal sealed class SmtEncoder : IDisposable
         var callEnv = new Environment();
         for (int i = 0; i < paramCount; i++)
         {
-            var inputExpr = Encode(assertion.Inputs[i], env);
+            var inputSlot = _analysis.ResolveBaseTypeName(_function.Params[i].Type.Name);
+            var inputExpr = Encode(assertion.Inputs[i], env, inputSlot);
             // The body computes with the parameter as its DECLARED type, so seed
             // that width onto the bound argument (ADR-0009). Without this a literal
             // row input like `(2147483647)` for an `Int32` param stays Unset →
@@ -658,7 +659,9 @@ internal sealed class SmtEncoder : IDisposable
             // a proof could put an `Instant` binding in an `Integer` slot, and
             // the body then computed with a term carrying the `Instant` host
             // range, a false `Verified` (ADR-0029).
-            RefuseSlotMismatch(inputExpr, _function.Params[i], $"row input {i + 1}");
+            RefuseSlotMismatch(
+                inputExpr, _function.Params[i], $"row input {i + 1}",
+                SmtTimeLiteral.Spells(assertion.Inputs[i], inputSlot));
             BindIntoSlot(inputExpr, _function.Params[i].Type, _function.Params[i].Name);
             callEnv.Bind(_function.Params[i].Name, inputExpr);
         }
@@ -714,7 +717,9 @@ internal sealed class SmtEncoder : IDisposable
         }
 
         var rhsStart = _exprEncoder.OverflowObligations.Count;
-        var rhsValue = Encode(expectation.EqualityValue, env);
+        var rhsValue = Encode(
+            expectation.EqualityValue, env,
+            _analysis.ResolveBaseTypeName(_function.ReturnType.Name));
         regions.Add(new DefectRegion(rhsStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
 
         // Fold this row's callee preconditions into the row GOAL (not the defect
@@ -761,9 +766,24 @@ internal sealed class SmtEncoder : IDisposable
     // keys on the hash-consed `Expr.Id`, so seeding here would retype that term
     // everywhere else it appears, and a correct sibling row would then refuse
     // with a reason that is false of it.
-    private void RefuseSlotMismatch(Expr written, ParamDecl slot, string what)
+    // `spelledAtSlotType` is the one case a term tag cannot answer. A time
+    // literal encodes to a Z3 numeral, which is hash-consed with every other
+    // integer of that value, so it carries no tag of its own and the second arm
+    // below would refuse a literal written at exactly the slot's declared type
+    // (#828). The caller asked `SmtTimeLiteral.Spells` of the AST instead, where
+    // the answer is unambiguous.
+    private void RefuseSlotMismatch(
+        Expr written, ParamDecl slot, string what, bool spelledAtSlotType = false) =>
+        RefuseSlotMismatch(
+            written, slot.Type, $"parameter `{slot.Name}`", what, spelledAtSlotType);
+
+    private void RefuseSlotMismatch(
+        Expr written, TypeRef slotType, string slotDescription, string what,
+        bool spelledAtSlotType = false)
     {
-        var slotBase = _analysis.ResolveBaseTypeName(slot.Type.Name);
+        if (spelledAtSlotType) return;
+
+        var slotBase = _analysis.ResolveBaseTypeName(slotType.Name);
         var slotIsTimeline = SmtTypeMapping.IsTimelineName(slotBase);
         var writtenBase = _exprEncoder.BaseTypeOf(written);
 
@@ -772,7 +792,7 @@ internal sealed class SmtEncoder : IDisposable
             && (slotIsTimeline || SmtTypeMapping.IsTimelineName(writtenBase)))
         {
             throw new EncoderRefusalException(
-                $"{what} is a `{writtenBase}`, and parameter `{slot.Name}` is a "
+                $"{what} is a `{writtenBase}`, and {slotDescription} is a "
                 + $"`{slotBase}`. One of the two is on the timeline, so the names "
                 + "must be equal");
         }
@@ -780,8 +800,8 @@ internal sealed class SmtEncoder : IDisposable
         if (slotIsTimeline && writtenBase is null)
         {
             throw new EncoderRefusalException(
-                $"{what} carries no type the encoder can read, and parameter "
-                + $"`{slot.Name}` is a `{slotBase}`. A `{slotBase}` slot takes a value "
+                $"{what} carries no type the encoder can read, and {slotDescription} "
+                + $"is a `{slotBase}`. A `{slotBase}` slot takes a value "
                 + $"the encoder can read as a `{slotBase}`");
         }
 
@@ -888,12 +908,12 @@ internal sealed class SmtEncoder : IDisposable
         return Encode(block.TrailingExpr, localEnv);
     }
 
-    private Expr Encode(AstNode node, Environment env)
+    private Expr Encode(AstNode node, Environment env, string? expectedBaseType = null)
     {
         // All expression encoding flows through the shared substrate. Proof-
         // only constructs (CallExpr inlining, ReturnStatement unwrapping)
         // come back through EncodeProofOnlyNode via the fallback hook.
-        return _exprEncoder.Encode(node, env.Table);
+        return _exprEncoder.Encode(node, env.Table, expectedBaseType);
     }
 
     /// <summary>
@@ -1070,9 +1090,11 @@ internal sealed class SmtEncoder : IDisposable
         var callEnv = new Environment();
         for (int i = 0; i < callee.Params.Count; i++)
         {
-            var argExpr = Encode(call.Arguments[i], env);
+            var argSlot = _analysis.ResolveBaseTypeName(callee.Params[i].Type.Name);
+            var argExpr = Encode(call.Arguments[i], env, argSlot);
             RefuseSlotMismatch(
-                argExpr, callee.Params[i], $"argument {i + 1} to `{callee.Name}`");
+                argExpr, callee.Params[i], $"argument {i + 1} to `{callee.Name}`",
+                SmtTimeLiteral.Spells(call.Arguments[i], argSlot));
             // The callee body computes with its parameter as the DECLARED type;
             // seed that width so inlined arithmetic is checked at the callee's
             // width, not the caller argument's (ADR-0009).
@@ -1089,7 +1111,25 @@ internal sealed class SmtEncoder : IDisposable
             AssumeChecks(callee.Checks, callEnv, _calleeCheckAssumptions, _calleeCheckFloors);
         }
 
-        return EncodeFunctionBody(callee, callEnv);
+        // #836 — the RETURN is a slot, and it was the one slot never guarded.
+        // Every argument and every row input is checked against its declared
+        // type; the caller then received the body's term carrying the BODY's
+        // tag, and `callee.ReturnType` was never consulted, so a callee that
+        // widens kept the narrower name across the call boundary.
+        //
+        // `SmtEncoder.BuildComparison` already answers this question one level
+        // up — the row's left side is the function RESULT, so its DECLARED type
+        // is the right source and a term tag is not. A call asks the same
+        // question one level down.
+        //
+        // Refusing, not re-seeding: `SeedBaseType` keys on the hash-consed
+        // `Expr.Id`, so re-tagging here would retype the term everywhere else it
+        // appears, exactly as the caution on `RefuseSlotMismatch` says.
+        var returned = EncodeFunctionBody(callee, callEnv);
+        RefuseSlotMismatch(
+            returned, callee.ReturnType, $"the return of `{callee.Name}`",
+            $"the value `{callee.Name}` returns");
+        return returned;
     }
 
     // A function whose inlining closure contains no branch node (`if`, `match`,

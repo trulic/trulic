@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Z3;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Verification.Smt;
@@ -334,7 +335,16 @@ internal sealed class SmtExprEncoder
         _equality = equality;
     }
 
-    public Expr Encode(AstNode node, IReadOnlyDictionary<string, Expr> env)
+    /// <param name="expectedBaseType">
+    /// The alias-collapsed Trulic type this position DECLARES, where the caller
+    /// knows it. A time literal carries no type of its own — `"PT0S"` is a
+    /// `String` to the lexer — so the slot, the sibling operand or the declared
+    /// result is the only thing that says which unit its count is in (#828,
+    /// ADR-0029). Null everywhere the declared type is unknown, which leaves
+    /// every other literal kind exactly as it was.
+    /// </param>
+    public Expr Encode(
+        AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType = null)
     {
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(env);
@@ -342,7 +352,7 @@ internal sealed class SmtExprEncoder
         switch (node)
         {
             case LiteralExpr lit:
-                return EncodeLiteral(lit);
+                return EncodeLiteral(lit, expectedBaseType);
             case IdentifierExpr id:
                 if (!env.TryGetValue(id.Name, out var bound))
                 {
@@ -350,7 +360,7 @@ internal sealed class SmtExprEncoder
                 }
                 return bound;
             case BinaryExpr b:
-                return EncodeBinary(b, env);
+                return EncodeBinary(b, env, expectedBaseType);
             case UnaryExpr u:
                 return EncodeUnary(u, env);
             case IfExpr ife:
@@ -380,15 +390,84 @@ internal sealed class SmtExprEncoder
         return bexpr;
     }
 
-    private Expr EncodeLiteral(LiteralExpr lit) => lit.Kind switch
+    private Expr EncodeLiteral(LiteralExpr lit, string? expectedBaseType) => lit.Kind switch
     {
         LiteralKind.Integer => _ctx.MkNumeral(lit.RawValue, _ctx.IntSort),
         LiteralKind.Decimal => _ctx.MkNumeral(lit.RawValue, _ctx.RealSort),
         LiteralKind.Boolean => lit.RawValue is "true" ? _ctx.MkTrue() : _ctx.MkFalse(),
+        LiteralKind.String => EncodeStringLiteral(lit, expectedBaseType),
         _ => throw new EncoderUnknownException($"literal kind `{lit.Kind}` is not encoded"),
     };
 
-    private Expr EncodeBinary(BinaryExpr b, IReadOnlyDictionary<string, Expr> env)
+    /// <summary>
+    /// A string literal in a position whose declared type spells one: the whole
+    /// number its unit gives (#828, ADR-0029).
+    /// <para>
+    /// The count is NOT tagged with its timeline name, and that is deliberate.
+    /// A Z3 numeral is hash-consed, so the term `"PT0S"` encodes to is the same
+    /// AST node as every other `0` in the module; seeding a tag on it would
+    /// retype all of them, which is the hazard <c>RefuseSlotMismatch</c> already
+    /// names one level up. Each consumer that needs the name is handed the
+    /// DECLARED type instead — a slot from its parameter, an operand from its
+    /// sibling, a row from its result.
+    /// </para>
+    /// <para>
+    /// Every other string literal REFUSES rather than reporting undischarged. A
+    /// `String` is an uninterpreted sort with no way to build one named element,
+    /// so this is an encoder gap, and an encoder gap is a warning that leaves
+    /// the claim undecided — not an error that fails the build on a correct
+    /// program (#828).
+    /// </para>
+    /// </summary>
+    private IntNum EncodeStringLiteral(LiteralExpr lit, string? expectedBaseType)
+    {
+        if (SmtTimeLiteral.WholeNumberFor(expectedBaseType, lit.RawValue) is { } count)
+            return _ctx.MkInt(count);
+
+        throw new EncoderRefusalException(
+            expectedBaseType is null
+                ? $"the literal `\"{lit.RawValue}\"` is refused: nothing in this position "
+                  + "declares a type for it, and a bare `String` is an uninterpreted sort with "
+                  + "no term that names one element (ADR-0028)"
+                : $"the literal `\"{lit.RawValue}\"` is refused: a `{expectedBaseType}` carries "
+                  + "no whole-number count this encoder can state it as (ADR-0029)");
+    }
+
+    /// <summary>
+    /// Both operands, with a time literal taking its unit from the SIBLING
+    /// (#828). `w >= "PT0S"` says nothing about the literal on its own; the
+    /// other side is already tagged with the timeline it lives on, and that tag
+    /// is what names the unit. The typed side is encoded first for that reason.
+    /// <para>
+    /// The reorder is reachable only where one side is a string literal, which
+    /// encoded to nothing at all before, so no existing obligation changes the
+    /// order it is recorded in.
+    /// </para>
+    /// </summary>
+    private (Expr Left, Expr Right) EncodeOperands(
+        BinaryExpr b, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType)
+    {
+        var leftSpells = IsStringLiteral(b.Left);
+        var rightSpells = IsStringLiteral(b.Right);
+
+        if (rightSpells && !leftSpells)
+        {
+            var left = Encode(b.Left, env);
+            return (left, Encode(b.Right, env, BaseTypeOf(left) ?? expectedBaseType));
+        }
+        if (leftSpells && !rightSpells)
+        {
+            var right = Encode(b.Right, env);
+            return (Encode(b.Left, env, BaseTypeOf(right) ?? expectedBaseType), right);
+        }
+        return (Encode(b.Left, env), Encode(b.Right, env));
+    }
+
+    private static bool IsStringLiteral(AstNode node) =>
+        node is LiteralExpr { Kind: LiteralKind.String };
+
+    private Expr EncodeBinary(
+        BinaryExpr b, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType = null)
     {
         // `/ 1` short-circuit mirrors SmtEncoder's only accepted `/` form
         // so identical surface syntax produces identical encoder behaviour
@@ -400,8 +479,7 @@ internal sealed class SmtExprEncoder
             return encoded;
         }
 
-        var left = Encode(b.Left, env);
-        var right = Encode(b.Right, env);
+        var (left, right) = EncodeOperands(b, env, expectedBaseType);
 
         // Runtime width the result is checked at (ADR-0009). Only meaningful
         // for integer operands; Real arithmetic passes it through unused.
@@ -872,9 +950,45 @@ internal sealed class SmtExprEncoder
         _ => null,
     };
 
+    /// <summary>
+    /// The reason a member of a <paramref name="receiverBase"/> cannot be
+    /// modelled, or null when it can. The RECEIVER is what the name-keyed table
+    /// above cannot ask about, and every civil component needs it: a range or a
+    /// refusal keyed on `Year` alone would answer for a user shape's own `Year`
+    /// field too (#827).
+    /// </summary>
+    private string? ProjectionRefusal(string receiverBase, string memberName)
+    {
+        if (RefusalReasonFor(memberName) is { } named) return named;
+
+        // A DECLARED member wins, the same way it wins at every other consumer
+        // of the temporal table: a module may declare `shape Date` with its own
+        // `Year`, and that field is an ordinary integer with an ordinary range.
+        if (_memberType?.Invoke(receiverBase, memberName) is not null) return null;
+
+        // Reading a component off a time value is CIVIL CONVERSION, and civil
+        // conversion is not linear integer arithmetic, so it refuses (ADR-0029).
+        // Asked of the one table that owns the members a time value carries, so
+        // a member added there lands on a deliberate answer here rather than
+        // falling through to an unconstrained uninterpreted function — which is
+        // what let Z3 answer `Field_Year(d) = 0` for a `Date` (#827).
+        return TemporalMembers.Of(receiverBase, memberName) is not null
+            ? $"reading `{memberName}` off a `{receiverBase}` is civil conversion, and civil "
+              + "conversion is not linear integer arithmetic, so no term over the count the "
+              + "value encodes as gives the component (ADR-0029)"
+            : null;
+    }
+
     private Expr EncodeProjection(Expr obj, string memberName)
     {
-        if (RefusalReasonFor(memberName) is { } reason)
+        // The receiver's DECLARED type, never its Z3 sort. #831 put the four
+        // timeline names on `IntSort`, so a `Date` receiver's sort is `Int` and
+        // its NAME answers nothing about the type. The base-type tag is the one
+        // source that survived that move, and asking it is what lets the two
+        // questions below be asked at all.
+        var receiverBase = BaseTypeOf(obj) ?? obj.Sort.Name.ToString();
+
+        if (ProjectionRefusal(receiverBase, memberName) is { } reason)
             throw new EncoderRefusalException($"`{memberName}` is refused: {reason}");
 
         // `.length` over a SEQUENCE is the sequence's own length, not an
@@ -897,7 +1011,8 @@ internal sealed class SmtExprEncoder
         // Picking the sort by field name instead let a `Decimal` field whose
         // name wasn't in the allow-list be reasoned about as an unbounded
         // integer, which could discharge a proof that is false over the reals.
-        var (rangeSort, nonNegative, width, baseTypeName) = ResolveProjectionRange(obj.Sort, memberName);
+        var (rangeSort, nonNegative, width, baseTypeName) =
+            ResolveProjectionRange(receiverBase, memberName);
 
         var key = (obj.Sort, memberName);
         if (!_projections.TryGetValue(key, out var func))
@@ -942,17 +1057,16 @@ internal sealed class SmtExprEncoder
         memberName is "length" or "Length" or "count" or "Count" or "size" or "Size";
 
     private (Sort Sort, bool NonNegative, IntWidth Width, string? BaseType) ResolveProjectionRange(
-        Sort objSort, string memberName)
+        string declaringType, string memberName)
     {
-        // Prefer the declared field type. The object's Z3 sort is the
-        // uninterpreted sort named after its Trulic type, so its name is the
-        // declaring type; SmtTypeMapping maps the field's base type to the
-        // matching Z3 sort (Integer→Int, Decimal/Money→Real, …). A resolved
-        // field carries no domain axiom — a user field named `Count: Integer`
-        // is an ordinary integer and may legitimately be negative.
+        // Prefer the declared field type. `declaringType` is the receiver's
+        // alias-collapsed Trulic type; SmtTypeMapping maps the field's base
+        // type to the matching Z3 sort (Integer→Int, Decimal/Money→Real, …). A
+        // resolved field carries no domain axiom — a user field named
+        // `Count: Integer` is an ordinary integer and may legitimately be
+        // negative.
         if (_memberType is not null)
         {
-            var declaringType = objSort.Name.ToString();
             var fieldBaseType = _memberType(declaringType, memberName);
             if (fieldBaseType is not null)
                 return (
