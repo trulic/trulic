@@ -118,7 +118,7 @@ public class DurationProofDischargeTests : IDisposable
     /// claim over one reports a counter-example, and the build fails. Measured
     /// identical at `84a812c`, so the sort change did not cause it.
     /// </summary>
-    [Fact(Skip = "Requires #827: a civil component carries no domain, so a true claim reports a false counter-example")]
+    [Fact]
     public void ACivilComponent_IsNotFalsifiable()
     {
         File.WriteAllText(Path.Combine(_tempDir, "year.trulic"), """
@@ -151,7 +151,7 @@ public class DurationProofDischargeTests : IDisposable
     /// cap is what makes the claim true, and only the literal is blocked.
     /// </para>
     /// </summary>
-    [Fact(Skip = "Requires #828: no time literal is encoded, so a `where` clause over a window fails the build")]
+    [Fact]
     public void ABoundedWindow_Discharges()
     {
         File.WriteAllText(Path.Combine(_tempDir, "bounded.trulic"), """

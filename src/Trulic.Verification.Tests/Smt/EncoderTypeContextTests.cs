@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -381,6 +382,350 @@ public class EncoderTypeContextTests : IDisposable
             VerificationState.Refused,
             Single(run, "a_projected_day_is_at_or_above_the_date").State);
     }
+
+
+    // ------------------------------------------------------------------
+    // #828 — the encoder's accepted set is the LANGUAGE's accepted set.
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// The instant parse is the runtime's, and the runtime's is LENIENT. Its
+    /// styles carry <c>AssumeUniversal</c>, so <c>DateTimeOffset.Parse</c>
+    /// answers a number for text that states no zone — inventing the
+    /// <c>00:00</c> and the <c>Z</c> the author never wrote. At every EMITTED
+    /// position that is safe because analysis refused the literal first
+    /// (TRULIC2105); a proof row is not an emitted position and no walk covers
+    /// it, so the accepted-format table is asked here too.
+    /// <para>
+    /// One side comes from <see cref="HostInstantFormats"/>, the owner of the
+    /// accepted set. The other comes from the encoder. A text the owner refuses
+    /// must reach no count.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("2026-06-11")]
+    [InlineData("2026-06-11T09:30")]
+    [InlineData("2026-06-11 09:30:00")]
+    [InlineData("2026-06-11T09:30:00.1234567")]
+    public void AnInstantTextTheLanguageRefuses_ReachesNoCount(string text)
+    {
+        Assert.NotEqual(HostInstantFormats.Verdict.Zoned, HostInstantFormats.Classify(text));
+        Assert.Null(SmtTimeLiteral.WholeNumberFor("Instant", text));
+    }
+
+    /// <summary>
+    /// The same claim at the pipeline. A proof row's tuple input is typed by
+    /// its parameter slot and gated by no analyzer walk, so before this the
+    /// bare date encoded as the midnight <c>AssumeUniversal</c> invents and the
+    /// proof reported <c>Verified</c> over an instant TRULIC2105 refuses at
+    /// every other position in the language.
+    /// <para>
+    /// The two twins are the differential. A fix that refused every instant
+    /// literal would satisfy the first row and break both of these: one still
+    /// discharges, and one still reports its own counter-example.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AProofRowInputTheLanguageRefuses_IsRefusedRatherThanDischarged()
+    {
+        var run = Run("""
+            module Test.InventedInstant
+
+            pure NotAfter(a: Instant, b: Instant): Boolean
+              verify "the same moment" {
+                ("2026-06-11T00:00:00Z", "2026-06-11T00:00:00Z") == true
+              }
+              proof "a bare date is at or before a later instant" forall (b: Instant) where (b >= "2026-06-11T00:00:00Z") {
+                ("2026-06-11", b) == true
+              }
+              proof "midnight is at or before a later instant" forall (b: Instant) where (b >= "2026-06-11T00:00:00Z") {
+                ("2026-06-11T00:00:00Z", b) == true
+              }
+              proof "any instant is at or before any other" forall (b: Instant) {
+                ("2026-06-11T00:00:00Z", b) == true
+              }
+            {
+              return a <= b;
+            }
+            """);
+
+        var refused = Single(run, "a_bare_date_is_at_or_before");
+        Assert.Equal(VerificationState.Refused, refused.State);
+        Assert.Contains("2026-06-11", refused.Message!, StringComparison.Ordinal);
+        Assert.Contains("`Instant`", refused.Message!, StringComparison.Ordinal);
+
+        Assert.Equal(
+            VerificationState.Verified, Single(run, "midnight_is_at_or_before").State);
+        Assert.Equal(
+            VerificationState.Failed, Single(run, "any_instant_is_at_or_before").State);
+    }
+
+    // ------------------------------------------------------------------
+    // #836 — a RETURN is a slot on both sides of the call.
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// A callee's own return literal is typed by the callee's DECLARED return.
+    /// <c>EncodeFunctionBody</c> took no expected type, so <c>"PT0S"</c> in
+    /// <c>pure Zero(): Duration</c> reached the literal arm with nothing
+    /// declaring its unit and refused — the same literal the row slot and the
+    /// argument slot both encode.
+    /// </summary>
+    [Fact]
+    public void ACalleesOwnReturnLiteral_TakesItsUnitFromTheDeclaredReturn()
+    {
+        var run = Run("""
+            module Test.CalleeReturn
+
+            pure Zero(): Duration
+              verify "the zero window" { () == "PT0S" }
+            {
+              return "PT0S";
+            }
+
+            pure NonNegative(w: Duration): Boolean
+              verify "non negative" { ("PT1H") == true }
+              proof "a window at or above the zero window is non negative" forall (w: Duration) where (w >= Zero()) {
+                (w) == true
+              }
+              proof "any window is non negative" forall (w: Duration) {
+                (w) == true
+              }
+            {
+              return w >= "PT0S";
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Verified,
+            Single(run, "a_window_at_or_above_the_zero_window").State);
+        // The differential twin: drop the premise and the hole is real again.
+        Assert.Equal(VerificationState.Failed, Single(run, "any_window_is_non_negative").State);
+    }
+
+    /// <summary>
+    /// The same seam one level up. A row's left side is the proved function's
+    /// OWN body, and its return literal is typed by that function's declared
+    /// return — the second call site of the same missing argument.
+    /// </summary>
+    [Fact]
+    public void AFunctionsOwnReturnLiteral_TakesItsUnitFromTheDeclaredReturn()
+    {
+        var run = Run("""
+            module Test.OwnReturn
+
+            pure Zero(w: Duration): Duration
+              verify "the zero window" { ("PT1H") == "PT0S" }
+              proof "the zero window is the zero window" forall (w: Duration) {
+                (w) == "PT0S"
+              }
+              proof "the zero window is an hour" forall (w: Duration) {
+                (w) == "PT1H"
+              }
+            {
+              return "PT0S";
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Verified,
+            Single(run, "the_zero_window_is_the_zero_window").State);
+        // The differential twin: the same term against a different count.
+        Assert.Equal(
+            VerificationState.Failed, Single(run, "the_zero_window_is_an_hour").State);
+    }
+
+    /// <summary>
+    /// The slot-mismatch guard takes one AST-level exception — a literal
+    /// SPELLED at the slot's declared type, which a Z3 numeral's tag cannot
+    /// answer for because it is hash-consed with every other integer of that
+    /// value. The exception must not widen: a value written at a DIFFERENT
+    /// timeline name still refuses, whether it arrives as a binding or as a
+    /// literal.
+    /// </summary>
+    [Fact]
+    public void AWrittenTypeThatIsNotTheSlots_StillRefuses()
+    {
+        var run = Run("""
+            module Test.SlotWidening
+
+            pure NotBelow(w: Duration, floor: Duration): Boolean
+              verify "not below" { ("PT1H", "PT0S") == true }
+              proof "an instant binding fills no window slot" forall (i: Instant, f: Duration) {
+                (i, f) == true
+              }
+              proof "an instant literal fills no window slot" forall (f: Duration) {
+                ("2026-06-11T00:00:00Z", f) == true
+              }
+              proof "a window literal fills a window slot" forall (f: Duration) where (f <= "PT1H") {
+                ("PT1H", f) == true
+              }
+            {
+              return w >= floor;
+            }
+            """);
+
+        Assert.Equal(
+            VerificationState.Refused, Single(run, "an_instant_binding_fills").State);
+        Assert.Equal(
+            VerificationState.Refused, Single(run, "an_instant_literal_fills").State);
+        // The twin the exception exists for.
+        Assert.Equal(
+            VerificationState.Verified, Single(run, "a_window_literal_fills").State);
+    }
+
+    // ------------------------------------------------------------------
+    // #836 — the ROUTE axis, derived rather than hand-listed.
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Every route a declared type reaches a time literal by, crossed with
+    /// every unit the Int sort carries a count for. #836's own third work item
+    /// asks for this: the fix turns on WHICH position declares the type, so
+    /// that position is an axis, and a fourth hand-written case measures only
+    /// the case it was written for.
+    /// <para>
+    /// CLEAN is the default — every cell is a legal program whose claim is
+    /// true, so a route that silently refuses fails here rather than being
+    /// absorbed. Two cells of the full cross are dropped and named rather than
+    /// truncated silently: an <c>if</c>-expression branch and a comparison
+    /// between two literals are not target-typed positions for a string literal
+    /// at all, so no legal program puts one there (measured: both reach Roslyn
+    /// as a <c>string</c>, TRULIC0001).
+    /// </para>
+    /// <para>
+    /// PR #852 builds a grid over the same route axis at the analysis tier. It
+    /// does not cross the proof tier, so it does not cover these cells.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RouteAndUnit))]
+    public void EveryRouteToADeclaredType_EncodesTheLiteralAtEveryUnit(string route, string unit)
+    {
+        var (low, high) = Bounds[unit];
+        var run = Run(
+            RouteFixture(route)
+                .Replace("{U}", unit, StringComparison.Ordinal)
+                .Replace("{L}", low, StringComparison.Ordinal)
+                .Replace("{H}", high, StringComparison.Ordinal));
+
+        Assert.Equal(VerificationState.Verified, Single(run, "the_literal_discharges").State);
+    }
+
+    public static TheoryData<string, string> RouteAndUnit()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var route in Routes.Keys)
+            foreach (var unit in Bounds.Keys)
+                data.Add(route, unit);
+        return data;
+    }
+
+    /// <summary>Two ordered values per unit, so every cell's claim is true.</summary>
+    private static readonly Dictionary<string, (string Low, string High)> Bounds =
+        new(StringComparer.Ordinal)
+        {
+            ["Instant"] = ("2026-06-11T00:00:00Z", "2026-06-11T01:00:00Z"),
+            ["Date"] = ("2026-06-11", "2026-06-12"),
+            ["Time"] = ("09:30:00", "10:30:00"),
+            ["Duration"] = ("PT1H", "PT2H"),
+        };
+
+    private static string RouteFixture(string route) => Routes[route];
+
+    private static readonly Dictionary<string, string> Routes = new(StringComparer.Ordinal)
+    {
+        // The row's tuple input, typed by the parameter slot.
+        ["row input"] = """
+            module Test.Route
+
+            pure AtLeast(a: {U}, b: {U}): Boolean
+              verify "at least" { ("{H}", "{L}") == true }
+              proof "the literal discharges" forall (b: {U}) where (b <= "{L}") {
+                ("{H}", b) == true
+              }
+            {
+              return a >= b;
+            }
+            """,
+        // The row's expected value, typed by the function's declared return.
+        ["row expectation"] = """
+            module Test.Route
+
+            pure Echo(a: {U}): {U}
+              verify "echo" { ("{H}") == "{H}" }
+              proof "the literal discharges" forall (a: {U}) where (a == "{H}") {
+                (a) == "{H}"
+              }
+            {
+              return a;
+            }
+            """,
+        // A comparison operand, typed by its sibling.
+        ["comparison operand"] = """
+            module Test.Route
+
+            pure NotBelow(a: {U}): Boolean
+              verify "not below" { ("{H}") == true }
+              proof "the literal discharges" forall (a: {U}) where (a >= "{H}") {
+                (a) == true
+              }
+            {
+              return a >= "{L}";
+            }
+            """,
+        // An inlined callee's argument, typed by the callee's parameter.
+        ["callee argument"] = """
+            module Test.Route
+
+            pure AtLeast(a: {U}, b: {U}): Boolean
+              verify "at least" { ("{H}", "{L}") == true }
+            {
+              return a >= b;
+            }
+
+            pure NotBelow(a: {U}): Boolean
+              verify "not below" { ("{H}") == true }
+              proof "the literal discharges" forall (a: {U}) where (a >= "{H}") {
+                (a) == true
+              }
+            {
+              return AtLeast(a, "{L}");
+            }
+            """,
+        // An inlined callee's own return, typed by the callee's declared return.
+        ["callee return"] = """
+            module Test.Route
+
+            pure Anchor(): {U}
+              verify "anchor" { () == "{L}" }
+            {
+              return "{L}";
+            }
+
+            pure NotBelow(a: {U}): Boolean
+              verify "not below" { ("{H}") == true }
+              proof "the literal discharges" forall (a: {U}) where (a >= "{H}") {
+                (a) == true
+              }
+            {
+              return a >= Anchor();
+            }
+            """,
+        // The proved function's OWN body return, typed by its declared return.
+        ["own return"] = """
+            module Test.Route
+
+            pure Anchor(a: {U}): {U}
+              verify "anchor" { ("{H}") == "{L}" }
+              proof "the literal discharges" forall (a: {U}) {
+                (a) == "{L}"
+              }
+            {
+              return "{L}";
+            }
+            """,
+    };
 
     // ------------------------------------------------------------------
 

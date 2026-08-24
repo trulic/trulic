@@ -25,7 +25,7 @@ namespace Trulic.Verification.Smt;
 internal sealed class SmtExprEncoder
 {
     private readonly Context _ctx;
-    private readonly Dictionary<(Sort Sort, string Member), FuncDecl> _projections = new();
+    private readonly Dictionary<(Sort Sort, string DeclaringType, string Member), FuncDecl> _projections = new();
     private readonly Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? _fallback;
 
     // Universally-true facts about projections encoded as uninterpreted
@@ -429,8 +429,8 @@ internal sealed class SmtExprEncoder
                 ? $"the literal `\"{lit.RawValue}\"` is refused: nothing in this position "
                   + "declares a type for it, and a bare `String` is an uninterpreted sort with "
                   + "no term that names one element (ADR-0028)"
-                : $"the literal `\"{lit.RawValue}\"` is refused: a `{expectedBaseType}` carries "
-                  + "no whole-number count this encoder can state it as (ADR-0029)");
+                : $"the literal `\"{lit.RawValue}\"` is refused: it names no `{expectedBaseType}` "
+                  + "this encoder can state as a whole number (ADR-0029)");
     }
 
     /// <summary>
@@ -460,7 +460,13 @@ internal sealed class SmtExprEncoder
             var right = Encode(b.Right, env);
             return (Encode(b.Left, env, BaseTypeOf(right) ?? expectedBaseType), right);
         }
-        return (Encode(b.Left, env), Encode(b.Right, env));
+        // Both sides spell one, or neither does. Either way no sibling names a
+        // unit, so the position is the only source left. It changes no measured
+        // outcome — a comparison of two literals types both as `String` in the
+        // language too, and the analyzer target-types a literal operand only
+        // against a sibling that names a type — but this is the one arm that
+        // dropped an answer it had been handed.
+        return (Encode(b.Left, env, expectedBaseType), Encode(b.Right, env, expectedBaseType));
     }
 
     private static bool IsStringLiteral(AstNode node) =>
@@ -959,12 +965,15 @@ internal sealed class SmtExprEncoder
     /// </summary>
     private string? ProjectionRefusal(string receiverBase, string memberName)
     {
-        if (RefusalReasonFor(memberName) is { } named) return named;
-
-        // A DECLARED member wins, the same way it wins at every other consumer
-        // of the temporal table: a module may declare `shape Date` with its own
-        // `Year`, and that field is an ordinary integer with an ordinary range.
+        // A DECLARED member wins, and it wins over BOTH tables below: a module
+        // may declare `shape Date` with its own `Year`, and that field is an
+        // ordinary integer with an ordinary range. Asked first so the refusal
+        // is keyed on the receiver throughout — a name-keyed answer consulted
+        // ahead of it would refuse a declared member of that name whatever the
+        // receiver, which is #827's own objection on a different member set.
         if (_memberType?.Invoke(receiverBase, memberName) is not null) return null;
+
+        if (RefusalReasonFor(memberName) is { } named) return named;
 
         // Reading a component off a time value is CIVIL CONVERSION, and civil
         // conversion is not linear integer arithmetic, so it refuses (ADR-0029).
@@ -986,7 +995,26 @@ internal sealed class SmtExprEncoder
         // its NAME answers nothing about the type. The base-type tag is the one
         // source that survived that move, and asking it is what lets the two
         // questions below be asked at all.
-        var receiverBase = BaseTypeOf(obj) ?? obj.Sort.Name.ToString();
+        //
+        // An untagged Int-sorted receiver therefore has NO source, and falling
+        // back to the sort name reads `Int` — which names no Trulic type, so
+        // the temporal table answers null and the member lands on exactly the
+        // unconstrained `Field_…` this seam exists to remove (#836). Refusing
+        // is the conservative arm; degrading silently is the shape of the
+        // defect. An uninterpreted sort still carries its Trulic name, so a
+        // shape or entity receiver is unaffected, and `Int` is the only other
+        // sort the question arises for: `Real` and `Bool` carry names with no
+        // members at all, and a `List`'s `.length` is answered below off the
+        // sequence itself.
+        var receiverBase = BaseTypeOf(obj);
+        if (receiverBase is null && obj.Sort is IntSort)
+        {
+            throw new EncoderRefusalException(
+                $"`{memberName}` is refused: the receiver carries no type the encoder can read, "
+                + "and its sort is `Int`, which every timeline name shares — so nothing here "
+                + $"says what a `{memberName}` off it would range over (ADR-0029)");
+        }
+        receiverBase ??= obj.Sort.Name.ToString();
 
         if (ProjectionRefusal(receiverBase, memberName) is { } reason)
             throw new EncoderRefusalException($"`{memberName}` is refused: {reason}");
@@ -1014,7 +1042,13 @@ internal sealed class SmtExprEncoder
         var (rangeSort, nonNegative, width, baseTypeName) =
             ResolveProjectionRange(receiverBase, memberName);
 
-        var key = (obj.Sort, memberName);
+        // Keyed on the DECLARED type, because that is what fixed the range
+        // above. #831 put every timeline name on one sort, so two
+        // differently-declared receivers share it — and a key that read the
+        // sort would hand the second one a `FuncDecl` whose range was chosen
+        // for the first. The sort stays in the key because it is the function's
+        // domain.
+        var key = (obj.Sort, receiverBase, memberName);
         if (!_projections.TryGetValue(key, out var func))
         {
             func = _ctx.MkFuncDecl($"Field_{memberName}", obj.Sort, rangeSort);

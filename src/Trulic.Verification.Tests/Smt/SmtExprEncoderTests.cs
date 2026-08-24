@@ -319,14 +319,40 @@ public class SmtExprEncoderTests
     public void QualifiedName_NestedProjection_ChainsSegments()
     {
         // `outer.Inner.Rate`: project Inner off the bound `outer`, then Rate off
-        // the result. The resolver types the final projection as Real.
+        // the result. The resolver types the final projection as Real. Each hop
+        // must resolve — an intermediate the resolver cannot type carries no
+        // declaring type for the next hop to ask about.
+        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        var enc = new SmtExprEncoder(ctx, fallback: null,
+            memberType: (type, member) => (type, member) switch
+            {
+                ("Outer", "Inner") => "Inner",
+                ("Inner", "Rate") => "Decimal",
+                _ => null,
+            });
+        var obj = ctx.MkConst("outer", ctx.MkUninterpretedSort("Outer"));
+        var env = new Dictionary<string, Expr> { ["outer"] = obj };
+        var encoded = enc.Encode(new QualifiedIdentifierExpr(new[] { "outer", "Inner", "Rate" }, Loc), env);
+        Assert.IsAssignableFrom<RealExpr>(encoded);
+        ctx.Dispose();
+    }
+
+    [Fact]
+    public void QualifiedName_NestedProjectionThroughAnUntypedHop_Refuses()
+    {
+        // The twin of the chain above, and the reachable case of the same
+        // fail-open: an intermediate the resolver cannot type falls back to the
+        // Int name heuristic, so the next hop's receiver is an untagged
+        // Int-sorted term whose sort name says nothing. Reading `Int` off it
+        // would build an uninterpreted function with an unconstrained range
+        // over a receiver the encoder never typed (#836).
         var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         var enc = new SmtExprEncoder(ctx, fallback: null,
             memberType: (type, member) => member == "Rate" ? "Decimal" : null);
         var obj = ctx.MkConst("outer", ctx.MkUninterpretedSort("Outer"));
         var env = new Dictionary<string, Expr> { ["outer"] = obj };
-        var encoded = enc.Encode(new QualifiedIdentifierExpr(new[] { "outer", "Inner", "Rate" }, Loc), env);
-        Assert.IsAssignableFrom<RealExpr>(encoded);
+        Assert.Throws<EncoderRefusalException>(
+            () => enc.Encode(new QualifiedIdentifierExpr(new[] { "outer", "Inner", "Rate" }, Loc), env));
         ctx.Dispose();
     }
 
@@ -410,6 +436,39 @@ public class SmtExprEncoderTests
         var lit = new LiteralExpr(LiteralKind.String, "PT1H30M", Loc);
         var encoded = enc.Encode(lit, new Dictionary<string, Expr>(), "Duration");
         Assert.Equal("54000000000", encoded.ToString());
+        ctx.Dispose();
+    }
+
+    [Fact]
+    public void MemberAccess_UntaggedIntSortedReceiver_Refuses()
+    {
+        // #831 collapsed the four timeline names onto `IntSort`, so an
+        // Int-sorted receiver's SORT NAME says nothing about its declared type.
+        // Reading `Int` off it and asking the temporal table about that name
+        // answers null, and the member then landed on exactly the unconstrained
+        // `Field_Year` #827 removed. A receiver the encoder cannot type refuses.
+        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        var enc = new SmtExprEncoder(ctx, fallback: null, memberType: (_, _) => null);
+        var env = new Dictionary<string, Expr> { ["d"] = ctx.MkIntConst("d") };
+        Assert.Throws<EncoderRefusalException>(
+            () => enc.Encode(new MemberAccessExpr(Id("d"), "Year", Loc), env));
+        ctx.Dispose();
+    }
+
+    [Fact]
+    public void MemberAccess_TaggedIntSortedReceiver_StillAnswersFromItsDeclaredType()
+    {
+        // The twin. The refusal above must key on the MISSING tag, not on the
+        // sort: a `Date` receiver is Int-sorted too, and it still reaches the
+        // civil-conversion refusal that names its type rather than a sort.
+        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        var enc = new SmtExprEncoder(ctx, fallback: null, memberType: (_, _) => null);
+        var receiver = ctx.MkIntConst("d");
+        enc.SeedBaseType(receiver, "Date");
+        var env = new Dictionary<string, Expr> { ["d"] = receiver };
+        var refusal = Assert.Throws<EncoderRefusalException>(
+            () => enc.Encode(new MemberAccessExpr(Id("d"), "Year", Loc), env));
+        Assert.Contains("`Date`", refusal.Message, System.StringComparison.Ordinal);
         ctx.Dispose();
     }
 

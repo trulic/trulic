@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Runtime;
@@ -17,8 +16,8 @@ namespace Trulic.Verification.Smt;
 /// <see cref="TrulicDuration.Parse"/> and the three BCL parses that table
 /// names. Reading the text any other way here would discharge the proof
 /// against a different number than the rule computes, and the tier would start
-/// lying. <c>EncoderTypeContextTests</c> crosses every spelling of one value
-/// against an independently built one.
+/// lying. <c>TimeLiteralParseAgreementTests</c> compiles and RUNS the emitted
+/// literal and compares its value to the count below.
 /// </para>
 /// <para>
 /// <c>DateTime</c> is absent, and its absence is #831 rather than an omission.
@@ -38,7 +37,7 @@ internal static class SmtTimeLiteral
     /// </summary>
     public static long? WholeNumberFor(string? baseTypeName, string text)
     {
-        if (baseTypeName is null || text is null) return null;
+        if (baseTypeName is null) return null;
 
         try
         {
@@ -48,9 +47,21 @@ internal static class SmtTimeLiteral
                 // which is where every generated ingress puts an instant — so a
                 // `+02:00` spelling and its `Z` spelling give ONE number, not
                 // merely one moment.
-                "Instant" => DateTimeOffset
-                    .Parse(text, CultureInfo.InvariantCulture, InstantStyles)
-                    .UtcTicks - SmtTypeMapping.UnixEpochTicks,
+                //
+                // The gate is not redundant with the parse. This parse is the
+                // emitted one, and the emitted one is LENIENT: its styles carry
+                // `AssumeUniversal`, so it answers a number for text that
+                // states no zone, inventing the midnight and the `Z` the author
+                // never wrote. Every EMITTED position is safe because analysis
+                // refused such a literal first (TRULIC2105) — a proof row is
+                // not an emitted position and no walk covers it, so the
+                // accepted set is asked here.
+                "Instant" =>
+                    HostInstantFormats.Classify(text) == HostInstantFormats.Verdict.Zoned
+                        ? DateTimeOffset
+                            .Parse(text, CultureInfo.InvariantCulture, HostInstantFormats.ParseStyles)
+                            .UtcTicks - SmtTypeMapping.UnixEpochTicks
+                        : null,
                 // Days from the epoch day.
                 "Date" => DateOnly.Parse(text, CultureInfo.InvariantCulture).DayNumber
                     - SmtTypeMapping.UnixEpochDayNumber,
@@ -82,22 +93,7 @@ internal static class SmtTimeLiteral
     /// hash-consed, so the count a literal encodes to is the same AST node as
     /// any other integer of that value and can carry no tag of its own.
     /// </summary>
-    public static bool Spells(AstNode node, string? baseTypeName) =>
+    public static bool Spells(AstNode? node, string? baseTypeName) =>
         node is LiteralExpr { Kind: LiteralKind.String } lit
         && WholeNumberFor(baseTypeName, lit.RawValue) is not null;
-
-    /// <summary>
-    /// The styles the boundary parses an instant under, DERIVED from
-    /// <see cref="HostInstantFormats"/> rather than spelled again. That table
-    /// is the single owner of the rule "the offset comes from the value, never
-    /// from the machine", and a restated flag set is exactly the drift it
-    /// already caught once.
-    /// </summary>
-    private static readonly DateTimeStyles InstantStyles =
-        HostInstantFormats.RenderCSharpStyles()
-            .Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Select(flag => flag[(flag.LastIndexOf('.') + 1)..])
-            .Aggregate(
-                DateTimeStyles.None,
-                (styles, flag) => styles | Enum.Parse<DateTimeStyles>(flag));
 }

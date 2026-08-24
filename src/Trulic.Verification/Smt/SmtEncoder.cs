@@ -772,6 +772,14 @@ internal sealed class SmtEncoder : IDisposable
     // below would refuse a literal written at exactly the slot's declared type
     // (#828). The caller asked `SmtTimeLiteral.Spells` of the AST instead, where
     // the answer is unambiguous.
+    //
+    // It can only skip a check that would have passed, and that is the
+    // invariant, not a happy accident: `Spells` re-runs the same parse the
+    // literal was encoded through against the same slot name, so it is true
+    // only where the written value IS a value of the slot's type. It never
+    // widens to a term the encoder typed some other way — an AST that is not a
+    // string literal answers false. `AWrittenTypeThatIsNotTheSlots_StillRefuses`
+    // holds that line.
     private void RefuseSlotMismatch(
         Expr written, ParamDecl slot, string what, bool spelledAtSlotType = false) =>
         RefuseSlotMismatch(
@@ -843,16 +851,25 @@ internal sealed class SmtEncoder : IDisposable
         throw new EncoderUnknownException($"comparison `{op}` requires arithmetic operands");
     }
 
+    /// <summary>
+    /// The inlined body, with the function's DECLARED return type threaded into
+    /// every position that produces its result. A time literal carries no type
+    /// of its own, so `pure Zero(): Duration { return "PT0S"; }` had nothing
+    /// naming the literal's unit and refused — the same literal a row slot and
+    /// an argument slot both encode (#828). The return is a slot, and a slot the
+    /// declaration types (#836); this is the one call site that answers for
+    /// both the inlined callee and the proved function's own body.
+    /// </summary>
     private Expr EncodeFunctionBody(FunctionDecl fn, Environment env)
     {
         if (fn.Body is null)
         {
             throw new EncoderUnknownException($"function `{fn.Name}` has no body to inline");
         }
-        return EncodeBlock(fn.Body, env);
+        return EncodeBlock(fn.Body, env, _analysis.ResolveBaseTypeName(fn.ReturnType.Name));
     }
 
-    private Expr EncodeBlock(Block block, Environment env)
+    private Expr EncodeBlock(Block block, Environment env, string? resultBaseType = null)
     {
         var localEnv = env.Fork();
         foreach (var stmt in block.Statements)
@@ -860,10 +877,19 @@ internal sealed class SmtEncoder : IDisposable
             switch (stmt)
             {
                 case LetStatement let:
-                    localEnv.Bind(let.Name, Encode(let.Value, localEnv));
+                    // A `let` names its own slot when it is annotated, the same
+                    // way a parameter does.
+                    localEnv.Bind(
+                        let.Name,
+                        Encode(
+                            let.Value,
+                            localEnv,
+                            let.TypeAnnotation is { } annotated
+                                ? _analysis.ResolveBaseTypeName(annotated.Name)
+                                : null));
                     break;
                 case ReturnStatement ret:
-                    return Encode(ret.Value, localEnv);
+                    return Encode(ret.Value, localEnv, resultBaseType);
                 case IfStatement ifs:
                     // Day-one encoder treats an if-statement at body level
                     // as a value-producing if-then-else, by requiring both
@@ -883,12 +909,12 @@ internal sealed class SmtEncoder : IDisposable
                     // real proof (ADR-0009); mirrors EncodeIfExpr.
                     _exprEncoder.PushPathGuard(bcond);
                     Expr thenE;
-                    try { thenE = EncodeBlock(ifs.ThenBlock, localEnv); }
+                    try { thenE = EncodeBlock(ifs.ThenBlock, localEnv, resultBaseType); }
                     finally { _exprEncoder.PopPathGuard(); }
 
                     _exprEncoder.PushPathGuard((BoolExpr)_ctx.MkNot(bcond));
                     Expr elseE;
-                    try { elseE = EncodeBlock(ifs.ElseBlock, localEnv); }
+                    try { elseE = EncodeBlock(ifs.ElseBlock, localEnv, resultBaseType); }
                     finally { _exprEncoder.PopPathGuard(); }
 
                     // Propagate the branches' integer width to the ITE result so
@@ -905,7 +931,7 @@ internal sealed class SmtEncoder : IDisposable
         {
             throw new EncoderUnknownException("block has no trailing expression and no return");
         }
-        return Encode(block.TrailingExpr, localEnv);
+        return Encode(block.TrailingExpr, localEnv, resultBaseType);
     }
 
     private Expr Encode(AstNode node, Environment env, string? expectedBaseType = null)
@@ -1125,11 +1151,36 @@ internal sealed class SmtEncoder : IDisposable
         // Refusing, not re-seeding: `SeedBaseType` keys on the hash-consed
         // `Expr.Id`, so re-tagging here would retype the term everywhere else it
         // appears, exactly as the caution on `RefuseSlotMismatch` says.
+        //
+        // The literal exception applies here for the same reason it applies at
+        // a row input: a body that IS a time literal encodes to a hash-consed
+        // numeral, which carries no tag, so the untyped arm would refuse a
+        // callee whose return the declaration types exactly (#828).
         var returned = EncodeFunctionBody(callee, callEnv);
         RefuseSlotMismatch(
             returned, callee.ReturnType, $"the return of `{callee.Name}`",
-            $"the value `{callee.Name}` returns");
+            $"the value `{callee.Name}` returns",
+            SmtTimeLiteral.Spells(
+                BlockResult(callee.Body),
+                _analysis.ResolveBaseTypeName(callee.ReturnType.Name)));
         return returned;
+    }
+
+    /// <summary>
+    /// The expression a block's value comes from, or null where a branch
+    /// decides it. Mirrors the result positions <see cref="EncodeBlock"/>
+    /// encodes, so the AST question the slot guard asks is asked of the node
+    /// the encoder actually read.
+    /// </summary>
+    private static AstNode? BlockResult(Block? block)
+    {
+        if (block is null) return null;
+        foreach (var stmt in block.Statements)
+        {
+            if (stmt is ReturnStatement ret) return ret.Value;
+            if (stmt is IfStatement) return null;
+        }
+        return block.TrailingExpr;
     }
 
     // A function whose inlining closure contains no branch node (`if`, `match`,
