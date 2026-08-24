@@ -369,6 +369,82 @@ public class DurationEmitRuleTests
             d => d.Code == DiagnosticCodes.DurationLiteralNotADuration);
     }
 
+    // -------------------------------------------------------------------------
+    // A window scaled by a whole count (#796).
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// 9007199254740993 is 2^53 + 1, the first whole number a <c>double</c>
+    /// cannot hold. The obvious lowering converts the count to a
+    /// <c>double</c> — <c>TimeSpan</c> defines <c>operator *(TimeSpan, double)</c>
+    /// — and answers one tick short. So this run is what says no <c>double</c>
+    /// is on the path.
+    /// </summary>
+    [Fact]
+    public void AWindowScaledByAWholeCount_KeepsEveryTick()
+    {
+        var assembly = CompileAndLoad("""
+            module Test.DurationScale
+
+            pure Scale(unit: Duration, count: Integer): Duration {
+              return unit * count;
+            }
+            """);
+
+        var actual = Invoke(
+            assembly, "Test.DurationScale.DurationScaleFunctions", "Scale",
+            TimeSpan.FromTicks(1), 9007199254740993L);
+
+        Assert.Equal(TimeSpan.FromTicks(9007199254740993L), actual);
+        Assert.NotEqual(TimeSpan.FromTicks((long)(1d * 9007199254740993L)), actual);
+    }
+
+    /// <summary>The count may be written on either side, and both orders are one
+    /// value.</summary>
+    [Fact]
+    public void AWindowScaled_InEitherOrder_IsOneValue()
+    {
+        var assembly = CompileAndLoad("""
+            module Test.DurationOrder
+
+            pure WindowFirst(unit: Duration, count: Integer): Duration {
+              return unit * count;
+            }
+
+            pure CountFirst(count: Integer, unit: Duration): Duration {
+              return count * unit;
+            }
+            """);
+
+        var type = "Test.DurationOrder.DurationOrderFunctions";
+        var unit = TimeSpan.FromTicks(37);
+        Assert.Equal(
+            Invoke(assembly, type, "WindowFirst", unit, 1000L),
+            Invoke(assembly, type, "CountFirst", 1000L, unit));
+    }
+
+    /// <summary>
+    /// The product is checked, so an overflow throws rather than wrapping. That
+    /// matches every other integer operation the language emits (ADR-0009).
+    /// </summary>
+    [Fact]
+    public void AScaledWindow_ThatOverflows_Throws()
+    {
+        var assembly = CompileAndLoad("""
+            module Test.DurationOverflow
+
+            pure Scale(unit: Duration, count: Integer): Duration {
+              return unit * count;
+            }
+            """);
+
+        var thrown = Throws(
+            assembly, "Test.DurationOverflow.DurationOverflowFunctions", "Scale",
+            TimeSpan.FromTicks(long.MaxValue / 2), 3L);
+
+        Assert.IsType<OverflowException>(thrown);
+    }
+
     private static object? Invoke(Assembly assembly, string type, string method, params object[] args)
     {
         var t = assembly.GetType(type, throwOnError: true)!;

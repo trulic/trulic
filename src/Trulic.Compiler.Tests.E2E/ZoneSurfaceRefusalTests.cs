@@ -33,10 +33,10 @@ public class ZoneSurfaceRefusalTests
 {
     [Theory]
     // The projection takes exactly one zone.
-    [InlineData("at.in()", DiagnosticCodes.ProjectionArity)]
-    [InlineData("at.in(zone, zone)", DiagnosticCodes.ProjectionArity)]
+    [InlineData("at.in()", DiagnosticCodes.TemporalMemberArity)]
+    [InlineData("at.in(zone, zone)", DiagnosticCodes.TemporalMemberArity)]
     // A zoneless receiver carries no zone to project.
-    [InlineData("at.in(zone).Date.in(zone)", DiagnosticCodes.ProjectionReceiverIsNotAnInstant)]
+    [InlineData("at.in(zone).Date.in(zone)", DiagnosticCodes.TemporalMemberReceiver)]
     // `Zone` offers three constructors, and nothing else.
     [InlineData("Zone.Foo(1)", DiagnosticCodes.InvalidZoneConstructor)]
     // `Named` is the runtime entry point emitted code calls. It is not part of

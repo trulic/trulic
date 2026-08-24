@@ -70,14 +70,21 @@ internal sealed class SmtExprEncoder
         Bits64,
     }
 
-    /// <summary>An integer arithmetic result that must stay within its runtime
-    /// width (ADR-0009). <see cref="Term"/> is the Z3 term; <see cref="Width"/>
-    /// selects the MIN/MAX bounds SmtEncoder checks it against; <see cref="PathGuard"/>
+    /// <summary>The closed range a runtime arithmetic result must stay inside,
+    /// and the name the refusal hint prints for it (ADR-0009). The range is the
+    /// integer width for an ordinary integer, and the host timeline domain for a
+    /// timeline result — an <c>Instant</c> holds far less than an
+    /// <c>Int64</c>, and <c>checked</c> does not catch the difference.</summary>
+    public readonly record struct RuntimeRange(long Min, long Max, string Name);
+
+    /// <summary>An arithmetic result that must stay within its runtime range
+    /// (ADR-0009). <see cref="Term"/> is the Z3 term; <see cref="Range"/> is the
+    /// MIN/MAX bound SmtEncoder checks it against; <see cref="PathGuard"/>
     /// is the branch/path condition under which the term is actually evaluated at
     /// runtime (null = unconditional). SmtEncoder discharges the bound only where
     /// the guard holds, so an overflow in an unreachable <c>if</c> branch can't
     /// refuse a real proof.</summary>
-    public readonly record struct OverflowObligation(ArithExpr Term, IntWidth Width, BoolExpr? PathGuard);
+    public readonly record struct OverflowObligation(ArithExpr Term, RuntimeRange Range, BoolExpr? PathGuard);
 
     /// <summary>Overflow obligations accumulated while encoding (ADR-0009).
     /// Empty until an integer <c>+ - *</c> (or unary <c>-</c>) is encoded.</summary>
@@ -88,6 +95,15 @@ internal sealed class SmtExprEncoder
     // parameter / forall consts (whose Trulic type fixes the width) and by the
     // projection encoder for member fields; integer literals stay Unset.
     private readonly Dictionary<uint, IntWidth> _intWidth = new();
+
+    // Alias-collapsed Trulic base-type name per encoded Z3 term, keyed the same
+    // way. Seeded by SmtEncoder for parameter / forall consts and by the
+    // projection encoder, and set again on a temporal arithmetic result. It
+    // answers what the width tag and the Z3 sort cannot: which timeline a term
+    // lives on, so its overflow obligation carries the host range rather than
+    // the whole Int64 (#796); and which type an `==` over it expands the
+    // declared equality of, where the sort is shared (#367).
+    private readonly Dictionary<uint, string> _baseTypeName = new();
 
     // Active `if`-branch conditions while encoding (ADR-0009). An arithmetic
     // term encoded under these is only evaluated at runtime when they all hold,
@@ -145,6 +161,75 @@ internal sealed class SmtExprEncoder
         return IntWidth.Unset;
     }
 
+    /// <summary>Record the alias-collapsed Trulic base type of an encoded term.
+    /// Timeline arithmetic over it then carries the host range rather than the
+    /// <c>Int64</c> one (#796, ADR-0029), and an <c>==</c> over it expands the
+    /// right declared equality (#367). No-op for a null name.</summary>
+    public void SeedBaseType(Expr expr, string? baseTypeName)
+    {
+        ArgumentNullException.ThrowIfNull(expr);
+        if (baseTypeName is null) return;
+        _baseTypeName[expr.Id] = _baseTypeName.TryGetValue(expr.Id, out var existing)
+            ? NarrowerDomain(existing, baseTypeName)
+            : baseTypeName;
+    }
+
+    // The THIRD consumer of "which name does this term carry", and it is a
+    // path, not a guard. `Ite` seeds its result from BOTH branches, so two
+    // names meet here whenever an `if` yields one type on one side and another
+    // on the other. `Ite` is reached from a `where` clause, from an
+    // if-statement in a BODY, and from an inlined callee.
+    //
+    // Two earlier answers were both wrong, and the second is why this reads the
+    // way it does.
+    //
+    // Comparing host RANGES and keeping the narrower dropped the `Duration`
+    // tag, because `Duration` has no range row. `at + (if (c) { w } else { n })`
+    // then found no arithmetic row and the obligation fell back to `Int64`.
+    //
+    // Preferring the "tighter" tag by a total order is not sound either.
+    // TIGHTNESS IS A PROPERTY OF THE PAIR, NOT OF THE TAG: for `at + tag` the
+    // tight answer is `Duration`, because `Instant + Duration` is a row and
+    // `Instant + Instant` is not; for `tag - w` it is `Instant`, for the mirror
+    // reason. No total order over the two is tight in both, so any ordering
+    // just moves the hole.
+    //
+    // So the merge keeps NO tag when two timeline names disagree. A third
+    // answer was tried and was also wrong: `{Instant, DateTime}` was exempted,
+    // because C# converts a `System.DateTime` to a `DateTimeOffset` implicitly
+    // and no other host pair converts at all. That reasoning read "the host
+    // compiles it" as "the host preserves it". The conversion reads
+    // `TimeZoneInfo.Local`: it shifts the ticks by the machine offset, and it
+    // throws at the top of the range. `SortFamily` now keeps `DateTime` off the
+    // Int sort entirely, so the pair can no longer arrive here (#831).
+    //
+    // A third path reaches this merge and the host unifies nothing there: two
+    // `forall` bindings may share a name, which `compile check` accepts, and
+    // both seed one hash-consed const. Refusing is the conservative answer, and
+    // the duplicate binding is its own latent defect.
+    //
+    // Every disagreement over a timeline name is a pair the host cannot unify,
+    // so the encoder refuses rather than guessing which range the term has.
+    private static string NarrowerDomain(string a, string b)
+    {
+        if (string.Equals(a, b, StringComparison.Ordinal)) return a;
+
+        if (SmtTypeMapping.IsTimelineName(a) || SmtTypeMapping.IsTimelineName(b))
+        {
+            throw new EncoderRefusalException(
+                $"one term carries both `{a}` and `{b}`, and one of the two is on the "
+                + "timeline, so the encoder cannot say which range it has");
+        }
+
+        return b;
+    }
+
+    /// <summary>The alias-collapsed Trulic base type of an encoded term, or null
+    /// where nothing seeded one (a literal, or an arithmetic result of a
+    /// non-timeline kind).</summary>
+    public string? BaseTypeOf(Expr e) =>
+        _baseTypeName.TryGetValue(e.Id, out var n) ? n : null;
+
     private IntWidth WidthOf(Expr e) =>
         e is IntExpr && _intWidth.TryGetValue(e.Id, out var w) ? w : IntWidth.Unset;
 
@@ -162,12 +247,30 @@ internal sealed class SmtExprEncoder
     // Record `result`'s width and, when it is integer-sorted, an overflow
     // obligation for it. Real (Decimal) arithmetic is not a checked-integer
     // defect site, so it contributes no obligation.
-    private Expr TrackArithmetic(Expr result, IntWidth width)
+    private Expr TrackArithmetic(Expr result, IntWidth width, string? temporalResult = null)
     {
         if (result is not IntExpr intResult) return result;
         _intWidth[result.Id] = width;
-        _overflowObligations.Add(new OverflowObligation(intResult, width, CurrentPathGuard()));
+        if (temporalResult is not null) _baseTypeName[result.Id] = temporalResult;
+        _overflowObligations.Add(
+            new OverflowObligation(intResult, RangeFor(width, temporalResult), CurrentPathGuard()));
         return result;
+    }
+
+    /// <summary>The range an arithmetic result is checked against. A timeline
+    /// result takes its host domain; everything else takes its integer width.
+    /// <c>Duration</c> resolves through the width arm on purpose — a
+    /// <c>TimeSpan</c> spans the whole <c>Int64</c> tick range, so narrowing
+    /// <c>Instant - Instant</c> by its operands would refuse a window no run can
+    /// overflow. The RESULT type is the only question here (#796).</summary>
+    public static RuntimeRange RangeFor(IntWidth width, string? temporalResult = null)
+    {
+        if (temporalResult is not null && SmtTypeMapping.TemporalDomain(temporalResult) is { } domain)
+            return new RuntimeRange(domain.Min, domain.Max, temporalResult);
+        return width == IntWidth.Bits32
+            ? new RuntimeRange(int.MinValue, int.MaxValue, "Int32")
+            // Unset (pure-literal / untyped) resolves to the 64-bit Integer default.
+            : new RuntimeRange(long.MinValue, long.MaxValue, "Int64");
     }
 
     // Resolves (declaring-type name, member name) → the member's declared
@@ -304,22 +407,70 @@ internal sealed class SmtExprEncoder
         // for integer operands; Real arithmetic passes it through unused.
         var width = CombineWidth(WidthOf(left), WidthOf(right));
 
+        // The timeline the result lives on, from the one table that owns the
+        // question (#796). `Instant + Duration` is an `Instant`, and an
+        // `Instant` holds ~34x less than an `Int64`; null here means the width
+        // bound above is already the true range.
+        var temporal = Trulic.Compiler.Analysis.Binding.ExpressionTypes
+            .ClassifyTemporalArithmetic(b.Operator, BaseTypeOf(left), BaseTypeOf(right)).Result;
+
         return b.Operator switch
         {
-            "+" => TrackArithmetic(_ctx.MkAdd(ToArith(left), ToArith(right)), width),
-            "-" => TrackArithmetic(_ctx.MkSub(ToArith(left), ToArith(right)), width),
-            "*" => TrackArithmetic(_ctx.MkMul(ToArith(left), ToArith(right)), width),
+            "+" => TrackArithmetic(_ctx.MkAdd(ToArith(left), ToArith(right)), width, temporal),
+            "-" => TrackArithmetic(_ctx.MkSub(ToArith(left), ToArith(right)), width, temporal),
+            "*" => TrackArithmetic(_ctx.MkMul(ToArith(left), ToArith(right)), width, temporal),
             "/" => throw new EncoderUnknownException("`/` is not encoded by the SMT expression encoder"),
-            "==" => Equate(left, right),
-            "!=" => _ctx.MkNot(Equate(left, right)),
-            "<" => _ctx.MkLt(ToArith(left), ToArith(right)),
-            "<=" => _ctx.MkLe(ToArith(left), ToArith(right)),
-            ">" => _ctx.MkGt(ToArith(left), ToArith(right)),
-            ">=" => _ctx.MkGe(ToArith(left), ToArith(right)),
+            "==" => Equate(left, right, SharedBaseType("==", BaseTypeOf(left), BaseTypeOf(right))),
+            "!=" => _ctx.MkNot(
+                Equate(left, right, SharedBaseType("!=", BaseTypeOf(left), BaseTypeOf(right)))),
+            "<" => Compare("<", left, right, _ctx.MkLt),
+            "<=" => Compare("<=", left, right, _ctx.MkLe),
+            ">" => Compare(">", left, right, _ctx.MkGt),
+            ">=" => Compare(">=", left, right, _ctx.MkGe),
             "&&" or "and" => _ctx.MkAnd(ToBool(left), ToBool(right)),
             "||" or "or" => _ctx.MkOr(ToBool(left), ToBool(right)),
             _ => throw new EncoderUnknownException($"binary operator `{b.Operator}` is not encoded"),
         };
+    }
+
+    // An ordering comparison asks the same question `==` does, so it runs the
+    // same host-range test before it builds the term.
+    private BoolExpr Compare(
+        string op, Expr left, Expr right, Func<ArithExpr, ArithExpr, BoolExpr> build)
+    {
+        SharedBaseType(op, BaseTypeOf(left), BaseTypeOf(right));
+        RefuseUnorderable(op, left, right);
+        return build(ToArith(left), ToArith(right));
+    }
+
+    // Two operands never meet in one comparison when either is on the timeline
+    // and the names differ. The `proof` surface is never emitted, so Roslyn
+    // does not type-check it, and the analyzer does not either. An `Integer`
+    // compared to an `Instant` equated two terms the consumers read
+    // differently, and a false `Verified` followed (ADR-0029).
+    //
+    // The test is the NAME, over `SmtTypeMapping.IsTimelineName`. Keying on the
+    // host RANGE passed `Instant` against `DateTime`, whose ranges are equal
+    // and whose arithmetic rows are not. Two names OFF the timeline still
+    // compare, so `Integer` against `Int32` is untouched.
+    // The row-expectation operator in `SmtEncoder.BuildComparison` reaches the
+    // same question, and it knows the row's DECLARED result type. A term tag is
+    // the wrong source there: `TrackArithmetic` writes one only when
+    // `ClassifyTemporalArithmetic` answers, so a body of `n + 0` erases it and
+    // the comparison went unchecked.
+    internal static string? SharedBaseType(string op, string? a, string? b)
+    {
+        if (a is null) return b;
+        if (b is null) return a;
+        if (string.Equals(a, b, StringComparison.Ordinal)) return a;
+
+        if (SmtTypeMapping.IsTimelineName(a) || SmtTypeMapping.IsTimelineName(b))
+        {
+            throw new EncoderRefusalException(
+                $"`{op}` compares a `{a}` with a `{b}`, and one of the two is on the "
+                + "timeline, so the names must be equal");
+        }
+        return a;
     }
 
     /// <summary>
@@ -336,12 +487,23 @@ internal sealed class SmtExprEncoder
     /// <para>The expansion is an <em>iff</em> with the runtime semantics, so it
     /// is exact in both polarities: as a <c>where</c> antecedent and as a goal.</para>
     /// </summary>
-    public BoolExpr Equate(Expr left, Expr right)
+    /// <param name="declaredTypeName">
+    /// The operands' ALIAS-COLLAPSED base type, when the caller knows it. The
+    /// fallback reads the Z3 sort's name, which carries a Trulic type only for
+    /// an opaque sort — every declared name that reaches <c>Int</c>, <c>Real</c>
+    /// or <c>Bool</c> shares the sort with the built-in, so a declared
+    /// <c>union Duration</c> compared as an <c>Int</c> would discharge a claim
+    /// about two union values. Alias-collapsed is the form
+    /// <see cref="DeclaredEqualityModel.PlanFor"/> takes; passing the DECLARED
+    /// name would refuse <c>type Quantity: Integer</c>, whose runtime equality
+    /// really is the integer one.
+    /// </param>
+    public BoolExpr Equate(Expr left, Expr right, string? declaredTypeName = null)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
         var budget = MaxEqualityConjuncts;
-        return Equate(left, right, path: null, visiting: null, budget: ref budget);
+        return Equate(left, right, path: null, visiting: null, budget: ref budget, declaredTypeName);
     }
 
     // The expansion unfolds a type GRAPH, so a diamond (`shape Li { A: L(i-1),
@@ -365,16 +527,22 @@ internal sealed class SmtExprEncoder
         Expr left, Expr right, string? path, HashSet<string>? visiting, ref int budget,
         string? declaredTypeName = null)
     {
-        // Int / Real / Bool sorts ARE the value (an Integer, a Decimal as Real,
-        // a Boolean), so `=` is the declared equality already. Two operands of
-        // DIFFERENT sorts are a type error the encoder does not model; leave
-        // them to Z3's own sort check rather than invent a comparison.
-        if (!IsOpaque(left.Sort) || !IsOpaque(right.Sort) || left.Sort != right.Sort)
+        // Two operands of DIFFERENT sorts are a type error the encoder does not
+        // model; leave them to Z3's own sort check rather than invent a
+        // comparison.
+        //
+        // The TYPE NAME decides the rest, and a sort does not carry one back.
+        // Every name that reaches an interpreted sort shares it. So a declared
+        // `union Duration` reads as `Int`, exactly like an `Integer` does.
+        // Where the caller knows the declared name, ask the policy for it.
+        // Where nobody knows it, the value is a literal or an arithmetic
+        // result. `=` over Int / Real / Bool IS the declared equality there.
+        var typeName = declaredTypeName
+            ?? (IsOpaque(left.Sort) ? left.Sort.Name.ToString() : null);
+        if (typeName is null || left.Sort != right.Sort)
         {
             return Leaf(left, right, path, ref budget);
         }
-
-        var typeName = declaredTypeName ?? left.Sort.Name.ToString();
         path ??= typeName;
 
         if (_equality is null)
@@ -461,6 +629,11 @@ internal sealed class SmtExprEncoder
                 + $"the {MaxEqualityConjuncts}-comparison budget — the type graph unfolds exponentially, "
                 + "and the resulting formula would be reported as a solver timeout rather than a result");
         }
+        if (!SortsMeet(left, right) && (IsTierDecline(left) || IsTierDecline(right)))
+        {
+            throw MismatchedSorts("an equality compares", left, right);
+        }
+
         return _ctx.MkEq(left, right);
     }
 
@@ -511,18 +684,125 @@ internal sealed class SmtExprEncoder
     }
 
     /// <summary>
-    /// Build a conditional (ITE) whose integer width is propagated from its
-    /// branches (ADR-0009): an <c>Int32</c> flowing through one branch keeps the
-    /// result 32-bit, so later arithmetic on it is checked at the right width
-    /// instead of defaulting to 64-bit and missing the overflow. Callers that
-    /// lower an if-statement to a value (SmtEncoder) route through here too.
+    /// Build a conditional (ITE) whose integer width AND timeline are propagated
+    /// from its branches (ADR-0009): an <c>Int32</c> flowing through one branch
+    /// keeps the result 32-bit, and an <c>Instant</c> flowing through one keeps
+    /// the result an <c>Instant</c>. Later arithmetic is then checked against the
+    /// right range instead of defaulting to the whole <c>Int64</c>. Callers that
+    /// lower an if-statement to a value (SmtEncoder) route through here too, and
+    /// a callee whose body is an <c>if</c> inlines to exactly this node — so a
+    /// timeline dropped here is dropped across a call boundary as well.
     /// </summary>
     public Expr Ite(BoolExpr cond, Expr thenBranch, Expr elseBranch)
     {
+        // Z3 needs ONE sort across the two branches. A branch whose type this
+        // tier leaves on the uninterpreted family — `DateTime`, `Zone`,
+        // `CalendarDuration`, a map — carries its own sort, and `MkITE` then
+        // raises a Z3 error naming Z3's sorts instead of the author's types.
+        // Refuse first, and name what the author wrote (#831).
+        //
+        if (!SortsMeet(thenBranch, elseBranch))
+        {
+            throw MismatchedSorts("an `if` yields", thenBranch, elseBranch);
+        }
+
         var result = _ctx.MkITE(cond, thenBranch, elseBranch);
         SeedIntWidth(result, CombineWidth(WidthOf(thenBranch), WidthOf(elseBranch)));
+        // Seeding both branches merges through `NarrowerDomain`. This is the
+        // path that makes two names meet on one term.
+        SeedBaseType(result, BaseTypeOf(thenBranch));
+        SeedBaseType(result, BaseTypeOf(elseBranch));
         return result;
     }
+
+    // The author's type name for a term, falling back to Z3's sort where
+    // nothing seeded one.
+    private string DescribeSort(Expr e) => BaseTypeOf(e) ?? NameForSort(e.Sort);
+
+    // A literal seeds no base type, so the interpreted sorts must map back to
+    // the name the author would have written. Reporting Z3's `Int` for a `5`
+    // names a type appearing nowhere in the program — the #729 defect, and the
+    // very thing these refusals exist to avoid.
+    private string NameForSort(Sort sort)
+    {
+        if (sort == _ctx.IntSort) return "Integer";
+        if (sort == _ctx.RealSort) return "Decimal";
+        if (sort == _ctx.BoolSort) return "Boolean";
+        // An uninterpreted sort is built as `MkUninterpretedSort(typeName)`, so
+        // it already carries the author's name.
+        return sort.ToString();
+    }
+
+    /// <summary>
+    /// Whether Z3 models these two terms under ONE sort.
+    /// <para>
+    /// The question is NOT whether the two <c>Sort</c> handles are the same
+    /// object, and keying on the handle was a defect: `Int` and `Real` are
+    /// distinct handles that Z3 unifies by coercing the `Int` side with
+    /// <c>to_real</c>, which is exact. The emitted C# widens the `long` to
+    /// `decimal`, which is exact too. So `if (c) { n } else { d }` over an
+    /// `Integer` and a `Decimal` compiles, runs, and must still discharge.
+    /// Two arithmetic terms always meet; everything else must match exactly.
+    /// </para>
+    /// </summary>
+    internal static bool SortsMeet(Expr a, Expr b) =>
+        (a is ArithExpr && b is ArithExpr) || a.Sort == b.Sort;
+
+    /// <summary>
+    /// Whether this term carries the ONE name #831 took off the Int sort. Such
+    /// a proof is a can't-yet this PR created, so it reports `Refused` — a
+    /// warning, widenable, and the build passes.
+    /// <para>
+    /// The key is the NAME, not "is the sort uninterpreted". Those are
+    /// different questions, and the wider one is wrong: `String`, `Bytes`, a
+    /// shape and a map all reach an uninterpreted sort, and none of them is a
+    /// boundary awaiting widening — the language defines no ordering for them
+    /// at all. Answering `Refused` there downgraded a build-failing
+    /// `Unverified` to a passing warning for a malformed program. So every
+    /// other name keeps the merge base's answer, and this PR changes the build
+    /// outcome for `DateTime` alone.
+    /// </para>
+    /// <para>
+    /// Deciding which types the language orders needs a rule the language does
+    /// not have yet — the same gap as the return-position rule (#835). Until it
+    /// exists, this stays ONE name with one reason rather than a guess over a
+    /// whole sort family.
+    /// </para>
+    /// </summary>
+    internal bool IsTierDecline(Expr e) =>
+        e.Sort is UninterpretedSort
+        && string.Equals(BaseTypeOf(e), "DateTime", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Refuse an ORDERING over a name this tier declines, before
+    /// <see cref="ToArith"/> can answer with the wrong word. `&lt;` asks for an
+    /// ordering, not for arithmetic, and a reason must be true of what it
+    /// refuses. Silent for everything else, so a malformed comparison keeps its
+    /// old answer.
+    /// </summary>
+    internal void RefuseUnorderable(string op, Expr left, Expr right)
+    {
+        if (!IsTierDecline(left) && !IsTierDecline(right)) return;
+
+        if (!SortsMeet(left, right))
+        {
+            throw MismatchedSorts($"`{op}` compares", left, right);
+        }
+
+        throw new EncoderRefusalException(
+            $"`{DescribeSort(IsTierDecline(left) ? left : right)}` carries no ordering in this "
+            + $"tier, so `{op}` over it cannot be stated");
+    }
+
+    /// <summary>
+    /// The one refusal for two terms Z3 has no common sort for, named for the
+    /// author's types. Every site that would otherwise hand Z3 two incompatible
+    /// sorts raises this instead, so the tier gives ONE answer rather than a
+    /// solver error on one route and a refusal on another (#831).
+    /// </summary>
+    internal EncoderRefusalException MismatchedSorts(string what, Expr a, Expr b) =>
+        new($"{what} `{DescribeSort(a)}` on one side and `{DescribeSort(b)}` on the "
+            + "other, and this tier encodes no common sort for the two");
 
     private Expr EncodeQualifiedProjection(
         QualifiedIdentifierExpr qualified, IReadOnlyDictionary<string, Expr> env)
@@ -552,8 +832,8 @@ internal sealed class SmtExprEncoder
     }
 
     /// <summary>
-    /// The reason a collection or string member cannot be modelled, or
-    /// <c>null</c> when it can (ADR-0028).
+    /// The reason a member cannot be modelled, or <c>null</c> when it can
+    /// (ADR-0028, ADR-0029).
     /// <para>
     /// ONE table, consulted by both spellings. A member reached as a call
     /// (`xs.reverse()`) and the same member reached as a projection
@@ -582,6 +862,13 @@ internal sealed class SmtExprEncoder
             "`String` is an uninterpreted sort and no case-mapping axioms exist, so the encoder "
             + "could only relate two mappings when their inputs are already equal — which refuses "
             + "the very merge the member exists for (ADR-0028)",
+        // The zone conversion. A `Zone` holds a table of transition dates.
+        // Reading one is not linear integer arithmetic. So no term over the
+        // instant's tick count gives the civil label (ADR-0029).
+        "in" =>
+            "a `Zone` carries a table of daylight-saving transitions, and reading it is not "
+            + "linear integer arithmetic. So no term over the instant's ticks gives the civil "
+            + "label a zone puts on it (ADR-0029)",
         _ => null,
     };
 
@@ -610,7 +897,7 @@ internal sealed class SmtExprEncoder
         // Picking the sort by field name instead let a `Decimal` field whose
         // name wasn't in the allow-list be reasoned about as an unbounded
         // integer, which could discharge a proof that is false over the reals.
-        var (rangeSort, nonNegative, width) = ResolveProjectionRange(obj.Sort, memberName);
+        var (rangeSort, nonNegative, width, baseTypeName) = ResolveProjectionRange(obj.Sort, memberName);
 
         var key = (obj.Sort, memberName);
         if (!_projections.TryGetValue(key, out var func))
@@ -622,12 +909,27 @@ internal sealed class SmtExprEncoder
         // An integer-typed field carries a runtime width, so arithmetic over it
         // gets the right overflow bounds (ADR-0009).
         SeedIntWidth(app, width);
+        SeedBaseType(app, baseTypeName);
 
         // A built-in size projection is non-negative by construction; record
         // `app >= 0` so callers can constrain the otherwise-free integer (#500).
         if (nonNegative && app is ArithExpr sizeApp && _domainAxiomSeen.Add(app.ToString()))
         {
             _domainAxioms.Add(_ctx.MkGe(sizeApp, _ctx.MkInt(0)));
+        }
+
+        // A timeline FIELD carries its host range the same way a timeline
+        // PARAMETER does (ADR-0029). SmtEncoder bounds parameters and `forall`
+        // bindings only, so without this a true claim over two `Date` fields
+        // reported a counter-example ten thousand years before
+        // `DateOnly.MinValue` — a date the host cannot build (#796).
+        if (baseTypeName is not null
+            && SmtTypeMapping.TemporalDomain(baseTypeName) is { } fieldDomain
+            && app is ArithExpr timeApp
+            && _domainAxiomSeen.Add("temporal:" + app))
+        {
+            _domainAxioms.Add(_ctx.MkGe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Min)));
+            _domainAxioms.Add(_ctx.MkLe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Max)));
         }
         return app;
     }
@@ -639,7 +941,8 @@ internal sealed class SmtExprEncoder
     private static bool IsSizeProjection(string memberName) =>
         memberName is "length" or "Length" or "count" or "Count" or "size" or "Size";
 
-    private (Sort Sort, bool NonNegative, IntWidth Width) ResolveProjectionRange(Sort objSort, string memberName)
+    private (Sort Sort, bool NonNegative, IntWidth Width, string? BaseType) ResolveProjectionRange(
+        Sort objSort, string memberName)
     {
         // Prefer the declared field type. The object's Z3 sort is the
         // uninterpreted sort named after its Trulic type, so its name is the
@@ -652,7 +955,11 @@ internal sealed class SmtExprEncoder
             var declaringType = objSort.Name.ToString();
             var fieldBaseType = _memberType(declaringType, memberName);
             if (fieldBaseType is not null)
-                return (SmtTypeMapping.SortFor(_ctx, fieldBaseType), NonNegative: false, WidthForBaseType(fieldBaseType));
+                return (
+                    SmtTypeMapping.SortFor(_ctx, fieldBaseType),
+                    NonNegative: false,
+                    WidthForBaseType(fieldBaseType),
+                    fieldBaseType);
         }
 
         // No type context: fall back to the name heuristic. Members named like
@@ -662,8 +969,8 @@ internal sealed class SmtExprEncoder
         // an untyped integer projection defaults to the 64-bit Integer bound.
         return memberName switch
         {
-            "Total" or "Amount" or "Value" => (_ctx.RealSort, NonNegative: false, IntWidth.Unset),
-            _ => (_ctx.IntSort, IsSizeProjection(memberName), IntWidth.Unset),
+            "Total" or "Amount" or "Value" => (_ctx.RealSort, NonNegative: false, IntWidth.Unset, null),
+            _ => (_ctx.IntSort, IsSizeProjection(memberName), IntWidth.Unset, null),
         };
     }
 
@@ -676,9 +983,22 @@ internal sealed class SmtExprEncoder
         _ => IntWidth.Unset,
     };
 
-    private static ArithExpr ToArith(Expr e)
+    private ArithExpr ToArith(Expr e)
     {
         if (e is ArithExpr a) return a;
+
+        // `DateTime` reaches here as its own sort because #831 took the name
+        // off the Int sort. That is a TIER BOUNDARY this PR created, not a
+        // construct the encoder failed to read, so it refuses with the author's
+        // type name — the same answer `Ite` gives for the same cause. Every
+        // other name keeps its previous answer; see `IsTierDecline`.
+        if (IsTierDecline(e))
+        {
+            throw new EncoderRefusalException(
+                $"`{DescribeSort(e)}` carries no arithmetic in this tier, so an obligation "
+                + "over it cannot be stated");
+        }
+
         throw new EncoderUnknownException($"expected arithmetic operand, got {e.Sort}");
     }
 

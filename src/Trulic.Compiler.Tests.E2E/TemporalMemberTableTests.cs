@@ -49,6 +49,7 @@ public class TemporalMemberTableTests
         ["Date.startOfMonth"] = "2026-02-01",
         ["Date.endOfMonth"] = "2026-02-28",
         ["Date.daysInMonth"] = "28",
+        ["Date.daysUntil"] = "3",
         ["Time.Hour"] = "0",
         ["Time.Minute"] = "30",
         ["Time.Second"] = "17",
@@ -60,15 +61,36 @@ public class TemporalMemberTableTests
     /// <summary>The Trulic expression that reaches one row, from the projection
     /// outward. Derived from the row's RECEIVER, so nothing is hand-listed
     /// twice.</summary>
-    private static string ExpressionFor(TemporalMembers.Member member) => member.Receiver switch
+    private static string ExpressionFor(TemporalMembers.Member member)
     {
-        "Instant" => $"at.in(zone)",
-        "DateTime" => $"at.in(zone).{member.Name}",
-        "Date" => $"at.in(zone).Date.{member.Name}",
-        "Time" => $"at.in(zone).Time.{member.Name}",
+        var arguments = member.Arity == 0 ? "" : $"({ArgumentFor(member)})";
+        return member.Receiver switch
+        {
+            "Instant" => "at.in(zone)",
+            "DateTime" => $"at.in(zone).{member.Name}{arguments}",
+            "Date" => $"at.in(zone).Date.{member.Name}{arguments}",
+            "Time" => $"at.in(zone).Time.{member.Name}{arguments}",
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(member), member.Receiver, "no expression shape for this receiver"),
+        };
+    }
+
+    /// <summary>An argument of the type the row takes. It is derived from the
+    /// row, so a member added later needs one edit for its own type
+    /// alone.</summary>
+    private static string ArgumentFor(TemporalMembers.Member member) => member.Argument switch
+    {
+        "Zone" => "zone",
+        // Three days after the instant above. The count is then neither zero
+        // nor a value another row already answers with.
+        "Date" => $"Instant(\"{Later}\").in(zone).Date",
         _ => throw new ArgumentOutOfRangeException(
-            nameof(member), member.Receiver, "no expression shape for this receiver"),
+            nameof(member), member.Argument, "no argument shape for this type"),
     };
+
+    /// <summary>The second instant, three civil days after
+    /// <see cref="Instant"/> in the same zone.</summary>
+    private const string Later = "2026-02-14T23:30:17Z";
 
     public static TheoryData<string, string> Rows()
     {

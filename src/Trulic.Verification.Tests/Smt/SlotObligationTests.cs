@@ -396,12 +396,19 @@ pure Bump(n: Int32): Int32
         new("money", "y: Money", "y"),
         new("dividedInteger", "n: Integer", "n / 1", IsPlainDivision: true),
         // `rounded … to 0` is the language's explicit integer narrowing, so
-        // `compile check` accepts it where the plain division above is refused
-        // — and the SMT tier refuses it at EVERY slot, because it cannot model
-        // rounding exactly. The two tiers disagreeing here is the point: it is
-        // why TRULIC2076 must not offer this spelling as the remedy on a claim
-        // row (#839).
-        new("roundedInteger", "n: Integer", "n / 1 rounded Floor to 0", IsRounded: true),
+        // `compile check` accepts it where the plain division above is refused.
+        // The SMT tier does NOT refuse every spelling of it. #807 landed the
+        // exact case: `rounded Floor to 0` by a positive whole literal over an
+        // integer base encodes to Z3's `div`, which IS the floor for a positive
+        // divisor. So the two tiers disagree on the spellings OUTSIDE that
+        // accept set, and this cell carries one of them. `Ceiling` is refused
+        // by mode, and the reason names the mode.
+        new("roundedInteger", "n: Integer", "n / 1 rounded Ceiling to 0", IsRounded: true),
+        // The other side of the same axis: the one rounded spelling the SMT
+        // tier DOES discharge (#807). It is Int-sorted, so it carries a slot's
+        // width obligation and follows the ordinary rule rather than the
+        // rounded exception.
+        new("roundedFloorInteger", "n: Integer", "n / 1 rounded Floor to 0"),
     };
 
     /// <summary>Slot types, one per sort family the encoder maps a scalar to.</summary>
@@ -477,14 +484,17 @@ pure Caller(m: Integer): Integer
 
     private static void AssertCell(string termName, string slot, ProofDischargeEngine.Result r)
     {
-        // A `rounded` operator is refused by ProofRefusalPredicate BEFORE the
-        // encoder runs, so it never reaches the slot rule — at any slot type.
-        // That precedence is the cell's content, not an exception to it.
+        // A `rounded` operator OUTSIDE #807's accept set is refused by
+        // ProofRefusalPredicate BEFORE the encoder runs, so it never reaches
+        // the slot rule at any slot type. That precedence is the cell's
+        // content, not an exception to it. The exact spelling
+        // (`roundedFloorInteger`) is inside the accept set and carries no
+        // IsRounded flag, so it follows the ordinary rule below.
         if (TermNamed(termName).IsRounded)
         {
             Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-            Assert.Contains("not exact under the Decimal→Real encoding", r.Detail,
-                StringComparison.Ordinal);
+            Assert.Contains("is not encoded", r.Detail, StringComparison.Ordinal);
+            Assert.Contains("carries the FLOOR division", r.Detail, StringComparison.Ordinal);
             return;
         }
 
@@ -503,9 +513,16 @@ pure Caller(m: Integer): Integer
     /// The cell that separates the tiers, stated on its own because it is the
     /// reason TRULIC2076's remedy is position-dependent: `rounded … to 0` is
     /// what `compile check` ASKS FOR on an executable slot, it is accepted
-    /// there, and the SMT tier refuses it — so offering it on a claim row
-    /// trades one refusal for another. `NumericNarrowingAnalyzerTests`
+    /// there, and the SMT tier refuses the spellings outside #807's accept set
+    /// — so offering the spelling blind on a claim row can trade one refusal
+    /// for another. `NumericNarrowingAnalyzerTests`
     /// `.OnAClaimSurface_TheRemedyIsNotDecoratedDivision` holds the other half.
+    /// <para>
+    /// #807 narrowed this. `rounded Floor to 0` by a positive whole literal
+    /// over an integer base now discharges, so the tiers agree on THAT
+    /// spelling. `roundedInteger` carries `Ceiling`, which is still refused,
+    /// and `roundedFloorInteger` carries the accepted one.
+    /// </para>
     /// </summary>
     [Theory]
     [InlineData("Integer")]
@@ -534,8 +551,8 @@ pure F(p: {slot}): {slot}
         // program is refused. Restating it here would compare the Terms table
         // with itself.
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Contains("not exact under the Decimal→Real encoding", r.Detail,
-            StringComparison.Ordinal);
+        Assert.Contains("is not encoded", r.Detail, StringComparison.Ordinal);
+        Assert.Contains("carries the FLOOR division", r.Detail, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -820,13 +837,30 @@ pure F(n: Integer): Integer
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(new[] { "Int32", "Int64", "Integer" }, onIntSort);
+        Assert.Equal(
+            new[] { "Date", "Duration", "Instant", "Int32", "Int64", "Integer", "Time" },
+            onIntSort);
 
-        // Every one of them carries a runtime width, so the seam always has a
-        // bound to seed. A name on IntSort with no width would seed Unset and
-        // silently fall back to the 64-bit default — the same fail-open, one
-        // step further in.
+        // The rule this gate protects is that no name reaches IntSort without a
+        // bound the encoder asserts. A name with neither seeds Unset and
+        // silently falls back to the 64-bit default, which is the same
+        // fail-open one step further in.
+        //
+        // TWO mechanisms supply a bound, and #796 added the second. The numeric
+        // names carry a runtime width, seeded at the seam. The timeline names
+        // carry a host range instead, asserted by `AddTemporalDomainBound`, and
+        // that range is TIGHTER than the 64-bit default rather than looser: an
+        // `Instant` holds about 34 times less than an `Int64`.
+        //
+        // `Duration` is the one name with neither, and that is correct rather
+        // than an oversight. A `TimeSpan` spans the whole `Int64` tick range, so
+        // the 64-bit default IS its bound and a `TemporalDomain` row would only
+        // repeat it. `SmtTypeMapping.TemporalDomain` records the same reasoning.
         Assert.All(onIntSort, n =>
-            Assert.NotEqual(SmtExprEncoder.IntWidth.Unset, SmtExprEncoder.WidthForBaseType(n)));
+            Assert.True(
+                SmtExprEncoder.WidthForBaseType(n) != SmtExprEncoder.IntWidth.Unset
+                || SmtTypeMapping.TemporalDomain(n) is not null
+                || string.Equals(n, "Duration", StringComparison.Ordinal),
+                $"`{n}` reaches IntSort carrying neither a runtime width nor a host range"));
     }
 }

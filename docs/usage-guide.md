@@ -321,7 +321,7 @@ proof "non-negative input passes through unchanged" forall (n: Integer) where n 
 
 ### Refusal — "Refuse Rather Than Pretend"
 
-The SMT tier only encodes what it can encode exactly. When a `proof` body reaches an operation outside that tier — rounded or `Decimal` division, an opaque `extern` call, an unbounded collection fold, or a defect side-condition it cannot discharge — the claim is **`refused`**, not silently passed. `refused` is the fourth verification state (alongside `verified` / `failed` / `unverified`), warning-level by default. This is the "Refuse Rather Than Pretend" rule: Trulic never reports a green proof it did not actually establish.
+The SMT tier only encodes what it can encode exactly. When a `proof` body reaches an operation outside that tier — a `Decimal` `rounded` division or a non-exact `Decimal` division, an opaque `extern` call, an unbounded collection fold, or a defect side-condition it cannot discharge — the claim is **`refused`**, not silently passed. `refused` is the fourth verification state (alongside `verified` / `failed` / `unverified`), warning-level by default. This is the "Refuse Rather Than Pretend" rule: Trulic never reports a green proof it did not actually establish.
 
 A refused `proof` is the signal to either bound the input — a `where` clause or a precondition that lands the claim back inside the tier — or drop to a `conjecture`, which samples the same `forall` claim instead of proving it:
 
@@ -1141,6 +1141,59 @@ an `extern`. An `extern` therefore cannot reach past the bundled set. The
 release version is recorded in the emitted verification manifest and in
 `proof-status.json`. Expect that version to move when the toolchain does.
 Expect a rule near a transition date to move with it.
+
+### 17.3 Time proofs: a window can now be proved
+
+ADR-0029 put the time types on the whole-number sort, so timeline arithmetic is
+linear integer arithmetic and it discharges. Before this release the encoder had
+no arithmetic for a window at all. A rule whose body subtracted two instants
+could not carry a `proof` block. The obligation reported `TRULIC3007`, and the
+build failed.
+
+| Before | After | Why |
+| :--- | :--- | :--- |
+| a `proof` over `Instant - Instant` failed the build | it discharges | The time types encode as whole numbers. |
+| `unit * count` was `TRULIC2107` | `unit * count` is a `Duration` | A window scales by a whole count, and the product keeps every tick. |
+| a day count came from the host | `today.daysUntil(due)` | Total, exact, and provable. |
+| `n / 3 rounded Floor to 0` was refused for a Decimal reason | it discharges | The refusal now reads the operand type (#807). |
+| a `proof` over `at.in(zone)` reported an encoder error | it refuses, in Trulic words | A zone carries a table of transition dates. |
+
+**Bound the input, or the proof refuses.** `Verified` promises no defect is
+reachable (ADR-0009). An `Instant` holds far less than an `Int64`, and the host
+throws `ArgumentOutOfRangeException` on a shift past the end of it. `checked`
+does not catch that one. So a claim over an unbounded shift refuses rather than
+passing, and the hint names the `Instant` range.
+
+Bound the result against another timeline **parameter**, in a `where` clause or
+a `check` precondition. No timeline literal encodes at this tier (#828), so a
+bound against `"2100-01-01T00:00:00Z"` reports `TRULIC3007` instead. Take a cap
+as a parameter and state the claim between the two:
+
+```trulic ignore
+proof "a capped window never leaves the timeline" forall (at, a, b, cap)
+  where ((a <= b) && ((at <= cap) && ((b - a) <= (cap - at)))) {
+  (at, a, b, cap) >= at
+}
+```
+
+`Instant - Instant` needs no bound. A `Duration` spans the whole `Int64` tick
+range, so the difference of two instants cannot leave it.
+
+**Do this, in order.**
+
+1. Add a `proof` block to a rule whose body does timeline arithmetic. Start with
+   an ordering claim, which needs no window literal.
+2. Read the outcome. A `Refused` naming overflow asks for a bound, not for a
+   rewrite.
+3. Replace a host day count with `daysUntil`, and prove the sign of it.
+4. Replace a host window multiplication with `Duration * Integer`. The host
+   version used a `double` and dropped ticks past 2^53.
+5. Leave a zone conversion in a `verify` row. A `proof` over one refuses, and
+   the refusal says why.
+
+**No `Duration` literal is encoded at the proof tier.** Write `now - now` for
+the zero window. You can also state the claim between two parameters. #828
+records the gap, and it covers every timeline literal, not the window alone.
 
 ## Next Steps
 

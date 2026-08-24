@@ -123,29 +123,19 @@ internal static class MutationVariantGenerator
         var op = ClassifyBinaryOperator(bin.Operator);
         if (op is null) return;
 
+        if (MutationOperatorSeam.Rewrite(op.Value, bin.Operator) is not { } replacement) return;
+
         // An arithmetic swap must keep the expression's TYPE as well as its
-        // operand domain, positively determined per operand:
-        //  - `+` ↔ `-` type identically over the scalar numerics, so both
-        //    operand bases must be scalar numeric — `+` over Strings
-        //    (concatenation) or an unresolvable operand declines;
-        //  - `*` ↔ `/` is type-invariant only over Decimal operands: Trulic's
-        //    `/` always produces a Decimal (TRULIC2076 makes the narrowing
-        //    explicit), so swapping an Integer `*` in would CHANGE the
-        //    expression's type, and Money's unit rules are not claimable from
-        //    the base type alone. Anything but Decimal-by-Decimal declines.
-        // Relational and boolean swaps keep both operand domain and result
-        // type, so their validity is inherited from the original expression.
+        // operand domain, positively determined per operand. Relational and
+        // boolean swaps keep both, so their validity is inherited from the
+        // original expression.
         if (op == MutationOp.ArithmeticSwap)
         {
             var leftBase = ExpressionTypes.BaseTypeOf(bin.Left, scope, ctx.Analysis);
             var rightBase = ExpressionTypes.BaseTypeOf(bin.Right, scope, ctx.Analysis);
-            var valid = bin.Operator is "*" or "/"
-                ? leftBase == "Decimal" && rightBase == "Decimal"
-                : IsScalarNumeric(leftBase) && IsScalarNumeric(rightBase);
-            if (!valid) return;
+            if (!SwapKeepsTheType(bin.Operator, replacement, leftBase, rightBase)) return;
         }
 
-        if (MutationOperatorSeam.Rewrite(op.Value, bin.Operator) is not { } replacement) return;
         Emit(ctx, bin, bin with { Operator = replacement }, op.Value, targetFqn,
             bin.Operator, replacement);
     }
@@ -158,13 +148,45 @@ internal static class MutationVariantGenerator
         _ => null,
     };
 
-    // The base types arithmetic swaps accept: the scalar numerics whose `+ - * /`
-    // all type identically. Quantity-flavored built-ins (Weight, Quantity, …)
-    // are deliberately OUT. Their arithmetic is unit-ruled, so a swap's
-    // validity cannot be claimed from the base type alone. Duration is out for
-    // a stronger reason. Only `+` and `-` are defined over it. A swap to `*` or
-    // `/` is refused by TRULIC2107, and produces no variant.
-    // Declining them costs variants, never soundness.
+    /// <summary>
+    /// Whether swapping <paramref name="op"/> for <paramref name="replacement"/>
+    /// leaves the expression denoting a value of the SAME type.
+    /// <para>
+    /// A temporal operand pair is asked of the table that owns temporal
+    /// arithmetic. That table answers exactly this question: what does an
+    /// operator over this pair denote. So <c>Duration + Duration</c> yields a
+    /// variant, because both operators denote a <c>Duration</c>.
+    /// <c>Instant - Instant</c> does not, because no instant adds to another.
+    /// #796 retired the flat exclusion that answered "no" for every window.
+    /// </para>
+    /// </summary>
+    private static bool SwapKeepsTheType(
+        string op, string replacement, string? left, string? right)
+    {
+        var before = ExpressionTypes.ClassifyTemporalArithmetic(op, left, right);
+        var after = ExpressionTypes.ClassifyTemporalArithmetic(replacement, left, right);
+        if (before.IsTemporal || after.IsTemporal)
+        {
+            return before.Result is not null
+                && string.Equals(before.Result, after.Result, StringComparison.Ordinal);
+        }
+
+        // `*` ↔ `/` is type-invariant over Decimal operands alone. Trulic's
+        // `/` always produces a Decimal (TRULIC2076 makes the narrowing
+        // explicit). So swapping an Integer `*` in would CHANGE the
+        // expression's type. Money's unit rules are not claimable from the base
+        // type alone. Anything but Decimal-by-Decimal declines.
+        return op is "*" or "/"
+            ? left == "Decimal" && right == "Decimal"
+            : IsScalarNumeric(left) && IsScalarNumeric(right);
+    }
+
+    // The base types a `+` ↔ `-` swap accepts: the scalar numerics whose `+`
+    // and `-` type identically. Quantity-flavored built-ins (Weight, Quantity,
+    // …) are deliberately OUT. Their arithmetic is unit-ruled, so a swap's
+    // validity cannot be claimed from the base type alone. The timeline names
+    // are not here either. The temporal table above answers for them. That
+    // table reads the PAIR rather than each operand on its own.
     private static bool IsScalarNumeric(string? baseType) => baseType
         is "Integer" or "Int32" or "Int64" or "Byte" or "Decimal" or "Money";
 

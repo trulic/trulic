@@ -70,6 +70,28 @@ internal sealed class SmtEncoder : IDisposable
     // (ADR-0008). Rebuilt per discharge.
     private readonly List<BoolExpr> _inputWidthBounds = new();
 
+    // ADR-0029 host ranges for the timeline inputs. Unlike the width bounds
+    // these are assumed on the GOAL side, and defect-freedom inherits them from
+    // there — this list reaches the solver through `assumptions` alone, so
+    // dropping that one line refuses every timeline proof rather than merely
+    // widening the goal.
+    //
+    // The footing is the host type's REPRESENTATION, which is why this does not
+    // reopen ADR-0008. No value of `DateOnly`, `TimeOnly`, `System.DateTime` or
+    // `DateTimeOffset` lies outside the asserted range, and that fact alone
+    // carries the bound. Every emitted member also normalizes an `Instant`
+    // parameter with `ToUniversalTime()` on entry (ADR-0022), so the encoded
+    // ticks are UTC ticks. An
+    // out-of-width `Integer` THROWS and is therefore a reachable defect ADR-0008
+    // reconciles; an out-of-range `Date` is a value the host cannot represent at
+    // all, so a counter-example there disproves nothing.
+    //
+    // Asserted only on universally-quantified constants (parameters and `forall`
+    // bindings), never on a derived term — a shifted instant is exactly what the
+    // obligation side must still check. And no timeline literal is encoded, so
+    // these constants are the only concrete anchors a timeline proof has.
+    private readonly List<BoolExpr> _temporalDomainBounds = new();
+
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
         : this(function, module, ModuleAnalysis.Build(module)) { }
 
@@ -189,6 +211,7 @@ internal sealed class SmtEncoder : IDisposable
         _calleeCheckAssumptions.Clear();
         _calleeCheckFloors.Clear();
         _inputWidthBounds.Clear();
+        _temporalDomainBounds.Clear();
 
         // Decide up front whether inlined callees' preconditions can be assumed
         // (sound only if every call in the closure is reached unconditionally).
@@ -207,7 +230,12 @@ internal sealed class SmtEncoder : IDisposable
             var sort = SortForType(resolvedType);
             var z3Const = _ctx.MkConst(_ctx.MkSymbol(binding.Name), sort);
             var bindWidth = BindIntoSlot(z3Const, resolvedType, binding.Name);
+            // The width is the slot's obligation; the NAME is what the timeline
+            // rules read (ADR-0029). `BindIntoSlot` owns the first and is the
+            // only seeder of it, so the second is seeded beside the call.
+            _exprEncoder.SeedBaseType(z3Const, _analysis.ResolveBaseTypeName(resolvedType.Name));
             AddInputWidthBound(z3Const, bindWidth);
+            AddTemporalDomainBound(z3Const, resolvedType);
             env.Bind(binding.Name, z3Const);
         }
 
@@ -221,7 +249,9 @@ internal sealed class SmtEncoder : IDisposable
             var sort = SortForType(param.Type);
             var z3Const = _ctx.MkConst(_ctx.MkSymbol(param.Name), sort);
             var paramWidth = BindIntoSlot(z3Const, param.Type, param.Name);
+            _exprEncoder.SeedBaseType(z3Const, _analysis.ResolveBaseTypeName(param.Type.Name));
             AddInputWidthBound(z3Const, paramWidth);
+            AddTemporalDomainBound(z3Const, param.Type);
             env.Bind(param.Name, z3Const);
         }
 
@@ -230,6 +260,9 @@ internal sealed class SmtEncoder : IDisposable
         // goal is checked, so the proof holds iff the goal holds for every
         // input satisfying all of them.
         var assumptions = new List<BoolExpr>();
+        // Goal side AND, through `DischargeDefectFreedom(assumptions, …)`,
+        // defect-freedom side. One list, one place (ADR-0029).
+        assumptions.AddRange(_temporalDomainBounds);
 
         if (proof.Where is not null)
         {
@@ -391,9 +424,23 @@ internal sealed class SmtEncoder : IDisposable
     private void AddInputWidthBound(Expr z3Const, SmtExprEncoder.IntWidth width)
     {
         if (z3Const is not IntExpr intConst) return;
-        var (min, max, _) = BoundsFor(width);
+        var (min, max, _) = BoundsFor(SmtExprEncoder.RangeFor(width));
         _inputWidthBounds.Add(_ctx.MkGe(intConst, min));
         _inputWidthBounds.Add(_ctx.MkLe(intConst, max));
+    }
+
+    // Assume the timeline domain of a temporal input (ADR-0029). The discharge
+    // then models a `Date` as a real day number rather than an unbounded
+    // integer. Without it a difference of two dates reads as an overflow no run
+    // can reach, and a claim true of every `Date` fails on a day number ten
+    // thousand years before `DateOnly.MinValue`.
+    private void AddTemporalDomainBound(Expr z3Const, TypeRef typeRef)
+    {
+        if (z3Const is not IntExpr intConst) return;
+        var baseName = _analysis.ResolveBaseTypeName(typeRef.Name);
+        if (SmtTypeMapping.TemporalDomain(baseName) is not { } domain) return;
+        _temporalDomainBounds.Add(_ctx.MkGe(intConst, (IntExpr)_ctx.MkInt(domain.Min)));
+        _temporalDomainBounds.Add(_ctx.MkLe(intConst, (IntExpr)_ctx.MkInt(domain.Max)));
     }
 
     private DischargeResult? CheckOverflowSlice(
@@ -415,14 +462,14 @@ internal sealed class SmtEncoder : IDisposable
         // The path guard is part of the key: the same term reached under two
         // different `if`-branch paths is a distinct obligation (one branch may
         // overflow where the other cannot), so it must not be deduped away.
-        var seen = new HashSet<(SmtExprEncoder.IntWidth Width, uint TermId, uint GuardId)>();
+        var seen = new HashSet<(SmtExprEncoder.RuntimeRange Range, uint TermId, uint GuardId)>();
         for (int i = start; i < end; i++)
         {
             var ob = obligations[i];
             var guardId = ob.PathGuard is null ? 0u : ob.PathGuard.Id;
-            if (!seen.Add((ob.Width, ob.Term.Id, guardId))) continue;
+            if (!seen.Add((ob.Range, ob.Term.Id, guardId))) continue;
 
-            var (min, max, widthName) = BoundsFor(ob.Width);
+            var (min, max, rangeName) = BoundsFor(ob.Range);
             var violation = _ctx.MkOr(_ctx.MkLt(ob.Term, min), _ctx.MkGt(ob.Term, max));
 
             solver.Push();
@@ -443,22 +490,19 @@ internal sealed class SmtEncoder : IDisposable
             if (s == Status.SATISFIABLE)
             {
                 return DefectRefusal(
-                    $"arithmetic overflow is reachable — an integer `+`/`-`/`*` intermediate can exceed the {widthName} range over the quantified domain");
+                    $"arithmetic overflow is reachable — a `+`/`-`/`*` intermediate can exceed the {rangeName} range over the quantified domain");
             }
             if (s != Status.UNSATISFIABLE)
             {
                 return DefectRefusal(
-                    $"defect-freedom could not be established — the solver could not bound an integer intermediate to the {widthName} range");
+                    $"defect-freedom could not be established — the solver could not bound an intermediate to the {rangeName} range");
             }
         }
         return null;
     }
 
-    private (IntExpr Min, IntExpr Max, string Name) BoundsFor(SmtExprEncoder.IntWidth width) =>
-        width == SmtExprEncoder.IntWidth.Bits32
-            ? ((IntExpr)_ctx.MkInt(int.MinValue), (IntExpr)_ctx.MkInt(int.MaxValue), "Int32")
-            // Unset (pure-literal / untyped) resolves to the 64-bit Integer default.
-            : ((IntExpr)_ctx.MkInt(long.MinValue), (IntExpr)_ctx.MkInt(long.MaxValue), "Int64");
+    private (IntExpr Min, IntExpr Max, string Name) BoundsFor(SmtExprEncoder.RuntimeRange range) =>
+        ((IntExpr)_ctx.MkInt(range.Min), (IntExpr)_ctx.MkInt(range.Max), range.Name);
 
     private static DischargeResult DefectRefusal(string detail) =>
         new(DischargeStatus.Refused,
@@ -607,6 +651,14 @@ internal sealed class SmtEncoder : IDisposable
             // row input like `(2147483647)` for an `Int32` param stays Unset →
             // 64-bit, and `n + 1` in the body misses the Int32 overflow the
             // generated `checked int` throws on — a false Verified.
+            // The SLOT owns the host range, and a row may write any expression
+            // into it. A `verify` row is emitted, so Roslyn rejects a row that
+            // fills a `long` slot with a `DateTimeOffset`. A `proof` row is
+            // never emitted, and the analyzer does not type-check it either. So
+            // a proof could put an `Instant` binding in an `Integer` slot, and
+            // the body then computed with a term carrying the `Instant` host
+            // range, a false `Verified` (ADR-0029).
+            RefuseSlotMismatch(inputExpr, _function.Params[i], $"row input {i + 1}");
             BindIntoSlot(inputExpr, _function.Params[i].Type, _function.Params[i].Name);
             callEnv.Bind(_function.Params[i].Name, inputExpr);
         }
@@ -686,13 +738,75 @@ internal sealed class SmtEncoder : IDisposable
         return new RowEncoding(goal, regions);
     }
 
+    // A parameter SLOT owns its type, and the caller may write any expression
+    // into it. A `verify` row is emitted, so Roslyn rejects a row that fills a
+    // `long` slot with a `DateTimeOffset`. A `proof` row, a `where` clause and
+    // a call inside either are never emitted, and the analyzer does not
+    // type-check them. So the encoder states the rule for every slot it binds
+    // (ADR-0029).
+    //
+    // The test is the NAME, because the consumers read the name.
+    // `ClassifyTemporalArithmetic` carries rows for `Instant` and `Duration`
+    // only. A `DateTime` written into an `Instant` slot kept its own name and
+    // found no row, so the obligation fell back to `Int64` and an overflowing
+    // shift reported `Verified`. The two RANGES are equal, so a rule keyed on
+    // the range passed it.
+    //
+    // Two ways to fail. The written value names a DIFFERENT timeline type. Or
+    // it carries no name the encoder can read, and a timeline slot takes a
+    // value it can read as that type — no timeline literal encodes, so an
+    // untyped input is a plain integer term.
+    //
+    // Refusing, rather than seeding the slot's type onto the term. `SeedBaseType`
+    // keys on the hash-consed `Expr.Id`, so seeding here would retype that term
+    // everywhere else it appears, and a correct sibling row would then refuse
+    // with a reason that is false of it.
+    private void RefuseSlotMismatch(Expr written, ParamDecl slot, string what)
+    {
+        var slotBase = _analysis.ResolveBaseTypeName(slot.Type.Name);
+        var slotIsTimeline = SmtTypeMapping.IsTimelineName(slotBase);
+        var writtenBase = _exprEncoder.BaseTypeOf(written);
+
+        if (writtenBase is not null
+            && !string.Equals(slotBase, writtenBase, StringComparison.Ordinal)
+            && (slotIsTimeline || SmtTypeMapping.IsTimelineName(writtenBase)))
+        {
+            throw new EncoderRefusalException(
+                $"{what} is a `{writtenBase}`, and parameter `{slot.Name}` is a "
+                + $"`{slotBase}`. One of the two is on the timeline, so the names "
+                + "must be equal");
+        }
+
+        if (slotIsTimeline && writtenBase is null)
+        {
+            throw new EncoderRefusalException(
+                $"{what} carries no type the encoder can read, and parameter "
+                + $"`{slot.Name}` is a `{slotBase}`. A `{slotBase}` slot takes a value "
+                + $"the encoder can read as a `{slotBase}`");
+        }
+
+    }
+
     private BoolExpr BuildComparison(Expr lhs, Expr rhs, string op)
     {
         // Row expectations compare through the same declared-equality expansion
         // as an in-body `==` (#367), so a proof row asserting an entity result
         // means identity equality, not sameness of an opaque sort element.
-        if (op == "==") return _exprEncoder.Equate(lhs, rhs);
-        if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs));
+        // The row's left side is the enclosing function's result, so its
+        // declared type is known here and never has to be guessed from a sort.
+        var rowType = _analysis.ResolveBaseTypeName(_function.ReturnType.Name);
+        // The row's left side is the function RESULT, so its declared type is
+        // known here and is the right source. A term tag is not: ordinary
+        // `Integer` arithmetic in the body leaves no tag, and reading one let
+        // `(n, q) >= q` compare an `Integer` result against an `Instant`.
+        // Every operator runs it, `==` and `!=` included — those two returned
+        // before the test, and `Equate` expands ONE declared type over both
+        // sides rather than comparing the two.
+        SmtExprEncoder.SharedBaseType(op, rowType, _exprEncoder.BaseTypeOf(rhs));
+        if (op == "==") return _exprEncoder.Equate(lhs, rhs, rowType);
+        if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs, rowType));
+
+        _exprEncoder.RefuseUnorderable(op, lhs, rhs);
 
         if (lhs is ArithExpr la && rhs is ArithExpr ra)
         {
@@ -797,9 +911,37 @@ internal sealed class SmtEncoder : IDisposable
         {
             CallExpr call => EncodeCall(call, env),
             ReturnStatement ret => Encode(ret.Value, env),
+            RoundedDivisionExpr rd => EncodeExactIntegerDivision(rd, env),
             _ => throw new EncoderUnknownException(
                 $"expression form `{node.GetType().Name}` is not encoded"),
         };
+    }
+
+    /// <summary>
+    /// Exact whole-number division (#807). Z3's <c>Int</c> theory carries a
+    /// <c>div</c> that rounds toward negative infinity for a POSITIVE divisor.
+    /// That is what <c>rounded Floor to 0</c> computes at run time.
+    /// <para>
+    /// The shape comes from <see cref="ExactIntegerDivision"/>, the same owner
+    /// the refusal predicate reads. Both halves of the soundness argument are
+    /// re-checked here rather than trusted: the shape, and an integer-SORTED
+    /// left operand. A Decimal operand encodes to a Real. So the sort test
+    /// alone keeps a Real division out, whatever the gate lets through.
+    /// </para>
+    /// </summary>
+    private ArithExpr EncodeExactIntegerDivision(RoundedDivisionExpr rd, Environment env)
+    {
+        if (!ExactIntegerDivision.HasExactShape(rd))
+        {
+            throw new EncoderUnknownException(
+                $"`rounded {rd.RoundingMode} to {rd.DecimalPlaces}` is not encoded");
+        }
+        if (Encode(rd.Left, env) is not IntExpr dividend)
+        {
+            throw new EncoderUnknownException(
+                "`rounded Floor to 0` is encoded over whole numbers only");
+        }
+        return _ctx.MkDiv(dividend, (IntExpr)_ctx.MkInt(ExactIntegerDivision.PositiveDivisor(rd.Right)!.Value));
     }
 
     /// <summary>
@@ -854,6 +996,16 @@ internal sealed class SmtEncoder : IDisposable
                 var rest = _ctx.MkExtract(seq, count, remaining);
                 return _ctx.MkITE(_ctx.MkLe(count, _ctx.MkInt(0)), seq, rest);
             }
+
+            // The one time member that is linear integer arithmetic (#796,
+            // ADR-0029). A `Date` encodes as a day number. So the count of
+            // days between two of them is their difference. It carries no
+            // overflow obligation. A day number runs from year 1 to year 9999.
+            // No difference of two of them leaves the `Int64` range.
+            case "daysUntil" when arguments.Count == 1:
+                return _ctx.MkSub(
+                    AsInteger(arguments[0], env, "daysUntil"),
+                    AsInteger(member.Object, env, "daysUntil"));
 
             // The members Z3 cannot model, read off the ONE table the
             // projection encoder consults. Kept in a single place because the
@@ -919,6 +1071,8 @@ internal sealed class SmtEncoder : IDisposable
         for (int i = 0; i < callee.Params.Count; i++)
         {
             var argExpr = Encode(call.Arguments[i], env);
+            RefuseSlotMismatch(
+                argExpr, callee.Params[i], $"argument {i + 1} to `{callee.Name}`");
             // The callee body computes with its parameter as the DECLARED type;
             // seed that width so inlined arithmetic is checked at the callee's
             // width, not the caller argument's (ADR-0009).
@@ -1027,12 +1181,24 @@ internal sealed class SmtEncoder : IDisposable
         }
     }
 
+    // The PARAMETER owns the type, and a written binding type never overrides
+    // it. `EncodeAssertion` binds this constant into the enclosing function's
+    // parameter slot, so the parameter's declared type is the one the runtime
+    // computes with. Reading the binding's spelling instead retyped the input
+    // for the whole proof, and both directions were unsound. `forall (n:
+    // Instant)` over an `Integer` parameter assumed the `Instant` host range on
+    // a value that has none, so a false claim Verified. `forall (at: Integer)`
+    // over an `Instant` parameter widened the obligation back to `Int64`, so an
+    // unbounded shift Verified — the same defect this tier refuses when the
+    // binding is written without a type.
+    //
+    // A binding that names no parameter keeps its written type. That is the
+    // only case where the binding is the sole source.
     private TypeRef? ResolveBindingType(ForallBinding binding)
     {
-        if (binding.Type is not null) return binding.Type;
-        // Match by name against the enclosing function's parameters.
         var match = _function.Params.FirstOrDefault(p => p.Name == binding.Name);
-        return match?.Type;
+        if (match is not null) return match.Type;
+        return binding.Type;
     }
 
     private Sort SortForType(TypeRef typeRef)

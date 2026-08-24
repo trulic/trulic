@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
@@ -6,30 +7,27 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Refuses <c>.in(zone)</c> on a receiver that is not an <c>Instant</c> (#795,
+/// Refuses a call-spelled time member the table has no row for (#795, #796,
 /// ADR-0029).
 /// <para>
-/// <c>in</c> is a reserved member-call name, so every receiver reaches the
-/// emitter. Only an <c>Instant</c> has a projection to lower. A receiver with
-/// none would emit a host member that does not exist. That is a program which
-/// passes `compile check` and fails at Roslyn, the shape #791 measures.
+/// Every call name in <see cref="TemporalMembers.CallNames"/> is reserved, so
+/// every receiver and every argument reaches the emitter. Only a row the table
+/// carries has C# to lower. A call with no row would emit a host member that
+/// does not exist. That is a program which passes `compile check` and fails at
+/// Roslyn, the shape #791 measures.
 /// </para>
 /// <para>
-/// POSITIVE determination only. The receiver's type must resolve, and it must
-/// not be an <c>Instant</c>. An unresolvable receiver is not refused, because
-/// declining only un-types while refusing states a fault that may not be
-/// there.
+/// Three questions, in this order. The argument COUNT is syntactic, so it is
+/// known where no type is. The RECEIVER decides which row applies. The
+/// ARGUMENT type then decides whether that row's C# takes the value given.
+/// </para>
+/// <para>
+/// POSITIVE determination only. A type that does not resolve is not refused.
+/// Declining only un-types. Refusing states a fault that may not be there.
 /// </para>
 /// </summary>
 public static class TemporalMemberAnalyzer
 {
-    private const string Projection = "in";
-
-    /// <summary>The projection takes exactly one <c>Zone</c>. Read from the
-    /// table that owns the member rather than written down again.</summary>
-    private static readonly int ProjectionArity =
-        TemporalMembers.Of("Instant", Projection)!.Value.Arity;
-
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
@@ -40,45 +38,103 @@ public static class TemporalMemberAnalyzer
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
             foreach (var site in BoundSites.Collect(
-                root.Node, root.Scope, analysis, [], IsProjectionCall))
+                root.Node, root.Scope, analysis, [], IsTemporalMemberCall))
             {
                 var call = (CallExpr)site.Node;
-                var target = (MemberAccessExpr)call.Target;
-
-                // ARITY FIRST, because an argument count is syntactic. It is
-                // known even where the receiver's type is not, so this fires on
-                // a receiver the rule below declines to judge — and without it
-                // `at.in()` reaches the emitter and names a host member that
-                // does not exist.
-                if (call.Arguments.Count != ProjectionArity)
-                {
-                    diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.ProjectionArity,
-                        $"`.in` takes exactly one `Zone`, and `"
-                        + $"{ExpressionTypes.DescribeInput(target.Object)}.in` is given "
-                        + $"{call.Arguments.Count}. A rule states its zone one time, and the "
-                        + "components then hang off the `DateTime` it gives.",
-                        DiagnosticSeverity.Error,
-                        call.Location));
-                    continue;
-                }
-
-                var receiver = ExpressionTypes.BaseTypeOf(target.Object, site.Scope, analysis);
-                if (receiver is null or "Instant") continue;
-
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.ProjectionReceiverIsNotAnInstant,
-                    $"`.in(zone)` projects an `Instant` onto a civil label, and "
-                    + $"`{ExpressionTypes.DescribeInput(target.Object)}` is a `{receiver}`. "
-                    + "A `Date`, a `Time` and a `DateTime` carry no zone already, so they need "
-                    + "no projection.",
-                    DiagnosticSeverity.Error,
-                    call.Location));
+                Check(call, (MemberAccessExpr)call.Target, site.Scope, analysis, diagnostics);
             }
         }
         return diagnostics;
     }
 
-    private static bool IsProjectionCall(AstNode node) =>
-        node is CallExpr { Target: MemberAccessExpr { MemberName: Projection } };
+    private static void Check(
+        CallExpr call,
+        MemberAccessExpr target,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
+    {
+        var name = target.MemberName;
+        var subject = ExpressionTypes.DescribeInput(target.Object);
+
+        // ARITY FIRST, because an argument count is syntactic. It is known
+        // where the receiver's type is not. So this fires on a receiver the
+        // rule below declines to judge. Without it `at.in()` reaches the
+        // emitter and names a host member that does not exist.
+        if (TemporalMembers.ArityOf(name) is { } arity && call.Arguments.Count != arity)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.TemporalMemberArity,
+                $"`.{name}` takes exactly {arity} {Argument(name)}, and `{subject}.{name}` is "
+                + $"given {call.Arguments.Count}. {Remedy(name)}",
+                DiagnosticSeverity.Error,
+                call.Location));
+            return;
+        }
+
+        var receiver = ExpressionTypes.BaseTypeOf(target.Object, scope, analysis);
+        if (receiver is null) return;
+
+        if (TemporalMembers.Of(receiver, name) is not { } member)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.TemporalMemberReceiver,
+                $"`.{name}` is defined on {Carriers(name)}, and `{subject}` is a `{receiver}`. "
+                + Remedy(name),
+                DiagnosticSeverity.Error,
+                call.Location));
+            return;
+        }
+
+        if (member.Argument is null || call.Arguments.Count == 0) return;
+        var given = ExpressionTypes.BaseTypeOf(call.Arguments[0], scope, analysis);
+        if (given is null || given == member.Argument) return;
+
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.TemporalMemberArgument,
+            $"`.{name}` takes {Article(member.Argument)} `{member.Argument}`, and "
+            + $"`{ExpressionTypes.DescribeInput(call.Arguments[0])}` is "
+            + $"{Article(given)} `{given}`.",
+            DiagnosticSeverity.Error,
+            call.Location));
+    }
+
+    /// <summary>The argument type a member takes, read from the table so the
+    /// message names it rather than a count alone.</summary>
+    private static string Argument(string name) =>
+        TemporalMembers.ArgumentOf(name) is { } type ? $"`{type}`" : "argument";
+
+    /// <summary>The receiver types a member is defined on, read from the table
+    /// and rendered as English.</summary>
+    private static string Carriers(string name)
+    {
+        var receivers = TemporalMembers.ReceiversCarrying(name)
+            .Select(r => $"{Article(r)} `{r}`")
+            .ToList();
+        return receivers.Count == 1
+            ? receivers[0]
+            : string.Join(", ", receivers.Take(receivers.Count - 1)) + " and " + receivers[^1];
+    }
+
+    /// <summary>
+    /// What the author can write instead. One sentence for each call-spelled
+    /// member, because the advice that lands is the one that names the domain.
+    /// A member with no entry adds no sentence, rather than a general one that
+    /// helps nobody.
+    /// </summary>
+    private static string Remedy(string name) => name switch
+    {
+        "in" => "A `Date`, a `Time` and a `DateTime` carry no zone already, so they need no "
+            + "projection.",
+        "daysUntil" => "Two calendar days count the days between them. Subtract two `Instant` "
+            + "values for the window between them.",
+        _ => string.Empty,
+    };
+
+    private static string Article(string typeName) =>
+        typeName.Length > 0 && "AEIOU".IndexOf(typeName[0]) >= 0 ? "an" : "a";
+
+    private static bool IsTemporalMemberCall(AstNode node) =>
+        node is CallExpr { Target: MemberAccessExpr member }
+        && TemporalMembers.CallNames.Contains(member.MemberName);
 }

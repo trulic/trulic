@@ -51,6 +51,7 @@ public class IntrinsicReferenceTableTests
             ["toLower"] = ("String", "Lowercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2)"),
             ["toUpper"] = ("String", "Uppercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2)"),
             ["in"] = ("Instant", "The civil label an instant carries in an explicit `Zone` → `DateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029)"),
+            ["daysUntil"] = ("Date", "The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029)"),
         };
 
     [Fact]

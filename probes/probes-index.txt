@@ -97,6 +97,7 @@
 676-negative-minvalue-literal
 677-builtin-type-name-as-call-head
 678-table-cell-literal-typing
+678-table-cell-temporal-literal
 679-alias-typed-subpattern
 680-pattern-head-not-the-subject
 680-payload-alias-out-of-scope
@@ -160,6 +161,16 @@
 795-zone-tag-declaration
 795-zone-trait-declaration
 795-zone-value-receiver
+796-alias-over-a-timeline-type
+796-date-division-and-addition
+796-date-span-over-the-whole-domain
+796-days-until-argument-type
+796-days-until-receiver
+796-instant-shift-past-the-host-range
+796-rejecting-callee-timeline-arithmetic
+796-window-scaled-by-a-decimal
+796-zone-projection-argument-type
+834-parenless-intrinsic-on-its-own-receiver
 838-real-term-in-an-integer-slot
 839-a-capability-label-in-any-casing
 839-a-claim-references-an-unquantified-parameter

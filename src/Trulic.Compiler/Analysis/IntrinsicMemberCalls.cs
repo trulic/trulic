@@ -16,8 +16,8 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public static class IntrinsicMemberCalls
 {
-    private static readonly HashSet<string> Names = new(StringComparer.Ordinal)
-    {
+    private static readonly string[] CollectionAndStringNames =
+    [
         "add", "contains", "containsKey", "get", "set",
         "map", "filter", "sort", "split",
         "fold", "reduce", "any", "exists", "some", "all", "forall", "every",
@@ -25,12 +25,14 @@ public static class IntrinsicMemberCalls
         "take", "drop", "reverse",
         "keys", "values",
         "toLower", "toUpper",
-        // The projection from the timeline to a civil label (#795, ADR-0029).
-        // Its receiver must be an `Instant`, which this set does not judge —
-        // `TemporalMemberAnalyzer` refuses every other receiver, and
-        // `TemporalMembers` owns the lowering.
-        "in",
-    };
+    ];
+
+    // The call-spelled time members (ADR-0029) are READ from the table that
+    // owns them, rather than written down again. A row added there is reserved
+    // here with no edit. This set judges no receiver —
+    // `TemporalMemberAnalyzer` refuses every receiver the table has no row for.
+    private static readonly HashSet<string> Names =
+        new(CollectionAndStringNames.Concat(TemporalMembers.CallNames), StringComparer.Ordinal);
 
     /// <summary>
     /// The intrinsics whose result is <c>Boolean</c>, regardless of the

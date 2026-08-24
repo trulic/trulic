@@ -1717,6 +1717,12 @@ public static class ExpressionEmitter
         // cast the left operand so C# does not perform integer division.
         if (bin.Operator == "/")
             return $"((decimal)({left}) / ({right}))";
+        // A window times a whole count multiplies TICKS. C# would otherwise
+        // convert the count to a `double` and drop ticks (#796). The shape
+        // comes from the analysis tier, which is the one that types the
+        // operands.
+        if (bin.Operator == "*" && TemporalShapeOf(bin, 0) is { } scaling)
+            return FormatTemporal(scaling, left, right);
         // Integer arithmetic is guarded (language reference, "Integer" / Int32 /
         // Int64): `checked` turns an overflow into a thrown OverflowException
         // rather than a silent wraparound. It is a no-op for `decimal` (which
@@ -1868,7 +1874,8 @@ public static class ExpressionEmitter
     /// <summary>The names <see cref="EmitCall"/> lowers through a branch of its
     /// own rather than a dispatch table.</summary>
     private static readonly string[] BespokeLoweredMethods =
-        ["split", "length", "text", "toLower", "toUpper", "in"];
+        [.. new[] { "split", "length", "text", "toLower", "toUpper" }
+            .Concat(Analysis.TemporalMembers.CallNames)];
 
     /// <summary>The case mappings and the runtime member each lowers to.</summary>
     private static readonly Dictionary<string, string> CaseMappingMethods = new()

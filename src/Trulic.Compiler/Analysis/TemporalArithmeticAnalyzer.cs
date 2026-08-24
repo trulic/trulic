@@ -16,13 +16,16 @@ namespace Trulic.Compiler.Analysis;
 /// be a second reading of the same question.</para>
 ///
 /// <para>Refusing is what this rule buys, and each refused shape fails
-/// differently without it. <c>Duration * Integer</c> COMPILES. C# converts the
-/// <c>long</c> to a <c>double</c> implicitly, and <c>TimeSpan</c> defines
+/// differently without it. <c>Duration * Decimal</c> COMPILES. C# converts the
+/// <c>decimal</c> to a <c>double</c> implicitly, and <c>TimeSpan</c> defines
 /// <c>operator *(TimeSpan, double)</c>. The value survives an unstated
 /// conversion. <c>Duration + Instant</c>, <c>Duration - Instant</c> and
 /// <c>Duration + Integer</c> reach the author as CS0019 from generated code.
 /// That names a C# type nothing in the source spells. Both are answers the
 /// language never gave.</para>
+/// <para>A whole count is the one scaling the language defines.
+/// <c>Duration * Integer</c> lowers through <c>TimeSpan.FromTicks</c> over a
+/// checked tick multiply, so no <c>double</c> is on the path (#796).</para>
 ///
 /// <para>Positive determination on BOTH operands. An operand the binder cannot
 /// type declines, because over-fire is the expensive failure for a
@@ -165,13 +168,20 @@ public static class TemporalArithmeticAnalyzer
             + "for the earlier instant, or `Instant - Instant` for the window between two",
         ("+" or "-", "Instant", "Instant") =>
             "Two instants subtract to the `Duration` between them; they do not add",
-        ("*" or "/" or "%", _, _) =>
-            "Scaling a window needs a unit rule this language does not define (#675). "
-            + "Add or subtract `Duration` values instead",
+        ("*", "Duration", _) or ("*", _, "Duration") =>
+            "A window scales by a whole count — write `Duration * Integer`, or `Integer * "
+            + "Duration`",
+        ("*" or "/" or "%", "Instant", _) or ("*" or "/" or "%", _, "Instant") =>
+            "An instant is a point on the timeline and it does not scale. Subtract two instants "
+            + "for the window between them",
+        ("/" or "%", _, _) =>
+            "Dividing a window needs a rounding rule this language does not define. Multiply a "
+            + "window by a whole count instead",
         ("<" or "<=" or ">" or ">=", _, _) => ComparisonRemedy(left, right),
         _ =>
             "The defined operations are `Instant + Duration`, `Instant - Duration`, "
-            + "`Duration + Duration`, `Duration - Duration` and `Instant - Instant`",
+            + "`Duration + Duration`, `Duration - Duration`, `Instant - Instant` and "
+            + "`Duration * Integer`",
     };
 
     /// <summary>

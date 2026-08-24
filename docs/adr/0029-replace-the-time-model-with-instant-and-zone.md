@@ -51,7 +51,7 @@ The pair IS the provability split, and that is why there are two types.
 
 | Type | Means | Proof tier |
 | :--- | :--- | :--- |
-| `Duration` | an exact count of ticks | `IntSort` after #796 — discharges |
+| `Duration` | an exact count of ticks | `IntSort` since #796 — discharges |
 | `CalendarDuration` | years, months and days | uninterpreted — refuses |
 
 ## Why the rename
@@ -151,25 +151,108 @@ renders into the doc artifact. A business reader then sees which zone
 | `Duration` | `IntSort` | ticks | timeline arithmetic discharges |
 | `Date` | `IntSort` | days from the epoch day | day counting discharges |
 | `Time` | `IntSort` | ticks from midnight | comparison discharges |
-| `DateTime` | `IntSort` | ticks from the epoch day at midnight | ordering and `Duration` arithmetic discharge |
+| `DateTime` | `Uninterpreted` | — | equality holds; arithmetic and ordering refuse |
 | `CalendarDuration` | `Uninterpreted` | — | month work refuses |
 | `Zone` | `Uninterpreted` | — | zone work refuses |
 
 One tick is 100 nanoseconds. The epoch is `1970-01-01T00:00:00Z`, and the epoch
 day is `1970-01-01`.
 
-A `DateTime` is a `Date` and a `Time`, and both take `IntSort`. So the compound
-takes `IntSort` as well. Its count is a civil encoding, and it names no zone.
-Ordering over it is linear. A `Duration` added to a zoneless label reads no zone
-and no daylight-saving rule, so that stays linear too.
+A `DateTime` is a `Date` and a `Time`, and both take `IntSort`. So an earlier
+revision gave the compound `IntSort` too, counting ticks from the epoch day.
+That was wrong, and #831 reverted it.
+
+The count is not the value. C# converts a `System.DateTime` to a
+`DateTimeOffset` implicitly, and that conversion reads `TimeZoneInfo.Local`. So
+it shifts the ticks by the machine offset, and it throws at the top of the
+range. A `DateTime` on `IntSort` therefore shares a tick line with `Instant`
+that the host does not honour. A proof that mixed the two reported `Verified`
+under `TZ=UTC`, and its own `verify` row failed under `TZ=Asia/Tokyo`.
+
+The conversion is also the one this ADR already says must take a `Zone` and may
+reject — see *Up to the timeline rejects* above, and ADR-0022 on the machine
+zone. Nothing refuses a `DateTime` in an `Instant` position yet, so the SMT tier
+declines the whole name until a rule does.
+
+The name still carries an uninterpreted sort, so EQUALITY over it discharges. A
+`System.DateTime` compared with another is `System.DateTime.Equals`, and no
+offset conversion runs. Z3's `=` over two elements of one uninterpreted sort
+says exactly that. Arithmetic and ordering are what refuse, and each names the
+type rather than a solver sort.
 
 Timeline arithmetic is linear integer arithmetic, so it discharges. Civil
 conversion and zone conversion are not linear integer arithmetic, so they
 refuse. The refusal follows [design-philosophy §6](../design-philosophy.md),
 *Refuse Rather Than Pretend*.
 
-`SmtEncodingPolicy.trulic` holds the mapping. Each of these seven names falls to
-`Uninterpreted` there today.
+`SmtEncodingPolicy.trulic` holds the mapping. #796 landed five `IntSort` rows
+there, and #831 took `DateTime` back off. `CalendarDuration`, `Zone` and
+`DateTime` fall to the default arm.
+
+The encoder also assumes each timeline input inside its host range, and it uses
+the same table on both sides of the discharge.
+
+On the input side the range restricts the quantified domain. Without it a
+difference of two dates reads as an overflow no run can reach, and the
+defect-freedom side-condition refuses the obligation (ADR-0009). The goal side
+takes the same assumption, and defect-freedom then inherits it from there. A
+claim true of every `Date` must not fail on a day number ten thousand years
+before `DateOnly.MinValue`.
+
+The footing is the host type's representation. No `DateOnly`, `TimeOnly`,
+`System.DateTime` or `DateTimeOffset` value lies outside the asserted range.
+That fact alone carries the bound. Every emitted member also normalises an
+`Instant` parameter with `ToUniversalTime()` on entry (ADR-0022). So the
+encoded ticks are UTC ticks.
+ADR-0008 keeps `Integer` over ℤ, and that stays. An out-of-width `Integer`
+throws at run time, so it is a reachable defect the checked-overflow contract
+reconciles. An out-of-range `Date` is a value the host cannot represent.
+
+The range is asserted on the quantified inputs only, and never on a derived
+term. No timeline literal is encoded either, so these constants are the only
+concrete anchors a timeline proof has.
+
+A `forall` binding usually NAMES a parameter. The range is then read from that
+parameter's declared type. A binding may instead name none, and it carries a
+written type.
+
+The SLOT decides. A row writes an expression into each parameter position, and
+that position owns the type. A `verify` row reaches Roslyn, which rejects a row
+filling a `long` slot with a `DateTimeOffset`. A `proof` row is never emitted,
+so nothing type-checks it.
+
+The test is the NAME, not the range. Two timeline names may carry one range and
+still differ in the arithmetic table, so a row whose expression NAMES a
+different timeline type from its slot is REFUSED. So is one the encoder cannot
+type at all. Two names off the timeline still meet.
+
+There is NO exception. An earlier revision exempted `{Instant, DateTime}`,
+reasoning that C# converts the pair implicitly and converts no other. That read
+"the host compiles it" as "the host preserves it", and the section above says
+why it does not. The exemption is gone, and so is the `IntSort` row that made
+the pair reachable.
+
+Every disagreement between two timeline names is refused, at a slot, at a
+comparison, and where an `if` merges its two branches. An `if` whose branches
+have NO common sort refuses as well, naming the two types, rather than letting
+the solver report incompatible sorts. Two arithmetic branches always have one:
+Z3 coerces an `Int` to a `Real` exactly, and the emitted C# widens the `long` to
+a `decimal` exactly, so an `Integer` beside a `Decimal` still discharges.
+
+A timeline FIELD is not a quantified input. It is an uninterpreted projection,
+so it takes the same range as a domain axiom.
+
+On the obligation side the range is what a timeline result is checked against.
+An `Instant` holds about 34 times less than an `Int64`, and `checked` does not
+reach `DateTimeOffset.op_Addition`. So an unbounded `Instant + Duration` must
+refuse. The obligation reads the RESULT type, from the same table
+`TemporalArithmeticAnalyzer` reads. `Instant - Instant` therefore keeps the
+whole `Int64` range, because a `Duration` really does span it.
+
+The timeline travels with the encoded term, so every node that builds a term
+must carry it. A conditional does, and a callee whose body is an `if` inlines to
+that same conditional. `TemporalDomainTests` crosses the feed against the bound,
+so a node that drops the timeline fails there.
 
 ## The zone data is bundled and versioned
 

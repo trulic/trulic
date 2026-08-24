@@ -100,6 +100,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   context's forwarded expression, the hover doc — and every one of them is now
   crossed with the DECLARED set, so a capability added to the policy fails the
   gate until each seam carries it.
+- **BREAKING: the time types reach the `IntSort` family, so timeline arithmetic
+  is PROVABLE** (#796, #807, ADR-0029). A rule whose body subtracted two
+  instants ran, and it could not carry a `proof` block at all. The encoder had
+  no arithmetic for an uninterpreted sort, so the obligation reported
+  `TRULIC3007` and the build failed.
+  **`Instant`, `Duration`, `Date` and `Time` now encode as whole numbers.**
+  `Instant` counts ticks from the 1970 epoch. `Duration` counts ticks.
+  `Date` counts days from the epoch day, and `Time` counts ticks from midnight.
+  `CalendarDuration` and `Zone` stay uninterpreted, because month work and zone
+  work are not linear integer arithmetic.
+  **`DateTime` stays uninterpreted too, and that is deliberate.** A `DateTime`
+  counts ticks like an `Instant`, so an earlier revision gave it a row. C#
+  converts a `System.DateTime` to a `DateTimeOffset` implicitly, and that
+  conversion reads `TimeZoneInfo.Local`: it shifts the ticks by the machine
+  offset, and it throws at the top of the range. So the two names never shared
+  one tick line. Arithmetic and ordering over a `DateTime` now refuse, and each
+  reason names the type rather than a Z3 sort. Equality still discharges: two
+  `System.DateTime` values compare with `Equals`, and no offset conversion runs.
+  **The host range of a timeline type is read on BOTH sides of the discharge.**
+  It restricts the quantified domain, so a difference of two dates cannot
+  overflow and a claim true of every `Date` does not fail on a day number the
+  type excludes. The footing is the host type's representation: no `DateOnly`,
+  `TimeOnly`, `System.DateTime` or `DateTimeOffset` value lies outside the
+  range, and every emitted member normalises an `Instant` parameter with
+  `ToUniversalTime()` on entry (ADR-0022). A timeline FIELD carries the range
+  as a domain axiom, because a field read is a projection rather than a
+  quantified input. The SLOT a `proof` row fills owns the host range. A row
+  that writes an `Instant` into an `Integer` position is REFUSED, and so is a
+  comparison between two different host ranges. A `proof` row is never emitted,
+  so Roslyn does not type-check it the way it checks a `verify` row.
+  The range is also what a timeline RESULT is checked against, so an unbounded
+  `Instant + Duration` refuses instead of promising defect-freedom. An
+  `Instant` holds about 34 times less than an `Int64`, and `checked` does not
+  reach `DateTimeOffset` addition. The timeline travels with the encoded term,
+  so an instant reaching the operator through an `if`, or through a callee
+  whose body is an `if`, is checked against the same range as a direct one. An
+  `if` whose branches have NO common sort refuses, and names both types. Two
+  arithmetic branches always have one, so an `Integer` beside a `Decimal` still
+  discharges — both coercions are exact.
+  `Instant - Instant` keeps the whole `Int64` range, because a `Duration`
+  really does span it. The refusal hint names the timeline, not `Int64`.
+  A `proof` over `at.in(zone)` refuses, and the reason names the zone table
+  rather than a Z3 sort.
+  **`Date.daysUntil(Date)` counts calendar days.** It is total and exact. It is
+  negative when the argument is the earlier day. The proof tier discharges
+  it. A call-spelled time member on a receiver the table has no row for is
+  `TRULIC2111`. A wrong argument count is `TRULIC2112`. An argument of the
+  wrong type is the new **`TRULIC2113`**. `TRULIC2111` and `TRULIC2112` now
+  answer for every call-spelled time member rather than for `.in` alone.
+  **`Duration * Integer` is defined, in both operand orders.** #788 refused it
+  because C# converts a `long` to a `double` without a cast, and
+  `TimeSpan` defines `operator *(TimeSpan, double)`. The lowering multiplies
+  TICKS under a checked multiply instead. The product keeps every tick past
+  2^53, and an overflow throws. `Duration / Integer` stays refused: dividing a
+  window needs a rounding rule the language does not define.
+  **A whole-number division is exact at the proof tier** (#807). The refusal
+  predicate read no operand type. So an `Integer` rounded division was refused
+  for a reason naming the Decimal→Real encoding, which is false there.
+  `n / k rounded Floor to 0` over a whole number by a positive whole literal now
+  encodes to Z3's `Int` division and discharges. The remainder is
+  `n - (n / k rounded Floor to 0) * k`, which discharges through the same
+  encoding; there is still no `%` token. Every other mode still refuses. So
+  does every other scale, and every `Decimal` rounded division. Each one states
+  a reason true of it.
+  **A `Duration` rule gains mutation coverage.** The generator excluded every
+  window from an arithmetic swap. The exclusion is retired. The swap now asks
+  the temporal table whether both operators denote one type.
+  `Duration + Duration` and `Instant + Duration` yield variants.
+  `Instant - Instant` correctly does not.
+  Two binder fixes ride with it. A `forall` binding with no written type now
+  inherits the enclosing function's parameter type. That stops `.in(zone)`
+  inside a `proof` row reporting a false `TRULIC2111`. An `==` now asks the
+  declared-equality policy for the operands' TYPE NAME. It read the SORT
+  before, so a declared `union Duration` borrowed Z3's `=`. It refuses again.
+  The type name reaches a top-level `==` and a proof row as well as a field.
+
 - **BREAKING: `Zone`, `DayOfWeek` and the civil components** (#795, ADR-0029).
   A rule could not read a calendar. The host computed "is this Sunday after
   02:00 in Stockholm" and passed the answer in. The rule now states the

@@ -368,7 +368,7 @@ public class TimeTypeSetTests
     [Theory]
     [InlineData("a: Instant, d: Duration", "a >= d", "Instant", "Duration")]
     [InlineData("a: Instant, d: Duration", "d + a", "Duration", "Instant")]
-    [InlineData("d: Duration, n: Integer", "d * n", "Duration", "Integer")]
+    [InlineData("d: Duration, a: Instant", "d * a", "Duration", "Instant")]
     public void AGenuineMixup_StillReportsTheTemporalRefusal(
         string parameters, string body, string left, string right)
     {

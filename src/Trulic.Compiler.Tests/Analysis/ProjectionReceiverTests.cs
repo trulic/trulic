@@ -8,15 +8,16 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// `.in(zone)` crossed against every receiver the built-in vocabulary offers
-/// (#795, ADR-0029).
+/// Every call-spelled time member crossed against every receiver the built-in
+/// vocabulary offers (#795, ADR-0029).
 /// <para>
 /// The receiver is the discriminator the projection keys on, so it is an axis
-/// rather than a sample. The axis is DERIVED from
-/// <c>SymbolTable.AllBuiltInTypeNames</c>, so a scalar added later crosses this
-/// rule with no edit here. Exactly one receiver is clean, and the count is
-/// asserted — an existence check would pass with a second receiver wrongly let
-/// through.
+/// rather than a sample. BOTH axes are DERIVED: the receivers from
+/// <c>SymbolTable.AllBuiltInTypeNames</c>, the members from
+/// <c>TemporalMembers.All</c>. A scalar or a member added later crosses this
+/// rule with no edit here. Exactly one receiver is clean for each member — its
+/// own — and the count is asserted, because an existence check would pass with
+/// a second receiver wrongly let through.
 /// </para>
 /// </summary>
 public class ProjectionReceiverTests
@@ -34,10 +35,12 @@ public class ProjectionReceiverTests
         _ => name,
     };
 
-    public static TheoryData<string> Receivers()
+    public static TheoryData<string, string> Receivers()
     {
-        var data = new TheoryData<string>();
-        foreach (var name in Axis()) data.Add(name);
+        var data = new TheoryData<string, string>();
+        foreach (var member in CallSpelled())
+            foreach (var name in Axis())
+                data.Add(member.Name, name);
         return data;
     }
 
@@ -46,13 +49,25 @@ public class ProjectionReceiverTests
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToArray();
 
+    // A zero-argument component is an ordinary member access, so only the
+    // call-spelled rows carry a receiver refusal to cross.
+    private static TemporalMembers.Member[] CallSpelled() =>
+        TemporalMembers.All
+            .Where(m => m.Arity > 0)
+            .OrderBy(m => m.Name, StringComparer.Ordinal)
+            .ToArray();
+
+    private static TemporalMembers.Member MemberNamed(string name) =>
+        CallSpelled().Single(m => m.Name == name);
+
     [Theory]
     [MemberData(nameof(Receivers))]
-    public void OnlyAnInstantAcceptsTheProjection(string receiver)
+    public void OnlyTheMembersOwnReceiverAcceptsTheCall(string memberName, string receiver)
     {
-        var reported = Refusals(receiver);
+        var member = MemberNamed(memberName);
+        var reported = Refusals(receiver, member);
 
-        if (receiver == "Instant")
+        if (receiver == member.Receiver)
         {
             Assert.Empty(reported);
             return;
@@ -69,21 +84,30 @@ public class ProjectionReceiverTests
     }
 
     /// <summary>
-    /// The full mapping, with counts. One receiver is clean and every other one
-    /// is refused, so a rule that let a second receiver through fails here even
-    /// though each single cell above would still pass.
+    /// The full mapping, with counts. One receiver is clean for each member and
+    /// every other one is refused, so a rule that let a second receiver through
+    /// fails here even though each single cell above would still pass.
     /// </summary>
-    [Fact]
-    public void TheWholeVocabularyMapsToTwoOutcomes()
+    [Theory]
+    [MemberData(nameof(Members))]
+    public void TheWholeVocabularyMapsToTwoOutcomes(string memberName)
     {
+        var member = MemberNamed(memberName);
         var axis = Axis();
         Assert.NotEmpty(axis);
 
-        var clean = axis.Where(n => Refusals(n).Count == 0).ToArray();
-        var refused = axis.Where(n => Refusals(n).Count == 1).ToArray();
+        var clean = axis.Where(n => Refusals(n, member).Count == 0).ToArray();
+        var refused = axis.Where(n => Refusals(n, member).Count == 1).ToArray();
 
-        Assert.Equal(["Instant"], clean);
+        Assert.Equal([member.Receiver], clean);
         Assert.Equal(axis.Length - 1, refused.Length);
+    }
+
+    public static TheoryData<string> Members()
+    {
+        var data = new TheoryData<string>();
+        foreach (var member in CallSpelled()) data.Add(member.Name);
+        return data;
     }
 
     /// <summary>
@@ -102,17 +126,17 @@ public class ProjectionReceiverTests
         Assert.Empty(TemporalMemberAnalyzer.Analyze(module, [module]));
     }
 
-    private static List<Diagnostic> Refusals(string receiver)
+    private static List<Diagnostic> Refusals(string receiver, TemporalMembers.Member member)
     {
         var module = TrulicParser.Parse(
             "module Test.Projection\n"
-            + $"pure Project(subject: {ParameterType(receiver)}, zone: Zone): Boolean\n"
+            + $"pure Project(subject: {ParameterType(receiver)}, arg: {member.Argument}): {member.Result}\n"
             + "{\n"
-            + "  return subject.in(zone).Date.Day > 0;\n"
+            + $"  return subject.{member.Name}(arg);\n"
             + "}");
 
         return TemporalMemberAnalyzer.Analyze(module, [module])
-            .Where(d => d.Code == DiagnosticCodes.ProjectionReceiverIsNotAnInstant)
+            .Where(d => d.Code == DiagnosticCodes.TemporalMemberReceiver)
             .ToList();
     }
 }

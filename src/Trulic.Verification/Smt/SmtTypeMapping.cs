@@ -79,6 +79,78 @@ internal static class SmtTypeMapping
     private static SeqSort SequenceSort(Context ctx) =>
         ctx.MkSeqSort(ctx.MkUninterpretedSort("ListElement"));
 
+    /// <summary>
+    /// The names ADR-0029 puts on the timeline. A value of one of these carries
+    /// a meaning the encoder's consumers read by NAME, so two of them are
+    /// interchangeable only when the names are equal.
+    /// <para>
+    /// This is the UNION of two tables that do not agree, and it must stay the
+    /// union. <see cref="TemporalDomain"/> names three, because a `Duration`
+    /// spans the whole <c>Int64</c> and needs no row.
+    /// <c>ExpressionTypes.ClassifyTemporalArithmetic</c> names two, `Instant`
+    /// and `Duration`. A rule keyed on the RANGE passed a `DateTime` into an
+    /// `Instant` slot — the ranges looked equal — and the arithmetic table then
+    /// had no row for `DateTime`, so the obligation fell back to <c>Int64</c>
+    /// and an overflowing shift reported `Verified`.
+    /// <c>TimelineNamesCoverBothTables</c> pins the union.
+    /// </para>
+    /// <para>
+    /// `DateTime` is absent, and its absence is the fix for #831 rather than an
+    /// oversight. <c>SmtEncodingPolicy.SortFamily</c> leaves the name on the
+    /// uninterpreted family, so no `DateTime` term reaches integer arithmetic
+    /// or an ordering. A name off the Int sort needs no timeline rule.
+    /// </para>
+    /// </summary>
+    public static bool IsTimelineName(string typeName) => typeName switch
+    {
+        "Instant" or "Date" or "Time" or "Duration" => true,
+        _ => false,
+    };
+
+    /// <summary>
+    /// The closed range a timeline value occupies in its own unit (ADR-0029).
+    /// Null for a name that carries no timeline domain.
+    /// <para>
+    /// A host time value cannot hold every <c>Int64</c>. A <c>Date</c> holds a
+    /// day number between year 1 and year 9999. So a difference of two dates
+    /// can never overflow. Without that fact Z3 models the input as unbounded
+    /// ℤ. It then finds an overflow no run can reach, and it refuses the
+    /// obligation on defect-freedom (ADR-0009). <c>TemporalDomainTests</c>
+    /// recomputes every bound from the host type, so the table cannot drift.
+    /// </para>
+    /// <para>
+    /// <c>Duration</c> is deliberately absent. A <c>TimeSpan</c> spans the
+    /// whole <c>Int64</c> tick range. So its domain IS the width bound the
+    /// encoder asserts already, and a row here would repeat it.
+    /// </para>
+    /// </summary>
+    public static (long Min, long Max)? TemporalDomain(string typeName) => typeName switch
+    {
+        // Ticks from the epoch, at offset zero.
+        //
+        // `System.DateTime` spans the same tick count, and an earlier revision
+        // gave `DateTime` this row for that reason. The count is not the value:
+        // C# converts a `System.DateTime` to a `DateTimeOffset` by reading
+        // `TimeZoneInfo.Local`, which shifts the ticks and throws at the top of
+        // the range. So `DateTime` carries no row here, and `SortFamily` keeps
+        // the whole name off the Int sort (#831).
+        "Instant" => (
+            System.DateTime.MinValue.Ticks - UnixEpochTicks,
+            System.DateTime.MaxValue.Ticks - UnixEpochTicks),
+        // Days from the epoch day.
+        "Date" => (
+            DateOnly.MinValue.DayNumber - UnixEpochDayNumber,
+            DateOnly.MaxValue.DayNumber - UnixEpochDayNumber),
+        // Ticks from midnight.
+        "Time" => (TimeOnly.MinValue.Ticks, TimeOnly.MaxValue.Ticks),
+        _ => null,
+    };
+
+    private static readonly long UnixEpochTicks =
+        new System.DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+
+    private static readonly int UnixEpochDayNumber = new DateOnly(1970, 1, 1).DayNumber;
+
     public static Expr Zero(Context ctx, Sort sort)
     {
         // Z3's Sort overloads `==` to compare by Z3 ast-id and is
