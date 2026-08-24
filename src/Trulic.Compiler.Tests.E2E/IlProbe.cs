@@ -58,29 +58,23 @@ internal static class IlProbe
     }
 
     /// <summary>
-    /// The <see cref="AstNode"/> subtypes every method a type declares
-    /// dispatches on, including the compiler-generated nested types that hold
-    /// iterator state machines and lambda display classes. A gate that reads
-    /// <c>GetMethods(DeclaredOnly)</c> instead misses a dispatch written inside
-    /// a lambda — <c>NumericNarrowingAnalyzer</c>'s pattern-site walk selects
-    /// its sites with <c>static n =&gt; n is MatchExpr or TableExpr</c>, whose
-    /// body lives in a display class rather than in the walk.
-    /// </summary>
-    public static HashSet<string> DispatchedAstTypeNamesDeep(Type owner)
-    {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var method in DeclaredMethodsDeep(owner))
-            foreach (var type in DispatchedAstTypesOf(method))
-                names.Add(type.Name);
-        return names;
-    }
-
-    /// <summary>
     /// The <see cref="AstNode"/> subtypes reachable from one entry point,
-    /// following calls that stay inside <paramref name="owner"/>. A gate that
-    /// reads the entry's own IL alone reports a kind as uncovered when it is
-    /// dispatched inside a helper, and reports a decline as stale when a
-    /// neutral refactor moves a <c>case</c> into one.
+    /// following calls that stay inside <paramref name="owner"/> and descending
+    /// into the compiler-generated nested types that hold a lambda body or an
+    /// iterator's switch.
+    /// <para>
+    /// REACHABILITY is what this buys over a scan of every method the type
+    /// declares. That scan also counts a helper nothing calls, so a walk
+    /// dropped from the entry point keeps its kinds inside the covered set and
+    /// the gate reading them stays green while the site has stopped being
+    /// visited.
+    /// </para>
+    /// <para>
+    /// Following calls out of the entry, and descending into nested types, are
+    /// INSURANCE rather than gaps being closed: they are what makes a kind
+    /// added inside a helper, a lambda or an iterator count on the day it is
+    /// written.
+    /// </para>
     /// </summary>
     public static HashSet<string> DispatchedAstTypeNamesFrom(MethodBase entry, Type owner)
     {

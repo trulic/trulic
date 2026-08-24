@@ -51,6 +51,22 @@ public class CitationIntegrityTests
 
     private const int LeastProbeCitations = 5;
 
+    private const int LeastSectionCitations = 200;
+
+    private static readonly Regex SectionCitation = new(@"§(\d+(?:\.\d+)*)", RegexOptions.Compiled);
+
+    private static readonly Regex NumberedHeading = new(
+        @"^#{1,6}\s+(\d+(?:\.\d+)*)\.?\s", RegexOptions.Compiled);
+
+    /// <summary>
+    /// A citation this repository does not own the numbering of. The C# spec
+    /// and the like are cited by section too, and resolving those against our
+    /// own headings would be a coincidence check.
+    /// </summary>
+    private static readonly Regex ForeignSpecification = new(
+        @"(?:C#|CLR|ECMA|ISO|Unicode|SMT-LIB)\s+(?:spec(?:ification)?\s+)?§$",
+        RegexOptions.Compiled);
+
     [Fact]
     public void EveryCitedTestTypeExists()
     {
@@ -139,6 +155,123 @@ public class CitationIntegrityTests
             + "The extractor stopped matching, so this gate proves nothing. Repair it, do not lower the floor.");
 
         Assert.True(report.Length == 0, $"A cited probe does not exist:\n{report}");
+    }
+
+    /// <summary>
+    /// The third citation form a <c>cref</c> cannot reach: a reference SECTION.
+    /// A section number is prose, so nothing resolves it, and a renumbered
+    /// heading leaves every pointer at it silently wrong.
+    ///
+    /// <para>Resolved against the headings the repository's own Markdown
+    /// declares, rather than one document's, because a citation names the
+    /// document it belongs to and several carry numbered sections. A citation
+    /// attributed to a foreign specification is skipped: we do not own that
+    /// numbering, and checking it here would assert a coincidence.</para>
+    /// </summary>
+    [Fact]
+    public void EveryCitedReferenceSection_NamesAHeading()
+    {
+        var declared = OwnDocumentSections();
+        var report = new StringBuilder();
+        var cited = 0;
+
+        foreach (var (path, line, text) in Comments())
+        {
+            foreach (Match match in SectionCitation.Matches(text))
+            {
+                if (ForeignSpecification.IsMatch(text[..match.Index] + "§"))
+                {
+                    continue;
+                }
+
+                cited++;
+                if (!declared.Contains(match.Groups[1].Value))
+                {
+                    report.AppendLine(
+                        $"{Show(path)}:{line} cites §{match.Groups[1].Value}, which no heading declares.");
+                }
+            }
+        }
+
+        Assert.True(
+            cited >= LeastSectionCitations,
+            $"Found only {cited} section citations, below the floor of {LeastSectionCitations}. "
+            + "The extractor stopped matching, so this gate proves nothing. Repair it, do not lower the floor.");
+
+        Assert.True(report.Length == 0, $"A cited reference section does not exist:\n{report}");
+    }
+
+    /// <summary>
+    /// The sections <c>docs/language-reference.md</c> declares. Exposed because
+    /// a grid may carry a reference section as DATA rather than as prose, and
+    /// one reader should answer "is that a real section?" for both.
+    /// </summary>
+    internal static HashSet<string> ReferenceSections() =>
+        SectionsDeclaredBy(Path.Combine(GoldenFile.RepoRoot(), "docs", "language-reference.md"));
+
+    /// <summary>
+    /// One section's OWN prose in <c>docs/language-reference.md</c> — from its
+    /// heading to the next heading of any level, so a subsection's text is not
+    /// borrowed by its parent. Exposed so a citation carried as DATA can be
+    /// checked for saying what the citing rule claims it says, which is the
+    /// half a bare "does the section exist" check leaves open.
+    /// </summary>
+    internal static string ReferenceSectionProse(string section)
+    {
+        var lines = File.ReadAllLines(
+            Path.Combine(GoldenFile.RepoRoot(), "docs", "language-reference.md"));
+
+        var body = new StringBuilder();
+        var inside = false;
+        foreach (var line in lines)
+        {
+            var match = NumberedHeading.Match(line);
+            if (match.Success)
+            {
+                if (inside)
+                {
+                    break;
+                }
+
+                inside = string.Equals(match.Groups[1].Value, section, StringComparison.Ordinal);
+                continue;
+            }
+
+            if (inside)
+            {
+                body.AppendLine(line);
+            }
+        }
+
+        return body.ToString();
+    }
+
+    private static HashSet<string> OwnDocumentSections()
+    {
+        var sections = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in Directory
+                     .EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories)
+                     .Where(InScope))
+        {
+            sections.UnionWith(SectionsDeclaredBy(path));
+        }
+
+        return sections;
+    }
+
+    private static HashSet<string> SectionsDeclaredBy(string path)
+    {
+        var sections = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var line in File.ReadLines(path))
+        {
+            var match = NumberedHeading.Match(line);
+            if (match.Success)
+            {
+                sections.Add(match.Groups[1].Value);
+            }
+        }
+
+        return sections;
     }
 
     /// <summary>

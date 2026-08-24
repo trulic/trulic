@@ -15,10 +15,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="Feeds"/>.
 /// </para>
 /// <para>
-/// FOUR positions ask one question: a value whose declared type is
+/// SIX positions ask one question: a value whose declared type is
 /// <c>left</c> is written where a declared slot of type <c>right</c> is
-/// required. <c>callee-return</c>, <c>body-let</c>, <c>callee-argument</c> and
-/// <c>verify-row-slot</c> must answer it the same way — they differ only in
+/// required. <c>callee-return</c>, <c>body-let</c>, <c>callee-argument</c>,
+/// <c>verify-row-slot</c>, <c>construction-field</c> and
+/// <c>example-value</c> must answer it the same way — they differ only in
 /// the host code their emitted shape draws — and
 /// <c>OperandTypeGridTests.EverySlotPosition_ClassifiesAPairTheSameWay</c>
 /// measures that against the pipeline rather than deriving it.
@@ -30,9 +31,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>row-operator</c> answers through one generic equality (#789); a
 /// <c>where-clause</c> reaches the documentation emitters and the SMT encoder,
 /// which this classifier does not compile. They are crossed here because those
-/// answers are worth pinning — crossing the merge's rule against 225 pairs is
-/// the reason the axis keeps seven values — not because they restate the slot
-/// answer.
+/// answers are worth pinning — crossing the merge's rule against every pair is
+/// the reason the axis keeps them — not because they restate the slot answer.
 /// </para>
 /// </summary>
 internal static class OperandTypeGrid
@@ -69,6 +69,8 @@ internal static class OperandTypeGrid
         "callee-argument",
         "branch-merge",
         "verify-row-slot",
+        "construction-field",
+        "example-value",
         "row-operator",
         "where-clause",
     ];
@@ -81,7 +83,7 @@ internal static class OperandTypeGrid
     /// which reads the node kinds it dispatches on out of its IL.
     /// </summary>
     public static readonly IReadOnlyList<string> Feeds =
-        ["literal", "parameter", "let", "call"];
+        ["literal", "parameter", "let", "call", "qualified-call", "member"];
 
     /// <summary>
     /// The feeds a verify-shaped ROW admits. A <c>verify</c> row and a row's
@@ -90,7 +92,8 @@ internal static class OperandTypeGrid
     /// than naming the parameters — so neither the <c>parameter</c> nor the
     /// <c>let</c> feed has a spelling there.
     /// </summary>
-    public static readonly IReadOnlyList<string> RowFeeds = ["literal", "call"];
+    public static readonly IReadOnlyList<string> RowFeeds =
+        ["literal", "call", "qualified-call", "member"];
 
     /// <summary>
     /// The feeds a <c>proof</c>'s <c>where</c> filter admits. Unlike a row, the
@@ -98,16 +101,18 @@ internal static class OperandTypeGrid
     /// <c>ExpressionRootEnumerator.QuantifiedRoots</c> seeds its scope with the
     /// owner's parameters for a proof, adds the <c>forall</c> bindings, and
     /// yields the <c>where</c> node with that scope — so a filter can name a
-    /// parameter, and the 225 cells that route reaches are exactly the ones the
+    /// parameter, and the cells that route reaches are exactly the ones the
     /// proof-tier work will move. It is still an expression with no statement
     /// list, so the <c>let</c> feed has no spelling.
     /// </summary>
-    public static readonly IReadOnlyList<string> WhereFeeds = ["literal", "parameter", "call"];
+    public static readonly IReadOnlyList<string> WhereFeeds =
+        ["literal", "parameter", "call", "qualified-call", "member"];
 
     /// <summary>Whether a position sits in a statement list, which is what the
     /// <c>let</c> and <c>parameter</c> feeds need.</summary>
     public static bool AdmitsStatementFeeds(string position) =>
-        position is "callee-return" or "body-let" or "callee-argument" or "branch-merge";
+        position is "callee-return" or "body-let" or "callee-argument" or "branch-merge"
+            or "construction-field";
 
     public static IReadOnlyList<string> FeedsFor(string position) => position switch
     {
@@ -151,7 +156,7 @@ internal static class OperandTypeGrid
     public static IReadOnlyList<(string Name, string Source)> Build(
         string position, string left, string right, string feed)
     {
-        var (decls, statements, expr) = FeedOf(feed, left);
+        var (decls, statements, expr, alsoFiles) = FeedOf(feed, left);
         var parameter = feed == "parameter" ? $"p: {left}" : "";
         var parameterRow = feed == "parameter" ? Sample(left) : "";
         // The filter's owner already names one parameter, so its fed parameter
@@ -197,7 +202,7 @@ internal static class OperandTypeGrid
                 + $"{{\n  return {Sample(right)};\n}}\n",
 
             // A call argument inside a proof's `where` filter — the position
-            // the reference calls out as reaching the claim tiers (SS4.8.4).
+            // the reference calls out as reaching the claim tiers (§4.8.4).
             // The `forall` binding is deliberately NOT the fed name: the feed
             // under test is the owner's parameter, which is in scope here only
             // because the filter's scope is seeded from it.
@@ -208,26 +213,70 @@ internal static class OperandTypeGrid
                 + $"    (n{alsoParameterRow}) == true\n  }}\n"
                 + "{\n  return n == n;\n}\n",
 
+            // A construction FIELD is a scalar landing site inside an
+            // aggregate: `NumericNarrowingAnalyzer.WalkValueSites` resolves each
+            // root construction field's declared type.
+            "construction-field" => head + Aggregate(right, Sample(right))
+                + $"pure Target({parameter}): Boolean\n"
+                + $"  verify \"the slot, not the value\" {{\n    ({parameterRow}) == true\n  }}\n"
+                + $"{{\n{statements}  let d = Doc {{ F: {expr} }};\n  return d == d;\n}}\n",
+
+            // An `example` value is the same site reached from a DECLARATION:
+            // `WalkStructureMembers` resolves it before calling `CheckValue`.
+            "example-value" => head + Aggregate(right, expr)
+                + "pure Target(): Boolean\n"
+                + "  verify \"the slot, not the value\" {\n    () == true\n  }\n"
+                + "{\n  return true;\n}\n",
+
             _ => throw new ArgumentOutOfRangeException(nameof(position), position, "No such position"),
         };
 
-        return [("Cell.trulic", source)];
+        return [.. alsoFiles, ("Cell.trulic", source)];
     }
 
-    /// <summary>The declarations, statements and expression one feed needs.</summary>
-    private static (string Decls, string Statements, string Expr) FeedOf(string feed, string left) =>
+    /// <summary>The aggregate whose one field is the scalar slot under test.</summary>
+    private static string Aggregate(string right, string value) =>
+        $"shape Doc {{\n  F: {right}\n\n  example Only {{\n    F: {value}\n  }}\n}}\n\n";
+
+    /// <summary>
+    /// The declarations, statements, expression and extra MODULES one feed
+    /// needs. The last is empty for every route but the qualified call, which
+    /// is a spelling only a second module can produce.
+    /// </summary>
+    private static (string Decls, string Statements, string Expr,
+        IReadOnlyList<(string Name, string Source)> Files) FeedOf(string feed, string left) =>
         feed switch
         {
-            "literal" => ("", "", Sample(left)),
-            "parameter" => ("", "", "p"),
-            "let" => ("", $"  let fed: {left} = {Sample(left)};\n", "fed"),
-            "call" => (
-                $"pure Source(): {left}\n  verify \"the source's own value\" {{\n"
-                + $"    () == {Sample(left)}\n  }}\n{{\n  return {Sample(left)};\n}}\n\n",
+            "literal" => ("", "", Sample(left), []),
+            "parameter" => ("", "", "p", []),
+            "let" => ("", $"  let fed: {left} = {Sample(left)};\n", "fed", []),
+            "call" => (Source(left), "", "Source()", []),
+
+            // A qualified call resolves through a different branch of
+            // `ExpressionTypes.ResolveDeclaredType` than a bare one — the
+            // callee's return type is read from the IMPORT index (#603).
+            "qualified-call" => (
+                $"import {LibModule} as Lib\n\n",
                 "",
-                "Source()"),
+                "Lib.Source()",
+                [("Lib.trulic", $"module {LibModule}\n\n" + Source(left))]),
+
+            // A member read: the field's declared type answers, through the
+            // resolver's member branch rather than a callee's signature.
+            "member" => (
+                $"shape Holder {{\n  F: {left}\n\n  example Only {{\n    F: {Sample(left)}\n  }}\n}}\n\n",
+                "",
+                $"Holder {{ F: {Sample(left)} }}.F",
+                []),
+
             _ => throw new ArgumentOutOfRangeException(nameof(feed), feed, "No such feed"),
         };
+
+    private const string LibModule = "Test.OperandGridLib";
+
+    private static string Source(string left) =>
+        $"pure Source(): {left}\n  verify \"the source's own value\" {{\n"
+        + $"    () == {Sample(left)}\n  }}\n{{\n  return {Sample(left)};\n}}\n\n";
 
     private static string Sink(string right) =>
         $"pure Sink(v: {right}): Boolean\n"
