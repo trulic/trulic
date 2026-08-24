@@ -30,8 +30,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </para>
 /// <para>
 /// The oracle is a RULE rather than an enumeration, and the convention that
-/// makes that acceptable is written down in <c>AGENTS.md</c>: <c>clean</c> is
-/// the fallthrough, every rule carries its issue number as DATA
+/// makes that acceptable is written down in <c>AGENTS.md</c>: each table's
+/// fallthrough direction follows WHO OWNS THE QUESTION — which way round each
+/// of these runs is stated once, at <see cref="Predict"/> — every rule carries
+/// its issue number as DATA
 /// (<see cref="Reason"/>) so
 /// <see cref="EveryNonCleanCell_ResolvesToANamedIssue"/> can assert the
 /// linkage a listed baseline would have given by hand, and
@@ -296,6 +298,18 @@ public class OperandTypeGridTests
         "String|Date", "String|Time", "String|Uuid",
     };
 
+    /// <summary>
+    /// The three <see cref="LiteralParsesAtRuntime"/> pairs at a transition
+    /// arrow's <c>with</c>, where the host refuses the text instead. One field
+    /// walk, two answers: the <c>example</c> emitter spells a bare literal
+    /// through the string-literal scalar table and the transition emitter does
+    /// not. #854 closes the gap from the other side — when the text rule
+    /// refuses these three, both routes refuse them.
+    /// </summary>
+    private static readonly Reason LiteralRouteDisagreement = new Defect(
+        854,
+        "an `example` target-types this text into a runtime parse and a transition `with` does not, so one field walk answers two ways");
+
     private static readonly Reason RuntimeParseFromLiteral = new Defect(
         854,
         "the literal lowers to a runtime parse of a text denoting no such value, from a function declaring no rejection");
@@ -456,6 +470,17 @@ public class OperandTypeGridTests
             return Breaks("invariant-violation CS0173", "merge-common-type", MissingSlotRule);
         }
 
+        // A transition `with` reaches the same field walk as an `example` and
+        // takes the same slot rules, with one stated exception: it does not
+        // target-type a bare literal into a runtime parse.
+        if (position == "transition-update"
+            && literal
+            && LiteralParsesAtRuntime.Contains(pair))
+        {
+            return Breaks("invariant-violation CS0029",
+                "literal-not-target-typed", LiteralRouteDisagreement);
+        }
+
         if (literal && LiteralAtASlot.TryGetValue(pair, out var targetTyped))
         {
             return targetTyped == "clean"
@@ -467,7 +492,7 @@ public class OperandTypeGridTests
 
         return position switch
         {
-            "callee-return" or "body-let" => HostExplicitOnly.Contains(pair)
+            "callee-return" or "body-let" or "transition-update" => HostExplicitOnly.Contains(pair)
                 ? Breaks("invariant-violation CS0266", "slot-assignment-explicit-only", MissingSlotRule)
                 : Breaks("invariant-violation CS0029", "slot-assignment", MissingSlotRule),
             "callee-argument" or "verify-row-slot" or "construction-field" or "example-value" =>
@@ -661,8 +686,10 @@ public class OperandTypeGridTests
 
     /// <summary>
     /// The exact size of every family. AGENTS.md asks a derived grid to assert
-    /// the full mapping and exact counts; with <c>clean</c> as the fallthrough
-    /// these counts are what stops a rule from quietly absorbing a new break. A
+    /// the full mapping and exact counts; the three tables whose fallthrough is
+    /// BROKEN (<see cref="Predict"/>) name what the host ACCEPTS and so cannot
+    /// report that their population moved — these counts are the compensating
+    /// control that can. A
     /// value added to any axis produces cells the existing rules already
     /// predict, so every one of them PASSES
     /// <see cref="Cell_MatchesItsExpectedClassification"/> — the population
@@ -677,21 +704,22 @@ public class OperandTypeGridTests
     {
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
-            ["accepted"] = 1626,
-            ["accepted-inventing-a-zone"] = 44,
+            ["accepted"] = 1714,
+            ["accepted-inventing-a-zone"] = 48,
+            ["literal-not-target-typed"] = 3,
             ["literal-parsed-at-runtime"] = 21,
-            ["literal-target-typed"] = 30,
+            ["literal-target-typed"] = 32,
             ["not-classified-here"] = 1125,
-            ["slot-assignment"] = 2352,
-            ["slot-assignment-explicit-only"] = 56,
+            ["slot-assignment"] = 3134,
+            ["slot-assignment-explicit-only"] = 74,
             ["slot-argument"] = 4008,
             ["merge-common-type"] = 1176,
             ["equality-bytes-result"] = 52,
             ["equality-bytes-result-string-expectation"] = 4,
             ["equality-literal-cast"] = 60,
-            ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 7,
-            ["literal-text-" + DiagnosticCodes.ZonedDateTimeLiteral] = 7,
-            ["literal-text-" + DiagnosticCodes.DurationLiteralNotADuration] = 7,
+            ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 8,
+            ["literal-text-" + DiagnosticCodes.ZonedDateTimeLiteral] = 8,
+            ["literal-text-" + DiagnosticCodes.DurationLiteralNotADuration] = 8,
         };
 
         var actual = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -712,11 +740,11 @@ public class OperandTypeGridTests
         Assert.True(drift.Count == 0,
             "The per-family counts moved:\n  "
             + string.Join("\n  ", drift.Select(x =>
-                $"{x.Family} {(x.Got > x.Want ? "GREW above" : "SHRANK below")} {x.Want}, e.g. "
-                + string.Join("; ", CellsIn(x.Family).Take(MovedCellsShown))))
+                $"{x.Family} {(x.Got > x.Want ? "GREW above" : "SHRANK below")} {x.Want}"
+                + $" — members include {string.Join("; ", SampleOf(x.Family))}"))
             + "\nA family that grew absorbed a cell that used to be somewhere else. Move the "
             + "rule and the count together, with the issue that explains the move.\n"
-            + NewTotalsWithheld);
+            + SamplesAreNotMovers + "\n" + NewTotalsWithheld);
 
         var total = actual.Values.Sum();
         Assert.True(total == ExpectedTotalCells,
@@ -725,9 +753,49 @@ public class OperandTypeGridTests
             + $"move this figure with the reason.\n" + NewTotalsWithheld);
     }
 
-    private const int ExpectedTotalCells = 10575;
+    private const int ExpectedTotalCells = 11475;
 
     private const int MovedCellsShown = 6;
+
+    /// <summary>
+    /// Why the cells a drift names are not the cells that moved. The baseline
+    /// is a COUNT, so which cell changed family is not computable from one run
+    /// — the previous run's per-cell answer is exactly what the rule form
+    /// exists to avoid storing. Saying so is the difference between a sample
+    /// that orients a reader and a sample that sends one chasing cells nothing
+    /// happened to.
+    /// </summary>
+    private const string SamplesAreNotMovers =
+        "The cells above are SAMPLE MEMBERS of each drifted family, spread across the "
+        + "positions and feeds it covers — not the cells that moved. The baseline is a count, "
+        + "so which cell changed family cannot be computed from one run. Do not chase them.";
+
+    /// <summary>
+    /// A spread of one family's members: one cell per position and feed it
+    /// covers, rather than the first few in enumeration order — those are
+    /// always the same oldest cells and say nothing about where a family
+    /// reaches.
+    /// </summary>
+    private static IEnumerable<string> SampleOf(string family) =>
+        EveryCell()
+            .Where(c => string.Equals(
+                Predict(c.Position, c.Feed, c.Left, c.Right).Family, family, StringComparison.Ordinal))
+            .GroupBy(c => $"{c.Position}|{c.Feed}", StringComparer.Ordinal)
+            .Select(g => g.First())
+            .Take(MovedCellsShown)
+            .Select(c => $"{c.Position}|{c.Feed}|{c.Left}|{c.Right}");
+
+    /// <summary>
+    /// The same spread over the operator table, whose axes are the left name,
+    /// the operator and the right name.
+    /// </summary>
+    private static IEnumerable<string> SampleOf(
+        IEnumerable<(string Cell, string Family)> cells, string family) =>
+        cells
+            .Where(c => string.Equals(c.Family, family, StringComparison.Ordinal))
+            .GroupBy(c => c.Cell.Split(' ')[1], StringComparer.Ordinal)
+            .Select(g => g.First().Cell)
+            .Take(MovedCellsShown);
 
     /// <summary>
     /// Why a count failure names no new number. A figure a failure message
@@ -736,12 +804,6 @@ public class OperandTypeGridTests
     /// </summary>
     private const string NewTotalsWithheld =
         "The new figures are deliberately withheld: recount from the rule you changed.";
-
-    private static IEnumerable<string> CellsIn(string family) =>
-        EveryCell()
-            .Where(c => string.Equals(
-                Predict(c.Position, c.Feed, c.Left, c.Right).Family, family, StringComparison.Ordinal))
-            .Select(c => $"{c.Position}|{c.Feed}|{c.Left}|{c.Right}");
 
     // ---------------------------------------------------------------------
     // The properties the grid states about itself, measured against the
@@ -825,7 +887,7 @@ public class OperandTypeGridTests
         string[] slots =
         [
             "callee-return", "body-let", "callee-argument", "verify-row-slot",
-            "construction-field", "example-value",
+            "construction-field", "example-value", "transition-update",
         ];
         const string Feed = "call";
         Assert.All(slots, p => Assert.Contains(Feed, OperandTypeGrid.FeedsFor(p)));
@@ -934,6 +996,7 @@ public class OperandTypeGridTests
             {
                 "branch-merge", "callee-argument", "callee-return", "body-let",
                 "verify-row-slot", "construction-field", "example-value",
+                "transition-update",
             }
             .OrderBy(p => p, StringComparer.Ordinal).ToList();
         Assert.Equal(
@@ -1104,7 +1167,11 @@ public class OperandTypeGridTests
             ["CallExpr"] = ["callee-argument", "where-clause"],
             ["IfExpr"] = ["branch-merge"],
             ["ConstructExpr"] = ["construction-field"],
-            ["ShapeDecl"] = ["example-value"],
+            // Both halves of the one dispatch: `WalkStructureMembers` walks an
+            // `example` value and a transition arrow's `with` update, and a
+            // position naming only the first cannot fail when the second stops
+            // being walked.
+            ["ShapeDecl"] = ["example-value", "transition-update"],
         };
 
     private static readonly Dictionary<string, Decline> PositionDeclines = new(StringComparer.Ordinal)
@@ -1227,6 +1294,61 @@ public class OperandTypeGridTests
             "Position coverage claims kind(s) are crossed by a position no cell uses:\n  "
             + string.Join("\n  ", phantom));
     }
+
+    /// <summary>
+    /// Both halves of the one <c>ShapeDecl</c> dispatch, MEASURED. The position
+    /// axis crosses the pair at a transition <c>with</c> as well as at an
+    /// <c>example</c>, but every pair those cells carry is answered by the
+    /// host, so a cell cannot tell the day the slot owner stops walking one of
+    /// the two sites. Neither can
+    /// <see cref="EverySiteTheSlotOwnerWalks_IsCoveredByAPosition"/>: the
+    /// transition walk reaches its updates through typed properties and
+    /// type-tests no node kind of its own, so no IL read can see it leave.
+    /// <para>
+    /// A division into an integer field is the one value the owner itself
+    /// refuses, which makes it the shape whose answer comes from the walk being
+    /// there. Dropping either arm of <c>WalkStructureMembers</c> turns the
+    /// matching half of this clean.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("transition-update")]
+    [InlineData("example-value")]
+    public void EachHalfOfTheStructureWalk_RefusesADivisionIntoAnIntegerField(string half)
+    {
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", NarrowingIntoAField(half))]);
+
+        Assert.True(
+            string.Equals(
+                $"rejected [{DiagnosticCodes.DivisionResultRequiresExplicitRounding}]",
+                outcome.Render(),
+                StringComparison.Ordinal),
+            $"The `{half}` half of WalkStructureMembers no longer refuses a division into an "
+            + $"integer field — it is '{outcome.Render()}'. That site has stopped being walked, "
+            + "and the grid's cells at that position cannot see it: they are answered by the "
+            + $"host.\n{outcome.Detail}");
+    }
+
+    /// <summary>
+    /// A shape whose integer field is fed a division, reached through a
+    /// transition arrow or through an <c>example</c>. The divisor is a non-zero
+    /// literal, so the zero rule is satisfied and the narrowing is what answers.
+    /// </summary>
+    private static string NarrowingIntoAField(string half) =>
+        "module Test.StructureWalk\n\n"
+        + "union DocStatus {\n  A\n  B\n}\n\n"
+        + "pure Rate(): Decimal\n  verify \"its own value\" {\n    () == 5.00\n  }\n"
+        + "{\n  return 5.00;\n}\n\n"
+        + "shape Doc {\n  Status: DocStatus\n  F: Integer\n\n"
+        + (half == "transition-update"
+            ? "  transitions on Status {\n    Go(n: Integer) {\n      A => B\n"
+              + "        with { F: n / 2 }\n    }\n\n    Back() {\n      B => A\n    }\n\n"
+              + "    verify \"the update lands\" {\n      Go(Doc.Only, 4) is { Status: DocStatus.B }\n"
+              + "    }\n  }\n\n"
+            : "")
+        + "  example Only {\n    Status: DocStatus.A\n"
+        + $"    F: {(half == "example-value" ? "Rate() / 2" : "1")}\n  }}\n}}\n";
 
     /// <summary>
     /// The claim TIER the position axis reaches, read from the slot owner's own
@@ -1439,6 +1561,34 @@ public class OperandTypeGridTests
     }
 
     /// <summary>
+    /// The divisor names a zero guard can be WRITTEN over. <c>check b != 0</c>
+    /// is itself a comparison, so a non-numeric divisor fails the guard's own
+    /// typing and the cell says that too. Written down here rather than read
+    /// back from the numeric classifier, so this file supplies one side of
+    /// <see cref="AZeroGuard_IsWritableOverExactlyTheseDivisors"/> and the
+    /// pipeline the other.
+    /// </summary>
+    private static readonly string[] GuardableDivisors =
+        ["Decimal", "Int32", "Int64", "Integer"];
+
+    /// <summary>
+    /// One operator cell's module. The divisor is guarded for <c>/</c> and only
+    /// there: unguarded, the language's own zero rule (§4.8.3) answers before
+    /// the operand pair is typed and all sixty <c>/</c> cells collapse onto it,
+    /// leaving the pair question this axis exists to ask unmeasured.
+    /// <see cref="TheZeroGuard_AnswersBeforeThePairIsTyped"/> holds both halves
+    /// of that, so the guard cannot quietly stop being the reason.
+    /// </summary>
+    private static string OperatorCell(string left, string op, string right, bool guarded) =>
+        "module Test.CivilOperator\n\n"
+        + (guarded ? "error MathError {\n  DivideByZero\n}\n\n" : "")
+        + $"pure Op(a: {left}, b: {right}): Boolean\n"
+        + (guarded ? "  rejects MathError\n  check b != 0 rejects MathError.DivideByZero\n" : "")
+        + "  verify \"the shape of the signature, not its values\" {\n"
+        + $"    ({OperandTypeGrid.Sample(left)}, {OperandTypeGrid.Sample(right)}) == true\n  }}\n"
+        + $"{{\n  let r = a {op} b;\n  return r == r;\n}}\n";
+
+    /// <summary>
     /// What an operator over a CIVIL left operand does, as a rule with
     /// <c>invariant-violation [CS0019]</c> as the fallthrough.
     /// <para>
@@ -1453,27 +1603,25 @@ public class OperandTypeGridTests
     private static (string Render, Reason? Reason) ExpectedOperatorOutcome(
         string left, string op, string right)
     {
-        // `/` is the one operator here the LANGUAGE refuses rather than the
-        // host. The divisor is an unguarded parameter, so the zero guard
-        // answers before the operand pair is typed — `Date / Integer` is
-        // refused as an unguarded divisor, and no rule ever reaches its types.
-        if (op == "/")
-        {
-            return TemporalArithmeticOperands.Contains(right, StringComparer.Ordinal)
-                ? ($"rejected [{DiagnosticCodes.DivisionByZeroNotGuarded}, "
-                   + $"{DiagnosticCodes.UndefinedTemporalArithmetic}]",
-                   new Spec("4.8.3",
-                       "the divisor is unguarded, and the temporal refusal also recognises the right operand"))
-                : ($"rejected [{DiagnosticCodes.DivisionByZeroNotGuarded}]",
-                   new Spec("4.8.3",
-                       "the divisor is unguarded, so the zero guard answers before the pair is typed"));
-        }
-
         if (TemporalArithmeticOperands.Contains(right, StringComparer.Ordinal))
         {
             return ($"rejected [{DiagnosticCodes.UndefinedTemporalArithmetic}]",
                 new Spec("3.1", "the temporal refusal recognises the right operand"));
         }
+        // `/` converts both operands to `decimal`, so a civil left operand fails
+        // the CONVERSION rather than the operator lookup — which is the pair
+        // typing answering, now that the guard has moved the zero rule out of
+        // the way. A divisor no guard can be written over adds the guard's own
+        // inference failure, a second thing the cell says.
+        if (op == "/")
+        {
+            return (GuardableDivisors.Contains(right, StringComparer.Ordinal)
+                    ? "invariant-violation [CS0030]"
+                    : "invariant-violation [CS0030, CS0411]",
+                new Defect(835,
+                    "no Trulic rule types the pair, so the host's own conversion to `decimal` names it"));
+        }
+
         if (op == "+" && right == "String")
         {
             return ($"rejected [{DiagnosticCodes.ImplicitRendering}]",
@@ -1496,69 +1644,191 @@ public class OperandTypeGridTests
     public void AnOperatorOverACivilScalar_LandsWhereThisTableSays(
         string left, string op, string right)
     {
-        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", $$"""
-            module Test.CivilOperator
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", OperatorCell(left, op, right, guarded: op == "/"))]);
 
-            pure Op(a: {{left}}, b: {{right}}): Boolean
-              verify "the shape of the signature, not its values" {
-                ({{OperandTypeGrid.Sample(left)}}, {{OperandTypeGrid.Sample(right)}}) == true
-              }
-            {
-              let r = a {{op}} b;
-              return r == r;
-            }
-            """)]);
-
-        var (expected, _) = ExpectedOperatorOutcome(left, op, right);
+        var (expected, reason) = ExpectedOperatorOutcome(left, op, right);
         Assert.True(string.Equals(expected, outcome.Render(), StringComparison.Ordinal),
             $"`{left} {op} {right}` is '{outcome.Render()}' but the table says '{expected}'.\n"
             + "A cell that legitimately moved moves in ExpectedOperatorOutcome with the reason "
             + "that explains it. An operator that starts being ACCEPTED is the case this pin "
             + "exists for — the absence assertion it replaced could not see one.\n"
             + outcome.Detail);
+
+        // The reason is part of the cell, not commentary on it: the baseline
+        // promises reason data for every non-clean cell, and a count over
+        // renders alone cannot see a rule that stopped carrying one.
+        AssertReasonMatchesOutcome($"{left} {op} {right}", expected, reason);
     }
+
+    /// <summary>
+    /// The convention every operator cell's reason follows: a Trulic refusal
+    /// names the reference SECTION that mandates it, a host violation names the
+    /// ISSUE that owns the missing rule, and only a legitimately clean cell may
+    /// name nothing. A cell typed the other way round reads as settled
+    /// language design when it is an open defect, or the reverse.
+    /// </summary>
+    private static void AssertReasonMatchesOutcome(string cell, string render, Reason? reason)
+    {
+        if (render.StartsWith("rejected", StringComparison.Ordinal))
+        {
+            Assert.True(reason is Spec,
+                $"`{cell}` is a Trulic refusal but names {Describe(reason)} rather than a "
+                + "reference section. A refusal the language makes is mandated by the spec.");
+        }
+        else if (render.StartsWith("invariant-violation", StringComparison.Ordinal))
+        {
+            Assert.True(reason is Defect,
+                $"`{cell}` reaches the host but names {Describe(reason)} rather than an issue. "
+                + "A pair no Trulic rule governs is a defect, not settled design.");
+        }
+        else
+        {
+            Assert.True(reason is null or Defect,
+                $"`{cell}` is clean but names {Describe(reason)}. A clean cell either needs no "
+                + "reason or names the defect that makes its cleanness a breach.");
+        }
+
+        Assert.True(reason is null || !string.IsNullOrWhiteSpace(reason.What),
+            $"`{cell}` names {reason?.Id} with no explanation of what it means.");
+    }
+
+    private static string Describe(Reason? reason) => reason switch
+    {
+        null => "no reason",
+        Spec spec => $"the reference section {spec.Id}",
+        _ => $"the issue {reason.Id}",
+    };
+
+    /// <summary>
+    /// Which family an operator cell belongs to. One classifier, so the counts
+    /// below and the samples a drift names come from the same reading.
+    /// </summary>
+    private static string OperatorFamily(string render, Reason? reason)
+    {
+        if (render == "clean") return reason is null ? "clean" : "clean-unnamed-result-type";
+        if (render == $"rejected [{DiagnosticCodes.UndefinedTemporalArithmetic}]")
+            return "temporal-refusal";
+        if (render == $"rejected [{DiagnosticCodes.ImplicitRendering}]") return "implicit-rendering";
+        if (render == "invariant-violation [CS0030]") return "division-left-not-numeric";
+        if (render == "invariant-violation [CS0030, CS0411]")
+            return "division-left-not-numeric-divisor-unguardable";
+        if (render == "invariant-violation [CS0019]") return "host-refusal";
+        return "UNCLASSIFIED";
+    }
+
+    private static IEnumerable<(string Cell, string Family)> OperatorCells() =>
+        from left in CivilScalars()
+        from right in OperandTypeGrid.Names
+        from op in OperatorAxis
+        let outcome = ExpectedOperatorOutcome(left, op, right)
+        select ($"{left} {op} {right}", OperatorFamily(outcome.Render, outcome.Reason));
 
     /// <summary>
     /// The operator table's own shape: exactly these families, at these sizes.
     /// Two of the clean cells hand back a host type the language never named,
     /// and they are separated from the sixteen that are legitimately clean.
+    /// <para>
+    /// The <c>/</c> families are the ones the guarded divisor bought: with the
+    /// zero rule answering first they were one family of sixty, and none of
+    /// them said anything about the operand pair.
+    /// </para>
     /// </summary>
     [Fact]
     public void TheOperatorTable_HasExactlyTheseCounts()
     {
-        var cells = (from left in CivilScalars()
-                     from right in OperandTypeGrid.Names
-                     from op in OperatorAxis
-                     select ExpectedOperatorOutcome(left, op, right)).ToList();
-
-        var counted = new (string Family, int Want, int Got)[]
+        var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
-            ("total", 480, cells.Count),
-            ("temporal-refusal", 56,
-                cells.Count(c => c.Render == $"rejected [{DiagnosticCodes.UndefinedTemporalArithmetic}]")),
-            ("implicit-rendering", 4,
-                cells.Count(c => c.Render == $"rejected [{DiagnosticCodes.ImplicitRendering}]")),
-            ("clean", 16, cells.Count(c => c.Render == "clean" && c.Reason is null)),
-            ("clean-unnamed-result-type", 2,
-                cells.Count(c => c.Render == "clean" && c.Reason == UnnamedResultType)),
-            ("host-refusal", 342, cells.Count(c => c.Render == "invariant-violation [CS0019]")),
-            ("division-unguarded", 52,
-                cells.Count(c => c.Render == $"rejected [{DiagnosticCodes.DivisionByZeroNotGuarded}]")),
-            ("division-unguarded-temporal", 8,
-                cells.Count(c => c.Render.Contains(DiagnosticCodes.DivisionByZeroNotGuarded, StringComparison.Ordinal)
-                    && c.Render.Contains(DiagnosticCodes.UndefinedTemporalArithmetic, StringComparison.Ordinal))),
+            ["clean"] = 16,
+            ["clean-unnamed-result-type"] = 2,
+            ["division-left-not-numeric"] = 16,
+            ["division-left-not-numeric-divisor-unguardable"] = 36,
+            ["host-refusal"] = 342,
+            ["implicit-rendering"] = 4,
+            ["temporal-refusal"] = 64,
         };
 
-        Assert.Equal(cells.Count, counted.Where(c => c.Family != "total").Sum(c => c.Got));
+        var cells = OperatorCells().ToList();
+        var actual = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (_, family) in cells)
+            actual[family] = actual.TryGetValue(family, out var n) ? n + 1 : 1;
 
-        var drift = counted.Where(c => c.Want != c.Got)
-            .Select(c => $"{c.Family} {(c.Got > c.Want ? "GREW above" : "SHRANK below")} {c.Want}")
+        var drift = expected.Keys.Union(actual.Keys, StringComparer.Ordinal)
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .Select(k => (Family: k,
+                Want: expected.TryGetValue(k, out var w) ? w : 0,
+                Got: actual.TryGetValue(k, out var g) ? g : 0))
+            .Where(x => x.Want != x.Got)
             .ToList();
 
         Assert.True(drift.Count == 0,
-            "The operator table's counts moved:\n  " + string.Join("\n  ", drift)
+            "The operator table's counts moved:\n  "
+            + string.Join("\n  ", drift.Select(x =>
+                $"{x.Family} {(x.Got > x.Want ? "GREW above" : "SHRANK below")} {x.Want}"
+                + $" — members include {string.Join("; ", SampleOf(cells, x.Family))}"))
             + "\nMove the rule in ExpectedOperatorOutcome and the count together, with the "
-            + "reason that explains the move.\n" + NewTotalsWithheld);
+            + "reason that explains the move.\n" + SamplesAreNotMovers + "\n" + NewTotalsWithheld);
+
+        var total = cells.Count;
+        Assert.True(total == ExpectedOperatorCells,
+            $"The operator table's total {(total > ExpectedOperatorCells ? "GREW above" : "SHRANK below")} "
+            + $"{ExpectedOperatorCells}. An axis gained or lost a value; cross it deliberately and "
+            + "move this figure with the reason.\n" + NewTotalsWithheld);
+    }
+
+    private const int ExpectedOperatorCells = 480;
+
+    /// <summary>
+    /// The claim the guarded divisor rests on, measured from both sides: the
+    /// zero rule answers an UNGUARDED <c>/</c> before the pair is typed, and
+    /// guarding is what lets the pair answer instead. Without this the fixture
+    /// could quietly stop guarding and sixty cells would collapse back onto one
+    /// rule while every one of them still passed.
+    /// </summary>
+    [Fact]
+    public void TheZeroGuard_AnswersBeforeThePairIsTyped()
+    {
+        var unguarded = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", OperatorCell("Date", "/", "Integer", guarded: false))]);
+
+        Assert.True(
+            string.Equals(
+                $"rejected [{DiagnosticCodes.DivisionByZeroNotGuarded}]",
+                unguarded.Render(),
+                StringComparison.Ordinal),
+            "An unguarded `Date / Integer` is no longer answered by the zero rule (§4.8.3), so "
+            + $"the guard in OperatorCell may no longer be what these cells measure.\n{unguarded.Detail}");
+
+        var guarded = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", OperatorCell("Date", "/", "Integer", guarded: true))]);
+
+        Assert.False(
+            guarded.Render().Contains(DiagnosticCodes.DivisionByZeroNotGuarded, StringComparison.Ordinal),
+            "The guard no longer satisfies the zero rule, so the `/` cells are measuring it again "
+            + $"rather than the operand pair.\n{guarded.Detail}");
+    }
+
+    /// <summary>
+    /// The set above, against the pipeline: exactly the divisors a zero guard
+    /// COMPILES over. A name that gains or loses a numeric reading moves this
+    /// list and the two <c>/</c> family counts together.
+    /// </summary>
+    [Fact]
+    public void AZeroGuard_IsWritableOverExactlyTheseDivisors()
+    {
+        var writable = OperandTypeGrid.Names.Where(name =>
+        {
+            var source = "module Test.CivilOperator\n\n"
+                + "error MathError {\n  DivideByZero\n}\n\n"
+                + $"pure G(b: {name}): Boolean\n"
+                + "  rejects MathError\n  check b != 0 rejects MathError.DivideByZero\n"
+                + "  verify \"the guard's own typing\" {\n"
+                + $"    ({OperandTypeGrid.Sample(name)}) == true\n  }}\n"
+                + "{\n  return true;\n}\n";
+            return InvariantClassifier.ClassifySources([("Cell.trulic", source)]).Render() == "clean";
+        }).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(GuardableDivisors, writable);
     }
 
     /// <summary>

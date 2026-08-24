@@ -71,6 +71,7 @@ internal static class OperandTypeGrid
         "verify-row-slot",
         "construction-field",
         "example-value",
+        "transition-update",
         "row-operator",
         "where-clause",
     ];
@@ -228,6 +229,12 @@ internal static class OperandTypeGrid
                 + "  verify \"the slot, not the value\" {\n    () == true\n  }\n"
                 + "{\n  return true;\n}\n",
 
+            // The same field walk reached through a transition ARROW rather than
+            // an `example`: `WalkStructureMembers` hands both to
+            // `CheckFieldAssignment`, so a position crossing only the example
+            // half cannot tell the day one of the two stops being walked.
+            "transition-update" => head + TransitionUpdate(right, expr),
+
             _ => throw new ArgumentOutOfRangeException(nameof(position), position, "No such position"),
         };
 
@@ -237,6 +244,59 @@ internal static class OperandTypeGrid
     /// <summary>The aggregate whose one field is the scalar slot under test.</summary>
     private static string Aggregate(string right, string value) =>
         $"shape Doc {{\n  F: {right}\n\n  example Only {{\n    F: {value}\n  }}\n}}\n\n";
+
+    /// <summary>
+    /// The same aggregate, with the scalar arriving through a transition
+    /// arrow's <c>with</c> update instead of an <c>example</c>. A shape rather
+    /// than an entity, so the site reaches the slot owner through the same
+    /// <c>ShapeDecl</c> dispatch the example half does.
+    /// <para>
+    /// The happy-path row is required (TRULIC3001) and asserts the STATE
+    /// change, not the field, so it does not restate the value under test.
+    /// </para>
+    /// </summary>
+    private static string TransitionUpdate(string right, string value) => $$"""
+        union DocStatus {
+          A
+          B
+        }
+
+        shape Doc {
+          Status: DocStatus
+          F: {{right}}
+
+          transitions on Status {
+            Go() {
+              A => B
+                with { F: {{value}} }
+            }
+
+            // Every state needs an outgoing arrow (TRULIC2011). This one
+            // carries no `with`, so it adds no second landing site.
+            Back() {
+              B => A
+            }
+
+            verify "the update lands" {
+              Go(Doc.Only) is { Status: DocStatus.B }
+            }
+          }
+
+          example Only {
+            Status: DocStatus.A
+            F: {{Sample(right)}}
+          }
+        }
+
+        pure Target(): Boolean
+          verify "the slot, not the value" {
+            () == true
+          }
+        {
+          return true;
+        }
+
+        """;
 
     /// <summary>
     /// The declarations, statements, expression and extra MODULES one feed

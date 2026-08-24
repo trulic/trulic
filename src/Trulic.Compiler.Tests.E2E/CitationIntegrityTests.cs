@@ -162,16 +162,26 @@ public class CitationIntegrityTests
     /// A section number is prose, so nothing resolves it, and a renumbered
     /// heading leaves every pointer at it silently wrong.
     ///
-    /// <para>Resolved against the headings the repository's own Markdown
-    /// declares, rather than one document's, because a citation names the
-    /// document it belongs to and several carry numbered sections. A citation
-    /// attributed to a foreign specification is skipped: we do not own that
-    /// numbering, and checking it here would assert a coincidence.</para>
+    /// <para>Each citation is resolved against ONE document — the one it
+    /// belongs to — rather than against a union of every heading the repository
+    /// declares. A union resolves <c>§3</c> from any Markdown that happens to
+    /// number a third section, so renaming the reference's own §3 would leave
+    /// every pointer at it green: eleven of the reference's sections are
+    /// shadowed that way, its whole top level. Keeping the document in the
+    /// lookup key is what makes the rename fail.</para>
+    ///
+    /// <para>The owning document is the one named beside the citation
+    /// ("language-reference §5.2", "the usage guide §15.1"); failing that, the
+    /// Markdown file the citation sits in, when that file numbers its own
+    /// sections; failing that, the language reference, which is what a bare
+    /// <c>§</c> in code means. A citation attributed to a FOREIGN
+    /// specification is skipped: we do not own that numbering, and checking it
+    /// here would assert a coincidence.</para>
     /// </summary>
     [Fact]
     public void EveryCitedReferenceSection_NamesAHeading()
     {
-        var declared = OwnDocumentSections();
+        var documents = NumberedDocuments();
         var report = new StringBuilder();
         var cited = 0;
 
@@ -185,10 +195,12 @@ public class CitationIntegrityTests
                 }
 
                 cited++;
-                if (!declared.Contains(match.Groups[1].Value))
+                var owner = OwningDocument(documents, path, text, match);
+                if (!documents[owner].Contains(match.Groups[1].Value))
                 {
                     report.AppendLine(
-                        $"{Show(path)}:{line} cites §{match.Groups[1].Value}, which no heading declares.");
+                        $"{Show(path)}:{line} cites §{match.Groups[1].Value}, which "
+                        + $"{Show(owner)} does not declare.");
                 }
             }
         }
@@ -246,18 +258,93 @@ public class CitationIntegrityTests
         return body.ToString();
     }
 
-    private static HashSet<string> OwnDocumentSections()
+    /// <summary>
+    /// The reference: what a bare <c>§</c> means where no document is named.
+    /// </summary>
+    private static string ReferencePath() =>
+        Path.Combine(GoldenFile.RepoRoot(), "docs", "language-reference.md");
+
+    /// <summary>
+    /// Every Markdown document that numbers its own sections, each with the
+    /// sections it declares. A <c>CHANGELOG</c> is excluded: its numbered
+    /// headings are RELEASES, and admitting them would let a version number
+    /// answer for a section.
+    /// </summary>
+    private static Dictionary<string, HashSet<string>> NumberedDocuments()
     {
-        var sections = new HashSet<string>(StringComparer.Ordinal);
+        var documents = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var path in Directory
                      .EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories)
-                     .Where(InScope))
+                     .Where(InScope)
+                     .Where(p => !p.EndsWith("CHANGELOG.md", StringComparison.Ordinal)))
         {
-            sections.UnionWith(SectionsDeclaredBy(path));
+            var sections = SectionsDeclaredBy(path);
+            if (sections.Count > 0)
+            {
+                documents[path] = sections;
+            }
         }
 
-        return sections;
+        documents.TryAdd(ReferencePath(), []);
+        return documents;
     }
+
+    /// <summary>
+    /// How near a citation a document's name has to sit to be qualifying it.
+    /// A name further off is prose about another document, not part of this
+    /// pointer — a "see design-philosophy.md" trailing the sentence was
+    /// capturing the citation before this window was applied.
+    /// </summary>
+    private const int NamedDocumentWindow = 40;
+
+    /// <summary>
+    /// The document one citation is against. Chosen from where the citation
+    /// sits, never from whether the answer would resolve — a lookup that
+    /// picked the document that happens to declare the section could not fail.
+    /// </summary>
+    private static string OwningDocument(
+        Dictionary<string, HashSet<string>> documents, string path, string text, Match citation)
+    {
+        var start = Math.Max(0, citation.Index - NamedDocumentWindow);
+        var end = Math.Min(text.Length, citation.Index + citation.Length + NamedDocumentWindow);
+        var window = text[start..end];
+
+        var named = documents.Keys
+            .Where(d => DocumentName(d).IsMatch(window))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (named.Count == 1)
+        {
+            return named[0];
+        }
+
+        return documents.ContainsKey(path) ? path : ReferencePath();
+    }
+
+    /// <summary>
+    /// A document's name as prose spells it: the file stem with either a hyphen
+    /// or a space. Short stems are left out — a two-letter name matches inside
+    /// ordinary words and would attribute citations at random.
+    /// </summary>
+    private static Regex DocumentName(string path) =>
+        _documentNames.TryGetValue(path, out var cached)
+            ? cached
+            : _documentNames[path] = BuildDocumentName(path);
+
+    private static readonly Dictionary<string, Regex> _documentNames = new(StringComparer.Ordinal);
+
+    private static Regex BuildDocumentName(string path)
+    {
+        var stem = Path.GetFileNameWithoutExtension(path);
+        return stem.Length < ShortestDocumentName
+            ? NeverMatches
+            : new Regex(Regex.Escape(stem).Replace("-", "[- ]", StringComparison.Ordinal),
+                RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    }
+
+    private const int ShortestDocumentName = 8;
+
+    private static readonly Regex NeverMatches = new(@"(?!)", RegexOptions.Compiled);
 
     private static HashSet<string> SectionsDeclaredBy(string path)
     {

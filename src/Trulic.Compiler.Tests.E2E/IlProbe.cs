@@ -1,8 +1,10 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -59,9 +61,8 @@ internal static class IlProbe
 
     /// <summary>
     /// The <see cref="AstNode"/> subtypes reachable from one entry point,
-    /// following calls that stay inside <paramref name="owner"/> and descending
-    /// into the compiler-generated nested types that hold a lambda body or an
-    /// iterator's switch.
+    /// following the call, construction and delegate-creation edges that stay
+    /// inside <paramref name="owner"/>.
     /// <para>
     /// REACHABILITY is what this buys over a scan of every method the type
     /// declares. That scan also counts a helper nothing calls, so a walk
@@ -70,10 +71,14 @@ internal static class IlProbe
     /// visited.
     /// </para>
     /// <para>
-    /// Following calls out of the entry, and descending into nested types, are
-    /// INSURANCE rather than gaps being closed: they are what makes a kind
-    /// added inside a helper, a lambda or an iterator count on the day it is
-    /// written.
+    /// A lambda is reached by its own <c>ldftn</c>, never by its declaring
+    /// type: Roslyn shares ONE <c>&lt;&gt;c</c> across every static lambda in a
+    /// type, so admitting that type's method list would let any live lambda
+    /// re-admit every dead one — and the reachability claim would be false in
+    /// exactly the case it exists to catch.
+    /// <see cref="OperandTypeGridTests.EverySiteTheSlotOwnerWalks_IsCoveredByAPosition"/>
+    /// is the gate that reads this; dropping the slot owner's pattern walk
+    /// turns it red.
     /// </para>
     /// </summary>
     public static HashSet<string> DispatchedAstTypeNamesFrom(MethodBase entry, Type owner)
@@ -89,12 +94,13 @@ internal static class IlProbe
         {
             if (!seen.Add(method.MetadataToken)) return;
             frontier.Enqueue(method);
-            // An iterator's switch and a lambda's body live in a
-            // compiler-generated nested type that nothing in the owner CALLS,
-            // so reaching the type reaches all of its methods.
-            if (method.DeclaringType?.IsNested != true) return;
-            foreach (var sibling in DeclaredMethodsDeep(method.DeclaringType))
-                if (seen.Add(sibling.MetadataToken)) frontier.Enqueue(sibling);
+            // The one body no edge out of the owner reaches: an iterator's
+            // switch is MOVED into a state machine the stub constructs rather
+            // than calls. That type holds one method's body, so admitting it
+            // from its constructor admits that method and nobody else.
+            if (method is not ConstructorInfo || !IsStateMachine(method.DeclaringType)) return;
+            foreach (var moved in DeclaredMethodsDeep(method.DeclaringType!))
+                if (seen.Add(moved.MetadataToken)) frontier.Enqueue(moved);
         }
 
         Reach(entry);
@@ -109,6 +115,17 @@ internal static class IlProbe
         }
         return names;
     }
+
+    /// <summary>
+    /// The type one iterator's or async method's body was moved into. Unlike a
+    /// lambda's shared <c>&lt;&gt;c</c>, a state machine belongs to exactly one
+    /// method, which is what makes admitting its whole method list sound.
+    /// </summary>
+    private static bool IsStateMachine(Type? type) =>
+        type is not null
+        && type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
+        && (typeof(IEnumerator).IsAssignableFrom(type)
+            || typeof(IAsyncStateMachine).IsAssignableFrom(type));
 
     private static HashSet<Type> DispatchedAstTypesOf(MethodBase method)
     {
