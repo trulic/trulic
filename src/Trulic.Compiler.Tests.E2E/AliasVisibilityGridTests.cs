@@ -182,11 +182,12 @@ public class AliasVisibilityGridTests
             + "out of Exceptions with the issue that explains it — do not delete "
             + "the cell.\n" + outcome.Detail);
 
-        // The complete code MULTISET, with counts — not membership. A cell that
-        // starts producing an extra error, or the same code twice, keeps its
-        // overall status and so satisfies every containment check while saying
-        // something new about the program. `rejected TRULIC2003` is a claim
-        // that TRULIC2003 is what this cell produces, once.
+        // The complete code SET, sorted — not membership. A cell that starts
+        // producing an extra error keeps its overall status and so satisfies
+        // every containment check while saying something new about the program.
+        // Not a multiset: `InvariantClassifier` applies `.Distinct()` to both
+        // the analysis codes and the Roslyn ids, so a SECOND occurrence of a
+        // code never reaches here and cannot be claimed.
         var expectedCodes = parts.Skip(1).OrderBy(c => c, StringComparer.Ordinal).ToList();
         var actualCodes = outcome.DiagnosticCodes.OrderBy(c => c, StringComparer.Ordinal).ToList();
         Assert.True(expectedCodes.SequenceEqual(actualCodes, StringComparer.Ordinal),

@@ -58,6 +58,72 @@ internal static class IlProbe
     }
 
     /// <summary>
+    /// The <see cref="AstNode"/> subtypes every method a type declares
+    /// dispatches on, including the compiler-generated nested types that hold
+    /// iterator state machines and lambda display classes. A gate that reads
+    /// <c>GetMethods(DeclaredOnly)</c> instead misses a dispatch written inside
+    /// a lambda — <c>NumericNarrowingAnalyzer</c>'s pattern-site walk selects
+    /// its sites with <c>static n =&gt; n is MatchExpr or TableExpr</c>, whose
+    /// body lives in a display class rather than in the walk.
+    /// </summary>
+    public static HashSet<string> DispatchedAstTypeNamesDeep(Type owner)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var method in DeclaredMethodsDeep(owner))
+            foreach (var type in DispatchedAstTypesOf(method))
+                names.Add(type.Name);
+        return names;
+    }
+
+    /// <summary>
+    /// The <see cref="AstNode"/> subtypes reachable from one entry point,
+    /// following calls that stay inside <paramref name="owner"/>. A gate that
+    /// reads the entry's own IL alone reports a kind as uncovered when it is
+    /// dispatched inside a helper, and reports a decline as stale when a
+    /// neutral refactor moves a <c>case</c> into one.
+    /// </summary>
+    public static HashSet<string> DispatchedAstTypeNamesFrom(MethodBase entry, Type owner)
+    {
+        var inOwner = new Dictionary<int, MethodBase>();
+        foreach (var method in DeclaredMethodsDeep(owner))
+            inOwner[method.MetadataToken] = method;
+
+        var seen = new HashSet<int>();
+        var frontier = new Queue<MethodBase>();
+
+        void Reach(MethodBase method)
+        {
+            if (!seen.Add(method.MetadataToken)) return;
+            frontier.Enqueue(method);
+            // An iterator's switch and a lambda's body live in a
+            // compiler-generated nested type that nothing in the owner CALLS,
+            // so reaching the type reaches all of its methods.
+            if (method.DeclaringType?.IsNested != true) return;
+            foreach (var sibling in DeclaredMethodsDeep(method.DeclaringType))
+                if (seen.Add(sibling.MetadataToken)) frontier.Enqueue(sibling);
+        }
+
+        Reach(entry);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        while (frontier.Count > 0)
+        {
+            var current = frontier.Dequeue();
+            foreach (var type in DispatchedAstTypesOf(current))
+                names.Add(type.Name);
+            foreach (var callee in Callees(current))
+                if (inOwner.TryGetValue(callee.MetadataToken, out var target)) Reach(target);
+        }
+        return names;
+    }
+
+    private static HashSet<Type> DispatchedAstTypesOf(MethodBase method)
+    {
+        if (method is not MethodInfo info) return [];
+        try { return DispatchedAstTypes(info); }
+        catch (InvalidOperationException) { return []; }
+    }
+
+    /// <summary>
     /// Every method a method calls, restricted to the compiler assembly — the
     /// edge set a call-graph gate walks.
     /// </summary>

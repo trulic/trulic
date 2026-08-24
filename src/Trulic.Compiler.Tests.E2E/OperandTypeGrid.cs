@@ -15,11 +15,24 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="Feeds"/>.
 /// </para>
 /// <para>
-/// The meeting is UNIFORM: a value whose declared type is <c>left</c> is
-/// written where a value of type <c>right</c> is required. That is what lets
-/// POSITION be an axis rather than seven separate questions — the cell asks the
-/// same thing everywhere, and a position that answers it differently is the
-/// finding, not a fixture difference.
+/// FOUR positions ask one question: a value whose declared type is
+/// <c>left</c> is written where a declared slot of type <c>right</c> is
+/// required. <c>callee-return</c>, <c>body-let</c>, <c>callee-argument</c> and
+/// <c>verify-row-slot</c> must answer it the same way — they differ only in
+/// the host code their emitted shape draws — and
+/// <c>OperandTypeGridTests.EverySlotPosition_ClassifiesAPairTheSameWay</c>
+/// measures that against the pipeline rather than deriving it.
+/// </para>
+/// <para>
+/// The other THREE are each their own question, and each carries its own
+/// branch in <c>OperandTypeGridTests.Predict</c>. A <c>branch-merge</c> is
+/// typed by the host's common-type rule rather than by a declared slot; a
+/// <c>row-operator</c> answers through one generic equality (#789); a
+/// <c>where-clause</c> reaches the documentation emitters and the SMT encoder,
+/// which this classifier does not compile. They are crossed here because those
+/// answers are worth pinning — crossing the merge's rule against 225 pairs is
+/// the reason the axis keeps seven values — not because they restate the slot
+/// answer.
 /// </para>
 /// </summary>
 internal static class OperandTypeGrid
@@ -71,24 +84,36 @@ internal static class OperandTypeGrid
         ["literal", "parameter", "let", "call"];
 
     /// <summary>
-    /// The feeds a specification row admits. A <c>verify</c> row, a row's
-    /// expectation and a <c>proof</c>'s <c>where</c> filter are EXPRESSIONS with
-    /// no enclosing statement list and no parameter in scope — a row's input
-    /// tuple binds positionally rather than naming the parameters — so neither
-    /// the <c>parameter</c> nor the <c>let</c> feed has a spelling there. The
-    /// drop is 3 positions x 2 feeds, and it is logged rather than silent: the
-    /// grid's own turnstile re-derives this set from
-    /// <see cref="AdmitsStatementFeeds"/>.
+    /// The feeds a verify-shaped ROW admits. A <c>verify</c> row and a row's
+    /// expectation are EXPRESSIONS with no enclosing statement list and no
+    /// parameter in scope — the row's input tuple binds positionally rather
+    /// than naming the parameters — so neither the <c>parameter</c> nor the
+    /// <c>let</c> feed has a spelling there.
     /// </summary>
     public static readonly IReadOnlyList<string> RowFeeds = ["literal", "call"];
+
+    /// <summary>
+    /// The feeds a <c>proof</c>'s <c>where</c> filter admits. Unlike a row, the
+    /// filter DOES have a named parameter in scope:
+    /// <c>ExpressionRootEnumerator.QuantifiedRoots</c> seeds its scope with the
+    /// owner's parameters for a proof, adds the <c>forall</c> bindings, and
+    /// yields the <c>where</c> node with that scope — so a filter can name a
+    /// parameter, and the 225 cells that route reaches are exactly the ones the
+    /// proof-tier work will move. It is still an expression with no statement
+    /// list, so the <c>let</c> feed has no spelling.
+    /// </summary>
+    public static readonly IReadOnlyList<string> WhereFeeds = ["literal", "parameter", "call"];
 
     /// <summary>Whether a position sits in a statement list, which is what the
     /// <c>let</c> and <c>parameter</c> feeds need.</summary>
     public static bool AdmitsStatementFeeds(string position) =>
         position is "callee-return" or "body-let" or "callee-argument" or "branch-merge";
 
-    public static IReadOnlyList<string> FeedsFor(string position) =>
-        AdmitsStatementFeeds(position) ? Feeds : RowFeeds;
+    public static IReadOnlyList<string> FeedsFor(string position) => position switch
+    {
+        "where-clause" => WhereFeeds,
+        _ => AdmitsStatementFeeds(position) ? Feeds : RowFeeds,
+    };
 
     /// <summary>
     /// A value of each type, in the spelling an expression position takes.
@@ -129,6 +154,11 @@ internal static class OperandTypeGrid
         var (decls, statements, expr) = FeedOf(feed, left);
         var parameter = feed == "parameter" ? $"p: {left}" : "";
         var parameterRow = feed == "parameter" ? Sample(left) : "";
+        // The filter's owner already names one parameter, so its fed parameter
+        // is appended rather than substituted, and every row it carries gains
+        // the matching input.
+        var alsoParameter = feed == "parameter" ? $", p: {left}" : "";
+        var alsoParameterRow = feed == "parameter" ? $", {Sample(left)}" : "";
         var head = "module Test.OperandGrid\n\n" + decls;
 
         var source = position switch
@@ -168,11 +198,14 @@ internal static class OperandTypeGrid
 
             // A call argument inside a proof's `where` filter — the position
             // the reference calls out as reaching the claim tiers (SS4.8.4).
+            // The `forall` binding is deliberately NOT the fed name: the feed
+            // under test is the owner's parameter, which is in scope here only
+            // because the filter's scope is seeded from it.
             "where-clause" => head + Sink(right)
-                + "pure Target(n: Integer): Boolean\n"
-                + "  verify \"the slot, not the value\" {\n    (1) == true\n  }\n"
+                + $"pure Target(n: Integer{alsoParameter}): Boolean\n"
+                + $"  verify \"the slot, not the value\" {{\n    (1{alsoParameterRow}) == true\n  }}\n"
                 + $"  proof \"the filter carries the slot\" forall (n: Integer) where Sink({expr}) {{\n"
-                + "    (n) == true\n  }\n"
+                + $"    (n{alsoParameterRow}) == true\n  }}\n"
                 + "{\n  return n == n;\n}\n",
 
             _ => throw new ArgumentOutOfRangeException(nameof(position), position, "No such position"),
