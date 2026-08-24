@@ -622,6 +622,12 @@ public class EncoderTypeContextTests : IDisposable
     /// `String`, and `Duration >= String` is TRULIC2107 — so this route exists
     /// only in its annotated form.
     /// </para>
+    /// <para>
+    /// The second row is the differential: <c>Verified</c> alone would read the
+    /// same whether the obligation was PROVED or merely typed, so the same
+    /// fixture drops the premise and must report <c>Failed</c>. The falsifying
+    /// conjunct is <c>w &gt;= z</c>, which is the binding itself.
+    /// </para>
     /// </summary>
     [Fact]
     public void AnAnnotatedLetReadUnderAConjunction_TakesItsUnitFromTheBinding()
@@ -634,6 +640,9 @@ public class EncoderTypeContextTests : IDisposable
               proof "the literal discharges" forall (w: Duration) where (w >= "PT0S") {
                 (w) == true
               }
+              proof "an unguarded window discharges nothing" forall (w: Duration) {
+                (w) == true
+              }
             {
               let z: Duration = "PT0S";
               return (w >= z) && (z >= "PT0S");
@@ -642,11 +651,21 @@ public class EncoderTypeContextTests : IDisposable
 
         Assert.Equal(VerificationState.Verified, Single(run, "an_hour_is_at_or_above_zero").State);
         Assert.Equal(VerificationState.Verified, Single(run, "the_literal_discharges").State);
+        // The differential twin: drop the premise and the hole is real again.
+        Assert.Equal(
+            VerificationState.Failed, Single(run, "an_unguarded_window").State);
     }
 
     /// <summary>
     /// The same binding one call out: the callee's result IS the `let`, so the
     /// value the caller reads carries whatever the binding gave it.
+    /// <para>
+    /// The second row is the differential, and it keeps <c>Zero()</c> in the
+    /// premise rather than dropping it — a row that stopped mentioning the
+    /// callee would go red for reasons this test is not about. It also catches
+    /// the vacuous case: a premise no model can satisfy discharges BOTH rows,
+    /// and only the one that must report <c>Failed</c> says so.
+    /// </para>
     /// </summary>
     [Fact]
     public void ACalleeReturningAnAnnotatedLet_TakesItsUnitFromTheBinding()
@@ -666,6 +685,9 @@ public class EncoderTypeContextTests : IDisposable
               proof "the literal discharges" forall (w: Duration) where (w >= Zero()) {
                 (w) == true
               }
+              proof "a window below the zero window discharges nothing" forall (w: Duration) where (w <= Zero()) {
+                (w) == true
+              }
             {
               return w >= "PT0S";
             }
@@ -673,6 +695,10 @@ public class EncoderTypeContextTests : IDisposable
 
         Assert.Equal(VerificationState.Verified, Single(run, "Zero_zero").State);
         Assert.Equal(VerificationState.Verified, Single(run, "the_literal_discharges").State);
+        // The differential twin: the premise still reads `Zero()`, so a callee
+        // whose binding never reached the term takes this row with it.
+        Assert.Equal(
+            VerificationState.Failed, Single(run, "a_window_below_the_zero_window").State);
     }
 
     // ------------------------------------------------------------------
@@ -817,6 +843,16 @@ public class EncoderTypeContextTests : IDisposable
     /// term. <see cref="EveryRouteToADeclaredType_CarriesItIntoArithmetic"/>
     /// crosses the same routes with arithmetic, where a missing name is not
     /// survivable.
+    /// </para>
+    /// <para>
+    /// So this grid asserts <c>Verified</c> and nothing else, which is a scope
+    /// decision. It pins COVERAGE — the literal encodes at every unit through
+    /// every route — and a route that stops encoding REFUSES, which fails the
+    /// cell. It does not pin the OUTCOME: no cell here can tell "proved" from
+    /// "typed", and 32 per-cell twins would answer a question this grid does not
+    /// ask. That differential runs over the same route axis in the arithmetic
+    /// grid cited above, where every cell is a bounded/unbounded pair and the
+    /// unbounded row must NOT reach <c>Verified</c>.
     /// </para>
     /// <para>
     /// PR #852 builds a grid over the same route axis at the analysis tier. It

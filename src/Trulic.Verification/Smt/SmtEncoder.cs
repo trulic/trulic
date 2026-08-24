@@ -1338,9 +1338,9 @@ internal sealed class SmtEncoder : IDisposable
 
     // A symbol the encoder minted for its own bookkeeping. It is a model
     // constant like any witness, so nothing but the name separates the two, and
-    // left in it spends the MaxModelBindings cap ahead of every input Ordinal
-    // order sorts after it. A `Failed` verdict promises the input that breaks
-    // the rule, and only the inputs can keep that promise. The claim is
+    // left in, it spends the MaxModelBindings cap ahead of every input that
+    // Ordinal order sorts after it. A `Failed` verdict promises the input that
+    // breaks the rule, and only the inputs can keep that promise. The claim is
     // EncoderTypeContextTests.ACounterExampleOverManyLiterals_NamesEveryInputAndNothingElse.
     private static bool IsEncoderInternal(string name) =>
         name.StartsWith(SmtExprEncoder.TimeLiteralPrefix, StringComparison.Ordinal);
