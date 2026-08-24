@@ -44,12 +44,15 @@ namespace Trulic.Compiler.Tests.E2E;
 /// baseline lines.
 /// </para>
 /// <para>
-/// This class records what <c>main</c> does; it changes nothing. Two thirds of
-/// the grid is an <c>invariant-violation</c>: at <c>6a5315b</c> a scalar slot
-/// asks NO compatibility question, so 202 of 225 name pairs reach the host
-/// compiler rather than a Trulic refusal. That is the shape the plan's later
-/// PRs exist to flip, and every flip fails a cell here rather than passing
-/// unnoticed.
+/// This class records what <c>main</c> does; it changes nothing. The
+/// <c>invariant-violation</c> families of
+/// <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/> sum to 8,511 of the
+/// grid's 11,475 cells — 74%, over every cell the axes cross, the
+/// <c>where-clause</c> cells nothing here compiles included: at <c>6a5315b</c>
+/// a scalar slot asks NO compatibility question, so 202 of 225 name pairs
+/// reach the host compiler rather than a Trulic refusal. That is the shape
+/// the plan's later PRs exist to flip, and every flip fails a cell here rather
+/// than passing unnoticed.
 /// </para>
 /// </summary>
 public class OperandTypeGridTests
@@ -107,10 +110,10 @@ public class OperandTypeGridTests
         "host-accepted into a result type the language never named, so no Trulic rule governs what the value denotes");
 
     /// <summary>
-    /// Why the pipeline answered <c>clean</c>. The word is three states at
-    /// <c>6a5315b</c> — checked and passed, unchecked but host-accepted, and
-    /// not compiled here at all — and a cell that cannot tell them apart cannot
-    /// report the day one becomes another. The sharpest case is
+    /// Why the pipeline answered <c>clean</c>. The word is several distinct
+    /// states at <c>6a5315b</c> — the members below name each — and a cell that
+    /// cannot tell them apart cannot report the day one becomes another. The
+    /// sharpest case is
     /// <c>where-clause</c>: 202 of its 225 pairs per feed are mismatched, and
     /// pinning them as bare <c>clean</c> would read as "accepted".
     /// </summary>
@@ -813,8 +816,8 @@ public class OperandTypeGridTests
 
     /// <summary>
     /// The ROUTE property (#836). A value's route to a position must not change
-    /// what the position says about it: a parameter, a <c>let</c> and a call
-    /// result must CLASSIFY identically.
+    /// what the position says about it: every route listed below must CLASSIFY
+    /// identically.
     /// <para>
     /// Measured, not derived. <see cref="Cell_MatchesItsExpectedClassification"/>
     /// already ties every cell to <see cref="Predict"/>, and <c>Predict</c> is
@@ -825,9 +828,9 @@ public class OperandTypeGridTests
     /// </para>
     /// <para>
     /// The sub-cube is <c>callee-return</c> — the position #835 names — over
-    /// all 225 pairs and all three statement routes. The other three
-    /// statement positions are dropped rather than crossed: at 225 pairs each
-    /// they would triple this class's cost for a claim the main theory already
+    /// all 225 pairs and the routes listed below. The other statement
+    /// positions are dropped rather than crossed: at 225 pairs each they would
+    /// multiply this class's cost for a claim the main theory already
     /// pins cell by cell (AGENTS.md: name the sub-cube, never truncate
     /// silently). The <c>literal</c> route is deliberately outside the claim —
     /// a bare literal target-types, which is a stated rule and not a route
@@ -862,20 +865,19 @@ public class OperandTypeGridTests
     }
 
     /// <summary>
-    /// The POSITION property. The four positions that declare a slot — a
-    /// return, an annotated <c>let</c>, a call argument and a verify row's
-    /// input — must give one pair one status. They differ only in the host code
+    /// The POSITION property. The positions that declare a slot — listed
+    /// below — must give one pair one status. They differ only in the host code
     /// their emitted shape draws, so the STATUS is compared and the code is not.
     /// <para>
     /// Measured, for the reason given on
     /// <see cref="EveryValueRoute_ClassifiesAPairTheSameWay"/>. The sub-cube is
-    /// the <c>call</c> feed, the one route all four admit: ranging over
+    /// the <c>call</c> feed, the one route they all admit: ranging over
     /// <c>OperandTypeGrid.Feeds</c> instead would name feed/position pairs
     /// <c>FeedsFor</c> never generates, and a combination the grid does not
     /// build cannot measure anything.
     /// </para>
     /// <para>
-    /// The three positions left out each diverge for a reason this file names:
+    /// The positions left out each diverge for a reason this file names:
     /// a branch merge is typed by the host rather than by a slot, the row's
     /// <c>==</c> answers through one generic equality (#789), and a proof's
     /// <c>where</c> filter is not compiled here.
@@ -1058,7 +1060,8 @@ public class OperandTypeGridTests
     /// <summary>
     /// The feed each expression kind is crossed by, as AXIS VALUES rather than
     /// prose. Validated against <c>OperandTypeGrid.Feeds</c>, so deleting a feed
-    /// from the axis fails this gate instead of silently removing ~900 cells.
+    /// from the axis fails this gate instead of silently removing every cell
+    /// that feed carries.
     /// </summary>
     private static readonly Dictionary<string, string[]> FeedsCovering =
         new(StringComparer.Ordinal)
@@ -1474,7 +1477,9 @@ public class OperandTypeGridTests
     /// its own it could equally mean "analysis never reaches a proof's filter".
     /// It does reach it: a narrowing inside the same filter is refused, which is
     /// the reference's own example (§4.8.4). Without this the position would be
-    /// a vacuous axis value whose 675 clean cells assert nothing.
+    /// a vacuous axis value whose clean cells — the <c>not-classified-here</c>
+    /// family <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/> sizes —
+    /// assert nothing.
     /// </summary>
     [Fact]
     public void TheProofFilter_IsReachedByAnalysis_EvenThoughNoPairIsRefusedThere()

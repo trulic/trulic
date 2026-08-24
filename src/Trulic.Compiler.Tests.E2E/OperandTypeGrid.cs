@@ -15,12 +15,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="Feeds"/>.
 /// </para>
 /// <para>
-/// SIX positions ask one question: a value whose declared type is
+/// SEVEN positions ask one question: a value whose declared type is
 /// <c>left</c> is written where a declared slot of type <c>right</c> is
 /// required. <c>callee-return</c>, <c>body-let</c>, <c>callee-argument</c>,
-/// <c>verify-row-slot</c>, <c>construction-field</c> and
-/// <c>example-value</c> must answer it the same way — they differ only in
-/// the host code their emitted shape draws — and
+/// <c>verify-row-slot</c>, <c>construction-field</c>, <c>example-value</c>
+/// and <c>transition-update</c> must answer it the same way — they differ
+/// only in the host code their emitted shape draws — and
 /// <c>OperandTypeGridTests.EverySlotPosition_ClassifiesAPairTheSameWay</c>
 /// measures that against the pipeline rather than deriving it.
 /// </para>
