@@ -431,11 +431,39 @@ public class SmtExprEncoderTests
     public void Literal_StringAtItsDeclaredTimeType_EncodesToItsCount()
     {
         // The other side of the same switch: a literal whose position declares
-        // a timeline type encodes to the whole number that unit gives (#828).
+        // a timeline type encodes to the whole number that unit gives (#828),
+        // on a term that CARRIES that type so the timeline rules can read it
+        // (ADR-0029). The count is pinned by a domain axiom rather than being
+        // the numeral itself, because a numeral is hash-consed and can carry no
+        // tag of its own.
         var (ctx, enc, _) = New();
         var lit = new LiteralExpr(LiteralKind.String, "PT1H30M", Loc);
         var encoded = enc.Encode(lit, new Dictionary<string, Expr>(), "Duration");
-        Assert.Equal("54000000000", encoded.ToString());
+
+        Assert.Equal("Duration", enc.BaseTypeOf(encoded));
+        var pinned = ctx.MkEq(encoded, ctx.MkInt(54_000_000_000L)).ToString();
+        Assert.Contains(enc.DomainAxioms, a => a.ToString() == pinned);
+        ctx.Dispose();
+    }
+
+    [Fact]
+    public void Literal_TwoTimeTypesSharingOneCount_StayApart()
+    {
+        // Why the term is named for the (type, count) PAIR rather than the
+        // count. `01:30:00` as a `Time` and `PT1H30M` as a `Duration` are the
+        // same number of ticks, and one term carrying both names is exactly the
+        // merge `NarrowerDomain` refuses.
+        var (ctx, enc, _) = New();
+        var duration = enc.Encode(
+            new LiteralExpr(LiteralKind.String, "PT1H30M", Loc),
+            new Dictionary<string, Expr>(), "Duration");
+        var time = enc.Encode(
+            new LiteralExpr(LiteralKind.String, "01:30:00", Loc),
+            new Dictionary<string, Expr>(), "Time");
+
+        Assert.NotEqual(duration.ToString(), time.ToString());
+        Assert.Equal("Duration", enc.BaseTypeOf(duration));
+        Assert.Equal("Time", enc.BaseTypeOf(time));
         ctx.Dispose();
     }
 

@@ -1,7 +1,6 @@
 using System;
 using System.Globalization;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Runtime;
 
 namespace Trulic.Verification.Smt;
@@ -85,15 +84,4 @@ internal static class SmtTimeLiteral
             return null;
         }
     }
-
-    /// <summary>
-    /// Whether <paramref name="node"/> is a string literal that spells a
-    /// <paramref name="baseTypeName"/> value. Asked at a SLOT, where the
-    /// declared type is known and the term's tag is not: a Z3 numeral is
-    /// hash-consed, so the count a literal encodes to is the same AST node as
-    /// any other integer of that value and can carry no tag of its own.
-    /// </summary>
-    public static bool Spells(AstNode? node, string? baseTypeName) =>
-        node is LiteralExpr { Kind: LiteralKind.String } lit
-        && WholeNumberFor(baseTypeName, lit.RawValue) is not null;
 }

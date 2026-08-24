@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Microsoft.Z3;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
@@ -401,15 +402,25 @@ internal sealed class SmtExprEncoder
 
     /// <summary>
     /// A string literal in a position whose declared type spells one: the whole
-    /// number its unit gives (#828, ADR-0029).
+    /// number its unit gives, carrying that declared type (#828, ADR-0029).
     /// <para>
-    /// The count is NOT tagged with its timeline name, and that is deliberate.
-    /// A Z3 numeral is hash-consed, so the term `"PT0S"` encodes to is the same
-    /// AST node as every other `0` in the module; seeding a tag on it would
-    /// retype all of them, which is the hazard <c>RefuseSlotMismatch</c> already
-    /// names one level up. Each consumer that needs the name is handed the
-    /// DECLARED type instead — a slot from its parameter, an operand from its
-    /// sibling, a row from its result.
+    /// The count rides a CONSTANT named for the (type, count) pair and pinned to
+    /// the numeral by a domain axiom, because a Z3 numeral is hash-consed: the
+    /// term `"PT0S"` encodes to would otherwise be the same node as every other
+    /// `0` in the module, and tagging it would retype all of them — the hazard
+    /// <c>RefuseSlotMismatch</c> names one level up. Naming the constant for the
+    /// PAIR keeps two spellings of one moment on one term while leaving an
+    /// `Instant` count and a `Duration` count of equal size apart.
+    /// </para>
+    /// <para>
+    /// The tag is what the timeline rules read, and they read it from the
+    /// OPERANDS: <c>ClassifyTemporalArithmetic</c> answers `(false, null)` the
+    /// moment either side carries no name, which records an `Instant` shift's
+    /// overflow obligation at the operand width instead of the host range. A
+    /// slot can hand its declared type to the value it binds, but it cannot hand
+    /// it to the arithmetic two levels down, so the term carries it instead.
+    /// <c>EncoderTypeContextTests.AnInstantRowInputShiftedOverAnUnboundedWindow_IsNotVerified</c>
+    /// is the claim that needs it.
     /// </para>
     /// <para>
     /// Every other string literal REFUSES rather than reporting undischarged. A
@@ -419,10 +430,10 @@ internal sealed class SmtExprEncoder
     /// program (#828).
     /// </para>
     /// </summary>
-    private IntNum EncodeStringLiteral(LiteralExpr lit, string? expectedBaseType)
+    private ArithExpr EncodeStringLiteral(LiteralExpr lit, string? expectedBaseType)
     {
         if (SmtTimeLiteral.WholeNumberFor(expectedBaseType, lit.RawValue) is { } count)
-            return _ctx.MkInt(count);
+            return TimeLiteralTerm(expectedBaseType!, count);
 
         throw new EncoderRefusalException(
             expectedBaseType is null
@@ -431,6 +442,20 @@ internal sealed class SmtExprEncoder
                   + "no term that names one element (ADR-0028)"
                 : $"the literal `\"{lit.RawValue}\"` is refused: it names no `{expectedBaseType}` "
                   + "this encoder can state as a whole number (ADR-0029)");
+    }
+
+    // `!` is not an identifier character, so the name cannot collide with a
+    // user's binding, and one name per (type, count) makes the term stable
+    // across every position that spells the same value.
+    private ArithExpr TimeLiteralTerm(string baseTypeName, long count)
+    {
+        var term = (ArithExpr)_ctx.MkConst(
+            _ctx.MkSymbol($"lit!{baseTypeName}!{count.ToString(CultureInfo.InvariantCulture)}"),
+            _ctx.IntSort);
+        if (_domainAxiomSeen.Add("timelit:" + term))
+            _domainAxioms.Add(_ctx.MkEq(term, _ctx.MkInt(count)));
+        SeedBaseType(term, baseTypeName);
+        return term;
     }
 
     /// <summary>
@@ -973,6 +998,11 @@ internal sealed class SmtExprEncoder
         // receiver, which is #827's own objection on a different member set.
         if (_memberType?.Invoke(receiverBase, memberName) is not null) return null;
 
+        // Only the TEMPORAL half of that ordering is pinnable: every name the
+        // table below is keyed on is rejected as a field name by the parser, so
+        // no legal module crosses the two.
+        // `EncoderTypeContextTests.AMemberTheNameKeyedTableRefuses_IsNoLegalFieldName`
+        // gates that, and goes red the day the crossing becomes expressible.
         if (RefusalReasonFor(memberName) is { } named) return named;
 
         // Reading a component off a time value is CIVIL CONVERSION, and civil

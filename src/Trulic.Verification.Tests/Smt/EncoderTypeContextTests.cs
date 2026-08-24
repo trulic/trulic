@@ -253,11 +253,17 @@ public class EncoderTypeContextTests : IDisposable
     }
 
     /// <summary>
-    /// The other three units, each against an independently BUILT value:
-    /// a <c>Date</c> counts days from the epoch day, a <c>Time</c> ticks from
-    /// midnight, and a <c>Duration</c> ticks. Both duration spellings the
-    /// runtime accepts are crossed, because <c>TrulicDuration</c> reads two
-    /// format sets and only one of them is ISO.
+    /// The other three units, each against a HAND-WRITTEN count: a <c>Date</c>
+    /// counts days from the epoch day, a <c>Time</c> ticks from midnight, and a
+    /// <c>Duration</c> ticks. The constant is the independent side precisely
+    /// because it is written here rather than read back from the encoder, but it
+    /// is not a second reading of the text. What ties every unit's count to the
+    /// runtime's own parse is
+    /// <see cref="TimeLiteralParseAgreementTests"/>, which compiles and RUNS the
+    /// emitted literal; this theory pins the same units against a number a
+    /// reader can check by hand. Both duration spellings the runtime accepts are
+    /// crossed, because <c>TrulicDuration</c> reads two format sets and only one
+    /// of them is ISO.
     /// </summary>
     [Theory]
     [InlineData("Date", "2026-01-01", 20454L)]
@@ -461,6 +467,215 @@ public class EncoderTypeContextTests : IDisposable
     }
 
     // ------------------------------------------------------------------
+    // The literal became encodable, so it now reaches a slot where its type
+    // is lost. `EncodeBinary` asked the operands' TERM TAGS which timeline the
+    // result lives on, and a time literal carries no tag — so the overflow
+    // obligation fell back to the operand width and an `Instant` shift that
+    // throws reported `Verified`.
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// The executed row and the proof over the same domain, in one module. The
+    /// row THROWS — a `DateTimeOffset` cannot hold epoch plus four million days
+    /// — and the proof quantifies the same shift over every non-negative
+    /// window, so `Verified` is a claim the row on the line above falsifies.
+    /// <para>
+    /// The third row is the differential twin. It bounds the window, so the sum
+    /// is representable and the claim still discharges: the fix hands the slot's
+    /// DECLARED type to the timeline rule, it does not refuse the shape.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AnInstantRowInputShiftedOverAnUnboundedWindow_IsNotVerified()
+    {
+        var run = Run("""
+            module Test.ShiftRow
+
+            pure Shift(e: Instant, d: Duration): Instant
+              verify "a huge window" {
+                ("1970-01-01T00:00:00Z", "4000000.00:00:00") == "1970-01-01T00:00:00Z"
+              }
+              proof "the shift is at or after the base" forall (d: Duration) where (d >= "PT0S") {
+                ("1970-01-01T00:00:00Z", d) >= "1970-01-01T00:00:00Z"
+              }
+              proof "a bounded shift is at or after the base" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
+                ("1970-01-01T00:00:00Z", d) >= "1970-01-01T00:00:00Z"
+              }
+            {
+              return e + d;
+            }
+            """);
+
+        // The row is executed, and it throws.
+        Assert.Equal(VerificationState.Unverified, Single(run, "a_huge_window").State);
+
+        // So the proof over that same domain must not claim the shift is safe.
+        var unbounded = Single(run, "the_shift_is_at_or_after");
+        Assert.NotEqual(VerificationState.Verified, unbounded.State);
+        Assert.Equal(VerificationState.Refused, unbounded.State);
+
+        // The twin, bounded: still discharges.
+        Assert.Equal(
+            VerificationState.Verified,
+            Single(run, "a_bounded_shift_is_at_or_after").State);
+    }
+
+    /// <summary>
+    /// The second route to the same lost tag: a callee whose declared
+    /// <c>Instant</c> return is a bare literal. The call is not required — the
+    /// row above reaches it with no call at all — but the return slot loses the
+    /// tag for the same reason, a numeral cannot carry one.
+    /// </summary>
+    [Fact]
+    public void ACalleeReturningAnInstantLiteral_ShiftedOverAnUnboundedWindow_IsNotVerified()
+    {
+        var run = Run("""
+            module Test.ShiftCallee
+
+            pure Epoch(): Instant
+              verify "the epoch" { () == "1970-01-01T00:00:00Z" }
+            {
+              return "1970-01-01T00:00:00Z";
+            }
+
+            pure Shift(d: Duration): Instant
+              verify "a huge window" { ("4000000.00:00:00") == "1970-01-01T00:00:00Z" }
+              proof "the shift is at or after the epoch" forall (d: Duration) where (d >= "PT0S") {
+                (d) >= "1970-01-01T00:00:00Z"
+              }
+              proof "a bounded shift is at or after the epoch" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
+                (d) >= "1970-01-01T00:00:00Z"
+              }
+            {
+              return Epoch() + d;
+            }
+            """);
+
+        Assert.Equal(VerificationState.Unverified, Single(run, "a_huge_window").State);
+
+        var unbounded = Single(run, "the_shift_is_at_or_after");
+        Assert.NotEqual(VerificationState.Verified, unbounded.State);
+        Assert.Equal(VerificationState.Refused, unbounded.State);
+
+        Assert.Equal(
+            VerificationState.Verified,
+            Single(run, "a_bounded_shift_is_at_or_after").State);
+    }
+
+    /// <summary>
+    /// <c>ProjectionRefusal</c> asks the DECLARED member before the name-keyed
+    /// table, so a module's own field wins over a member the encoder refuses by
+    /// name. That ordering cannot be pinned from a legal program: every name in
+    /// that table is rejected as a field name by the parser, so the module that
+    /// would cross the two tables does not compile.
+    /// <para>
+    /// This is the gate on that gap rather than a comment about it. The day the
+    /// parser accepts one of these as a field name, the crossing becomes
+    /// expressible and this test goes red — which is the signal to pin the
+    /// ordering itself. The other half of the same ordering, declared member
+    /// before the TEMPORAL table, IS expressible and is pinned by
+    /// <see cref="AUserFieldSharingAComponentName_KeepsItsOwnAnswer"/>.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("values")]
+    [InlineData("keys")]
+    [InlineData("reverse")]
+    [InlineData("toUpper")]
+    [InlineData("toLower")]
+    public void AMemberTheNameKeyedTableRefuses_IsNoLegalFieldName(string member)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-typectx-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        _dirs.Add(dir);
+        File.WriteAllText(Path.Combine(dir, "module.trulic"), $$"""
+            module Test.Decl
+
+            shape Bag {
+              {{member}}: Integer
+            }
+            """);
+
+        var parseErrors = VerifyRunner.Run(dir).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error
+                        && d.Code == DiagnosticCodes.UnexpectedToken)
+            .ToList();
+
+        Assert.NotEmpty(parseErrors);
+        Assert.Contains(parseErrors, d => d.Message.Contains(member, StringComparison.Ordinal));
+    }
+
+    // ------------------------------------------------------------------
+    // A local binding's declared type, retained with the binding.
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// The literal is read back through the BINDING, and the position it is read
+    /// in declares nothing useful: <c>expectedBaseType</c> at that operand is
+    /// the enclosing <c>&amp;&amp;</c>'s result type, so a route that falls back
+    /// to the position names `Boolean` — a type no time literal spells, and a
+    /// message that tells the author nothing about their `Duration`. The
+    /// binding's own declared type is the answer, and it reaches the operand on
+    /// the term rather than through the position.
+    /// <para>
+    /// The annotation is not optional here. <c>let z = "PT0S"</c> binds a
+    /// `String`, and `Duration >= String` is TRULIC2107 — so this route exists
+    /// only in its annotated form.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AnAnnotatedLetReadUnderAConjunction_TakesItsUnitFromTheBinding()
+    {
+        var run = Run("""
+            module Test.LetConjunction
+
+            pure NotBelow(w: Duration): Boolean
+              verify "an hour is at or above zero" { ("PT1H") == true }
+              proof "the literal discharges" forall (w: Duration) where (w >= "PT0S") {
+                (w) == true
+              }
+            {
+              let z: Duration = "PT0S";
+              return (w >= z) && (z >= "PT0S");
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Single(run, "an_hour_is_at_or_above_zero").State);
+        Assert.Equal(VerificationState.Verified, Single(run, "the_literal_discharges").State);
+    }
+
+    /// <summary>
+    /// The same binding one call out: the callee's result IS the `let`, so the
+    /// value the caller reads carries whatever the binding gave it.
+    /// </summary>
+    [Fact]
+    public void ACalleeReturningAnAnnotatedLet_TakesItsUnitFromTheBinding()
+    {
+        var run = Run("""
+            module Test.LetCallee
+
+            pure Zero(): Duration
+              verify "zero" { () == "PT0S" }
+            {
+              let z: Duration = "PT0S";
+              return z;
+            }
+
+            pure NotBelow(w: Duration): Boolean
+              verify "an hour is at or above zero" { ("PT1H") == true }
+              proof "the literal discharges" forall (w: Duration) where (w >= Zero()) {
+                (w) == true
+              }
+            {
+              return w >= "PT0S";
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Single(run, "Zero_zero").State);
+        Assert.Equal(VerificationState.Verified, Single(run, "the_literal_discharges").State);
+    }
+
+    // ------------------------------------------------------------------
     // #836 — a RETURN is a slot on both sides of the call.
     // ------------------------------------------------------------------
 
@@ -588,10 +803,20 @@ public class EncoderTypeContextTests : IDisposable
     /// CLEAN is the default — every cell is a legal program whose claim is
     /// true, so a route that silently refuses fails here rather than being
     /// absorbed. Two cells of the full cross are dropped and named rather than
-    /// truncated silently: an <c>if</c>-expression branch and a comparison
+    /// truncated silently: an <c>if</c>-EXPRESSION branch and a comparison
     /// between two literals are not target-typed positions for a string literal
     /// at all, so no legal program puts one there (measured: both reach Roslyn
-    /// as a <c>string</c>, TRULIC0001).
+    /// as a <c>string</c>, TRULIC0001). The `merged if` route below is the
+    /// if-STATEMENT, whose arms are returns and therefore ARE typed by the
+    /// declared return.
+    /// </para>
+    /// <para>
+    /// Every cell here is a COMPARISON, and that is a property of this theory
+    /// rather than of the axis: <c>SharedBaseType</c> answers the non-null side,
+    /// so a comparison survives an operand whose declared type never reached the
+    /// term. <see cref="EveryRouteToADeclaredType_CarriesItIntoArithmetic"/>
+    /// crosses the same routes with arithmetic, where a missing name is not
+    /// survivable.
     /// </para>
     /// <para>
     /// PR #852 builds a grid over the same route axis at the analysis tier. It
@@ -712,6 +937,38 @@ public class EncoderTypeContextTests : IDisposable
               return a >= Anchor();
             }
             """,
+        // A local binding's DECLARED type, retained with the binding so a later
+        // read of the name carries it. Without the annotation the language
+        // itself refuses the program — `let z = "PT0S"` binds a `String`, and
+        // `Duration >= String` is TRULIC2107 — so the annotation is the only
+        // thing that types this route.
+        ["annotated let"] = """
+            module Test.Route
+
+            pure NotBelow(a: {U}): Boolean
+              verify "not below" { ("{H}") == true }
+              proof "the literal discharges" forall (a: {U}) where (a >= "{H}") {
+                (a) == true
+              }
+            {
+              let floor: {U} = "{L}";
+              return a >= floor;
+            }
+            """,
+        // An `if` arm's result, merged with the other arm's and typed by the
+        // declared return.
+        ["merged if"] = """
+            module Test.Route
+
+            pure Choose(a: {U}, c: Boolean): {U}
+              verify "floor" { ("{H}", true) == "{L}" }
+              proof "the literal discharges" forall (a: {U}) where (a >= "{H}") {
+                (a, true) == "{L}"
+              }
+            {
+              if (c) { return "{L}"; } else { return a; }
+            }
+            """,
         // The proved function's OWN body return, typed by its declared return.
         ["own return"] = """
             module Test.Route
@@ -726,6 +983,149 @@ public class EncoderTypeContextTests : IDisposable
             }
             """,
     };
+
+    /// <summary>
+    /// The ARITHMETIC half of the route axis. Every cell above is a COMPARISON,
+    /// and <c>SharedBaseType</c> answers the non-null side — so a comparison
+    /// survives an operand whose declared type never reached the term.
+    /// Arithmetic does not: <c>ClassifyTemporalArithmetic</c> answers
+    /// <c>(false, null)</c> the moment either side is null, and the overflow
+    /// obligation then falls back from the host range to the operand width.
+    /// <para>
+    /// Every cell is its own differential. The bounded row must discharge and
+    /// the unbounded row over the SAME shape must not, so a fix that refused
+    /// the shape outright fails half of every cell.
+    /// </para>
+    /// <para>
+    /// Two sub-cubes are dropped rather than silently absent. <c>Date</c> and
+    /// <c>Time</c> carry no row in <c>ClassifyTemporalArithmetic</c>, so neither
+    /// unit reaches temporal arithmetic at all. And a literal cannot BE an
+    /// arithmetic operand — <c>"PT1H" + d</c> is TRULIC2106 at analysis — so
+    /// every route here reaches the operand through a binding.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ArithmeticRouteAndUnit))]
+    public void EveryRouteToADeclaredType_CarriesItIntoArithmetic(string route, string unit)
+    {
+        var run = Run(
+            ArithmeticRoutes[route]
+                .Replace("{U}", unit, StringComparison.Ordinal)
+                .Replace("{L}", ArithmeticAnchors[unit], StringComparison.Ordinal));
+
+        Assert.Equal(VerificationState.Verified, Single(run, "a_bounded_shift").State);
+        Assert.NotEqual(VerificationState.Verified, Single(run, "an_unbounded_shift").State);
+    }
+
+    public static TheoryData<string, string> ArithmeticRouteAndUnit()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var route in ArithmeticRoutes.Keys)
+            foreach (var unit in ArithmeticAnchors.Keys)
+                data.Add(route, unit);
+        return data;
+    }
+
+    /// <summary>
+    /// The two units <c>ClassifyTemporalArithmetic</c> carries rows for, each at
+    /// a value a `Duration` can be added to.
+    /// <para>
+    /// The `Instant` anchor is the EPOCH, and the choice is what makes the cell
+    /// discriminate. An anchor late in the range overflows <c>Int64</c> as well
+    /// as the host range, so the width bound alone refuses the unbounded row and
+    /// the cell passes without the timeline name ever being read. At count zero
+    /// only the `Instant` range is exceeded.
+    /// </para>
+    /// <para>
+    /// `Duration` IS <c>Int64</c>-wide, so its cells carry no such gap to find;
+    /// they are the control that the fix classifies rather than refusing every
+    /// shape it touches.
+    /// </para>
+    /// </summary>
+    private static readonly Dictionary<string, string> ArithmeticAnchors =
+        new(StringComparer.Ordinal)
+        {
+            ["Instant"] = "1970-01-01T00:00:00Z",
+            ["Duration"] = "PT1H",
+        };
+
+    private static readonly Dictionary<string, string> ArithmeticRoutes =
+        new(StringComparer.Ordinal)
+        {
+            ["row input"] = """
+                module Test.Arith
+
+                pure Shift(e: {U}, d: Duration): {U}
+                  verify "no shift" { ("{L}", "PT0S") == "{L}" }
+                  proof "a bounded shift" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
+                    ("{L}", d) >= "{L}"
+                  }
+                  proof "an unbounded shift" forall (d: Duration) where (d >= "PT0S") {
+                    ("{L}", d) >= "{L}"
+                  }
+                {
+                  return e + d;
+                }
+                """,
+            ["callee argument"] = """
+                module Test.Arith
+
+                pure Add(e: {U}, d: Duration): {U}
+                  verify "no shift" { ("{L}", "PT0S") == "{L}" }
+                {
+                  return e + d;
+                }
+
+                pure Shift(d: Duration): {U}
+                  verify "no shift" { ("PT0S") == "{L}" }
+                  proof "a bounded shift" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
+                    (d) >= "{L}"
+                  }
+                  proof "an unbounded shift" forall (d: Duration) where (d >= "PT0S") {
+                    (d) >= "{L}"
+                  }
+                {
+                  return Add("{L}", d);
+                }
+                """,
+            ["callee return"] = """
+                module Test.Arith
+
+                pure Anchor(): {U}
+                  verify "anchor" { () == "{L}" }
+                {
+                  return "{L}";
+                }
+
+                pure Shift(d: Duration): {U}
+                  verify "no shift" { ("PT0S") == "{L}" }
+                  proof "a bounded shift" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
+                    (d) >= "{L}"
+                  }
+                  proof "an unbounded shift" forall (d: Duration) where (d >= "PT0S") {
+                    (d) >= "{L}"
+                  }
+                {
+                  return Anchor() + d;
+                }
+                """,
+            ["annotated let"] = """
+                module Test.Arith
+
+                pure Shift(d: Duration): {U}
+                  verify "no shift" { ("PT0S") == "{L}" }
+                  proof "a bounded shift" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
+                    (d) >= "{L}"
+                  }
+                  proof "an unbounded shift" forall (d: Duration) where (d >= "PT0S") {
+                    (d) >= "{L}"
+                  }
+                {
+                  let anchor: {U} = "{L}";
+                  return anchor + d;
+                }
+                """,
+        };
 
     // ------------------------------------------------------------------
 

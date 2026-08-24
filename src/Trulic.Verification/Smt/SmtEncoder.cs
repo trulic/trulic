@@ -659,9 +659,7 @@ internal sealed class SmtEncoder : IDisposable
             // a proof could put an `Instant` binding in an `Integer` slot, and
             // the body then computed with a term carrying the `Instant` host
             // range, a false `Verified` (ADR-0029).
-            RefuseSlotMismatch(
-                inputExpr, _function.Params[i], $"row input {i + 1}",
-                SmtTimeLiteral.Spells(assertion.Inputs[i], inputSlot));
+            RefuseSlotMismatch(inputExpr, _function.Params[i], $"row input {i + 1}");
             BindIntoSlot(inputExpr, _function.Params[i].Type, _function.Params[i].Name);
             callEnv.Bind(_function.Params[i].Name, inputExpr);
         }
@@ -766,31 +764,18 @@ internal sealed class SmtEncoder : IDisposable
     // keys on the hash-consed `Expr.Id`, so seeding here would retype that term
     // everywhere else it appears, and a correct sibling row would then refuse
     // with a reason that is false of it.
-    // `spelledAtSlotType` is the one case a term tag cannot answer. A time
-    // literal encodes to a Z3 numeral, which is hash-consed with every other
-    // integer of that value, so it carries no tag of its own and the second arm
-    // below would refuse a literal written at exactly the slot's declared type
-    // (#828). The caller asked `SmtTimeLiteral.Spells` of the AST instead, where
-    // the answer is unambiguous.
-    //
-    // It can only skip a check that would have passed, and that is the
-    // invariant, not a happy accident: `Spells` re-runs the same parse the
-    // literal was encoded through against the same slot name, so it is true
-    // only where the written value IS a value of the slot's type. It never
-    // widens to a term the encoder typed some other way — an AST that is not a
-    // string literal answers false. `AWrittenTypeThatIsNotTheSlots_StillRefuses`
-    // holds that line.
-    private void RefuseSlotMismatch(
-        Expr written, ParamDecl slot, string what, bool spelledAtSlotType = false) =>
-        RefuseSlotMismatch(
-            written, slot.Type, $"parameter `{slot.Name}`", what, spelledAtSlotType);
+    // So every value written into a timeline slot has to arrive already carrying
+    // its name. A time literal does: `SmtExprEncoder.EncodeStringLiteral` gives
+    // its count a constant named for the (type, count) pair, which can carry a
+    // tag where the hash-consed numeral could not. A term with no name at all is
+    // one this encoder cannot place on a timeline, and it refuses.
+    // `AWrittenTypeThatIsNotTheSlots_StillRefuses` holds that line.
+    private void RefuseSlotMismatch(Expr written, ParamDecl slot, string what) =>
+        RefuseSlotMismatch(written, slot.Type, $"parameter `{slot.Name}`", what);
 
     private void RefuseSlotMismatch(
-        Expr written, TypeRef slotType, string slotDescription, string what,
-        bool spelledAtSlotType = false)
+        Expr written, TypeRef slotType, string slotDescription, string what)
     {
-        if (spelledAtSlotType) return;
-
         var slotBase = _analysis.ResolveBaseTypeName(slotType.Name);
         var slotIsTimeline = SmtTypeMapping.IsTimelineName(slotBase);
         var writtenBase = _exprEncoder.BaseTypeOf(written);
@@ -1118,9 +1103,7 @@ internal sealed class SmtEncoder : IDisposable
         {
             var argSlot = _analysis.ResolveBaseTypeName(callee.Params[i].Type.Name);
             var argExpr = Encode(call.Arguments[i], env, argSlot);
-            RefuseSlotMismatch(
-                argExpr, callee.Params[i], $"argument {i + 1} to `{callee.Name}`",
-                SmtTimeLiteral.Spells(call.Arguments[i], argSlot));
+            RefuseSlotMismatch(argExpr, callee.Params[i], $"argument {i + 1} to `{callee.Name}`");
             // The callee body computes with its parameter as the DECLARED type;
             // seed that width so inlined arithmetic is checked at the callee's
             // width, not the caller argument's (ADR-0009).
@@ -1151,36 +1134,11 @@ internal sealed class SmtEncoder : IDisposable
         // Refusing, not re-seeding: `SeedBaseType` keys on the hash-consed
         // `Expr.Id`, so re-tagging here would retype the term everywhere else it
         // appears, exactly as the caution on `RefuseSlotMismatch` says.
-        //
-        // The literal exception applies here for the same reason it applies at
-        // a row input: a body that IS a time literal encodes to a hash-consed
-        // numeral, which carries no tag, so the untyped arm would refuse a
-        // callee whose return the declaration types exactly (#828).
         var returned = EncodeFunctionBody(callee, callEnv);
         RefuseSlotMismatch(
             returned, callee.ReturnType, $"the return of `{callee.Name}`",
-            $"the value `{callee.Name}` returns",
-            SmtTimeLiteral.Spells(
-                BlockResult(callee.Body),
-                _analysis.ResolveBaseTypeName(callee.ReturnType.Name)));
+            $"the value `{callee.Name}` returns");
         return returned;
-    }
-
-    /// <summary>
-    /// The expression a block's value comes from, or null where a branch
-    /// decides it. Mirrors the result positions <see cref="EncodeBlock"/>
-    /// encodes, so the AST question the slot guard asks is asked of the node
-    /// the encoder actually read.
-    /// </summary>
-    private static AstNode? BlockResult(Block? block)
-    {
-        if (block is null) return null;
-        foreach (var stmt in block.Statements)
-        {
-            if (stmt is ReturnStatement ret) return ret.Value;
-            if (stmt is IfStatement) return null;
-        }
-        return block.TrailingExpr;
     }
 
     // A function whose inlining closure contains no branch node (`if`, `match`,
