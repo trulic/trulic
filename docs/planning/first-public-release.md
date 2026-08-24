@@ -146,7 +146,7 @@ Implementing is optional; lying is not. Mostly editorial work, parallelizable.
   blocks) invisible in generated docs and the doc-artifact schema — the living-docs
   demo undersells itself.
 - #406 — doc emitters render `@PII`/`@Secret` sample values unredacted; the governance
-  promise must hold in the flagship artifact. Launch-minimum scope per the issue:
+  guarantee must hold in the flagship artifact. Launch-minimum scope per the issue:
   redact `@Secret` (and `blocks [...]`-bearing tags) with a doc-emitter test; the
   `@PII` policy (mask vs author-chosen fakes + lint) can be decided without blocking.
 - Division semantics honesty: the reference's division matrix implies `/` rejects with
@@ -180,7 +180,7 @@ Should-fix or de-scope by marking the module experimental: #434/#395 (Money gaps
   recorded", and the costs it documents (Z3 native binaries in every adopter build,
   SDK-floor rise, MSBuild incremental complexity) argue against implementing for
   launch. Launch scope: record the ADR (opt-in target later / never), and make the
-  "build fails" promise true via the documented CI story — #342's scaffold and the
+  "build fails" guarantee true via the documented CI story — #342's scaffold and the
   getting-started guide wire `compile verify` into CI by default.
 
 **Decisions to lock before launch** (cheap to decide now, expensive after adoption;

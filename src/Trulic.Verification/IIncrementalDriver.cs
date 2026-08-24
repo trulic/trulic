@@ -11,7 +11,7 @@ namespace Trulic.Verification;
 /// running real SMT.
 ///
 /// <para>Implementations are <em>not</em> thread-safe: every call must be
-/// serialised by the caller. <see cref="VerificationScheduler"/> owns that
+/// serialised by the caller. <c>VerificationScheduler</c> owns that
 /// serialisation through its driver lock.</para>
 /// </summary>
 public interface IIncrementalDriver : System.IDisposable

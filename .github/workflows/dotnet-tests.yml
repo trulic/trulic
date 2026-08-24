@@ -5,9 +5,23 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # Listing `types` replaces GitHub's defaults, so every type that must start a
+    # run is named again here — `converted_to_draft` included, because the run it
+    # creates is what cancels the one still in flight on a head that has just
+    # become a draft. This list and the jobs' draft guard are one mitigation and
+    # must move together: the guard alone leaves a pull request reaching review
+    # with no CI at all. `workflow-gates` is the one job that runs on drafts,
+    # and the comment on it says why.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # Manual re-run so a transient native test-host crash (#524) can be retried
   # without pushing a content-identical amended head to retrigger.
   workflow_dispatch:
+
+# One run per workflow per ref: a new head cancels the run it superseded rather
+# than letting both finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   DOTNET_NOLOGO: true
@@ -17,7 +31,9 @@ env:
   # Capture a crash dump when the runtime/test host aborts on a native fault —
   # the recurring Z3-load segfault (exit 139) otherwise dies with no stack
   # (#524). createdump handles SIGSEGV too when this is set, so a native Z3
-  # crash in the test host yields a triage dump uploaded below on failure.
+  # crash in the test host yields a dump. It is uploaded below on failure.
+  # Type 2 is a Heap dump (1=Mini, 2=Heap, 3=Triage, 4=Full). Heap keeps the
+  # managed state a native Z3 fault needs.
   DOTNET_DbgEnableMiniDump: '1'
   DOTNET_DbgMiniDumpType: '2'
   DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
@@ -30,6 +46,8 @@ jobs:
   # SMT/Z3-bound — was pulled into its own sharded job so it no longer sits on
   # this job's critical path.
   suites:
+    # Skips drafts; see the `types` note above.
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
     steps:
@@ -212,6 +230,11 @@ jobs:
   # No coverage is collected. These are the same tests the `suites` job already
   # measured, so a second copy would only duplicate rows in the merged report.
   timezone:
+    # Runs on main pushes and manual dispatch, never on a pull-request push:
+    # every cell repeats a suite `suites` already ran, so the matrix was the
+    # single largest cost of a fix push. The machine-zone read it hunts (#724)
+    # surfaces on the merge's own main run instead of blocking the PR.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
 
     strategy:
@@ -232,6 +255,11 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Create crash-dump directory
+        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
+        # target directory to exist before a native test-host fault (#524).
+        run: mkdir -p dumps
+
       - name: Restore dependencies
         run: dotnet restore src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
 
@@ -242,6 +270,20 @@ jobs:
         env:
           TZ: ${{ matrix.tz }}
         run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release
+
+      - name: Upload crash dumps
+        # A zone name carries a slash, which an artifact name refuses, so the
+        # matrix index names the cell. The index is positional: it maps to a
+        # zone only through the matrix order in this file at that run.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-dumps-timezone-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dumps/**
+            **/*.dmp
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The SMT/Z3 verification suite, sharded across independent runners. It is
   # fully serialized within a process (Z3 native-init race, #524) and has no
@@ -257,6 +299,8 @@ jobs:
   # run. Merging the per-shard cobertura reports unions their coverage back to
   # the whole-suite signal.
   verification:
+    # Skips drafts; see the `types` note above.
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
     strategy:
@@ -337,14 +381,32 @@ jobs:
 
   # Merge every suite's cobertura report and enforce the coverage thresholds.
   # This is the job branch protection gates on ("test"): it is green only when
-  # `suites`, every `timezone` cell, every `verification` shard and the
-  # `no-solver-probe` gate passed and the unioned coverage clears the
-  # line/branch floors.
+  # `suites`, every `verification` shard and the `no-solver-probe` gate passed
+  # and the unioned coverage clears the line/branch floors. `timezone` is not
+  # in `needs`: it runs on main pushes only, where nothing gates on this job.
   test:
+    # Skips drafts (see the `types` note above), survives a FAILED dependency
+    # since a skipped dependent does not block a merge, and stays cancellation-
+    # aware because a condition true during cancellation keeps the job alive.
+    if: ${{ !cancelled() && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
-    needs: [suites, timezone, verification, no-solver-probe]
+    # `workflow-gates` is here so the dependency lives in this file rather than
+    # only in branch-protection settings.
+    needs: [suites, verification, no-solver-probe, workflow-gates]
 
     steps:
+      - name: Every job this one waits on must have succeeded
+        # Running anyway is only half of it: this job must also FAIL rather
+        # than pass over a broken dependency. `success` is the only acceptable
+        # result, and the other three job results are named here in full.
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "::error::a job this gate waits on did not succeed"
+          printf '%s\n' "$NEEDS"
+          exit 1
+
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
@@ -406,6 +468,9 @@ jobs:
     # workloads don't share one runner's memory. The Z3ContextGate serializes
     # native context construction in product code; this split bounds the blast
     # radius of any residual native fault to the harness that produced it.
+    #
+    # Skips drafts; see the `types` note above.
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
     steps:
@@ -464,6 +529,8 @@ jobs:
   # Reviewing for this property is not enough — one `using` restores the
   # dependency and no review catches that reliably.
   no-solver-probe:
+    # Skips drafts; see the `types` note above.
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
     steps:
@@ -538,3 +605,48 @@ jobs:
           printf '%s\n' \
             "📦 An adopter's test application carries no solver and no Roslyn" \
             "   Output: ${size} bytes (budget ${BUDGET_BYTES})"
+
+  # This job carries NO draft guard, deliberately, and MUST be a required status
+  # check. GitHub counts a skipped job as satisfying a required check, so every
+  # guarded job above is green on a draft having run nothing; this is the only
+  # pre-merge check that reports a real result on every push. The name-prefix
+  # filter picks up a new Workflow*Tests class without an edit here.
+  workflow-gates:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # MinVer derives the version from git tags; a shallow clone hides
+          # them and produces a warning + a default 0.0.0 version.
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Create crash-dump directory
+        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
+        # target directory to exist before a native test-host fault (#524).
+        run: mkdir -p dumps
+
+      - name: Workflow gates
+        # TreatNoTestsAsError makes the runner exit non-zero when the filter
+        # matches nothing, so a gate class renamed or deleted fails this job
+        # rather than leaving a required check green over an empty run.
+        run: |
+          dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \
+            -c Release --filter 'FullyQualifiedName~Workflow' \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Upload crash dumps
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-dumps-workflow-gates-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dumps/**
+            **/*.dmp
+          if-no-files-found: ignore
+          retention-days: 7

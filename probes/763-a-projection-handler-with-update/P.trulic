@@ -1,0 +1,37 @@
+module Probe.ProjWith
+
+// A projection handler's `with`-update is not narrowing-checked. The transition
+// `with` door is driven from the DECLARATION (`transitions.Entries` → arrows →
+// `WithUpdates`, paired against the owning shape's fields); a projection handler
+// has no such declaration-side list, and the analyzer's declaration switch has
+// no `ProjectionDecl` case, so the field-typed door never runs here.
+//
+// PRE-EXISTING: the same hole is present before this PR. It is recorded now
+// because the PR's normative texts (ADR-0030, AGENTS.md, §4.8.4) claim every
+// decline site carries a probe. The state type is the projection's own name, so
+// this position is answerable in the same way the `init` head now is — the fix
+// belongs with #763.
+
+union Ev {
+  Added(By: Integer)
+}
+
+shape Counter {
+  Count: Integer
+}
+
+projection Counter handles Ev {
+  init {
+    Count: 0,
+  }
+
+  when Added(evt) {
+    return state with { Count: evt.By / 2 };
+  }
+
+  verify "adds" {
+    [
+      Ev.Added(4),
+    ] is { Count: 2 }
+  }
+}

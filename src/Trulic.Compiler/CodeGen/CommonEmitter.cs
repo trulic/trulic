@@ -366,7 +366,6 @@ public static class CommonEmitter
     {
         "Moment" => "<c>Moment</c> capability: the frozen UTC instant for this operation. A required host-supplied value — the domain never reads the clock itself (ADR-0011).",
         "CauseId" => "<c>CauseId</c> capability: the correlation id linking any emitted events back to their cause. A required host-supplied value — the domain never generates identity itself (ADR-0011).",
-        "Seed" => "<c>Seed</c> capability: the deterministic seed for reproducible sampling. A required host-supplied value — the domain never sources randomness itself (ADR-0011).",
         _ => $"<c>{capability}</c> capability: a required host-supplied value (ADR-0011).",
     };
 

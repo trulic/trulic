@@ -284,7 +284,7 @@ public class ProofRowTypeTests : IDisposable
     /// <summary>
     /// The ROW's own operator. No `BinaryExpr` node exists for it, so the
     /// analyzer never sees it and the in-body rule never runs on it. The claim
-    /// discharged against `q <= InstantCeiling`, a bound only the `Instant`
+    /// discharged against `q &lt;= InstantCeiling`, a bound only the `Instant`
     /// carries.
     /// </summary>
     [Fact]
@@ -484,7 +484,7 @@ public class ProofRowTypeTests : IDisposable
     /// `ClassifyTemporalArithmetic`, which carries `Instant` and `Duration`
     /// only, and the overflow obligation fell back to `Int64`.
     /// <para>
-    /// The row's right-hand side is a LITERAL on purpose. Written as `>= dt`
+    /// The row's right-hand side is a LITERAL on purpose. Written as `&gt;= dt`
     /// the row operator compares an `Instant` result against a `DateTime` and
     /// refuses first, so the slot rule never runs and the row certifies
     /// nothing. Re-keying the slot rule to the host range left the whole suite

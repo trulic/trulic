@@ -23,7 +23,7 @@ Rejection-completeness is discharged in tiers, and a syntactic match is never a
    condition to the reject site is SAT-checked (assuming preconditions per
    #499 and alias constraints per #458). SAT → `Verified (symbolic)`.
 3. **UNSAT → `Failed`.** An unproducible rejection kind is a dead contract
-   member — the design philosophy's "No Dead Contract Members" promise,
+   member — the design philosophy's "No Dead Contract Members" guarantee,
    previously documented but unenforced, is enforced here.
 4. **Unknown → `Refused`** with the reason recorded.
 

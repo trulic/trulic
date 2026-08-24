@@ -286,7 +286,7 @@ public class DocSurfacingAndRedactionTests
         var md = EmitMarkdown(Source);
         var json = EmitJson(Source);
 
-        // The governance promise for the flagship artifact: the tagged value
+        // The governance guarantee for the flagship artifact: the tagged value
         // must be absent from the whole output, not merely from one section.
         Assert.DoesNotContain("sk-super-secret", md, StringComparison.Ordinal);
         Assert.DoesNotContain("sk-super-secret", json, StringComparison.Ordinal);

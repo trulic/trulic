@@ -115,7 +115,7 @@ Semantics pre-1.0:
 
 - Informational only — the compiler reads the field but does not gate compilation on it.
 - Recommended for in-repo modules; required for any package published for cross-team consumption (post-package-manager).
-- Cross-team source sharing **requires global toolchain alignment**; the field is a record of what the source was tested against, not a forward-compatibility promise.
+- Cross-team source sharing **requires global toolchain alignment**; the field is a record of what the source was tested against, not a forward-compatibility guarantee.
 
 Post-1.0 the field becomes the anchor for compatibility ranges (`trulic_lang_min` / `trulic_lang_max`) and the version-aware Logic Hash. That mechanism is out of scope here.
 

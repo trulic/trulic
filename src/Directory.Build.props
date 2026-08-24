@@ -7,6 +7,17 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <!-- Cite, do not restate (#813): a `see cref` is only a citation if it
+         breaks when its target moves. Without the documentation file the
+         compiler never resolves one, so a rotted citation reads as live. With
+         it on, an unresolvable cref raises CS1574/CS1580/CS1584 and
+         TreatWarningsAsErrors stops the build. CS1591 and CS1573 are about doc
+         COMPLETENESS, not citation integrity, and stay off. CS0419 stays off
+         too. An overload-ambiguous cref still names a real member, and it
+         still breaks when that name goes.
+         It only fails to pin which overload. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573;CS1712;CS0419</NoWarn>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <!-- Escalate the two categories that matter most for a compiler/toolchain
          to the full rule set (every Security/Reliability rule on as an error),

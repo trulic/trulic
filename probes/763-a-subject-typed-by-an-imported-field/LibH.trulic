@@ -1,0 +1,14 @@
+module Test.LibH
+
+union Sig {
+  Idle
+  Ready(Amount: Decimal)
+}
+
+shape Holder {
+  S: Sig
+
+  example Blank {
+    S: Sig.Idle
+  }
+}

@@ -11,7 +11,7 @@ namespace Trulic.Testing;
 /// honoring <c>UPDATE_GOLDENS</c>, and reporting drift with a full diff.
 /// <para>
 /// One definition, many callers: this file is <c>Compile</c>-linked into every
-/// test project that needs it (the same pattern as <see cref="TestRepo"/>), so
+/// test project that needs it (the same pattern as <c>TestRepo</c>), so
 /// the <c>UPDATE_GOLDENS</c> contract and the drift report live in exactly one
 /// place rather than being copied per project.
 /// </para>

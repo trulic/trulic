@@ -246,3 +246,34 @@ pure PrimitiveEquality(sort: SmtSort): EqualityEncoding
     SmtSort.Uninterpreted => EqualityEncoding.Inexpressible
   };
 }
+
+/// Whether a term bound into a declared slot can carry that slot's runtime
+/// width obligation (ADR-0009). An integer slot's obligation can only be
+/// recorded against a whole-number term: a wider term records no width, so the
+/// arithmetic reading that slot raises no overflow obligation at all. Every
+/// other sort family carries no width obligation, so a widening bind loses
+/// nothing and stays silent.
+pure CanCarrySlotObligation(slotSort: SmtSort, termIsWholeNumber: Boolean): Boolean
+  verify "An integer slot records its obligation only against a whole number" {
+    (SmtSort.IntSort, true) == true
+    (SmtSort.IntSort, false) == false
+  }
+  verify "Every other slot family carries no width obligation to lose" {
+    (SmtSort.RealSort, false) == true
+    (SmtSort.RealSort, true) == true
+    (SmtSort.BoolSort, false) == true
+    (SmtSort.BoolSort, true) == true
+    (SmtSort.SeqSort, false) == true
+    (SmtSort.SeqSort, true) == true
+    (SmtSort.Uninterpreted, false) == true
+    (SmtSort.Uninterpreted, true) == true
+  }
+{
+  return match slotSort {
+    SmtSort.IntSort => termIsWholeNumber
+    SmtSort.RealSort => true
+    SmtSort.BoolSort => true
+    SmtSort.SeqSort => true
+    SmtSort.Uninterpreted => true
+  };
+}

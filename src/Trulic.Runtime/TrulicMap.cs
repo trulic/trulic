@@ -9,7 +9,7 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
 {
     // #431: an ImmutableDictionary (hash-bucket order, per-process-randomized for
     // String keys) makes iteration and ToString nondeterministic across
-    // processes/platforms, colliding with Trulic's determinism promise. A sorted
+    // processes/platforms, colliding with Trulic's determinism guarantee. A sorted
     // store gives a stable key order independent of insertion or hash. String
     // keys sort by Ordinal (not the culture-sensitive Comparer<string>.Default),
     // so order is identical on every locale. Non-comparable key types are

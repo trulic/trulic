@@ -1,0 +1,11 @@
+module Test.LibK
+
+type Count: Decimal
+
+pure Ready(k: Count): Count
+  verify "reads" {
+    (1.0) == 1.0
+  }
+{
+  return k;
+}

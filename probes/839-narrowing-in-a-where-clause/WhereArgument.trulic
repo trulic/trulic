@@ -1,0 +1,10 @@
+module Probe.WhereArgument
+
+pure Twice(n: Integer): Integer
+  verify "small input doubles" { (5) == 10 }
+  proof "twice is at or above m" forall (m: Integer) where m >= 0 && Twice(m / 1) >= m {
+    (m) >= m
+  }
+{
+  return n + n;
+}

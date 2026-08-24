@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// lambda parameters, match-arm payload bindings and table-row bindings. A new
 /// binder kind is picked up here the moment <see cref="BoundSites"/> threads
 /// it, with nothing to keep in step; the walker convergence gate
-/// (<c>BindingWalkConvergenceTests</c>) is what keeps that promise.
+/// (<c>BindingWalkConvergenceTests</c>) is what keeps that guarantee.
 /// </para>
 /// <para>
 /// The roots are <see cref="ExpressionRootEnumerator"/>'s, NOT

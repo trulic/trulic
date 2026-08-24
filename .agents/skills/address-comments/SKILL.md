@@ -1,6 +1,6 @@
 ---
 name: address-comments
-description: Address unresolved PR review comments one by one (or grouped when closely related), with the option to skip. Investigates each comment, recommends a fix or rejection, and asks the developer for a decision. Commits, pushes, and replies for each resolved comment. Invoke with a PR number, specific comment URLs, or no arguments to use the current branch.
+description: Address unresolved PR review comments one by one (or grouped when closely related), with the option to skip. Investigates each comment, recommends a fix or rejection, and asks the developer for a decision. Commits and replies per resolved comment, pushes once at the end. Invoke with a PR number, specific comment URLs, or no arguments to use the current branch.
 user-invocable: true
 ---
 
@@ -151,16 +151,16 @@ Before presenting to the developer, **investigate the comment yourself**:
 
 #### 9c. Auto-accept check
 
-If, after investigation, **all** of the following hold, skip the prompt in 9d and run the accept path in 9e directly — but still execute every step of that path (build verification, commit on the PR branch, reply, push, confirm):
+If, after investigation, **all** of the following hold, skip the prompt in 9d and run the accept path in 9e directly — but still execute every step of that path (build verification, commit on the PR branch, reply, confirm):
 
 - The recommendation is **Recommend fix** (not rejection or discussion).
 - The change is small: one to a few lines in a single file, no public API change, no behavior change beyond what the comment asks for.
 - The fix is undeniably correct: typo, doc/comment correction, obviously broken null/bounds check, dead-code removal, missing `using`/import, identifier renamed to match a documented convention, or similar.
 - There is no tradeoff to weigh — two reasonable engineers would not disagree about whether to make the change.
 
-When auto-accepting, after the commit and push, surface the result to the developer so they can review and reverse if needed:
+When auto-accepting, after the commit, surface the result to the developer so they can review and reverse if needed:
 
-> Auto-accepted (criteria: <which ones>): [file:line] — <one-line description>. Committed <sha>, pushed, replied.
+> Auto-accepted (criteria: <which ones>): [file:line] — <one-line description>. Committed <sha>, replied.
 
 If any criterion is borderline, do **not** auto-accept — fall through to 9d and let the developer decide.
 
@@ -209,11 +209,10 @@ Wait for the developer's response.
    ```
    - If the group has multiple comments, reply to each top-level comment in the group.
    - The reply should briefly describe the change made, not just "Fixed".
-5. Push the commit:
-   ```
-   git push
-   ```
-6. Confirm to the developer: show what was committed, replied, and pushed.
+5. The commit rides in the single end-of-session push (step 10) — every push
+   re-runs the PR's whole CI matrix, so one push per group multiplies CI by
+   the group count.
+6. Confirm to the developer: show what was committed and replied.
 7. Refresh the unresolved comment set before moving on. If the remaining comments should be re-grouped or re-ordered because of the new changes or replies, update the plan and continue from the highest-priority remaining group.
 
 **If the developer rejects the comment:**
@@ -238,9 +237,11 @@ Wait for the developer's response.
 
 Answer questions, show more code context, or explore alternatives. Once the developer decides (accept, reject, or skip), proceed as above.
 
-### 10. Summary
+### 10. Push and summary
 
-After all groups have been processed, show a final summary:
+After all groups have been processed, push the session's commits as one batch
+(`git push`) — this is the push every step-9 commit rode on — then show a
+final summary:
 
 ```
 ## Summary
@@ -256,7 +257,7 @@ After all groups have been processed, show a final summary:
 - Commits go on the PR's head branch — the one resolved in step 1. Never create a separate branch, never switch branches mid-session, and never push to a different branch.
 - Create one commit per group of comments addressed. Do not batch multiple unrelated groups into a single commit.
 - Stage only the files that were changed for that group. Do not use `git add -A` or `git add .`.
-- Push after each commit (not at the end).
+- Push once, after the final group (step 10) — each push re-runs the PR's whole CI matrix, so a push per commit multiplies CI by the group count. If the session stops before all groups are processed, push what is committed before stopping.
 - Commit message format: concise description of the change, ending with the co-author line.
 - Use a HEREDOC for the commit message to preserve formatting.
 - Rejections do not produce commits — only a reply.
@@ -283,7 +284,7 @@ If the build fails, fix the issue before committing. Do not commit broken code.
 
 - If a comment references code that no longer exists at the referenced line, read the file and locate the relevant code by context. Mention to the developer that the line reference is stale.
 - If you cannot determine what the comment is asking for even after investigation, present your best understanding and ask the developer for clarification rather than guessing.
-- If a git push fails, inform the developer and do not proceed to the next comment until resolved.
+- If the step-10 push fails, inform the developer and resolve it before ending the session — the replies already posted reference commits that exist only locally until the push lands.
 
 ## Style rules
 

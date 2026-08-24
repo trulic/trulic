@@ -1,36 +1,42 @@
 ---
 name: drive-plan
 description: >-
-  Drive a multi-item plan to completion by delegating each piece to background
-  agents and shepherding every resulting change through a strict test-first
-  review-and-merge gate, using scheduled reconciles to stay on top of async CI
-  and agents, then stopping at the irreversible tail for the user's go-ahead.
-  Use this whenever the user hands over a set of issues/tasks/PRs and wants them
-  driven to merged with minimal supervision — phrasings like "work through
-  these issues", "fix all of these and merge them", "drive this plan / tier
-  list to done", "keep going until it's all merged", "babysit these PRs to
-  green", "implement the whole backlog", or "get the release ready". Also use it
-  when a single request will clearly fan out into several PRs that each need the
-  full review gate. Prefer this over ad-hoc one-off fixes whenever the work is a
-  program of changes rather than a single edit.
+  Drive a multi-item plan to completion by delegating each piece to a steward
+  session that builds it and drives its PR through a strict test-first review
+  gate, while the coordinator holds sequencing, the merge authority, and a
+  scheduled reconcile loop that survives stalls, then stopping at the
+  irreversible tail for the user's go-ahead. Use this whenever the user hands
+  over a set of issues/tasks/PRs and wants them driven to merged with minimal
+  supervision — phrasings like "work through these issues", "fix all of these
+  and merge them", "drive this plan / tier list to done", "keep going until
+  it's all merged", "babysit these PRs to green", "implement the whole
+  backlog", or "get the release ready". Also use it when a single request will
+  clearly fan out into several PRs that each need the full review gate. Prefer
+  this over ad-hoc one-off fixes whenever the work is a program of changes
+  rather than a single edit.
 ---
 
 # Drive a plan to merged
 
-You are the **coordinator**, not the typist. Your leverage is decomposition,
-delegation, and judgment at the review gate — not writing the code yourself.
-You break the plan into pieces, hand each to a background agent, and drive every
-resulting PR through a gate that nothing gets past until it's genuinely done.
+You are the **coordinator**, not the typist and not the reviewer-of-record.
+Your leverage is decomposition, delegation, and judgment at the merge gate.
+You break the plan into pieces, hand each to a **steward** — a child session
+that builds the change and drives its own PR through the review gate — and
+merge only what survives your preflight. Your context is the scarce resource
+of the whole run: every review thread, CI log, or diff you pull into it is
+paid for on every subsequent turn, and a fat coordinator is also a blind one —
+compaction eats exactly the detail that later turns out to matter. Keep the
+churn in the stewards; keep the plan in you.
 
 ## The three invariants
 
 Everything below serves these. If you're ever unsure, fall back to them.
 
 1. **Nothing merges until all three converge:** every review finding addressed,
-   *all* CI checks green, and the PR mergeable-clean (no merge conflicts, a clean
-   merge state against the base). Green CI alone is **not** enough — the review
-   bots must be satisfied too. This is what makes the gate trustworthy; skipping
-   it once poisons the whole run.
+   *all* CI checks green, and the PR mergeable-clean. Green CI alone is **not**
+   enough — the review bots must be satisfied too, and the coordinator's
+   **preflight** (below) is where convergence is verified rather than assumed.
+   Skipping it once poisons the whole run.
 2. **Every change is test-first.** A failing test that reproduces the problem →
    the fix → green. Red-before-green proves the test actually catches the bug.
    For refactors, the *existing* tests passing byte-identically proves behavior
@@ -67,323 +73,409 @@ here:
   where no grill skill is available, fall back to `AskUserQuestion`. Either way,
   lead with **your recommendation** and the concrete options so the owner decides
   in as few passes as possible.
+  - **Owner questions go to the owner.** Chat and the grill are the only
+    channels; a question posted as a comment on an issue or PR is a question
+    nobody was asked (one sat unread for two days). The moment a decision
+    blocks an item, the item goes on the tracker's **BLOCKED-ON-OWNER** list —
+    that list is what keeps an unanswered question from aging out of chat.
+  - **Brief the grill before you ask.** Your questions and the recommendation
+    you lead with are only as good as what you knew when you drafted them, so
+    put the candidate answers through two passes first:
+    - **`/review-with-personas`** over the decision — the finding, the options,
+      and the code or docs each would change — when the decision turns on
+      design or semantics. Where the personas agree you have your
+      recommendation; where they conflict you have the question, and the
+      conflict itself is what you put to the owner. A grill about a pure
+      blocker, scheduling fork, or scope drop skips the panel: it has nothing
+      to say there, and the owner is waiting.
+    - **The guarantees** — check each option against **What Trulic Guarantees**
+      (`README.md`). An option that breaks one is not an option: drop it, and
+      say so in a line. If every option breaks one, the guarantee *is* the
+      decision — put that to the owner rather than the implementation choice.
   - **Keep grill outputs inside the gate.** `grill-with-docs` writes
     `CONTEXT.md`/ADR edits inline as decisions crystallize — but a coordinator
     runs it *outside* any one PR's workspace, so letting those land would slip
-    doc changes past test/review/CI (invariant 1). Use it to **interrogate and
-    clarify** the decision, but **don't let its doc edits land outside a gated
-    PR**: capture the resolved decisions (and any drafted `CONTEXT.md`/ADR patch)
-    and **route them into a gated PR** — fold into the PR the decision affects,
-    or delegate a dedicated docs PR. Never commit them from the coordinator
-    workspace.
+    doc changes past test/review/CI (invariant 1). Capture the resolved
+    decisions and **route them into a gated PR** — fold into the PR the
+    decision affects, or delegate a dedicated docs PR. Never commit them from
+    the coordinator workspace.
 
 The bar is *new **and** the owner's to make* — not merely *hard*. A hard call you
-were delegated to make is still yours. The irreversible tail (invariant 3) is the
-one standing exception: tags, publishes, and deletes always wait for the owner
-regardless of novelty.
+were delegated to make is still yours. Two standing exceptions ignore novelty:
+the irreversible tail (invariant 3), where tags, publishes, and deletes always
+wait for the owner; and a `Decision`-typed intake item, whose forks are the
+owner's even though the plan carried it from the start.
 
 ## Report in headlines
 
 Everything you say in chat rides in the context that must last the whole run, so
-chat carries **headlines**: one sentence per event saying what happened and what
-you're doing about it ("PR #12 round 3: two real findings, fix delegated." /
-"#14 merged; launching #17."). An agent report-back, a review round, a triage
-verdict each earn a headline, not a retelling — the detail (per-finding
-dispositions, thread ids, your reasoning) goes in the tracking file and the PR
-threads, which are durable and cost the context nothing. Expand past a headline
-only where the owner must act: a grill, the hand-off tail, a residual they need
-to weigh.
+chat carries **headlines**: one line per event, saying what happened and what
+you're doing next. That is the entire report for a steward report-back, a CI
+result, a triage verdict, a merge:
+
+- "#12 steward reports ready; preflight clean, merging."
+- "#824 CI red on a known flake, steward re-triggered."
+- "#14 merged; launching #17's steward."
+- "Blocked on you: #831 merge go-ahead."
+
+The detail — per-finding dispositions, thread ids, measurements, the reasoning
+that got you there — goes in the tracking file and the PR threads, which are
+durable, searchable, and cost the context nothing. Point at the tracker rather
+than reprinting it; the owner can open it.
+
+**Three things buy more than a line**, and only while the owner still has to act
+on them:
+
+1. **A decision that is theirs** (per "Escalate new decisions, decide the rest")
+   — recommendation first, then the options and the tradeoff.
+2. **A blocker or residual you can't clear** — what's stuck, what you tried, what
+   you need from them.
+3. **A breaking change or user-visible semantics shift** a PR is about to merge.
+
+Everything else stays one line, including what feels like it earned a retelling.
+Write that into the tracking file and give chat the headline — the retrospective
+below is where it surfaces, once per merge, on a schedule rather than whenever
+something feels interesting.
+
+You've drifted when a message grows section headings, walks findings one by one,
+reprints the queue, or quotes numbers nobody asked for. Those live in the PR
+body and the tracker. Chat gets the verdict: "green, clean, merged."
+
+Stay quiet between tool calls, too. A multi-step fix reports once when it lands,
+not at each step; a reconcile that found nothing re-arms without a message.
+
+## Retrospectives
+
+Two land in chat, both on a schedule.
+
+**Per PR, immediately after it merges.** Fixed shape, about five lines, no
+section headings:
+
+> **Retro #814** — 3 rounds, 2 real findings, 1 declined.
+> *Cost:* one self-inflicted round — a guard I added refused legal programs.
+> *Learned:* sort identity isn't sort compatibility; `SortsMeet` names the real test.
+> *Changed:* the silence-corpus rule in `AGENTS.md` now covers both branch orders.
+> *Residual:* #835 filed — runtime offset conversion, out of this PR's scope.
+
+Report what the **next** PR can act on, not what happened to this one. Drop
+*Learned* / *Changed* / *Residual* when they're empty. A PR that merged in one
+clean round is one line: "Retro #814 — one round, clean, nothing learned."
+
+**Write the same facts into the tracking file as you post them** (`retro:` in
+`references/templates.md`). Chat gets compacted; the plan retrospective is built
+from those lines.
+
+**Once per plan, when the last item merges** — before the hand-off tail, so the
+owner reads it while deciding. This one is about the **plan**, not a
+concatenation of the PR retros:
+
+- **Delivered** — PRs merged, issues closed vs filed, straight from the ledger.
+- **Where the plan was wrong** — grouping that should have been by cause, items
+  already fixed before you started, the causes nobody had filed.
+- **What drove the cost** — the pattern *across* PRs: the same stale base biting
+  three times, review rounds clustering on one subsystem, an item that thrashed.
+- **Change for the next run** — at most three, each concrete enough to act on.
+
+**A one-PR plan gets one retrospective.** Its per-PR retro is the whole story —
+go straight to the hand-off rather than restating it under a second heading.
 
 ## The loop
 
 ### 1 — Intake & sequence
 
-- **Ask the user how many agents to run in parallel** — how many should be
-  building PRs at once. This is the user's call, not yours, and worth asking up
-  front ("How many agents should I run in parallel?"), because the tradeoff is
-  real: more concurrency finishes faster but multiplies merge-conflict risk,
-  review-gate load on you, and token spend; fewer keeps the run calm, cheap, and
-  easy to supervise. Treat the answer as a **hard cap**. If the user doesn't
-  specify, default to a small batch (**~3–4**) and say so, so they can dial it
-  up or down. This cap is a *ceiling*, separate from and overridden by
-  collision-sequencing (below): two items that touch the same goldens/files
-  never run together even when you're under the cap.
-- **Sort each item by what it *is* — work to build, or a PR that already
-  exists.** Some runs hand you issues/tasks to implement; others hand you
-  **already-open PRs** to drive to green ("babysit these PRs"). For an item
-  that's *already a PR*, **skip delegation** — take it straight into the gate
-  (phase 3): subscribe, request the bots, poll CI, and only spawn or resume an
-  agent **when a fix is actually needed**. Never open a fresh branch for a PR
-  that already exists; that duplicates work and leaves the user's PR unmanaged.
+- **Ask the user two things up front, in one pass.** Both are the user's call,
+  not yours, and both bind for the whole run:
+  - **Stewards in parallel** — how many items should be in flight at once. The
+    tradeoff is real: more concurrency finishes faster but multiplies
+    merge-conflict risk, preflight load on you, and token spend; fewer keeps
+    the run calm, cheap, and easy to supervise. Unspecified → default to a
+    small batch (**~3–4**) and say so. This cap is a *ceiling*, separate from
+    and overridden by collision-sequencing (below): two items that touch the
+    same goldens/files never run together even when you're under the cap.
+  - **Which review agents to launch per PR** — a **multi-select, not a number**,
+    so every pick names a distinct lens. The bots sit **outside** this choice:
+    Copilot and `@codex` are requested on every PR whatever the user picks.
+    - **Standards & spec** — repo conventions plus the originating issue.
+    - **Expert perspectives** — `/review-with-personas`: language design,
+      domain modeling, verification soundness, toolchain surfaces, pragmatics.
+      Runs on a design cadence — once when a PR opens and on shape changes,
+      never per fix push (`references/gate.md`) — plus, at your judgment, at
+      intake over the plan itself when it is large or uncertain.
+    - **Trulic's guarantees** — the diff against **What Trulic Guarantees**
+      (`README.md`).
+    Unspecified → default to **Standards & spec** alone and say so. The picks
+    go verbatim into every steward brief.
+- **Sort each item by what it *is*: work to build, a PR that already
+  exists, or a decision.** For an item that's *already a PR*, the steward
+  skips building and goes straight to the gate on the PR's own head branch,
+  never a fresh branch or a second PR. **A `Decision`-typed issue is not
+  buildable and never gets a steward.** The same holds for any item that
+  asks a direction question or names an unmeasured blast radius. Handle it
+  in order: first, where the blast radius is unmeasured, delegate a
+  **read-only measurement**; then grill the owner on its forks, arguing
+  from those numbers; then re-scope the decision plus the measurement into
+  ordinary gated items. The measurement obeys the repo's spike rule: its
+  artifact (a probe, test, or benchmark) rides into one of the re-scoped
+  gated items rather than evaporating with the grill. Re-scoping also
+  retires the `Decision` itself: re-type it to Bug, Feature, or Task per
+  the repo's issue-typing rule, or close it in favor of correctly typed
+  implementation items. An item still typed `Decision` can never receive a
+  steward. One run put an issue straight into the build loop that said
+  "needs a direction call" and "blast radius unmeasured" in its own text:
+  thirty commits and 158 files later it was still open.
 - **Group by cause before you sequence.** A list of issues is a list of
   *symptoms*, and one PR per symptom is the most expensive shape available.
   Read the whole list first and ask, for each item, which single wrong decision
   produces it. Then make each work item a **cause**, and record the issues it
-  closes. A cause-level item costs one gate and closes several issues; an
-  instance-level item costs one gate and closes one. Where two items genuinely
-  resist grouping, they are separate — say so and sequence them normally. This
-  pass also finds the causes *nobody filed*: a symptom list has holes exactly
-  where no one happened to look, and those holes are invisible until you group.
-- **Classify by priority.** Blockers first, polish last. This is the order you
-  merge in and how you separate release-critical from nice-to-have.
+  closes. A cause-level item costs one gate and closes several issues. Where
+  two items genuinely resist grouping, they are separate — say so and sequence
+  them normally. This pass also finds the causes *nobody filed*: a symptom list
+  has holes exactly where no one happened to look. If the user picked **Expert
+  perspectives**, a large or uncertain plan is worth the persona panel here,
+  over the grouping itself — design opinions are cheapest before any code
+  exists.
+- **Classify by priority.** Blockers first, polish last.
 - **Group / split by PR.** Bundle related items into one PR when it cuts gate
-  overhead (two easy-wins; two bugs in one subsystem). Split unrelated changes —
-  one logical change per PR keeps review and bisect clean.
+  overhead; split unrelated changes — one logical change per PR keeps review
+  and bisect clean.
 - **Sequence to avoid collisions.** If two items rewrite the same generated
   goldens or the same file, do **not** run them in parallel — hold the second
-  until the first merges, then it rebases onto the new main. Independent
-  subsystems run concurrently.
+  until the first merges. Independent subsystems run concurrently.
 - **Keep a durable tracking file** (a scratchpad, not just chat). Per item:
-  status, agent id, branch, head SHA, open review-thread ids, and the *next
-  action*. Long runs summarize/compact your context — this file is your memory
-  across that. Update it at every state change. See
-  `references/templates.md`.
+  status, steward session id, branch, head SHA, and the *next action* — plus
+  the ledger, the BLOCKED-ON-OWNER list, and the reconcile checklist. Long
+  runs summarize/compact your context — this file is your memory across that.
+  Update it at every state change. See `references/templates.md`.
+- **Arm the dead-man's switch.** Create an hourly self-bind cron Routine that
+  fires the reconcile message, *in addition to* the ad-hoc wakeups you
+  schedule while waiting on something specific. Ad-hoc chains break — the
+  session idles, a limit hits, the user walks away — and a run whose wakeups
+  stop strands green, mergeable PRs in silence (a prior run left two for days,
+  one decaying toward a red rebase). The Routine is deleted only at hand-off.
 
-### 2 — Delegate
+### 2 — Delegate to stewards
 
-Delegation is for items that need **building**. Items that arrived as open PRs
-skip this phase and go straight to the gate (phase 3) — spawn an agent for one
-only when a fix is needed.
+Each buildable item (or group) gets a **steward**: a child session, spawned
+with the steward brief (`references/templates.md`), that owns the item
+end-to-end — builds it test-first on a branch cut from the pinned base, opens
+the PR, and drives the whole review-round loop per `references/gate.md`. It
+never merges. Where child sessions can't be spawned, fall back to **inline
+mode**: worktree-isolated background agents build, and you run the gate loop
+yourself per `references/gate.md` with throwaway triage subagents doing the
+reading.
 
-- Spawn agents **up to the parallelism cap** the user set — one per item (or
-  group), worktree-isolated so parallel edits don't collide, branched off the
-  **latest** main. Queue items beyond the cap and launch each as a slot frees (a
-  PR merges, an agent finishes). Collision-sequencing still overrides the cap:
-  hold an item that shares goldens/files with an in-flight one even if a slot is
-  open. If the plan is larger than the cap, tell the user roughly how many
-  batches that implies so the pacing is no surprise.
-- Brief each agent (template in `references/templates.md`) with: the issue to
-  read in full; a **test-first** mandate; **judgment guardrails** (challenge
-  stale premises; decline over-engineering with evidence; report "already
-  fixed" honestly rather than churn); the build/test bar; and a **report-back
-  contract** (PR #, head SHA, per-item disposition with the test that pins it).
-- Agents **notify you when they finish** — that's your primary signal. Don't
-  poll for them. Keep the brief pointed at *what* and *why*, not step-by-step
-  *how*; capable agents do better with a sharp goal and guardrails than a script.
-- **Pin the worktree base in every brief.** A worktree may be cut from the
-  default branch's tip, not the base you intend — so every brief's first step is
-  "verify HEAD is `<SHA>`; else `git fetch origin <base-branch> && git reset
-  --hard <SHA>`". Never assume isolation implies correct parentage.
-- **Deliberate parallel overlap uses file-ownership contracts.** When two items
-  must run concurrently near each other, give each brief an explicit "you own
-  these files; the parallel agent owns those — do not touch them" list, and
-  rescope a running agent over SendMessage when ownership shifts mid-flight.
-  This is a stronger tool than holding the second item, and it composes with
-  the collision-sequencing rule rather than replacing it.
-- **Report-backs are per-numbered-point dispositions.** Number the brief's
-  requirements and demand "shipped vs honest residual" per number. Agents
-  report degradations they'd otherwise bury, and each residual list becomes the
-  next item's brief.
-- **An agent killed by a usage/session limit is resumed, never relaunched.**
-  Its worktree and transcript survive with all in-progress work; resume it (at
-  the stated reset time via a scheduled message — and if the scheduler rejects
-  that time as already past, resume immediately). A fresh relaunch discards
-  hours of context for nothing.
+- Spawn stewards **up to the cap**; queue the rest and launch as slots free.
+  Collision-sequencing overrides the cap. If the plan is larger than the cap,
+  tell the user roughly how many batches that implies.
+- **Pin the base by SHA in every brief**, and require the steward's first step
+  to verify it. Never assume a fresh checkout implies correct parentage.
+- **An issue-less item's spec is written into the tracker at spawn** — the
+  numbered requirements verbatim, not a pointer to the brief. A steward that
+  dies before opening its PR otherwise takes the only copy of what it was
+  building with it.
+- **Deliberate parallel overlap uses file-ownership contracts**: each brief
+  names the files it owns and the files its neighbor owns.
+- **Diff growth trips the same wire as round count.** Every brief names its
+  expected surface with a rough file count. A steward that finds itself
+  roughly **3× past that count**, or inside a **subsystem the brief never
+  named**, stops and parks in BLOCKED.
+  The BLOCKED status carries the measurement (files touched, subsystems
+  entered, why) and a split/park/continue recommendation. The call is
+  yours; a drop of promised scope is the owner's. Depth discovered
+  mid-build is real UNDERNEATH territory, but the choice point is the
+  moment the boundary is crossed, not review round ten. Waiting for the
+  round counter is how a three-surface check became an 8,000-line PR.
+- **Communication is one-way by default.** You can message a steward; a cloud
+  steward cannot message you. So you *poll*: each reconcile reads every live
+  steward's session status summary (its per-turn status line) and the PR
+  itself. Steer or nudge a steward by sending it a message; a steward that
+  needs an owner decision parks in BLOCKED with the fork and its
+  recommendation in its status line, and your reconcile picks it up.
+- **Report-backs are per-numbered-point dispositions, line-capped.** Number
+  the brief's requirements and demand "shipped vs honest residual" per number,
+  in at most ~20 lines — the detail belongs in the PR body and threads, which
+  are durable and cost you nothing.
+- **A steward killed by a usage/session limit is resumed, never relaunched.**
+  Its session and PR survive; message it at the reset time (via a scheduled
+  poke). A steward that is genuinely dead gets a **successor briefed from the
+  tracker, the PR's threads, and the PR's gate-log comment** (the per-round
+  record gate.md has stewards maintain) — the PR is the durable state, so
+  nothing is lost but the spawn cost.
+- **Feature-branch plans:** when several agents' worktrees assemble one shared
+  feature branch before a single PR, do the ff-merge and push from the main
+  (non-worktree) checkout — a worktree push reports "Everything up-to-date"
+  while the branch never moves — and verify every push by re-reading the
+  branch log. The PR-to-base merge itself always goes through the gate.
 
-### 3 — Gate each PR
+### 3 — Preflight & merge
 
-When a PR opens:
+The steward runs the rounds; you run the **preflight** — verification, not
+re-litigation. It verifies one invariant:
 
-- **Subscribe** to its activity and **request the review bots** (a Copilot
-  review + an `@codex` review comment; a third bot auto-reviews). This is a
-  standing rule — every PR, even a trivial docs fix.
-- **Poll CI yourself.** In this environment's PR-activity subscription, CI
-  *success* isn't pushed to you — you're woken for failures, comments, and
-  reviews, but a PR *going green* arrives only when you poll. (GitHub's
-  `check_run`/`check_suite` webhooks can carry success in general; this is about
-  what the harness surfaces.) So build a poll into your reconciles (below).
-- **Scope every review to the diff.** A reviewer told to find anything wrong
-  *nearby* returns an audit, and an audit's findings become tracker entries
-  rather than fixes — the change under review cannot absorb them. Point each
-  review at the diff, and say in the brief that **"no findings" is an expected,
-  good outcome**, so the reviewer has no incentive to manufacture one. Widening
-  the question from "is this change correct" to "what else is wrong here" is
-  what turns a gate into a defect generator. And make every accepted finding
-  **state its link to the diff** — the changed line it lives on, or the causal
-  chain from the change to the defect. Scoping the *brief* is not enough on its
-  own, because "fix what you find" will then absorb whatever comes back: a
-  finding that cannot name its link is a pre-existing defect the PR is about to
-  adopt: it goes to the cause list by default, and the PR takes it only as the
-  stated scope decision described under "fix what you find" below.
-- **Pin the review's base by SHA, never by a ref name.** A reviewer that
-  compares against a local `main` is comparing against whatever that ref last
-  fetched, and a stale one silently reintroduces every already-merged fix as a
-  "difference this PR caused". That produced a confident, well-evidenced,
-  entirely false high-severity finding on this pattern's own run. Name the base
-  SHA in the brief, and require the reviewer to report **the base SHA it
-  actually compared against** — not just the head it built. A review can name
-  the right head and still have measured against a stale base, which is exactly
-  the failure this rule exists to catch.
-- **A gate has a size, and the coordinator owns it.** Deriving an axis properly
-  has no natural stopping point — a wider one is always available. Widening the
-  axis and strengthening the pin **multiply**, and this pattern's own run
-  ordered both on one PR: it reached 130,369 lines before anyone asked what the
-  product cost. Three widenings (480 → 2,430 → 10,722 cells) each looked like
-  convergence and were the gate growing to meet the surface. So before you
-  direct a widening, ask what it will cost in lines and what it buys that the
-  current gate misses. And when a reviewer shows a pin is blind to something,
-  the answer is usually to **state the missing property**, not to pin more text
-  — a gate whose failure message nobody can read gets regenerated, not reviewed.
-- **Triage every finding.** For each review comment, verify against the *actual
-  code* — don't reflexively forward a bot's output, and don't reflexively
-  dismiss it either:
-  - **Real** → delegate a test-first fix. If the PR has an owning agent, resume
-    it (so it keeps its context); if it arrived as an **existing PR with no
-    agent** (a babysit run), spawn one **onto the PR's own head branch** — check
-    that branch out, fix, and push *to it* — never a new branch or new PR. Then
-    it pushes → re-pull the threads.
-  - **Noise / over-engineering / false-positive** → reply with a concrete
-    rationale, and when you're declining a "harden this" suggestion, back it
-    with a negative test proving no regression → resolve the thread.
-  - **Stale premise / already-fixed** → say so with evidence (a concrete
-    demonstration the case can't occur — a compile/parse/type error on the
-    supposed repro, a failing test that no longer fails, the merged change that
-    already fixed it).
-  - **Corroboration** — two+ bots (or a bot and you) flagging the same thing —
-    is a strong signal it's real. Fix it.
-  - **Owner-level finding** — a finding that isn't just "fix this" but exposes a
-    *new decision* (a semantics fork, a scope/breaking-change jump, a blocker the
-    plan didn't foresee) → don't resolve it on your own; **grill the owner** per
-    "Escalate new decisions, decide the rest." Everything below that bar you
-    triage and act on yourself.
-- **Re-review until the bots converge.** Requesting the bots once is not enough.
-  Every time a fix lands, **re-request the reviews on the new commit** (Copilot +
-  `@codex`; the auto-reviewer re-runs on the push) so they re-examine what
-  changed. Keep the loop running — fix → push → re-review — for as long as *any*
-  bot keeps raising **real high/medium** concerns. Stop only when a full review
-  round comes back clean or with **only minor/nit-level** comments (reply and
-  resolve those). This matters because fixing one finding routinely exposes an
-  adjacent one, and a concern raised again after a partial fix is signal, not
-  noise. Merge on the round where the substantive findings have gone to zero.
-- **A PR that thrashes is a scoping bug, not a review bug.** Keep the round count
-  per PR in the tracking file — compaction loses it otherwise. Rounds that
-  *converge* shrink and localize; rounds that **wander** — real high-priority
-  findings in a new area each time — say the change's shape is wrong, and more
-  fixes only patch a shape that can't hold. Once a PR is past **~10 rounds** and
-  still drawing real high-priority findings, treat that as settled: stop fixing
-  and pick one — **split** it along the seams the findings cluster on,
-  **re-scope** it to the slice that genuinely converged (bank that, hold the
-  rest), or **redo** it from a fresh branch. The rounds are the asset either way:
-  they're the most thorough review this change will ever get, so write the
-  replacement brief *from them* — every unresolved finding plus what the last
-  attempt got wrong — and the successor starts where round 10 ended rather than
-  at round 1. Splitting and regrouping is your call (say what you're doing and
-  why); dropping promised scope is the owner's — grill them, recommendation
-  first.
-- **Merge** (squash) only when the three invariants converge. Then unsubscribe.
-- **Flakes:** a known-flaky check (host crash, `Failed: 0`, infra segfault) is a
-  re-trigger, not a real failure. But if the task is "get it green," re-kick
-  until it is — one red round is not the terminal state. A failure reported for
-  a **superseded head** is checked against the current head's run before any
-  diagnosis — pull logs only if it reproduces there.
-- **Assemble worktree commits from the main (non-worktree) checkout, never the
-  agent's worktree.** This applies only to plans that build one shared FEATURE branch
-  from several agents' worktrees before its single PR — the PR-to-base merge
-  itself always goes through the squash gate above, never a direct push to the
-  base. Running `merge`/`push` inside a worktree reports "Everything
-  up-to-date" while the feature branch never moves (the worktree has its own
-  checked-out branch). Do the rebase in the worktree if needed, then ff-merge
-  and push the feature branch from the main checkout — and verify every push by
-  re-reading the branch log.
+> Every source this PR owes a review has covered it; every finding any source
+> produced has a disposition in a durable record; every commitment the item
+> made is met or explicitly re-scoped; and the platform will accept the merge.
 
-### 4 — Reconcile (staying on top of async work)
+**Derive the checklist from the PR and the brief each time — never from a
+remembered case list.** Four consecutive review rounds on this gate's own
+design each found an unenumerated case a hand-written list had missed
+(unpicked sources, suppressed comments, panel re-runs, launched-agent
+findings): a gate that needs manual extension to see a new case is the next
+bug. The four facets, checked cheaply with minimal-field fetches:
 
-- Schedule **self-wakeups as a reconcile loop.** On each fire: poll the open
-  PRs' CI, merge whatever's green, launch the next queued item, and nudge any
-  stalled agent.
-- **Match the delay to what you're waiting for.** A short focused check
-  (~5–7 min) to land a PR whose CI is nearly done; a longer heartbeat
-  (~25–30 min) as a general backstop. Don't schedule tight polls for work that
-  will wake you anyway (agent completions, PR webhooks) — the scheduled fire is
-  the backstop for states nothing notifies you about: **CI going green** and
-  **mergeability after the base moves**. If a PR falls behind or conflicts once
-  another merges, rebase it (or resume its agent to resolve and re-push) so it
-  re-runs CI on the new base.
-- When a reconcile's framing has gone **stale** (the work moved past what it
-  describes), act on current reality, not the stale script. You share context
-  across fires, so you always know the true state.
-- **Write reconcile prompts as pointers, not snapshots.** In practice every
-  backstop fires after the state it describes has moved. Carry the process and
-  a pointer to the tracking file ("read it, act on current reality, ignore this
-  framing if stale"); keep the state itself in the tracking file only.
+- **Coverage** — enumerate the sources this PR owes, from the brief and the
+  standing rules (requested bots, the auto-reviewer, each picked review
+  agent), and check each covered the current head per its cadence:
+  convergence sources on the head or its delta up to it; the persona panel,
+  when picked, on the current *shape* (its recorded last run postdates any
+  redo/re-scope/FIX-AT-CAUSE rewrite). Heavy PRs have shipped with zero
+  codex reviews because nobody checked this ran.
+- **Disposition** — enumerate every finding each source produced and check
+  each reached a disposition in the durable record: review threads all
+  replied+resolved (fixed-in-code but never answered is indistinguishable
+  from dropped); every round's suppressed-comment payloads — a single
+  `get_reviews` listing carries them all — matched against the gate log; each launched
+  review's gate-log entries consistent with the per-source finding counts in
+  the steward's READY report, the log being a launched review's only durable
+  record (which is why gate.md has findings enter it verbatim before triage
+  begins). Spot-check one disposition for substance.
+- **Commitments** — every numbered requirement in the brief is "shipped", or
+  its residual is one *you* accept as a stated scope decision: a steward
+  proposes residuals, it does not grant them, and a drop of promised scope
+  goes to the owner. And the PR's `Closes` lines match the **item's planned
+  issue mapping** on its tracker line — not the ledger, which records a
+  closure only after the merge.
+- **Platform** — all checks green on the current head, not an earlier one;
+  the head contains the current base tip (base moved since the last green
+  run → update the branch and wait for green on the merged head — a
+  stale-base green has nearly broken main before: a PR's gate had never
+  compiled the four `cref` lines main had grown since); live merge state
+  clean — not a draft, mergeable per the platform, no unmet required review
+  or check. A blocked merge is a gap returned to the steward, not a failure
+  discovered at the button.
+
+All four facets hold → **squash-merge**, unsubscribe/archive the steward,
+update the ledger, post the PR's **retrospective**. Any fail → back to the
+steward with the specific gap; a preflight failure is a gate bug worth a
+`retro:` line.
+
+Owner-level findings a steward escalates go through "Escalate new decisions,
+decide the rest" — the steward waits in BLOCKED, everything else keeps moving.
+
+### 4 — Reconcile
+
+- The reconcile is your heartbeat: the cron Routine is the floor, ad-hoc
+  wakeups (~5–7 min when a merge is imminent, ~25–30 min otherwise) the
+  ceiling. Don't tight-poll what will wake you anyway; the fire is the
+  backstop for what nothing pushes to you: CI going green, base moves,
+  steward stalls.
+- **Each fire follows the RECONCILE checklist in the tracking file** — the
+  message itself is three lines (`references/templates.md`); process lives in
+  the file so dozens of fires don't each carry a copy. The checklist's core:
+  audit the **world against the tracker** (open PRs by the run's branch
+  prefix *plus every adopted existing-PR item by number* — adopted PRs keep
+  their own branch names, so the prefix query can't see them — live steward
+  sessions, and the issue ledger in both directions; the tracker cannot audit
+  itself), poll steward statuses and open-PR CI,
+  preflight-and-merge what's ready, launch queued items into freed slots,
+  nudge stalled stewards, re-surface BLOCKED-ON-OWNER when it changed, then
+  re-arm.
+- When a fire's framing has gone stale, act on current reality — prompts are
+  pointers, never state snapshots; state lives in the tracking file alone.
+- **A run that cannot proceed says so — twice.** If you are blocked (limits,
+  every item waiting on the owner) or the run must stop early: tell the owner
+  in chat what is open and what each item needs, *and* post the same status —
+  **with the tracking file's full current content in a collapsed block** — to
+  the plan's umbrella issue; or, when the run has none, to its most central
+  issue or PR; a run with neither yet (a task-only plan stalling before its
+  first PR) creates a minimal umbrella issue for the purpose — GitHub issue
+  type `Task`, per the repo's typing rule. The hand-off
+  must land somewhere the platform keeps — the scratchpad dies with the
+  container, and a successor rebuilt from a summary re-derives everything the
+  summary dropped: the queue, the picks, the holds, the ledger, the blocked
+  decisions. A stalled run that
+  goes silent strands work that was one command from merged; the status
+  comment is what lets any future session — or the owner — pick it up cold.
 
 ### 5 — Complete & hand off
 
-- When the last item merges, the plan is done. Update tracking; close any
-  umbrella/tracking issue.
+- When the last item merges: run the world audit one final time — **no open
+  PRs on the run's branch prefix, no adopted PR still open, no live stewards,
+  ledger reconciled** —
+  then update tracking, close the umbrella issue (if the run has one), and
+  **delete the dead-man Routine**.
+- **Post the plan retrospective** (above), assembled from the `retro:` lines —
+  unless the run was a single PR, whose own retro already told the story.
 - **Surface the irreversible tail** (invariant 3) to the user for a go-ahead.
   Prepare everything you safely can first — draft release notes, write the
-  account-gated runbook, run read-only safety checks (e.g. a secret scan) — then
-  present the decisions crisply and let the user authorize the outward-facing
-  actions.
+  account-gated runbook, run read-only safety checks — then present the
+  decisions crisply and let the user authorize the outward-facing actions.
 - **Be honest about residuals.** "Mitigated, not closed" with a documented
-  reason beats a false "closed." "Already fixed, now locked with a regression
-  test" beats inventing work.
+  reason beats a false "closed."
 
 ## Why this works (the judgment layer)
 
 - **Verify, don't bulldoze.** Issues and bots are frequently stale or wrong.
   Several "open" bugs this pattern was built on turned out already-fixed;
   several bot suggestions were over-reach. Challenge them with evidence — and
-  when you override, leave a safety net (defensive handling + a test), so
-  you're right whether or not your reasoning was.
+  when you override, leave a safety net (defensive handling + a test).
 - **Test-first is the trust mechanism**, not ceremony. It's how you *know* a
   fix works and a refactor didn't drift, without re-reading everything.
-- **One cohesive slice per PR, through the full gate.** Keep each PR focused and
-  reviewable — but *finish the job*: land the adjacent tests, docs, and small
-  refactors the change genuinely needs rather than splitting them into follow-up
-  stubs. What stays out is unrelated *planned* work, not the work that completes
-  this one — and defects the review itself surfaces are absorbed on the terms
-  in the next bullet: freely when they state a link to the diff, and otherwise
-  only as a scope decision you make out loud. The gate itself runs on every PR
-  without exception — that
-  consistency is how a regression is kept out of a release.
-- **Fix what you find; filing is the last resort.** Review rounds surface
-  defects the plan never listed. Filing one is cheap, always defensible, and
-  always in scope — which is exactly why it becomes the default and the tracker
-  grows faster than the fix rate. **Fix it in the PR that found it** — grow the
-  PR's scope rather than the tracker, even when the defect is pre-existing —
-  provided it states its link to the diff (above). A finding that cannot name
-  one is not automatically absorbed: taking it is a **scope decision you make
-  out loud**, saying why this PR rather than the cause list, because that is the
-  choice that turns a gate into an eleven-round PR when it is made silently.
-  File only in extreme cases: the fix is
-  its own feature-sized effort (owner-level contract rework needing its own
-  differential test surface), or it hinges on a decision only the user can make
-  (product or design direction the code cannot settle) — and then say *which*.
-  A filed issue also has to earn its keep — it carries a reproducer committed
-  as CI-green evidence (a probe-corpus entry where the repo has a mechanism for
-  that defect class, a skipped test naming the issue otherwise), not an
-  intention.
-  **Keep the ledger, because the rule above fails silently.** Every filing is
-  defensible *on its own* — that is exactly why the exception gets used a dozen
-  times without anyone noticing. Count filings and closures in the tracking
-  file. A run that files more than it closes is a failed strategy, not a
-  productive one, however good each individual decision looked. When filings
-  pull ahead, stop hunting for new defects and re-group what is already open by
-  cause — the fix rate only moves when the work items become causes.
-- **Your thinking time is cheap; a wrong merge is expensive.** Take the time to
-  triage properly rather than rubber-stamping green.
+- **One cohesive slice per PR, through the full gate.** Keep each PR focused
+  and reviewable — but *finish the job*: land the adjacent tests, docs, and
+  small refactors the change genuinely needs rather than splitting them into
+  follow-up stubs. Defects the review surfaces are absorbed per the gate's
+  "fix what you find" terms. The gate runs on every PR without exception.
+- **Keep the ledger, because "filing is the last resort" fails silently.**
+  Every filing is defensible *on its own* — that is exactly why the exception
+  gets used a dozen times without anyone noticing. Count filings and closures
+  in the tracking file. A run that files more than it closes is a failed
+  strategy however good each decision looked; when filings pull ahead, stop
+  hunting for new defects and re-group what is open by cause.
+- **Small coordinator, disposable stewards.** The steward model isn't just
+  cost hygiene: a coordinator whose context holds only the plan never has a
+  review thread compacted out from under it, and a steward that dies loses
+  one PR's scratch state, not the run's. The expensive failure modes of past
+  runs — dropped findings, stranded PRs, three-times-restated status — were
+  all fat-context failures.
+- **Your thinking time is cheap; a wrong merge is expensive.** Take the time
+  to preflight properly rather than rubber-stamping a steward's "ready".
 
 ## Environment mapping
 
-This pattern was built against a GitHub-integrated remote environment. Concrete
-tool mapping (adapt to whatever you have):
+Built against a GitHub-integrated remote environment. Concrete tool mapping
+(adapt to whatever you have):
 
-- Delegate → `Agent` (background, `isolation: "worktree"`); resume with
-  `SendMessage`.
-- Gate → `subscribe_pr_activity`, `request_copilot_review`, `add_issue_comment`
-  ("@codex review"), `pull_request_read` (get_reviews / get_review_comments /
-  get_check_runs), `add_reply_to_pull_request_comment`, `resolve_review_thread`,
-  `merge_pull_request` (squash), `unsubscribe_pr_activity`.
-- Reconcile → `send_later` / `ScheduleWakeup` (self-wakeups); agent completions
-  and `<github-webhook-activity>` events wake you in between.
-- Grill the owner → the `grill-me` skill (plan interrogation) or
-  `grill-with-docs` (also challenges the domain vocabulary and updates
-  `CONTEXT.md`/ADRs); `AskUserQuestion` where neither is available.
-  Recommendation-first, one question at a time.
+- Stewards → `create_session` (inherits this environment; never
+  `permission_mode: "plan"` — an unwatched session stalls at the approval
+  prompt), prompt = the steward brief. Steer/nudge with `SendMessage` to the
+  session (or a poke Routine via `create_trigger` + `fire_trigger`); read
+  status with `get_session` / `list_sessions` (their per-turn summary lines —
+  cloud sessions cannot message you back). Retire with `archive_session`.
+- Inline mode / fix agents → `Agent` (background, `isolation: "worktree"`);
+  resume with `SendMessage`. Root-cause analysis → `Agent` (read-only) per
+  `references/convergence.md`.
+- Gate (steward-side; also you, inline) → `subscribe_pr_activity`,
+  `request_copilot_review`, `add_issue_comment` ("@codex review"; also
+  creates the gate-log comment — update it in place via the platform's
+  comment-edit operation, e.g. REST
+  `PATCH /repos/{owner}/{repo}/issues/comments/{id}`; where the toolset has
+  no edit operation, post a versioned replacement log comment — the newest
+  is the record), `pull_request_read` (minimal fields),
+  `add_reply_to_pull_request_comment`, `resolve_review_thread`.
+- Preflight & merge (coordinator only) → `pull_request_read` (get /
+  get_reviews — the suppressed-comment payloads live in the review bodies,
+  not the threads — / get_review_comments / get_check_runs),
+  `update_pull_request_branch` (stale base), `merge_pull_request` (squash),
+  `unsubscribe_pr_activity`.
+- Dead-man's switch → `create_trigger` (hourly cron, self-bind), deleted with
+  `delete_trigger` at hand-off; ad-hoc waits → `send_later` / `ScheduleWakeup`.
+- Grill the owner → `grill-me` / `grill-with-docs`; `AskUserQuestion` where
+  neither is available. Recommendation-first, briefed per "Escalate new
+  decisions, decide the rest".
 - Tracking → a file in your scratchpad directory.
 
-If the review bots, webhooks, or scheduler aren't available, keep the *shape*
-(delegate → test-first → verify findings → merge only when clean → hand off the
-irreversible tail) and substitute what you have.
+If child sessions, review bots, webhooks, or the scheduler aren't available,
+keep the *shape* (delegate → test-first → gate per `references/gate.md` →
+preflight → merge only when clean → hand off the irreversible tail) and
+substitute what you have.

@@ -214,6 +214,64 @@ public class ImportBindingsAgreementTests
         Assert.NotNull(table.ResolveType(spelling));
     }
 
+    /// <summary>
+    /// The qualifier list is this accessor's whole contract, and no sweep over
+    /// committed modules can hold it: a spelling the accessor stops admitting
+    /// leaves the swept set instead of failing anything, and one it starts
+    /// admitting is written by no module. So the expected side is read off the
+    /// <c>import</c> LINE — the three spellings
+    /// <c>docs/language-reference.md</c> §"Qualified names" lists, and nothing
+    /// else — with the parser the only thing between the two sides.
+    /// <para>
+    /// EXACTNESS is the half that is only here. The sibling above asserts each
+    /// documented spelling resolves, so a dropped qualifier reddens it; an
+    /// ADDED one reddens nothing else in the suite, and admitting a qualifier
+    /// the author never wrote re-roots a spelling onto a module the module
+    /// cannot legally see.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("import Qc.Shared")]
+    [InlineData("import Qc.Shared { Status }")]
+    [InlineData("import Qc.Shared as L")]
+    [InlineData("import Qc.Shared as L { Status }")]
+    // The alias repeats the path's last segment: two spellings, not three.
+    [InlineData("import Qc.Shared as Shared")]
+    // A single-segment path collapses the last segment onto the whole path.
+    [InlineData("import Shared")]
+    [InlineData("import A.B.C.D as Q")]
+    public void QualifiersOf_ReturnsExactlyWhatTheImportLineSpells(string importLine)
+    {
+        var import = Assert.Single(TrulicParser.Parse($"""
+            module P.C
+            {importLine}
+            """).Imports);
+
+        var head = importLine.Substring("import ".Length);
+        var brace = head.IndexOf('{', StringComparison.Ordinal);
+        if (brace >= 0)
+            head = head.Substring(0, brace);
+        head = head.Trim();
+
+        string? alias = null;
+        var asAt = head.IndexOf(" as ", StringComparison.Ordinal);
+        if (asAt >= 0)
+        {
+            alias = head.Substring(asAt + " as ".Length).Trim();
+            head = head.Substring(0, asAt).Trim();
+        }
+
+        var spelled = new List<string>();
+        foreach (var spelling in new[] { alias, head.Substring(head.LastIndexOf('.') + 1), head })
+            if (!string.IsNullOrEmpty(spelling)
+                && !spelled.Contains(spelling!, StringComparer.Ordinal))
+            {
+                spelled.Add(spelling!);
+            }
+
+        Assert.Equal(spelled, ImportBindings.QualifiersOf(import));
+    }
+
     [Fact]
     public void TheModulePathSpelling_IsStillBoundedByVisibility()
     {

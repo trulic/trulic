@@ -185,6 +185,10 @@ _Avoid_: annotation, sensitivity label, classification.
 
 ### Architecture vocabulary
 
+**Guarantee**:
+A property Trulic holds to for a program and for the tooling around it — termination, determinism, validity by construction, closed rejection sets, honest verdicts, correct emission, documentation that matches. The canonical list is "What Trulic Guarantees" in [README.md](README.md); it is the list a change is reviewed against, and a guarantee the toolchain does not yet meet is a bug rather than a scope decision.
+_Avoid_: promise, pledge, commitment (as the noun for this concept). The plain verb is fine — "§3.7.5 promises ascending key order" states what the spec says.
+
 **Functional Core / Imperative Shell**:
 The architectural pattern Trulic enforces — Trulic owns deterministic domain logic (core); host code owns I/O, persistence, orchestration, and input validation (shell).
 

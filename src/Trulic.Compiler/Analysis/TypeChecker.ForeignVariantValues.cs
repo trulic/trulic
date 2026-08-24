@@ -180,7 +180,8 @@ public sealed partial class TypeChecker
                     if (shape.Transitions is not null)
                     {
                         CheckTransitionUpdates(shape.Name, shape.Fields, shape.Transitions, analysis);
-                        CheckTransitionVerifyInputs(shape.Transitions, analysis, moduleFunctions);
+                        CheckTransitionVerifyInputs(
+                            shape.Name, shape.Transitions, analysis, moduleFunctions);
                     }
                     CheckExampleBlocks(shape.Name, shape.Examples, analysis, moduleFunctions);
                     break;
@@ -188,7 +189,8 @@ public sealed partial class TypeChecker
                     if (entity.Transitions is not null)
                     {
                         CheckTransitionUpdates(entity.Name, entity.Fields, entity.Transitions, analysis);
-                        CheckTransitionVerifyInputs(entity.Transitions, analysis, moduleFunctions);
+                        CheckTransitionVerifyInputs(
+                            entity.Name, entity.Transitions, analysis, moduleFunctions);
                     }
                     CheckExampleBlocks(entity.Name, entity.Examples, analysis, moduleFunctions);
                     break;
@@ -346,46 +348,13 @@ public sealed partial class TypeChecker
         {
             foreach (var assertion in block.Assertions)
             {
-                // Alignment mirrors ManifestEmitter.BuildFunctionCall: a NAMED
-                // capability input (`moment: "…"`) does NOT advance the
-                // parameter index — the emitter moves capabilities after the
-                // positional arguments — so only POSITIONAL inputs pair with
-                // declared parameters, in order. A raw index over Inputs would
-                // pair a leading capability with the first parameter and skip
-                // the real argument entirely (PR #624 review, round 4).
-                // Positional inputs beyond the declared parameters supply
-                // capabilities in declaration order, never a union-typed
-                // parameter, so the pairing stops there.
-                var paramIndex = 0;
-                foreach (var input in assertion.Inputs)
+                foreach (var slot in RowInputSlots.Of(assertion, fn))
                 {
-                    if (input is FieldAssignment)
-                        continue;
-                    if (paramIndex >= fn.Params.Count)
-                        break;
+                    var what = slot.Kind == RowInputSlotKind.Capability ? "capability" : "parameter";
                     CheckValueAgainst(
-                        input,
-                        fn.Params[paramIndex].Type,
-                        $"parameter '{fn.Params[paramIndex].Name}' of function '{fn.Name}'",
-                        emptyScope);
-                    paramIndex++;
-                }
-
-                // A NAMED input supplies a capability, whose declared type the
-                // manifest coerces the value against exactly as it does a
-                // parameter — `moment: "…"` lowers through the same
-                // `EmitCoerced` call. Pairing by NAME rather than by position
-                // is what the emitter does, so the two agree.
-                foreach (var input in assertion.Inputs)
-                {
-                    if (input is not FieldAssignment { Path.Count: 1 } named)
-                        continue;
-                    if (CapabilityTypeOf(named.Path[0]) is not { } capabilityType)
-                        continue;
-                    CheckValueAgainst(
-                        named.Value,
-                        capabilityType,
-                        $"capability '{named.Path[0]}' of function '{fn.Name}'",
+                        slot.Input,
+                        slot.Type,
+                        $"{what} '{slot.Name}' of function '{fn.Name}'",
                         emptyScope);
                 }
 
@@ -429,16 +398,16 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>
-    /// The declared type a capability's verify-row input answers to, or null
-    /// when the name is not a capability. The manifest coerces such an input
-    /// against this type, so the rules over declared types reach it.
-    /// </summary>
-    private static TypeRef? CapabilityTypeOf(string name) => name switch
+    /// <summary>Names the slot a transition row's input binds into, for the
+    /// sentence a refusal completes. The receiver is not a parameter of
+    /// anything — the entry declares no such name — so it is named as the
+    /// subject it is.</summary>
+    private static string TransitionSlotPosition(
+        RowInputSlot slot, string entryName, string declName) => slot.Kind switch
     {
-        "moment" or "Moment" => TypeRef.Simple("Instant"),
-        "causeId" or "CauseId" => TypeRef.Simple("Uuid"),
-        _ => null,
+        RowInputSlotKind.Receiver => $"the subject '{declName}' of transition '{entryName}'",
+        RowInputSlotKind.Capability => $"capability '{slot.Name}' of transition '{entryName}'",
+        _ => $"parameter '{slot.Name}' of transition '{entryName}'",
     };
 
     /// <summary>
@@ -451,6 +420,7 @@ public sealed partial class TypeChecker
     /// a raw CS1503 over the verify manifest (PR #624 review, round 3).
     /// </summary>
     private void CheckTransitionVerifyInputs(
+        string declName,
         TransitionsBlock transitions,
         ModuleAnalysis analysis,
         Dictionary<string, FunctionDecl> moduleFunctions)
@@ -463,43 +433,28 @@ public sealed partial class TypeChecker
         {
             foreach (var assertion in block.Assertions)
             {
-                if (assertion.Inputs.Count == 0
-                    || assertion.Inputs[0] is not CallExpr call
-                    || call.Target is not IdentifierExpr entryName)
-                {
+                // The head is call-SHAPED and is not a call: resolving its
+                // target by name and pairing by arity answers about a
+                // declaration the row never names. `RowInputSlots` owns both
+                // that fact and the receiver-first alignment behind it, so a
+                // second copy here could drift from what the emitter lowers.
+                if (RowInputSlots.TransitionRowHead(assertion) is not { } call)
                     continue;
-                }
+                var entryName = ((IdentifierExpr)call.Target).Name;
 
-                // TRANSITION ENTRY is its own symbol kind, resolved by name
-                // inside one block. Two entries sharing a name are not reported
-                // anywhere today, and first-wins here disagreed with what the
-                // manifest emitter calls — so the refusal fired on a program
-                // that analysed otherwise clean and compiled (PR #624 review,
-                // round 14). Exactly one claimant, or decline.
-                var matching = transitions.Entries
-                    .Where(e => string.Equals(e.Name, entryName.Name, StringComparison.Ordinal))
-                    .ToList();
-                var entry = matching.Count == 1 ? matching[0] : null;
-                if (entry is not null)
+                foreach (var slot in RowInputSlots.OfTransition(assertion, declName, transitions))
                 {
-                    var positionalIndex = 0;
-                    foreach (var arg in call.Arguments)
-                    {
-                        // Named assignments supply capabilities; positional 0
-                        // is the shape instance (an example reference — not a
-                        // union, declines naturally either way).
-                        if (arg is FieldAssignment)
-                            continue;
-                        var paramIndex = positionalIndex - 1;
-                        positionalIndex++;
-                        if (paramIndex < 0 || paramIndex >= entry.Params.Count)
-                            continue;
-                        CheckValueAgainst(
-                            arg,
-                            entry.Params[paramIndex].Type,
-                            $"parameter '{entry.Params[paramIndex].Name}' of transition '{entry.Name}'",
-                            emptyScope);
-                    }
+                    // Every slot, named by what it is. Filtering to declared
+                    // parameters was written for the foreign-variant rule — a
+                    // capability is never union-typed — and it silenced the
+                    // literal-TEXT rule this walk also carries, which is the
+                    // one refusal standing between a zoneless literal and an
+                    // `Instant` slot that reads it as UTC.
+                    CheckValueAgainst(
+                        slot.Input,
+                        slot.Type,
+                        TransitionSlotPosition(slot, entryName, declName),
+                        emptyScope);
                 }
 
                 // Nested constructions / calls / payloads inside any argument
@@ -1259,7 +1214,7 @@ public sealed partial class TypeChecker
     /// still unguarded — the same omission twice, because "remember to check the
     /// set" is a rule a new resolution path cannot inherit. The backing maps are
     /// private and the only way to read them is through
-    /// <see cref="LookupDomain"/> / <see cref="LookupAliasBase"/> /
+    /// <see cref="LookupDomain"/> / <see cref="LookupAlias"/> /
     /// <see cref="LookupAggregate"/>, each of which declines an ambiguous name
     /// before answering. <c>AmbiguityGuardConvergenceTests</c> enumerates every
     /// SYMBOL KIND this rule resolves and asserts each one declines.

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -32,14 +33,6 @@ public static class TransitionAnalyzer
     private static string? _consumingModule;
 
     /// <summary>
-    /// The one object answering "does this module prefix name that module",
-    /// shared with <c>ForeignVariantPatternAnalyzer</c> and the emitter's
-    /// re-rooting check so the three cannot disagree about a spelling.
-    /// </summary>
-    [ThreadStatic]
-    private static ImportBindings? _importBindings;
-
-    /// <summary>
     /// Establishes the alias walk's context for one analysis and restores
     /// whatever was there before. EVERY public entry point that can reach
     /// <see cref="ResolveSubjectDomain"/> opens one — the module overload with
@@ -52,23 +45,19 @@ public static class TransitionAnalyzer
     {
         private readonly IReadOnlyDictionary<string, ModuleDecl>? _previousLookup;
         private readonly string? _previousModule;
-        private readonly ImportBindings? _previousBindings;
 
         internal AliasContext(IReadOnlyDictionary<string, ModuleDecl>? lookup, string? consumingModule)
         {
             _previousLookup = _moduleLookup;
             _previousModule = _consumingModule;
-            _previousBindings = _importBindings;
             _moduleLookup = lookup;
             _consumingModule = consumingModule;
-            _importBindings = null;
         }
 
         public void Dispose()
         {
             _moduleLookup = _previousLookup;
             _consumingModule = _previousModule;
-            _importBindings = _previousBindings;
         }
     }
 
@@ -2022,243 +2011,50 @@ public static class TransitionAnalyzer
         SymbolTable symbols,
         List<(AstNode Node, SubjectDomain? Domain, string? Describes)> sites)
     {
-        if (LiteralPatternKind(pattern) is not null)
-        {
-            sites.Add((pattern, domain, describes));
-            return;
-        }
+        // The walk, and the four conditions it asks at each destructuring
+        // position, are `Binding/PatternSlots`'. This rule keeps only its own
+        // stopping rule — a literal — and its own domain model.
+        var slots = new List<PatternSlots<SubjectDomain>.Slot>();
+        PatternSlots<SubjectDomain>.Collect(
+            pattern,
+            domain,
+            describes,
+            analysis,
+            new SubjectDomainResolver(symbols),
+            new PatternScope(_moduleLookup, _consumingModule),
+            static node => LiteralPatternKind(node) is not null,
+            slots);
 
-        switch (pattern)
-        {
-            case BinaryExpr { Operator: ">" or ">=" or "<" or "<=" } cmp:
-                CollectLiteralSites(cmp.Right, domain, describes, analysis, symbols, sites);
-                return;
-
-            case CallExpr call:
-            {
-                var (_, head) = QualifiedVariant(call.Target);
-                var owner = PositionOwner(domain, call, head, analysis);
-                for (var i = 0; i < call.Arguments.Count; i++)
-                {
-                    var declared = owner is { } o
-                        ? PositionalPayloadType(o, head, i, analysis!)
-                        : null;
-                    CollectLiteralSites(
-                        call.Arguments[i],
-                        PositionDomain(owner, declared, symbols),
-                        declared is null ? null : $"{head}({i + 1})",
-                        analysis, symbols, sites);
-                }
-                return;
-            }
-
-            case ConstructExpr ctor:
-            {
-                var (_, head) = QualifiedVariant(ctor.Type.Name);
-                var owner = PositionOwner(domain, ctor, head, analysis);
-                foreach (var assignment in ctor.Assignments)
-                {
-                    // A destructuring field is a single-segment path; a longer
-                    // one is not a payload position this rule can read.
-                    if (assignment is not FieldAssignment field || field.Path.Count != 1)
-                        continue;
-
-                    var declared = owner is { } o
-                        ? NamedPositionType(o, head, field.Path[0], analysis!)
-                        : null;
-                    CollectLiteralSites(
-                        field.Value,
-                        PositionDomain(owner, declared, symbols),
-                        declared is null ? null : $"{head}.{field.Path[0]}",
-                        analysis, symbols, sites);
-                }
-                return;
-            }
-        }
+        foreach (var slot in slots)
+            sites.Add((slot.Node, slot.Subject, slot.Describes));
     }
-
-    private static SubjectDomain? PositionDomain(
-        (string Owner, bool IsUnion)? owner, string? declared, SymbolTable symbols) =>
-        owner is not { } o || declared is null || !ResolvesTheSameInBothScopes(o.Owner, declared)
-            ? null
-            : DomainOfDeclaredType(declared, subject: null, symbols);
 
     /// <summary>
-    /// The type owner a destructuring position belongs to, or null to decline.
-    /// The ONE place the four preconditions are asked, so no caller can satisfy
-    /// three of them: <b>owner</b> (the identity names its type, not just its
-    /// variant set), <b>head</b> (agrees with that identity, module prefix
-    /// included), <b>key</b> (owner-qualified, so a poisoned bare key is never
-    /// consulted), <b>scope</b> (<see cref="ResolvesTheSameInBothScopes"/>).
+    /// Adapts this rule's existing <see cref="DomainOfDeclaredType"/> to the
+    /// shared walk's resolver seam. It ADAPTS an owner rather than deriving
+    /// resolution — the domain model, alias walking and effective-variant
+    /// enumeration all stay where they were, which is what makes the extraction
+    /// behaviour-preserving by construction rather than by argument.
     /// <para>
-    /// Anything short of all four declines, because a decline costs a true
-    /// positive while a wrong positive is a non-overridable error on legal
-    /// code. The coverage given up is #680.
+    /// <b>It lives here, not in <c>Binding/</c>, on purpose.</b>
+    /// <see cref="DomainOfDeclaredType"/> is private to this analyzer, and
+    /// moving it would drag <see cref="SubjectDomain"/> and its 25 usages, the
+    /// alias walk and the exhaustiveness model along with it — a change about
+    /// slots putting a shipped exhaustiveness diagnostic in motion. Tidying
+    /// this class into <c>Binding/</c> pulls that behind it.
     /// </para>
     /// </summary>
-    private static (string Owner, bool IsUnion)? PositionOwner(
-        SubjectDomain? matched, AstNode pattern, string? head, ModuleAnalysis? analysis)
+    private sealed class SubjectDomainResolver(SymbolTable symbols)
+        : IPatternSubjectResolver<SubjectDomain>
     {
-        if (analysis is null || head is null)
-            return null;
+        public SubjectDomain? Resolve(string declaredTypeName) =>
+            DomainOfDeclaredType(declaredTypeName, subject: null, symbols);
 
-        if (matched?.VariantNames is not null)
-        {
-            // An alias over a union reports the UNION's name, so the index is
-            // keyed by the declaration rather than the spelling.
-            if (matched.UnionName is not { } union)
-                return null;
-
-            // The owner is the COMPLETE one: `Gamma.Other.Ev.Started` and a
-            // local `Ev.Started` agree on every segment but the prefix while
-            // naming different declarations with different payload types.
-            // Decomposition and prefix resolution both go to the shared readers
-            // rather than being re-split here, so this rule, the foreign-variant
-            // rule and the emitter cannot disagree about a spelling.
-            //
-            // Membership is not asked separately: the
-            // owner-qualified lookups read the SAME (union, variant) index, so a
-            // head this union does not declare already has no answer there.
-            var spelledOwner = Binding.ExpressionTypes.PatternUnionOwner(pattern);
-            if (spelledOwner is not null
-                && !string.Equals(spelledOwner, union, StringComparison.Ordinal))
-            {
-                return null;
-            }
-
-            return Bindings()?.PrefixNames(
-                       Binding.ExpressionTypes.PatternOwnerPrefix(pattern),
-                       union,
-                       matched.UnionDeclaringModule) is false
-                ? null
-                : (union, true);
-        }
-
-        // An aggregate value: the head names the aggregate itself, and the
-        // identity is the RESOLVED terminal so an alias-typed subject reads its
-        // base's members.
-        //
-        // A QUALIFIED aggregate head declines outright. `PatternOwnerPrefix`
-        // decomposes the union shape `Prefix.Owner.Variant`, so `Gamma.Other.S`
-        // splits in the wrong place, and splitting it here instead is the
-        // hand-rolled comparison the shared reader exists to prevent. A
-        // qualified aggregate head is a Roslyn error about the HEAD (CS8121,
-        // CS0246), never about the literal, so declining costs nothing.
-        return matched?.TerminalTypeName is { } aggregate
-               && HeadIsBare(pattern)
-               && string.Equals(head, aggregate, StringComparison.Ordinal)
-            ? (aggregate, false)
-            : null;
-    }
-
-    private static bool HeadIsBare(AstNode pattern) => pattern switch
-    {
-        CallExpr { Target: { } target } => HeadIsBare(target),
-        ConstructExpr ctor => !ctor.Type.Name.Contains('.'),
-        QualifiedIdentifierExpr q => q.Parts.Count <= 1,
-        _ => true,
-    };
-
-    /// <summary>Null off the module path, where no import can contradict a
-    /// prefix and every prefix is therefore accepted.</summary>
-    private static ImportBindings? Bindings()
-    {
-        if (_importBindings is not null)
-            return _importBindings;
-        if (_moduleLookup is null || _consumingModule is null
-            || !_moduleLookup.TryGetValue(_consumingModule, out var consumer))
-        {
-            return null;
-        }
-        return _importBindings = ImportBindings.For(consumer, _moduleLookup);
-    }
-
-    private static string? NamedPositionType(
-        (string Owner, bool IsUnion) owner, string? head, string field, ModuleAnalysis analysis) =>
-        owner.IsUnion
-            ? analysis.VariantNamedFieldTypeName(owner.Owner, head!, field)
-            : analysis.MemberDeclaredTypeName(owner.Owner, field);
-
-    private static string? PositionalPayloadType(
-        (string Owner, bool IsUnion) owner, string? head, int index, ModuleAnalysis analysis) =>
-        owner.IsUnion
-            ? analysis.VariantPayloadTypeName(owner.Owner, head!, index)
-            : null;
-
-    /// <summary>
-    /// The scope condition. A payload's declared type is a name the LIBRARY
-    /// author wrote in the library's scope; resolving it in the consumer's asks
-    /// a different module what it means. A library-private
-    /// <c>type Count: Integer</c> under a consumer declaring its own
-    /// <c>type Count: String</c> would make the legal <c>V { N: 1 }</c> report a
-    /// non-overridable error.
-    /// <para>
-    /// Both sides come from one body, so the two scopes cannot disagree about
-    /// what "declares" means. A built-in binds in neither and agrees trivially.
-    /// </para>
-    /// </summary>
-    private static bool ResolvesTheSameInBothScopes(string ownerTypeName, string typeName)
-    {
-        if (_moduleLookup is null || _consumingModule is null
-            || !_moduleLookup.TryGetValue(_consumingModule, out var consumer))
-        {
-            // No module set: there is no second scope to disagree with.
-            return true;
-        }
-
-        // Where the owner is declared is where its fields' type names were
-        // written.
-        var declaringOwner = VariantDomains.TypeDeclaringModule(
-            consumer, ownerTypeName, _moduleLookup);
-        if (declaringOwner is null)
-            return true;
-
-        return ReferenceEquals(
-            VariantDomains.TypeDeclaringModule(declaringOwner, typeName, _moduleLookup),
-            VariantDomains.TypeDeclaringModule(consumer, typeName, _moduleLookup));
-    }
-
-    private static SubjectDomain? DomainOfPosition(string? declared, SymbolTable symbols) =>
-        declared is null ? null : DomainOfDeclaredType(declared, subject: null, symbols);
-
-    /// <summary>
-    /// The qualifier and variant a destructuring head names.
-    /// <para>
-    /// TWO SPELLINGS reach here and both must be read: the rewriter writes
-    /// <c>Union.Variants.Variant</c>, but this analyzer runs BEFORE the
-    /// rewriter, so the ordinary spelling is the author's <c>Union.Variant</c>.
-    /// The qualifier is used only to ask whether the head AGREES with the
-    /// subject, never to key a lookup, so misreading a module prefix costs a
-    /// decline rather than a wrong answer.
-    /// </para>
-    /// </summary>
-    private static (string? Owner, string? Variant) QualifiedVariant(AstNode target) =>
-        target switch
-        {
-            IdentifierExpr id when id.Name != "_" => (null, id.Name),
-            QualifiedIdentifierExpr q when q.Parts.Count >= 1 => QualifiedVariant(q.Parts),
-            CallExpr call => QualifiedVariant(call.Target),
-            _ => (null, null),
-        };
-
-    private static (string? Owner, string? Variant) QualifiedVariant(string dotted) =>
-        QualifiedVariant(dotted.Split('.'));
-
-    private static (string? Owner, string? Variant) QualifiedVariant(IReadOnlyList<string> parts)
-    {
-        if (parts.Count == 0)
-            return (null, null);
-
-        var variant = parts[parts.Count - 1];
-        if (parts.Count == 1)
-            return (null, (string?)variant);
-
-        // The rewriter's `Union.Variants.Variant` puts the owner one further
-        // back; every other spelling has it immediately before the variant.
-        var previous = parts[parts.Count - 2];
-        return string.Equals(previous, "Variants", StringComparison.Ordinal)
-            ? (parts.Count >= 3 ? (string?)parts[parts.Count - 3] : null, (string?)variant)
-            : ((string?)previous, (string?)variant);
+        public PatternSubjectIdentity IdentityOf(SubjectDomain subject) =>
+            new(subject.VariantNames is not null,
+                subject.UnionName,
+                subject.UnionDeclaringModule,
+                subject.TerminalTypeName);
     }
 
     /// <summary>
@@ -2513,6 +2309,7 @@ public static class TransitionAnalyzer
     /// subject's own declared type, and — since #620 made such subjects lower —
     /// the union reached by walking an alias chain (<c>type Doc: DocStatus</c>),
     /// which the alias renames.
+    /// </para>
     /// <para>
     /// The alias chain is walked for the non-union domain too: it resolves the
     /// declared type to its base so a subject can be recognised as Boolean

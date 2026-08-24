@@ -1697,7 +1697,7 @@ public sealed partial class Parser
             : new QualifiedIdentifierExpr(path, loc);
 
     /// <summary>
-    /// Parses a field expectation comparison chain (`> 30.00 && < 100.00`): each
+    /// Parses a field expectation comparison chain (`&gt; 30.00 &amp;&amp; &lt; 100.00`): each
     /// conjunct is a bare comparison whose implicit left operand is the bound
     /// field, desugared to <c>Field &gt; 30.00 &amp;&amp; Field &lt; 100.00</c>.
     /// </summary>

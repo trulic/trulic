@@ -29,13 +29,36 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # Listing `types` replaces GitHub's defaults, so every type that must start a
+    # run is named again here — `converted_to_draft` included, because the run it
+    # creates is what cancels the one still in flight on a head that has just
+    # become a draft. This list and the jobs' draft guard are one mitigation and
+    # must move together: the guard alone leaves a pull request reaching review
+    # with no CI at all.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+
+# One run per workflow per ref: a new head cancels the run it superseded rather
+# than letting both finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
+  # Capture a crash dump when the runtime or test host aborts on a native
+  # fault. The recurring Z3-load segfault (exit 139) otherwise dies with no
+  # stack (#524). createdump handles SIGSEGV when this is set, so a native
+  # crash yields a dump. Type 2 is a Heap dump (1=Mini, 2=Heap, 3=Triage,
+  # 4=Full). WorkflowCrashDumpTests gates the mitigation.
+  DOTNET_DbgEnableMiniDump: '1'
+  DOTNET_DbgMiniDumpType: '2'
+  DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
 
 jobs:
   docs-snippets:
+    # Skips drafts; see the `types` note above.
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
     steps:
@@ -48,6 +71,11 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Create crash-dump directory
+        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
+        # target directory to exist before a native fault (#524).
+        run: mkdir -p dumps
+
       - name: Restore dependencies
         run: dotnet restore src/Trulic.sln
 
@@ -55,3 +83,17 @@ jobs:
         run: |
           dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release \
             --filter 'FullyQualifiedName~DocSnippetGateTests|FullyQualifiedName~DocsSnippetsCompilationTests'
+
+      - name: Upload crash dumps
+        # On a native crash (the recurring Z3-load segfault, exit 139 — #524),
+        # surface any captured dump. Runs on failure only, and stays inert when
+        # the run is clean or the crash wrote nothing.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-dumps-docs-snippets-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dumps/**
+            **/*.dmp
+          if-no-files-found: ignore
+          retention-days: 7

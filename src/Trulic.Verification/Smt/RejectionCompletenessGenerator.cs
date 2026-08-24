@@ -22,7 +22,7 @@ namespace Trulic.Verification.Smt;
 ///     syntactic pre-pass reports the variant dead → <c>Failed</c>.</item>
 ///   <item>Else the guard/path condition is SAT-checked: SAT → <c>Verified</c>
 ///     (symbolic); UNSAT → <c>Failed</c> (a dead contract member — the
-///     philosophy's "No Dead Contract Members" promise enforced); unknown →
+///     philosophy's "No Dead Contract Members" guarantee enforced); unknown →
 ///     <c>Refused</c> with the reason recorded.</item>
 /// </list>
 /// The verdict form is decided by <c>VerificationPolicy.RejectionVerdict</c>;

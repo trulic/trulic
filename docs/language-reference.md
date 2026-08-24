@@ -248,10 +248,12 @@ Characteristics:
 
 The following capabilities can be declared:
 
-| Capability | Type             | Purpose                                                                       |
-| :--------- | :--------------- | :---------------------------------------------------------------------------- |
-| `Moment`   | `DateTimeOffset` | Frozen "now" time (UTC) for the execution                                     |
-| `CauseId`  | `Guid`           | Deterministic causality root for ID derivation (Request/Event/Correlation ID) |
+| Capability | Trulic type | Host type        | Purpose                                                                       |
+| :--------- | :---------- | :--------------- | :---------------------------------------------------------------------------- |
+| `Moment`   | `Instant`   | `DateTimeOffset` | Frozen "now" time (UTC) for the execution                                     |
+| `CauseId`  | `Uuid`      | `Guid`           | Deterministic causality root for ID derivation (Request/Event/Correlation ID) |
+
+The Trulic type is what a verify row's capability input is checked and coerced as; the host type is the parameter the generated code declares, and is that Trulic type's own mapping. A `using [...]` clause names the capability exactly as declared, while a verify row's **label** is matched case-insensitively (`moment:`, `Moment:`) and reaches the host under the declared name either way. A row may also supply a capability **positionally**: inputs past the declared parameters pair with the capability list in declaration order, and answer to the same declared type as the labelled form — so `("u", "2026-01-20T12:00:00")` on a `using [Moment]` function is refused by `TRULIC2105` exactly as `("u", moment: "2026-01-20T12:00:00")` is.
 
 Capabilities are:
 
@@ -261,25 +263,28 @@ Capabilities are:
 
 ### Handling Contextual Logic in Verifications
 
-Verifications must be deterministic. For `contextual` functions, capabilities are passed as **named arguments** within the input tuple.
+Verifications must be deterministic, so a row observes frozen capability values rather than a live clock. A row supplies them by **label** or **positionally**, both described above.
 
-- **Implicit Injection:** If omitted, the test runner injects standard deterministic defaults (e.g., Epoch time for Moment)
-- **Explicit Override:** Capabilities can be passed as named arguments to override defaults
+- **Implicit injection:** a row that supplies nothing observes the canonical defaults — `Moment` is `2026-01-01T00:00:00Z`, `CauseId` is `00000000-0000-0000-0000-000000000001`. `CanonicalCapabilityDefaultsTests` pins them, and changing one changes a shipped verification outcome.
+- **Explicit override:** a labelled input, or an input past the declared parameters, replaces the default for that row alone.
 
-```trulic ignore
-contextual Process(order: Order): ProcessedOrder
-  rejects ProcessError
+```trulic emit
+module Docs.ContextualVerification
+
+contextual Process(label: String): Instant
   using [Moment]
+  verify "time-dependent processing" {
+    // No capability input: the canonical default.
+    ("standard") == "2026-01-01T00:00:00Z"
 
-  verify "Time-dependent Processing" {
-    // Implicit moment - uses default (Epoch time)
-    (Order.Standard) is { ProcessedAt: "1970-01-01T00:00:00Z" }
+    // By label.
+    ("standard", moment: "2025-01-01T00:00:00Z") == "2025-01-01T00:00:00Z"
 
-    // Explicit moment override
-    (Order.Standard, moment: "2025-01-01T00:00:00Z") is { ProcessedAt: "2025-01-01T00:00:00Z" }
+    // Positionally, past the declared parameters, in `using` order.
+    ("standard", "2025-01-01T00:00:00Z") == "2025-01-01T00:00:00Z"
   }
 {
-  // ...
+  return Moment;
 }
 ```
 
@@ -3034,7 +3039,7 @@ Both fire only where the subject's union is **positively typed** — the analyze
 
 **Identity is the declaration, not the name.** A qualifier resolves in the module that writes it, while an alias-typed subject resolves in the module that declared the alias, so the two can reach *different* unions that share a simple name — a dependency's `Status` reached through an alias, and an unrelated `Status` imported from elsewhere. Both codes compare declaring module plus name, so such an arm is refused rather than mistaken for a match on the subject's own union, and both unions are then written module-qualified: re-qualifying cannot help when the spelling is already right and the declaration is wrong. This reaches a bare pattern as readily as a qualified one: a module can hold only one `Status` in its own vocabulary — a second is refused, `TRULIC2003` against a local declaration and `TRULIC2082` between two imports — but the subject need not come from that vocabulary at all, so a consumer's own `Status` and a dependency's `Status` reached through an imported alias meet in one comparison.
 
-Both are checked in every expression an emitter lowers, not only in executable code: function bodies and `check` clauses, transition arrows, projection `init` and handler bodies, and also `proof` / `conjecture` rows, `verify` inputs, and `example` values — including on a declaration that lowers no executable code at all, such as a shape with examples and no functions. A `proof` row's `forall` binding declares its type, so a pattern there is checked like one in a body; a `verify` input or an `example` value is a closed expression with nothing in scope, so its subject can only be a variant literal, which does not type today (that limitation is `#646`, and it is why patterns there stay undiagnosed).
+Both are checked in every expression an emitter lowers, not only in executable code: function bodies and `check` clauses, transition arrows, projection `init` and handler bodies, and also `proof` / `conjecture` rows, `verify` inputs, and `example` values — including on a declaration that lowers no executable code at all, such as a shape with examples and no functions. A claim row is read in the scope **its own tier discharges it in**, and the two tiers differ. A `proof` row is written in the enclosing function's scope — every parameter, with the `forall` bindings over the top, which is the scope the SMT encoder builds — so a pattern there is checked like one in a body, whether the row quantified its subject, left the binding's type to be inherited, or never quantified it at all. A `conjecture` is sampled within each binding's domain (§6.10), so a parameter it never quantified has no domain to draw from and is `unbound` at discharge; its rows are read in the bindings' scope alone, and a pattern whose subject is such a parameter is left undiagnosed rather than typed against a name the tier cannot bind. a `verify` input or an `example` value is a closed expression with nothing in scope, so its subject can only be a variant literal, which does not type today (that limitation is `#646`, and it is why patterns there stay undiagnosed).
 
 The same rule reaches a transition arrow whose target is qualified with a foreign union (`Draft => Other.Active`), reported under the arrow's own code `TRULIC2006`.
 
@@ -3122,7 +3127,7 @@ pure SplitEvenly(total: Money, parts: Integer): Money
 
 ### 4.8.4 Narrowing to an Integer is explicit
 
-`/` never truncates, so a `Decimal` division result used where an integer is required — an `Integer`/`Int64`/`Int32` return, an integer-annotated `let`, or an integer-typed construction field — is a compile-time error (`TRULIC2076`). Convert explicitly with Decorated Division (`rounded <Mode> to 0`), whose `to 0` whole-number result is usable as an integer:
+`/` never truncates, so a `Decimal` division result used where an integer is required — an `Integer`/`Int64`/`Int32` return, an integer-annotated `let`, an integer-typed construction field, `example` assignment or transition `with` update, or an integer payload slot named by a call — is a compile-time error (`TRULIC2076`). Convert explicitly with Decorated Division (`rounded <Mode> to 0`), whose `to 0` whole-number result is usable as an integer:
 
 ```trulic ignore
 // ❌ Compile error (TRULIC2076): a Decimal division result is not an Integer
@@ -3137,6 +3142,47 @@ pure Half(a: Integer): Integer {
   return a / 2 rounded Floor to 0;
 }
 ```
+
+**A payload slot is reached through a spelling, and one spelling can be written by several constructs.** Trulic gives a function call, a variant construction, an error form, a record construction and a pattern destructuring one syntax ([ADR-0030](adr/0030-a-call-head-is-a-spelling-not-a-call.md)), so a head followed by parentheses or braces does not say which of them it is. The language *resolves* the spelling — a name a function shares is a call — and the check reads that resolution rather than treating the sharing as an ambiguity. Where a position genuinely cannot be resolved to one declared slot, it **declines** rather than guessing: a wrong `TRULIC2076` is a non-overridable error on a legal program. What that means per position:
+
+| position | checked when | declines when |
+| :--- | :--- | :--- |
+| argument of a function call | the spelling resolves to exactly one function, and that argument's parameter is one whose declared type name means the same declaration in both modules | two visible functions share the spelling with different signatures (the call as a whole), or — for **that argument alone** — the parameter's declared type name binds to a different declaration here than in the callee's module. Identity is a fact about one parameter, so the plain slots beside a drifting one are still checked |
+| payload of a variant construction | the spelling is owner-qualified (`Signal.Ready(…)`) | it is bare (`Ready(…)`) — two unions may declare one variant name with different payloads, and a bare name picks no owner |
+| payload of an error form | the spelling is owner-qualified (`E.Bad(…)`) | it is bare, for the same reason |
+| field of a record construction | the type name names a shape or entity, and that field's declared type name means the same declaration in both modules | the name resolves to no declared type, or — for **that field alone** — its declared type name binds to a different declaration here than in the module that declared the shape |
+| a destructuring position — a `match` arm, a `table` row pattern, an `is { … }` expectation payload | the pattern's **subject** has a declared type visible at that point | the subject's type is not resolvable there, or the two scopes involved disagree about what the name means. On a `conjecture` row that includes a subject the claim never quantified: a conjecture is read in its bindings' scope alone (§6.10), so such a name is not typed here any more than it is bound at discharge |
+| input of a transition `verify` row | exactly one entry in the block claims the row's name | two entries share it — the row binds to whichever the host's overload resolution picks, which a name alone cannot predict |
+| field of a projection's `init { … }` | always — the head names the projection's state type | — |
+| field of a projection handler's `state with { … }` | *not checked* | always: the `with` door is driven from a declaration-side list of updates, which a handler has none of |
+
+A declined position is not checked by anything else, so a narrowing there still reaches the C# compiler. Each decline is recorded as a probe under `probes/`.
+
+One known gap is not a decline but a disagreement, and it predates this rule. Where a qualifier names both an import and a local union, the two brace-form owners part company: the emitter builds the local union's variant, while the record door reads the imported declaration. Depending on which way the payload types fall this is a refusal the host would have accepted, or a narrowing the check never sees. Both directions are pinned under `probes/763-a-qualified-brace-form-*`.
+
+The check reaches the specification surfaces as well as executable code: a `verify` row's input tuple, a `proof` or `conjecture` row's input tuple, and a call argument anywhere in a row body or a `where` filter. A row's implicit tuple binds positionally to the enclosing function's parameters, so `(n / 1)` over `pure Twice(n: Integer)` is a narrowing wherever the row sits — including on the `proof` and `conjecture` surfaces, which lower to no host code at all and were therefore reaching the discharge engine untyped (`#839`).
+
+```trulic ignore
+// ❌ Compile error (TRULIC2076): the row's input tuple binds `n / 1` into
+//    the Integer parameter `n`
+pure Twice(n: Integer): Integer
+  proof "twice is at or above n" forall (n: Integer) where n >= 0 {
+    (n / 1) >= n
+  }
+{
+  return n + n;
+}
+```
+
+**The remedy differs by claim tier, and there are three.** Decorated division fixes an executable slot, because the slot runs. Neither claim tier accepts it, for two different reasons — so `TRULIC2076`'s suggested fix is position-dependent and names the tier it is talking about.
+
+| position | tier | narrowing with `rounded … to 0` | remedy |
+| :--- | :--- | :--- | :--- |
+| executable code, `verify` row | runs | works | decorated division |
+| `proof` row, its `where` filter | SMT discharge (§4.8.8) | `TRULIC3006` refusal — the tier refuses every `rounded` operator before the solver is invoked | write the input at the slot's declared type, downgrade to a `conjecture`, or state concrete `verify` rows |
+| `conjecture` row, its `where` filter | sampled (§6.10) | `Unverified` — the sampler evaluates the row, and its interpreter has no case for a decorated division | write the input at the slot's declared type, or state concrete `verify` rows |
+
+A `conjecture` is **not** SMT-discharged: `ProofConjectureDispatcher` routes it to the sampler. So "downgrade to a `conjecture`" is a real escape hatch from a `proof` and is no help at all on a conjecture, which is why the diagnostic does not offer it there.
 
 ### 4.8.5 Decorated Division (Explicit Rounding)
 
@@ -3220,6 +3266,10 @@ A refused proof reports `TRULIC3006` and produces the `refused` verification out
 - Keep the claim as concrete `verify` rows.
 
 The day-one refusal predicate only short-circuits literal division by `1` (the identity); any other `/` over `Decimal` is refused. The predicate reads the OPERAND TYPE at a `rounded` site. A whole-number floor division then states its own answer rather than inheriting the Decimal reason. The predicate's contract allows a wider accept set. Interval analysis could close some `/` cases. A `where`-aware exactness check or a fixed-point bit-vector tier could accept more `rounded` cases. This release carries none of them.
+
+That identity short-circuit is why the `proof` surface is type-checked for numeric narrowing before discharge is ever attempted: `n / 1` is the same value on a different sort, and written into an `Integer` slot it erased every overflow obligation the slot carried. `compile check` now refuses it as `TRULIC2076` (§4.8.4), and the encoder keeps its own refusal underneath as the ADR-0009 backstop — the encoder is also reached with no `compile check` in its path at all — `SmtEquivalenceProver` builds only a `ModuleAnalysis` before calling `ProofDischargeEngine.Discharge`.
+
+Neither `compile check` nor this tier offers `rounded … to 0` as the fix for a narrowing on a `proof` row: this section refuses every `rounded` operator, so an author narrowing that way would only reach a second refusal. Both say the same thing instead — write the input at the slot's declared type, downgrade the claim to a `conjecture`, or state it as concrete `verify` rows. This paragraph is about the `proof` tier only; a `conjecture` never reaches the encoder at all, and §4.8.4 gives its remedy.
 
 `Money` is mapped to Z3 `Real` for its amount component. Currency tags ride on the Trulic type system: a `MoneyValue` shape carries `Currency: String`, and the existing semantic checks reject cross-currency operations, so the day-one encoder can leave currency out of the SMT theory. A widening to a proper opaque `Currency` uninterpreted sort (parametrising every Money value, so cross-currency comparisons fail by sort distinction inside the solver) is the natural extension when adopters start writing proofs that reason about currency directly. `Integer` arithmetic maps to Z3 `Int` and is unaffected by the refusal predicate.
 
@@ -3752,10 +3802,7 @@ pure CalculateDiscount(amount: Decimal, tier: Tier): Decimal
 
 ## 6.5 Contextual Capabilities in Verifications
 
-For `contextual` functions, capabilities (like `Moment`, `CauseId`) are passed as **Named Arguments** within the input tuple.
-
-- **Implicit**: If omitted, the test runner injects standard deterministic defaults (e.g., Epoch time)
-- **Explicit**: If specific values are needed for logic (e.g., expiration), they are passed by name
+For `contextual` functions, capabilities (like `Moment`, `CauseId`) are supplied by **label** or **positionally** within the input tuple — see [Available Capabilities](#available-capabilities) for the two forms and [Handling Contextual Logic in Verifications](#handling-contextual-logic-in-verifications) for the values a row observes when it supplies neither.
 
 ```trulic ignore
 contextual ProcessOrder(order: Order): Receipt
@@ -3763,10 +3810,10 @@ contextual ProcessOrder(order: Order): Receipt
   using [Moment, CauseId]
 
   verify {
-    // Implicit - uses default moment and causeId
-    (Order.Standard) == Receipt { ProcessedAt: "1970-01-01T00:00:00Z" }
+    // Neither supplied - the canonical defaults
+    (Order.Standard) == Receipt { ProcessedAt: "2026-01-01T00:00:00Z" }
 
-    // Explicit - override specific capabilities
+    // Labelled - overrides that capability for this row
     (Order.Standard, moment: "2024-01-01T12:00:00Z") == Receipt { ProcessedAt: "2024-01-01T12:00:00Z" }
   }
 {
@@ -4082,6 +4129,7 @@ proof "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <cond
 
 - The enclosing function is implicit; each row's `(args)` tuple is the call site, exactly as in `verify`.
 - A binding by name (`item`) inherits the type of the matching parameter of the enclosing function. A fresh binding (`x: Bytes`) is annotated explicitly.
+- On a `proof`, a parameter the `forall` list omits is still universally quantified — the encoder introduces every parameter the bindings did not claim, so a row may reference it, and a binding that names a parameter shadows it. A `conjecture` does not: its domain is the binding list (§6.10).
 - The optional `where` clause restricts the domain to inputs satisfying the predicate.
 - The optional `fulfills(...)` clause links the proof to one or more external requirement IDs; references surface in the Requirements Coverage view (§6.8) under `kind: "proof"`. The same syntax is available on `conjecture` (kind `"conjecture"`).
 - `<op>` is one of `==`, `!=`, `<`, `<=`, `>`, `>=`. The ordering forms are also accepted in `verify` rows (§6.1.1); `proof` additionally accepts `forall`-bound calls in `<args>` so the same row can be discharged over a domain rather than a single tuple.
@@ -4152,7 +4200,7 @@ pure Decode(data: Bytes): Bytes
 { ... }
 ```
 
-Conjectures discharge by randomised sampling within each binding's domain. The sampler draws the **full runtime width** of each type, so a sampled input that triggers a defect (§3.11) renders the conjecture **Failed** with the defect named as the counter-example — a conjecture is defect-checked exactly as a proof is. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness.
+Conjectures discharge by randomised sampling within each binding's domain — the `forall` list is the whole of it. Unlike a `proof`, whose encoder universally quantifies every parameter the bindings did not claim (§6.9.1), a conjecture draws no sample for an enclosing parameter it never quantified: a row referencing one is reported **undischarged** (`TRULIC3007`, `unbound`), and `compile check` reads a conjecture's rows in the bindings' scope alone for the same reason. The sampler draws the **full runtime width** of each type, so a sampled input that triggers a defect (§3.11) renders the conjecture **Failed** with the defect named as the counter-example — a conjecture is defect-checked exactly as a proof is. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness.
 
 A conjecture is **never** labelled "proven" — the outcome stays `verified` for unified reporting, but its message keeps the "sampled N cases" framing so the epistemic difference from a `proof` stays visible.
 

@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// Enforces the examples-tier boundary (#277): the <c>examples/</c> corpus is
-/// teaching material with no stability promise, so only other examples may
+/// teaching material with no stability guarantee, so only other examples may
 /// depend on it. A module imports from <c>Examples.*</c> legally only when it is
 /// itself declared under <c>Examples.*</c>; any other importer is rejected with
 /// <see cref="DiagnosticCodes.ExamplesImportRestriction"/>.
@@ -56,7 +56,7 @@ public static class ExamplesImportAnalyzer
                 diagnostics.Add(new ModuleDiagnostic(module.Name, new Diagnostic(
                     DiagnosticCodes.ExamplesImportRestriction,
                     $"module '{module.Name}' imports from '{import.ModulePath}', but the " +
-                    "'Examples.*' namespace is a teaching corpus with no stability promise " +
+                    "'Examples.*' namespace is a teaching corpus with no stability guarantee " +
                     "and may only be imported by other examples.",
                     DiagnosticSeverity.Error,
                     import.Location)

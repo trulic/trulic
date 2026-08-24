@@ -772,7 +772,7 @@ public class FunctionEmitterTests
             module Test.F
 
             contextual Stamp(value: Integer): Integer
-              using [Moment, CauseId, Seed]
+              using [Moment, CauseId]
             {
               return value;
             }
@@ -789,12 +789,8 @@ public class FunctionEmitterTests
             + "the correlation id linking any emitted events back to their cause. "
             + "A required host-supplied value — the domain never generates identity "
             + "itself (ADR-0011).</param>", code);
-        Assert.Contains("/// <param name=\"seed\"><c>Seed</c> capability: "
-            + "the deterministic seed for reproducible sampling. A required "
-            + "host-supplied value — the domain never sources randomness itself "
-            + "(ADR-0011).</param>", code);
         // Exactly one <param> per capability — no docs for user parameters here.
-        Assert.Equal(3, code.Split("<param name=", StringSplitOptions.None).Length - 1);
+        Assert.Equal(2, code.Split("<param name=", StringSplitOptions.None).Length - 1);
     }
 
     [Fact]

@@ -651,7 +651,17 @@ internal static class ExpressionTypes
         _ => null,
     };
 
-    private static string? QualifiedOwner(IReadOnlyList<string> parts)
+    /// <summary>
+    /// The owner segment of a dotted SPELLING — the same split
+    /// <see cref="PatternUnionOwner"/> applies to a node, exposed so a consumer
+    /// holding only the spelling asks this rule rather than re-deriving it.
+    /// <c>Signal.Ready</c> owns at <c>Signal</c>, <c>Foreign.Lib.Ready</c> at
+    /// <c>Lib</c>, and the rewriter's <c>Signal.Variants.Ready</c> at
+    /// <c>Signal</c>. A consumer deciding whether a constructor form CLAIMS a
+    /// spelling must split it exactly where the door that answers for it does,
+    /// or the two disagree about which spellings are the constructor's.
+    /// </summary>
+    internal static string? QualifiedOwner(IReadOnlyList<string> parts)
     {
         var index = OwnerIndex(parts);
         return index < 0 ? null : parts[index];

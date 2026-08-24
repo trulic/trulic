@@ -9,6 +9,11 @@
     <Description>CLI for the Trulic domain logic DSL — compile .trulic files to C#, run checks, and initialize projects.</Description>
     <PackageTags>trulic;dsl;domain;codegen;tool</PackageTags>
     <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
+    <!-- This packs as a tool, so no consumer's compiler ever reads its XML
+         docs. They are large next to the package and buy nothing here. The
+         gate is unaffected: it is a compile-time effect of
+         GenerateDocumentationFile, and this drops only the downstream copy. -->
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
   </PropertyGroup>
   <ItemGroup>
     <None Include="README.nuget.md" Pack="true" PackagePath="\" />

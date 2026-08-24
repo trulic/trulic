@@ -18,6 +18,14 @@ on:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
+  # Capture a crash dump when the runtime or test host aborts on a native
+  # fault. The recurring Z3-load segfault (exit 139) otherwise dies with no
+  # stack (#524). createdump handles SIGSEGV when this is set, so a native
+  # crash yields a dump. Type 2 is a Heap dump (1=Mini, 2=Heap, 3=Triage,
+  # 4=Full). WorkflowCrashDumpTests gates the mitigation.
+  DOTNET_DbgEnableMiniDump: '1'
+  DOTNET_DbgMiniDumpType: '2'
+  DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
   # Every project that ships a NuGet package. The pack step and the version
   # check read the same list, so a package can never be packed without being
   # checked. Trulic.Verification is deliberately absent: it carries the solver
@@ -54,6 +62,11 @@ jobs:
       - name: Derive version from tag
         id: version
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Create crash-dump directory
+        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
+        # target directory to exist before a native fault (#524).
+        run: mkdir -p dumps
 
       - name: Restore dependencies
         run: dotnet restore src/Trulic.sln
@@ -125,3 +138,17 @@ jobs:
               --title "$GITHUB_REF_NAME" \
               artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix
           fi
+
+      - name: Upload crash dumps
+        # On a native crash (the recurring Z3-load segfault, exit 139 — #524),
+        # surface any captured dump. Runs on failure only, and stays inert when
+        # the run is clean or the crash wrote nothing.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-dumps-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dumps/**
+            **/*.dmp
+          if-no-files-found: ignore
+          retention-days: 7

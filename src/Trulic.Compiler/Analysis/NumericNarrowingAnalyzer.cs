@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -19,17 +20,30 @@ namespace Trulic.Compiler.Analysis;
 ///
 /// <para>
 /// <b>Soundness goal.</b> No plain <c>/</c> whose <c>Decimal</c> result lands in
-/// an integer-typed position may reach codegen unflagged. Return positions are
-/// walked with the shared <see cref="BlockReturnSemantics"/> rule so the analyzer
-/// sees exactly the expressions the emitter turns into <c>return …;</c> —
-/// including nested <c>if</c>-expression branches and match-arm bodies (which the
-/// parser stores as <c>ExprStatement</c> wrappers). The other integer landing
-/// sites are found directly: an integer-annotated <c>let</c>, a call argument
-/// bound to an integer parameter, and integer-typed fields assigned in a
-/// construction, an <c>example</c>, a transition <c>with</c> update, or a field
-/// default. Bare trailing-expression block values (a block-valued <c>if</c>/match
-/// branch) are handled defensively but are not producible from valid source — the
-/// parser requires an explicit <c>return</c>.
+/// an integer-typed position may reach codegen OR the SMT encoder unflagged.
+/// Landing sites split by where their required type comes from.
+/// <list type="bullet">
+///   <item><b>Declaration-typed</b> — the slot's type is a property of the
+///   DECLARATION, not of the expression's own surroundings, so it is paired
+///   here: a return (walked with the shared <see cref="BlockReturnSemantics"/>
+///   rule, so the analyzer sees exactly the expressions the emitter turns into
+///   <c>return …;</c>, nested <c>if</c>-expression branches and
+///   <c>ExprStatement</c>-wrapped match-arm bodies included), an
+///   integer-annotated <c>let</c>, a field default, an <c>example</c> or
+///   transition <c>with</c> assignment, and a specification row's implicit
+///   input tuple.</item>
+///   <item><b>Self-typed</b> — a construction field and a call argument carry
+///   their required type on the field / parameter they resolve to, so they are
+///   found by walking expressions with no context. That walk rides
+///   <see cref="ExpressionRootEnumerator"/>, the owner of "every expression
+///   this module carries", so the unlowered <c>proof</c> / <c>conjecture</c>
+///   rows and their <c>where</c> filters are inherited rather than re-derived
+///   (#839). A field default is walked directly beside it: no emitter lowers
+///   one, so it is legitimately not an enumerator root.</item>
+/// </list>
+/// Bare trailing-expression block values (a block-valued <c>if</c>/match
+/// branch) are handled defensively but are not producible from valid source —
+/// the parser requires an explicit <c>return</c>.
 /// </para>
 ///
 /// <para>
@@ -49,33 +63,96 @@ public static class NumericNarrowingAnalyzer
 {
     private enum NumericClass { Unknown, Integer, Decimal }
 
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable symbols)
+    /// <summary>
+    /// What the offending slot is part of, which decides the REMEDY. An
+    /// executable slot runs, so decorated division fixes it. A claim row does
+    /// not run, and the two claim kinds do not even share a tier
+    /// (<c>ProofConjectureDispatcher</c>): a <c>proof</c> is encoded for the
+    /// solver, which refuses every <c>rounded</c> operator before the encoder
+    /// runs; a <c>conjecture</c> is evaluated over sampled inputs by an
+    /// interpreter that has no case for one at all. Decorated division is a
+    /// dead end on both, by different routes — and advice that names the wrong
+    /// tier, or tells the author of a conjecture to write a conjecture, is
+    /// worse than none.
+    /// </summary>
+    private enum Surface { Executable, Proof, Conjecture }
+
+    public static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         if (symbols is null) throw new System.ArgumentNullException(nameof(symbols));
 
         var diagnostics = new List<Diagnostic>();
+        var modules = allModules ?? [module];
 
-        // Module-local functions, for resolving a call's parameter types (first
-        // declaration wins on a duplicate name, matching symbol registration).
-        var functionsByName = new Dictionary<string, FunctionDecl>();
-        foreach (var f in module.Declarations.OfType<FunctionDecl>())
-            if (!functionsByName.ContainsKey(f.Name))
-                functionsByName[f.Name] = f;
+        // First wins on a duplicate module name, matching how `ModuleAnalysis`
+        // indexes the same set. A duplicated name is TRULIC2060's business and
+        // this rule must not throw on a program it is only inspecting.
+        var lookup = new Dictionary<string, ModuleDecl>(System.StringComparer.Ordinal);
+        foreach (var m in modules)
+            if (!lookup.ContainsKey(m.Name))
+                lookup[m.Name] = m;
 
-        var ctx = new Context(symbols, functionsByName, diagnostics);
+        var ctx = new Context(
+            symbols,
+            ModuleAnalysis.Build(module, modules),
+            lookup,
+            module.Name,
+            new HashSet<AstNode>(ByReference.Instance),
+            InitOwners(module),
+            diagnostics);
+
+        // A transition verify row's single input is a synthesized `CallExpr`
+        // over the ENTRY's name, not a call of any function. Its slots are
+        // paired against the entry's declaration here; the untyped sweep is
+        // told to decline the node itself.
+        foreach (var decl in module.Declarations)
+        {
+            var (declName, transitions) = decl switch
+            {
+                ShapeDecl s => (s.Name, s.Transitions),
+                EntityDecl e => (e.Name, e.Transitions),
+                _ => (null, null),
+            };
+            if (declName is null || transitions is null)
+                continue;
+
+            foreach (var block in transitions.VerifyBlocks)
+            {
+                foreach (var assertion in block.Assertions)
+                {
+                    if (RowInputSlots.TransitionRowHead(assertion) is not { } head)
+                        continue;
+                    // Declined by POSITION, not by poisoning the entry's name.
+                    // The head is call-shaped and is not a call, but that is a
+                    // fact about where it sits: an entry name is not
+                    // constructible in an expression, so poisoning the spelling
+                    // costs every module an ordinary function that shares it.
+                    // `probes/763-a-transition-entry-does-not-poison-a-spelling`
+                    // pins both halves.
+                    ctx.NotCalls.Add(head);
+                    // The slot's owner is the entry the row names, not the
+                    // entity: `amount` is a parameter of `Pay`, and `Order`
+                    // declares no such thing for an author to find.
+                    var entryName = ((IdentifierExpr)head.Target).Name;
+                    foreach (var slot in RowInputSlots.OfTransition(assertion, declName, transitions))
+                        CheckValue(slot.Input, slot.Type, ctx,
+                            SourceOf(slot, $"transition '{entryName}'"));
+                }
+            }
+        }
 
         foreach (var decl in module.Declarations)
         {
             switch (decl)
             {
-                case FunctionDecl { Body: { } body } func:
+                case FunctionDecl func:
                     // Return sites: every expression the emitter lowers into
                     // `return …;`, checked against the declared return type.
-                    WalkReturns(body, func.ReturnType, isReturnPosition: true, ctx);
-                    // Construction-field and call-argument landing sites anywhere
-                    // in the body's expression tree.
-                    WalkValueSites(body, ctx);
+                    if (func.Body is { } body)
+                        WalkReturns(body, func.ReturnType, isReturnPosition: true, ctx);
+                    CheckRowInputs(func, ctx);
                     break;
 
                 case ShapeDecl s:
@@ -85,27 +162,148 @@ public static class NumericNarrowingAnalyzer
                 case EntityDecl e:
                     WalkStructureMembers(e.Fields, e.Examples, e.Transitions, ctx);
                     break;
-
-                case ProjectionDecl p:
-                    // A projection builds its state through constructions / calls;
-                    // those field/argument landing sites are the reachable
-                    // integer narrowing positions in a handler.
-                    WalkValueSites(p.InitBlock, ctx);
-                    foreach (var handler in p.Handlers)
-                        WalkValueSites(handler.Body, ctx);
-                    break;
             }
+        }
+
+        // Construction-field and call-argument landing sites over every
+        // expression the module carries. Riding the shared enumeration is what
+        // reaches the surfaces nothing lowers — a `proof` / `conjecture` row and
+        // its `where` filter — without this consumer knowing they exist (#839).
+        // The claim roots are walked first and skipped in the module-wide pass:
+        // the diagnostic is the same, the remedy is not.
+        var claimNodes = new HashSet<AstNode>(ByReference.Instance);
+        foreach (var (root, kind) in ExpressionRootEnumerator.ClaimRoots(module))
+        {
+            claimNodes.Add(root.Node);
+            var claimCtx = ctx with { Surface = SurfaceOf(kind), Scope = root.Scope };
+            WalkValueSites(root.Node, claimCtx);
+            WalkPatternSites(root.Node, root.Scope, claimCtx);
+        }
+
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        {
+            if (claimNodes.Contains(root.Node))
+                continue;
+            WalkValueSites(root.Node, ctx with { Scope = root.Scope });
+            WalkPatternSites(root.Node, root.Scope, ctx);
         }
 
         return diagnostics;
     }
 
-    /// <summary>Threaded state — the symbol table (alias / field / callee
-    /// resolution), the module's functions, and the diagnostic sink.</summary>
+    /// <summary>
+    /// A specification row's implicit input tuple is a CALL of the enclosing
+    /// function, so each input binds into a declared slot — the same pairing
+    /// <c>ManifestEmitter.BuildFunctionCall</c> lowers and
+    /// <c>SmtEncoder.EncodeAssertion</c> encodes. A division written into an
+    /// integer slot is therefore a narrowing on every row surface: a
+    /// <c>verify</c> row is lowered, and Roslyn refuses a <c>decimal</c> in a
+    /// <c>long</c>; a <c>proof</c> / <c>conjecture</c> row is not lowered at
+    /// all, so the narrowing reached the encoder untyped (#838, #839).
+    /// <para>
+    /// The pairing itself is <see cref="RowInputSlots"/>'s, not re-derived
+    /// here: it is not the raw index, and getting it wrong pairs a leading
+    /// capability with the first parameter. Every slot the owner yields is
+    /// checked, capability slots included — the rule keys on the slot's
+    /// DECLARED TYPE, so a capability that is one day numeric joins it rather
+    /// than sitting in an unchecked position.
+    /// </para>
+    /// </summary>
+    private static void CheckRowInputs(FunctionDecl func, Context ctx)
+    {
+        foreach (var block in func.VerifyBlocks)
+            CheckAssertionInputs(block.Assertions, func, ctx);
+        foreach (var proof in func.ProofBlocks)
+            CheckAssertionInputs(proof.Assertions, func, ctx with { Surface = Surface.Proof });
+        foreach (var conjecture in func.ConjectureBlocks)
+            CheckAssertionInputs(
+                conjecture.Assertions, func, ctx with { Surface = Surface.Conjecture });
+    }
+
+    /// <summary>Names the slot the way the sibling rule names it
+    /// (<c>TypeChecker.CheckVerifyRowInputs</c>), so an author who greps the
+    /// message finds the declaration that actually carries the slot. A
+    /// transition row's owner is the ENTRY, not the entity the block hangs
+    /// off.</summary>
+    private static string SourceOf(RowInputSlot slot, string ownerPhrase) => slot.Kind switch
+    {
+        RowInputSlotKind.Capability => $"capability '{slot.Name}' of {ownerPhrase}",
+        // Not reachable today: a receiver's declared type is a shape or entity
+        // name, which never classifies as an integer, so this rule returns
+        // before naming the slot. It is stated because the KIND is part of the
+        // owner's answer — a consumer that does reach it must not be told the
+        // receiver is a parameter the entry declares.
+        RowInputSlotKind.Receiver => $"the receiver of {ownerPhrase}",
+        _ => $"parameter '{slot.Name}' of {ownerPhrase}",
+    };
+
+    private static void CheckAssertionInputs(
+        IReadOnlyList<VerifyAssertion> assertions, FunctionDecl func, Context ctx)
+    {
+        foreach (var assertion in assertions)
+            foreach (var slot in RowInputSlots.Of(assertion, func))
+                CheckValue(slot.Input, slot.Type, ctx, SourceOf(slot, $"function '{func.Name}'"));
+    }
+
+    /// <summary>
+    /// The declared type each projection's synthesized <c>_Init</c> head builds.
+    /// A projection's state type is its own name
+    /// (<c>ProjectionEmitter</c>: <c>stateType = decl.Name</c>), and the marker
+    /// discards it, so the owner is recovered here by node identity rather than
+    /// by resolving a name that names nothing.
+    /// </summary>
+    private static Dictionary<AstNode, string> InitOwners(ModuleDecl module)
+    {
+        var owners = new Dictionary<AstNode, string>(ByReference.Instance);
+        foreach (var decl in module.Declarations)
+            if (decl is ProjectionDecl projection
+                && projection.InitBlock.TrailingExpr is ConstructExpr init)
+            {
+                owners[init] = projection.Name;
+            }
+        return owners;
+    }
+
+    /// <summary>Identity, not value: two structurally identical nodes at
+    /// different positions are different nodes, and only the node actually
+    /// yielded at that position is declined.</summary>
+    private sealed class ByReference : IEqualityComparer<AstNode>
+    {
+        public static readonly ByReference Instance = new();
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(AstNode obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
+    /// <summary>Threaded state — the symbol table and the module analysis the
+    /// owners are asked through, the module scope a spelling is resolved in,
+    /// the call-SHAPED nodes that are not calls, the type each synthesized
+    /// <c>_Init</c> head really names, and the diagnostic sink.</summary>
     private sealed record Context(
         SymbolTable Symbols,
-        IReadOnlyDictionary<string, FunctionDecl> Functions,
-        List<Diagnostic> Diagnostics);
+        ModuleAnalysis? Analysis,
+        IReadOnlyDictionary<string, ModuleDecl>? ModuleLookup,
+        string? ConsumingModule,
+        HashSet<AstNode> NotCalls,
+        IReadOnlyDictionary<AstNode, string> InitOwners,
+        List<Diagnostic> Diagnostics)
+    {
+        public Surface Surface { get; init; } = Surface.Executable;
+
+        /// <summary>The two-scope question every door that reads a slot type
+        /// off a DECLARATION has to ask, held once: <c>PatternScope</c>
+        /// memoises the consumer's import bindings, and one per node throws
+        /// that away.</summary>
+        public PatternScope TypeScope { get; } = new(ModuleLookup, ConsumingModule);
+
+        /// <summary>The value scope visible at the root being walked. A
+        /// pattern's SUBJECT is usually a bound name — a parameter, a
+        /// <c>forall</c> binding — so typing it needs the scope the root
+        /// carries, and the enumerator that yields the root is what knows
+        /// it.</summary>
+        public IReadOnlyDictionary<string, string> Scope { get; init; } =
+            new Dictionary<string, string>(0, System.StringComparer.Ordinal);
+    }
 
     // -------------------------------------------------------------------------
     // Return positions (mirrors BlockReturnSemantics / TaintAnalyzer)
@@ -185,23 +383,23 @@ public static class NumericNarrowingAnalyzer
     /// (how a plain match arm body is stored) is unwrapped first; every other form
     /// is tested directly for a narrowing division.
     /// </summary>
-    private static void CheckValue(AstNode value, TypeRef requiredType, Context ctx)
+    private static void CheckValue(AstNode value, TypeRef requiredType, Context ctx, string? source = null)
     {
         switch (Unwrap(value))
         {
             case IfExpr ife:
-                CheckValue(ife.ThenBranch, requiredType, ctx);
-                CheckValue(ife.ElseBranch, requiredType, ctx);
+                CheckValue(ife.ThenBranch, requiredType, ctx, source);
+                CheckValue(ife.ElseBranch, requiredType, ctx, source);
                 return;
             case MatchExpr match:
                 foreach (var arm in match.Arms)
-                    CheckValue(arm.Body, requiredType, ctx);
+                    CheckValue(arm.Body, requiredType, ctx, source);
                 return;
             case Block block when block.TrailingExpr is not null:
-                CheckValue(block.TrailingExpr, requiredType, ctx);
+                CheckValue(block.TrailingExpr, requiredType, ctx, source);
                 return;
             case var unwrapped:
-                ReportIfNarrowing(unwrapped, requiredType, ctx);
+                ReportIfNarrowing(unwrapped, requiredType, ctx, source);
                 return;
         }
     }
@@ -222,7 +420,10 @@ public static class NumericNarrowingAnalyzer
         TransitionsBlock? transitions,
         Context ctx)
     {
-        // Field defaults narrow to the field's own type.
+        // Field defaults narrow to the field's own type. No parser production
+        // fills `FieldDecl.Default` today and no emitter lowers one, so it is
+        // not an expression root; the branch stands so the position is covered
+        // the day the parser starts producing it.
         foreach (var field in fields)
         {
             if (field.Default is not { } def)
@@ -237,24 +438,20 @@ public static class NumericNarrowingAnalyzer
 
         if (transitions is not null)
         {
-            foreach (var arrow in transitions.Entries.SelectMany(e => e.Arrows))
+            foreach (var update in transitions.Entries
+                         .SelectMany(e => e.Arrows)
+                         .SelectMany(a => a.WithUpdates))
             {
-                foreach (var update in arrow.WithUpdates)
-                    CheckFieldAssignment(update, fields, ctx);
-                // A check condition or the target variant can carry a division
-                // into a call / construction argument.
-                foreach (var check in arrow.Checks)
-                    WalkValueSites(check.Condition, ctx);
-                WalkValueSites(arrow.TargetVariant, ctx);
+                CheckFieldAssignment(update, fields, ctx);
             }
         }
     }
 
     /// <summary>Checks a field assignment (an example row or a transition
-    /// <c>with</c> update) against the declared field's type, then walks its
-    /// value for nested construction / call landing sites. Deep-path assignments
-    /// (<c>a.b: …</c>) are left to codegen's construct-field coercion, matching
-    /// the construction-field handling.</summary>
+    /// <c>with</c> update) against the declared field's type. Deep-path
+    /// assignments (<c>a.b: …</c>) are left to codegen's construct-field
+    /// coercion, matching the construction-field handling; the value's own
+    /// construction / call landing sites are reached by the shared sweep.</summary>
     private static void CheckFieldAssignment(
         FieldAssignment assignment, IReadOnlyList<FieldDecl> fields, Context ctx)
     {
@@ -263,20 +460,46 @@ public static class NumericNarrowingAnalyzer
         {
             CheckValue(assignment.Value, field.Type, ctx);
         }
-        WalkValueSites(assignment.Value, ctx);
     }
 
     // -------------------------------------------------------------------------
     // Construction-field and call-argument landing sites
     // -------------------------------------------------------------------------
 
+    /// <summary>
+    /// Finds the self-typed landing sites in one expression tree: a
+    /// construction field and a call argument, each checked against the type
+    /// the field / parameter it resolves to declares.
+    /// <para>
+    /// Recursion rides <see cref="AstWalk.EvaluatedChildren"/>, NOT
+    /// <c>Children</c>: a pattern is syntactically an expression and
+    /// semantically a binder, so <c>Ready(4 / 2) =&gt;</c> parses as a
+    /// <see cref="CallExpr"/> indistinguishable from a call. Descending into it
+    /// resolved the variant's name to a same-named module-local function and
+    /// checked the pattern against THAT function's parameter type — a
+    /// non-overridable TRULIC2076 read off an unrelated declaration, on a
+    /// program that analyses clean and emit-compiles without it. A pattern
+    /// binds a name, and its head resolved by NAME lands on whatever function
+    /// shares it. Its positions ARE typed slots, so they are read from
+    /// <see cref="PatternSlots{TSubject}"/> — which types them from the
+    /// SUBJECT — rather than found by this walk.
+    /// </para>
+    /// </summary>
     private static void WalkValueSites(AstNode node, Context ctx)
     {
         switch (node)
         {
             case ConstructExpr construct:
             {
-                var declFields = FieldsOf(construct.Type.Name, ctx.Symbols);
+                // A projection's `init { … }` parses to a ConstructExpr over the
+                // marker `_Init`, which names no declaration — the ConstructExpr
+                // analogue of the transition row's synthesized head. The type it
+                // builds is the projection's state, known at the declaration, so
+                // the position is ANSWERABLE rather than declinable.
+                var typeName = ctx.InitOwners.TryGetValue(construct, out var owner)
+                    ? owner
+                    : construct.Type.Name;
+                var declFields = FieldsOf(typeName, ctx);
                 if (declFields is not null)
                 {
                     foreach (var assignment in construct.Assignments)
@@ -287,89 +510,309 @@ public static class NumericNarrowingAnalyzer
                         if (assignment.Path.Count != 1)
                             continue;
                         var field = declFields.FirstOrDefault(f => f.Name == assignment.Path[0]);
-                        if (field is not null)
-                            CheckValue(assignment.Value, field.Type, ctx);
+                        // A field's declared type is a bare name written in the
+                        // module that declares the shape; the SCOPE condition is
+                        // what stops it being re-resolved here. This door reads a
+                        // slot off a declaration exactly as the payload doors do,
+                        // so it asks their question through the same owner.
+                        if (field is not null
+                            && ctx.TypeScope.MemberTypeMeansTheSame(typeName, field.Type.Name))
+                        {
+                            CheckValue(assignment.Value, field.Type, ctx,
+                                $"field '{field.Name}' of '{typeName}'");
+                        }
                     }
                 }
                 break;
             }
 
-            case CallExpr call when ResolveCallee(call.Target, ctx) is { } callee
-                                    && callee.Params.Count == call.Arguments.Count:
+            // A function call, a variant construction, an error form, a record
+            // construction and a pattern destructuring share one syntax
+            // (ADR-0030), so "is this node a call" is not a question about the
+            // node. `CallParameterSlots` answers about the SPELLING, from the
+            // declarations — which is what closes this door rather than a list
+            // of nodes to skip. A slot it declines individually is skipped
+            // individually; the rest of the signature still answers.
+            case CallExpr call when !ctx.NotCalls.Contains(call)
+                                    && ctx.Analysis?.CallParameterSlots(call.Target) is { } slots
+                                    && slots.Count == call.Arguments.Count:
             {
                 for (var i = 0; i < call.Arguments.Count; i++)
-                    CheckValue(call.Arguments[i], callee.Params[i].Type, ctx);
+                {
+                    if (slots[i] is not { } slot)
+                        continue;
+                    CheckValue(call.Arguments[i], slot.Type, ctx,
+                        $"parameter '{slot.Name}' of {DescribeCallee(call.Target)}");
+                }
                 break;
             }
+
+            // A variant construction and an error form are the same syntax as a
+            // call. The arm above runs first and claims the node wherever the
+            // spelling names a function, matching what the emitter lowers; this
+            // one answers for the spellings that name only a constructor form.
+            // Their payload slots are real, and the owner-qualified index is
+            // the same one the pattern door reads. Only a QUALIFIED spelling is
+            // checkable: a bare `Ready(…)` names no owner, and the bare-name
+            // index is poisoned across unions by design.
+            case CallExpr ctorCall when VariantPayloadSlots(ctorCall, ctx) is { } payloads:
+            {
+                for (var i = 0; i < ctorCall.Arguments.Count && i < payloads.Count; i++)
+                {
+                    if (payloads[i] is not { } declared)
+                        continue;
+                    CheckValue(ctorCall.Arguments[i], TypeRef.Simple(declared), ctx,
+                        $"payload {i + 1} of {DescribeCallee(ctorCall.Target, "variant")}");
+                }
+                break;
+            }
+
         }
 
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in AstWalk.EvaluatedChildren(node))
             WalkValueSites(child, ctx);
     }
 
-    /// <summary>Resolves a call target to its declaring function (module-local
-    /// first, then imported / alias-qualified). Non-function targets — variant
-    /// constructors, intrinsics, unresolved names — return <c>null</c> and are
-    /// not argument-checked.</summary>
-    private static FunctionDecl? ResolveCallee(AstNode target, Context ctx)
+    /// <summary>
+    /// The pattern doors, driven from the SCOPE-THREADED binder rather than
+    /// from the walk above.
+    /// <para>
+    /// A pattern's subject is typed by <c>ExpressionTypes.ResolveDeclaredType</c>,
+    /// whose binding authority is the scope it is handed. A root's ENTRY scope
+    /// is not that scope: <c>let t: Signal = s; match t { … }</c> binds `t`
+    /// inside the root, so the entry scope either lacks it — a decline, and a
+    /// narrowing that reaches Roslyn instead — or, worse, still holds an outer
+    /// binding of the same name and answers with a STALE type, which is a
+    /// wrong non-overridable error. <see cref="BoundSites"/> is the owner that
+    /// threads let-shadowing, lambda parameters and arm bindings, so the scope
+    /// at each <c>match</c> comes from there.
+    /// </para>
+    /// <para>
+    /// Driven from its sites rather than by mapping node → scope, because
+    /// <see cref="BoundSites.Collect"/> normalizes <c>self.&lt;field&gt;</c>
+    /// before walking: a reference-keyed map would miss every node the
+    /// normalizer rewrote.
+    /// </para>
+    /// </summary>
+    private static void WalkPatternSites(
+        AstNode root, IReadOnlyDictionary<string, string> rootScope, Context ctx)
     {
-        switch (target)
+        if (ctx.Analysis is null)
+            return;
+
+        foreach (var site in BoundSites.Collect(
+                     root, rootScope, ctx.Analysis, [], static n => n is MatchExpr or TableExpr))
         {
-            case IdentifierExpr id:
-                if (ctx.Functions.TryGetValue(id.Name, out var local))
-                    return local;
-                return ctx.Symbols.ResolveFunction(id.Name)?.Declaration as FunctionDecl;
-
-            case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
+            switch (site.Node)
             {
-                var name = qid.Parts[^1];
-                var qualifier = string.Join(".", qid.Parts.Take(qid.Parts.Count - 1));
-                if (ctx.Symbols.ResolveFunction(qualifier + "." + name)?.Declaration is FunctionDecl direct)
-                    return direct;
-                var last = qid.Parts[^2];
-                return ctx.Symbols.ResolveFunction(last + "." + name)?.Declaration as FunctionDecl;
-            }
+                case MatchExpr match:
+                    foreach (var arm in match.Arms)
+                        CheckPatternSlots(arm.Pattern, match.Subject, site.Scope, ctx);
+                    break;
 
-            default:
-                return null;
+                case TableExpr table:
+                    foreach (var row in table.Rows)
+                        for (var i = 0; i < row.Patterns.Count && i < table.InputVars.Count; i++)
+                            CheckPatternSlots(row.Patterns[i], table.InputVars[i], site.Scope, ctx);
+                    break;
+            }
         }
     }
 
-    private static IReadOnlyList<FieldDecl>? FieldsOf(string typeName, SymbolTable symbols) =>
-        symbols.ResolveType(typeName)?.Declaration switch
+    /// <summary>
+    /// Checks the narrowing at every position a destructuring pattern binds
+    /// into. The walk and the four conditions that type each position are
+    /// <see cref="PatternSlots{TSubject}"/>'s (#680); this rule supplies only
+    /// its own stopping rule — a value it can classify — and reads the declared
+    /// slot back off the result.
+    /// </summary>
+    private static void CheckPatternSlots(
+        AstNode pattern, AstNode subject, IReadOnlyDictionary<string, string> scope, Context ctx)
+    {
+        if (ctx.Analysis is null)
+            return;
+
+        var subjectType = ExpressionTypes.ResolveDeclaredType(subject, scope, ctx.Analysis);
+        if (subjectType is null)
+            return;
+
+        var resolver = new DeclaredTypeSubjects(ctx.Symbols, ctx.ModuleLookup, ctx.ConsumingModule);
+        if (resolver.Resolve(subjectType) is not { } subjectSubject)
+            return;
+
+        var slots = new List<PatternSlots<DeclaredTypeSubject>.Slot>();
+        PatternSlots<DeclaredTypeSubject>.Collect(
+            pattern,
+            subjectSubject,
+            describes: null,
+            ctx.Analysis,
+            resolver,
+            ctx.TypeScope,
+            static node => ClassifyExpr(node) is not NumericClass.Unknown
+                           || ContainsPlainDivision(node),
+            slots);
+
+        foreach (var slot in slots)
         {
-            ShapeDecl s => s.Fields,
-            EntityDecl e => e.Fields,
-            _ => null,
-        };
+            if (slot.Subject?.Identity.TerminalTypeName is not { } declared || slot.Describes is null)
+                continue;
+            // `Describes` is a position DESIGNATOR - `Ready(1)`, `Ready.Amount`
+            // - shared byte-for-byte with TRULIC2101, which quotes it as a
+            // noun. This message needs a clause after "required here by", so
+            // the phrase is built HERE rather than by changing the shared
+            // string out from under the other consumer.
+            ReportIfNarrowing(
+                slot.Node, TypeRef.Simple(declared), ctx,
+                $"the pattern position '{slot.Describes}'");
+        }
+    }
+
+    /// <summary>
+    /// The declared payload types of the variant a QUALIFIED construction
+    /// names, or null to decline. Owner-qualified, so a variant name two unions
+    /// share is read against the one the spelling names rather than a poisoned
+    /// bare key — the same key the pattern door uses, so a value and a pattern
+    /// over one variant cannot be typed differently.
+    /// </summary>
+    private static List<string?>? VariantPayloadSlots(CallExpr call, Context ctx)
+    {
+        if (ctx.Analysis is not { } analysis)
+            return null;
+        if (call.Target is not QualifiedIdentifierExpr qualified || qualified.Parts.Count < 2)
+            return null;
+        if (ExpressionTypes.PatternUnionOwner(call.Target) is not { } owner)
+            return null;
+
+        // The SCOPE condition, asked here for the same reason the pattern door
+        // asks it: the index carries a payload's declared type as a bare NAME,
+        // written in the LIBRARY's scope, and this module re-resolves it in its
+        // own. A consumer's unrelated `type Count: Integer` beside a library
+        // `type Count: Decimal` otherwise turns a legal construction into a
+        // non-overridable error. One owner answers it for every door that reads
+        // a slot type off a declaration.
+        var scope = ctx.TypeScope;
+
+        var variant = qualified.Parts[^1];
+        var payloads = new List<string?>(call.Arguments.Count);
+        var any = false;
+        for (var i = 0; i < call.Arguments.Count; i++)
+        {
+            var declared = analysis.VariantPayloadTypeName(owner, variant, i);
+            if (declared is not null && !scope.MemberTypeMeansTheSame(owner, declared))
+                declared = null;
+            any |= declared is not null;
+            payloads.Add(declared);
+        }
+        return any ? payloads : null;
+    }
+
+    /// <summary>Names the callee for a message. The SPELLING is what the author
+    /// wrote and what the owner keyed, so it is what a reader greps.</summary>
+    private static string DescribeCallee(AstNode target, string noun = "function") => target switch
+    {
+        IdentifierExpr id => $"{noun} '{id.Name}'",
+        QualifiedIdentifierExpr q => $"{noun} '{string.Join(".", q.Parts)}'",
+        _ => "the callee",
+    };
+
+    /// <summary>The declared fields a construction's type name owns, or null to
+    /// decline. A brace form names a TYPE, so this asks the symbol table.
+    /// <para>
+    /// Known gap (#763), measured rather than assumed: for a QUALIFIED brace
+    /// head whose qualifier is both an import alias and a local union — the
+    /// spelling <c>Signal.Ready { … }</c> — the emitter lowers the LOCAL
+    /// union's variant while this reads the imported declaration. Both
+    /// directions of the disagreement are pinned:
+    /// <c>probes/763-a-qualified-brace-form-read-as-the-imported-shape</c> is
+    /// the false refusal and
+    /// <c>probes/763-a-qualified-brace-form-the-check-does-not-reach</c> is the
+    /// miss.
+    /// </para>
+    /// </summary>
+    private static IReadOnlyList<FieldDecl>? FieldsOf(string typeName, Context ctx) =>
+        ctx.Symbols.ResolveType(typeName)?.Declaration switch
+            {
+                ShapeDecl s => s.Fields,
+                EntityDecl e => e.Fields,
+                _ => null,
+            };
 
     // -------------------------------------------------------------------------
     // Narrowing test
     // -------------------------------------------------------------------------
 
-    private static void ReportIfNarrowing(AstNode value, TypeRef requiredType, Context ctx)
+    private static void ReportIfNarrowing(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
     {
         if (ClassifyType(requiredType, ctx.Symbols) != NumericClass.Integer)
             return;
         if (ClassifyExpr(value) != NumericClass.Decimal)
             return;
-        // Require an actual `/` on the value path so the diagnostic (and its
-        // rounding fix) is precisely about division, never a bare Decimal.
+        // Require an actual `/` on the value path so the diagnostic is precisely
+        // about division, never a bare Decimal.
         if (!ContainsPlainDivision(value))
             return;
+
+        // A row's implicit tuple binds positionally, so the author never wrote
+        // the call the requirement comes from — naming the slot is what makes
+        // "required here" point at something.
+        var where = source is null ? "here" : $"here by {source}";
 
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.DivisionResultRequiresExplicitRounding,
             $"this division produces a Decimal, but a value of type '{requiredType.Format()}' is " +
-            "required here; `/` never truncates, so the narrowing must be explicit",
+            $"required {where}; `/` never truncates, so the narrowing must be explicit",
             DiagnosticSeverity.Error,
             value.Location)
         {
-            Help = "convert with decorated division — `… rounded Floor to 0` (truncate toward " +
-                   "negative infinity) or `… rounded HalfUp to 0` (nearest); the `to 0` " +
-                   "whole-number result is usable where an integer is required",
+            Help = ctx.Surface switch
+            {
+                Surface.Proof => ProofHelp,
+                Surface.Conjecture => ConjectureHelp,
+                _ => ExecutableHelp,
+            },
         });
     }
+
+    private const string ExecutableHelp =
+        "convert with decorated division — `… rounded Floor to 0` (truncate toward negative " +
+        "infinity) or `… rounded HalfUp to 0` (nearest); the `to 0` whole-number result is " +
+        "usable where an integer is required";
+
+    /// <summary>
+    /// The remedy for a <c>proof</c> row. Decorated division is deliberately
+    /// absent: <c>ProofRefusalPredicate</c> refuses every <c>rounded</c>
+    /// operator before the encoder runs, so an author following that advice
+    /// here lands on TRULIC3006 and never on a proof. The word does not appear
+    /// at all, for the same reason the encoder's own refusal never says it, and
+    /// <c>SlotObligationTests.TheRefusal_DoesNotPromiseAnOutcomeTheEngineCannotReach</c>
+    /// holds the same line one tier down.
+    /// </summary>
+    private const string ProofHelp =
+        "write the input at the slot's declared type, or state the claim as a `conjecture` or " +
+        "as concrete `verify` rows; a `proof` is discharged by the SMT tier, which models only " +
+        "what it can encode exactly (ADR-0009)";
+
+    /// <summary>
+    /// The remedy for a <c>conjecture</c> row, which is a different tier and so
+    /// a different sentence. A conjecture is never encoded for the solver —
+    /// <c>ProofConjectureDispatcher</c> routes it to <c>ConjectureSampler</c>,
+    /// which EVALUATES the row over sampled inputs — so naming SMT discharge
+    /// here would be false, and offering "state it as a conjecture" to the
+    /// author of a conjecture is circular. Decorated division is absent for a
+    /// third reason again: the sampler's interpreter has no case for
+    /// <c>RoundedDivisionExpr</c> and reports the claim Unverified rather than
+    /// sampling it, which
+    /// <c>ConjectureSamplerTests.ARoundedDivision_IsUnverified_NotSampled</c>
+    /// pins.
+    /// </summary>
+    private const string ConjectureHelp =
+        "write the input at the slot's declared type, or state the claim as concrete `verify` " +
+        "rows; a `conjecture` is evaluated over sampled inputs, so the value must already be " +
+        "of the slot's declared type";
+
+    private static Surface SurfaceOf(ClaimKind kind) =>
+        kind == ClaimKind.Conjecture ? Surface.Conjecture : Surface.Proof;
 
     /// <summary>The numeric class an arithmetic expression evaluates to.
     /// <c>/</c> is fixed to <see cref="NumericClass.Decimal"/> (Trulic division

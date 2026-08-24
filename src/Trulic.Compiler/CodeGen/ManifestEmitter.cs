@@ -1,6 +1,8 @@
 using System;
 using System.Text;
 using Trulic.Compiler.Analysis;
+using RowInputSlots = Trulic.Compiler.Analysis.Binding.RowInputSlots;
+using RowInputSlotKind = Trulic.Compiler.Analysis.Binding.RowInputSlotKind;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Runtime.Verification;
@@ -805,20 +807,19 @@ public static class ManifestEmitter
         {
             if (arg is FieldAssignment fa)
             {
-                emittedArgs.Add($"{CommonEmitter.ToCamelCase(fa.Path[0])}: {CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))}");
+                emittedArgs.Add(
+                    $"{CapabilityArgumentName(fa.Path[0])}: {CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))}");
                 providedCapabilities.Add(fa.Path[0]);
             }
             else
             {
-                var paramType = ResolveTransitionPositionalType(positionalIndex, declName, entry, transitions);
-                emittedArgs.Add(CoerceValue(arg, paramType));
-                // Positional args beyond entity + declared params consume
-                // capabilities in declaration order — track them so we don't
-                // double-forward from ctx below.
-                var capOffset = positionalIndex - 1 - (entry?.Params.Count ?? 0);
-                if (capOffset >= 0 && capOffset < transitions.Capabilities.Count)
-                    providedCapabilities.Add(transitions.Capabilities[capOffset]);
-                positionalIndex++;
+                var slot = RowInputSlots.PositionalSlot(declName, entry, transitions, positionalIndex++);
+                emittedArgs.Add(CoerceValue(arg, slot?.Type));
+                // A positional past the entity and the declared params consumes
+                // a capability — track it so it is not double-forwarded from
+                // ctx below.
+                if (slot is { Kind: RowInputSlotKind.Capability } capability)
+                    providedCapabilities.Add(capability.Name);
             }
         }
         // Forward IVerificationRunContext values (ctx.Now / ctx.CauseId) for
@@ -874,28 +875,6 @@ public static class ManifestEmitter
         }
     }
 
-    /// <summary>
-    /// Resolves the declared type of a positional argument to an emitted
-    /// transition method. Position 0 is the entity itself; positions
-    /// 1..(N+M) cover the transition's declared parameters followed by the
-    /// trailing capability parameters in declaration order.
-    /// </summary>
-    private static TypeRef? ResolveTransitionPositionalType(
-        int positionalIndex, string declName, TransitionEntry? entry, TransitionsBlock transitions)
-    {
-        if (positionalIndex == 0)
-            return TypeRef.Simple(declName);
-        if (entry is null)
-            return null;
-        var paramOffset = positionalIndex - 1;
-        if (paramOffset < entry.Params.Count)
-            return entry.Params[paramOffset].Type;
-        var capOffset = paramOffset - entry.Params.Count;
-        return capOffset < transitions.Capabilities.Count
-            ? CapabilityTypeRef(transitions.Capabilities[capOffset])
-            : null;
-    }
-
     private static string BuildFunctionCall(
         VerifyAssertion assertion, FunctionDecl func, string functionsClass)
     {
@@ -913,21 +892,13 @@ public static class ManifestEmitter
                     providedCapabilities.Add(fa.Path[0]);
                     break;
                 default:
-                    TypeRef? paramType = paramIndex < func.Params.Count
-                        ? func.Params[paramIndex].Type
-                        : paramIndex - func.Params.Count < func.Capabilities.Count
-                            ? CapabilityTypeRef(func.Capabilities[paramIndex - func.Params.Count])
-                            : null;
-                    args.Add(CoerceValue(input, paramType));
-                    // Positional args beyond the declared params consume
-                    // capabilities in declaration order — track them so we
-                    // don't double-forward from ctx.
-                    if (paramIndex >= func.Params.Count
-                        && paramIndex - func.Params.Count < func.Capabilities.Count)
-                    {
-                        providedCapabilities.Add(func.Capabilities[paramIndex - func.Params.Count]);
-                    }
-                    paramIndex++;
+                    var slot = RowInputSlots.PositionalSlot(func, paramIndex++);
+                    args.Add(CoerceValue(input, slot?.Type));
+                    // A positional past the declared params consumes a
+                    // capability — track it so it is not double-forwarded
+                    // from ctx.
+                    if (slot is { Kind: RowInputSlotKind.Capability } capability)
+                        providedCapabilities.Add(capability.Name);
                     break;
             }
         }
@@ -951,7 +922,7 @@ public static class ManifestEmitter
 
         var allArgs = new List<string>(args);
         foreach (var (name, value) in capabilityArgs)
-            allArgs.Add($"{CommonEmitter.ToCamelCase(name)}: {value}");
+            allArgs.Add($"{CapabilityArgumentName(name)}: {value}");
 
         return $"{functionsClass}.{func.Name}({string.Join(", ", allArgs)})";
     }
@@ -970,18 +941,26 @@ public static class ManifestEmitter
     };
 
     /// <summary>
-    /// The TypeRef a contextual capability resolves to. Matched
-    /// case-insensitively — a verify block labels its capability inputs
-    /// in camelCase (moment:), the declaration in PascalCase.
+    /// The TypeRef a contextual capability's slot holds, from the one owner of
+    /// the capability vocabulary (<c>Analysis.Capabilities</c>) — the same
+    /// answer <c>Binding.RowInputSlots</c> types the row's input with, so the
+    /// coercion emitted here cannot disagree with the slot analysis checked.
+    /// Null for a name no capability answers to: the checker refuses one before
+    /// codegen runs, and naming the slot after the spelling would state a type
+    /// nothing declares.
     /// </summary>
-    private static TypeRef CapabilityTypeRef(string capability)
-    {
-        if (string.Equals(capability, "Moment", StringComparison.OrdinalIgnoreCase))
-            return TypeRef.Simple("DateTime");
-        if (string.Equals(capability, "CauseId", StringComparison.OrdinalIgnoreCase))
-            return TypeRef.Simple("Uuid");
-        return TypeRef.Simple(capability);
-    }
+    internal static TypeRef? CapabilityTypeRef(string capability) =>
+        Analysis.Capabilities.DeclaredType(capability);
+
+    /// <summary>
+    /// The C# named-argument spelling for a capability input. The parameter was
+    /// emitted from the DECLARED name (<c>CommonEmitter.CapabilityParameter</c>),
+    /// so the row's own label is resolved to that name before camel-casing —
+    /// camel-casing the label instead turned `MOMENT:` into the argument name
+    /// `mOMENT`, which names no parameter.
+    /// </summary>
+    private static string CapabilityArgumentName(string written) =>
+        CommonEmitter.ToCamelCase(Analysis.Capabilities.Resolve(written) ?? written);
 
     /// <summary>
     /// Resolves the success-value shape of a function for verify checking. A

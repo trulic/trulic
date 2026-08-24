@@ -36,7 +36,7 @@ public record QualifiedIdentifierExpr(
 /// arguments (<c>it(args)</c>) it is a <see cref="CallExpr"/> whose target is
 /// this node. A row-leading parenthesized argument list is the sugar for the
 /// leading subject application and is stored directly in
-/// <see cref="Declarations.VerifyAssertion.Inputs"/> rather than as an
+/// <see cref="VerifyAssertion.Inputs"/> rather than as an
 /// <c>ItExpr</c>; every other occurrence parses to this node and is lowered to
 /// a concrete subject call (codegen) or the inlined subject body (verification).
 /// </summary>

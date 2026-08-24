@@ -12,7 +12,7 @@ namespace Trulic.Verification.Smt;
 /// Module-VC claim families for decision tables (#394): coverage
 /// (<see cref="ModuleVcClaim.DecisionTableCoverage"/>) and per-row
 /// reachability (<see cref="ModuleVcClaim.DecisionTableReachability"/>). Fills
-/// the §4.7.3 promise that a table's rows are proven total for finite/bounded
+/// the §4.7.3 guarantee that a table's rows are proven total for finite/bounded
 /// domains and that no row is dead under first-match — a guarantee the fast
 /// syntactic tier (TRULIC2013 full-shadow, TRULIC2014 open-domain) only
 /// approximated.

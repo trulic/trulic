@@ -629,7 +629,7 @@ public static class DocumentationMarkdownEmitter
     /// source supplied one), optional `where` clause, optional `fulfills`,
     /// and each assertion through the shared verify formatter — the
     /// expectation formatter honours the assertion's comparison operator,
-    /// so `<= item` / `>= 0` round-trip faithfully.
+    /// so `&lt;= item` / `&gt;= 0` round-trip faithfully.
     /// </summary>
     private static void WritePropertyBlockSection(
         StringBuilder sb,
