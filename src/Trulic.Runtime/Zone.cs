@@ -179,11 +179,135 @@ public sealed class Zone : IEquatable<Zone>
         return new DateTime(shifted, DateTimeKind.Unspecified);
     }
 
+    /// <summary>
+    /// The instant <paramref name="local"/> names here, or the reason it names
+    /// no single one (#797, ADR-0029).
+    /// <para>
+    /// The label is the input and the timeline is the output, so this is the
+    /// direction that can fail. A label inside a spring-forward gap never
+    /// happened. A label inside an autumn overlap happened twice. Neither
+    /// answer is a value this can invent, so each is a rejection the caller
+    /// states a policy for.
+    /// </para>
+    /// <para>
+    /// <see cref="AtEarlier"/> and <see cref="AtLater"/> are the two stated
+    /// policies, and both are total.
+    /// </para>
+    /// </summary>
+    public Result<DateTimeOffset, DaylightSavingFault> At(DateTime local)
+    {
+        var candidates = CandidatesFor(local, out var validCount);
+        if (validCount == 1)
+            return Result.Ok<DateTimeOffset, DaylightSavingFault>(candidates.Earliest);
+        return Result.Error<DateTimeOffset, DaylightSavingFault>(
+            validCount == 0
+                ? DaylightSavingFault.SkippedByDaylightSaving
+                : DaylightSavingFault.AmbiguousByDaylightSaving);
+    }
+
+    /// <summary>
+    /// The EARLIER instant <paramref name="local"/> could name here. Total.
+    /// <para>
+    /// In an overlap it is the first of the two, before the clocks go back. In
+    /// a gap no instant reads as the label at all, and this is the label read
+    /// under the offset in force AFTER the jump — the instant a gap label is
+    /// shifted BACK to. So a gap moves earlier and an overlap resolves earlier,
+    /// which is one policy rather than two.
+    /// </para>
+    /// </summary>
+    public DateTimeOffset AtEarlier(DateTime local) => CandidatesFor(local, out _).Earliest;
+
+    /// <summary>
+    /// The LATER instant <paramref name="local"/> could name here. Total, and
+    /// the mirror of <see cref="AtEarlier"/>: in an overlap the second of the
+    /// two, and in a gap the label shifted FORWARD past the jump.
+    /// </summary>
+    public DateTimeOffset AtLater(DateTime local) => CandidatesFor(local, out _).Latest;
+
+    /// <summary>
+    /// The instants <paramref name="local"/> could name, narrowed to the ones
+    /// that actually read back as it when any do.
+    /// <para>
+    /// An offset is a candidate when it is in force within a day either side of
+    /// the label, which brackets every transition a label can sit on: a gap and
+    /// an overlap are hours wide and an offset is at most fourteen. A candidate
+    /// instant is VALID when the offset in force there is the one that produced
+    /// it — which is exactly what a gap label has none of, and an overlap label
+    /// has two of.
+    /// </para>
+    /// </summary>
+    private (DateTimeOffset Earliest, DateTimeOffset Latest) CandidatesFor(
+        DateTime local, out int validCount)
+    {
+        var localTicks = local.Ticks - CivilEpoch.Utc.Ticks;
+        var localSeconds = FloorSeconds(localTicks);
+        var subSecondTicks = localTicks - (localSeconds * TimeSpan.TicksPerSecond);
+
+        const long Day = 86400L;
+        var probes = new[]
+        {
+            OffsetSecondsAtUtc(localSeconds - Day),
+            OffsetSecondsAtUtc(localSeconds),
+            OffsetSecondsAtUtc(localSeconds + Day),
+        };
+
+        long anyEarliest = long.MaxValue, anyLatest = long.MinValue;
+        long validEarliest = long.MaxValue, validLatest = long.MinValue;
+        var valid = 0;
+        for (var i = 0; i < probes.Length; i++)
+        {
+            var duplicate = false;
+            for (var j = 0; j < i; j++)
+                if (probes[j] == probes[i]) duplicate = true;
+            if (duplicate) continue;
+
+            var utcSeconds = localSeconds - probes[i];
+            if (utcSeconds < anyEarliest) anyEarliest = utcSeconds;
+            if (utcSeconds > anyLatest) anyLatest = utcSeconds;
+
+            if (OffsetSecondsAtUtc(utcSeconds) != probes[i]) continue;
+            valid++;
+            if (utcSeconds < validEarliest) validEarliest = utcSeconds;
+            if (utcSeconds > validLatest) validLatest = utcSeconds;
+        }
+
+        validCount = valid;
+        var earliest = valid > 0 ? validEarliest : anyEarliest;
+        var latest = valid > 0 ? validLatest : anyLatest;
+        return (Instant(earliest, subSecondTicks), Instant(latest, subSecondTicks));
+    }
+
+    /// <summary>
+    /// The instant a UTC second count and a sub-second remainder name,
+    /// saturating at the representable range for the reason
+    /// <see cref="Project"/> gives: a label at either end of the timeline has
+    /// no instant beyond it, and the honest answer there is the end itself.
+    /// </summary>
+    private static DateTimeOffset Instant(long utcSeconds, long subSecondTicks)
+    {
+        var ticks = utcSeconds > (long.MaxValue - CivilEpoch.Utc.Ticks) / TimeSpan.TicksPerSecond
+            ? DateTime.MaxValue.Ticks
+            : utcSeconds < long.MinValue / TimeSpan.TicksPerSecond
+                ? DateTime.MinValue.Ticks
+                : (utcSeconds * TimeSpan.TicksPerSecond) + CivilEpoch.Utc.Ticks + subSecondTicks;
+        if (ticks < DateTime.MinValue.Ticks) ticks = DateTime.MinValue.Ticks;
+        else if (ticks > DateTime.MaxValue.Ticks) ticks = DateTime.MaxValue.Ticks;
+        return new DateTimeOffset(ticks, TimeSpan.Zero);
+    }
+
+    /// <summary>Seconds from the epoch, rounding towards the far past so a
+    /// label before it keeps its sub-second remainder non-negative.</summary>
+    private static long FloorSeconds(long ticks)
+    {
+        var seconds = ticks / TimeSpan.TicksPerSecond;
+        return ticks < 0 && seconds * TimeSpan.TicksPerSecond != ticks ? seconds - 1 : seconds;
+    }
+
+    private int OffsetSecondsAtUtc(long utcSeconds) =>
+        _rules is null ? _fixedOffsetSeconds : _rules.OffsetSecondsAt(utcSeconds);
+
     private int OffsetSecondsAt(DateTimeOffset instant) =>
-        _rules is null
-            ? _fixedOffsetSeconds
-            : _rules.OffsetSecondsAt(
-                (long)(instant.UtcDateTime - CivilEpoch.Utc).TotalSeconds);
+        OffsetSecondsAtUtc((long)(instant.UtcDateTime - CivilEpoch.Utc).TotalSeconds);
 
     private static string FormatOffset(int seconds)
     {
