@@ -114,12 +114,16 @@ public class DurationProofDischargeTests : IDisposable
     }
 
     /// <summary>
-    /// A civil component is an unconstrained uninterpreted function. So a TRUE
-    /// claim over one reports a counter-example, and the build fails. Measured
-    /// identical at `84a812c`, so the sort change did not cause it.
+    /// A civil component is a civil CONVERSION, and the encoder declines those
+    /// rather than modelling them (#827). `Refused` is the only honest verdict
+    /// over this claim, and the state is asserted exactly for that reason: the
+    /// claim is TRUE, so `Failed` names a counter-example the host cannot
+    /// produce, and `Verified` promises a proof over a member the encoder has no
+    /// model of. A pin that only excluded `Failed` would sit green through the
+    /// second of those.
     /// </summary>
-    [Fact(Skip = "Requires #827: a civil component carries no domain, so a true claim reports a false counter-example")]
-    public void ACivilComponent_IsNotFalsifiable()
+    [Fact]
+    public void ACivilComponent_IsRefusedRatherThanFalsifiedOrProved()
     {
         File.WriteAllText(Path.Combine(_tempDir, "year.trulic"), """
             module Test.Year
@@ -135,9 +139,9 @@ public class DurationProofDischargeTests : IDisposable
             """);
         var run = VerifyRunner.Run(_tempDir);
 
-        // Refused or Verified. Never Failed: the encoder found no defect, it
-        // has no model of the member.
-        Assert.NotEqual(VerificationState.Failed, Single(run, "a_year_is_positive").State);
+        var proof = Single(run, "a_year_is_positive");
+        Assert.Equal(VerificationState.Refused, proof.State);
+        Assert.Contains("Year", proof.Message!, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -151,7 +155,7 @@ public class DurationProofDischargeTests : IDisposable
     /// cap is what makes the claim true, and only the literal is blocked.
     /// </para>
     /// </summary>
-    [Fact(Skip = "Requires #828: no time literal is encoded, so a `where` clause over a window fails the build")]
+    [Fact]
     public void ABoundedWindow_Discharges()
     {
         File.WriteAllText(Path.Combine(_tempDir, "bounded.trulic"), """

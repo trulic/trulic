@@ -146,10 +146,17 @@ internal static class SmtTypeMapping
         _ => null,
     };
 
-    private static readonly long UnixEpochTicks =
+    /// <summary>The epoch offset the <c>Instant</c> unit counts from. Shared
+    /// with <see cref="SmtTimeLiteral"/> so the range and the value a literal
+    /// denotes are measured from one origin.</summary>
+    internal static readonly long UnixEpochTicks =
         new System.DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
 
-    private static readonly int UnixEpochDayNumber = new DateOnly(1970, 1, 1).DayNumber;
+    /// <summary>The epoch day the <c>Date</c> unit counts from. Shared with
+    /// <see cref="SmtTimeLiteral"/> so the range and the value a literal
+    /// denotes are measured from one origin, the same way
+    /// <see cref="UnixEpochTicks"/> is — a DAY number, not a tick count.</summary>
+    internal static readonly int UnixEpochDayNumber = new DateOnly(1970, 1, 1).DayNumber;
 
     public static Expr Zero(Context ctx, Sort sort)
     {

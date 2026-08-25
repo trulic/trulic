@@ -645,7 +645,8 @@ internal sealed class SmtEncoder : IDisposable
         var callEnv = new Environment();
         for (int i = 0; i < paramCount; i++)
         {
-            var inputExpr = Encode(assertion.Inputs[i], env);
+            var inputSlot = _analysis.ResolveBaseTypeName(_function.Params[i].Type.Name);
+            var inputExpr = Encode(assertion.Inputs[i], env, inputSlot);
             // The body computes with the parameter as its DECLARED type, so seed
             // that width onto the bound argument (ADR-0009). Without this a literal
             // row input like `(2147483647)` for an `Int32` param stays Unset →
@@ -714,7 +715,9 @@ internal sealed class SmtEncoder : IDisposable
         }
 
         var rhsStart = _exprEncoder.OverflowObligations.Count;
-        var rhsValue = Encode(expectation.EqualityValue, env);
+        var rhsValue = Encode(
+            expectation.EqualityValue, env,
+            _analysis.ResolveBaseTypeName(_function.ReturnType.Name));
         regions.Add(new DefectRegion(rhsStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
 
         // Fold this row's callee preconditions into the row GOAL (not the defect
@@ -761,9 +764,19 @@ internal sealed class SmtEncoder : IDisposable
     // keys on the hash-consed `Expr.Id`, so seeding here would retype that term
     // everywhere else it appears, and a correct sibling row would then refuse
     // with a reason that is false of it.
-    private void RefuseSlotMismatch(Expr written, ParamDecl slot, string what)
+    // So every value written into a timeline slot has to arrive already carrying
+    // its name. A time literal does: `SmtExprEncoder.EncodeStringLiteral` gives
+    // its count a constant named for the (type, count) pair, which can carry a
+    // tag where the hash-consed numeral could not. A term with no name at all is
+    // one this encoder cannot place on a timeline, and it refuses.
+    // `AWrittenTypeThatIsNotTheSlots_StillRefuses` holds that line.
+    private void RefuseSlotMismatch(Expr written, ParamDecl slot, string what) =>
+        RefuseSlotMismatch(written, slot.Type, $"parameter `{slot.Name}`", what);
+
+    private void RefuseSlotMismatch(
+        Expr written, TypeRef slotType, string slotDescription, string what)
     {
-        var slotBase = _analysis.ResolveBaseTypeName(slot.Type.Name);
+        var slotBase = _analysis.ResolveBaseTypeName(slotType.Name);
         var slotIsTimeline = SmtTypeMapping.IsTimelineName(slotBase);
         var writtenBase = _exprEncoder.BaseTypeOf(written);
 
@@ -772,7 +785,7 @@ internal sealed class SmtEncoder : IDisposable
             && (slotIsTimeline || SmtTypeMapping.IsTimelineName(writtenBase)))
         {
             throw new EncoderRefusalException(
-                $"{what} is a `{writtenBase}`, and parameter `{slot.Name}` is a "
+                $"{what} is a `{writtenBase}`, and {slotDescription} is a "
                 + $"`{slotBase}`. One of the two is on the timeline, so the names "
                 + "must be equal");
         }
@@ -780,8 +793,8 @@ internal sealed class SmtEncoder : IDisposable
         if (slotIsTimeline && writtenBase is null)
         {
             throw new EncoderRefusalException(
-                $"{what} carries no type the encoder can read, and parameter "
-                + $"`{slot.Name}` is a `{slotBase}`. A `{slotBase}` slot takes a value "
+                $"{what} carries no type the encoder can read, and {slotDescription} "
+                + $"is a `{slotBase}`. A `{slotBase}` slot takes a value "
                 + $"the encoder can read as a `{slotBase}`");
         }
 
@@ -823,16 +836,25 @@ internal sealed class SmtEncoder : IDisposable
         throw new EncoderUnknownException($"comparison `{op}` requires arithmetic operands");
     }
 
+    /// <summary>
+    /// The inlined body, with the function's DECLARED return type threaded into
+    /// every position that produces its result. A time literal carries no type
+    /// of its own, so `pure Zero(): Duration { return "PT0S"; }` had nothing
+    /// naming the literal's unit and refused — the same literal a row slot and
+    /// an argument slot both encode (#828). The return is a slot, and a slot the
+    /// declaration types (#836); this is the one call site that answers for
+    /// both the inlined callee and the proved function's own body.
+    /// </summary>
     private Expr EncodeFunctionBody(FunctionDecl fn, Environment env)
     {
         if (fn.Body is null)
         {
             throw new EncoderUnknownException($"function `{fn.Name}` has no body to inline");
         }
-        return EncodeBlock(fn.Body, env);
+        return EncodeBlock(fn.Body, env, _analysis.ResolveBaseTypeName(fn.ReturnType.Name));
     }
 
-    private Expr EncodeBlock(Block block, Environment env)
+    private Expr EncodeBlock(Block block, Environment env, string? resultBaseType = null)
     {
         var localEnv = env.Fork();
         foreach (var stmt in block.Statements)
@@ -840,10 +862,19 @@ internal sealed class SmtEncoder : IDisposable
             switch (stmt)
             {
                 case LetStatement let:
-                    localEnv.Bind(let.Name, Encode(let.Value, localEnv));
+                    // A `let` names its own slot when it is annotated, the same
+                    // way a parameter does.
+                    localEnv.Bind(
+                        let.Name,
+                        Encode(
+                            let.Value,
+                            localEnv,
+                            let.TypeAnnotation is { } annotated
+                                ? _analysis.ResolveBaseTypeName(annotated.Name)
+                                : null));
                     break;
                 case ReturnStatement ret:
-                    return Encode(ret.Value, localEnv);
+                    return Encode(ret.Value, localEnv, resultBaseType);
                 case IfStatement ifs:
                     // Day-one encoder treats an if-statement at body level
                     // as a value-producing if-then-else, by requiring both
@@ -863,12 +894,12 @@ internal sealed class SmtEncoder : IDisposable
                     // real proof (ADR-0009); mirrors EncodeIfExpr.
                     _exprEncoder.PushPathGuard(bcond);
                     Expr thenE;
-                    try { thenE = EncodeBlock(ifs.ThenBlock, localEnv); }
+                    try { thenE = EncodeBlock(ifs.ThenBlock, localEnv, resultBaseType); }
                     finally { _exprEncoder.PopPathGuard(); }
 
                     _exprEncoder.PushPathGuard((BoolExpr)_ctx.MkNot(bcond));
                     Expr elseE;
-                    try { elseE = EncodeBlock(ifs.ElseBlock, localEnv); }
+                    try { elseE = EncodeBlock(ifs.ElseBlock, localEnv, resultBaseType); }
                     finally { _exprEncoder.PopPathGuard(); }
 
                     // Propagate the branches' integer width to the ITE result so
@@ -885,15 +916,15 @@ internal sealed class SmtEncoder : IDisposable
         {
             throw new EncoderUnknownException("block has no trailing expression and no return");
         }
-        return Encode(block.TrailingExpr, localEnv);
+        return Encode(block.TrailingExpr, localEnv, resultBaseType);
     }
 
-    private Expr Encode(AstNode node, Environment env)
+    private Expr Encode(AstNode node, Environment env, string? expectedBaseType = null)
     {
         // All expression encoding flows through the shared substrate. Proof-
         // only constructs (CallExpr inlining, ReturnStatement unwrapping)
         // come back through EncodeProofOnlyNode via the fallback hook.
-        return _exprEncoder.Encode(node, env.Table);
+        return _exprEncoder.Encode(node, env.Table, expectedBaseType);
     }
 
     /// <summary>
@@ -1070,9 +1101,9 @@ internal sealed class SmtEncoder : IDisposable
         var callEnv = new Environment();
         for (int i = 0; i < callee.Params.Count; i++)
         {
-            var argExpr = Encode(call.Arguments[i], env);
-            RefuseSlotMismatch(
-                argExpr, callee.Params[i], $"argument {i + 1} to `{callee.Name}`");
+            var argSlot = _analysis.ResolveBaseTypeName(callee.Params[i].Type.Name);
+            var argExpr = Encode(call.Arguments[i], env, argSlot);
+            RefuseSlotMismatch(argExpr, callee.Params[i], $"argument {i + 1} to `{callee.Name}`");
             // The callee body computes with its parameter as the DECLARED type;
             // seed that width so inlined arithmetic is checked at the callee's
             // width, not the caller argument's (ADR-0009).
@@ -1089,7 +1120,25 @@ internal sealed class SmtEncoder : IDisposable
             AssumeChecks(callee.Checks, callEnv, _calleeCheckAssumptions, _calleeCheckFloors);
         }
 
-        return EncodeFunctionBody(callee, callEnv);
+        // #836 — the RETURN is a slot, and it was the one slot never guarded.
+        // Every argument and every row input is checked against its declared
+        // type; the caller then received the body's term carrying the BODY's
+        // tag, and `callee.ReturnType` was never consulted, so a callee that
+        // widens kept the narrower name across the call boundary.
+        //
+        // `SmtEncoder.BuildComparison` already answers this question one level
+        // up — the row's left side is the function RESULT, so its DECLARED type
+        // is the right source and a term tag is not. A call asks the same
+        // question one level down.
+        //
+        // Refusing, not re-seeding: `SeedBaseType` keys on the hash-consed
+        // `Expr.Id`, so re-tagging here would retype the term everywhere else it
+        // appears, exactly as the caution on `RefuseSlotMismatch` says.
+        var returned = EncodeFunctionBody(callee, callEnv);
+        RefuseSlotMismatch(
+            returned, callee.ReturnType, $"the return of `{callee.Name}`",
+            $"the value `{callee.Name}` returns");
+        return returned;
     }
 
     // A function whose inlining closure contains no branch node (`if`, `match`,
@@ -1264,7 +1313,11 @@ internal sealed class SmtEncoder : IDisposable
         var bindings = new List<(string Name, string Value)>();
         // Zero-arity decls are plain constants (the forall-bound witnesses).
         foreach (var c in model.ConstDecls)
-            bindings.Add((c.Name.ToString(), CleanValue(model.ConstInterp(c))));
+        {
+            var name = c.Name.ToString();
+            if (IsEncoderInternal(name)) continue;
+            bindings.Add((name, CleanValue(model.ConstInterp(c))));
+        }
         // Member projections are encoded as uninterpreted functions; their
         // model is a FunctionInterpretation, so calling ConstInterp on them
         // throws ("Non-zero arity functions have FunctionInterpretations").
@@ -1274,12 +1327,23 @@ internal sealed class SmtEncoder : IDisposable
         // degrades to a placeholder rather than throwing on a failed proof.
         foreach (var f in model.FuncDecls)
         {
+            var name = f.Name.ToString();
+            if (IsEncoderInternal(name)) continue;
             var interp = model.FuncInterp(f);
-            bindings.Add((f.Name.ToString(), interp is null ? "<unknown>" : CleanFuncInterp(interp)));
+            bindings.Add((name, interp is null ? "<unknown>" : CleanFuncInterp(interp)));
         }
         bindings.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
         return bindings;
     }
+
+    // A symbol the encoder minted for its own bookkeeping. It is a model
+    // constant like any witness, so nothing but the name separates the two, and
+    // left in, it spends the MaxModelBindings cap ahead of every input that
+    // Ordinal order sorts after it. A `Failed` verdict promises the input that
+    // breaks the rule, and only the inputs can keep that promise. The claim is
+    // EncoderTypeContextTests.ACounterExampleOverManyLiterals_NamesEveryInputAndNothingElse.
+    private static bool IsEncoderInternal(string name) =>
+        name.StartsWith(SmtExprEncoder.TimeLiteralPrefix, StringComparison.Ordinal);
 
     private static string CleanValue(Expr? value) => value?.ToString() ?? "?";
 

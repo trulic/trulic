@@ -82,6 +82,15 @@ public static class HostInstantFormats
         | DateTimeStyles.AdjustToUniversal
         | DateTimeStyles.AllowWhiteSpaces;
 
+    /// <summary>
+    /// <see cref="Styles"/> itself, for a consumer that parses in process
+    /// rather than emitting a parse. <see cref="RenderCSharpStyles"/> answers
+    /// the same question in C# SOURCE, and reading the flags back out of that
+    /// text would make a rendering format load-bearing: a changed separator or
+    /// prefix would throw at the consumer instead of refusing.
+    /// </summary>
+    public static DateTimeStyles ParseStyles => Styles;
+
     /// <summary>How a text answers the question "does this name an instant?".</summary>
     public enum Verdict
     {
