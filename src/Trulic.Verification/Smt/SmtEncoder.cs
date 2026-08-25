@@ -749,11 +749,11 @@ internal sealed class SmtEncoder : IDisposable
     // (ADR-0029).
     //
     // The test is the NAME, because the consumers read the name.
-    // `ClassifyTemporalArithmetic` carries rows for `Instant` and `Duration`
-    // only. A `DateTime` written into an `Instant` slot kept its own name and
-    // found no row, so the obligation fell back to `Int64` and an overflowing
-    // shift reported `Verified`. The two RANGES are equal, so a rule keyed on
-    // the range passed it.
+    // `ClassifyTemporalArithmetic` denotes a value on a scale for `Instant`
+    // and `Duration` only. A `DateTime` written into an `Instant` slot kept its
+    // own name and found no scale row, so the obligation fell back to `Int64`
+    // and an overflowing shift reported `Verified`. The two RANGES are equal,
+    // so a rule keyed on the range passed it.
     //
     // Two ways to fail. The written value names a DIFFERENT timeline type. Or
     // it carries no name the encoder can read, and a timeline slot takes a

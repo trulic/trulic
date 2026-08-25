@@ -1252,18 +1252,21 @@ public static class DiagnosticCodes
     public const string ImplicitRendering = "TRULIC2106";
 
     /// <summary>
-    /// An arithmetic or ordering operator over an <c>Instant</c> or a
-    /// <c>Duration</c> that the language does not define (#675).
+    /// An arithmetic or ordering operator over a temporal operand that the
+    /// language does not define (#675, #793).
     /// <para>
-    /// Seven combinations are defined. An instant takes a window added or
+    /// <see cref="Trulic.Compiler.Analysis.Binding.ExpressionTypes.ClassifyTemporalArithmetic"/>
+    /// owns which combinations are defined. An instant takes a window added or
     /// subtracted. A window takes a window added or subtracted. Two instants
     /// subtract to a window. A window takes a whole count as a factor. Two
-    /// operands of one type order. Everything else is refused here rather than
-    /// left to the host. C# converts a <c>decimal</c> to a <c>double</c>
-    /// implicitly, and <c>TimeSpan</c> defines
+    /// operands of one temporal name order, the three civil names included,
+    /// and ordering is all the civil three define. Everything else is refused
+    /// here rather than left to the host. C# converts a <c>decimal</c> to a
+    /// <c>double</c> implicitly, and <c>TimeSpan</c> defines
     /// <c>operator *(TimeSpan, double)</c>, so <c>Duration * Decimal</c>
-    /// COMPILES and loses precision. The rest reach the author as a raw
-    /// CS0019.
+    /// COMPILES and loses precision. A civil pair is sharper still:
+    /// <c>TimeOnly - TimeOnly</c> yields a <c>TimeSpan</c> the language never
+    /// named. The rest reach the author as a raw CS0019 or CS0023.
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable. A knob here would either restore the
@@ -1383,6 +1386,73 @@ public static class DiagnosticCodes
     /// </para>
     /// </summary>
     public const string TemporalMemberArgument = "TRULIC2113";
+
+    /// <summary>
+    /// A string literal written for a <c>Date</c>, a <c>Time</c> or a
+    /// <c>Uuid</c> names no value of that type (#854).
+    /// <para>
+    /// Those three lower to <c>DateOnly.Parse</c>, <c>TimeOnly.Parse</c> and
+    /// <c>new Guid(…)</c>, none of which returns a wrong value — each THROWS.
+    /// So the fault is not a value nobody wrote, as it is for TRULIC2105,
+    /// TRULIC2108 and TRULIC2109; it is an unconditional throw out of a
+    /// function that declares no rejection, from a program <c>compile check</c>
+    /// passed. One code for the three, because the failure is the same at each:
+    /// the text denotes nothing.
+    /// </para>
+    /// <para>
+    /// The <c>Uuid</c> arm asks <c>Guid.TryParse</c>, which is exactly the
+    /// emitted parse. The two civil arms UNDER-approximate: the compiler
+    /// targets netstandard2.0, where <c>DateOnly</c> and <c>TimeOnly</c> do not
+    /// exist, so they ask <c>System.DateTime.TryParse</c> — a strict superset,
+    /// measured by
+    /// <c>CivilLiteralTextTests.TheAcceptedSet_IsASupersetOfTheParseTheEmittedCodeRuns</c>.
+    /// A text it rejects parses as neither, so the rule cannot over-fire; a
+    /// text it accepts is declined even where the narrower parse throws, and
+    /// <c>CivilLiteralTextTests.TheResidualGap</c> names each such text.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable: the alternative is a program that
+    /// compiles and throws.
+    /// </para>
+    /// </summary>
+    public const string ScalarLiteralNamesNoValue = "TRULIC2114";
+
+    /// <summary>
+    /// A value of one built-in scalar is written where a slot of a DIFFERENT
+    /// built-in scalar is declared, and the language defines no conversion
+    /// between them (#835).
+    /// <para>
+    /// A scalar slot asked no compatibility question at all, so an unaccepted
+    /// pair reached the host compiler: <c>CS0029</c> at an assignment,
+    /// <c>CS1503</c> at an argument, <c>CS0266</c> where the host converts only
+    /// explicitly. Each names a C# type the source never spelled.
+    /// </para>
+    /// <para>
+    /// One pair reached NO diagnostic, and it is the reason this rule is a
+    /// soundness floor rather than a message improvement. A <c>DateTime</c> in
+    /// an <c>Instant</c> slot COMPILED: the host defines an implicit
+    /// <c>DateTime</c>-to-<c>DateTimeOffset</c> conversion that reads
+    /// <c>TimeZoneInfo.Local</c>, so the value silently gained the machine's
+    /// offset and its ticks moved. ADR-0029 designs that conversion as
+    /// <c>DateTime.at(Zone)</c>, which takes a zone and may reject, and
+    /// <see cref="Analysis.TemporalMembers"/> does not carry it yet — so the
+    /// remedy names the projection that exists, <c>Instant.in(Zone)</c>, and
+    /// says there is none the other way. #831 took <c>DateTime</c> off the SMT
+    /// <c>IntSort</c> family for the same reason.
+    /// </para>
+    /// <para>
+    /// The rule answers only where BOTH sides resolve to a built-in scalar the
+    /// ABI maps (<c>ScalarSlotFit.Governs</c>). Anything else — a shape, a
+    /// union, a generic, a name with no ABI row — declines, because over-fire
+    /// is the expensive failure for a non-overridable error. A bare literal
+    /// declines too: it TARGET-TYPES to the slot, so its own type is not the
+    /// question, and TRULIC2114 and TRULIC2076 own what its text may say.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable.
+    /// </para>
+    /// </summary>
+    public const string ScalarSlotTypeMismatch = "TRULIC2115";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

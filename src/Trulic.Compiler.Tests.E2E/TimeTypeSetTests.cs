@@ -248,18 +248,24 @@ public class TimeTypeSetTests
     }
 
     /// <summary>
-    /// The remedy names the types the author WROTE. A zoneless <c>DateTime</c>
-    /// reaches this table against a <c>Duration</c>, and no instant is written
-    /// there. A remedy that named one would send the author to a type the
-    /// source never mentions.
+    /// The remedy names the types the author WROTE, in the order they were
+    /// written. A zoneless <c>DateTime</c> reaches this table against a
+    /// <c>Duration</c>, and no instant is written there. A remedy that named
+    /// one would send the author to a type the source never mentions.
     /// <para>
     /// Each advised comparison also has to LAND. The named type is always a
-    /// temporal operand, and both of those order against themselves.
+    /// temporal operand, and every temporal name orders against itself.
+    /// </para>
+    /// <para>
+    /// The first two rows read left-then-right because #793 made <c>Date</c>
+    /// and <c>DateTime</c> temporal bases: both operands are temporal now, so
+    /// the remedy offers BOTH names rather than only the one the old predicate
+    /// recognised.
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("a: DateTime, b: Duration", "a >= b", "A `Duration` and a `DateTime`", "Instant")]
-    [InlineData("a: Date, b: Duration", "a < b", "A `Duration` and a `Date`", "Instant")]
+    [InlineData("a: DateTime, b: Duration", "a >= b", "A `DateTime` and a `Duration`", "Instant")]
+    [InlineData("a: Date, b: Duration", "a < b", "A `Date` and a `Duration`", "Instant")]
     [InlineData("a: Instant, b: Duration", "a >= b", "An `Instant` and a `Duration`", "DateTime")]
     public void TheComparisonRemedy_NamesTheOperandsTheAuthorWrote(
         string parameters, string body, string expectedPhrase, string absentType)
@@ -283,15 +289,23 @@ public class TimeTypeSetTests
     }
 
     /// <summary>
-    /// A zoneless <c>DateTime</c> takes NO arithmetic in this tier, so
-    /// <c>DateTime + Duration</c> is refused. ADR-0029's sort table gives the
-    /// type <c>Duration</c> arithmetic. So #796 to #798 must decide this rather
-    /// than rediscover it.
+    /// A zoneless <c>DateTime</c> takes NO arithmetic, so
+    /// <c>DateTime + Duration</c> is refused. #793 settled this against
+    /// ADR-0029's sort table rather than leaving #796–#798 to rediscover it:
+    /// the <c>Duration</c> row promises that TIMELINE arithmetic discharges,
+    /// and a <c>DateTime</c> is not on the timeline (#831), so the promise does
+    /// not reach the pair and the <c>DateTime</c> row's "arithmetic refuses"
+    /// stands. The ADR now says which tier each column of that table speaks
+    /// for, which is what let the two rows read as a contradiction.
     /// <para>
-    /// Ordering is a different answer. Neither operand of
-    /// <c>DateTime &lt; DateTime</c> is a temporal base, so the rule never
-    /// reaches it and the host operator decides. That is exactly how
-    /// <c>Date</c> and <c>Time</c> already behave.
+    /// Ordering is a different answer, and it stays clean — but for a different
+    /// reason than before. <c>DateTime</c> IS a temporal base now, and
+    /// <c>ClassifyTemporalArithmetic</c> carries a defined row for two values
+    /// of one civil name. The rule reaches this expression and permits it,
+    /// where it used to decline to look. The proof tier still refuses the same
+    /// ordering, which
+    /// <c>ProofRowTypeTests.AnOrderingOverAnUninterpretedName_NamesTheOrdering</c>
+    /// holds.
     /// </para>
     /// </summary>
     [Theory]

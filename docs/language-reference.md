@@ -783,6 +783,62 @@ type. That is a field, a `verify` row, an `example` and a call argument. Either
 operand of a comparison states it too. Write the spelling where no position
 does.
 
+**A scalar slot takes its own type, or a wider number.** A slot is any position
+whose type a DECLARATION states: a return, an annotated `let`, a call argument, a
+construction field, an `example` value, a `verify` row input and a transition
+`with` update. A value of some other built-in scalar there is `TRULIC2115`.
+
+| Value | Fits a slot of |
+| :---- | :------------- |
+| any built-in scalar | its own type |
+| `Int32` | `Int64`, `Integer`, `Decimal` |
+| `Int64`, `Integer` | each other, and `Decimal` |
+
+Nothing else fits, and two cases are worth naming. `Integer` does **not** fit an
+`Int32` slot: narrowing is never implicit here. `DateTime` does not fit an
+`Instant` slot, and that one is the reason this rule is a soundness floor rather
+than a better error message — the host defines an implicit conversion between
+them that reads the machine's zone, so the value COMPILED and its ticks moved.
+Carry an `Instant` and project it down with `.in(zone)` where a civil label is
+wanted. There is no spelling that goes the other way: ADR-0029 designs
+`DateTime.at(Zone)` and the language does not have it yet.
+
+A bare CONSTANT is not this rule's question, because it target-types: `42` at a
+`Decimal` slot is a number, `-42` at an `Int32` slot is that `Int32`, and
+`"2026-01-20"` at a `Date` slot is that day. What a constant's TEXT may say is
+the rule below. An unannotated `let` over a whole-number constant is the same
+answer one binding on: `let n = 1` takes the width the slot states, exactly as
+the constant would have.
+
+The rule answers only where both sides ARE a built-in scalar, and an ALIAS is
+not one. An alias-typed slot or an alias-typed value is **not judged by this
+rule** — `Sku` in a `Quantity` slot is a host error, not a `TRULIC2115` — and so
+is a shape, a union, a generic parameter and a collection.
+
+That alias limit is deliberate and it is a gap. Resolving an alias here would
+mean unfolding its chain, and the resolver that does so answers in the CONSUMING
+module's scope: a chain whose intermediate link is shadowed by an unrelated
+same-named alias there resolves to the wrong primitive
+(`probes/602-alias-chain-intermediate-collision` is a legal program where it
+answers `Integer` for a `Boolean` field). A wrong answer is worse than none for
+an error nothing can suppress, so the rule declines until the resolver is fixed.
+`ScalarSlotFitTests.AnAliasTypedSlot_IsNotCheckedAndSaysSo` fails the day it is.
+
+**A literal names a value of the type it is written for.** A text that names no
+such value is refused wherever it is written — as a spelling, as a bare literal
+at a stated position, or as a comparison operand. Which code depends on how the
+host would fail. `Instant`, `DateTime` and `Duration` would hand back a value
+nobody wrote, and carry `TRULIC2105`, `TRULIC2109` and `TRULIC2108`. `Date`,
+`Time` and `Uuid` would THROW — they lower to `DateOnly.Parse`,
+`TimeOnly.Parse` and `new Guid(...)` — so `Date("abc")` is `TRULIC2114`, an
+unconditional throw out of a function that declares no rejection.
+
+`Date` and `Time` are checked against a set slightly WIDER than the parse the
+generated code runs, because the compiler targets netstandard2.0 and cannot call
+`DateOnly.Parse`. The rule therefore never refuses a text the boundary accepts,
+and a handful of texts that name a moment but not a bare day — `"09:30"` at a
+`Date`, `"2026-01-20"` at a `Time` — still reach the host parse.
+
 **Host instants: the offset comes from the value, never from the machine.** An
 `Instant` is one exact point in time. So a boundary parser accepts a host value
 only when that value carries its own offset. The rule is one line, and
@@ -900,8 +956,9 @@ write down. A boundary value is accepted as a host `System.TimeSpan` or as text
 in either spelling; anything else is the parse code `InvalidFormat`
 ([`docs/parse-codes.md`](parse-codes.md)).
 
-**Temporal arithmetic.** Seven combinations are defined, and every other
-operator over an `Instant` or a `Duration` is `TRULIC2107`.
+**Temporal arithmetic.** Ten combinations are defined, and every other operator
+over a temporal operand is `TRULIC2107`. The temporal operands are `Instant`,
+`Duration`, `Date`, `Time` and `DateTime`.
 
 | Expression | Result |
 | :--------- | :----- |
@@ -913,6 +970,9 @@ operator over an `Instant` or a `Duration` is `TRULIC2107`.
 | `Duration * Integer`, and `Integer * Duration` | `Duration` |
 | `Instant` compared to `Instant` with `<`, `<=`, `>`, `>=` | `Boolean` |
 | `Duration` compared to `Duration` with `<`, `<=`, `>`, `>=` | `Boolean` |
+| `Date` compared to `Date` with `<`, `<=`, `>`, `>=` | `Boolean` |
+| `Time` compared to `Time` with `<`, `<=`, `>`, `>=` | `Boolean` |
+| `DateTime` compared to `DateTime` with `<`, `<=`, `>`, `>=` | `Boolean` |
 
 A window scales by a whole count only. The product multiplies TICKS under a
 checked multiply, so it is exact and no `double` is on the path. `Int32` and
@@ -923,6 +983,38 @@ checked multiply, so it is exact and no `double` is on the path. `Int32` and
 Dividing a window needs a rounding rule the language does not define. Scaling by
 a fraction needs the host's `double`, which drops ticks past 2^53. Write
 `Instant + Duration` rather than `Duration + Instant`.
+
+**A calendar label is a position, not a quantity.** Ordering is the only
+operator `Date`, `Time` and `DateTime` define, and it holds between two values
+of ONE of those names. Everything else over them is `TRULIC2107`:
+
+- `Date - Date` is refused. Write `a.daysUntil(b)`, which counts calendar days
+  and is total and exact.
+- `Date + Integer` is refused. A day count is not a calendar offset, and
+  "31 January plus one month" has no tick count. Month and day arithmetic needs
+  a `CalendarDuration` ([ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)),
+  which #798 delivers.
+- `Date + Duration`, `Time + Duration` and `DateTime + Duration` are refused, in
+  either operand order. A calendar label is not on the timeline, so an exact
+  window does not shift it. Add the `Duration` to an `Instant` instead — and
+  note that the language defines no conversion up from a label to reach one, so
+  a value that has to move needs to arrive as an `Instant`.
+- `Time - Time` and `DateTime - DateTime` are refused. A `Time` carries no date
+  and a `DateTime` carries no zone, so the window between two of either is not a
+  fixed number of ticks. Subtract two `Instant` values for a window.
+- `-Date`, `-Time` and `-DateTime` are refused. A label has no sign to flip.
+- A `Date` against a `Time`, or either against a `Duration`, is refused: they
+  share no scale.
+
+`DateTime + Duration` is refused for the same reason, and this is where the sort
+table in ADR-0029 has to be read carefully. Its `Duration` row promises that
+**timeline** arithmetic discharges, and a `DateTime` is not on the timeline —
+#831 took it off, because converting a host `System.DateTime` to a
+`DateTimeOffset` reads `TimeZoneInfo.Local`. So the refusal is right and the
+promise is not broken; the ADR now says which tier each column of that table
+speaks for. Ordering over two `DateTime` values is accepted here and still
+refuses one tier down, at the proof tier, where the name carries an
+uninterpreted sort.
 
 A string literal on either side of a comparison reads as the other operand's
 type. So `window >= "180.00:00:00"` states one `Duration` against another. A

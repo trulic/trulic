@@ -87,11 +87,14 @@ internal static class SmtTypeMapping
     /// This is the UNION of two tables that do not agree, and it must stay the
     /// union. <see cref="TemporalDomain"/> names three, because a `Duration`
     /// spans the whole <c>Int64</c> and needs no row.
-    /// <c>ExpressionTypes.ClassifyTemporalArithmetic</c> names two, `Instant`
-    /// and `Duration`. A rule keyed on the RANGE passed a `DateTime` into an
-    /// `Instant` slot — the ranges looked equal — and the arithmetic table then
-    /// had no row for `DateTime`, so the obligation fell back to <c>Int64</c>
-    /// and an overflowing shift reported `Verified`.
+    /// <c>ExpressionTypes.ClassifyTemporalArithmetic</c> DENOTES a value on a
+    /// scale for two, `Instant` and `Duration`. It also ANSWERS for the three
+    /// civil names, by refusing every operator but ordering and by ordering to
+    /// a `Boolean`, and neither of those puts a term on a tick line. A rule
+    /// keyed on the RANGE passed a `DateTime` into an `Instant` slot — the
+    /// ranges looked equal — and the arithmetic table carries no scale row for
+    /// `DateTime`, so the obligation fell back to <c>Int64</c> and an
+    /// overflowing shift reported `Verified`.
     /// <c>TimelineNamesCoverBothTables</c> pins the union.
     /// </para>
     /// <para>

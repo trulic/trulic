@@ -116,6 +116,8 @@ otherwise-overridable band 3.
   - `(2, "TRULIC2101")` == false
   - `(2, "TRULIC2107")` == false
   - `(2, "TRULIC2108")` == false
+  - `(2, "TRULIC2114")` == false
+  - `(2, "TRULIC2115")` == false
   - `(3, "TRULIC3011")` == false
   - `(3, "TRULIC3005")` == true
   - `(9, "TRULIC9001")` == true

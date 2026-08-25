@@ -7,8 +7,8 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Refuses arithmetic and ordering over <c>Instant</c> and <c>Duration</c>
-/// that §3.1 does not define (#675).
+/// Refuses arithmetic and ordering over a temporal operand that §3.1 does not
+/// define (#675, #793).
 ///
 /// <para>The table is <see cref="ExpressionTypes.ClassifyTemporalArithmetic"/>,
 /// which the binder also types from. One owner, so the type a consumer reads
@@ -26,6 +26,15 @@ namespace Trulic.Compiler.Analysis;
 /// <para>A whole count is the one scaling the language defines.
 /// <c>Duration * Integer</c> lowers through <c>TimeSpan.FromTicks</c> over a
 /// checked tick multiply, so no <c>double</c> is on the path (#796).</para>
+///
+/// <para>A CIVIL operand fails a third way, and it is the worst of the three.
+/// <c>Time - Time</c> and <c>DateTime - DateTime</c> COMPILED: the host's
+/// <c>TimeOnly</c> and <c>System.DateTime</c> each subtract to a
+/// <c>TimeSpan</c>, so those two reached no diagnostic at all and handed back a
+/// value of a type the language never named. The other civil cells reached the
+/// author as CS0019 or CS0023. Ordering over two values of one civil name stays
+/// defined, and <c>CivilTemporalArithmeticTests.TheSilenceCorpus</c> holds
+/// every adjacent legal program green.</para>
 ///
 /// <para>Positive determination on BOTH operands. An operand the binder cannot
 /// type declines, because over-fire is the expensive failure for a
@@ -121,13 +130,29 @@ public static class TemporalArithmeticAnalyzer
         if (!ExpressionTypes.IsTemporalBase(operand))
             return;
 
-        diagnostics.Add(Refuse(
-            $"`-{operand}`",
-            operand == "Instant"
-                ? "an instant has no negation. Subtract two instants for the window between them"
-                : "a window is not signed here. Subtract the shorter `Duration` from the longer one",
-            node.Location));
+        diagnostics.Add(Refuse($"`-{operand}`", NegationRemedy(operand!), node.Location));
     }
+
+    /// <summary>
+    /// What a negated temporal value should have been. A civil name is a label
+    /// rather than a quantity, so the window advice a <c>Duration</c> gets
+    /// would send its author to a type the source never mentions — and so
+    /// would <c>daysUntil</c>, which only a <c>Date</c> carries.
+    /// </summary>
+    private static string NegationRemedy(string operand) => operand switch
+    {
+        "Instant" =>
+            "an instant has no negation. Subtract two instants for the window between them",
+        "Duration" =>
+            "a window is not signed here. Subtract the shorter `Duration` from the longer one",
+        "Date" =>
+            "a `Date` is a calendar label rather than a quantity, so it has no sign to flip. "
+            + "Count days between two `Date` values with `a.daysUntil(b)`",
+        _ =>
+            $"a `{operand}` is a calendar label rather than a quantity, so it has no sign to "
+            + "flip. Subtract two `Instant` values for the window between two points on the "
+            + "timeline",
+    };
 
     // `rounded /` carries a rounding mode. Division is refused for every
     // temporal pair, so the mode never gets to matter. It reports through the
@@ -156,8 +181,19 @@ public static class TemporalArithmeticAnalyzer
             location);
 
     /// <summary>
-    /// What the author can write instead. Each remedy is a defined row of the
-    /// same table, so following it lands on a program that compiles.
+    /// What the author can write instead, naming the types the author WROTE.
+    /// Where a defined row does the job the remedy names it, and following it
+    /// lands on a program that compiles.
+    /// <para>
+    /// Two of these operations have no defined row and the remedy says so
+    /// rather than naming a spelling that does not exist: shifting a calendar
+    /// label by months or days needs a <c>CalendarDuration</c> (#798), and
+    /// reaching the timeline from a zoneless label needs the upward zone
+    /// conversion ADR-0029 designs. Neither type nor spelling is in
+    /// <c>SymbolTable.BuiltInTypeNames</c> or <see cref="TemporalMembers"/>
+    /// today, so a remedy that told an author to write one would refuse at the
+    /// next compile — an expensive answer for an error nothing can suppress.
+    /// </para>
     /// </summary>
     private static string Remedy(string op, string left, string right) => (op, left, right) switch
     {
@@ -168,6 +204,24 @@ public static class TemporalArithmeticAnalyzer
             + "for the earlier instant, or `Instant - Instant` for the window between two",
         ("+" or "-", "Instant", "Instant") =>
             "Two instants subtract to the `Duration` between them; they do not add",
+        // The civil rows come before the general ones, so each names the
+        // spelling for ITS domain rather than the list of every defined row.
+        ("-", "Date", "Date") =>
+            "Two calendar days count the days between them — write `a.daysUntil(b)` for the "
+            + "count, which is total and exact",
+        ("-", "Time", "Time") =>
+            "A `Time` is a clock reading with no date, so the window between two of them is "
+            + "not a fixed number of ticks. Subtract two `Instant` values for the window "
+            + "between them",
+        ("-", "DateTime", "DateTime") =>
+            "A `DateTime` carries no zone, so the window between two of them depends on a "
+            + "zone nobody wrote. Subtract two `Instant` values for the window between them",
+        ("*" or "/" or "%", _, _) when IsCivil(left) || IsCivil(right) =>
+            $"{Article(CivilOf(left, right), capital: true)} `{CivilOf(left, right)}` is a "
+            + "position rather than a quantity, and a position does not scale. Scale a "
+            + "`Duration` by a whole count instead",
+        ("+" or "-", _, _) when IsCivil(left) || IsCivil(right) =>
+            CivilShiftRemedy(CivilOf(left, right), OtherOf(left, right)),
         ("*", "Duration", _) or ("*", _, "Duration") =>
             "A window scales by a whole count — write `Duration * Integer`, or `Integer * "
             + "Duration`",
@@ -184,15 +238,64 @@ public static class TemporalArithmeticAnalyzer
             + "`Duration * Integer`",
     };
 
+    private static bool IsCivil(string baseType) =>
+        baseType is "Date" or "Time" or "DateTime";
+
+    /// <summary>The civil operand of a pair that has one, preferring the left
+    /// so a civil pair names the type the author wrote first.</summary>
+    private static string CivilOf(string left, string right) => IsCivil(left) ? left : right;
+
+    private static string OtherOf(string left, string right) => IsCivil(left) ? right : left;
+
+    /// <summary>
+    /// What to write instead of shifting a calendar label, by what the OTHER
+    /// operand is. One catch-all here named <c>Date</c>, <c>daysUntil</c> and
+    /// <c>CalendarDuration</c> to every author, including the one who wrote
+    /// <c>Time + Integer</c> — a program with no `Date` in it, over a receiver
+    /// that carries no `daysUntil`, pointed at a type nothing can spell. A
+    /// remedy that is false of the program it refuses is worse than none, and
+    /// this code is not overridable.
+    /// </summary>
+    private static string CivilShiftRemedy(string civil, string other)
+    {
+        if (string.Equals(other, "Duration", System.StringComparison.Ordinal))
+        {
+            return $"{Article(civil, capital: true)} `{civil}` is not on the timeline, so an "
+                + "exact window does not shift it. Add the `Duration` to an `Instant` instead — "
+                + $"this language defines no conversion up from a `{civil}` yet, and no "
+                + "`CalendarDuration` for month and day arithmetic (#798)";
+        }
+        if (IsCivil(other) || string.Equals(other, "Instant", System.StringComparison.Ordinal))
+        {
+            return $"{Article(civil, capital: true)} `{civil}` and {Article(other)} `{other}` "
+                + "are positions rather than quantities, and this language defines no arithmetic "
+                + "over two of them. Subtract two `Instant` values for the window between two "
+                + "points on the timeline";
+        }
+        if (ScalarSlotFit.IsNumeric(other))
+        {
+            return string.Equals(civil, "Date", System.StringComparison.Ordinal)
+                ? "A `Date` does not shift by a bare number — \"31 January plus one month\" has "
+                    + "no day count. Count days between two `Date` values with `a.daysUntil(b)`; "
+                    + "shifting one needs a `CalendarDuration`, which this language does not yet "
+                    + "have (#798)"
+                : $"{Article(civil, capital: true)} `{civil}` does not shift by a bare number, "
+                    + "and this language defines no operation over the two";
+        }
+        return $"{Article(civil, capital: true)} `{civil}` is a calendar label and "
+            + $"{Article(other)} `{other}` is not a quantity it shifts by. This language defines "
+            + "no operation over the two";
+    }
+
     /// <summary>
     /// What to compare instead, naming the types the author WROTE. A zoneless
     /// <c>DateTime</c> reaches this table against a <c>Duration</c>, and no
     /// instant is written there. So the remedy must not name one.
     /// <para>
     /// The named type is always a temporal operand, which is why the advice
-    /// LANDS. <c>Instant</c> and <c>Duration</c> each order against themselves
-    /// as a defined row. Naming the other operand could advise a comparison the
-    /// host refuses, such as two <c>Uuid</c> values.
+    /// LANDS. Every name <see cref="ExpressionTypes.IsTemporalBase"/> holds
+    /// orders against itself as a defined row. Naming the other operand could
+    /// advise a comparison the host refuses, such as two <c>Uuid</c> values.
     /// </para>
     /// </summary>
     private static string ComparisonRemedy(string left, string right)

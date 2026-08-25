@@ -39,20 +39,21 @@ namespace Trulic.Compiler.Tests.E2E;
 /// linkage a listed baseline would have given by hand, and
 /// <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/> pins each family's
 /// size. The cost of the derived form is that retirement is not uniform with
-/// the <c>ConstructMatrix/matrix-baseline.txt</c> convention: when #835 lands
-/// it edits <see cref="SlotAccepts"/> and those counts rather than deleting
-/// baseline lines.
+/// the <c>ConstructMatrix/matrix-baseline.txt</c> convention: a cell is retired
+/// by editing the rule that predicts it and the count beside it, never by
+/// deleting a baseline line.
 /// </para>
 /// <para>
-/// This class records what <c>main</c> does; it changes nothing. The
+/// A declared scalar slot is now the LANGUAGE's question (#835, TRULIC2115),
+/// so <c>clean</c> is the fallthrough at those seven positions and
+/// <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/> names what they
+/// accept. What remains host-typed is the <c>branch-merge</c> position, whose
+/// common-type rule <see cref="HostSlotAccepts"/> and
+/// <see cref="MergeAlsoAccepts"/> describe, and the <c>row-operator</c>
+/// position's single generic equality (#789). The
 /// <c>invariant-violation</c> families of
-/// <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/> sum to 8,511 of the
-/// grid's 11,475 cells — 74%, over every cell the axes cross, the
-/// <c>where-clause</c> cells nothing here compiles included: at <c>6a5315b</c>
-/// a scalar slot asks NO compatibility question, so 202 of 225 name pairs
-/// reach the host compiler rather than a Trulic refusal. That is the shape
-/// the plan's later PRs exist to flip, and every flip fails a cell here rather
-/// than passing unnoticed.
+/// <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/> are what is left of
+/// the 8,511 cells that reached the host before this rule existed.
 /// </para>
 /// </summary>
 public class OperandTypeGridTests
@@ -94,28 +95,27 @@ public class OperandTypeGridTests
         835,
         "a scalar slot asks no compatibility question, so an unaccepted pair reaches the host");
 
+    private static readonly Reason SlotRuleRefusal = new Spec(
+        "3.1",
+        "a scalar slot takes its own type or a wider number, and the language refuses every other pair");
+
     private static readonly Reason GenericEqualitySite = new Defect(
         789, "the row's `==` lowers through one generic equality");
 
     private static readonly Reason LiteralTextRule = new Spec(
         "3.1",
-        "a bare literal target-types, and the text rule refuses one that would denote a value nobody wrote");
+        "a bare literal target-types, and the text rule refuses one that names no value of the stated type");
 
     private static readonly Reason InventedZone = new Defect(
         835,
         "host-accepted through a conversion that reads TimeZoneInfo.Local, so the value carries a zone the author never wrote");
 
-    private static readonly Reason UnnamedResultType = new Defect(
-        835,
-        "host-accepted into a result type the language never named, so no Trulic rule governs what the value denotes");
-
     /// <summary>
     /// Why the pipeline answered <c>clean</c>. The word is several distinct
-    /// states at <c>6a5315b</c> — the members below name each — and a cell that
-    /// cannot tell them apart cannot report the day one becomes another. The
-    /// sharpest case is
-    /// <c>where-clause</c>: 202 of its 225 pairs per feed are mismatched, and
-    /// pinning them as bare <c>clean</c> would read as "accepted".
+    /// states — the members below name each — and a cell that cannot tell them
+    /// apart cannot report the day one becomes another. The sharpest case is
+    /// <c>where-clause</c>, where most pairs are a mismatch nothing compiles:
+    /// pinning those as a bare <c>clean</c> would read as "accepted".
     /// </summary>
     private enum Because
     {
@@ -127,12 +127,6 @@ public class OperandTypeGridTests
 
         /// <summary>Host-accepted, and the conversion invents a zone (#835).</summary>
         HostInventedAZone,
-
-        /// <summary>
-        /// The literal target-typed, and lowering it produced a runtime PARSE
-        /// of a text that denotes no such value (#854).
-        /// </summary>
-        LiteralParsedAtRuntime,
 
         /// <summary>
         /// The position's cells reach the documentation emitters
@@ -157,15 +151,18 @@ public class OperandTypeGridTests
         new(expectation, family, null, reason);
 
     // ---------------------------------------------------------------------
-    // What a slot accepts. One side of every comparison below; the pipeline
-    // supplies the other.
+    // What the HOST accepts. One side of every comparison below; the pipeline
+    // supplies the other. What the LANGUAGE accepts is written down once, in
+    // OperandTypeGrid.SlotAcceptsByTheLanguage.
     // ---------------------------------------------------------------------
 
     /// <summary>
-    /// The name pairs a scalar slot accepts BY VALUE. Everything else reaches
-    /// the host compiler — the missing question, which the plan tracks as #835.
+    /// The name pairs the HOST accepts by assignment. The language answers a
+    /// declared slot itself now, so this table serves <c>branch-merge</c>
+    /// alone — a conditional expression is typed by the host's common-type
+    /// rule, and the two arms meet before any declaration does.
     /// <para>
-    /// <c>DateTime -&gt; Instant</c> is accepted, and it carries a zone the
+    /// <c>DateTime -&gt; Instant</c> is among them, and it carries a zone the
     /// author never wrote: the host defines an implicit <c>DateTime</c>-to-
     /// <c>DateTimeOffset</c> conversion that reads the machine's local zone.
     /// It is not the only such cell — <c>Instant -&gt; DateTime</c> in
@@ -175,7 +172,7 @@ public class OperandTypeGridTests
     /// that list rather than leaving either as a bare <c>clean</c>.
     /// </para>
     /// </summary>
-    private static readonly HashSet<string> SlotAccepts = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> HostSlotAccepts = new(StringComparer.Ordinal)
     {
         "Boolean|Boolean", "Bytes|Bytes", "Date|Date", "DateTime|DateTime", "DateTime|Instant",
         "DayOfWeek|DayOfWeek", "Decimal|Decimal", "Duration|Duration", "Instant|Instant",
@@ -231,23 +228,23 @@ public class OperandTypeGridTests
     /// target-types against the slot (§3.1), so its text is read as the slot's
     /// scalar rather than as its own.
     /// <para>
-    /// <c>String -&gt; Date</c>, <c>-&gt; Time</c> and <c>-&gt; Uuid</c> accept
-    /// a text that names no such value:
-    /// <see cref="ScalarLiteralTextRules.Check"/> refuses only where accepting
-    /// would produce a value nobody wrote, and leaves those three to the host's
-    /// parse — which throws at run time (#854,
-    /// <see cref="LiteralParsesAtRuntime"/>). The three temporal texts beside
-    /// them are refused, which is what makes the asymmetry visible rather than
-    /// assumed.
+    /// All six scalars a string literal spells refuse a text that names no
+    /// value of them. <c>String -&gt; Date</c>, <c>-&gt; Time</c> and
+    /// <c>-&gt; Uuid</c> were the exception until #854: those three lowered to
+    /// <c>DateOnly.Parse("abc")</c>, <c>TimeOnly.Parse("abc")</c> and
+    /// <c>new Guid("abc")</c>, each an unconditional throw out of a function
+    /// declaring no rejection. They carry a different CODE from the three
+    /// temporal texts beside them because the fault is different — a throw
+    /// rather than a value nobody wrote.
     /// </para>
     /// </summary>
     private static readonly Dictionary<string, string> LiteralAtASlot = new(StringComparer.Ordinal)
     {
         ["Int64|Int32"] = "clean",
         ["Integer|Int32"] = "clean",
-        ["String|Date"] = "clean",
-        ["String|Time"] = "clean",
-        ["String|Uuid"] = "clean",
+        ["String|Date"] = "rejected " + DiagnosticCodes.ScalarLiteralNamesNoValue,
+        ["String|Time"] = "rejected " + DiagnosticCodes.ScalarLiteralNamesNoValue,
+        ["String|Uuid"] = "rejected " + DiagnosticCodes.ScalarLiteralNamesNoValue,
         ["String|Instant"] = "rejected " + DiagnosticCodes.InstantLiteralWithoutOffset,
         ["String|DateTime"] = "rejected " + DiagnosticCodes.ZonedDateTimeLiteral,
         ["String|Duration"] = "rejected " + DiagnosticCodes.DurationLiteralNotADuration,
@@ -284,44 +281,9 @@ public class OperandTypeGridTests
         "String|Date", "String|String", "String|Time", "String|Uuid",
     };
 
-    /// <summary>
-    /// The three pairs whose bare literal is target-typed and then PARSED at
-    /// run time: <c>"abc"</c> lowers to <c>DateOnly.Parse("abc")</c>,
-    /// <c>TimeOnly.Parse("abc")</c> and <c>new Guid("abc")</c>, each an
-    /// unconditional throw out of a function that declares no rejection.
-    /// <para>
-    /// Held apart from the numeric cells beside them because they are not the
-    /// same claim: a numeric literal target-types to a value it denotes, and
-    /// these three do not. #854 moves them to <c>rejected</c>, and the counts
-    /// fail until they are updated.
-    /// </para>
-    /// </summary>
-    private static readonly HashSet<string> LiteralParsesAtRuntime = new(StringComparer.Ordinal)
-    {
-        "String|Date", "String|Time", "String|Uuid",
-    };
-
-    /// <summary>
-    /// The three <see cref="LiteralParsesAtRuntime"/> pairs at a transition
-    /// arrow's <c>with</c>, where the host refuses the text instead. One field
-    /// walk, two answers: the <c>example</c> emitter spells a bare literal
-    /// through the string-literal scalar table and the transition emitter does
-    /// not. #854 closes the gap from the other side — when the text rule
-    /// refuses these three, both routes refuse them.
-    /// </summary>
-    private static readonly Reason LiteralRouteDisagreement = new Defect(
-        854,
-        "an `example` target-types this text into a runtime parse and a transition `with` does not, so one field walk answers two ways");
-
-    private static readonly Reason RuntimeParseFromLiteral = new Defect(
-        854,
-        "the literal lowers to a runtime parse of a text denoting no such value, from a function declaring no rejection");
-
     /// <summary>The one place a target-typed literal is classified.</summary>
     private static Prediction TargetTyped(string pair) =>
-        LiteralParsesAtRuntime.Contains(pair)
-            ? Clean("literal-parsed-at-runtime", Because.LiteralParsedAtRuntime, RuntimeParseFromLiteral)
-            : Clean("literal-target-typed", Because.LiteralTargetTyped);
+        Clean("literal-target-typed", Because.LiteralTargetTyped);
 
     /// <summary>
     /// The names whose sample is a bare LITERAL token. Every other name is
@@ -396,9 +358,9 @@ public class OperandTypeGridTests
             $"Cell '{position}|{feed}|{left}|{right}' produced [{string.Join(", ", actualCodes)}] "
             + $"but expected [{string.Join(", ", expectedCodes)}].\n{outcome.Detail}");
 
-        // No cell draws a WARNING-severity Trulic code at 6a5315b. Left
-        // unpinned, a cell that starts drawing one keeps its status and stays
-        // green while saying something new.
+        // No cell draws a WARNING-severity Trulic code. Left unpinned, a cell
+        // that starts drawing one keeps its status and stays green while
+        // saying something new.
         Assert.True(outcome.WarningCodes.Count == 0,
             $"Cell '{position}|{feed}|{left}|{right}' drew warning(s) "
             + $"[{string.Join(", ", outcome.WarningCodes)}]. No cell drew one when this grid was "
@@ -409,8 +371,8 @@ public class OperandTypeGridTests
     /// What the cell must be. Four rules, in order: the proof filter is not
     /// compiled here; the row's <c>==</c> answers through one generic equality;
     /// a branch merge is typed by the host's common-type rule; and a declared
-    /// slot accepts <see cref="SlotAccepts"/> and hands everything else to the
-    /// host.
+    /// slot accepts <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/> and
+    /// refuses everything else.
     /// <para>
     /// A table's FALLTHROUGH DIRECTION follows WHO OWNS THE QUESTION, and both
     /// directions are present here. Where Trulic itself refuses, <c>clean</c>
@@ -418,23 +380,25 @@ public class OperandTypeGridTests
     /// <see cref="EqualityRefusesABytesResult"/>, <see cref="LiteralAtASlot"/>
     /// and the <c>where-clause</c> branch. Where the HOST refuses and Trulic
     /// asks nothing, the table names what the host ACCEPTS and the fallthrough
-    /// is broken: <see cref="SlotAccepts"/>, <see cref="MergeAlsoAccepts"/> and
+    /// is broken: <see cref="HostSlotAccepts"/>, <see cref="MergeAlsoAccepts"/> and
     /// <see cref="EqualityAcceptsLiteral"/>.
     /// </para>
     /// <para>
-    /// The second form is not the first written backwards. A scalar slot asks
-    /// no compatibility question at all here, so a <c>clean</c> default at
-    /// those positions would predict SUCCESS for pairs that genuinely break,
-    /// and inverting the three tables would mean enumerating the cells they
-    /// cover — the enumeration the derived form exists to avoid. An acceptance
-    /// table cannot report that its population moved, so the compensating
-    /// control is <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/>, which
-    /// can.
+    /// The second form is not the first written backwards. Where Trulic asks
+    /// nothing, a <c>clean</c> default would predict SUCCESS for pairs that
+    /// genuinely break, and inverting those tables would mean enumerating the
+    /// cells they cover — the enumeration the derived form exists to avoid. An
+    /// acceptance table cannot report that its population moved, so the
+    /// compensating control is
+    /// <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/>, which can.
     /// </para>
     /// <para>
-    /// #835 flips them. When Trulic starts refusing at those positions the
-    /// question changes owner and these three tables take the first form —
-    /// refusals over a clean fallthrough — with no new convention.
+    /// The declared-slot positions took the FIRST form when #835 changed the
+    /// question's owner: the language refuses there, so <c>clean</c> is their
+    /// fallthrough and
+    /// <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/> names the
+    /// acceptances. <see cref="HostSlotAccepts"/> keeps the second form for
+    /// <c>branch-merge</c>, where the host still types the meet.
     /// </para>
     /// </summary>
     private static Prediction Predict(string position, string feed, string left, string right)
@@ -468,41 +432,75 @@ public class OperandTypeGridTests
 
         if (position == "branch-merge")
         {
-            if (SlotAccepts.Contains(pair) || MergeAlsoAccepts.Contains(pair))
+            if (HostSlotAccepts.Contains(pair) || MergeAlsoAccepts.Contains(pair))
                 return AcceptedAt(pair);
             return Breaks("invariant-violation CS0173", "merge-common-type", MissingSlotRule);
         }
 
-        // A transition `with` reaches the same field walk as an `example` and
-        // takes the same slot rules, with one stated exception: it does not
-        // target-type a bare literal into a runtime parse.
-        if (position == "transition-update"
-            && literal
-            && LiteralParsesAtRuntime.Contains(pair))
-        {
-            return Breaks("invariant-violation CS0029",
-                "literal-not-target-typed", LiteralRouteDisagreement);
-        }
-
-        if (literal && LiteralAtASlot.TryGetValue(pair, out var targetTyped))
-        {
-            return targetTyped == "clean"
-                ? TargetTyped(pair)
-                : Breaks(targetTyped, LiteralTextFamily(targetTyped), LiteralTextRule);
-        }
-        if (SlotAccepts.Contains(pair))
+        // The LANGUAGE answers a declared slot now (#835), so `clean` is the
+        // fallthrough here and the refusal is what the table names — the first
+        // of the two forms AGENTS.md describes, which is what this position's
+        // rules turned into when the question changed owner.
+        if (OperandTypeGrid.SlotAccepts(left, right))
             return AcceptedAt(pair);
 
-        return position switch
+        // A CONSTANT still target-types, and only where the emitter can spell
+        // it there: a number into a numeric slot, a string literal into one of
+        // the scalars it spells. Its own type is not the slot question, so the
+        // literal rules answer instead.
+        if (literal && OperandTypeGrid.ConstantTargetTypes(left, right))
         {
-            "callee-return" or "body-let" or "transition-update" => HostExplicitOnly.Contains(pair)
-                ? Breaks("invariant-violation CS0266", "slot-assignment-explicit-only", MissingSlotRule)
-                : Breaks("invariant-violation CS0029", "slot-assignment", MissingSlotRule),
-            "callee-argument" or "verify-row-slot" or "construction-field" or "example-value" =>
-                Breaks("invariant-violation CS1503", "slot-argument", MissingSlotRule),
-            _ => throw new ArgumentOutOfRangeException(nameof(position), position, "No slot code"),
-        };
+            if (LiteralAtASlot.TryGetValue(pair, out var targetTyped))
+            {
+                return targetTyped == "clean"
+                    ? TargetTyped(pair)
+                    : Breaks(targetTyped, LiteralTextFamily(targetTyped), LiteralTextRule);
+            }
+            return TargetTyped(pair);
+        }
+
+        if (feed == "literal" && SpellingsTheBinderDoesNotType.Contains(left))
+        {
+            return Breaks(HostSlotCode(position), "slot-value-untypeable", UntypedSpelling);
+        }
+
+        return Breaks(
+            "rejected " + DiagnosticCodes.ScalarSlotTypeMismatch, "slot-type-mismatch",
+            SlotRuleRefusal);
     }
+
+    /// <summary>What the host says at a slot position when no Trulic rule
+    /// answers: an assignment and an argument fail with different codes, and a
+    /// cell that moves between them says something new about the emitted
+    /// shape.</summary>
+    private static string HostSlotCode(string position) => position switch
+    {
+        "callee-return" or "body-let" or "transition-update" => "invariant-violation CS0029",
+        "callee-argument" or "verify-row-slot" or "construction-field" or "example-value" =>
+            "invariant-violation CS1503",
+        _ => throw new ArgumentOutOfRangeException(nameof(position), position, "No slot code"),
+    };
+
+    /// <summary>
+    /// The names whose <c>literal</c> feed is a spelling
+    /// <c>ExpressionTypes.ResolveDeclaredType</c> does not resolve — a static
+    /// member access (<c>Zone.Utc</c>) and an intrinsic constructor
+    /// (<c>Bytes.FromHex(…)</c>). The slot rule needs a positive determination
+    /// on the VALUE, so it declines there and the host answers.
+    /// <para>
+    /// Recorded as its own family rather than folded into the host-refusal
+    /// ones. "The rule declined" and "the rule does not exist" are different
+    /// claims, and only a separate count notices the day the binder learns
+    /// these two spellings — at which point these cells become TRULIC2115 like
+    /// every other unaccepted pair.
+    /// </para>
+    /// </summary>
+    private static readonly HashSet<string> SpellingsTheBinderDoesNotType =
+        new(StringComparer.Ordinal) { "Bytes", "Zone" };
+
+    private static readonly Reason UntypedSpelling = new Defect(
+        835,
+        "the binder resolves no type for this value's spelling, so the slot rule declines and the host answers");
 
     /// <summary>
     /// An accepted pair at a declared slot or a branch merge, separating the
@@ -538,7 +536,7 @@ public class OperandTypeGridTests
         {
             var p = Predict(position, feed, left, right);
             var needsReason = p.Expectation != "clean"
-                || p.Because is Because.HostInventedAZone or Because.LiteralParsedAtRuntime;
+                || p.Because is Because.HostInventedAZone;
             if (!needsReason) continue;
 
             var id = p.Reason?.Id;
@@ -708,14 +706,11 @@ public class OperandTypeGridTests
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
             ["accepted"] = 1714,
-            ["accepted-inventing-a-zone"] = 48,
-            ["literal-not-target-typed"] = 3,
-            ["literal-parsed-at-runtime"] = 21,
+            ["accepted-inventing-a-zone"] = 12,
             ["literal-target-typed"] = 32,
             ["not-classified-here"] = 1125,
-            ["slot-assignment"] = 3134,
-            ["slot-assignment-explicit-only"] = 74,
-            ["slot-argument"] = 4008,
+            ["slot-type-mismatch"] = 7056,
+            ["slot-value-untypeable"] = 196,
             ["merge-common-type"] = 1176,
             ["equality-bytes-result"] = 52,
             ["equality-bytes-result-string-expectation"] = 4,
@@ -723,6 +718,7 @@ public class OperandTypeGridTests
             ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 8,
             ["literal-text-" + DiagnosticCodes.ZonedDateTimeLiteral] = 8,
             ["literal-text-" + DiagnosticCodes.DurationLiteralNotADuration] = 8,
+            ["literal-text-" + DiagnosticCodes.ScalarLiteralNamesNoValue] = 24,
         };
 
         var actual = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -805,7 +801,7 @@ public class OperandTypeGridTests
     /// hands you is a figure you can paste, and a count that can be repaired by
     /// pasting is a count nobody reviews.
     /// </summary>
-    private const string NewTotalsWithheld =
+    internal const string NewTotalsWithheld =
         "The new figures are deliberately withheld: recount from the rule you changed.";
 
     // ---------------------------------------------------------------------
@@ -994,24 +990,21 @@ public class OperandTypeGridTests
             Assert.Contains($"{x.c.Left}|{x.c.Right}", ZoneInventingPairs);
         });
 
-        var annotatedPositions = new[]
-            {
-                "branch-merge", "callee-argument", "callee-return", "body-let",
-                "verify-row-slot", "construction-field", "example-value",
-                "transition-update",
-            }
-            .OrderBy(p => p, StringComparer.Ordinal).ToList();
+        // ONE position is left. #835's slot rule refuses `DateTime|Instant` at
+        // every declared slot now, so the only cells that still invent a zone
+        // are the merge's — where the host's common-type rule, not a
+        // declaration, decides. That is the half of #835 this PR does not
+        // close, and its population is exactly this.
         Assert.Equal(
-            annotatedPositions,
+            new[] { "branch-merge" }.ToList(),
             annotated.Select(x => x.c.Position).Distinct(StringComparer.Ordinal)
                 .OrderBy(p => p, StringComparer.Ordinal).ToList());
 
-        // `Instant|DateTime` is accepted only by the merge's common-type rule;
-        // `DateTime|Instant` is accepted at every slot as well.
+        // Both directions reach it, and only through the merge.
         Assert.Equal(
-            new[] { "branch-merge" }.ToList(),
-            annotated.Where(x => x.c.Left == "Instant")
-                .Select(x => x.c.Position).Distinct(StringComparer.Ordinal).ToList());
+            new[] { "DateTime|Instant", "Instant|DateTime" }.ToList(),
+            annotated.Select(x => $"{x.c.Left}|{x.c.Right}").Distinct(StringComparer.Ordinal)
+                .OrderBy(p => p, StringComparer.Ordinal).ToList());
     }
 
     /// <summary>
@@ -1047,10 +1040,47 @@ public class OperandTypeGridTests
     public static TheoryData<string, string, string> ConstructionSpelledCells()
     {
         var data = new TheoryData<string, string, string>();
-        foreach (var left in OperandTypeGrid.Names.Where(n => !BareLiteralNames.Contains(n)))
+        foreach (var left in OperandTypeGrid.Names
+            .Where(n => !BareLiteralNames.Contains(n))
+            .Where(n => !SpellingsTheBinderDoesNotType.Contains(n)))
         foreach (var right in OperandTypeGrid.Names)
             data.Add("callee-return", left, right);
         return data;
+    }
+
+    /// <summary>
+    /// The two names the theory above excludes, and the measurement that makes
+    /// the exclusion checkable rather than a convenience.
+    /// <para>
+    /// <c>Zone.Utc</c> is a static member access and <c>Bytes.FromHex(…)</c> an
+    /// intrinsic constructor, and <c>ExpressionTypes.ResolveDeclaredType</c>
+    /// resolves neither. So the slot rule declines on the literal feed and
+    /// refuses on the call feed, where the callee's declared return type
+    /// answers. Their cells still coincide in every other respect — the
+    /// difference is the RULE reaching one and not the other, which is what
+    /// <c>slot-value-untypeable</c> counts.
+    /// </para>
+    /// <para>
+    /// Asserted as a DIFFERENCE, so the day the binder learns those two
+    /// spellings this fails and asks for the exclusion to be removed rather
+    /// than leaving a stale carve-out behind.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("Bytes")]
+    [InlineData("Zone")]
+    public void ASpellingTheBinderDoesNotType_ClassifiesUnlikeItsCallFeed(string left)
+    {
+        // A slot the name does not fit, so the rule has something to say.
+        const string right = "Boolean";
+
+        var asLiteral = InvariantClassifier.ClassifySources(
+            OperandTypeGrid.Build("callee-return", left, right, "literal")).Render();
+        var asCall = InvariantClassifier.ClassifySources(
+            OperandTypeGrid.Build("callee-return", left, right, "call")).Render();
+
+        Assert.Equal("invariant-violation [CS0029]", asLiteral);
+        Assert.Equal($"rejected [{DiagnosticCodes.ScalarSlotTypeMismatch}]", asCall);
     }
 
     // ---------------------------------------------------------------------
@@ -1459,7 +1489,7 @@ public class OperandTypeGridTests
         var generated = (from l in OperandTypeGrid.Names from r in OperandTypeGrid.Names
                          select $"{l}|{r}").ToHashSet(StringComparer.Ordinal);
 
-        var orphans = SlotAccepts
+        var orphans = HostSlotAccepts
             .Concat(HostExplicitOnly).Concat(MergeAlsoAccepts).Concat(ZoneInventingPairs)
             .Concat(LiteralAtASlot.Keys).Concat(EqualityAcceptsLiteral)
             .Concat(BareLiteralNames.Select(n => $"{n}|{n}"))
@@ -1508,15 +1538,23 @@ public class OperandTypeGridTests
     // ---------------------------------------------------------------------
 
     /// <summary>
-    /// The two names the temporal refusal recognises, written down so the
-    /// civil axis below does not read the same predicate it is measuring — an
-    /// axis derived from <see cref="ExpressionTypes.IsTemporalBase"/> would
-    /// shrink itself the moment that predicate widened, and the cells would
-    /// leave silently instead of failing.
-    /// <see cref="TheTemporalRefusal_RecognisesExactlyTheseTwoNames"/> holds the
+    /// The names the temporal refusal recognises, written down so the civil
+    /// axis below does not read the same predicate it is measuring — an axis
+    /// derived from <see cref="ExpressionTypes.IsTemporalBase"/> would shrink
+    /// itself the moment that predicate widened, and the cells would leave
+    /// silently instead of failing.
+    /// <see cref="TheTemporalRefusal_RecognisesExactlyTheseNames"/> holds the
     /// two sides together.
+    /// <para>
+    /// It widened exactly once, and this list is what made the move visible:
+    /// #793 added the three civil names, every cell over them left this file
+    /// for <c>TemporalArithmeticGridTests</c>' operand axis, and <c>Uuid</c> is
+    /// what remains — the one name with a string-literal spelling that no
+    /// temporal rule governs.
+    /// </para>
     /// </summary>
-    private static readonly string[] TemporalArithmeticOperands = ["Duration", "Instant"];
+    private static readonly string[] TemporalArithmeticOperands =
+        ["Date", "DateTime", "Duration", "Instant", "Time"];
 
     /// <summary>
     /// The written-down side above, against the owner. Widening the refusal
@@ -1525,7 +1563,7 @@ public class OperandTypeGridTests
     /// each one denotes.
     /// </summary>
     [Fact]
-    public void TheTemporalRefusal_RecognisesExactlyTheseTwoNames()
+    public void TheTemporalRefusal_RecognisesExactlyTheseNames()
     {
         var recognised = OperandTypeGrid.Names
             .Where(ExpressionTypes.IsTemporalBase)
@@ -1634,11 +1672,6 @@ public class OperandTypeGridTests
         }
         if (left == right && op is "<" or "<=" or ">" or ">=")
             return ("clean", null);
-        // The host's `TimeOnly - TimeOnly` and `DateTimeOffset - DateTimeOffset`
-        // both yield a TimeSpan, so the subtraction succeeds into a type the
-        // language never named and no Trulic rule governs.
-        if (left == right && op == "-" && left is "Time" or "DateTime")
-            return ("clean", UnnamedResultType);
 
         return ("invariant-violation [CS0019]",
             new Defect(835, "no Trulic rule refuses the pair, so the host names it"));
@@ -1708,10 +1741,18 @@ public class OperandTypeGridTests
     /// <summary>
     /// Which family an operator cell belongs to. One classifier, so the counts
     /// below and the samples a drift names come from the same reading.
+    /// <para>
+    /// <c>clean-naming-a-defect</c> is EMPTY and stays in the classifier for
+    /// that reason. It held <c>Time - Time</c> and <c>DateTime - DateTime</c>,
+    /// the two cells that compiled into a host type the language never named,
+    /// until #793 refused them. A cell that starts being accepted while naming
+    /// a defect lands here again, and the count below — which does not list the
+    /// family — fails on the first member.
+    /// </para>
     /// </summary>
     private static string OperatorFamily(string render, Reason? reason)
     {
-        if (render == "clean") return reason is null ? "clean" : "clean-unnamed-result-type";
+        if (render == "clean") return reason is null ? "clean" : "clean-naming-a-defect";
         if (render == $"rejected [{DiagnosticCodes.UndefinedTemporalArithmetic}]")
             return "temporal-refusal";
         if (render == $"rejected [{DiagnosticCodes.ImplicitRendering}]") return "implicit-rendering";
@@ -1731,12 +1772,22 @@ public class OperandTypeGridTests
 
     /// <summary>
     /// The operator table's own shape: exactly these families, at these sizes.
-    /// Two of the clean cells hand back a host type the language never named,
-    /// and they are separated from the sixteen that are legitimately clean.
+    /// The four clean cells are <c>Uuid</c> ordered against itself, which the
+    /// host answers and no Trulic rule asks about.
+    /// <para>
+    /// The table lost three quarters of its cells in #793 and gained nothing.
+    /// That is the axis working: <see cref="CivilScalars"/> is derived from
+    /// <see cref="TemporalArithmeticOperands"/>, so widening the temporal
+    /// refusal to <c>Date</c>, <c>Time</c> and <c>DateTime</c> moved every cell
+    /// over those three onto <c>TemporalArithmeticGridTests</c>' operand axis,
+    /// where a cell states what the language DENOTES rather than what the host
+    /// happens to do. That grid grew from 448 cells to 1,000 in the same
+    /// change.
+    /// </para>
     /// <para>
     /// The <c>/</c> families are the ones the guarded divisor bought: with the
-    /// zero rule answering first they were one family of sixty, and none of
-    /// them said anything about the operand pair.
+    /// zero rule answering first they were one family, and none of them said
+    /// anything about the operand pair.
     /// </para>
     /// </summary>
     [Fact]
@@ -1744,13 +1795,12 @@ public class OperandTypeGridTests
     {
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
-            ["clean"] = 16,
-            ["clean-unnamed-result-type"] = 2,
-            ["division-left-not-numeric"] = 16,
-            ["division-left-not-numeric-divisor-unguardable"] = 36,
-            ["host-refusal"] = 342,
-            ["implicit-rendering"] = 4,
-            ["temporal-refusal"] = 64,
+            ["clean"] = 4,
+            ["division-left-not-numeric"] = 4,
+            ["division-left-not-numeric-divisor-unguardable"] = 6,
+            ["host-refusal"] = 65,
+            ["implicit-rendering"] = 1,
+            ["temporal-refusal"] = 40,
         };
 
         var cells = OperatorCells().ToList();
@@ -1781,7 +1831,7 @@ public class OperandTypeGridTests
             + "move this figure with the reason.\n" + NewTotalsWithheld);
     }
 
-    private const int ExpectedOperatorCells = 480;
+    private const int ExpectedOperatorCells = 120;
 
     /// <summary>
     /// The claim the guarded divisor rests on, measured from both sides: the
@@ -1794,18 +1844,18 @@ public class OperandTypeGridTests
     public void TheZeroGuard_AnswersBeforeThePairIsTyped()
     {
         var unguarded = InvariantClassifier.ClassifySources(
-            [("Cell.trulic", OperatorCell("Date", "/", "Integer", guarded: false))]);
+            [("Cell.trulic", OperatorCell("Uuid", "/", "Integer", guarded: false))]);
 
         Assert.True(
             string.Equals(
                 $"rejected [{DiagnosticCodes.DivisionByZeroNotGuarded}]",
                 unguarded.Render(),
                 StringComparison.Ordinal),
-            "An unguarded `Date / Integer` is no longer answered by the zero rule (§4.8.3), so "
+            "An unguarded `Uuid / Integer` is no longer answered by the zero rule (§4.8.3), so "
             + $"the guard in OperatorCell may no longer be what these cells measure.\n{unguarded.Detail}");
 
         var guarded = InvariantClassifier.ClassifySources(
-            [("Cell.trulic", OperatorCell("Date", "/", "Integer", guarded: true))]);
+            [("Cell.trulic", OperatorCell("Uuid", "/", "Integer", guarded: true))]);
 
         Assert.False(
             guarded.Render().Contains(DiagnosticCodes.DivisionByZeroNotGuarded, StringComparison.Ordinal),

@@ -3240,5 +3240,137 @@ internal static class MatrixCells
               return n;
             }
             """, expectLegal: false, requiredCode: "TRULIC2002");
+
+        foreach (var cell in TimeModelCells()) yield return cell;
     }
+
+    // ----------------------------------------------------------------------
+    // Family 14: THE TIME MODEL (#793, #835, #854). Three new non-overridable
+    // errors, each crossed on the axis its rule keys on, and each with its
+    // legal twin — a new diagnostic gets no evidence from a corpus written
+    // before it existed, so the silence half is written out rather than
+    // assumed.
+    //
+    // TRULIC2107 axis — the OPERATOR over a civil temporal pair. Ordering two
+    // values of one name is the row §3.1 defines; every other operator over
+    // them is refused. `Time - Time` is the cell that matters: it COMPILED,
+    // into a `TimeSpan` the language never named.
+    //
+    // TRULIC2114 axis — the TEXT a `Date`, `Time` or `Uuid` literal carries.
+    // The three names beside them (`Instant`, `DateTime`, `Duration`) keep
+    // their own codes, which is what makes this one a separate claim rather
+    // than a fourth spelling of the same sentence.
+    //
+    // TRULIC2115 axis — the PAIR at a declared scalar slot: identical, a
+    // widening, a narrowing, and the zone-inventing pair the host accepted.
+    // The FEED axis is crossed in `ScalarSlotFitTests` instead, because the
+    // matrix classifies whole modules and a feed axis needs one module each.
+    // ----------------------------------------------------------------------
+    private static IEnumerable<MatrixCell> TimeModelCells()
+    {
+        foreach (var (axis, type, op, legal) in new[]
+        {
+            ("date-order", "Date", "<", true),
+            ("time-order", "Time", ">=", true),
+            ("datetime-order", "DateTime", "<=", true),
+            ("date-subtract", "Date", "-", false),
+            ("time-subtract", "Time", "-", false),
+            ("datetime-subtract", "DateTime", "-", false),
+            ("date-add", "Date", "+", false),
+            ("date-scale", "Date", "*", false),
+        })
+        {
+            yield return new MatrixCell($"civil-temporal/{axis}/function-body", $$"""
+                module Matrix.Cell
+
+                pure Op(a: {{type}}, b: {{type}}): Boolean
+                  verify "the shape of the signature, not its values" {
+                    ({{TimeSample(type)}}, {{TimeSample(type)}}) == true
+                  }
+                {
+                  let r = a {{op}} b;
+                  return r == r;
+                }
+                """, expectLegal: legal, requiredCode: legal ? null : "TRULIC2107");
+        }
+
+        foreach (var (axis, type, text, legal) in new[]
+        {
+            ("date-names-a-day", "Date", "2026-01-20", true),
+            ("time-names-a-clock", "Time", "12:00:00", true),
+            ("uuid-names-an-id", "Uuid", "11111111-1111-1111-1111-111111111111", true),
+            ("date-names-nothing", "Date", "abc", false),
+            ("time-names-nothing", "Time", "abc", false),
+            ("uuid-names-nothing", "Uuid", "abc", false),
+        })
+        {
+            yield return new MatrixCell($"civil-literal/{axis}/field-and-verify-row", $$"""
+                module Matrix.Cell
+
+                shape Event {
+                  At: {{type}}
+
+                  example Sample { At: "{{text}}" }
+                }
+
+                pure Stamp(): {{type}}
+                  verify "stamps" {
+                    () == "{{text}}"
+                  }
+                {
+                  return "{{text}}";
+                }
+                """, expectLegal: legal, requiredCode: legal ? null : "TRULIC2114");
+        }
+
+        foreach (var (axis, from, to, legal) in new[]
+        {
+            ("identical", "Integer", "Integer", true),
+            ("widening", "Int32", "Integer", true),
+            ("widening-to-decimal", "Integer", "Decimal", true),
+            ("narrowing", "Integer", "Int32", false),
+            ("decimal-to-integer", "Decimal", "Integer", false),
+            ("unrelated", "Boolean", "Integer", false),
+            // The pair the host ACCEPTED, through a conversion that reads
+            // TimeZoneInfo.Local. Its cell is the reason this rule exists.
+            ("zone-inventing", "DateTime", "Instant", false),
+        })
+        {
+            yield return new MatrixCell($"scalar-slot/{axis}/callee-return", $$"""
+                module Matrix.Cell
+
+                pure Source(v: {{from}}): {{from}}
+                  verify "the source's own value" {
+                    ({{TimeSample(from)}}) == {{TimeSample(from)}}
+                  }
+                {
+                  return v;
+                }
+
+                pure Target(v: {{from}}): {{to}}
+                  verify "the slot, not the value" {
+                    ({{TimeSample(from)}}) == {{TimeSample(to)}}
+                  }
+                {
+                  return Source(v);
+                }
+                """, expectLegal: legal, requiredCode: legal ? null : "TRULIC2115");
+        }
+    }
+
+    /// <summary>A value of each name the cells above use, in the spelling a
+    /// verify row's input takes.</summary>
+    private static string TimeSample(string type) => type switch
+    {
+        "Boolean" => "true",
+        "Integer" or "Int32" or "Int64" => "1",
+        "Decimal" => "1.50",
+        "Date" => "\"2026-01-20\"",
+        "Time" => "\"12:00:00\"",
+        "DateTime" => "\"2026-01-20T12:00\"",
+        "Instant" => "\"2026-01-20T12:00:00Z\"",
+        "Duration" => "\"P180D\"",
+        "Uuid" => "\"11111111-1111-1111-1111-111111111111\"",
+        _ => throw new System.ArgumentOutOfRangeException(nameof(type), type, "No sample"),
+    };
 }

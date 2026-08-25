@@ -140,6 +140,7 @@
 781-map-literal-union-key
 784-empty-list-fold-seed
 789-mismatched-scalar-equality
+793-civil-subtraction-into-an-unnamed-type
 794-alias-constructor-never-emits
 794-alias-named-after-a-builtin-scalar
 794-time-literal-in-pattern-position
@@ -173,6 +174,7 @@
 827-civil-component-of-a-date
 828-a-duration-literal-in-a-where-clause
 834-parenless-intrinsic-on-its-own-receiver
+835-a-datetime-in-an-instant-slot
 838-real-term-in-an-integer-slot
 839-a-capability-label-in-any-casing
 839-a-claim-references-an-unquantified-parameter
@@ -196,3 +198,4 @@
 842-division-in-a-table-row-variant-pattern
 842-division-in-a-variant-payload-pattern
 842-division-in-an-is-expectation-payload
+854-a-literal-naming-no-value-throws

@@ -9,6 +9,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed (breaking)
 
+- **A value of one built-in scalar in a slot declared as another is refused**
+  (#835, `TRULIC2115`). A scalar slot asked no compatibility question at all, so
+  an unaccepted pair reached the host compiler as `CS0029`, `CS1503` or
+  `CS0266`, each naming a C# type the source never spelled — 8,440 of
+  `OperandTypeGridTests`' 11,475 cells. One pair reached no diagnostic: a
+  `DateTime` in an `Instant` slot COMPILED, because the host defines an implicit
+  `DateTime`-to-`DateTimeOffset` conversion that reads `TimeZoneInfo.Local`, so
+  the value silently gained the machine's offset and its ticks moved. Carry an
+  `Instant` and project it with `.in(zone)`; ADR-0029 designs the upward
+  conversion `DateTime.at(Zone)` and the language does not have it yet, so no
+  spelling goes the other way. #831 took `DateTime` off the SMT `IntSort` family
+  for the same reason, and this is the analyzer half of it. A slot takes its own
+  type or a wider number — `Int32` into `Int64`/`Integer`/`Decimal`, and
+  `Int64`/`Integer` into each other and into `Decimal` — and nothing else.
+  `Integer` does not fit an `Int32` slot: narrowing is never implicit. The rule
+  reads the type the EMITTER gives a value, which is the binder's answer
+  everywhere but one: an unannotated `let` lowers to `var`, so `let n = 1` is a
+  C# `int` and fills an `Int32` slot exactly as the constant does. The rule
+  answers only where BOTH sides ARE a built-in scalar; a bare constant
+  target-types and is not judged, and an alias-typed slot, a generic, a
+  collection and an arithmetic value all decline. A branch merge is NOT covered
+  — it is typed by the host's common-type rule rather than by a declaration —
+  so `Instant`/`DateTime` merged in one if-expression still invents a zone.
+
+- **Arithmetic over `Date`, `Time` and `DateTime` is refused** (#793,
+  `TRULIC2107`). The refusal covered `Instant` and `Duration` only, so the three
+  civil names reached the host: `Date - Date` and `Date + Integer` as `CS0019`,
+  `-Date` as `CS0023`. `Time - Time` and `DateTime - DateTime` reached NOTHING —
+  `TimeOnly - TimeOnly` and `System.DateTime - System.DateTime` each yield a
+  `TimeSpan`, so those two subtractions compiled and handed back a value of a
+  type §3.1 never named. Ordering two values of ONE civil name stays legal and
+  is now a defined row. Write `a.daysUntil(b)` for a day count, subtract two
+  `Instant` values for a window, and use a `CalendarDuration` for month and day
+  arithmetic (#798). Each remedy names the types the author WROTE: a single
+  catch-all arm told the author of `Time + Integer` to "count days between two
+  `Date` values with `daysUntil`, and write a `CalendarDuration`", which is
+  false of that program three ways over. Where the language defines no row —
+  shifting a label, or reaching the timeline from one — the remedy says so
+  instead of naming a spelling that does not exist.
+
+- **A transition `with` update whose value type does not match its field is
+  refused** (#710, `TRULIC2115`). It was pinned as a known gap —
+  `TransitionFieldPathTests` asserted the host's `CS0029` — because nothing
+  compared a `with` value against the field it writes, so a `String` parameter
+  went into an `Integer` field with analysis clean. A `with` update is a
+  declared scalar slot like any other, so the slot rule retires that pin.
+
+- **A `Date`, `Time` or `Uuid` literal whose text names no value is refused**
+  (#854, `TRULIC2114`). Those three lowered to `DateOnly.Parse`, `TimeOnly.Parse`
+  and `new Guid(...)`, so `"abc"` at one of their slots compiled and then threw
+  out of a function declaring no rejection. The check is deliberately a little
+  wider than the parse the emitted code runs — the compiler targets
+  netstandard2.0, where `DateOnly` and `TimeOnly` do not exist — so it never
+  refuses a text the boundary accepts, and a few texts that name a moment but
+  not a bare day still reach the host parse.
+
+- **A `proof` or `conjecture` row's inputs are type-checked** (from #853). The
+  row-input walk read `verify` blocks alone, and a claim row is never emitted, so
+  a text naming no value of its slot reached neither the analyzer nor Roslyn. The
+  dangerous case is the text that parses LENIENTLY: the emitted instant parse
+  carries `AssumeUniversal`, so a bare date `"2026-06-11"` in an `Instant` slot
+  yielded a number, inventing the midnight and the `Z` nobody wrote.
+
 - **A numeric narrowing on the `proof` surface is refused at `compile check`**
   (#839). `/` is unconditionally `Decimal`, so `(n / 1)` over an `Integer`
   parameter is a `Decimal`-valued expression, and a row's implicit input tuple

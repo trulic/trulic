@@ -264,10 +264,40 @@ internal static class ExpressionTypes
     private static bool IsRealBase(string? baseType) =>
         baseType is "Decimal" or "Money";
 
-    /// <summary>An instant or a window: the two bases temporal arithmetic is
-    /// defined over.</summary>
+    /// <summary>
+    /// The bases <see cref="ClassifyTemporalArithmetic"/> ANSWERS for — not the
+    /// bases it defines an operation over. An <c>Instant</c> and a
+    /// <c>Duration</c> carry defined rows; the three civil names carry only
+    /// ordering, and every other operator over one of them is refused (#793).
+    /// <para>
+    /// A name is here so that the table is ASKED. Leaving the civil three out
+    /// made the table decline them, and a declined pair is one no rule governs:
+    /// <c>Time - Time</c> reached the host's <c>TimeOnly - TimeOnly</c> and
+    /// succeeded into a <c>TimeSpan</c> §3.1 never named.
+    /// </para>
+    /// <para>
+    /// Widening this predicate does NOT widen what the encoder reasons over.
+    /// The added names produce a null <c>Result</c> for every operator but
+    /// ordering, and the SMT tier reads <c>Result</c>.
+    /// <c>TimelineNameSetTests.AnyNameTemporalArithmeticDefines_IsOnTheTimeline</c>
+    /// holds that line from the other side.
+    /// </para>
+    /// <para>
+    /// Two consumers read the <c>IsTemporal</c> half rather than
+    /// <c>Result</c>, and neither moves. <see cref="ResolveDeclaredType"/>
+    /// itself returns <c>Result</c> once the flag is set, so an added name
+    /// DECLINES where the fallthrough below used to answer
+    /// <c>leftBase ?? rightBase</c> — strictly more declines, and a decline is
+    /// the safe direction for every consumer.
+    /// <c>MutationVariantGenerator.SwapKeepsTheType</c> reads it on the
+    /// ARITHMETIC swap path alone (a relational swap never calls it), and there
+    /// a null <c>Result</c> returns false — the same answer its numeric
+    /// fallthrough already gave, since the three civil names are not in that
+    /// generator's scalar-numeric set either.
+    /// </para>
+    /// </summary>
     public static bool IsTemporalBase(string? baseType) =>
-        baseType is "Instant" or "Duration";
+        baseType is "Instant" or "Duration" or "Date" or "Time" or "DateTime";
 
     /// <summary>
     /// The string literal a comparison target-types against its OTHER operand,
@@ -361,11 +391,24 @@ internal static class ExpressionTypes
     /// multiply, so no <c>double</c> appears and no tick is lost (#796).
     /// </para>
     /// <para>
+    /// The three CIVIL names — <c>Date</c>, <c>Time</c> and <c>DateTime</c> —
+    /// define ORDERING over two values of one name and nothing else. A day
+    /// count is spelled <c>Date.daysUntil(Date)</c>, and shifting a calendar
+    /// label is a <c>CalendarDuration</c> question (#798), not a <c>+</c>.
+    /// </para>
+    /// <para>
     /// Everything else with a temporal operand is REFUSED, and refusing is the
     /// point rather than a gap. <c>Duration + Instant</c> would be a raw CS0019
     /// from generated code. <c>Duration / Integer</c> would round, and the
     /// language names no rounding mode there. Neither is an answer in this
     /// language's vocabulary.
+    /// </para>
+    /// <para>
+    /// A civil pair is the sharper case, because the host answers where CS0019
+    /// does not. <c>TimeOnly - TimeOnly</c> and <c>System.DateTime -
+    /// System.DateTime</c> both yield a <c>TimeSpan</c>, so those two
+    /// subtractions COMPILED, into a type §3.1 never named and no rule here
+    /// governed. A pair this table declines is a pair the host decides.
     /// </para>
     /// <para>
     /// A <c>String</c> operand is NOT this table's question: <c>String + T</c>
@@ -398,6 +441,13 @@ internal static class ExpressionTypes
             ("*", "Integer" or "Int32" or "Int64", "Duration") => "Duration",
             ("<" or "<=" or ">" or ">=", "Duration", "Duration") => "Boolean",
             ("<" or "<=" or ">" or ">=", "Instant", "Instant") => "Boolean",
+            // Two values of ONE civil name order against each other, and that
+            // is the only operator the three of them define. ADR-0029 puts
+            // `Date` and `Time` on the timeline for exactly this. Two DIFFERENT
+            // civil names do not order: a `Date` and a `Time` share no scale.
+            ("<" or "<=" or ">" or ">=", "Date", "Date") => "Boolean",
+            ("<" or "<=" or ">" or ">=", "Time", "Time") => "Boolean",
+            ("<" or "<=" or ">" or ">=", "DateTime", "DateTime") => "Boolean",
             _ => null,
         };
         return new TemporalArithmeticFit(true, result);

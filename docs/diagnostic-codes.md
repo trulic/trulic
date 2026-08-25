@@ -136,6 +136,8 @@
 | TRULIC2111 | TemporalMemberReceiver |
 | TRULIC2112 | TemporalMemberArity |
 | TRULIC2113 | TemporalMemberArgument |
+| TRULIC2114 | ScalarLiteralNamesNoValue |
+| TRULIC2115 | ScalarSlotTypeMismatch |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

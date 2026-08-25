@@ -500,6 +500,63 @@ public class SmtExprEncoderTests
         ctx.Dispose();
     }
 
+    /// <summary>
+    /// An ORDERING across the timeline boundary refuses, and the refusal is
+    /// <c>Compare</c>'s own call to <c>SharedBaseType</c> rather than the one
+    /// <c>==</c> makes. #831 collapsed the timeline names onto <c>IntSort</c>,
+    /// so two Int-sorted terms compare happily at the solver and the guard is
+    /// the only thing between a `1970` and an `Instant` that says they are not
+    /// on one scale — a false <c>Verified</c> otherwise.
+    /// <para>
+    /// Driven through <see cref="SmtExprEncoder.Encode"/> rather than through
+    /// the static predicate, because the predicate keeps passing when the CALL
+    /// is deleted: the analyzer now refuses this pair before any pipeline
+    /// fixture reaches the encoder, so without this the guard is distinguished
+    /// only by a test host that crashes.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("<")]
+    [InlineData("<=")]
+    [InlineData(">")]
+    [InlineData(">=")]
+    public void Ordering_AcrossTheTimelineBoundary_Refuses(string op)
+    {
+        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        var enc = new SmtExprEncoder(ctx, fallback: null, memberType: (_, _) => null);
+        var at = ctx.MkIntConst("at");
+        enc.SeedBaseType(at, "Instant");
+        var n = ctx.MkIntConst("n");
+        enc.SeedBaseType(n, "Integer");
+        var env = new Dictionary<string, Expr> { ["at"] = at, ["n"] = n };
+
+        var refusal = Assert.Throws<EncoderRefusalException>(
+            () => enc.Encode(new BinaryExpr(Id("at"), op, Id("n"), Loc), env));
+
+        Assert.Contains("timeline", refusal.Message, System.StringComparison.Ordinal);
+        ctx.Dispose();
+    }
+
+    /// <summary>
+    /// The twin. Two names OFF the timeline still order, so the guard keys on
+    /// the timeline set and not on "the names differ".
+    /// </summary>
+    [Fact]
+    public void Ordering_BetweenTwoNamesOffTheTimeline_StillEncodes()
+    {
+        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        var enc = new SmtExprEncoder(ctx, fallback: null, memberType: (_, _) => null);
+        var a = ctx.MkIntConst("a");
+        enc.SeedBaseType(a, "Integer");
+        var b = ctx.MkIntConst("b");
+        enc.SeedBaseType(b, "Int32");
+        var env = new Dictionary<string, Expr> { ["a"] = a, ["b"] = b };
+
+        Assert.IsAssignableFrom<BoolExpr>(
+            enc.Encode(new BinaryExpr(Id("a"), "<", Id("b"), Loc), env));
+        ctx.Dispose();
+    }
+
     [Fact]
     public void DivisionByOne_DecimalWithTrailingDigit_NotOne()
     {

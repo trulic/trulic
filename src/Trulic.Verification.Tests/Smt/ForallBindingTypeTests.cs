@@ -2,6 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
 using Xunit;
 
 namespace Trulic.Verification.Tests.Smt;
@@ -36,7 +41,7 @@ public class ForallBindingTypeTests : IDisposable
     public void ABindingThatNamesATimelineType_DoesNotBoundAnIntegerParameter()
     {
         var floor = DateTime.MinValue.Ticks - EpochTicks;
-        var run = Run($$"""
+        var source = $$"""
             module Test.BindingWidens
 
             pure Echo(n: Integer): Integer
@@ -49,13 +54,15 @@ public class ForallBindingTypeTests : IDisposable
             {
               return n;
             }
-            """);
+            """;
 
-        var result = Single(run, "every_integer_is_at_least_the_instant_floor");
-        Assert.Equal(VerificationState.Failed, result.State);
+        var result = DischargeBelowAnalysis(
+            source, "every integer is at least the instant floor",
+            DiagnosticCodes.ScalarSlotTypeMismatch);
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, result.Outcome);
         Assert.Contains(
             (floor - 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
-            result.Message!,
+            result.Detail,
             StringComparison.Ordinal);
     }
 
@@ -76,7 +83,7 @@ public class ForallBindingTypeTests : IDisposable
     public void ABindingThatNamesInteger_DoesNotWidenAnInstantObligation()
     {
         var ceiling = DateTime.MaxValue.Ticks - EpochTicks;
-        var run = Run($$"""
+        var source = $$"""
             module Test.BindingNarrows
 
             pure Shift(at: Instant, a: Instant, b: Instant): Instant
@@ -89,11 +96,13 @@ public class ForallBindingTypeTests : IDisposable
             {
               return at + (b - a);
             }
-            """);
+            """;
 
         Assert.Equal(
-            VerificationState.Refused,
-            Single(run, "a_forward_window_never_moves_the_instant_back").State);
+            ProofDischargeEngine.Outcome.Refused,
+            DischargeBelowAnalysis(
+                source, "a forward window never moves the instant back",
+                DiagnosticCodes.ScalarSlotTypeMismatch).Outcome);
     }
 
     /// <summary>
@@ -164,6 +173,33 @@ public class ForallBindingTypeTests : IDisposable
         _dirs.Add(dir);
         File.WriteAllText(Path.Combine(dir, "module.trulic"), source);
         return VerifyRunner.Run(dir);
+    }
+
+    /// <summary>
+    /// Discharge one proof DIRECTLY, with no <c>compile check</c> in the path,
+    /// and assert that <c>compile check</c> WOULD have refused the fixture.
+    /// <para>
+    /// A binding that names a different type than the parameter it fills is a
+    /// scalar slot mismatch, which #835 refuses at analysis — so
+    /// <see cref="Run"/> aborts before any obligation is built. The encoder's
+    /// own seam is still reached with no analyzer in the path
+    /// (<c>SmtEquivalenceProver</c>), which is the route this takes.
+    /// </para>
+    /// </summary>
+    private static ProofDischargeEngine.Result DischargeBelowAnalysis(
+        string source, string proofFragment, string analysisCode)
+    {
+        var module = TrulicParser.Parse(source);
+
+        Assert.Contains(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == analysisCode);
+
+        var fn = module.Declarations.OfType<FunctionDecl>()
+            .Single(f => f.ProofBlocks.Count > 0);
+        var proof = fn.ProofBlocks.Single(
+            p => p.Name.Contains(proofFragment, StringComparison.Ordinal));
+        return ProofDischargeEngine.Discharge(proof, fn, module);
     }
 
     private static VerificationResult Single(VerifyRun run, string entryFragment)
