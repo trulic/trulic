@@ -54,6 +54,46 @@ public class SlotObligationTests
         && SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(slot)
             is SmtEncodingPolicy.SmtSort.Variants.IntSort;
 
+    /// <summary>
+    /// The SECOND author-tier route, added by #835's slot rule. A term that is
+    /// a bare BINDING carries a declared type, and a declared scalar slot now
+    /// refuses one it does not fit — so `d: Decimal` written into an `Integer`
+    /// slot is refused at <c>compile check</c> where it used to reach the
+    /// encoder alone.
+    /// <para>
+    /// Read from <see cref="ScalarSlotFit"/> rather than listed, so the two
+    /// sides of every cell still come from different places. A term whose
+    /// spelling is not the bare binding carries no declared type the binder
+    /// resolves — a plain or rounded division is deliberately untyped — so the
+    /// slot rule declines on it and this predicate says so.
+    /// </para>
+    /// <para>
+    /// The encoder's guard is NOT retired by this. <c>SmtEquivalenceProver</c>
+    /// builds a <c>ModuleAnalysis</c> and calls
+    /// <c>ProofDischargeEngine.Discharge</c> with no <c>compile check</c> in
+    /// the path, which is the route these tests take, so dropping the encoder's
+    /// refusal would still reopen #838 for it.
+    /// </para>
+    /// </summary>
+    private static bool SlotRuleRefuses(Term term, string slot)
+    {
+        var declared = string.Equals(term.Spelling, BoundName(term.Binding), StringComparison.Ordinal)
+            ? DeclaredType(term.Binding)
+            : null;
+        return declared is not null
+            && ScalarSlotFit.Governs(declared, slot)
+            && !ScalarSlotFit.Accepts(declared, slot);
+    }
+
+    /// <summary>Whether <c>compile check</c> refuses the fixture at all, by
+    /// either author-tier route.</summary>
+    private static bool CompileCheckRefuses(Term term, string slot) =>
+        NarrowsIntoAnIntegerSlot(term, slot) || SlotRuleRefuses(term, slot);
+
+    private static string BoundName(string binding) => binding.Split(':')[0].Trim();
+
+    private static string DeclaredType(string binding) => binding.Split(':')[1].Trim();
+
     private static Term TermNamed(string name) =>
         Terms.Single(t => string.Equals(t.Name, name, StringComparison.Ordinal));
 
@@ -91,13 +131,14 @@ public class SlotObligationTests
         var errors = SemanticAnalyzer.Analyze(new[] { module }).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
-        var narrowing = errors
-            .Where(d => d.Code == DiagnosticCodes.DivisionResultRequiresExplicitRounding)
+        var authorTier = errors
+            .Where(d => d.Code == DiagnosticCodes.DivisionResultRequiresExplicitRounding
+                     || d.Code == DiagnosticCodes.ScalarSlotTypeMismatch)
             .ToList();
 
-        Assert.Equal(compileCheckRefuses, narrowing.Count > 0);
+        Assert.Equal(compileCheckRefuses, authorTier.Count > 0);
 
-        var rest = errors.Except(narrowing)
+        var rest = errors.Except(authorTier)
             .Select(d => $"{d.Code}: {d.Message}")
             .ToList();
         Assert.True(rest.Count == 0,
@@ -272,7 +313,7 @@ pure F(p: Integer): Integer
 {{
   return p;
 }}
-", NarrowsIntoAnIntegerSlot(TermForSpelling(term), "Integer"));
+", CompileCheckRefuses(TermForSpelling(term), "Integer"));
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Contains("no whole-number width obligation can be recorded", r.Detail,
             StringComparison.Ordinal);
@@ -305,7 +346,7 @@ pure F(p: Integer): Integer
 {{
   return p;
 }}
-", NarrowsIntoAnIntegerSlot(TermForSpelling(term), "Integer"));
+", CompileCheckRefuses(TermForSpelling(term), "Integer"));
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.DoesNotContain("`Decimal`", r.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("`Money`", r.Detail, StringComparison.Ordinal);
@@ -449,7 +490,7 @@ pure F(p: {slot}): {slot}
 {{
   return p;
 }}
-", NarrowsIntoAnIntegerSlot(TermForSpelling(term), slot));
+", CompileCheckRefuses(TermForSpelling(term), slot));
         AssertCell(termName, slot, r);
     }
 
@@ -478,7 +519,7 @@ pure Caller(m: Integer): Integer
 {{
   return m;
 }}
-", NarrowsIntoAnIntegerSlot(TermForSpelling(term), slot));
+", CompileCheckRefuses(TermForSpelling(term), slot));
         AssertCell(termName, slot, r);
     }
 

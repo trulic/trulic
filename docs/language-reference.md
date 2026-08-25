@@ -783,6 +783,33 @@ type. That is a field, a `verify` row, an `example` and a call argument. Either
 operand of a comparison states it too. Write the spelling where no position
 does.
 
+**A scalar slot takes its own type, or a wider number.** A slot is any position
+whose type a DECLARATION states: a return, an annotated `let`, a call argument, a
+construction field, an `example` value, a `verify` row input and a transition
+`with` update. A value of some other built-in scalar there is `TRULIC2115`.
+
+| Value | Fits a slot of |
+| :---- | :------------- |
+| any built-in scalar | its own type |
+| `Int32` | `Int64`, `Integer`, `Decimal` |
+| `Int64`, `Integer` | each other, and `Decimal` |
+
+Nothing else fits, and two cases are worth naming. `Integer` does **not** fit an
+`Int32` slot: narrowing is never implicit here. `DateTime` does not fit an
+`Instant` slot, and that one is the reason this rule is a soundness floor rather
+than a better error message — the host defines an implicit conversion between
+them that reads the machine's zone, so the value COMPILED and its ticks moved.
+Write `.at(zone)` with a `Zone` the caller supplies (ADR-0029).
+
+A bare CONSTANT is not this rule's question, because it target-types: `42` at a
+`Decimal` slot is a number, `-42` at an `Int32` slot is that `Int32`, and
+`"2026-01-20"` at a `Date` slot is that day. What a constant's TEXT may say is
+the rule below.
+
+The rule answers only where both sides are a built-in scalar. A refined alias
+resolves to its base, so an alias and its base fit each other; a shape, a union,
+a generic parameter and a collection are outside it entirely.
+
 **A literal names a value of the type it is written for.** A text that names no
 such value is refused wherever it is written — as a spelling, as a bare literal
 at a stated position, or as a comparison operand. Which code depends on how the

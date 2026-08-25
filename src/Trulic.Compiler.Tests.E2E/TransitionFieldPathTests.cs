@@ -158,15 +158,17 @@ public class TransitionFieldPathTests
             + "not have:\n" + string.Join(Environment.NewLine, errors));
     }
 
+    /// <summary>
+    /// #710 RETIRED by #835's slot rule. The cells above cross where a `with`
+    /// value's field path is SPELLED; this one crosses the value's TYPE.
+    /// Nothing compared it against the field it wrote, so a `String` parameter
+    /// went into an `Integer` field, analysis stayed clean, and Roslyn reported
+    /// CS0029 instead of Trulic. A transition `with` is a declared scalar slot
+    /// like any other, and TRULIC2115 now answers it.
+    /// </summary>
     [Fact]
-    public void WithUpdateValueTypeMismatch_IsBaselinedOn710()
+    public void WithUpdateValueTypeMismatch_IsRefused()
     {
-        // BASELINED, both directions (#710). The cells above cross where a
-        // `with` value's field path is SPELLED. This one crosses the value's
-        // TYPE, and nothing compares it against the field it writes. The
-        // arrow puts a `String` parameter into an `Integer` field, analysis
-        // stays clean, and Roslyn reports the mismatch instead of Trulic.
-        // The host is not generic, so no spelling rule is involved.
         var outcome = InvariantClassifier.ClassifySources(
             [("Cell.trulic", """
                 module Test.WithUpdateTypeMismatch
@@ -199,7 +201,9 @@ public class TransitionFieldPathTests
                 }
                 """)]);
 
-        Assert.Equal("invariant-violation", outcome.Status);
-        Assert.Equal(["CS0029"], outcome.DiagnosticCodes);
+        Assert.Equal("rejected", outcome.Status);
+        Assert.Equal(
+            [Trulic.Compiler.Diagnostics.DiagnosticCodes.ScalarSlotTypeMismatch],
+            outcome.DiagnosticCodes);
     }
 }

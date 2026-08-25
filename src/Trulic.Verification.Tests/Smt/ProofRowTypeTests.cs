@@ -2,7 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
 using Xunit;
 
 namespace Trulic.Verification.Tests.Smt;
@@ -35,7 +39,7 @@ public class ProofRowTypeTests : IDisposable
     [Fact]
     public void ARowThatFillsAnIntegerSlotWithAnInstant_IsRefused()
     {
-        var run = Run($$"""
+        var source = $$"""
             module Test.SlotMismatch
 
             pure Pick(p: Integer, q: Instant): Integer
@@ -48,11 +52,13 @@ public class ProofRowTypeTests : IDisposable
             {
               return p;
             }
-            """);
+            """;
 
         Assert.Equal(
-            VerificationState.Refused,
-            Single(run, "the_integer_slot_gets_the_instant").State);
+            ProofDischargeEngine.Outcome.Refused,
+            RefusedBelowAnalysis(
+                source, "the integer slot gets the instant",
+                DiagnosticCodes.ScalarSlotTypeMismatch).Outcome);
     }
 
     /// <summary>
@@ -93,7 +99,7 @@ public class ProofRowTypeTests : IDisposable
     [Fact]
     public void ARowWhoseSubsetBindingFillsAnotherSlot_IsRefused()
     {
-        var run = Run($$"""
+        var source = $$"""
             module Test.SubsetSlot
 
             pure Pick(p: Integer, q: Instant): Integer
@@ -106,11 +112,13 @@ public class ProofRowTypeTests : IDisposable
             {
               return p;
             }
-            """);
+            """;
 
         Assert.Equal(
-            VerificationState.Refused,
-            Single(run, "a_subset_binding_fills_the_integer_slot").State);
+            ProofDischargeEngine.Outcome.Refused,
+            RefusedBelowAnalysis(
+                source, "a subset binding fills the integer slot",
+                DiagnosticCodes.ScalarSlotTypeMismatch).Outcome);
     }
 
     /// <summary>
@@ -120,7 +128,7 @@ public class ProofRowTypeTests : IDisposable
     [Fact]
     public void ABindingThatNamesNoParameter_IsRefusedAtTheSlot()
     {
-        var run = Run($$"""
+        var source = $$"""
             module Test.UnnamedBinding
 
             pure Echo(n: Integer): Integer
@@ -133,11 +141,13 @@ public class ProofRowTypeTests : IDisposable
             {
               return n;
             }
-            """);
+            """;
 
         Assert.Equal(
-            VerificationState.Refused,
-            Single(run, "an_unnamed_binding_lends_its_range").State);
+            ProofDischargeEngine.Outcome.Refused,
+            RefusedBelowAnalysis(
+                source, "an unnamed binding lends its range",
+                DiagnosticCodes.ScalarSlotTypeMismatch).Outcome);
     }
 
     /// <summary>
@@ -262,7 +272,7 @@ public class ProofRowTypeTests : IDisposable
     [Fact]
     public void ARowThatWritesALiteralIntoATimelineSlot_IsRefused()
     {
-        var run = Run("""
+        var source = """
             module Test.LiteralSlot
 
             pure Shift(at: Instant, a: Instant, b: Instant): Instant
@@ -275,11 +285,13 @@ public class ProofRowTypeTests : IDisposable
             {
               return at + (b - a);
             }
-            """);
+            """;
 
         Assert.Equal(
-            VerificationState.Refused,
-            Single(run, "an_epoch_literal_in_the_instant_slot").State);
+            ProofDischargeEngine.Outcome.Refused,
+            RefusedBelowAnalysis(
+                source, "an epoch literal in the instant slot",
+                DiagnosticCodes.ScalarSlotTypeMismatch).Outcome);
     }
 
     /// <summary>
@@ -399,7 +411,7 @@ public class ProofRowTypeTests : IDisposable
     [Fact]
     public void ACallThatFillsATimelineParameterWithALiteral_IsRefused()
     {
-        var run = Run("""
+        var source = """
             module Test.CalleeSlot
 
             pure Shift(at: Instant, a: Instant, b: Instant): Instant
@@ -420,11 +432,13 @@ public class ProofRowTypeTests : IDisposable
             {
               return n;
             }
-            """);
+            """;
 
         Assert.Equal(
-            VerificationState.Refused,
-            Single(run, "a_literal_fills_the_callee_instant_slot").State);
+            ProofDischargeEngine.Outcome.Refused,
+            RefusedBelowAnalysis(
+                source, "a literal fills the callee instant slot",
+                DiagnosticCodes.ScalarSlotTypeMismatch).Outcome);
     }
 
     /// <summary>
@@ -511,7 +525,7 @@ public class ProofRowTypeTests : IDisposable
     [Fact]
     public void ATimelineSlotFilledByAnotherTimelineOfEqualRange_IsRefused()
     {
-        var run = Run($$"""
+        var source = $$"""
             module Test.EqualRangeNames
 
             pure Shift(at: Instant, a: Instant, b: Instant): Instant
@@ -524,11 +538,13 @@ public class ProofRowTypeTests : IDisposable
             {
               return at + (b - a);
             }
-            """);
+            """;
 
         Assert.Equal(
-            VerificationState.Refused,
-            Single(run, "a_forward_window_stays_at_or_above_the_floor").State);
+            ProofDischargeEngine.Outcome.Refused,
+            RefusedBelowAnalysis(
+                source, "a forward window stays at or above the floor",
+                DiagnosticCodes.ScalarSlotTypeMismatch).Outcome);
     }
 
     /// <summary>
@@ -668,7 +684,7 @@ public class ProofRowTypeTests : IDisposable
     [InlineData("if (c) { return dt; } else { return q; }")]
     public void AMergedInstantAndDateTime_IsRefusedWithItsOwnReason(string body)
     {
-        var run = Run($$"""
+        var source = $$"""
             module Test.EmittedBranch
 
             pure Pick(q: Instant, dt: DateTime, c: Boolean): Instant
@@ -689,19 +705,22 @@ public class ProofRowTypeTests : IDisposable
             {
               return k;
             }
-            """);
+            """;
 
-        var result = Single(run, "a_picked_instant_is_at_or_above_itself");
-        Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Contains("encodes no common sort", result.Message!, StringComparison.Ordinal);
+        var result = RefusedBelowAnalysis(
+            source, "a picked instant is at or above itself",
+            DiagnosticCodes.ScalarSlotTypeMismatch);
+
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, result.Outcome);
+        Assert.Contains("encodes no common sort", result.Detail, StringComparison.Ordinal);
         // The AUTHOR's type names, not Z3's sorts. Naming the sorts is what the
         // rule exists to stop, and for `DateTime` the uninterpreted sort is
         // named `DateTime` too — so only a row over a pair whose sorts are NOT
         // named for the types can see the difference. That row is
         // `AnIfOverAnIntegerAndADecimal_StillDischarges`, which would print
         // `Int` and `Real` if this fell back to the sort.
-        Assert.Contains("`Instant`", result.Message!, StringComparison.Ordinal);
-        Assert.Contains("`DateTime`", result.Message!, StringComparison.Ordinal);
+        Assert.Contains("`Instant`", result.Detail, StringComparison.Ordinal);
+        Assert.Contains("`DateTime`", result.Detail, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -727,7 +746,7 @@ public class ProofRowTypeTests : IDisposable
     [Fact]
     public void ACalleeWideningADateTimeIntoAnInstantReturn_DoesNotDischarge()
     {
-        var run = Run("""
+        var source = """
             module Test.CalleeWiden
 
             pure ToInstant(dt: DateTime): Instant
@@ -748,14 +767,17 @@ public class ProofRowTypeTests : IDisposable
             {
               return ToInstant(dt) + w;
             }
-            """);
+            """;
 
-        var result = Single(run, "a_window_bounded_shift_of_a_widened_datetime_stays_in_range");
-        Assert.Equal(VerificationState.Refused, result.State);
+        var result = RefusedBelowAnalysis(
+            source, "a window bounded shift of a widened datetime stays in range",
+            DiagnosticCodes.ScalarSlotTypeMismatch);
+
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, result.Outcome);
         Assert.Contains(
-            "the value `ToInstant` returns is a `DateTime`", result.Message!, StringComparison.Ordinal);
-        Assert.Contains("the return of `ToInstant`", result.Message!, StringComparison.Ordinal);
-        Assert.Contains("`Instant`", result.Message!, StringComparison.Ordinal);
+            "the value `ToInstant` returns is a `DateTime`", result.Detail, StringComparison.Ordinal);
+        Assert.Contains("the return of `ToInstant`", result.Detail, StringComparison.Ordinal);
+        Assert.Contains("`Instant`", result.Detail, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -1027,6 +1049,36 @@ public class ProofRowTypeTests : IDisposable
         _dirs.Add(dir);
         File.WriteAllText(Path.Combine(dir, "module.trulic"), source);
         return VerifyRunner.Run(dir);
+    }
+
+    /// <summary>
+    /// Discharge one proof DIRECTLY, with no <c>compile check</c> in the path,
+    /// and assert that <c>compile check</c> WOULD have refused the fixture.
+    /// <para>
+    /// #835's slot rule refuses a scalar slot mismatch at analysis now, so
+    /// <see cref="Run"/> aborts on these fixtures before any obligation is
+    /// built. The encoder's guard is not retired by that:
+    /// <c>SmtEquivalenceProver</c> builds a <c>ModuleAnalysis</c> and calls
+    /// <c>ProofDischargeEngine.Discharge</c> with no analyzer in the path, so
+    /// dropping it would reopen the defect for that route. This helper takes
+    /// that route, and asserting the ANALYSIS refusal alongside keeps both
+    /// tiers measured by one test rather than leaving either implied.
+    /// </para>
+    /// </summary>
+    private static ProofDischargeEngine.Result RefusedBelowAnalysis(
+        string source, string proofFragment, string analysisCode)
+    {
+        var module = TrulicParser.Parse(source);
+
+        Assert.Contains(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == analysisCode);
+
+        var fn = module.Declarations.OfType<FunctionDecl>()
+            .Single(f => f.ProofBlocks.Count > 0);
+        var proof = fn.ProofBlocks.Single(
+            p => p.Name.Contains(proofFragment, StringComparison.Ordinal));
+        return ProofDischargeEngine.Discharge(proof, fn, module);
     }
 
     private static VerificationResult Single(VerifyRun run, string entryFragment)

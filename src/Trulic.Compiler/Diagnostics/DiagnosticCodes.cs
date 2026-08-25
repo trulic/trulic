@@ -1414,6 +1414,40 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ScalarLiteralNamesNoValue = "TRULIC2114";
 
+    /// <summary>
+    /// A value of one built-in scalar is written where a slot of a DIFFERENT
+    /// built-in scalar is declared, and the language defines no conversion
+    /// between them (#835).
+    /// <para>
+    /// A scalar slot asked no compatibility question at all, so an unaccepted
+    /// pair reached the host compiler: <c>CS0029</c> at an assignment,
+    /// <c>CS1503</c> at an argument, <c>CS0266</c> where the host converts only
+    /// explicitly. Each names a C# type the source never spelled.
+    /// </para>
+    /// <para>
+    /// One pair reached NO diagnostic, and it is the reason this rule is a
+    /// soundness floor rather than a message improvement. A <c>DateTime</c> in
+    /// an <c>Instant</c> slot COMPILED: the host defines an implicit
+    /// <c>DateTime</c>-to-<c>DateTimeOffset</c> conversion that reads
+    /// <c>TimeZoneInfo.Local</c>, so the value silently gained the machine's
+    /// offset and its ticks moved. ADR-0029 makes that conversion
+    /// <c>DateTime.at(Zone)</c>, which takes a zone and may reject; #831 took
+    /// <c>DateTime</c> off the SMT <c>IntSort</c> family for the same reason.
+    /// </para>
+    /// <para>
+    /// The rule answers only where BOTH sides resolve to a built-in scalar the
+    /// ABI maps (<c>ScalarSlotFit.Governs</c>). Anything else — a shape, a
+    /// union, a generic, a name with no ABI row — declines, because over-fire
+    /// is the expensive failure for a non-overridable error. A bare literal
+    /// declines too: it TARGET-TYPES to the slot, so its own type is not the
+    /// question, and TRULIC2114 and TRULIC2076 own what its text may say.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable.
+    /// </para>
+    /// </summary>
+    public const string ScalarSlotTypeMismatch = "TRULIC2115";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

@@ -94,14 +94,18 @@ public static class NumericNarrowingAnalyzer
             if (!lookup.ContainsKey(m.Name))
                 lookup[m.Name] = m;
 
+        var analysis = ModuleAnalysis.Build(module, modules);
         var ctx = new Context(
             symbols,
-            ModuleAnalysis.Build(module, modules),
+            analysis,
             lookup,
             module.Name,
             new HashSet<AstNode>(ByReference.Instance),
             InitOwners(module),
-            diagnostics);
+            diagnostics)
+        {
+            Scopes = BinderScopes(module, analysis),
+        };
 
         // A transition verify row's single input is a synthesized `CallExpr`
         // over the ENTRY's name, not a call of any function. Its slots are
@@ -303,11 +307,61 @@ public static class NumericNarrowingAnalyzer
         /// it.</summary>
         public IReadOnlyDictionary<string, string> Scope { get; init; } =
             new Dictionary<string, string>(0, System.StringComparer.Ordinal);
+
+        /// <summary>
+        /// The scope the BINDER threads to each node, keyed by node identity.
+        /// The slot rule needs it and the division rule does not: a division is
+        /// recognised syntactically, while "what type is this value" has to
+        /// resolve a parameter or a <c>let</c> through the scope it is under.
+        /// <para>
+        /// Read from <see cref="Binding.BoundSites"/> rather than threaded by
+        /// hand through this file's walk, so let-shadowing, lambda parameters,
+        /// match-arm payload bindings and a proof's <c>forall</c> bindings all
+        /// arrive the way every other consumer sees them.
+        /// </para>
+        /// </summary>
+        public Dictionary<AstNode, IReadOnlyDictionary<string, string>> Scopes
+        { get; init; } = new(0, ByReference.Instance);
+
+        /// <summary>The binder's scope at <paramref name="node"/>, or the
+        /// root's when the walk did not reach it — declining upward rather
+        /// than answering with a scope that is not this node's.</summary>
+        public IReadOnlyDictionary<string, string> ScopeAt(AstNode node) =>
+            Scopes.TryGetValue(node, out var scope) ? scope : Scope;
     }
 
     // -------------------------------------------------------------------------
     // Return positions (mirrors BlockReturnSemantics / TaintAnalyzer)
     // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// The binder's scope at every node the module's expressions reach, keyed
+    /// by node identity.
+    /// <para>
+    /// The roots come from <see cref="ExpressionRootEnumerator"/> — the owner of
+    /// "every expression this module carries" — so the map covers the
+    /// <c>verify</c> / <c>proof</c> / <c>conjecture</c> rows, <c>example</c>
+    /// values and <c>@Tag(…)</c> arguments as well as the executable roots, and
+    /// each root arrives with the scope that root actually has. Asking
+    /// <c>CodeRootEnumerator</c> instead would leave every claim row's value
+    /// untyped, which is the blindness that enumerator documents.
+    /// </para>
+    /// </summary>
+    private static Dictionary<AstNode, IReadOnlyDictionary<string, string>> BinderScopes(
+        ModuleDecl module, ModuleAnalysis analysis)
+    {
+        var map = new Dictionary<AstNode, IReadOnlyDictionary<string, string>>(
+            ByReference.Instance);
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        {
+            foreach (var site in BoundSites.Collect(
+                root.Node, root.Scope, analysis, [], _ => true))
+            {
+                map[site.Node] = site.Scope;
+            }
+        }
+        return map;
+    }
 
     private static void WalkReturns(Block block, TypeRef returnType, bool isReturnPosition, Context ctx)
     {
@@ -400,6 +454,7 @@ public static class NumericNarrowingAnalyzer
                 return;
             case var unwrapped:
                 ReportIfNarrowing(unwrapped, requiredType, ctx, source);
+                ReportIfSlotMismatch(unwrapped, requiredType, ctx, source);
                 return;
         }
     }
@@ -740,6 +795,145 @@ public static class NumericNarrowingAnalyzer
     // -------------------------------------------------------------------------
     // Narrowing test
     // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Whether <paramref name="typeName"/> names a governed built-in scalar AND
+    /// is that scalar rather than an alias standing for one — the alias
+    /// resolves to a different name, which is what tells the two apart without
+    /// asking a resolver whose cross-module answer cannot be trusted here.
+    /// </summary>
+    private static bool IsTheBuiltInItself(string typeName, Context ctx) =>
+        ScalarSlotFit.Governs(typeName, typeName)
+        && string.Equals(
+            ctx.Analysis!.ResolveBaseTypeName(typeName), typeName, System.StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether a CONSTANT expression reads as the slot's scalar rather than as
+    /// its own type. `42` at a `Decimal` slot is a number, `-42` at an
+    /// `Int32` slot is that `Int32`, and `"2026-01-20"` at a `Date` slot is
+    /// that day — so the slot rule must not read the type the binder gives any
+    /// of them.
+    /// <para>
+    /// A NEGATED literal is the case that makes this a walk rather than a type
+    /// test: `-42` parses as a <c>UnaryExpr</c> over a literal, so a rule that
+    /// asked "is this node a <c>LiteralExpr</c>" refused every negative
+    /// constant in a narrow slot. Constant arithmetic composes the same way.
+    /// </para>
+    /// <para>
+    /// The slot decides too, and reading it is what keeps the rule from
+    /// declining everywhere. A constant target-types only where the emitter can
+    /// spell it there: a numeric constant into a numeric slot, and a string
+    /// literal into <c>String</c> or one of the scalars
+    /// <see cref="CodeGen.CommonEmitter.StringLiteralScalarNames"/> lists. A
+    /// number at a <c>Date</c> slot spells nothing, so it is this rule's after
+    /// all.
+    /// </para>
+    /// </summary>
+    private static bool TargetTypesToItsSlot(AstNode value, string slotBase) =>
+        Unwrap(value) switch
+        {
+            LiteralExpr { Kind: LiteralKind.String } =>
+                string.Equals(slotBase, "String", System.StringComparison.Ordinal)
+                || StringLiteralScalars.Contains(slotBase),
+            // A WHOLE-number constant spells any numeric slot. A fractional one
+            // spells only a `Decimal`: `1.50` in an `Int32` slot is a value the
+            // slot cannot hold, which is this rule's question rather than a
+            // target-typing.
+            LiteralExpr { Kind: LiteralKind.Integer } => IsScalarNumeric(slotBase),
+            LiteralExpr { Kind: LiteralKind.Decimal } =>
+                string.Equals(slotBase, "Decimal", System.StringComparison.Ordinal),
+            LiteralExpr { Kind: LiteralKind.Boolean } =>
+                string.Equals(slotBase, "Boolean", System.StringComparison.Ordinal),
+            UnaryExpr { Operator: "-" } neg => TargetTypesToItsSlot(neg.Operand, slotBase),
+            BinaryExpr { Operator: "+" or "-" or "*" } b =>
+                TargetTypesToItsSlot(b.Left, slotBase) && TargetTypesToItsSlot(b.Right, slotBase),
+            _ => false,
+        };
+
+    /// <summary>The scalars a bare string literal spells, from the emitter's own
+    /// lowering table.</summary>
+    private static readonly HashSet<string> StringLiteralScalars =
+        new(CodeGen.CommonEmitter.StringLiteralScalarNames, System.StringComparer.Ordinal);
+
+    private static bool IsScalarNumeric(string baseType) =>
+        baseType is "Integer" or "Int32" or "Int64" or "Decimal";
+
+    /// <summary>
+    /// The general slot rule (#835, TRULIC2115): a value of one built-in scalar
+    /// in a slot declared as another. Reported from the same walk as the
+    /// division rule because it is the same question one step wider — this
+    /// analyzer is the owner of "does this value fit this declared slot", which
+    /// <c>OperandTypeGridTests.EverySiteTheSlotOwnerWalks_IsCoveredByAPosition</c>
+    /// holds by reading the site kinds out of its IL.
+    /// <para>
+    /// The table is <see cref="ScalarSlotFit"/>, and there is no third answer:
+    /// both the value's declared type and the slot's must BE a governed
+    /// built-in scalar, not merely resolve to one. An ALIAS-typed slot declines
+    /// — see <see cref="IsTheBuiltInItself"/> for why unfolding one here cannot
+    /// be trusted — so `Sku` filling a `Quantity` slot stays a host error.
+    /// <c>ScalarSlotFitTests.TheRuleDeclinesWhereItCannotDetermine</c> pins that
+    /// residual rather than leaving it implied.
+    /// </para>
+    /// <para>
+    /// A bare CONSTANT declines. It TARGET-TYPES to the slot, so reading its own
+    /// declared type would refuse `42` at a `Decimal` slot and `"2026-01-20"`
+    /// at a `Date` one. What the text may SAY is TRULIC2114's and TRULIC2105's,
+    /// and what a numeric literal may narrow to is
+    /// <see cref="ReportIfNarrowing"/>'s.
+    /// </para>
+    /// </summary>
+    private static void ReportIfSlotMismatch(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
+    {
+        if (ctx.Analysis is null)
+            return;
+
+        // The DECLARED names, never their resolved bases. Unfolding an alias
+        // here reads `ModuleAnalysis.ResolveBaseTypeName`, which answers in the
+        // CONSUMING module's scope — and a chain whose intermediate link is
+        // shadowed by an unrelated same-named alias in that module resolves to
+        // the wrong primitive (`probes/602-alias-chain-intermediate-collision`,
+        // #630). A wrong answer there would be a false non-overridable error on
+        // a legal program, so an alias-typed slot declines instead.
+        var slotName = requiredType.Name;
+        if (!IsTheBuiltInItself(slotName, ctx))
+            return;
+        if (TargetTypesToItsSlot(value, slotName))
+            return;
+        // An ARITHMETIC value is not this rule's, because the binder's answer
+        // for one is a widening GUESS rather than a declared type: with one
+        // operand untypeable, `ResolveDeclaredType` falls back to
+        // `leftBase ?? rightBase`, so `(if (a <= b) { at } else { other }) +
+        // (b - a)` over instants answers `Duration` and an `Instant` return
+        // would be refused on a correct program (measured by
+        // `TemporalDomainTests`' if-fed shift row). What an arithmetic result
+        // may be is TRULIC2107's and TRULIC2076's; the guess is in the cause
+        // list.
+        if (Unwrap(value) is BinaryExpr or UnaryExpr or RoundedDivisionExpr)
+            return;
+
+        var declared = Binding.ExpressionTypes.ResolveDeclaredType(
+            value, ctx.ScopeAt(value), ctx.Analysis);
+        if (declared is null || !IsTheBuiltInItself(declared, ctx))
+            return;
+
+        if (!ScalarSlotFit.Governs(declared, slotName))
+            return;
+        if (ScalarSlotFit.Accepts(declared, slotName))
+            return;
+
+        var valueBase = declared;
+        var slotBase = slotName;
+
+        var where = source is null ? "here" : $"here by {source}";
+
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            $"a `{valueBase}` cannot fill the `{slotBase}` slot required {where}: "
+            + ScalarSlotFit.Remedy(valueBase!, slotBase!) + ".",
+            DiagnosticSeverity.Error,
+            value.Location));
+    }
 
     private static void ReportIfNarrowing(
         AstNode value, TypeRef requiredType, Context ctx, string? source)

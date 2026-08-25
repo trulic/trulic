@@ -812,10 +812,13 @@ public class EncoderTypeContextTests : IDisposable
     /// value. The exception must not widen: a value written at a DIFFERENT
     /// timeline name still refuses.
     /// <para>
-    /// The BINDING arm is what this tier still owns. The LITERAL arm moved to
-    /// <see cref="AnInstantLiteralInAWindowSlot_StopsAtAnalysis"/>: #793 widened
-    /// the row-input walk to <c>proof</c> and <c>conjecture</c> rows, so a text
-    /// that names no value of its slot is refused before this tier runs.
+    /// Both arms now stop at ANALYSIS, one tier earlier, and each for its own
+    /// reason: #793 widened the row-input walk to <c>proof</c> rows, so a TEXT
+    /// naming no value of its slot is refused there, and #835's slot rule
+    /// refuses a BINDING whose type the slot does not take. The encoder's guard
+    /// is kept measured through the route that has no analyzer in it —
+    /// <c>SmtEquivalenceProver</c> — which is what
+    /// <see cref="AnInstantBindingInAWindowSlot_IsRefusedAtBothTiers"/> takes.
     /// </para>
     /// </summary>
     [Fact]
@@ -826,9 +829,6 @@ public class EncoderTypeContextTests : IDisposable
 
             pure NotBelow(w: Duration, floor: Duration): Boolean
               verify "not below" { ("PT1H", "PT0S") == true }
-              proof "an instant binding fills no window slot" forall (i: Instant, f: Duration) {
-                (i, f) == true
-              }
               proof "a window literal fills a window slot" forall (f: Duration) where (f <= "PT1H") {
                 ("PT1H", f) == true
               }
@@ -837,11 +837,45 @@ public class EncoderTypeContextTests : IDisposable
             }
             """);
 
-        Assert.Equal(
-            VerificationState.Refused, Single(run, "an_instant_binding_fills").State);
-        // The twin the exception exists for.
+        // The twin the AST-level exception exists for: a literal SPELLED at the
+        // slot's own type still discharges, so the guard is not "refuse every
+        // literal".
         Assert.Equal(
             VerificationState.Verified, Single(run, "a_window_literal_fills").State);
+    }
+
+    /// <summary>
+    /// The binding arm, at both tiers. #835 refuses an <c>Instant</c> binding
+    /// in a <c>Duration</c> slot at analysis; the encoder refuses the same row
+    /// on the route that never runs an analyzer, and dropping either would
+    /// leave one of the two open.
+    /// </summary>
+    [Fact]
+    public void AnInstantBindingInAWindowSlot_IsRefusedAtBothTiers()
+    {
+        const string source = """
+            module Test.SlotWideningBinding
+
+            pure NotBelow(w: Duration, floor: Duration): Boolean
+              verify "not below" { ("PT1H", "PT0S") == true }
+              proof "an instant binding fills no window slot" forall (i: Instant, f: Duration) {
+                (i, f) == true
+              }
+            {
+              return w >= floor;
+            }
+            """;
+
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
+        Assert.Contains(
+            Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch);
+
+        var fn = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>()
+            .Single(f => f.ProofBlocks.Count > 0);
+        Assert.Equal(
+            ProofDischargeEngine.Outcome.Refused,
+            ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module).Outcome);
     }
 
     /// <summary>

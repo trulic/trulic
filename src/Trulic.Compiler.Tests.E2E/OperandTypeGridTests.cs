@@ -94,6 +94,10 @@ public class OperandTypeGridTests
         835,
         "a scalar slot asks no compatibility question, so an unaccepted pair reaches the host");
 
+    private static readonly Reason SlotRuleRefusal = new Spec(
+        "3.1",
+        "a scalar slot takes its own type or a wider number, and the language refuses every other pair");
+
     private static readonly Reason GenericEqualitySite = new Defect(
         789, "the row's `==` lowers through one generic equality");
 
@@ -428,25 +432,95 @@ public class OperandTypeGridTests
             return Breaks("invariant-violation CS0173", "merge-common-type", MissingSlotRule);
         }
 
-        if (literal && LiteralAtASlot.TryGetValue(pair, out var targetTyped))
-        {
-            return targetTyped == "clean"
-                ? TargetTyped(pair)
-                : Breaks(targetTyped, LiteralTextFamily(targetTyped), LiteralTextRule);
-        }
-        if (SlotAccepts.Contains(pair))
+        // The LANGUAGE answers a declared slot now (#835), so `clean` is the
+        // fallthrough here and the refusal is what the table names — the first
+        // of the two forms AGENTS.md describes, which is what this position's
+        // rules turned into when the question changed owner.
+        if (ScalarSlotFit.Accepts(left, right))
             return AcceptedAt(pair);
 
-        return position switch
+        // A CONSTANT still target-types, and only where the emitter can spell
+        // it there: a number into a numeric slot, a string literal into one of
+        // the scalars it spells. Its own type is not the slot question, so the
+        // literal rules answer instead.
+        if (literal && ConstantTargetTypes(left, right))
         {
-            "callee-return" or "body-let" or "transition-update" => HostExplicitOnly.Contains(pair)
-                ? Breaks("invariant-violation CS0266", "slot-assignment-explicit-only", MissingSlotRule)
-                : Breaks("invariant-violation CS0029", "slot-assignment", MissingSlotRule),
-            "callee-argument" or "verify-row-slot" or "construction-field" or "example-value" =>
-                Breaks("invariant-violation CS1503", "slot-argument", MissingSlotRule),
-            _ => throw new ArgumentOutOfRangeException(nameof(position), position, "No slot code"),
-        };
+            if (LiteralAtASlot.TryGetValue(pair, out var targetTyped))
+            {
+                return targetTyped == "clean"
+                    ? TargetTyped(pair)
+                    : Breaks(targetTyped, LiteralTextFamily(targetTyped), LiteralTextRule);
+            }
+            return TargetTyped(pair);
+        }
+
+        if (feed == "literal" && SpellingsTheBinderDoesNotType.Contains(left))
+        {
+            return Breaks(HostSlotCode(position), "slot-value-untypeable", UntypedSpelling);
+        }
+
+        return Breaks(
+            "rejected " + DiagnosticCodes.ScalarSlotTypeMismatch, "slot-type-mismatch",
+            SlotRuleRefusal);
     }
+
+    /// <summary>What the host says at a slot position when no Trulic rule
+    /// answers: an assignment and an argument fail with different codes, and a
+    /// cell that moves between them says something new about the emitted
+    /// shape.</summary>
+    private static string HostSlotCode(string position) => position switch
+    {
+        "callee-return" or "body-let" or "transition-update" => "invariant-violation CS0029",
+        "callee-argument" or "verify-row-slot" or "construction-field" or "example-value" =>
+            "invariant-violation CS1503",
+        _ => throw new ArgumentOutOfRangeException(nameof(position), position, "No slot code"),
+    };
+
+    /// <summary>
+    /// Whether the <c>literal</c> feed's sample reads as the SLOT's scalar
+    /// rather than as its own type. Written down here rather than read back
+    /// from <c>NumericNarrowingAnalyzer</c>, so this file supplies one side of
+    /// every literal cell and the pipeline the other.
+    /// <para>
+    /// The pairing is the emitter's: a numeric constant spells a numeric slot,
+    /// and a string literal spells <c>String</c> or one of the six scalars
+    /// <see cref="CommonEmitter.StringLiteralScalarNames"/> lists. A number at a
+    /// <c>Date</c> slot spells nothing, so it is the slot rule's after all.
+    /// </para>
+    /// </summary>
+    private static bool ConstantTargetTypes(string left, string right) => left switch
+    {
+        "String" => right == "String"
+            || CommonEmitter.StringLiteralScalarNames.Contains(right, StringComparer.Ordinal),
+        "Boolean" => right == "Boolean",
+        // A whole-number constant spells any numeric slot; a fractional one
+        // spells only a `Decimal`. `1.50` at an `Int32` slot is CS0266 today,
+        // so it never target-typed.
+        "Int32" or "Int64" or "Integer" => right is "Decimal" or "Int32" or "Int64" or "Integer",
+        "Decimal" => right == "Decimal",
+        _ => false,
+    };
+
+    /// <summary>
+    /// The names whose <c>literal</c> feed is a spelling
+    /// <c>ExpressionTypes.ResolveDeclaredType</c> does not resolve — a static
+    /// member access (<c>Zone.Utc</c>) and an intrinsic constructor
+    /// (<c>Bytes.FromHex(…)</c>). The slot rule needs a positive determination
+    /// on the VALUE, so it declines there and the host answers.
+    /// <para>
+    /// Recorded as its own family rather than folded into the host-refusal
+    /// ones. "The rule declined" and "the rule does not exist" are different
+    /// claims, and only a separate count notices the day the binder learns
+    /// these two spellings — at which point these cells become TRULIC2115 like
+    /// every other unaccepted pair.
+    /// </para>
+    /// </summary>
+    private static readonly HashSet<string> SpellingsTheBinderDoesNotType =
+        new(StringComparer.Ordinal) { "Bytes", "Zone" };
+
+    private static readonly Reason UntypedSpelling = new Defect(
+        835,
+        "the binder resolves no type for this value's spelling, so the slot rule declines and the host answers");
 
     /// <summary>
     /// An accepted pair at a declared slot or a branch merge, separating the
@@ -652,12 +726,11 @@ public class OperandTypeGridTests
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
             ["accepted"] = 1714,
-            ["accepted-inventing-a-zone"] = 48,
+            ["accepted-inventing-a-zone"] = 12,
             ["literal-target-typed"] = 32,
             ["not-classified-here"] = 1125,
-            ["slot-assignment"] = 3134,
-            ["slot-assignment-explicit-only"] = 74,
-            ["slot-argument"] = 4008,
+            ["slot-type-mismatch"] = 7056,
+            ["slot-value-untypeable"] = 196,
             ["merge-common-type"] = 1176,
             ["equality-bytes-result"] = 52,
             ["equality-bytes-result-string-expectation"] = 4,
@@ -937,24 +1010,21 @@ public class OperandTypeGridTests
             Assert.Contains($"{x.c.Left}|{x.c.Right}", ZoneInventingPairs);
         });
 
-        var annotatedPositions = new[]
-            {
-                "branch-merge", "callee-argument", "callee-return", "body-let",
-                "verify-row-slot", "construction-field", "example-value",
-                "transition-update",
-            }
-            .OrderBy(p => p, StringComparer.Ordinal).ToList();
+        // ONE position is left. #835's slot rule refuses `DateTime|Instant` at
+        // every declared slot now, so the only cells that still invent a zone
+        // are the merge's — where the host's common-type rule, not a
+        // declaration, decides. That is the half of #835 this PR does not
+        // close, and its population is exactly this.
         Assert.Equal(
-            annotatedPositions,
+            new[] { "branch-merge" }.ToList(),
             annotated.Select(x => x.c.Position).Distinct(StringComparer.Ordinal)
                 .OrderBy(p => p, StringComparer.Ordinal).ToList());
 
-        // `Instant|DateTime` is accepted only by the merge's common-type rule;
-        // `DateTime|Instant` is accepted at every slot as well.
+        // Both directions reach it, and only through the merge.
         Assert.Equal(
-            new[] { "branch-merge" }.ToList(),
-            annotated.Where(x => x.c.Left == "Instant")
-                .Select(x => x.c.Position).Distinct(StringComparer.Ordinal).ToList());
+            new[] { "DateTime|Instant", "Instant|DateTime" }.ToList(),
+            annotated.Select(x => $"{x.c.Left}|{x.c.Right}").Distinct(StringComparer.Ordinal)
+                .OrderBy(p => p, StringComparer.Ordinal).ToList());
     }
 
     /// <summary>
@@ -990,10 +1060,47 @@ public class OperandTypeGridTests
     public static TheoryData<string, string, string> ConstructionSpelledCells()
     {
         var data = new TheoryData<string, string, string>();
-        foreach (var left in OperandTypeGrid.Names.Where(n => !BareLiteralNames.Contains(n)))
+        foreach (var left in OperandTypeGrid.Names
+            .Where(n => !BareLiteralNames.Contains(n))
+            .Where(n => !SpellingsTheBinderDoesNotType.Contains(n)))
         foreach (var right in OperandTypeGrid.Names)
             data.Add("callee-return", left, right);
         return data;
+    }
+
+    /// <summary>
+    /// The two names the theory above excludes, and the measurement that makes
+    /// the exclusion checkable rather than a convenience.
+    /// <para>
+    /// <c>Zone.Utc</c> is a static member access and <c>Bytes.FromHex(…)</c> an
+    /// intrinsic constructor, and <c>ExpressionTypes.ResolveDeclaredType</c>
+    /// resolves neither. So the slot rule declines on the literal feed and
+    /// refuses on the call feed, where the callee's declared return type
+    /// answers. Their cells still coincide in every other respect — the
+    /// difference is the RULE reaching one and not the other, which is what
+    /// <c>slot-value-untypeable</c> counts.
+    /// </para>
+    /// <para>
+    /// Asserted as a DIFFERENCE, so the day the binder learns those two
+    /// spellings this fails and asks for the exclusion to be removed rather
+    /// than leaving a stale carve-out behind.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("Bytes")]
+    [InlineData("Zone")]
+    public void ASpellingTheBinderDoesNotType_ClassifiesUnlikeItsCallFeed(string left)
+    {
+        // A slot the name does not fit, so the rule has something to say.
+        const string right = "Boolean";
+
+        var asLiteral = InvariantClassifier.ClassifySources(
+            OperandTypeGrid.Build("callee-return", left, right, "literal")).Render();
+        var asCall = InvariantClassifier.ClassifySources(
+            OperandTypeGrid.Build("callee-return", left, right, "call")).Render();
+
+        Assert.Equal("invariant-violation [CS0029]", asLiteral);
+        Assert.Equal($"rejected [{DiagnosticCodes.ScalarSlotTypeMismatch}]", asCall);
     }
 
     // ---------------------------------------------------------------------
