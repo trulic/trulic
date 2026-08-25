@@ -501,6 +501,15 @@
                     "kind": "equality",
                     "value": "ScalarClass.Unclassified"
                   }
+                },
+                {
+                  "inputs": [
+                    "\"DaylightSavingFault\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
                 }
               ]
             }

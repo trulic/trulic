@@ -171,6 +171,11 @@
 796-rejecting-callee-timeline-arithmetic
 796-window-scaled-by-a-decimal
 796-zone-projection-argument-type
+797-a-conversion-rendered-in-place
+797-a-conversion-up-on-a-receiver-with-no-label
+797-a-daylight-saving-gap-in-both-directions
+797-a-daylight-saving-overlap-in-both-directions
+797-a-declared-daylight-saving-fault
 827-civil-component-of-a-date
 828-a-duration-literal-in-a-where-clause
 834-parenless-intrinsic-on-its-own-receiver

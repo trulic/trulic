@@ -681,7 +681,7 @@ component, because a `Date` and a `Time` carry a calendar label already.
 | :--- | :--- |
 | `Date` | `.Year` `.Month` `.Day` `.DayOfWeek` `.DayOfYear` `.startOfMonth` `.endOfMonth` `.daysInMonth` `.daysUntil(Date)` |
 | `Time` | `.Hour` `.Minute` `.Second` |
-| `DateTime` | `.Date` `.Time` `.startOfDay` |
+| `DateTime` | `.Date` `.Time` `.startOfDay` `.at(Zone)` `.atEarlier(Zone)` `.atLater(Zone)` |
 
 `today.daysUntil(due)` counts the calendar days from the receiver to the
 argument. It is total and exact, and it is negative when the argument is the
@@ -697,8 +697,77 @@ of one. So a rule that computes over a component runs and is verified by its
 
 A call-spelled member on a receiver the table has no row for is `TRULIC2111`.
 `.in` on a `Date`, a `Time` or a `DateTime` reports it: those types carry no
-zone already, so a projection over one names nothing. A wrong number of
-arguments is `TRULIC2112`, and an argument of the wrong type is `TRULIC2113`.
+zone already, so a projection over one names nothing. `.at`, `.atEarlier` and
+`.atLater` on an `Instant`, a `Date` or a `Time` report it too: an instant is on
+the timeline already, and a bare day or a bare clock reading names no label to
+convert. A wrong number of arguments is `TRULIC2112`, and an argument of the
+wrong type is `TRULIC2113`.
+
+**The other conversion REJECTS.** `local.at(zone)` takes a `DateTime` and gives
+the `Instant` it names in that zone. A civil label plus a zone does not always
+name one instant, so unlike the projection down it is not total:
+
+| The label | In that zone | `.at(zone)` gives |
+| :--- | :--- | :--- |
+| `2026-06-11T02:30` | happened once | that `Instant` |
+| `2026-03-29T02:30` | never happened — the clocks jumped 02:00 → 03:00 | `SkippedByDaylightSaving` |
+| `2026-10-25T02:30` | happened twice — the clocks went back 03:00 → 02:00 | `AmbiguousByDaylightSaving` |
+
+Those two kinds are the whole of `DaylightSavingFault`, a built-in error union
+available everywhere without an import, as `ExternFault` is. A zone offers no
+third way to fail: the offset in force at a label either exists once, not at
+all, or twice. Neither kind carries a payload — the kind is the answer, and the
+label and the zone are the caller's own arguments.
+
+A rule that converts upward therefore declares the channel, and the build makes
+it demonstrate BOTH kinds (§6.6.1):
+
+```trulic emit
+module Billing.Windows
+
+/// The instant a billing day starts at, in the customer's zone.
+pure StartOfBillingDay(local: DateTime, zone: Zone): Instant
+  rejects DaylightSavingFault
+  verify "a label the zone names one instant for" {
+    (DateTime("2026-06-11T02:30"), Zone.Of("Europe/Stockholm"))
+      == Instant("2026-06-11T00:30:00Z")
+    (DateTime("2026-03-29T02:30"), Zone.Of("Europe/Stockholm"))
+      rejects DaylightSavingFault.SkippedByDaylightSaving
+    (DateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"))
+      rejects DaylightSavingFault.AmbiguousByDaylightSaving
+  }
+{
+  return local.at(zone);
+}
+```
+
+Delete either rejection row and the build fails, naming the kind that lost its
+demonstration. That is Contract Rejection Obligations (§6.6.1), and it is what
+separates this from a runtime disambiguation flag: a flag is a value a caller
+may pass and a test suite need never exercise, while the obligation makes the
+author write down a real gap label, a real overlap label, and the answer each
+one gives. [design-philosophy §6](design-philosophy.md) reads the same example
+as *Refuse Rather Than Pretend*.
+
+**Two TOTAL alternatives state a policy instead.** `local.atEarlier(zone)` and
+`local.atLater(zone)` always give an `Instant`, so a rule that uses one declares
+no channel and owes no rejection row.
+
+| The label | `.atEarlier(zone)` | `.atLater(zone)` |
+| :--- | :--- | :--- |
+| happened once | that `Instant` | the same `Instant` |
+| happened twice | the first of the two, before the clocks went back | the second |
+| never happened | the label shifted BACK past the jump | the label shifted FORWARD past it |
+
+They agree on every label that is neither skipped nor ambiguous, which is almost
+every label. Choosing between them is a business decision — an appointment
+window opening earlier or later — and writing one of them down is how the rule
+records that the decision was made.
+
+A `DateTime` still does not fit an `Instant` slot (`TRULIC2115`, below). The
+conversion is a spelling an author writes, never one the compiler supplies: the
+host's implicit conversion reads the machine's zone and moves the value, and a
+stated `Zone` is what makes the conversion honest.
 
 **A `Zone` arrives as a parameter**, and three constructors build one.
 
@@ -800,8 +869,9 @@ Nothing else fits, and two cases are worth naming. `Integer` does **not** fit an
 than a better error message — the host defines an implicit conversion between
 them that reads the machine's zone, so the value COMPILED and its ticks moved.
 Carry an `Instant` and project it down with `.in(zone)` where a civil label is
-wanted. There is no spelling that goes the other way: ADR-0029 designs
-`DateTime.at(Zone)` and the language does not have it yet.
+wanted. Going the other way is written out: `.at(zone)` above, or one of its two
+total alternatives. The conversion is never implicit, because the zone is the
+part the value does not carry and the machine must not supply it.
 
 A bare CONSTANT is not this rule's question, because it target-types: `42` at a
 `Decimal` slot is a number, `-42` at an `Int32` slot is that `Int32`, and
@@ -996,9 +1066,10 @@ of ONE of those names. Everything else over them is `TRULIC2107`:
   which #798 delivers.
 - `Date + Duration`, `Time + Duration` and `DateTime + Duration` are refused, in
   either operand order. A calendar label is not on the timeline, so an exact
-  window does not shift it. Add the `Duration` to an `Instant` instead — and
-  note that the language defines no conversion up from a label to reach one, so
-  a value that has to move needs to arrive as an `Instant`.
+  window does not shift it. Add the `Duration` to an `Instant` instead. A
+  `DateTime` reaches one with `.at(zone)` (§3.1); a `Date` and a `Time` name no
+  label complete enough to convert, so a value of either that has to move needs
+  to arrive as an `Instant`.
 - `Time - Time` and `DateTime - DateTime` are refused. A `Time` carries no date
   and a `DateTime` carries no zone, so the window between two of either is not a
   fixed number of ticks. Subtract two `Instant` values for a window.
@@ -2334,6 +2405,9 @@ that spelling. A `Zone`-typed value receiver is #739's open route instead.
 | `add` | List / Map | Append an element / insert an entry, returning a new collection |
 | `all` | List | Every element matches a predicate → `Boolean` |
 | `any` | List | Some element matches a predicate → `Boolean` |
+| `at` | DateTime | The instant a civil label names in an explicit `Zone` → `Instant`; REJECTS `SkippedByDaylightSaving` and `AmbiguousByDaylightSaving`, because a gap label never happened and an overlap label happened twice (ADR-0029) |
+| `atEarlier` | DateTime | The EARLIER instant a civil label could name in an explicit `Zone` → `Instant`; total, and equal to `atLater` wherever the label is neither skipped nor ambiguous (ADR-0029) |
+| `atLater` | DateTime | The LATER instant a civil label could name in an explicit `Zone` → `Instant`; total, and the mirror of `atEarlier` (ADR-0029) |
 | `contains` | List / String | Membership test (List) / ordinal substring test (String, §3.1.2) → `Boolean` |
 | `containsKey` | Map | Key-presence test → `Boolean` |
 | `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |

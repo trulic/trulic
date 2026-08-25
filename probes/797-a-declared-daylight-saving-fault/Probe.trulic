@@ -1,0 +1,41 @@
+module Probe
+
+rationale {
+  A module declares an error of the built-in channel's name.
+
+  `Zone`, `DayOfWeek`, `Locale` and `ExternFault` all have this arm already:
+  the DECLARATION wins wherever a consumer answers from the declaration index,
+  and the emitted C# still names the runtime type wherever the ABI answers.
+  #653 is the family and #812 tracks the imported half. This pins where the new
+  channel lands in it rather than leaving it to be discovered.
+
+  The rule below converts upward and declares the local error, so the two
+  disagree: the conversion produces `Trulic.Runtime.DaylightSavingFault` and
+  the signature resolves to `Probe.DaylightSavingFault`. Analysis compares the
+  two by NAME and accepts; Roslyn compares them by identity and reports CS0029.
+
+  Measured by #797, which added the fourth name to the family. The rule this
+  tier held to was that a tier must not ADD an instance of a known defect
+  family — and this is not an addition, it is the same instance every built-in
+  name already has. Closing it is #653's scalar-ABI half.
+}
+
+error DaylightSavingFault {
+  SkippedByDaylightSaving
+  AmbiguousByDaylightSaving
+}
+
+/// A conversion up, against a locally declared channel of the same name.
+pure MomentOf(local: DateTime, zone: Zone): Instant
+  rejects DaylightSavingFault
+  verify "a label the zone names one instant for" {
+    (DateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm"))
+      == Instant("2026-06-11T00:30:00Z")
+    (DateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
+      rejects DaylightSavingFault.SkippedByDaylightSaving
+    (DateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
+      rejects DaylightSavingFault.AmbiguousByDaylightSaving
+  }
+{
+  return local.at(zone);
+}

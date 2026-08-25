@@ -83,7 +83,10 @@ Trulic code lives in three tiers with distinct stability and import rules. Keepi
 from a release `Trulic.Runtime` embeds rather than from the host
 ([ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)). The
 release is vendored with `src/Trulic.Runtime/Tzdb/pack-tzdb.py`, and the
-emitted verification manifest names the version.
+emitted verification manifest names the version. `DayOfWeek` and
+`DaylightSavingFault` are intrinsics for the same reason: each is a closed
+union with no declaration to import, and the second is the channel a conversion
+from a civil label up to the timeline rejects on.
 
 **Where does X go?**
 

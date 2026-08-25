@@ -120,6 +120,7 @@ through unnoticed.
   - `"Length"` == ScalarClass.Unclassified
   - `"Volume"` == ScalarClass.Unclassified
   - `"ExternFault"` == ScalarClass.Unclassified
+  - `"DaylightSavingFault"` == ScalarClass.Unclassified
 
 ### `pure ClassOfLiteral(kind: String): ScalarClass`
 

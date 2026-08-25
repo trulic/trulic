@@ -1206,6 +1206,69 @@ range, so the difference of two instants cannot leave it.
 the zero window. You can also state the claim between two parameters. #828
 records the gap, and it covers every timeline literal, not the window alone.
 
+### 17.4 Going up: a label plus a zone is not always an instant
+
+ADR-0029 added the conversion UP, and it rejects. Before it, a rule that held a
+civil label and needed a point on the timeline had no spelling at all — the
+value had to arrive as an `Instant`. The host has a spelling, and that is the
+problem: `System.DateTime` converts to `DateTimeOffset` implicitly by reading
+`TimeZoneInfo.Local`, so the same brownfield line answers differently on two
+machines.
+
+| Before | After | Why |
+| :--- | :--- | :--- |
+| a host implicit `DateTime` → `DateTimeOffset` | `local.at(zone)` | The zone is stated, and the machine never supplies it. |
+| a host `TimeZoneInfo.ConvertTimeToUtc`, which throws on a gap | `rejects DaylightSavingFault` | The failure is a value the caller handles, not an exception. |
+| a host conversion that silently picks standard time in an overlap | `AmbiguousByDaylightSaving` | Neither of the two instants is an answer the caller stated. |
+| a host `TimeZoneInfo.IsInvalidTime` / `IsAmbiguousTime` guard | the rejection kinds | The guard was optional. The kinds are the contract. |
+
+**Declaring the channel means demonstrating it.**
+
+```trulic ignore
+pure StartOfBillingDay(local: DateTime, zone: Zone): Instant
+  rejects DaylightSavingFault
+  verify "a label the zone names one instant for" {
+    (DateTime("2026-06-11T02:30"), Zone.Of("Europe/Stockholm"))
+      == Instant("2026-06-11T00:30:00Z")
+    (DateTime("2026-03-29T02:30"), Zone.Of("Europe/Stockholm"))
+      rejects DaylightSavingFault.SkippedByDaylightSaving
+    (DateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"))
+      rejects DaylightSavingFault.AmbiguousByDaylightSaving
+  }
+{
+  return local.at(zone);
+}
+```
+
+Both rejection rows are required, not decorative. Contract Rejection
+Obligations fail the build for a declared kind no row produces, so porting a
+host conversion forces you to find a real gap label and a real overlap label in
+the zone you actually use. That is usually the moment the calendar question
+gets answered for the first time.
+
+**Do this, in order.**
+
+1. Find every host conversion from a zoneless label to an instant. Search for
+   `ToUniversalTime`, `ConvertTimeToUtc`, `DateTimeOffset(` over a
+   `System.DateTime`, and any assignment that relies on the implicit
+   conversion.
+2. Decide, for each, what the rule should do with a label that never happened
+   or happened twice. There are only three answers: reject, take the earlier,
+   take the later.
+3. Write `local.at(zone)` where the answer is "reject", and declare
+   `rejects DaylightSavingFault`.
+4. Write `local.atEarlier(zone)` or `local.atLater(zone)` where the answer is a
+   policy. Both are total, so the rule declares no channel.
+5. Add the two rejection rows for every rule that took step 3. Pick the gap and
+   overlap dates from the zone the rule runs in — a Stockholm rule and a
+   Sydney rule fail on different days.
+6. Bind the conversion with a `let` before reading a member off it. A rejecting
+   call propagates where a statement can carry it.
+
+**A `DateTime` still does not fit an `Instant` slot** (`TRULIC2115`). That is
+deliberate and it does not change here: the conversion is a spelling an author
+writes, never one the compiler supplies.
+
 ## Next Steps
 
 - [Language Reference](language-reference.md) — full syntax and type system specification

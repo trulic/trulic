@@ -77,6 +77,7 @@ public class DocsSnippetsCompilationTests
     private static readonly string[] ExpectedEmitGatedBlocks =
     [
         "docs/getting-started.md#Commerce.Orders",
+        "docs/language-reference.md#Billing.Windows",
         "docs/language-reference.md#Docs.Booking",
         "docs/language-reference.md#Docs.BookingNow",
         "docs/language-reference.md#Docs.ContextualVerification",
