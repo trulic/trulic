@@ -1,3 +1,6 @@
+468-a-match-handled-conversion-under-another-channel
+468-a-rejecting-call-rendered-in-place
+468-match-handles-a-rejecting-call
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias
@@ -171,7 +174,6 @@
 796-rejecting-callee-timeline-arithmetic
 796-window-scaled-by-a-decimal
 796-zone-projection-argument-type
-797-a-conversion-rendered-in-place
 797-a-conversion-up-on-a-receiver-with-no-label
 797-a-daylight-saving-gap-in-both-directions
 797-a-daylight-saving-overlap-in-both-directions

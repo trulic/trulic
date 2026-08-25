@@ -97,9 +97,9 @@ public static class ScalarSlotFit
         ("DateTime", "Instant") =>
             "a `DateTime` carries no zone, so it names no point on the timeline. The host would "
             + "convert it by reading the machine's zone, which moves the value. Write "
-            + "`.at(zone)` with a `Zone` the caller supplies, and handle the two kinds it "
-            + "rejects — a label inside a daylight-saving gap never happened, and one inside an "
-            + "overlap happened twice. `.atEarlier(zone)` and `.atLater(zone)` state a policy "
+            + "`.at(zone)` with a `Zone` the caller supplies and declare "
+            + "`rejects DaylightSavingFault`, which carries the two kinds a gap label and an "
+            + "overlap label produce. `.atEarlier(zone)` and `.atLater(zone)` state a policy "
             + "instead and are total",
         ("Instant", "DateTime") =>
             "an `Instant` is a point on the timeline and a `DateTime` is a label with no zone. "

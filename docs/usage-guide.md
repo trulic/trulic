@@ -1263,8 +1263,35 @@ moment the calendar question gets answered for the first time.
 5. Add the two rejection rows for every rule that took step 3. Pick the gap and
    overlap dates from the zone the rule runs in — a Stockholm rule and a
    Sydney rule fail on different days.
-6. Bind the conversion with a `let` before reading a member off it. A rejecting
-   call propagates where a statement can carry it.
+6. Bind the conversion with a `let` before reading a member off it. Rendering a
+   rejecting call in place loses both its rejection and its value —
+   `probes/468-a-rejecting-call-rendered-in-place` reproduces it, over an
+   ordinary rejecting call as well as over this one, and #468 owns the fix.
+
+**What a caller can do with the fault today.** There are two spellings, and
+handling the kinds in place is not one of them:
+
+```trulic ignore
+/// PROPAGATE. The caller states the same channel and the kinds travel up.
+pure BillingWindowStart(local: DateTime, zone: Zone): Instant
+  rejects DaylightSavingFault
+{
+  return StartOfBillingDay(local, zone);
+}
+
+/// CHOOSE. No channel, because the rule states which of the two it wants.
+pure BillingWindowStartOrEarlier(local: DateTime, zone: Zone): Instant
+{
+  return local.atEarlier(zone);
+}
+```
+
+`match local.at(zone) { SkippedByDaylightSaving => … }` is not the third option.
+The match subject types to the SUCCESS type, so the arms name nothing and the
+emitted C# does not compile —
+`probes/468-match-handles-a-rejecting-call` reproduces it, over an ordinary
+rejecting call too. Propagate the kinds to a boundary that can answer them, or
+state a policy with `.atEarlier` / `.atLater`.
 
 **A `DateTime` still does not fit an `Instant` slot** (`TRULIC2115`). That is
 deliberate and it does not change here: the conversion is a spelling an author

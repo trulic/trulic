@@ -15,9 +15,15 @@ rationale {
   which is why both spellings sit here. Binding first is the spelling that
   works, and it is here too so the pair is a difference rather than a claim.
 
-  `compile check` passes and the emitted C# compiles, so the status is clean.
-  What is wrong is the ANSWER, and the verify rows above each rule state the
-  right one — so `compile verify` is where this reads as a failure.
+  `compile check` passes and the emitted C# compiles, so the status is clean:
+  the corpus classifies against the invariant "if `compile check` passes, the
+  emitted C# compiles", and that invariant holds here. What is wrong is the
+  ANSWER, which no status word covers. The verify rows above each rule state
+  the right one, so `compile verify` is where this reads as a failure — six of
+  the twelve rows, measured.
+
+  #468 owns the rejection call graph, which is the defect this reproduces.
+  #797 delivered the conversion and is not it.
 }
 
 error MathError {
