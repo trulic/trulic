@@ -148,13 +148,6 @@ public static class TemporalMembers
         Table.Where(m => m.Name == name).Select(m => m.Receiver).Distinct().ToList();
 
     /// <summary>
-    /// The error union a member REJECTS with, or null when it is total. Asked
-    /// of the table so no consumer writes down which member converts upward.
-    /// </summary>
-    public static string? RejectsOf(string? receiverBase, string? name) =>
-        Of(receiverBase, name)?.Rejects;
-
-    /// <summary>
     /// The rejection kinds a member can produce — the variants of the union it
     /// rejects with, read from the runtime type that declares them. Empty for a
     /// total member.
@@ -165,16 +158,9 @@ public static class TemporalMembers
     /// </para>
     /// </summary>
     public static IReadOnlyList<string> RejectionKindsOf(string? receiverBase, string? name) =>
-        RejectsOf(receiverBase, name) is { } union
+        Of(receiverBase, name)?.Rejects is { } union
             ? VariantDomains.BuiltInErrorVariantNames(union)
             : [];
-
-    /// <summary>Every error union some row rejects with, so a consumer
-    /// registers the set rather than one name at a time.</summary>
-    public static IReadOnlyCollection<string> RejectedUnions { get; } =
-        new HashSet<string>(
-            Table.Where(m => m.Rejects is not null).Select(m => m.Rejects!),
-            System.StringComparer.Ordinal);
 
     /// <summary>The receiver type names this table answers for.</summary>
     public static IReadOnlyCollection<string> ReceiverTypes { get; } =
