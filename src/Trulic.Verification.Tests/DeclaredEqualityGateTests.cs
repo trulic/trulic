@@ -100,6 +100,7 @@ public class DeclaredEqualityGateTests : IDisposable
         // A rejection channel, never a parameter type, so `==` over it is not
         // expressible in the shape this gate uses.
         ["ExternFault"] = "an error type, not a value type a parameter can take",
+        ["DaylightSavingFault"] = "an error type, not a value type a parameter can take",
         // Covered as instantiations over Bytes below, which is the only
         // instantiation that can hide a reference comparison.
         ["List"] = "covered over Bytes by AGenericContainerOverBytes_ComparesByContent",

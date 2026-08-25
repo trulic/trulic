@@ -185,14 +185,17 @@ public static class TemporalArithmeticAnalyzer
     /// Where a defined row does the job the remedy names it, and following it
     /// lands on a program that compiles.
     /// <para>
-    /// Two of these operations have no defined row and the remedy says so
+    /// One of these operations has no defined row and the remedy says so
     /// rather than naming a spelling that does not exist: shifting a calendar
-    /// label by months or days needs a <c>CalendarDuration</c> (#798), and
-    /// reaching the timeline from a zoneless label needs the upward zone
-    /// conversion ADR-0029 designs. Neither type nor spelling is in
-    /// <c>SymbolTable.BuiltInTypeNames</c> or <see cref="TemporalMembers"/>
-    /// today, so a remedy that told an author to write one would refuse at the
-    /// next compile — an expensive answer for an error nothing can suppress.
+    /// label by months or days needs a <c>CalendarDuration</c>, which is not in
+    /// <c>SymbolTable.BuiltInTypeNames</c> today (#798), so a remedy that told
+    /// an author to write one would refuse at the next compile — an expensive
+    /// answer for an error nothing can suppress.
+    /// </para>
+    /// <para>
+    /// Reaching the timeline FROM a zoneless <c>DateTime</c> is a defined row
+    /// since #797, so the remedy for shifting one names it. A <c>Date</c> and a
+    /// <c>Time</c> still have no way up, and their remedy still says so.
     /// </para>
     /// </summary>
     private static string Remedy(string op, string left, string right) => (op, left, right) switch
@@ -260,10 +263,18 @@ public static class TemporalArithmeticAnalyzer
     {
         if (string.Equals(other, "Duration", System.StringComparison.Ordinal))
         {
-            return $"{Article(civil, capital: true)} `{civil}` is not on the timeline, so an "
-                + "exact window does not shift it. Add the `Duration` to an `Instant` instead — "
-                + $"this language defines no conversion up from a `{civil}` yet, and no "
-                + "`CalendarDuration` for month and day arithmetic (#798)";
+            // A `DateTime` has a way up (#797) and the other two labels do not,
+            // so each remedy names what its own receiver can actually write.
+            return string.Equals(civil, "DateTime", System.StringComparison.Ordinal)
+                ? "A `DateTime` is not on the timeline, so an exact window does not shift it. "
+                    + "Convert the label with `.at(zone)` — or `.atEarlier(zone)` / "
+                    + "`.atLater(zone)` — and add the `Duration` to that `Instant`. Month and "
+                    + "day arithmetic needs a `CalendarDuration`, which this language does not "
+                    + "yet have (#798)"
+                : $"{Article(civil, capital: true)} `{civil}` is not on the timeline, so an "
+                    + "exact window does not shift it. Add the `Duration` to an `Instant` "
+                    + $"instead — this language defines no conversion up from a `{civil}`, and "
+                    + "no `CalendarDuration` for month and day arithmetic (#798)";
         }
         if (IsCivil(other) || string.Equals(other, "Instant", System.StringComparison.Ordinal))
         {

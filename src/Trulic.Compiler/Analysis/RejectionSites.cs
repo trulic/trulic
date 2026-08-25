@@ -216,7 +216,7 @@ internal static class RejectionSites
     /// <summary>Reference-identity comparer so a value-equality record (every
     /// AST node) can key a set on node identity rather than structural
     /// equality.</summary>
-    private sealed class ReferenceComparer<T> : IEqualityComparer<T> where T : class
+    internal sealed class ReferenceComparer<T> : IEqualityComparer<T> where T : class
     {
         public static readonly ReferenceComparer<T> Instance = new();
         public bool Equals(T? a, T? b) => ReferenceEquals(a, b);

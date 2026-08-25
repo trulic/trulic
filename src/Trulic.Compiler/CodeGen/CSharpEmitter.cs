@@ -102,11 +102,12 @@ public static class CSharpEmitter
         // the maps hold are the ones the emitter sees. Both are built where
         // names RESOLVE, because a module may declare a callable named
         // `DateTime` and own that call.
-        var (spellings, operands, timeComponents) =
+        var (spellings, operands, timeComponents, timeRejections) =
             Analysis.ScalarLiteralOperands.EmitMaps(module, allModules ?? [module]);
         ExpressionEmitter.SetScalarLiteralSpellings(spellings);
         ExpressionEmitter.SetScalarLiteralOperandTypes(operands);
         ExpressionEmitter.SetTemporalMemberShapes(timeComponents);
+        ExpressionEmitter.SetTemporalMemberRejections(timeRejections);
         // The question here is what the EMITTED C# resolves, so it asks who
         // owns the C# name. A `trait DayOfWeek` lands as `IDayOfWeek` and a
         // `tag DayOfWeek` as `DayOfWeekAttribute`, so neither owns it (#795).

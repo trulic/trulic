@@ -14,6 +14,16 @@ public sealed partial class TypeChecker
 
     private readonly SymbolTable _symbols;
     private readonly IReadOnlyList<ModuleDecl>? _allModules;
+
+    /// <summary>
+    /// The civil conversions this module carries (#797). A <c>.at(zone)</c> is
+    /// a rejecting operation with no callee to resolve, so the call-graph walk
+    /// below asks <see cref="TemporalRejectionSites"/> for it instead of a
+    /// function index — the same site set <see cref="ContractValidator"/> and
+    /// the emitter read.
+    /// </summary>
+    private IReadOnlyDictionary<CallExpr, TemporalMembers.Member> _conversions =
+        new Dictionary<CallExpr, TemporalMembers.Member>();
     private readonly IReadOnlyDictionary<string, SymbolTable>? _symbolTables;
     private readonly List<Diagnostic> _diagnostics = new();
     private readonly HashSet<string> _typeParamsInScope = new();
@@ -92,6 +102,8 @@ public sealed partial class TypeChecker
         }
 
         // Rejection call-graph analysis: check rejection type compatibility across calls
+        _conversions = TemporalRejectionSites.Collect(
+            module, ModuleAnalysis.Build(module, _allModules ?? [module]));
         CheckRejectionCallGraph(module);
         CheckProjectionRejections(module);
 
@@ -888,6 +900,36 @@ public sealed partial class TypeChecker
                         func.Location));
                 }
             }
+
+            foreach (var (call, member) in
+                TemporalRejectionSites.Under(func.Body, _conversions))
+            {
+                if (handledSites.Contains(call))
+                    continue;
+
+                var written = $".{member.Name}({member.Argument?.ToLowerInvariant()})";
+                if (func.Rejects is null)
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.UnhandledRejection,
+                        $"Function '{func.Name}' converts a `{member.Receiver}` upward with "
+                        + $"`{written}`, which rejects '{member.Rejects}', but '{func.Name}' does "
+                        + "not declare a rejects clause",
+                        DiagnosticSeverity.Error,
+                        call.Location));
+                }
+                else if (!string.Equals(
+                    func.Rejects.Name, member.Rejects, StringComparison.Ordinal))
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.IncompatibleRejection,
+                        $"Function '{func.Name}' rejects '{func.Rejects.Name}' but converts a "
+                        + $"`{member.Receiver}` upward with `{written}`, which rejects "
+                        + $"'{member.Rejects}'; use match to handle the rejection",
+                        DiagnosticSeverity.Error,
+                        call.Location));
+                }
+            }
         }
     }
 
@@ -1111,6 +1153,30 @@ public sealed partial class TypeChecker
                     + $"'{written}' which rejects '{channels.Callee}'; use match to handle the rejection",
                     DiagnosticSeverity.Error,
                     callSite.Call.Location));
+            }
+        }
+
+        foreach (var (call, member) in TemporalRejectionSites.Under(body, _conversions))
+        {
+            if (handled.Contains(call))
+                continue;
+
+            var written = $"`.{member.Name}(…)` on a `{member.Receiver}`";
+            if (contract is null)
+            {
+                _diagnostics.Add(NoContract(projection, where,
+                    $"converts upward with {written}, which rejects '{member.Rejects}'",
+                    member.Rejects!, call.Location, site is null));
+            }
+            else if (!string.Equals(contract.Name, member.Rejects, StringComparison.Ordinal))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.IncompatibleRejection,
+                    $"Projection '{projection.Name}' rejects '{contract.Name}' but {where} "
+                    + $"converts upward with {written}, which rejects '{member.Rejects}'; "
+                    + "use match to handle the rejection",
+                    DiagnosticSeverity.Error,
+                    call.Location));
             }
         }
     }

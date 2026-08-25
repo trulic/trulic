@@ -265,7 +265,7 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
         {
             var validator = new ContractValidator(tables[module.Name]);
-            AddModuleDiagnostics(module.Name, validator.Validate(module));
+            AddModuleDiagnostics(module.Name, validator.Validate(module, rewrittenModules));
         }
 
         // Phase 5: transition exhaustiveness

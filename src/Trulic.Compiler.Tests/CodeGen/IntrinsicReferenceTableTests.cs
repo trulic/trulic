@@ -52,6 +52,9 @@ public class IntrinsicReferenceTableTests
             ["toUpper"] = ("String", "Uppercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2)"),
             ["in"] = ("Instant", "The civil label an instant carries in an explicit `Zone` → `DateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029)"),
             ["daysUntil"] = ("Date", "The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029)"),
+            ["at"] = ("DateTime", "The instant a civil label names in an explicit `Zone` → `Instant`; REJECTS `SkippedByDaylightSaving` and `AmbiguousByDaylightSaving`, because a gap label never happened and an overlap label happened twice (ADR-0029)"),
+            ["atEarlier"] = ("DateTime", "The EARLIER instant a civil label could name in an explicit `Zone` → `Instant`; total, and equal to `atLater` wherever the label is neither skipped nor ambiguous (ADR-0029)"),
+            ["atLater"] = ("DateTime", "The LATER instant a civil label could name in an explicit `Zone` → `Instant`; total, and the mirror of `atEarlier` (ADR-0029)"),
         };
 
     [Fact]

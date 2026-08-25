@@ -48,14 +48,14 @@ public class BuiltInVariantRenderingTests
     }
 
     /// <summary>
-    /// The derivation reaches all three unions the runtime declares. Without
-    /// this the sweep could pass over an empty or partial axis.
+    /// The derivation reaches every union the runtime declares. Without this
+    /// the sweep could pass over an empty or partial axis.
     /// </summary>
     [Fact]
     public void TheMarker_ReachesEveryBuiltInUnion()
     {
         Assert.Equal(
-            ["DayOfWeek", "InvalidStateError", "Locale"],
+            ["DayOfWeek", "DaylightSavingFault", "InvalidStateError", "Locale"],
             BuiltInUnions().Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray());
     }
 

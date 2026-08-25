@@ -373,6 +373,30 @@ public static class ExpressionEmitter
         IReadOnlyDictionary<Analysis.TemporalMembers.Site, string>? shapesBySite) =>
         _temporalMembers = shapesBySite;
 
+    /// <summary>
+    /// The error union each REJECTING time member at a site produces (#797).
+    /// Its shape lowers to a <c>Result&lt;T, E&gt;</c>, so the statement
+    /// emitters below unwrap it exactly as they unwrap a call to a rejecting
+    /// function — a `let` binds the value and returns the error, and a `return`
+    /// passes the whole result through.
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<Analysis.TemporalMembers.Site, string>? _temporalRejects;
+
+    /// <summary>Registers the map above. Null clears it.</summary>
+    public static void SetTemporalMemberRejections(
+        IReadOnlyDictionary<Analysis.TemporalMembers.Site, string>? unionsBySite) =>
+        _temporalRejects = unionsBySite;
+
+    /// <summary>The error union this node's conversion rejects with, or null
+    /// when it names no rejecting member.</summary>
+    private static string? TemporalRejectsOf(AstNode node) =>
+        _temporalRejects is { } unions
+        && unions.TryGetValue(
+            new Analysis.TemporalMembers.Site(node.Location, node.End, 0), out var union)
+            ? union
+            : null;
+
     /// <summary>The C# shape this node's <paramref name="segment"/> lowers to,
     /// or null when the segment names no time component.</summary>
     private static string? TemporalShapeOf(AstNode node, int segment) =>
@@ -1456,7 +1480,18 @@ public static class ExpressionEmitter
     private static bool IsSameTypeRejectingCall(AstNode value,
         string? currentErrorType, IReadOnlyDictionary<string, string>? rejectingFunctions)
     {
-        if (currentErrorType is null || rejectingFunctions is null)
+        if (currentErrorType is null)
+            return false;
+        // A civil conversion is a rejecting operation with no callee to look up
+        // (#797). Its channel comes from the site map, which the analysis tier
+        // filled from the same table the shape came from — so the wrapper and
+        // the lowering can never disagree about which sites are Results.
+        if (value is CallExpr { Target: MemberAccessExpr } conversion
+            && TemporalRejectsOf(conversion) is { } union)
+        {
+            return string.Equals(union, currentErrorType, StringComparison.Ordinal);
+        }
+        if (rejectingFunctions is null)
             return false;
         if (value is not CallExpr call)
             return false;

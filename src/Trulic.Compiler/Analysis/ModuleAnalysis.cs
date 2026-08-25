@@ -326,6 +326,8 @@ internal sealed class ModuleAnalysis
         // (catch-all) or Refused instead of checked. Last, so a same-named
         // declared variant keeps its first-wins/poison behaviour.
         yield return VariantDomains.ExternFaultDomain(scope);
+        foreach (var builtIn in VariantDomains.BuiltInErrorDomains)
+            yield return builtIn;
         foreach (var builtIn in VariantDomains.BuiltInUnionDomains)
             yield return builtIn;
     }

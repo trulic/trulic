@@ -46,7 +46,11 @@ public sealed class SymbolTable
     /// by zero is a defect (ADR-0009), so <c>DivisionError</c> is not a built-in.</summary>
     private static readonly HashSet<string> BuiltInErrorNames = new()
     {
-        "ExternFault"
+        "ExternFault",
+        // The channel a civil conversion rejects on (#797, ADR-0029). Closed
+        // at two kinds: a label either exists once in a zone, or not at all,
+        // or twice.
+        "DaylightSavingFault"
     };
 
     /// <summary>

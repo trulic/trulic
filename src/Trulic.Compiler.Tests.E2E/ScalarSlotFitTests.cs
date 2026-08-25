@@ -103,38 +103,78 @@ public class ScalarSlotFitTests
 
         Assert.Contains("`DateTime`", hit.Message, StringComparison.Ordinal);
         Assert.Contains("`Instant`", hit.Message, StringComparison.Ordinal);
-        Assert.Contains(".in(zone)", hit.Message, StringComparison.Ordinal);
+        Assert.Contains(".at(zone)", hit.Message, StringComparison.Ordinal);
         Assert.Equal(2, hit.Location.Line);
     }
 
     /// <summary>
-    /// The zone remedy names the projection the language HAS. It named
-    /// <c>.at(zone)</c>, which ADR-0029 designs and
-    /// <see cref="TemporalMembers"/> does not carry — an author following it
-    /// reached TRULIC2002, "Member call 'at' is not a Trulic intrinsic or a
-    /// known function". Both halves are measured: <c>.in(zone)</c> runs, and
-    /// no member spells the way up.
+    /// The zone remedy names a conversion the language HAS. It once named a
+    /// spelling that did not exist, and an author following it reached
+    /// TRULIC2002 — so each direction the remedies name is RUN here rather than
+    /// only read.
+    /// <para>
+    /// #797 supplied the upward direction, so the <c>DateTime</c>-in-an-
+    /// <c>Instant</c>-slot remedy now names <c>.at(zone)</c> and its two total
+    /// alternatives instead of saying no spelling exists.
+    /// </para>
     /// </summary>
-    [Fact]
-    public void TheZoneRemedy_NamesTheProjectionTheLanguageHas()
+    [Theory]
+    // Down to a label: total, so the rule needs no contract.
+    [InlineData(
+        "pure Op(at: Instant, zone: Zone): DateTime\n"
+        + "  verify \"projects\" {\n"
+        + "    (Instant(\"2026-01-20T12:00:00Z\"), Zone.Utc) == DateTime(\"2026-01-20T12:00\")\n"
+        + "  }\n"
+        + "{\n  return at.in(zone);\n}")]
+    // Up to the timeline: rejects, so the rule declares the channel and
+    // demonstrates both kinds.
+    [InlineData(
+        "pure Op(local: DateTime, zone: Zone): Instant\n"
+        + "  rejects DaylightSavingFault\n"
+        + "  verify \"converts\" {\n"
+        + "    (DateTime(\"2026-01-20T12:00\"), Zone.Utc) == Instant(\"2026-01-20T12:00:00Z\")\n"
+        + "    (DateTime(\"2026-03-29T02:30\"), Zone.Of(\"Europe/Stockholm\"))\n"
+        + "      rejects DaylightSavingFault.SkippedByDaylightSaving\n"
+        + "    (DateTime(\"2026-10-25T02:30\"), Zone.Of(\"Europe/Stockholm\"))\n"
+        + "      rejects DaylightSavingFault.AmbiguousByDaylightSaving\n"
+        + "  }\n"
+        + "{\n  return local.at(zone);\n}")]
+    // The two total alternatives, on a label that is neither skipped nor
+    // ambiguous — where they must agree.
+    [InlineData(
+        "pure Op(local: DateTime, zone: Zone): Instant\n"
+        + "  verify \"states a policy\" {\n"
+        + "    (DateTime(\"2026-01-20T12:00\"), Zone.Utc) == Instant(\"2026-01-20T12:00:00Z\")\n"
+        + "  }\n"
+        + "{\n  return local.atEarlier(zone);\n}")]
+    [InlineData(
+        "pure Op(local: DateTime, zone: Zone): Instant\n"
+        + "  verify \"states a policy\" {\n"
+        + "    (DateTime(\"2026-01-20T12:00\"), Zone.Utc) == Instant(\"2026-01-20T12:00:00Z\")\n"
+        + "  }\n"
+        + "{\n  return local.atLater(zone);\n}")]
+    public void TheZoneRemedies_NameConversionsThatRun(string rule)
     {
-        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", """
-            module Test.ZoneRemedy
-
-            pure Op(at: Instant, zone: Zone): DateTime
-              verify "projects" {
-                (Instant("2026-01-20T12:00:00Z"), Zone.Utc) == DateTime("2026-01-20T12:00")
-              }
-            {
-              return at.in(zone);
-            }
-            """)]);
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", "module Test.ZoneRemedy\n\n" + rule + "\n")]);
 
         Assert.True(outcome.Render() == "clean",
-            $"`.in(zone)` is '{outcome.Render()}'. The remedy for the zone-inventing pair names "
-            + "it, so it has to run.\n" + outcome.Detail);
+            $"a conversion the remedy names is '{outcome.Render()}', so following the remedy "
+            + "would not land on a program that compiles.\n" + outcome.Detail);
+    }
 
-        Assert.DoesNotContain(TemporalMembers.All, m => m.Name is "at" or "atEarlier" or "atLater");
+    /// <summary>
+    /// Both directions are carried by the member table, so the remedies above
+    /// name spellings the language actually defines.
+    /// </summary>
+    [Theory]
+    [InlineData("Instant", "in")]
+    [InlineData("DateTime", "at")]
+    [InlineData("DateTime", "atEarlier")]
+    [InlineData("DateTime", "atLater")]
+    public void EveryConversionTheRemediesName_IsInTheMemberTable(string receiver, string name)
+    {
+        Assert.NotNull(TemporalMembers.Of(receiver, name));
     }
 
     // -------------------------------------------------------------------------

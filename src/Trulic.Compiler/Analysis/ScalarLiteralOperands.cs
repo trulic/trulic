@@ -91,7 +91,8 @@ public static class ScalarLiteralOperands
     /// </summary>
     public static (IReadOnlyDictionary<SourceLocation, string> Spellings,
                    IReadOnlyDictionary<SourceLocation, string> Operands,
-                   IReadOnlyDictionary<TemporalMembers.Site, string> TimeComponents) EmitMaps(
+                   IReadOnlyDictionary<TemporalMembers.Site, string> TimeComponents,
+                   IReadOnlyDictionary<TemporalMembers.Site, string> TimeRejections) EmitMaps(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
@@ -108,11 +109,18 @@ public static class ScalarLiteralOperands
         // about: the members, and the window scaling. Both answer "what C# does
         // this site lower to", and each construct keeps one owner.
         var temporal = new Dictionary<TemporalMembers.Site, string>();
+        // The one member that REJECTS needs its channel at the same site, so
+        // the emitter can wrap the call in the caller's `Result` (#797).
+        var rejections = new Dictionary<TemporalMembers.Site, string>();
         foreach (var member in TemporalMembers.Collect(module, analysis))
-            temporal[member.Key] = member.Value;
+        {
+            temporal[member.Key] = member.Value.Shape;
+            if (member.Value.Rejects is { } union)
+                rejections[member.Key] = union;
+        }
         foreach (var scaling in TemporalScaling.Collect(module, analysis))
             temporal[scaling.Key] = scaling.Value;
-        return (spellings, operands, temporal);
+        return (spellings, operands, temporal, rejections);
     }
 
     private static bool IsCandidate(AstNode node) =>
