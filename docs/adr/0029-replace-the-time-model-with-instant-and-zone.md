@@ -145,7 +145,13 @@ renders into the doc artifact. A business reader then sees which zone
 
 ## The SMT sort split
 
-| Name | SMT sort | Unit | Result |
+**The `Result` column speaks for the PROOF tier only.** Whether a program is
+legal at all is [§3.1](../language-reference.md)'s answer, and the two are not
+the same: ordering two `DateTime` values is legal and compiles, and refuses
+here. #793 settled that, and the table below says which tier each row means so
+the two cannot be read as disagreeing again.
+
+| Name | SMT sort | Unit | At the proof tier |
 | :--- | :--- | :--- | :--- |
 | `Instant` | `IntSort` | ticks from the epoch | timeline arithmetic discharges |
 | `Duration` | `IntSort` | ticks | timeline arithmetic discharges |
@@ -154,6 +160,21 @@ renders into the doc artifact. A business reader then sees which zone
 | `DateTime` | `Uninterpreted` | — | equality holds; arithmetic and ordering refuse |
 | `CalendarDuration` | `Uninterpreted` | — | month work refuses |
 | `Zone` | `Uninterpreted` | — | zone work refuses |
+
+**`DateTime + Duration` is refused, and the two rows above do not disagree about
+it.** The `Duration` row promises that TIMELINE arithmetic discharges, and a
+`DateTime` is not on the timeline — `SmtTypeMapping.IsTimelineName` names four
+types and that is not one of them, because #831 took it off for the reason the
+next section gives. So the pair is not timeline arithmetic and the promise does
+not reach it, while the `DateTime` row says plainly that arithmetic refuses.
+TRULIC2107 refusing it at `compile check` is the same answer one tier earlier.
+
+The refusal is also the right answer on its own terms. `System.DateTime` does
+define `+ TimeSpan`, and what it computes is a label shifted by a tick count as
+if the label were a point on the timeline — which is exactly the trap *An exact
+duration is not a calendar duration* names above. An author who wants a shifted
+moment writes `.at(zone)` first and adds to the `Instant`; an author who wants
+"the same time next month" wants a `CalendarDuration` (#798).
 
 One tick is 100 nanoseconds. The epoch is `1970-01-01T00:00:00Z`, and the epoch
 day is `1970-01-01`.

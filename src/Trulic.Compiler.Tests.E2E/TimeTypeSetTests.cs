@@ -291,10 +291,12 @@ public class TimeTypeSetTests
     /// <summary>
     /// A zoneless <c>DateTime</c> takes NO arithmetic, so
     /// <c>DateTime + Duration</c> is refused. #793 settled this against
-    /// ADR-0029 rather than leaving it to be rediscovered: the ADR's
-    /// <c>Duration</c> row promises that TIMELINE arithmetic discharges, and a
-    /// <c>DateTime</c> is not on the timeline (#831), so the refusal is right
-    /// and the ADR now says which tier each of its columns speaks for.
+    /// ADR-0029's sort table rather than leaving #796–#798 to rediscover it:
+    /// the <c>Duration</c> row promises that TIMELINE arithmetic discharges,
+    /// and a <c>DateTime</c> is not on the timeline (#831), so the promise does
+    /// not reach the pair and the <c>DateTime</c> row's "arithmetic refuses"
+    /// stands. The ADR now says which tier each column of that table speaks
+    /// for, which is what let the two rows read as a contradiction.
     /// <para>
     /// Ordering is a different answer, and it stays clean — but for a different
     /// reason than before. <c>DateTime</c> IS a temporal base now, and
