@@ -71,6 +71,16 @@ Counts, for reference only — **the exit code is the gate**:
 
 E2E grew from 15,295 on `main` to 17,226.
 
+The other four projects in `src/Trulic.sln` were run too — a broken LSP or CLI
+suite would be a bad handoff even though the brief did not name them. All four
+exit 0: `Trulic.Lsp.Tests` (597), `Trulic.Analyzers.Tests` (68),
+`Trulic.Cli.Tests` (132), `Trulic.Testing.Tests` (108). That is all seven
+projects `ls -d src/*Tests*` reports, so no project is unaccounted for.
+
+Not run: the benchmark smoke gate and the `compile mutate` gate, both CI-only.
+`ConfigSeverityPolicy.trulic` gained two verify rows, which can only kill more
+mutants, so the `--fail-on-new` ratchet should not move.
+
 ---
 
 ## 3. The golden delta against #852's grid
