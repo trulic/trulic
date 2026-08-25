@@ -547,11 +547,12 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 ScalarLiteralSpellingAnalyzer.Analyze(module, rewrittenModules));
 
-        // Phase 25: temporal arithmetic (#675, TRULIC2107). Seven combinations
-        // of Instant and Duration are defined. The rest either compile through
+        // Phase 25: temporal arithmetic (#675, #793, TRULIC2107).
+        // `ExpressionTypes.ClassifyTemporalArithmetic` owns which combinations
+        // over a temporal operand are defined. The rest either compile through
         // an implicit host conversion the domain never stated, or reach the
-        // author as a raw CS0019. Runs after phase 23, so `String + Duration`
-        // keeps ONE cause.
+        // author as a raw CS0019 or CS0023. Runs after phase 23, so
+        // `String + Duration` keeps ONE cause.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 TemporalArithmeticAnalyzer.Analyze(module, rewrittenModules));

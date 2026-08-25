@@ -1252,18 +1252,21 @@ public static class DiagnosticCodes
     public const string ImplicitRendering = "TRULIC2106";
 
     /// <summary>
-    /// An arithmetic or ordering operator over an <c>Instant</c> or a
-    /// <c>Duration</c> that the language does not define (#675).
+    /// An arithmetic or ordering operator over a temporal operand that the
+    /// language does not define (#675, #793).
     /// <para>
-    /// Seven combinations are defined. An instant takes a window added or
+    /// <see cref="Trulic.Compiler.Analysis.Binding.ExpressionTypes.ClassifyTemporalArithmetic"/>
+    /// owns which combinations are defined. An instant takes a window added or
     /// subtracted. A window takes a window added or subtracted. Two instants
     /// subtract to a window. A window takes a whole count as a factor. Two
-    /// operands of one type order. Everything else is refused here rather than
-    /// left to the host. C# converts a <c>decimal</c> to a <c>double</c>
-    /// implicitly, and <c>TimeSpan</c> defines
+    /// operands of one temporal name order, the three civil names included,
+    /// and ordering is all the civil three define. Everything else is refused
+    /// here rather than left to the host. C# converts a <c>decimal</c> to a
+    /// <c>double</c> implicitly, and <c>TimeSpan</c> defines
     /// <c>operator *(TimeSpan, double)</c>, so <c>Duration * Decimal</c>
-    /// COMPILES and loses precision. The rest reach the author as a raw
-    /// CS0019.
+    /// COMPILES and loses precision. A civil pair is sharper still:
+    /// <c>TimeOnly - TimeOnly</c> yields a <c>TimeSpan</c> the language never
+    /// named. The rest reach the author as a raw CS0019 or CS0023.
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable. A knob here would either restore the

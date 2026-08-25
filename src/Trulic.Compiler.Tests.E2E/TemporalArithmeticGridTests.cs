@@ -23,6 +23,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// below, in this file, so the two sides come from different places. Reading the
 /// same policy on both would assert a tautology.
 /// </para>
+/// <para>
+/// The expected side is a RULE rather than an enumeration, so the cells a new
+/// axis value adds are absorbed by the rules already there and pass one by one.
+/// <see cref="TheGrid_HasExactlyTheseFamilyCounts"/> is what can notice: it
+/// holds the grid's total and each rule's exact share, so a population that
+/// moved fails loudly instead of arriving silently.
+/// </para>
 /// </summary>
 public class TemporalArithmeticGridTests
 {
@@ -102,9 +109,14 @@ public class TemporalArithmeticGridTests
         "DateTime|<|DateTime", "DateTime|<=|DateTime", "DateTime|>|DateTime", "DateTime|>=|DateTime",
     };
 
-    public static TheoryData<string, string, string> Cells()
+    /// <summary>
+    /// Every cell the grid generates: an operand pair with at least one
+    /// temporal name, crossed with every operator. One enumeration, read by
+    /// the theory and by <see cref="TheGrid_HasExactlyTheseFamilyCounts"/>, so
+    /// the counted population and the asserted one cannot differ.
+    /// </summary>
+    private static IEnumerable<(string Left, string Op, string Right)> EveryCell()
     {
-        var data = new TheoryData<string, string, string>();
         foreach (var left in Types)
         foreach (var right in Types)
         {
@@ -114,8 +126,15 @@ public class TemporalArithmeticGridTests
                 continue;
             }
             foreach (var op in Operators)
-                data.Add(left, op, right);
+                yield return (left, op, right);
         }
+    }
+
+    public static TheoryData<string, string, string> Cells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var (left, op, right) in EveryCell())
+            data.Add(left, op, right);
         return data;
     }
 
@@ -125,7 +144,7 @@ public class TemporalArithmeticGridTests
         string left, string op, string right)
     {
         var id = $"{left}|{op}|{right}";
-        var expected = Expectation(id, left, op, right);
+        var expected = Predict(id, left, op, right).Expectation;
 
         var outcome = InvariantClassifier.ClassifySources(
             [("Cell.trulic", Fixture(left, op, right))]);
@@ -145,6 +164,14 @@ public class TemporalArithmeticGridTests
     }
 
     /// <summary>
+    /// One cell's prediction. <see cref="Prediction.Family"/> names the RULE
+    /// that produced it, which is what
+    /// <see cref="TheGrid_HasExactlyTheseFamilyCounts"/> tallies — a cell that
+    /// changes rule without changing its rendered codes still moves a count.
+    /// </summary>
+    private readonly record struct Prediction(string Expectation, string Family);
+
+    /// <summary>
     /// What the cell must be. Three rules apply, in order. A documented
     /// combination is clean. <c>String + T</c> belongs to TRULIC2106, whose
     /// refusal is about rendering rather than about time. Everything else with
@@ -153,23 +180,110 @@ public class TemporalArithmeticGridTests
     /// A <c>/</c> cell carries TRULIC2053 as well, and that is not this rule's
     /// doing. Every division needs a zero guard, whatever it divides. It is
     /// pinned rather than filtered, so a cell that stopped drawing it is a
-    /// visible change.
+    /// visible change. It is a family of its own for the same reason: the
+    /// divisor rule is a second question asked of the same expression, and a
+    /// cell that stopped being asked it must not be absorbed by the count of
+    /// the cells that never were.
     /// </para>
     /// </summary>
-    private static string Expectation(string id, string left, string op, string right)
+    private static Prediction Predict(string id, string left, string op, string right)
     {
         if (Documented.Contains(id))
-            return "clean";
+            return new Prediction("clean", "documented-clean");
         // ONE cause for one fault. `String + Duration` renders the Duration
         // under the ambient culture. That is TRULIC2106's claim, not this
         // rule's, so the temporal rule declines and the cell keeps one code.
-        var code = op == "+" && (left == "String" || right == "String")
-            ? DiagnosticCodes.ImplicitRendering
-            : DiagnosticCodes.UndefinedTemporalArithmetic;
+        var (code, family) = op == "+" && (left == "String" || right == "String")
+            ? (DiagnosticCodes.ImplicitRendering, "rendering-not-time")
+            : (DiagnosticCodes.UndefinedTemporalArithmetic, "undefined-temporal");
         return op == "/"
-            ? $"rejected {DiagnosticCodes.DivisionByZeroNotGuarded} {code}"
-            : $"rejected {code}";
+            ? new Prediction(
+                $"rejected {DiagnosticCodes.DivisionByZeroNotGuarded} {code}",
+                family + "-unguarded-division")
+            : new Prediction($"rejected {code}", family);
     }
+
+    /// <summary>
+    /// The exact size of every family, and of the grid. The oracle above is a
+    /// RULE rather than an enumeration, so a value added to either axis lands
+    /// on a rule that already exists and passes
+    /// <see cref="Cell_IsEitherDocumentedAndClean_OrRefusedInTrulicVocabulary"/>
+    /// cell by cell — the population moved and nothing else here can see it.
+    /// AGENTS.md asks a computed baseline for exactly this compensating
+    /// control.
+    /// <para>
+    /// The figures are written down rather than derived. Counting the
+    /// documented family from <see cref="Documented"/> would compare the set
+    /// with itself, and a row added to it would move both sides together.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheGrid_HasExactlyTheseFamilyCounts()
+    {
+        var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["documented-clean"] = 31,
+            ["rendering-not-time"] = 10,
+            ["undefined-temporal"] = 834,
+            ["undefined-temporal-unguarded-division"] = 125,
+        };
+
+        var actual = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (left, op, right) in EveryCell())
+        {
+            var family = Predict($"{left}|{op}|{right}", left, op, right).Family;
+            actual[family] = actual.TryGetValue(family, out var n) ? n + 1 : 1;
+        }
+
+        var drift = expected.Keys.Union(actual.Keys, StringComparer.Ordinal)
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .Select(k => (Family: k,
+                Want: expected.TryGetValue(k, out var w) ? w : 0,
+                Got: actual.TryGetValue(k, out var g) ? g : 0))
+            .Where(x => x.Want != x.Got)
+            .ToList();
+
+        Assert.True(drift.Count == 0,
+            "The per-family counts moved:\n  "
+            + string.Join("\n  ", drift.Select(x =>
+                $"{x.Family} {(x.Got > x.Want ? "GREW above" : "SHRANK below")} {x.Want}"
+                + $" — members include {string.Join("; ", SampleOf(x.Family))}"))
+            + "\nA family that grew absorbed a cell that used to be somewhere else. Move the "
+            + "rule and the count together, with the issue that explains the move.\n"
+            + SamplesAreNotMovers + "\n" + OperandTypeGridTests.NewTotalsWithheld);
+
+        var total = actual.Values.Sum();
+        Assert.True(total == ExpectedTotalCells,
+            $"The grid's total cell count {(total > ExpectedTotalCells ? "GREW above" : "SHRANK below")} "
+            + $"{ExpectedTotalCells}. An axis gained or lost a value; cross it deliberately and "
+            + "move this figure with the reason.\n" + OperandTypeGridTests.NewTotalsWithheld);
+    }
+
+    private const int ExpectedTotalCells = 1000;
+
+    /// <summary>
+    /// Why the cells a drift names are not the cells that moved. The baseline
+    /// is a COUNT, so which cell changed family is not computable from one run.
+    /// </summary>
+    private const string SamplesAreNotMovers =
+        "The cells above are SAMPLE MEMBERS of each drifted family, one per operator it covers "
+        + "— not the cells that moved. The baseline is a count, so which cell changed family "
+        + "cannot be computed from one run. Do not chase them.";
+
+    /// <summary>
+    /// A spread of one family's members: one cell per operator it covers,
+    /// rather than the first few in enumeration order — those are always the
+    /// same oldest cells and say nothing about where a family reaches.
+    /// </summary>
+    private static IEnumerable<string> SampleOf(string family) =>
+        EveryCell()
+            .Where(c => string.Equals(
+                Predict($"{c.Left}|{c.Op}|{c.Right}", c.Left, c.Op, c.Right).Family,
+                family,
+                StringComparison.Ordinal))
+            .GroupBy(c => c.Op, StringComparer.Ordinal)
+            .Select(g => g.First())
+            .Select(c => $"{c.Left}|{c.Op}|{c.Right}");
 
     /// <summary>
     /// One expression, bound to a <c>let</c> and then used, so no cell can pass

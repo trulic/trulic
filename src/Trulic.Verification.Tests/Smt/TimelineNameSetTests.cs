@@ -111,6 +111,13 @@ public class TimelineNameSetTests
     /// <c>ProofRowTypeTests.AnOrderingOverAnUninterpretedName_NamesTheOrdering</c>
     /// holds.
     /// </para>
+    /// <para>
+    /// The name takes the LEFT position only, and both orders are still
+    /// covered. <see cref="AllNames"/> and the loop below read one vocabulary,
+    /// so the case for <c>other</c> puts the reversed pair through the table;
+    /// asserting it here as well would run every ordered pair twice for no row
+    /// the class does not already reach.
+    /// </para>
     /// </summary>
     [Theory]
     [MemberData(nameof(AllNames))]
@@ -121,7 +128,6 @@ public class TimelineNameSetTests
             foreach (var op in TemporalOperators)
             {
                 AssertAScaleRowStaysOnTheTimeline(op, name, other);
-                AssertAScaleRowStaysOnTheTimeline(op, other, name);
             }
         }
     }

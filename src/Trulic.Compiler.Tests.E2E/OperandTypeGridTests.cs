@@ -801,7 +801,7 @@ public class OperandTypeGridTests
     /// hands you is a figure you can paste, and a count that can be repaired by
     /// pasting is a count nobody reviews.
     /// </summary>
-    private const string NewTotalsWithheld =
+    internal const string NewTotalsWithheld =
         "The new figures are deliberately withheld: recount from the rule you changed.";
 
     // ---------------------------------------------------------------------

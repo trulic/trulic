@@ -101,12 +101,12 @@ internal static class ExactIntegerDivision
     /// than read from the sort table. The sort table answers which Z3 sort
     /// carries a name, and the timeline names reach <c>IntSort</c> too. This
     /// asks whether a division over the name is whole-number division, and no
-    /// timeline name is. TRULIC2107 refuses a division over an <c>Instant</c>
-    /// or a <c>Duration</c> before any proof runs. It does NOT reach
-    /// <c>Date</c>, <c>Time</c> or <c>DateTime</c> — <c>ExpressionTypes.IsTemporalBase</c>
-    /// holds two names, so <c>d / 2 rounded Floor to 0</c> over a <c>Date</c>
-    /// passes <c>compile check</c> (probe <c>796-date-division-and-addition</c>).
-    /// This list stands on its own either way.
+    /// timeline name is. TRULIC2107 refuses a division over every name
+    /// <see cref="Trulic.Compiler.Analysis.Binding.ExpressionTypes.IsTemporalBase"/>
+    /// holds, before any proof runs, so <c>d / 2 rounded Floor to 0</c> over a
+    /// <c>Date</c> never reaches this tier (probe
+    /// <c>796-date-division-and-addition</c>). This list stands on its own
+    /// either way.
     /// </summary>
     private static bool IsIntegerBase(string baseType) =>
         baseType is "Integer" or "Int32" or "Int64";

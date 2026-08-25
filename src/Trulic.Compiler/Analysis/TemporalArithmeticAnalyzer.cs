@@ -293,9 +293,9 @@ public static class TemporalArithmeticAnalyzer
     /// instant is written there. So the remedy must not name one.
     /// <para>
     /// The named type is always a temporal operand, which is why the advice
-    /// LANDS. <c>Instant</c> and <c>Duration</c> each order against themselves
-    /// as a defined row. Naming the other operand could advise a comparison the
-    /// host refuses, such as two <c>Uuid</c> values.
+    /// LANDS. Every name <see cref="ExpressionTypes.IsTemporalBase"/> holds
+    /// orders against itself as a defined row. Naming the other operand could
+    /// advise a comparison the host refuses, such as two <c>Uuid</c> values.
     /// </para>
     /// </summary>
     private static string ComparisonRemedy(string left, string right)
