@@ -53,6 +53,59 @@ internal static class OperandTypeGrid
         CommonEmitter.HostMappedScalarNames.OrderBy(n => n, StringComparer.Ordinal).ToArray();
 
     /// <summary>
+    /// What a declared scalar slot accepts (§3.1, #835), WRITTEN DOWN rather
+    /// than computed from <c>ScalarSlotFit</c>. Every slot cell's expected side
+    /// comes from here and its actual side from the pipeline, so a mutation of
+    /// the production predicate moves one side only.
+    /// <para>
+    /// The single crossing against the production owner is
+    /// <c>ScalarSlotFitTests.TheWrittenSlotTable_IsExactlyWhatTheFitOwnerAccepts</c>.
+    /// A divergence fails there, loudly and once, instead of moving both sides
+    /// of ten thousand cells together and failing nowhere.
+    /// </para>
+    /// </summary>
+    public static readonly IReadOnlySet<string> SlotAcceptsByTheLanguage =
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Boolean|Boolean", "Bytes|Bytes", "Date|Date", "DateTime|DateTime",
+            "DayOfWeek|DayOfWeek", "Decimal|Decimal", "Duration|Duration", "Instant|Instant",
+            "Int32|Decimal", "Int32|Int32", "Int32|Int64", "Int32|Integer",
+            "Int64|Decimal", "Int64|Int64", "Int64|Integer",
+            "Integer|Decimal", "Integer|Int64", "Integer|Integer",
+            "String|String", "Time|Time", "Uuid|Uuid", "Zone|Zone",
+        };
+
+    /// <summary>Whether the language accepts <paramref name="value"/> at a
+    /// <paramref name="slot"/> slot, by the table above.</summary>
+    public static bool SlotAccepts(string value, string slot) =>
+        SlotAcceptsByTheLanguage.Contains($"{value}|{slot}");
+
+    /// <summary>
+    /// Whether a bare CONSTANT of <paramref name="value"/>'s type reads as the
+    /// SLOT's scalar rather than as its own. Written down here rather than read
+    /// back from <c>NumericNarrowingAnalyzer</c>, so the test layer supplies one
+    /// side of every literal cell and the pipeline the other.
+    /// <para>
+    /// The pairing is the emitter's: a numeric constant spells a numeric slot,
+    /// and a string literal spells <c>String</c> or one of the six scalars
+    /// <see cref="CommonEmitter.StringLiteralScalarNames"/> lists. A number at a
+    /// <c>Date</c> slot spells nothing, so it is the slot rule's after all.
+    /// </para>
+    /// </summary>
+    public static bool ConstantTargetTypes(string value, string slot) => value switch
+    {
+        "String" => slot == "String"
+            || CommonEmitter.StringLiteralScalarNames.Contains(slot, StringComparer.Ordinal),
+        "Boolean" => slot == "Boolean",
+        // A whole-number constant spells any numeric slot; a fractional one
+        // spells only a `Decimal`. `1.50` at an `Int32` slot is CS0266, so it
+        // never target-typed.
+        "Int32" or "Int64" or "Integer" => slot is "Decimal" or "Int32" or "Int64" or "Integer",
+        "Decimal" => slot == "Decimal",
+        _ => false,
+    };
+
+    /// <summary>
     /// Where the pair meets. The axis is closed against
     /// <c>NumericNarrowingAnalyzer</c> — the owner of "does this value fit this
     /// declared slot", which is the question these cells ask — by

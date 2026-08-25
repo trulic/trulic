@@ -39,20 +39,21 @@ namespace Trulic.Compiler.Tests.E2E;
 /// linkage a listed baseline would have given by hand, and
 /// <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/> pins each family's
 /// size. The cost of the derived form is that retirement is not uniform with
-/// the <c>ConstructMatrix/matrix-baseline.txt</c> convention: when #835 lands
-/// it edits <see cref="SlotAccepts"/> and those counts rather than deleting
-/// baseline lines.
+/// the <c>ConstructMatrix/matrix-baseline.txt</c> convention: a cell is retired
+/// by editing the rule that predicts it and the count beside it, never by
+/// deleting a baseline line.
 /// </para>
 /// <para>
-/// This class records what <c>main</c> does; it changes nothing. The
+/// A declared scalar slot is now the LANGUAGE's question (#835, TRULIC2115),
+/// so <c>clean</c> is the fallthrough at those seven positions and
+/// <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/> names what they
+/// accept. What remains host-typed is the <c>branch-merge</c> position, whose
+/// common-type rule <see cref="HostSlotAccepts"/> and
+/// <see cref="MergeAlsoAccepts"/> describe, and the <c>row-operator</c>
+/// position's single generic equality (#789). The
 /// <c>invariant-violation</c> families of
-/// <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/> sum to 8,511 of the
-/// grid's 11,475 cells — 74%, over every cell the axes cross, the
-/// <c>where-clause</c> cells nothing here compiles included: at <c>6a5315b</c>
-/// a scalar slot asks NO compatibility question, so 202 of 225 name pairs
-/// reach the host compiler rather than a Trulic refusal. That is the shape
-/// the plan's later PRs exist to flip, and every flip fails a cell here rather
-/// than passing unnoticed.
+/// <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/> are what is left of
+/// the 8,511 cells that reached the host before this rule existed.
 /// </para>
 /// </summary>
 public class OperandTypeGridTests
@@ -151,15 +152,18 @@ public class OperandTypeGridTests
         new(expectation, family, null, reason);
 
     // ---------------------------------------------------------------------
-    // What a slot accepts. One side of every comparison below; the pipeline
-    // supplies the other.
+    // What the HOST accepts. One side of every comparison below; the pipeline
+    // supplies the other. What the LANGUAGE accepts is written down once, in
+    // OperandTypeGrid.SlotAcceptsByTheLanguage.
     // ---------------------------------------------------------------------
 
     /// <summary>
-    /// The name pairs a scalar slot accepts BY VALUE. Everything else reaches
-    /// the host compiler — the missing question, which the plan tracks as #835.
+    /// The name pairs the HOST accepts by assignment. The language answers a
+    /// declared slot itself now, so this table serves <c>branch-merge</c>
+    /// alone — a conditional expression is typed by the host's common-type
+    /// rule, and the two arms meet before any declaration does.
     /// <para>
-    /// <c>DateTime -&gt; Instant</c> is accepted, and it carries a zone the
+    /// <c>DateTime -&gt; Instant</c> is among them, and it carries a zone the
     /// author never wrote: the host defines an implicit <c>DateTime</c>-to-
     /// <c>DateTimeOffset</c> conversion that reads the machine's local zone.
     /// It is not the only such cell — <c>Instant -&gt; DateTime</c> in
@@ -169,7 +173,7 @@ public class OperandTypeGridTests
     /// that list rather than leaving either as a bare <c>clean</c>.
     /// </para>
     /// </summary>
-    private static readonly HashSet<string> SlotAccepts = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> HostSlotAccepts = new(StringComparer.Ordinal)
     {
         "Boolean|Boolean", "Bytes|Bytes", "Date|Date", "DateTime|DateTime", "DateTime|Instant",
         "DayOfWeek|DayOfWeek", "Decimal|Decimal", "Duration|Duration", "Instant|Instant",
@@ -368,8 +372,8 @@ public class OperandTypeGridTests
     /// What the cell must be. Four rules, in order: the proof filter is not
     /// compiled here; the row's <c>==</c> answers through one generic equality;
     /// a branch merge is typed by the host's common-type rule; and a declared
-    /// slot accepts <see cref="SlotAccepts"/> and hands everything else to the
-    /// host.
+    /// slot accepts <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/> and
+    /// refuses everything else.
     /// <para>
     /// A table's FALLTHROUGH DIRECTION follows WHO OWNS THE QUESTION, and both
     /// directions are present here. Where Trulic itself refuses, <c>clean</c>
@@ -377,23 +381,25 @@ public class OperandTypeGridTests
     /// <see cref="EqualityRefusesABytesResult"/>, <see cref="LiteralAtASlot"/>
     /// and the <c>where-clause</c> branch. Where the HOST refuses and Trulic
     /// asks nothing, the table names what the host ACCEPTS and the fallthrough
-    /// is broken: <see cref="SlotAccepts"/>, <see cref="MergeAlsoAccepts"/> and
+    /// is broken: <see cref="HostSlotAccepts"/>, <see cref="MergeAlsoAccepts"/> and
     /// <see cref="EqualityAcceptsLiteral"/>.
     /// </para>
     /// <para>
-    /// The second form is not the first written backwards. A scalar slot asks
-    /// no compatibility question at all here, so a <c>clean</c> default at
-    /// those positions would predict SUCCESS for pairs that genuinely break,
-    /// and inverting the three tables would mean enumerating the cells they
-    /// cover — the enumeration the derived form exists to avoid. An acceptance
-    /// table cannot report that its population moved, so the compensating
-    /// control is <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/>, which
-    /// can.
+    /// The second form is not the first written backwards. Where Trulic asks
+    /// nothing, a <c>clean</c> default would predict SUCCESS for pairs that
+    /// genuinely break, and inverting those tables would mean enumerating the
+    /// cells they cover — the enumeration the derived form exists to avoid. An
+    /// acceptance table cannot report that its population moved, so the
+    /// compensating control is
+    /// <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/>, which can.
     /// </para>
     /// <para>
-    /// #835 flips them. When Trulic starts refusing at those positions the
-    /// question changes owner and these three tables take the first form —
-    /// refusals over a clean fallthrough — with no new convention.
+    /// The declared-slot positions took the FIRST form when #835 changed the
+    /// question's owner: the language refuses there, so <c>clean</c> is their
+    /// fallthrough and
+    /// <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/> names the
+    /// acceptances. <see cref="HostSlotAccepts"/> keeps the second form for
+    /// <c>branch-merge</c>, where the host still types the meet.
     /// </para>
     /// </summary>
     private static Prediction Predict(string position, string feed, string left, string right)
@@ -427,7 +433,7 @@ public class OperandTypeGridTests
 
         if (position == "branch-merge")
         {
-            if (SlotAccepts.Contains(pair) || MergeAlsoAccepts.Contains(pair))
+            if (HostSlotAccepts.Contains(pair) || MergeAlsoAccepts.Contains(pair))
                 return AcceptedAt(pair);
             return Breaks("invariant-violation CS0173", "merge-common-type", MissingSlotRule);
         }
@@ -436,14 +442,14 @@ public class OperandTypeGridTests
         // fallthrough here and the refusal is what the table names — the first
         // of the two forms AGENTS.md describes, which is what this position's
         // rules turned into when the question changed owner.
-        if (ScalarSlotFit.Accepts(left, right))
+        if (OperandTypeGrid.SlotAccepts(left, right))
             return AcceptedAt(pair);
 
         // A CONSTANT still target-types, and only where the emitter can spell
         // it there: a number into a numeric slot, a string literal into one of
         // the scalars it spells. Its own type is not the slot question, so the
         // literal rules answer instead.
-        if (literal && ConstantTargetTypes(left, right))
+        if (literal && OperandTypeGrid.ConstantTargetTypes(left, right))
         {
             if (LiteralAtASlot.TryGetValue(pair, out var targetTyped))
             {
@@ -474,31 +480,6 @@ public class OperandTypeGridTests
         "callee-argument" or "verify-row-slot" or "construction-field" or "example-value" =>
             "invariant-violation CS1503",
         _ => throw new ArgumentOutOfRangeException(nameof(position), position, "No slot code"),
-    };
-
-    /// <summary>
-    /// Whether the <c>literal</c> feed's sample reads as the SLOT's scalar
-    /// rather than as its own type. Written down here rather than read back
-    /// from <c>NumericNarrowingAnalyzer</c>, so this file supplies one side of
-    /// every literal cell and the pipeline the other.
-    /// <para>
-    /// The pairing is the emitter's: a numeric constant spells a numeric slot,
-    /// and a string literal spells <c>String</c> or one of the six scalars
-    /// <see cref="CommonEmitter.StringLiteralScalarNames"/> lists. A number at a
-    /// <c>Date</c> slot spells nothing, so it is the slot rule's after all.
-    /// </para>
-    /// </summary>
-    private static bool ConstantTargetTypes(string left, string right) => left switch
-    {
-        "String" => right == "String"
-            || CommonEmitter.StringLiteralScalarNames.Contains(right, StringComparer.Ordinal),
-        "Boolean" => right == "Boolean",
-        // A whole-number constant spells any numeric slot; a fractional one
-        // spells only a `Decimal`. `1.50` at an `Int32` slot is CS0266 today,
-        // so it never target-typed.
-        "Int32" or "Int64" or "Integer" => right is "Decimal" or "Int32" or "Int64" or "Integer",
-        "Decimal" => right == "Decimal",
-        _ => false,
     };
 
     /// <summary>
@@ -1509,7 +1490,7 @@ public class OperandTypeGridTests
         var generated = (from l in OperandTypeGrid.Names from r in OperandTypeGrid.Names
                          select $"{l}|{r}").ToHashSet(StringComparer.Ordinal);
 
-        var orphans = SlotAccepts
+        var orphans = HostSlotAccepts
             .Concat(HostExplicitOnly).Concat(MergeAlsoAccepts).Concat(ZoneInventingPairs)
             .Concat(LiteralAtASlot.Keys).Concat(EqualityAcceptsLiteral)
             .Concat(BareLiteralNames.Select(n => $"{n}|{n}"))
