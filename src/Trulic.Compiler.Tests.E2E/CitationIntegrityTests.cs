@@ -51,6 +51,22 @@ public class CitationIntegrityTests
 
     private const int LeastProbeCitations = 5;
 
+    private const int LeastSectionCitations = 200;
+
+    private static readonly Regex SectionCitation = new(@"§(\d+(?:\.\d+)*)", RegexOptions.Compiled);
+
+    private static readonly Regex NumberedHeading = new(
+        @"^#{1,6}\s+(\d+(?:\.\d+)*)\.?\s", RegexOptions.Compiled);
+
+    /// <summary>
+    /// A citation this repository does not own the numbering of. The C# spec
+    /// and the like are cited by section too, and resolving those against our
+    /// own headings would be a coincidence check.
+    /// </summary>
+    private static readonly Regex ForeignSpecification = new(
+        @"(?:C#|CLR|ECMA|ISO|Unicode|SMT-LIB)\s+(?:spec(?:ification)?\s+)?§$",
+        RegexOptions.Compiled);
+
     [Fact]
     public void EveryCitedTestTypeExists()
     {
@@ -139,6 +155,210 @@ public class CitationIntegrityTests
             + "The extractor stopped matching, so this gate proves nothing. Repair it, do not lower the floor.");
 
         Assert.True(report.Length == 0, $"A cited probe does not exist:\n{report}");
+    }
+
+    /// <summary>
+    /// The third citation form a <c>cref</c> cannot reach: a reference SECTION.
+    /// A section number is prose, so nothing resolves it, and a renumbered
+    /// heading leaves every pointer at it silently wrong.
+    ///
+    /// <para>Each citation is resolved against ONE document — the one it
+    /// belongs to — rather than against a union of every heading the repository
+    /// declares. A union resolves <c>§3</c> from any Markdown that happens to
+    /// number a third section, so renaming the reference's own §3 would leave
+    /// every pointer at it green: eleven of the reference's sections are
+    /// shadowed that way, its whole top level. Keeping the document in the
+    /// lookup key is what makes the rename fail.</para>
+    ///
+    /// <para>The owning document is the one named beside the citation
+    /// ("language-reference §5.2", "the usage guide §15.1"); failing that, the
+    /// Markdown file the citation sits in, when that file numbers its own
+    /// sections; failing that, the language reference, which is what a bare
+    /// <c>§</c> in code means. A citation attributed to a FOREIGN
+    /// specification is skipped: we do not own that numbering, and checking it
+    /// here would assert a coincidence.</para>
+    /// </summary>
+    [Fact]
+    public void EveryCitedReferenceSection_NamesAHeading()
+    {
+        var documents = NumberedDocuments();
+        var report = new StringBuilder();
+        var cited = 0;
+
+        foreach (var (path, line, text) in Comments())
+        {
+            foreach (Match match in SectionCitation.Matches(text))
+            {
+                if (ForeignSpecification.IsMatch(text[..match.Index] + "§"))
+                {
+                    continue;
+                }
+
+                cited++;
+                var owner = OwningDocument(documents, path, text, match);
+                if (!documents[owner].Contains(match.Groups[1].Value))
+                {
+                    report.AppendLine(
+                        $"{Show(path)}:{line} cites §{match.Groups[1].Value}, which "
+                        + $"{Show(owner)} does not declare.");
+                }
+            }
+        }
+
+        Assert.True(
+            cited >= LeastSectionCitations,
+            $"Found only {cited} section citations, below the floor of {LeastSectionCitations}. "
+            + "The extractor stopped matching, so this gate proves nothing. Repair it, do not lower the floor.");
+
+        Assert.True(report.Length == 0, $"A cited reference section does not exist:\n{report}");
+    }
+
+    /// <summary>
+    /// The sections <c>docs/language-reference.md</c> declares. Exposed because
+    /// a grid may carry a reference section as DATA rather than as prose, and
+    /// one reader should answer "is that a real section?" for both.
+    /// </summary>
+    internal static HashSet<string> ReferenceSections() =>
+        SectionsDeclaredBy(Path.Combine(GoldenFile.RepoRoot(), "docs", "language-reference.md"));
+
+    /// <summary>
+    /// One section's OWN prose in <c>docs/language-reference.md</c> — from its
+    /// heading to the next heading of any level, so a subsection's text is not
+    /// borrowed by its parent. Exposed so a citation carried as DATA can be
+    /// checked for saying what the citing rule claims it says, which is the
+    /// half a bare "does the section exist" check leaves open.
+    /// </summary>
+    internal static string ReferenceSectionProse(string section)
+    {
+        var lines = File.ReadAllLines(
+            Path.Combine(GoldenFile.RepoRoot(), "docs", "language-reference.md"));
+
+        var body = new StringBuilder();
+        var inside = false;
+        foreach (var line in lines)
+        {
+            var match = NumberedHeading.Match(line);
+            if (match.Success)
+            {
+                if (inside)
+                {
+                    break;
+                }
+
+                inside = string.Equals(match.Groups[1].Value, section, StringComparison.Ordinal);
+                continue;
+            }
+
+            if (inside)
+            {
+                body.AppendLine(line);
+            }
+        }
+
+        return body.ToString();
+    }
+
+    /// <summary>
+    /// The reference: what a bare <c>§</c> means where no document is named.
+    /// </summary>
+    private static string ReferencePath() =>
+        Path.Combine(GoldenFile.RepoRoot(), "docs", "language-reference.md");
+
+    /// <summary>
+    /// Every Markdown document that numbers its own sections, each with the
+    /// sections it declares. A <c>CHANGELOG</c> is excluded: its numbered
+    /// headings are RELEASES, and admitting them would let a version number
+    /// answer for a section.
+    /// </summary>
+    private static Dictionary<string, HashSet<string>> NumberedDocuments()
+    {
+        var documents = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var path in Directory
+                     .EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories)
+                     .Where(InScope)
+                     .Where(p => !p.EndsWith("CHANGELOG.md", StringComparison.Ordinal)))
+        {
+            var sections = SectionsDeclaredBy(path);
+            if (sections.Count > 0)
+            {
+                documents[path] = sections;
+            }
+        }
+
+        documents.TryAdd(ReferencePath(), []);
+        return documents;
+    }
+
+    /// <summary>
+    /// How near a citation a document's name has to sit to be qualifying it.
+    /// A name further off is prose about another document, not part of this
+    /// pointer — a "see design-philosophy.md" trailing the sentence was
+    /// capturing the citation before this window was applied.
+    /// </summary>
+    private const int NamedDocumentWindow = 40;
+
+    /// <summary>
+    /// The document one citation is against. Chosen from where the citation
+    /// sits, never from whether the answer would resolve — a lookup that
+    /// picked the document that happens to declare the section could not fail.
+    /// </summary>
+    private static string OwningDocument(
+        Dictionary<string, HashSet<string>> documents, string path, string text, Match citation)
+    {
+        var start = Math.Max(0, citation.Index - NamedDocumentWindow);
+        var end = Math.Min(text.Length, citation.Index + citation.Length + NamedDocumentWindow);
+        var window = text[start..end];
+
+        var named = documents.Keys
+            .Where(d => DocumentName(d).IsMatch(window))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (named.Count == 1)
+        {
+            return named[0];
+        }
+
+        return documents.ContainsKey(path) ? path : ReferencePath();
+    }
+
+    /// <summary>
+    /// A document's name as prose spells it: the file stem with either a hyphen
+    /// or a space. Short stems are left out — a two-letter name matches inside
+    /// ordinary words and would attribute citations at random.
+    /// </summary>
+    private static Regex DocumentName(string path) =>
+        _documentNames.TryGetValue(path, out var cached)
+            ? cached
+            : _documentNames[path] = BuildDocumentName(path);
+
+    private static readonly Dictionary<string, Regex> _documentNames = new(StringComparer.Ordinal);
+
+    private static Regex BuildDocumentName(string path)
+    {
+        var stem = Path.GetFileNameWithoutExtension(path);
+        return stem.Length < ShortestDocumentName
+            ? NeverMatches
+            : new Regex(Regex.Escape(stem).Replace("-", "[- ]", StringComparison.Ordinal),
+                RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    }
+
+    private const int ShortestDocumentName = 8;
+
+    private static readonly Regex NeverMatches = new(@"(?!)", RegexOptions.Compiled);
+
+    private static HashSet<string> SectionsDeclaredBy(string path)
+    {
+        var sections = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var line in File.ReadLines(path))
+        {
+            var match = NumberedHeading.Match(line);
+            if (match.Success)
+            {
+                sections.Add(match.Groups[1].Value);
+            }
+        }
+
+        return sections;
     }
 
     /// <summary>
