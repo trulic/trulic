@@ -765,6 +765,21 @@ every label. Choosing between them is a business decision — an appointment
 window opening earlier or later — and writing one of them down is how the rule
 records that the decision was made.
 
+**Both of them MOVE a label they cannot place, and the value does not say so.**
+That is what being total costs, so the law is worth stating: `l.atEarlier(z).in(z)`
+gives back `l`, with two exceptions.
+
+- A label the clocks SKIPPED reads back shifted past the jump — earlier for
+  `.atEarlier`, later for `.atLater`. There is no instant that reads as it, so
+  no answer could give it back. An AMBIGUOUS label is not an exception: both
+  instants read back as the label, so the law holds for both policies there.
+- A label at either end of the representable range saturates, because the
+  instant it names lies past the end. Which end a zone loses depends on the
+  offset in force there, and one whose offset changed sign across its history
+  loses both. `.in(zone)` makes the same trade going the other way.
+
+A rule that must not move its label declares the channel and uses `.at(zone)`.
+
 A `DateTime` still does not fit an `Instant` slot (`TRULIC2115`, below). The
 conversion is a spelling an author writes, never one the compiler supplies: the
 host's implicit conversion reads the machine's zone and moves the value, and a

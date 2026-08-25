@@ -1253,9 +1253,10 @@ moment the calendar question gets answered for the first time.
    `ToUniversalTime`, `ConvertTimeToUtc`, `DateTimeOffset(` over a
    `System.DateTime`, and any assignment that relies on the implicit
    conversion.
-2. Decide, for each, what the rule should do with a label that never happened
-   or happened twice. There are only three answers: reject, take the earlier,
-   take the later.
+2. Decide, for each, what the rule should do with a label the zone names no
+   single instant for ([language-reference §3.1](language-reference.md) states
+   which labels those are and what each spelling gives). There are only three
+   answers: reject, take the earlier, take the later.
 3. Write `local.at(zone)` where the answer is "reject", and declare
    `rejects DaylightSavingFault`.
 4. Write `local.atEarlier(zone)` or `local.atLater(zone)` where the answer is a

@@ -229,11 +229,17 @@ public sealed class Zone : IEquatable<Zone>
     /// that actually read back as it when any do.
     /// <para>
     /// An offset is a candidate when it is in force within a day either side of
-    /// the label, which brackets every transition a label can sit on: a gap and
-    /// an overlap are hours wide and an offset is at most fourteen. A candidate
-    /// instant is VALID when the offset in force there is the one that produced
-    /// it — which is exactly what a gap label has none of, and an overlap label
-    /// has two of.
+    /// the label. Two different facts make three samples enough, and
+    /// <c>ZoneProbeBracketTests</c> re-takes both. An offset shifts by less than
+    /// a day — NOT by at most fourteen hours, which a Local Mean Time offset
+    /// exceeds — so a candidate instant falls inside the bracket. And no zone in
+    /// the bundled release changes offset twice inside it, which is data about
+    /// the release rather than an invariant of the format.
+    /// </para>
+    /// <para>
+    /// A candidate instant is VALID when the offset in force there is the one
+    /// that produced it — which is exactly what a gap label has none of, and an
+    /// overlap label has two of.
     /// </para>
     /// </summary>
     private (DateTimeOffset Earliest, DateTimeOffset Latest) CandidatesFor(
