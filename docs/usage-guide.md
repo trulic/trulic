@@ -1069,9 +1069,10 @@ least.
 A bare field that never meets a declared `Instant` slot, never appears in
 arithmetic and carries no literal changes meaning and reports nothing. Two gaps
 are worth knowing: a value that reaches its slot through an ALIAS is not judged
-(§3.1 says why), and a branch merge is typed by the host's common-type rule
-rather than by a declaration, so `if (c) { instant } else { label }` still
-invents a zone. Rename by hand, and count.
+(language-reference §3.1 says why), and a branch merge is typed by the host's
+common-type rule rather than by a declaration, so
+`if (c) { instant } else { label }` still invents a zone. Rename by hand, and
+count.
 
 **Do this, in order.**
 
