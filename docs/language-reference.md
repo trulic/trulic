@@ -719,8 +719,8 @@ third way to fail: the offset in force at a label either exists once, not at
 all, or twice. Neither kind carries a payload — the kind is the answer, and the
 label and the zone are the caller's own arguments.
 
-A rule that converts upward therefore declares the channel, and the build makes
-it demonstrate BOTH kinds (§6.6.1):
+A rule that converts upward therefore declares the channel, and owes a `verify`
+row demonstrating BOTH kinds (§6.6.1):
 
 ```trulic emit
 module Billing.Windows
@@ -741,13 +741,14 @@ pure StartOfBillingDay(local: DateTime, zone: Zone): Instant
 }
 ```
 
-Delete either rejection row and the build fails, naming the kind that lost its
-demonstration. That is Contract Rejection Obligations (§6.6.1), and it is what
-separates this from a runtime disambiguation flag: a flag is a value a caller
-may pass and a test suite need never exercise, while the obligation makes the
-author write down a real gap label, a real overlap label, and the answer each
-one gives. [design-philosophy §6](design-philosophy.md) reads the same example
-as *Refuse Rather Than Pretend*.
+Delete either rejection row and `TRULIC3002` names the kind that lost its
+demonstration. That is Contract Rejection Obligations, and §6.6.1 says what the
+toolchain does with them today. It is what separates this from a runtime
+disambiguation flag: a flag is a value a caller may pass and a test suite need
+never exercise, while the obligation asks the author for a real gap label, a
+real overlap label, and the answer each one gives.
+[design-philosophy §6](design-philosophy.md) reads the same example as *Refuse
+Rather Than Pretend*.
 
 **Two TOTAL alternatives state a policy instead.** `local.atEarlier(zone)` and
 `local.atLater(zone)` always give an `Instant`, so a rule that uses one declares
@@ -4018,6 +4019,14 @@ Verification is deterministic and contract-driven. It is objective, stable acros
 - **Closed Rejection Set**: It is a compile/verifier error if a function rejects with a kind not declared in its contract.
 - **No Dead Contract Members**: Every declared rejection kind must be demonstrated by at least one verification. If a rejection kind cannot be proven, it must be removed from the contract.
 - **No Unreachable Annotations**: The `unreachable` mechanism is not supported. All declared rejection kinds must be reachable and demonstrable.
+
+**What the toolchain reports today**: a rejection kind a rule can produce and
+has no verification for is `TRULIC3002`, naming the kind. It is a WARNING, and
+`compile check`, `compile verify` and `compile emit` all still exit 0 — so the
+obligation is reported rather than enforced, over every rejection kind the
+language has. #859 tracks making it binding and records what changes when it
+does. Every other surface that describes this obligation points here rather
+than restating it.
 
 **Total Required Verifications**:
 

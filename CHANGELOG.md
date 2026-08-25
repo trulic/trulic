@@ -20,13 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DaylightSavingFault`, a built-in error union available everywhere without an
   import, as `ExternFault` is.
 
-  **The demonstration is mandatory, and that is the point.** Prior art returns
-  an option value or takes a disambiguation flag, both of which a caller may
-  ignore and a test suite need never exercise. Here the kinds are the
-  function's declared contract, so Contract Rejection Obligations (§6.6.1) will
-  not let a converting rule ship without a `verify` row producing each one: the
-  author writes down a real gap label, a real overlap label, and the answer
-  each gives. Delete a row and the build fails naming the kind.
+  **The demonstration is asked for by the contract, and that is the point.**
+  Prior art returns an option value or takes a disambiguation flag, both of
+  which a caller may ignore and a test suite need never exercise. Here the kinds
+  are the function's declared contract, so Contract Rejection Obligations
+  (§6.6.1) ask a converting rule for a `verify` row producing each one: the
+  author writes down a real gap label, a real overlap label, and the answer each
+  gives. Delete a row and `TRULIC3002` names the kind; §6.6.1 says what the
+  toolchain does with that today, and #859 tracks making it binding.
   `docs/design-philosophy.md` §6 reads the rule as *Refuse Rather Than
   Pretend*.
 

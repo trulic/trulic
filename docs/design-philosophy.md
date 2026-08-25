@@ -58,7 +58,7 @@ Trulic uses **Contract-Based Verification Obligations** to ensure completeness:
   - **Closed Rejection Set**: It is a compile/verifier error if a function rejects with a kind not declared in its contract.
 - **Trulic Cyclomatic Complexity (TCC)**: The number of required distinct execution traces increases based on cyclomatic complexity computed from the Trulic AST/IR (not emitted host artifacts), using the formula: `requiredDistinctTraces = 1 + floor((TCC - 1) / 4)` (see language-reference §6.6.2 for the rationale behind the step width).
 - **No Dead Contract Members**: Every declared rejection kind must be reachable and demonstrated by at least one verification.
-- **Build Enforcement**: The build pipeline fails if any function lacks required verifications or declares rejection kinds without proof.
+- **Build Enforcement**: The build pipeline fails if any function lacks required verifications or declares rejection kinds without proof. This is the design; [language-reference §6.6.1](language-reference.md) says what the toolchain reports today and #859 tracks the gap.
 
 Verifications are used to demonstrate:
 
@@ -205,12 +205,20 @@ the caller stated.
 
 Trulic refuses instead, and the refusal is a declared part of the contract:
 
-```trulic
+```trulic emit
 module Billing.Refusal
 
 /// The instant a billing day starts at, in the customer's zone.
 pure StartOfBillingDay(local: DateTime, zone: Zone): Instant
   rejects DaylightSavingFault
+  verify "a gap label and an overlap label each name their refusal" {
+    (DateTime("2026-06-11T02:30"), Zone.Of("Europe/Stockholm"))
+      == Instant("2026-06-11T00:30:00Z")
+    (DateTime("2026-03-29T02:30"), Zone.Of("Europe/Stockholm"))
+      rejects DaylightSavingFault.SkippedByDaylightSaving
+    (DateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"))
+      rejects DaylightSavingFault.AmbiguousByDaylightSaving
+  }
 {
   return local.at(zone);
 }
@@ -221,13 +229,15 @@ Three things follow, and no library gives all three.
 - **The zone is unreachable by construction.** It arrives as a parameter, so the
   compiler proves it did not come from the machine. The signature renders into
   the doc artifact, and a business reader then sees which zone the rule means.
-- **The refusal is not optional.** Prior art returns an option value or takes a
-  disambiguation flag; a caller can ignore the value, and a test suite need never
-  exercise the flag. Here the two kinds are the function's declared contract, and
-  Contract Rejection Obligations (§5, above) will not let it ship without a
-  `verify` row producing each one. The author writes down a real gap label, a
-  real overlap label, and the answer each gives. Delete a row and the build fails
-  naming the kind.
+- **The refusal is written into the contract, not left to the caller.** Prior art
+  returns an option value or takes a disambiguation flag; a caller can ignore the
+  value, and a test suite need never exercise the flag. Here the two kinds are
+  the function's declared contract, and Contract Rejection Obligations (Core
+  Philosophy §5, and
+  [language-reference §6.6.1](language-reference.md) for what the toolchain does
+  with them) ask for a `verify` row producing each one. Those are the three rows
+  above: a real gap label, a real overlap label, and the answer each gives.
+  Delete one and `TRULIC3002` names the kind that lost its demonstration.
 - **Refusing is not the only answer offered.** `.atEarlier(zone)` and
   `.atLater(zone)` are total, and choosing one is the author stating a policy
   rather than the tooling guessing. Refuse Rather Than Pretend is about not

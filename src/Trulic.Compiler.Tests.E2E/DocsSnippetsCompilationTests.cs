@@ -76,6 +76,7 @@ public class DocsSnippetsCompilationTests
     /// </summary>
     private static readonly string[] ExpectedEmitGatedBlocks =
     [
+        "docs/design-philosophy.md#Billing.Refusal",
         "docs/getting-started.md#Commerce.Orders",
         "docs/language-reference.md#Billing.Windows",
         "docs/language-reference.md#Docs.Booking",

@@ -21,9 +21,10 @@ namespace Trulic.Compiler.Analysis;
 /// <para>
 /// A site is recorded only when its RECEIVER types to one the table has a
 /// rejecting row for, so this is a positive determination. A member call the
-/// binder cannot type is not a conversion here — over-approximating would put
-/// a false obligation on a legal program, and the obligation is an error the
-/// author cannot suppress.
+/// binder cannot type is not a conversion here — over-approximating would put a
+/// false obligation on a legal program, reported on every build, and it would
+/// also make <see cref="TypeChecker"/> demand a <c>rejects</c> clause the
+/// program has no reason to carry, which IS an error.
 /// </para>
 /// </summary>
 internal static class TemporalRejectionSites

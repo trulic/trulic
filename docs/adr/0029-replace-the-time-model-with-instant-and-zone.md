@@ -134,7 +134,10 @@ Trulic makes the demonstration mandatory. Contract Rejection Obligations force a
 Contract-Based Verification Obligations*). A function that declares
 `rejects AmbiguousByDaylightSaving` cannot ship without a row that produces it.
 The author must write down a real overlap instant. The author must also write
-down the expected answer. The build fails without that row.
+down the expected answer. That is the decision; the obligation is reported
+rather than enforced today, and
+[language-reference §6.6.1](../language-reference.md) says what the toolchain
+actually does with a missing row.
 
 Two more facts follow from the language, and a library gives neither.
 

@@ -105,7 +105,7 @@ The `verify "Name" { ... }` construct attached to a function or transition that 
 _Avoid_: test, spec, unit test.
 
 **Verification obligation**:
-A *rule* (not a syntactic construct) requiring every public function to carry: (a) at least `1 + floor((TCC - 1) / 4)` happy-path verifications, and (b) at least one verification per declared rejection kind. Unmet obligations fail the build.
+A *rule* (not a syntactic construct) requiring every public function to carry: (a) at least `1 + floor((TCC - 1) / 4)` happy-path verifications, and (b) at least one verification per declared rejection kind. Unmet obligations fail the build — the rule; `docs/language-reference.md` §6.6.1 says what the toolchain reports today.
 _Avoid_: coverage requirement, test obligation.
 
 **TCC** (Trulic Cyclomatic Complexity):
