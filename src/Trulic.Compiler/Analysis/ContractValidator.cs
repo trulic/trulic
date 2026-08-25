@@ -59,7 +59,7 @@ public sealed class ContractValidator
 
         _moduleFunctions = RejectionSites.IndexModuleFunctions(module);
         _conversions = TemporalRejectionSites.Collect(
-            module, ModuleAnalysis.Build(module, allModules ?? [module]));
+            module, ModuleAnalysis.Build(module, allModules ?? [module])).ByNode;
 
         foreach (var decl in module.Declarations)
         {

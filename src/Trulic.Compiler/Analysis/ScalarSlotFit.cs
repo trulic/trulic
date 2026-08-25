@@ -36,6 +36,10 @@ public static class ScalarSlotFit
     private static readonly HashSet<string> Governed =
         new(CommonEmitter.HostMappedScalarNames, StringComparer.Ordinal);
 
+    /// <summary>The names above, for a gate that needs the whole set rather
+    /// than one question.</summary>
+    public static IReadOnlyCollection<string> GovernedNames => Governed;
+
     /// <summary>
     /// Whether the pair is this rule's business. Both sides must POSITIVELY
     /// resolve to a governed name; an unresolvable type declines, because

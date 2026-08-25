@@ -8,15 +8,22 @@ namespace Trulic.Compiler.Analysis;
 /// Where a module converts a civil label UP to the timeline, and what that
 /// conversion can reject with (#797, ADR-0029).
 /// <para>
-/// The single owner of "does this call site reject". Four consumers ask it and
+/// The single owner of "does this call site reject". Three consumers ask it and
 /// none of them repeats the answer: <see cref="TypeChecker"/> turns an
 /// unhandled one into
 /// <see cref="Diagnostics.DiagnosticCodes.UnhandledRejection"/>,
-/// <see cref="ContractValidator"/> turns it into the rejection kinds a
-/// contract owes a <c>verify</c> row for, <see cref="RejectionSites"/> reads it
-/// for reject-capability, and <c>ExpressionEmitter</c> reads it to wrap the
-/// call in the caller's <c>Result</c> channel. A consumer that decided for
-/// itself would disagree with the emitter about one program.
+/// <see cref="ContractValidator"/> turns it into the rejection kinds a contract
+/// owes a <c>verify</c> row for, and <see cref="ScalarLiteralOperands.EmitMaps"/>
+/// hands it to the emitter, which wraps the call in the caller's <c>Result</c>
+/// channel. A consumer that decided for itself would disagree with the emitter
+/// about one program.
+/// </para>
+/// <para>
+/// The two tiers need different KEYS for the same decision, so one walk answers
+/// in both. Analysis holds the AST it walked, so it keys on node identity. The
+/// emitter runs over a rewritten tree, so it keys on the span the node
+/// occupied. <c>TemporalConversionOwnerTests</c> holds that the two views name
+/// the same sites and that the shape map agrees with them.
 /// </para>
 /// <para>
 /// A site is recorded only when its RECEIVER types to one the table has a
@@ -29,15 +36,25 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 internal static class TemporalRejectionSites
 {
-    /// <summary>Every rejecting conversion in <paramref name="module"/>, keyed
-    /// on the call node's IDENTITY: two textually identical conversions in one
-    /// body are two sites.</summary>
-    public static IReadOnlyDictionary<CallExpr, TemporalMembers.Member> Collect(
-        ModuleDecl module, ModuleAnalysis analysis)
+    /// <summary>
+    /// One decision in two views. <paramref name="ByNode"/> keys on the call
+    /// node's IDENTITY, so two textually identical conversions in one body are
+    /// two sites. <paramref name="ByLocation"/> keys on the span the call
+    /// occupies and carries the union it rejects with — the reading the
+    /// emitter needs, because the tree it lowers is not the tree analysis
+    /// walked.
+    /// </summary>
+    public readonly record struct Sites(
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> ByNode,
+        IReadOnlyDictionary<TemporalMembers.Site, string> ByLocation);
+
+    /// <summary>Every rejecting conversion in <paramref name="module"/>.</summary>
+    public static Sites Collect(ModuleDecl module, ModuleAnalysis analysis)
     {
-        var sites = new Dictionary<CallExpr, TemporalMembers.Member>(
+        var byNode = new Dictionary<CallExpr, TemporalMembers.Member>(
             RejectionSites.ReferenceComparer<CallExpr>.Instance);
-        if (module is null) return sites;
+        var byLocation = new Dictionary<TemporalMembers.Site, string>();
+        if (module is null) return new Sites(byNode, byLocation);
 
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
@@ -55,10 +72,11 @@ internal static class TemporalRejectionSites
                 if (member.Arity != call.Arguments.Count) continue;
                 if (analysis.MemberDeclaredTypeName(receiver!, target.MemberName) is not null)
                     continue;
-                sites[call] = member;
+                byNode[call] = member;
+                byLocation[new TemporalMembers.Site(call.Location, call.End, 0)] = member.Rejects!;
             }
         }
-        return sites;
+        return new Sites(byNode, byLocation);
     }
 
     /// <summary>

@@ -103,7 +103,7 @@ public sealed partial class TypeChecker
 
         // Rejection call-graph analysis: check rejection type compatibility across calls
         _conversions = TemporalRejectionSites.Collect(
-            module, ModuleAnalysis.Build(module, _allModules ?? [module]));
+            module, ModuleAnalysis.Build(module, _allModules ?? [module])).ByNode;
         CheckRejectionCallGraph(module);
         CheckProjectionRejections(module);
 

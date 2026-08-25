@@ -109,17 +109,14 @@ public static class ScalarLiteralOperands
         // about: the members, and the window scaling. Both answer "what C# does
         // this site lower to", and each construct keeps one owner.
         var temporal = new Dictionary<TemporalMembers.Site, string>();
-        // The one member that REJECTS needs its channel at the same site, so
-        // the emitter can wrap the call in the caller's `Result` (#797).
-        var rejections = new Dictionary<TemporalMembers.Site, string>();
         foreach (var member in TemporalMembers.Collect(module, analysis))
-        {
             temporal[member.Key] = member.Value.Shape;
-            if (member.Value.Rejects is { } union)
-                rejections[member.Key] = union;
-        }
         foreach (var scaling in TemporalScaling.Collect(module, analysis))
             temporal[scaling.Key] = scaling.Value;
+        // WHICH sites reject is not decided here. TemporalRejectionSites answers
+        // it for the analyzers too, so the emitter's `Result` wrapping and the
+        // obligations cannot disagree about one program (#797).
+        var rejections = TemporalRejectionSites.Collect(module, analysis).ByLocation;
         return (spellings, operands, temporal, rejections);
     }
 

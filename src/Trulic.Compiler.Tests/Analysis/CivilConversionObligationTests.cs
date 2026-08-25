@@ -9,14 +9,14 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// The claim of #797: a rule that converts a civil label upward to the
 /// timeline owes a <c>verify</c> row for each daylight-saving rejection it can
-/// produce, and the build fails without one (ADR-0029).
+/// produce, and <c>TRULIC3002</c> names a kind that has none (ADR-0029).
 /// <para>
 /// This is what makes the model stronger than a runtime disambiguation option.
 /// A library returns a value the caller may ignore and a test suite need never
 /// exercise. Contract Rejection Obligations
-/// (<c>docs/design-philosophy.md</c> §5) make the demonstration mandatory: the
-/// author must write down a real gap label and a real overlap label, and must
-/// write down the answer each one gives.
+/// (<c>docs/language-reference.md</c> §6.6.1, which also says what the
+/// toolchain does with an unmet one) ask the author for a real gap label and a
+/// real overlap label, and for the answer each one gives.
 /// </para>
 /// <para>
 /// The obligation machinery keys on the rejection kinds a body can PRODUCE,

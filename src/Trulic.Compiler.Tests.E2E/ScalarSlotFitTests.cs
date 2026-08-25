@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -108,73 +109,114 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
-    /// The zone remedy names a conversion the language HAS. It once named a
-    /// spelling that did not exist, and an author following it reached
-    /// TRULIC2002 — so each direction the remedies name is RUN here rather than
-    /// only read.
+    /// Every conversion a remedy NAMES is compiled here, and the spellings come
+    /// out of the remedy string rather than being listed beside it.
     /// <para>
-    /// #797 supplied the upward direction, so the <c>DateTime</c>-in-an-
-    /// <c>Instant</c>-slot remedy now names <c>.at(zone)</c> and its two total
-    /// alternatives instead of saying no spelling exists.
+    /// The remedy once named a spelling that did not exist, and an author
+    /// following it reached TRULIC2002 — "Member call 'at' is not a Trulic
+    /// intrinsic or a known function". Prose cannot fail, so the check has to
+    /// read the prose: each cell extracts a <c>.name(arg)</c> spelling from
+    /// <see cref="ScalarSlotFit.Remedy"/>, builds the smallest rule that uses
+    /// it, and classifies that rule. A remedy that starts naming a road nobody
+    /// built fails here without anyone rewriting a fixture.
+    /// </para>
+    /// <para>
+    /// The rule's CONTRACT is derived too: a member the table says rejects gets
+    /// the channel it rejects with, and a total one gets none — so a remedy that
+    /// keeps its spelling while the member's contract moves also fails.
     /// </para>
     /// </summary>
     [Theory]
-    // Down to a label: total, so the rule needs no contract.
-    [InlineData(
-        "pure Op(at: Instant, zone: Zone): DateTime\n"
-        + "  verify \"projects\" {\n"
-        + "    (Instant(\"2026-01-20T12:00:00Z\"), Zone.Utc) == DateTime(\"2026-01-20T12:00\")\n"
-        + "  }\n"
-        + "{\n  return at.in(zone);\n}")]
-    // Up to the timeline: rejects, so the rule declares the channel and
-    // demonstrates both kinds.
-    [InlineData(
-        "pure Op(local: DateTime, zone: Zone): Instant\n"
-        + "  rejects DaylightSavingFault\n"
-        + "  verify \"converts\" {\n"
-        + "    (DateTime(\"2026-01-20T12:00\"), Zone.Utc) == Instant(\"2026-01-20T12:00:00Z\")\n"
-        + "    (DateTime(\"2026-03-29T02:30\"), Zone.Of(\"Europe/Stockholm\"))\n"
-        + "      rejects DaylightSavingFault.SkippedByDaylightSaving\n"
-        + "    (DateTime(\"2026-10-25T02:30\"), Zone.Of(\"Europe/Stockholm\"))\n"
-        + "      rejects DaylightSavingFault.AmbiguousByDaylightSaving\n"
-        + "  }\n"
-        + "{\n  return local.at(zone);\n}")]
-    // The two total alternatives, on a label that is neither skipped nor
-    // ambiguous — where they must agree.
-    [InlineData(
-        "pure Op(local: DateTime, zone: Zone): Instant\n"
-        + "  verify \"states a policy\" {\n"
-        + "    (DateTime(\"2026-01-20T12:00\"), Zone.Utc) == Instant(\"2026-01-20T12:00:00Z\")\n"
-        + "  }\n"
-        + "{\n  return local.atEarlier(zone);\n}")]
-    [InlineData(
-        "pure Op(local: DateTime, zone: Zone): Instant\n"
-        + "  verify \"states a policy\" {\n"
-        + "    (DateTime(\"2026-01-20T12:00\"), Zone.Utc) == Instant(\"2026-01-20T12:00:00Z\")\n"
-        + "  }\n"
-        + "{\n  return local.atLater(zone);\n}")]
-    public void TheZoneRemedies_NameConversionsThatRun(string rule)
+    [MemberData(nameof(SpellingsTheRemediesName))]
+    public void TheZoneRemedies_NameConversionsThatRun(
+        string valueBase, string slotBase, string member)
     {
+        var rule = RuleUsing(valueBase, member);
         var outcome = InvariantClassifier.ClassifySources(
             [("Cell.trulic", "module Test.ZoneRemedy\n\n" + rule + "\n")]);
 
         Assert.True(outcome.Render() == "clean",
-            $"a conversion the remedy names is '{outcome.Render()}', so following the remedy "
-            + "would not land on a program that compiles.\n" + outcome.Detail);
+            $"the remedy for a `{valueBase}` in a `{slotBase}` slot names `.{member}(…)`, and a "
+            + $"rule written that way is '{outcome.Render()}'. An author following the remedy "
+            + $"does not land on a program that compiles.\n\n{rule}\n{outcome.Detail}");
     }
 
     /// <summary>
-    /// Both directions are carried by the member table, so the remedies above
-    /// name spellings the language actually defines.
+    /// Every <c>.name(arg)</c> spelling any remedy names, as
+    /// (value, slot, member). Derived from the remedy TEXT over every governed
+    /// pair, so a spelling added to a remedy is compiled without being listed.
     /// </summary>
-    [Theory]
-    [InlineData("Instant", "in")]
-    [InlineData("DateTime", "at")]
-    [InlineData("DateTime", "atEarlier")]
-    [InlineData("DateTime", "atLater")]
-    public void EveryConversionTheRemediesName_IsInTheMemberTable(string receiver, string name)
+    public static TheoryData<string, string, string> SpellingsTheRemediesName()
     {
-        Assert.NotNull(TemporalMembers.Of(receiver, name));
+        var data = new TheoryData<string, string, string>();
+        foreach (var (value, slot, member) in RemedySpellings())
+            data.Add(value, slot, member);
+        return data;
+    }
+
+    private static readonly Regex SpelledMember =
+        new(@"`\.(?<name>[A-Za-z][A-Za-z0-9]*)\(", RegexOptions.Compiled);
+
+    private static IEnumerable<(string Value, string Slot, string Member)> RemedySpellings()
+    {
+        foreach (var value in ScalarSlotFit.GovernedNames)
+            foreach (var slot in ScalarSlotFit.GovernedNames)
+            {
+                if (ScalarSlotFit.Accepts(value, slot)) continue;
+                foreach (Match m in SpelledMember.Matches(ScalarSlotFit.Remedy(value, slot)))
+                    yield return (value, slot, m.Groups["name"].Value);
+            }
+    }
+
+    /// <summary>
+    /// The smallest rule that uses <paramref name="member"/> on a
+    /// <paramref name="valueBase"/> receiver, with the contract the member's own
+    /// row asks for and one happy-path row. <c>Zone.Utc</c> keeps every one of
+    /// these on a label no transition touches, so the answer does not move with
+    /// the bundled release.
+    /// </summary>
+    private static string RuleUsing(string valueBase, string member)
+    {
+        var row = TemporalMembers.Of(valueBase, member);
+        Assert.True(row is not null,
+            $"a remedy names `.{member}(…)` on a `{valueBase}`, and the member table has no such "
+            + "row — so the spelling an author would copy resolves to nothing.");
+
+        var m = row!.Value;
+        var contract = m.Rejects is null ? "" : $"  rejects {m.Rejects}\n";
+        return $"pure Op(subject: {m.Receiver}, zone: {m.Argument}): {m.Result}\n"
+            + contract
+            + "  verify \"the remedy's own spelling\" {\n"
+            + $"    ({LiteralOf(m.Receiver)}, Zone.Utc) == {LiteralOf(m.Result)}\n"
+            + "  }\n"
+            + $"{{\n  return subject.{member}(zone);\n}}";
+    }
+
+    /// <summary>One label and the instant it names in UTC, so every cell above
+    /// reads the same moment from whichever side its receiver sits on.</summary>
+    private static string LiteralOf(string typeName) => typeName switch
+    {
+        "DateTime" => "DateTime(\"2026-01-20T12:00\")",
+        "Instant" => "Instant(\"2026-01-20T12:00:00Z\")",
+        _ => throw new Xunit.Sdk.XunitException(
+            $"a remedy names a conversion over `{typeName}`, which has no literal here."),
+    };
+
+    /// <summary>
+    /// The remedies name spellings at all, and exactly this many. A remedy
+    /// rewritten into prose that names none would leave the theory above with
+    /// no cells and pass silently.
+    /// </summary>
+    [Fact]
+    public void TheRemedies_NameTheConversionsTheLanguageHas()
+    {
+        var spellings = RemedySpellings().ToList();
+
+        Assert.Equal(
+            ["at", "atEarlier", "atLater", "in"],
+            spellings.Select(s => s.Member).Distinct().OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(4, spellings.Count);
+        Assert.All(spellings, s => Assert.NotNull(TemporalMembers.Of(s.Value, s.Member)));
     }
 
     // -------------------------------------------------------------------------
