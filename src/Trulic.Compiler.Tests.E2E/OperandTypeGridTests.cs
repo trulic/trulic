@@ -112,11 +112,10 @@ public class OperandTypeGridTests
 
     /// <summary>
     /// Why the pipeline answered <c>clean</c>. The word is several distinct
-    /// states at <c>6a5315b</c> — the members below name each — and a cell that
-    /// cannot tell them apart cannot report the day one becomes another. The
-    /// sharpest case is
-    /// <c>where-clause</c>: 202 of its 225 pairs per feed are mismatched, and
-    /// pinning them as bare <c>clean</c> would read as "accepted".
+    /// states — the members below name each — and a cell that cannot tell them
+    /// apart cannot report the day one becomes another. The sharpest case is
+    /// <c>where-clause</c>, where most pairs are a mismatch nothing compiles:
+    /// pinning those as a bare <c>clean</c> would read as "accepted".
     /// </summary>
     private enum Because
     {
@@ -359,9 +358,9 @@ public class OperandTypeGridTests
             $"Cell '{position}|{feed}|{left}|{right}' produced [{string.Join(", ", actualCodes)}] "
             + $"but expected [{string.Join(", ", expectedCodes)}].\n{outcome.Detail}");
 
-        // No cell draws a WARNING-severity Trulic code at 6a5315b. Left
-        // unpinned, a cell that starts drawing one keeps its status and stays
-        // green while saying something new.
+        // No cell draws a WARNING-severity Trulic code. Left unpinned, a cell
+        // that starts drawing one keeps its status and stays green while
+        // saying something new.
         Assert.True(outcome.WarningCodes.Count == 0,
             $"Cell '{position}|{feed}|{left}|{right}' drew warning(s) "
             + $"[{string.Join(", ", outcome.WarningCodes)}]. No cell drew one when this grid was "
