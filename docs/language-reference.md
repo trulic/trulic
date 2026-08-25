@@ -799,16 +799,30 @@ Nothing else fits, and two cases are worth naming. `Integer` does **not** fit an
 `Instant` slot, and that one is the reason this rule is a soundness floor rather
 than a better error message — the host defines an implicit conversion between
 them that reads the machine's zone, so the value COMPILED and its ticks moved.
-Write `.at(zone)` with a `Zone` the caller supplies (ADR-0029).
+Carry an `Instant` and project it down with `.in(zone)` where a civil label is
+wanted. There is no spelling that goes the other way: ADR-0029 designs
+`DateTime.at(Zone)` and the language does not have it yet.
 
 A bare CONSTANT is not this rule's question, because it target-types: `42` at a
 `Decimal` slot is a number, `-42` at an `Int32` slot is that `Int32`, and
 `"2026-01-20"` at a `Date` slot is that day. What a constant's TEXT may say is
-the rule below.
+the rule below. An unannotated `let` over a whole-number constant is the same
+answer one binding on: `let n = 1` takes the width the slot states, exactly as
+the constant would have.
 
-The rule answers only where both sides are a built-in scalar. A refined alias
-resolves to its base, so an alias and its base fit each other; a shape, a union,
-a generic parameter and a collection are outside it entirely.
+The rule answers only where both sides ARE a built-in scalar, and an ALIAS is
+not one. An alias-typed slot or an alias-typed value is **not judged by this
+rule** — `Sku` in a `Quantity` slot is a host error, not a `TRULIC2115` — and so
+is a shape, a union, a generic parameter and a collection.
+
+That alias limit is deliberate and it is a gap. Resolving an alias here would
+mean unfolding its chain, and the resolver that does so answers in the CONSUMING
+module's scope: a chain whose intermediate link is shadowed by an unrelated
+same-named alias there resolves to the wrong primitive
+(`probes/602-alias-chain-intermediate-collision` is a legal program where it
+answers `Integer` for a `Boolean` field). A wrong answer is worse than none for
+an error nothing can suppress, so the rule declines until the resolver is fixed.
+`ScalarSlotFitTests.AnAliasTypedSlot_IsNotCheckedAndSaysSo` fails the day it is.
 
 **A literal names a value of the type it is written for.** A text that names no
 such value is refused wherever it is written — as a spelling, as a bare literal
@@ -980,6 +994,11 @@ of ONE of those names. Everything else over them is `TRULIC2107`:
   "31 January plus one month" has no tick count. Month and day arithmetic needs
   a `CalendarDuration` ([ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)),
   which #798 delivers.
+- `Date + Duration`, `Time + Duration` and `DateTime + Duration` are refused, in
+  either operand order. A calendar label is not on the timeline, so an exact
+  window does not shift it. Add the `Duration` to an `Instant` instead — and
+  note that the language defines no conversion up from a label to reach one, so
+  a value that has to move needs to arrive as an `Instant`.
 - `Time - Time` and `DateTime - DateTime` are refused. A `Time` carries no date
   and a `DateTime` carries no zone, so the window between two of either is not a
   fixed number of ticks. Subtract two `Instant` values for a window.

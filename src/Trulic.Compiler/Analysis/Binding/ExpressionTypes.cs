@@ -278,9 +278,22 @@ internal static class ExpressionTypes
     /// <para>
     /// Widening this predicate does NOT widen what the encoder reasons over.
     /// The added names produce a null <c>Result</c> for every operator but
-    /// ordering, and <c>Result</c> is the only half the SMT tier reads.
+    /// ordering, and the SMT tier reads <c>Result</c>.
     /// <c>TimelineNameSetTests.AnyNameTemporalArithmeticDefines_IsOnTheTimeline</c>
     /// holds that line from the other side.
+    /// </para>
+    /// <para>
+    /// Two consumers read the <c>IsTemporal</c> half rather than
+    /// <c>Result</c>, and neither moves. <see cref="ResolveDeclaredType"/>
+    /// itself returns <c>Result</c> once the flag is set, so an added name
+    /// DECLINES where the fallthrough below used to answer
+    /// <c>leftBase ?? rightBase</c> — strictly more declines, and a decline is
+    /// the safe direction for every consumer.
+    /// <c>MutationVariantGenerator.SwapKeepsTheType</c> reads it on the
+    /// ARITHMETIC swap path alone (a relational swap never calls it), and there
+    /// a null <c>Result</c> returns false — the same answer its numeric
+    /// fallthrough already gave, since the three civil names are not in that
+    /// generator's scalar-numeric set either.
     /// </para>
     /// </summary>
     public static bool IsTemporalBase(string? baseType) =>

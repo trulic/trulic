@@ -1054,14 +1054,24 @@ compiling, and it now means a zoneless label with a different host type. So the
 rename is a MECHANICAL edit you do first, and the compiler checks what is left
 afterwards.
 
-Three codes catch SOME leftovers. `TRULIC2107` catches arithmetic over the
-renamed pair. `TRULIC2109` catches a zoned literal in a `DateTime` position.
-Your host build reports `CS1503` where a `DateTimeOffset` meets the new
-`System.DateTime`.
+Four codes catch most leftovers. `TRULIC2107` catches arithmetic over the
+renamed pair — including `DateTime + Duration`, which is what a migrant reaches
+for first. `TRULIC2109` catches a zoned literal in a `DateTime` position.
+`TRULIC2114` catches a `Date` or `Time` literal whose text names no value.
+`TRULIC2115` catches a `DateTime` value in an `Instant` slot, and that is the
+one worth reading twice: before it existed the pair COMPILED, through a host
+conversion that reads `TimeZoneInfo.Local`, so a stray `DateTime` field feeding
+an `Instant` slot invented a zone and moved the value with no diagnostic on
+either side. That is the leftover that used to cost the most and now costs the
+least.
 
-**A leftover with none of those is silent.** A bare field, with no arithmetic
-and no literal, reaching no host seam you compile. It changes meaning and
-reports nothing. Rename by hand, and count.
+**A leftover with none of those is still silent, and there are fewer of them.**
+A bare field that never meets a declared `Instant` slot, never appears in
+arithmetic and carries no literal changes meaning and reports nothing. Two gaps
+are worth knowing: a value that reaches its slot through an ALIAS is not judged
+(§3.1 says why), and a branch merge is typed by the host's common-type rule
+rather than by a declaration, so `if (c) { instant } else { label }` still
+invents a zone. Rename by hand, and count.
 
 **Do this, in order.**
 
@@ -1071,7 +1081,7 @@ reports nothing. Rename by hand, and count.
 2. Rename every WHOLE-WORD `DateTime` to `Instant`, mechanically. A plain `sed`
    over the substring renames `DateTimeStamp` too. Before this release no
    zoneless type existed, so every occurrence meant a point in time.
-3. Compile, and read the three codes above. `TRULIC2001` catches `ZonedDate`,
+3. Compile, and read the four codes above. `TRULIC2001` catches `ZonedDate`,
    which no program could name anyway.
 4. Look at each host seam that feeds an `Instant`. Nothing changed there. The
    value must still carry its own offset, and `MissingTimeZone` still names the

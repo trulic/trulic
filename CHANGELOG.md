@@ -16,18 +16,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `OperandTypeGridTests`' 11,475 cells. One pair reached no diagnostic: a
   `DateTime` in an `Instant` slot COMPILED, because the host defines an implicit
   `DateTime`-to-`DateTimeOffset` conversion that reads `TimeZoneInfo.Local`, so
-  the value silently gained the machine's offset and its ticks moved. Write
-  `.at(zone)` with a `Zone` the caller supplies (ADR-0029); #831 took `DateTime`
-  off the SMT `IntSort` family for the same reason, and this is the analyzer
-  half of it. A slot takes its own type or a wider number — `Int32` into
-  `Int64`/`Integer`/`Decimal`, and `Int64`/`Integer` into each other and into
-  `Decimal` — and nothing else. `Integer` does not fit an `Int32` slot:
-  narrowing is never implicit. The rule answers only where BOTH sides ARE a
-  built-in scalar; a bare constant target-types and is not judged, and an
-  alias-typed slot, a generic, a collection and an arithmetic value all decline.
-  A branch merge is NOT covered — it is typed by the host's common-type rule
-  rather than by a declaration — so `Instant`/`DateTime` merged in one
-  if-expression still invents a zone.
+  the value silently gained the machine's offset and its ticks moved. Carry an
+  `Instant` and project it with `.in(zone)`; ADR-0029 designs the upward
+  conversion `DateTime.at(Zone)` and the language does not have it yet, so no
+  spelling goes the other way. #831 took `DateTime` off the SMT `IntSort` family
+  for the same reason, and this is the analyzer half of it. A slot takes its own
+  type or a wider number — `Int32` into `Int64`/`Integer`/`Decimal`, and
+  `Int64`/`Integer` into each other and into `Decimal` — and nothing else.
+  `Integer` does not fit an `Int32` slot: narrowing is never implicit. The rule
+  reads the type the EMITTER gives a value, which is the binder's answer
+  everywhere but one: an unannotated `let` lowers to `var`, so `let n = 1` is a
+  C# `int` and fills an `Int32` slot exactly as the constant does. The rule
+  answers only where BOTH sides ARE a built-in scalar; a bare constant
+  target-types and is not judged, and an alias-typed slot, a generic, a
+  collection and an arithmetic value all decline. A branch merge is NOT covered
+  — it is typed by the host's common-type rule rather than by a declaration —
+  so `Instant`/`DateTime` merged in one if-expression still invents a zone.
 
 - **Arithmetic over `Date`, `Time` and `DateTime` is refused** (#793,
   `TRULIC2107`). The refusal covered `Instant` and `Duration` only, so the three
@@ -38,7 +42,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   type §3.1 never named. Ordering two values of ONE civil name stays legal and
   is now a defined row. Write `a.daysUntil(b)` for a day count, subtract two
   `Instant` values for a window, and use a `CalendarDuration` for month and day
-  arithmetic (#798).
+  arithmetic (#798). Each remedy names the types the author WROTE: a single
+  catch-all arm told the author of `Time + Integer` to "count days between two
+  `Date` values with `daysUntil`, and write a `CalendarDuration`", which is
+  false of that program three ways over. Where the language defines no row —
+  shifting a label, or reaching the timeline from one — the remedy says so
+  instead of naming a spelling that does not exist.
+
+- **A transition `with` update whose value type does not match its field is
+  refused** (#710, `TRULIC2115`). It was pinned as a known gap —
+  `TransitionFieldPathTests` asserted the host's `CS0029` — because nothing
+  compared a `with` value against the field it writes, so a `String` parameter
+  went into an `Integer` field with analysis clean. A `with` update is a
+  declared scalar slot like any other, so the slot rule retires that pin.
 
 - **A `Date`, `Time` or `Uuid` literal whose text names no value is refused**
   (#854, `TRULIC2114`). Those three lowered to `DateOnly.Parse`, `TimeOnly.Parse`

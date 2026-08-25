@@ -103,8 +103,38 @@ public class ScalarSlotFitTests
 
         Assert.Contains("`DateTime`", hit.Message, StringComparison.Ordinal);
         Assert.Contains("`Instant`", hit.Message, StringComparison.Ordinal);
-        Assert.Contains(".at(zone)", hit.Message, StringComparison.Ordinal);
+        Assert.Contains(".in(zone)", hit.Message, StringComparison.Ordinal);
         Assert.Equal(2, hit.Location.Line);
+    }
+
+    /// <summary>
+    /// The zone remedy names the projection the language HAS. It named
+    /// <c>.at(zone)</c>, which ADR-0029 designs and
+    /// <see cref="TemporalMembers"/> does not carry — an author following it
+    /// reached TRULIC2002, "Member call 'at' is not a Trulic intrinsic or a
+    /// known function". Both halves are measured: <c>.in(zone)</c> runs, and
+    /// no member spells the way up.
+    /// </summary>
+    [Fact]
+    public void TheZoneRemedy_NamesTheProjectionTheLanguageHas()
+    {
+        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", """
+            module Test.ZoneRemedy
+
+            pure Op(at: Instant, zone: Zone): DateTime
+              verify "projects" {
+                (Instant("2026-01-20T12:00:00Z"), Zone.Utc) == DateTime("2026-01-20T12:00")
+              }
+            {
+              return at.in(zone);
+            }
+            """)]);
+
+        Assert.True(outcome.Render() == "clean",
+            $"`.in(zone)` is '{outcome.Render()}'. The remedy for the zone-inventing pair names "
+            + "it, so it has to run.\n" + outcome.Detail);
+
+        Assert.DoesNotContain(TemporalMembers.All, m => m.Name is "at" or "atEarlier" or "atLater");
     }
 
     // -------------------------------------------------------------------------

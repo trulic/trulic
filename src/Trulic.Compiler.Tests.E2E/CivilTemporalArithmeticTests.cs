@@ -67,19 +67,40 @@ public class CivilTemporalArithmeticTests
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// Each refusal names a spelling that WORKS. A remedy is only advice if the
-    /// program it advises compiles, so <see cref="EveryRemedyNamesASpellingThatCompiles"/>
+    /// Each refusal names a spelling that WORKS, and names NOTHING the program
+    /// it refuses does not have. A remedy is only advice if the program it
+    /// advises compiles, so <see cref="EveryRemedyNamesASpellingThatCompiles"/>
     /// runs the named form rather than asserting the sentence alone.
+    /// <para>
+    /// The second column is the #729 defect class, and it was live here: one
+    /// catch-all arm answered every civil <c>+</c> and <c>-</c>, so
+    /// <c>Time + Integer</c> — a program with no <c>Date</c> in it, over a
+    /// receiver carrying no <c>daysUntil</c> — was told to "count days between
+    /// two `Date` values with `daysUntil`, and write a `CalendarDuration`". A
+    /// non-overridable error is an expensive place to be wrong about the
+    /// program in front of you.
+    /// </para>
     /// </summary>
     [Theory]
-    [InlineData("a: Date, b: Date", "a - b", "a.daysUntil(b)")]
-    [InlineData("a: Date, b: Integer", "a + b", "CalendarDuration")]
-    [InlineData("a: Integer, b: Date", "a + b", "CalendarDuration")]
-    [InlineData("a: Date, b: Integer", "a - b", "CalendarDuration")]
-    [InlineData("a: Time, b: Time", "a - b", "Instant")]
-    [InlineData("a: DateTime, b: DateTime", "a - b", "Instant")]
+    [InlineData("a: Date, b: Date", "a - b", "a.daysUntil(b)", "CalendarDuration")]
+    [InlineData("a: Date, b: Integer", "a + b", "CalendarDuration", "Instant")]
+    [InlineData("a: Integer, b: Date", "a + b", "CalendarDuration", "Instant")]
+    [InlineData("a: Date, b: Integer", "a - b", "CalendarDuration", "Instant")]
+    [InlineData("a: Time, b: Time", "a - b", "Instant", "Date,daysUntil")]
+    [InlineData("a: DateTime, b: DateTime", "a - b", "Instant", "daysUntil")]
+    // The likeliest thing an ADR-0029 migrant writes, in both operand orders.
+    [InlineData("a: DateTime, d: Duration", "a + d", "Instant", "daysUntil,`Date`")]
+    [InlineData("a: DateTime, d: Duration", "a - d", "Instant", "daysUntil,`Date`")]
+    [InlineData("a: Date, d: Duration", "a + d", "Instant", "daysUntil")]
+    [InlineData("a: Time, d: Duration", "a - d", "Instant", "daysUntil,`Date`")]
+    [InlineData("d: Duration, a: DateTime", "d + a", "Instant", "daysUntil,`Date`")]
+    // A civil label against a bare number, and against another position.
+    [InlineData("a: Time, n: Integer", "a + n", "Time", "daysUntil,CalendarDuration,`Date`")]
+    [InlineData("a: DateTime, n: Integer", "a * n", "Duration", "daysUntil,`Date`")]
+    [InlineData("a: Date, b: Time", "a + b", "Instant", "daysUntil,CalendarDuration")]
+    [InlineData("a: DateTime, b: Instant", "a - b", "Instant", "daysUntil,`Date`")]
     public void ACivilArithmeticRefusal_NamesTheSpellingThatWorks(
-        string parameters, string body, string remedyNames)
+        string parameters, string body, string remedyNames, string remedyDoesNotName)
     {
         var source = $$"""
             module Test.CivilRemedy
@@ -94,6 +115,13 @@ public class CivilTemporalArithmeticTests
 
         Assert.Contains($"`{remedyNames}`", hit.Message, StringComparison.Ordinal);
         Assert.Equal(2, hit.Location.Line);
+
+        foreach (var absent in remedyDoesNotName.Split(','))
+        {
+            Assert.False(hit.Message.Contains(absent, StringComparison.Ordinal),
+                $"The remedy for `{body}` names '{absent}', which this program does not have "
+                + $"and which is not the spelling that fixes it:\n  {hit.Message}");
+        }
     }
 
     /// <summary>

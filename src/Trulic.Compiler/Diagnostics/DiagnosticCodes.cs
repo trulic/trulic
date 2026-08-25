@@ -1430,9 +1430,12 @@ public static class DiagnosticCodes
     /// an <c>Instant</c> slot COMPILED: the host defines an implicit
     /// <c>DateTime</c>-to-<c>DateTimeOffset</c> conversion that reads
     /// <c>TimeZoneInfo.Local</c>, so the value silently gained the machine's
-    /// offset and its ticks moved. ADR-0029 makes that conversion
-    /// <c>DateTime.at(Zone)</c>, which takes a zone and may reject; #831 took
-    /// <c>DateTime</c> off the SMT <c>IntSort</c> family for the same reason.
+    /// offset and its ticks moved. ADR-0029 designs that conversion as
+    /// <c>DateTime.at(Zone)</c>, which takes a zone and may reject, and
+    /// <see cref="Analysis.TemporalMembers"/> does not carry it yet — so the
+    /// remedy names the projection that exists, <c>Instant.in(Zone)</c>, and
+    /// says there is none the other way. #831 took <c>DateTime</c> off the SMT
+    /// <c>IntSort</c> family for the same reason.
     /// </para>
     /// <para>
     /// The rule answers only where BOTH sides resolve to a built-in scalar the

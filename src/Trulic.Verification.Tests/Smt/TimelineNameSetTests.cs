@@ -90,6 +90,27 @@ public class TimelineNameSetTests
     /// denotes a `Duration`, and the whole COUNT is an ordinary integer that
     /// belongs on no timeline.
     /// </para>
+    /// <para>
+    /// This invariant CHANGED SHAPE with #793; it did not get stronger, and
+    /// saying which is the point. The earlier form asked <i>no off-timeline
+    /// name may enter <c>IsTemporalBase</c></i>, and it catches a case this one
+    /// CANNOT SEE — a name admitted to the predicate while off the timeline,
+    /// which is exactly how <c>DateTime</c> arrived. This form catches a case
+    /// that one could not — a row that PRODUCES a temporal value over an
+    /// off-timeline operand, such as a hypothetical
+    /// <c>DateTime + Duration =&gt; DateTime</c>. Neither dominates, and this
+    /// form also skips a result name outside <c>IsTemporalBase</c> altogether.
+    /// </para>
+    /// <para>
+    /// The trade was taken because #793 has to widen <c>IsTemporalBase</c> to
+    /// the three civil names — a name is in that predicate so the table is
+    /// ASKED, and leaving them out is what let <c>Time - Time</c> reach the
+    /// host — so the earlier form had to go or be given an exception list. The
+    /// half it covered is not lost: <c>DateTime</c>'s ordering is refused one
+    /// tier down, which
+    /// <c>ProofRowTypeTests.AnOrderingOverAnUninterpretedName_NamesTheOrdering</c>
+    /// holds.
+    /// </para>
     /// </summary>
     [Theory]
     [MemberData(nameof(AllNames))]
