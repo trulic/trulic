@@ -326,27 +326,54 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>
-    /// A function verify row's INPUTS are the subject application's arguments
-    /// — <c>ManifestEmitter</c> splices them verbatim into the generated
+    /// Every verify-shaped row a function carries, by kind: <c>verify</c>,
+    /// <c>proof</c> and <c>conjecture</c>. A consumer asks here rather than
+    /// naming one list, so a fourth row kind reaches this walk when it is
+    /// added rather than the day someone notices.
+    /// <para>
+    /// <c>RowInputTextGateTests.EveryRowKindAFunctionCarries_IsGated</c> reads the
+    /// row-bearing block kinds off <see cref="FunctionDecl"/> and fails until each
+    /// one is enumerated here.
+    /// </para>
+    /// </summary>
+    private static IEnumerable<IReadOnlyList<VerifyAssertion>> RowsOf(FunctionDecl fn)
+    {
+        foreach (var block in fn.VerifyBlocks) yield return block.Assertions;
+        foreach (var block in fn.ProofBlocks) yield return block.Assertions;
+        foreach (var block in fn.ConjectureBlocks) yield return block.Assertions;
+    }
+
+    /// <summary>
+    /// A function row's INPUTS are the subject application's arguments —
+    /// <c>ManifestEmitter</c> splices them verbatim into the generated
     /// <c>Fn(input, …)</c> call, so a foreign variant here was a raw CS1503
     /// over the verify manifest. Each input is checked directly against its
     /// declared parameter type, and then walked (empty scope — inputs are
     /// closed expressions) so a construction / call / payload nested inside an
     /// input answers to the same rules as one in a body. Verify BODIES are not
     /// code roots (#600); this covers only the structured input surface.
+    /// <para>
+    /// EVERY row kind, not only <c>verify</c>. A <c>proof</c> and a
+    /// <c>conjecture</c> row bind their tuple into the same slots through the
+    /// same owner (<see cref="Binding.RowInputSlots"/>, which
+    /// <c>SmtEncoder.EncodeAssertion</c> also binds from), so a walk over
+    /// <c>VerifyBlocks</c> alone left those two ungated — and a claim row is
+    /// never emitted, so Roslyn did not catch them either (routed from #853).
+    /// The scope stays EMPTY for all three: a claim row's <c>forall</c> binding
+    /// is an identifier, which resolves to nothing here and is declined, and
+    /// declining is the conservative direction for a rule that cannot be
+    /// suppressed.
+    /// </para>
     /// </summary>
     private void CheckVerifyRowInputs(
         FunctionDecl fn,
         ModuleAnalysis analysis,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
-        if (fn.VerifyBlocks.Count == 0)
-            return;
-
         var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var block in fn.VerifyBlocks)
+        foreach (var assertions in RowsOf(fn))
         {
-            foreach (var assertion in block.Assertions)
+            foreach (var assertion in assertions)
             {
                 foreach (var slot in RowInputSlots.Of(assertion, fn))
                 {

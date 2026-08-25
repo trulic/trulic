@@ -420,21 +420,26 @@ public class EncoderTypeContextTests : IDisposable
     }
 
     /// <summary>
-    /// The same claim at the pipeline. A proof row's tuple input is typed by
-    /// its parameter slot and gated by no analyzer walk, so before this the
-    /// bare date encoded as the midnight <c>AssumeUniversal</c> invents and the
-    /// proof reported <c>Verified</c> over an instant TRULIC2105 refuses at
-    /// every other position in the language.
+    /// The same claim at the pipeline, one tier EARLIER than it used to be.
+    /// A proof row's tuple input was typed by its parameter slot and gated by no
+    /// analyzer walk, so the bare date encoded as the midnight
+    /// <c>AssumeUniversal</c> invents and the proof reported <c>Verified</c>
+    /// over an instant TRULIC2105 refuses at every other position in the
+    /// language. #853 stopped the bleeding inside the encoder; #793 closed the
+    /// analyzer-side cause, so the module no longer reaches the proof tier at
+    /// all and the whole run is aborted.
     /// <para>
-    /// The two twins are the differential. A fix that refused every instant
-    /// literal would satisfy the first row and break both of these: one still
-    /// discharges, and one still reports its own counter-example.
+    /// Asserted as the diagnostic AND an empty result set, because the claim is
+    /// that no verification outcome exists any more. The encoder's own guard
+    /// keeps its coverage without a pipeline route:
+    /// <see cref="AnInstantTextTheLanguageRefuses_ReachesNoCount"/> asks
+    /// <c>SmtTimeLiteral</c> directly, which is where the refusal lives.
     /// </para>
     /// </summary>
     [Fact]
-    public void AProofRowInputTheLanguageRefuses_IsRefusedRatherThanDischarged()
+    public void AProofRowInputTheLanguageRefuses_StopsAtAnalysis()
     {
-        var run = Run("""
+        var run = RunUnchecked("""
             module Test.InventedInstant
 
             pure NotAfter(a: Instant, b: Instant): Boolean
@@ -443,6 +448,35 @@ public class EncoderTypeContextTests : IDisposable
               }
               proof "a bare date is at or before a later instant" forall (b: Instant) where (b >= "2026-06-11T00:00:00Z") {
                 ("2026-06-11", b) == true
+              }
+            {
+              return a <= b;
+            }
+            """);
+
+        var hit = Assert.Single(
+            run.Diagnostics,
+            d => d.Code == DiagnosticCodes.InstantLiteralWithoutOffset);
+        Assert.Contains("2026-06-11", hit.Message, StringComparison.Ordinal);
+        Assert.Contains("`Instant`", hit.Message, StringComparison.Ordinal);
+        Assert.Empty(run.Results);
+    }
+
+    /// <summary>
+    /// The differential twin for the row above, and it is what stops "refuse
+    /// every instant literal" from looking like a fix. The same shape with a
+    /// text the language ACCEPTS still reaches the proof tier: one row
+    /// discharges and one reports its own counter-example.
+    /// </summary>
+    [Fact]
+    public void TheSameShapeWithAnAcceptedText_StillReachesTheProofTier()
+    {
+        var run = Run("""
+            module Test.AcceptedInstant
+
+            pure NotAfter(a: Instant, b: Instant): Boolean
+              verify "the same moment" {
+                ("2026-06-11T00:00:00Z", "2026-06-11T00:00:00Z") == true
               }
               proof "midnight is at or before a later instant" forall (b: Instant) where (b >= "2026-06-11T00:00:00Z") {
                 ("2026-06-11T00:00:00Z", b) == true
@@ -454,11 +488,6 @@ public class EncoderTypeContextTests : IDisposable
               return a <= b;
             }
             """);
-
-        var refused = Single(run, "a_bare_date_is_at_or_before");
-        Assert.Equal(VerificationState.Refused, refused.State);
-        Assert.Contains("2026-06-11", refused.Message!, StringComparison.Ordinal);
-        Assert.Contains("`Instant`", refused.Message!, StringComparison.Ordinal);
 
         Assert.Equal(
             VerificationState.Verified, Single(run, "midnight_is_at_or_before").State);
@@ -781,8 +810,13 @@ public class EncoderTypeContextTests : IDisposable
     /// SPELLED at the slot's declared type, which a Z3 numeral's tag cannot
     /// answer for because it is hash-consed with every other integer of that
     /// value. The exception must not widen: a value written at a DIFFERENT
-    /// timeline name still refuses, whether it arrives as a binding or as a
-    /// literal.
+    /// timeline name still refuses.
+    /// <para>
+    /// The BINDING arm is what this tier still owns. The LITERAL arm moved to
+    /// <see cref="AnInstantLiteralInAWindowSlot_StopsAtAnalysis"/>: #793 widened
+    /// the row-input walk to <c>proof</c> and <c>conjecture</c> rows, so a text
+    /// that names no value of its slot is refused before this tier runs.
+    /// </para>
     /// </summary>
     [Fact]
     public void AWrittenTypeThatIsNotTheSlots_StillRefuses()
@@ -795,9 +829,6 @@ public class EncoderTypeContextTests : IDisposable
               proof "an instant binding fills no window slot" forall (i: Instant, f: Duration) {
                 (i, f) == true
               }
-              proof "an instant literal fills no window slot" forall (f: Duration) {
-                ("2026-06-11T00:00:00Z", f) == true
-              }
               proof "a window literal fills a window slot" forall (f: Duration) where (f <= "PT1H") {
                 ("PT1H", f) == true
               }
@@ -808,11 +839,37 @@ public class EncoderTypeContextTests : IDisposable
 
         Assert.Equal(
             VerificationState.Refused, Single(run, "an_instant_binding_fills").State);
-        Assert.Equal(
-            VerificationState.Refused, Single(run, "an_instant_literal_fills").State);
         // The twin the exception exists for.
         Assert.Equal(
             VerificationState.Verified, Single(run, "a_window_literal_fills").State);
+    }
+
+    /// <summary>
+    /// The literal arm of the row above, one tier earlier. An <c>Instant</c>
+    /// text in a <c>Duration</c> slot names no window, and the row-input walk
+    /// now reads a <c>proof</c> row's tuple — so the module is refused at
+    /// analysis and no obligation is built. The encoder's own guard for this
+    /// shape keeps its coverage through the binding arm above.
+    /// </summary>
+    [Fact]
+    public void AnInstantLiteralInAWindowSlot_StopsAtAnalysis()
+    {
+        var run = RunUnchecked("""
+            module Test.SlotWideningLiteral
+
+            pure NotBelow(w: Duration, floor: Duration): Boolean
+              verify "not below" { ("PT1H", "PT0S") == true }
+              proof "an instant literal fills no window slot" forall (f: Duration) {
+                ("2026-06-11T00:00:00Z", f) == true
+              }
+            {
+              return w >= floor;
+            }
+            """);
+
+        Assert.Contains(
+            run.Diagnostics, d => d.Code == DiagnosticCodes.DurationLiteralNotADuration);
+        Assert.Empty(run.Results);
     }
 
     // ------------------------------------------------------------------
@@ -1298,11 +1355,7 @@ public class EncoderTypeContextTests : IDisposable
     /// </summary>
     private VerifyRun Run(string source)
     {
-        var dir = Path.Combine(Path.GetTempPath(), "trulic-typectx-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        _dirs.Add(dir);
-        File.WriteAllText(Path.Combine(dir, "module.trulic"), source);
-        var run = VerifyRunner.Run(dir);
+        var run = RunUnchecked(source);
 
         var errors = run.Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error
@@ -1313,6 +1366,21 @@ public class EncoderTypeContextTests : IDisposable
             "fixture is not analysis-clean:\n"
             + string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
         return run;
+    }
+
+    /// <summary>
+    /// The same run WITHOUT the analysis-clean gate, for a fixture whose point
+    /// is that analysis refuses it. Only a test asserting the diagnostic and an
+    /// empty result set may use this — the gate on <see cref="Run"/> is what
+    /// stops a fixture from passing by never reaching the encoder.
+    /// </summary>
+    private VerifyRun RunUnchecked(string source)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-typectx-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        _dirs.Add(dir);
+        File.WriteAllText(Path.Combine(dir, "module.trulic"), source);
+        return VerifyRunner.Run(dir);
     }
 
     private static VerificationResult Single(VerifyRun run, string entryFragment)
