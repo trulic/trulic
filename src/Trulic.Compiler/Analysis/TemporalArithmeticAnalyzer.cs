@@ -7,8 +7,8 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Refuses arithmetic and ordering over <c>Instant</c> and <c>Duration</c>
-/// that §3.1 does not define (#675).
+/// Refuses arithmetic and ordering over a temporal operand that §3.1 does not
+/// define (#675, #793).
 ///
 /// <para>The table is <see cref="ExpressionTypes.ClassifyTemporalArithmetic"/>,
 /// which the binder also types from. One owner, so the type a consumer reads
@@ -26,6 +26,15 @@ namespace Trulic.Compiler.Analysis;
 /// <para>A whole count is the one scaling the language defines.
 /// <c>Duration * Integer</c> lowers through <c>TimeSpan.FromTicks</c> over a
 /// checked tick multiply, so no <c>double</c> is on the path (#796).</para>
+///
+/// <para>A CIVIL operand fails a third way, and it is the worst of the three.
+/// <c>Time - Time</c> and <c>DateTime - DateTime</c> COMPILED: the host's
+/// <c>TimeOnly</c> and <c>System.DateTime</c> each subtract to a
+/// <c>TimeSpan</c>, so those two reached no diagnostic at all and handed back a
+/// value of a type the language never named. The other civil cells reached the
+/// author as CS0019 or CS0023. Ordering over two values of one civil name stays
+/// defined, and <c>CivilTemporalArithmeticTests.TheSilenceCorpus</c> holds
+/// every adjacent legal program green.</para>
 ///
 /// <para>Positive determination on BOTH operands. An operand the binder cannot
 /// type declines, because over-fire is the expensive failure for a
@@ -121,13 +130,25 @@ public static class TemporalArithmeticAnalyzer
         if (!ExpressionTypes.IsTemporalBase(operand))
             return;
 
-        diagnostics.Add(Refuse(
-            $"`-{operand}`",
-            operand == "Instant"
-                ? "an instant has no negation. Subtract two instants for the window between them"
-                : "a window is not signed here. Subtract the shorter `Duration` from the longer one",
-            node.Location));
+        diagnostics.Add(Refuse($"`-{operand}`", NegationRemedy(operand!), node.Location));
     }
+
+    /// <summary>
+    /// What a negated temporal value should have been. A civil name is a label
+    /// rather than a quantity, so the window advice a <c>Duration</c> gets
+    /// would send its author to a type the source never mentions.
+    /// </summary>
+    private static string NegationRemedy(string operand) => operand switch
+    {
+        "Instant" =>
+            "an instant has no negation. Subtract two instants for the window between them",
+        "Duration" =>
+            "a window is not signed here. Subtract the shorter `Duration` from the longer one",
+        _ =>
+            $"a `{operand}` is a calendar label rather than a quantity, so it has no sign to "
+            + "flip. Subtract two `Instant` values for a window, or count days with "
+            + "`Date.daysUntil(Date)`",
+    };
 
     // `rounded /` carries a rounding mode. Division is refused for every
     // temporal pair, so the mode never gets to matter. It reports through the
@@ -168,6 +189,29 @@ public static class TemporalArithmeticAnalyzer
             + "for the earlier instant, or `Instant - Instant` for the window between two",
         ("+" or "-", "Instant", "Instant") =>
             "Two instants subtract to the `Duration` between them; they do not add",
+        // The civil rows come before the general ones, so each names the
+        // spelling for ITS domain rather than the list of every defined row.
+        ("-", "Date", "Date") =>
+            "Two calendar days count the days between them — write `a.daysUntil(b)` for the "
+            + "count, which is total and exact",
+        ("-", "Time", "Time") =>
+            "A `Time` is a clock reading with no date, so the window between two of them is "
+            + "not a fixed number of ticks. Subtract two `Instant` values for the window "
+            + "between them",
+        ("-", "DateTime", "DateTime") =>
+            "A `DateTime` carries no zone, so the window between two of them depends on a "
+            + "zone nobody wrote. Subtract two `Instant` values for the window between them",
+        ("*" or "/" or "%", "Date" or "Time" or "DateTime", _)
+            or ("*" or "/" or "%", _, "Date" or "Time" or "DateTime") =>
+            "A calendar label is a position rather than a quantity, and it does not scale. "
+            + "Count days between two `Date` values with `daysUntil`, or scale a `Duration` "
+            + "by a whole count",
+        ("+" or "-", "Date" or "Time" or "DateTime", _)
+            or ("+" or "-", _, "Date" or "Time" or "DateTime") =>
+            "A calendar label does not shift by a bare number or by an exact window — "
+            + "\"31 January plus one month\" has no tick count. Count days between two `Date` "
+            + "values with `daysUntil`, and write a `CalendarDuration` for month and day "
+            + "arithmetic",
         ("*", "Duration", _) or ("*", _, "Duration") =>
             "A window scales by a whole count — write `Duration * Integer`, or `Integer * "
             + "Duration`",

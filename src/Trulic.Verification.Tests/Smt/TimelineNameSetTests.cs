@@ -13,9 +13,10 @@ namespace Trulic.Verification.Tests.Smt;
 /// <para>
 /// The two disagree by construction. <see cref="SmtTypeMapping.TemporalDomain"/>
 /// has no `Duration` row, because a `TimeSpan` spans the whole `Int64` that the
-/// width bound already asserts. `ClassifyTemporalArithmetic` has rows for
-/// `Instant` and `Duration` only, because those are the bases temporal
-/// arithmetic is defined over.
+/// width bound already asserts. `ClassifyTemporalArithmetic` DENOTES a value on
+/// a scale for `Instant` and `Duration` only; since #793 it also answers for
+/// the three civil names, but by refusing, or by ordering two values of one
+/// name to a `Boolean`. Neither of those puts a term on a tick line.
 /// </para>
 /// <para>
 /// A slot rule keyed on the RANGE passed a `DateTime` into an `Instant` slot,
@@ -69,16 +70,59 @@ public class TimelineNameSetTests
     }
 
     /// <summary>
-    /// Every name temporal ARITHMETIC is defined over is on the timeline. A row
-    /// added to `ClassifyTemporalArithmetic`'s base set alone fails here.
+    /// Every name temporal arithmetic DENOTES A VALUE ON A SCALE from is on the
+    /// timeline — the temporal operands and the result alike. A row added to
+    /// `ClassifyTemporalArithmetic` that produces a temporal value over a name
+    /// off the timeline fails here.
+    /// <para>
+    /// The question is the RESULT, not the operand set. `IsTemporalBase` names
+    /// the bases the table ANSWERS for, and since #793 that includes `Date`,
+    /// `Time` and `DateTime` — which it answers for by REFUSING every operator
+    /// but ordering, and ordering denotes a `Boolean`. A refusal and a Boolean
+    /// both leave the Int sort untouched, so neither needs a timeline rule, and
+    /// `DateTime` stays off the timeline where #831 put it. Its ordering is
+    /// refused one tier down, which
+    /// <c>ProofRowTypeTests.AnOrderingOverAnUninterpretedName_NamesTheOrdering</c>
+    /// holds.
+    /// </para>
+    /// <para>
+    /// A non-temporal operand is exempt on purpose: `Duration * Integer`
+    /// denotes a `Duration`, and the whole COUNT is an ordinary integer that
+    /// belongs on no timeline.
+    /// </para>
     /// </summary>
     [Theory]
     [MemberData(nameof(AllNames))]
-    public void AnyNameTemporalArithmeticReads_IsOnTheTimeline(string name)
+    public void AnyNameTemporalArithmeticDefines_IsOnTheTimeline(string name)
     {
-        if (ExpressionTypes.IsTemporalBase(name))
+        foreach (var other in SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true))
         {
-            Assert.True(SmtTypeMapping.IsTimelineName(name), $"`{name}` bears temporal arithmetic");
+            foreach (var op in TemporalOperators)
+            {
+                AssertAScaleRowStaysOnTheTimeline(op, name, other);
+                AssertAScaleRowStaysOnTheTimeline(op, other, name);
+            }
+        }
+    }
+
+    /// <summary>The operators <c>TemporalArithmeticAnalyzer</c> answers for.</summary>
+    private static readonly string[] TemporalOperators =
+        ["+", "-", "*", "/", "%", "<", "<=", ">", ">="];
+
+    private static void AssertAScaleRowStaysOnTheTimeline(string op, string left, string right)
+    {
+        var result = ExpressionTypes.ClassifyTemporalArithmetic(op, left, right).Result;
+        if (result is null || !ExpressionTypes.IsTemporalBase(result))
+            return;
+
+        Assert.True(SmtTypeMapping.IsTimelineName(result),
+            $"`{left} {op} {right}` denotes a `{result}`, which is off the timeline");
+        foreach (var operand in new[] { left, right })
+        {
+            if (!ExpressionTypes.IsTemporalBase(operand)) continue;
+            Assert.True(SmtTypeMapping.IsTimelineName(operand),
+                $"`{left} {op} {right}` denotes a value on a scale, and its `{operand}` "
+                + "operand is off the timeline");
         }
     }
 

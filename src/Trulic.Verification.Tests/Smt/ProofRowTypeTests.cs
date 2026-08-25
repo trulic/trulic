@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Diagnostics;
 using Xunit;
 
 namespace Trulic.Verification.Tests.Smt;
@@ -311,18 +312,28 @@ public class ProofRowTypeTests : IDisposable
     }
 
     /// <summary>
-    /// The ORDERING arm of the in-expression comparison rule, reached through
-    /// the `where` clause. `IsTemporalBase` names `Instant` and `Duration`
-    /// only, so the analyzer declines every `Date`, `Time` and `DateTime` pair
-    /// and this reaches the encoder.
+    /// An ordering across two HOST RANGES no longer reaches this tier at all,
+    /// and this is the differential twin that measures the move. The fixture is
+    /// the one that used to exercise the encoder's ordering arm through a
+    /// `where` clause: #793 widened `IsTemporalBase` to the civil names, so
+    /// TRULIC2107 answers `Integer &lt; Date` at ANALYSIS and the pipeline aborts
+    /// before any verify phase runs.
     /// <para>
-    /// The refusal names `&lt;`, the `where` operator, NOT the row's `&lt;=`. The
-    /// row arm is held by
-    /// <see cref="ARowOperatorComparingTwoHostRanges_IsRefused"/>.
+    /// Asserted as an analysis diagnostic AND an empty result set, because the
+    /// claim is that no verification outcome exists any more. A test asserting
+    /// only the diagnostic could pass while the tier still produced a result.
+    /// </para>
+    /// <para>
+    /// The encoder's ordering arm keeps its own coverage, reached the same way:
+    /// <see cref="AnOrderingOverAnUninterpretedName_NamesTheOrdering"/> puts an
+    /// uninterpreted `DateTime` ordering in a `where`, and
+    /// <see cref="ARowOperatorComparingTwoHostRanges_IsRefused"/> holds the row
+    /// route across two host ranges — a row operator is no `BinaryExpr`, so the
+    /// analyzer never sees it.
     /// </para>
     /// </summary>
     [Fact]
-    public void AnOrderingComparisonAcrossTwoHostRanges_IsRefused()
+    public void AnOrderingComparisonAcrossTwoHostRanges_StopsAtAnalysis()
     {
         var run = Run("""
             module Test.OrderingArm
@@ -339,9 +350,10 @@ public class ProofRowTypeTests : IDisposable
             }
             """);
 
-        Assert.Equal(
-            VerificationState.Refused,
-            Single(run, "an_integer_under_a_date_stays_under_the_date_ceiling").State);
+        Assert.Contains(
+            run.Diagnostics,
+            d => d.Code == DiagnosticCodes.UndefinedTemporalArithmetic);
+        Assert.Empty(run.Results);
     }
 
     /// <summary>
@@ -870,6 +882,14 @@ public class ProofRowTypeTests : IDisposable
     /// nowhere in the program. That is the #729 defect, and it is what these
     /// refusals exist to avoid, so the fallback maps the interpreted sorts back
     /// to Trulic names.
+    /// <para>
+    /// The comparison is an EQUALITY. It was `dt &lt; 5` until #793 widened
+    /// `IsTemporalBase` to the civil names, after which TRULIC2107 refuses a
+    /// `DateTime` ordered against a number before this tier runs. Equality is
+    /// deliberately outside that rule — it lowers through one generic equality
+    /// for every type — so it still carries a literal into the encoder, which
+    /// is all this claim needs.
+    /// </para>
     /// </summary>
     [Fact]
     public void ARefusalOverALiteral_NamesTheTrulicTypeNotTheZ3Sort()
@@ -881,7 +901,7 @@ public class ProofRowTypeTests : IDisposable
               verify "keep" {
                 ("2026-01-01T09:30") == "2026-01-01T09:30"
               }
-              proof "a datetime is below five" forall (dt: DateTime) where (dt < 5) {
+              proof "a datetime equals five" forall (dt: DateTime) where (dt == 5) {
                 (dt) == dt
               }
             {
@@ -889,7 +909,7 @@ public class ProofRowTypeTests : IDisposable
             }
             """);
 
-        var result = Single(run, "a_datetime_is_below_five");
+        var result = Single(run, "a_datetime_equals_five");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Contains("`Integer`", result.Message!, StringComparison.Ordinal);
         Assert.DoesNotContain("`Int`", result.Message!, StringComparison.Ordinal);
@@ -964,24 +984,27 @@ public class ProofRowTypeTests : IDisposable
     /// <summary>
     /// The refusal message for a division over a base that carries no Decimal
     /// encoding. The guard is "not a whole-number base", which is wider than
-    /// "is a Decimal", so a `Date` reaches it. Naming the Decimal→Real encoding
+    /// "is a Decimal", so a `Uuid` reaches it. Naming the Decimal→Real encoding
     /// there would be false of a program holding no Decimal — #807's own defect.
     /// <para>
-    /// A `where` clause is never emitted, so Roslyn does not reject the `Date`
-    /// division before the proof tier reads it.
+    /// A `where` clause is never emitted, so Roslyn does not reject the
+    /// division before the proof tier reads it. The divisor base was a `Date`
+    /// until #793 widened `IsTemporalBase`: TRULIC2107 now refuses a division
+    /// over any temporal operand at analysis, so this tier needs a base the
+    /// ANALYZER declines to judge.
     /// </para>
     /// </summary>
     [Fact]
     public void ADivisionOverANonDecimalBase_RefusesWithoutNamingDecimal()
     {
         var run = Run("""
-            module Test.DateDivision
+            module Test.UuidDivision
 
             pure Echo(k: Integer): Integer
               verify "echo" {
                 (1) == 1
               }
-              proof "a halved date is bounded" forall (k: Integer, d: Date) where ((d / 2 rounded Floor to 0) >= 0) {
+              proof "a halved uuid is bounded" forall (k: Integer, u: Uuid) where ((u / 2 rounded Floor to 0) >= 0) {
                 (k) == k
               }
             {
@@ -989,7 +1012,7 @@ public class ProofRowTypeTests : IDisposable
             }
             """);
 
-        var result = Single(run, "a_halved_date_is_bounded");
+        var result = Single(run, "a_halved_uuid_is_bounded");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Contains("not whole-number division", result.Message!, StringComparison.Ordinal);
         Assert.DoesNotContain("Decimal", result.Message!, StringComparison.Ordinal);

@@ -65,8 +65,17 @@ public class TemporalArithmeticGridTests
     /// <summary>
     /// The temporal operands. A cell is this grid's business exactly when one
     /// of its two types is here.
+    /// <para>
+    /// The three CIVIL names joined the two timeline ones in #793. They were on
+    /// <c>OperandTypeGridTests</c>' civil axis until then, which could say only
+    /// what the HOST did with each pair; here each cell states what the
+    /// language denotes. <c>OperandTypeGridTests.TheTemporalRefusal_RecognisesExactlyTheseNames</c>
+    /// holds this list against <c>ExpressionTypes.IsTemporalBase</c>, so a name
+    /// cannot leave one grid without arriving at the other.
+    /// </para>
     /// </summary>
-    private static readonly string[] Temporal = ["Instant", "Duration"];
+    private static readonly string[] Temporal =
+        ["Instant", "Duration", "Date", "Time", "DateTime"];
 
     /// <summary>
     /// The operations §3.1 documents, written down rather than read back from
@@ -85,6 +94,12 @@ public class TemporalArithmeticGridTests
         "Integer|*|Duration", "Int32|*|Duration", "Int64|*|Duration",
         "Duration|<|Duration", "Duration|<=|Duration", "Duration|>|Duration", "Duration|>=|Duration",
         "Instant|<|Instant", "Instant|<=|Instant", "Instant|>|Instant", "Instant|>=|Instant",
+        // Ordering two values of ONE civil name is the only operation the three
+        // of them define (#793). Two DIFFERENT civil names share no scale, so
+        // those cells are refused like any other undefined pair.
+        "Date|<|Date", "Date|<=|Date", "Date|>|Date", "Date|>=|Date",
+        "Time|<|Time", "Time|<=|Time", "Time|>|Time", "Time|>=|Time",
+        "DateTime|<|DateTime", "DateTime|<=|DateTime", "DateTime|>|DateTime", "DateTime|>=|DateTime",
     };
 
     public static TheoryData<string, string, string> Cells()
@@ -274,13 +289,16 @@ public class TemporalArithmeticGridTests
 
     /// <summary>
     /// Unary negation is the operator axis's one-operand end. Without a rule
-    /// the two temporal types fail differently there. <c>-Instant</c> is
-    /// CS0023. <c>-Duration</c> COMPILES, because <c>TimeSpan</c> defines a
-    /// negation this language never gave it.
+    /// the temporal types fail differently there. <c>-Instant</c>, <c>-Date</c>,
+    /// <c>-Time</c> and <c>-DateTime</c> are CS0023. <c>-Duration</c> COMPILES,
+    /// because <c>TimeSpan</c> defines a negation this language never gave it.
     /// </summary>
     [Theory]
     [InlineData("Instant")]
     [InlineData("Duration")]
+    [InlineData("Date")]
+    [InlineData("Time")]
+    [InlineData("DateTime")]
     public void NegatingATemporalOperand_IsRefused(string type)
     {
         var outcome = InvariantClassifier.ClassifySources([("Neg.trulic", $$"""

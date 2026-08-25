@@ -1,22 +1,21 @@
 module Probe
 
 rationale {
-  TRULIC2107 does not reach a `Date`, a `Time` or a `DateTime`.
+  TRULIC2107 reaches a `Date`, a `Time` and a `DateTime` since #793.
 
-  `ExpressionTypes.IsTemporalBase` holds two names, `Instant` and `Duration`.
-  So `ClassifyTemporalArithmetic` declines every pair the other three timeline
-  names make, and `TemporalArithmeticAnalyzer` never fires on one. The binder
-  then types `a + b` over two dates as a `Date`, and the division as a number.
+  This probe recorded the gap while it was open: `ExpressionTypes.IsTemporalBase`
+  held two names, `Instant` and `Duration`, so `ClassifyTemporalArithmetic`
+  declined every pair the other three timeline names make and
+  `TemporalArithmeticAnalyzer` never fired on one. The binder then typed `a + b`
+  over two dates as a `Date` and the division as a number, both spellings passed
+  `compile check`, and the emitted C# did not compile — CS0019 for the addition,
+  CS0030 for the division.
 
-  Both spellings pass `compile check`. The emitter lowers them literally, and
-  the host has neither `operator +(DateOnly, DateOnly)` nor a conversion from
-  `DateOnly` to `decimal`. So the generated C# does not compile, and the core
-  invariant breaks.
-
-  Ordering over the same three names is legal and it works, so the table
-  cannot be widened by adding the names alone. It needs the ordering rows
-  written out first. That is a language decision, not a repair, so this probe
-  records the gap rather than a fix.
+  Closing it needed the ordering rows first, because ordering over the same three
+  names is legal and works. `ClassifyTemporalArithmetic` now carries a row for
+  two values of one civil name, and `IsTemporalBase` names all five. So both
+  spellings below are refused in Trulic vocabulary, and the core invariant holds
+  because analysis never lets them reach the emitter.
 }
 
 /// Two dates added. The host defines no such operator.

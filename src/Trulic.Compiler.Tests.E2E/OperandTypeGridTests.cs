@@ -105,10 +105,6 @@ public class OperandTypeGridTests
         835,
         "host-accepted through a conversion that reads TimeZoneInfo.Local, so the value carries a zone the author never wrote");
 
-    private static readonly Reason UnnamedResultType = new Defect(
-        835,
-        "host-accepted into a result type the language never named, so no Trulic rule governs what the value denotes");
-
     /// <summary>
     /// Why the pipeline answered <c>clean</c>. The word is several distinct
     /// states at <c>6a5315b</c> — the members below name each — and a cell that
@@ -1508,15 +1504,23 @@ public class OperandTypeGridTests
     // ---------------------------------------------------------------------
 
     /// <summary>
-    /// The two names the temporal refusal recognises, written down so the
-    /// civil axis below does not read the same predicate it is measuring — an
-    /// axis derived from <see cref="ExpressionTypes.IsTemporalBase"/> would
-    /// shrink itself the moment that predicate widened, and the cells would
-    /// leave silently instead of failing.
-    /// <see cref="TheTemporalRefusal_RecognisesExactlyTheseTwoNames"/> holds the
+    /// The names the temporal refusal recognises, written down so the civil
+    /// axis below does not read the same predicate it is measuring — an axis
+    /// derived from <see cref="ExpressionTypes.IsTemporalBase"/> would shrink
+    /// itself the moment that predicate widened, and the cells would leave
+    /// silently instead of failing.
+    /// <see cref="TheTemporalRefusal_RecognisesExactlyTheseNames"/> holds the
     /// two sides together.
+    /// <para>
+    /// It widened exactly once, and this list is what made the move visible:
+    /// #793 added the three civil names, every cell over them left this file
+    /// for <c>TemporalArithmeticGridTests</c>' operand axis, and <c>Uuid</c> is
+    /// what remains — the one name with a string-literal spelling that no
+    /// temporal rule governs.
+    /// </para>
     /// </summary>
-    private static readonly string[] TemporalArithmeticOperands = ["Duration", "Instant"];
+    private static readonly string[] TemporalArithmeticOperands =
+        ["Date", "DateTime", "Duration", "Instant", "Time"];
 
     /// <summary>
     /// The written-down side above, against the owner. Widening the refusal
@@ -1525,7 +1529,7 @@ public class OperandTypeGridTests
     /// each one denotes.
     /// </summary>
     [Fact]
-    public void TheTemporalRefusal_RecognisesExactlyTheseTwoNames()
+    public void TheTemporalRefusal_RecognisesExactlyTheseNames()
     {
         var recognised = OperandTypeGrid.Names
             .Where(ExpressionTypes.IsTemporalBase)
@@ -1634,11 +1638,6 @@ public class OperandTypeGridTests
         }
         if (left == right && op is "<" or "<=" or ">" or ">=")
             return ("clean", null);
-        // The host's `TimeOnly - TimeOnly` and `DateTimeOffset - DateTimeOffset`
-        // both yield a TimeSpan, so the subtraction succeeds into a type the
-        // language never named and no Trulic rule governs.
-        if (left == right && op == "-" && left is "Time" or "DateTime")
-            return ("clean", UnnamedResultType);
 
         return ("invariant-violation [CS0019]",
             new Defect(835, "no Trulic rule refuses the pair, so the host names it"));
@@ -1708,10 +1707,18 @@ public class OperandTypeGridTests
     /// <summary>
     /// Which family an operator cell belongs to. One classifier, so the counts
     /// below and the samples a drift names come from the same reading.
+    /// <para>
+    /// <c>clean-naming-a-defect</c> is EMPTY and stays in the classifier for
+    /// that reason. It held <c>Time - Time</c> and <c>DateTime - DateTime</c>,
+    /// the two cells that compiled into a host type the language never named,
+    /// until #793 refused them. A cell that starts being accepted while naming
+    /// a defect lands here again, and the count below — which does not list the
+    /// family — fails on the first member.
+    /// </para>
     /// </summary>
     private static string OperatorFamily(string render, Reason? reason)
     {
-        if (render == "clean") return reason is null ? "clean" : "clean-unnamed-result-type";
+        if (render == "clean") return reason is null ? "clean" : "clean-naming-a-defect";
         if (render == $"rejected [{DiagnosticCodes.UndefinedTemporalArithmetic}]")
             return "temporal-refusal";
         if (render == $"rejected [{DiagnosticCodes.ImplicitRendering}]") return "implicit-rendering";
@@ -1731,12 +1738,22 @@ public class OperandTypeGridTests
 
     /// <summary>
     /// The operator table's own shape: exactly these families, at these sizes.
-    /// Two of the clean cells hand back a host type the language never named,
-    /// and they are separated from the sixteen that are legitimately clean.
+    /// The four clean cells are <c>Uuid</c> ordered against itself, which the
+    /// host answers and no Trulic rule asks about.
+    /// <para>
+    /// The table lost three quarters of its cells in #793 and gained nothing.
+    /// That is the axis working: <see cref="CivilScalars"/> is derived from
+    /// <see cref="TemporalArithmeticOperands"/>, so widening the temporal
+    /// refusal to <c>Date</c>, <c>Time</c> and <c>DateTime</c> moved every cell
+    /// over those three onto <c>TemporalArithmeticGridTests</c>' operand axis,
+    /// where a cell states what the language DENOTES rather than what the host
+    /// happens to do. That grid grew from 448 cells to 1,000 in the same
+    /// change.
+    /// </para>
     /// <para>
     /// The <c>/</c> families are the ones the guarded divisor bought: with the
-    /// zero rule answering first they were one family of sixty, and none of
-    /// them said anything about the operand pair.
+    /// zero rule answering first they were one family, and none of them said
+    /// anything about the operand pair.
     /// </para>
     /// </summary>
     [Fact]
@@ -1744,13 +1761,12 @@ public class OperandTypeGridTests
     {
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
-            ["clean"] = 16,
-            ["clean-unnamed-result-type"] = 2,
-            ["division-left-not-numeric"] = 16,
-            ["division-left-not-numeric-divisor-unguardable"] = 36,
-            ["host-refusal"] = 342,
-            ["implicit-rendering"] = 4,
-            ["temporal-refusal"] = 64,
+            ["clean"] = 4,
+            ["division-left-not-numeric"] = 4,
+            ["division-left-not-numeric-divisor-unguardable"] = 6,
+            ["host-refusal"] = 65,
+            ["implicit-rendering"] = 1,
+            ["temporal-refusal"] = 40,
         };
 
         var cells = OperatorCells().ToList();
@@ -1781,7 +1797,7 @@ public class OperandTypeGridTests
             + "move this figure with the reason.\n" + NewTotalsWithheld);
     }
 
-    private const int ExpectedOperatorCells = 480;
+    private const int ExpectedOperatorCells = 120;
 
     /// <summary>
     /// The claim the guarded divisor rests on, measured from both sides: the
@@ -1794,18 +1810,18 @@ public class OperandTypeGridTests
     public void TheZeroGuard_AnswersBeforeThePairIsTyped()
     {
         var unguarded = InvariantClassifier.ClassifySources(
-            [("Cell.trulic", OperatorCell("Date", "/", "Integer", guarded: false))]);
+            [("Cell.trulic", OperatorCell("Uuid", "/", "Integer", guarded: false))]);
 
         Assert.True(
             string.Equals(
                 $"rejected [{DiagnosticCodes.DivisionByZeroNotGuarded}]",
                 unguarded.Render(),
                 StringComparison.Ordinal),
-            "An unguarded `Date / Integer` is no longer answered by the zero rule (§4.8.3), so "
+            "An unguarded `Uuid / Integer` is no longer answered by the zero rule (§4.8.3), so "
             + $"the guard in OperatorCell may no longer be what these cells measure.\n{unguarded.Detail}");
 
         var guarded = InvariantClassifier.ClassifySources(
-            [("Cell.trulic", OperatorCell("Date", "/", "Integer", guarded: true))]);
+            [("Cell.trulic", OperatorCell("Uuid", "/", "Integer", guarded: true))]);
 
         Assert.False(
             guarded.Render().Contains(DiagnosticCodes.DivisionByZeroNotGuarded, StringComparison.Ordinal),
