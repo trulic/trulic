@@ -1384,6 +1384,36 @@ public static class DiagnosticCodes
     /// </summary>
     public const string TemporalMemberArgument = "TRULIC2113";
 
+    /// <summary>
+    /// A string literal written for a <c>Date</c>, a <c>Time</c> or a
+    /// <c>Uuid</c> names no value of that type (#854).
+    /// <para>
+    /// Those three lower to <c>DateOnly.Parse</c>, <c>TimeOnly.Parse</c> and
+    /// <c>new Guid(…)</c>, none of which returns a wrong value — each THROWS.
+    /// So the fault is not a value nobody wrote, as it is for TRULIC2105,
+    /// TRULIC2108 and TRULIC2109; it is an unconditional throw out of a
+    /// function that declares no rejection, from a program <c>compile check</c>
+    /// passed. One code for the three, because the failure is the same at each:
+    /// the text denotes nothing.
+    /// </para>
+    /// <para>
+    /// The <c>Uuid</c> arm asks <c>Guid.TryParse</c>, which is exactly the
+    /// emitted parse. The two civil arms UNDER-approximate: the compiler
+    /// targets netstandard2.0, where <c>DateOnly</c> and <c>TimeOnly</c> do not
+    /// exist, so they ask <c>System.DateTime.TryParse</c> — a strict superset,
+    /// measured by
+    /// <c>CivilLiteralTextTests.TheAcceptedSet_IsASupersetOfTheParseTheEmittedCodeRuns</c>.
+    /// A text it rejects parses as neither, so the rule cannot over-fire; a
+    /// text it accepts is declined even where the narrower parse throws, and
+    /// <c>CivilLiteralTextTests.TheResidualGap</c> names each such text.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable: the alternative is a program that
+    /// compiles and throws.
+    /// </para>
+    /// </summary>
+    public const string ScalarLiteralNamesNoValue = "TRULIC2114";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

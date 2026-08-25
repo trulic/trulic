@@ -197,3 +197,4 @@
 842-division-in-a-table-row-variant-pattern
 842-division-in-a-variant-payload-pattern
 842-division-in-an-is-expectation-payload
+854-a-literal-naming-no-value-throws

@@ -119,6 +119,7 @@ TRULIC2110	InvalidZoneConstructor
 TRULIC2111	TemporalMemberReceiver
 TRULIC2112	TemporalMemberArity
 TRULIC2113	TemporalMemberArgument
+TRULIC2114	ScalarLiteralNamesNoValue
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

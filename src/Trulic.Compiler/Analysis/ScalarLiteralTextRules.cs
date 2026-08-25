@@ -16,8 +16,18 @@ namespace Trulic.Compiler.Analysis;
 /// <para>
 /// Each accepted set is the table the BOUNDARY parser matches, never a second
 /// table that agrees with it. <see cref="HostInstantFormats"/> answers for the
-/// two date-and-time types, and <c>TrulicDuration.Classify</c> for the window.
-/// So a text the boundary refuses cannot compile as a literal either.
+/// two date-and-time types, <c>TrulicDuration.Classify</c> for the window, and
+/// <c>Guid.TryParse</c> for the identifier. So a text the boundary refuses
+/// cannot compile as a literal either.
+/// </para>
+/// <para>
+/// <c>Date</c> and <c>Time</c> are the one exception, and it is stated rather
+/// than hidden. Their boundary parse is <c>DateOnly.TryParse</c> /
+/// <c>TimeOnly.TryParse</c>, which this assembly cannot call — it targets
+/// netstandard2.0. <see cref="NamesADateOrTime"/> stands in with a strict
+/// SUPERSET of both, so the refusal never reaches a text the boundary accepts,
+/// and the texts it declines that the boundary would also refuse are pinned
+/// one by one in <c>CivilLiteralTextTests.TheResidualGap</c>.
 /// </para>
 /// </summary>
 public static class ScalarLiteralTextRules
@@ -35,11 +45,67 @@ public static class ScalarLiteralTextRules
         "Instant" => CheckInstant(text, position, location),
         "DateTime" => CheckZonelessDateTime(text, position, location),
         "Duration" => CheckDuration(text, position, location),
-        // Date, Time and Uuid are deliberately absent. A bad text there is a
-        // host parse throw rather than a wrong VALUE. This owner refuses only
-        // where accepting would produce a value nobody wrote.
+        // These three THROW on a text they cannot read, where the three above
+        // would hand back a value nobody wrote. Both are this owner's business:
+        // the rule is that a literal names a value of the type it is written
+        // for, and a text denoting nothing fails it either way (#854).
+        "Date" => CheckNamesAValue(
+            text, "Date", NamesADateOrTime(text),
+            "a calendar day, as in '2026-01-20'", position, location),
+        "Time" => CheckNamesAValue(
+            text, "Time", NamesADateOrTime(text),
+            "a time of day, as in '09:30:00'", position, location),
+        "Uuid" => CheckNamesAValue(
+            text, "Uuid", System.Guid.TryParse(text, out _),
+            "thirty-two hexadecimal digits, as in "
+            + "'11111111-1111-1111-1111-111111111111'", position, location),
         _ => null,
     };
+
+    /// <summary>
+    /// Whether <paramref name="text"/> names a date or a time of day at all —
+    /// the compile-time stand-in for the <c>DateOnly.Parse</c> and
+    /// <c>TimeOnly.Parse</c> the emitted code runs.
+    /// <para>
+    /// It is a strict SUPERSET of both, and the rule that reads it therefore
+    /// refuses only where neither could parse.
+    /// <c>CivilLiteralTextTests.TheAcceptedSet_IsASupersetOfTheParseTheEmittedCodeRuns</c>
+    /// measures the containment against the real parses, which this assembly
+    /// cannot call: it targets netstandard2.0 and those two types are net6.0
+    /// and later.
+    /// </para>
+    /// </summary>
+    public static bool NamesADateOrTime(string text) =>
+        System.DateTime.TryParse(
+            text,
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None,
+            out _);
+
+    /// <summary>
+    /// The refusal for a name whose host parse THROWS rather than inventing a
+    /// value. <paramref name="names"/> is the accepted-set test for that name;
+    /// <paramref name="shape"/> completes "a `T` names …", so the remedy says
+    /// what to write instead of only what is wrong.
+    /// </summary>
+    private static Diagnostic? CheckNamesAValue(
+        string text,
+        string typeName,
+        bool names,
+        string shape,
+        string position,
+        SourceLocation location)
+    {
+        if (names) return null;
+
+        return new Diagnostic(
+            DiagnosticCodes.ScalarLiteralNamesNoValue,
+            $"Literal \"{text}\" cannot be a `{typeName}` — {position}. " +
+            $"A `{typeName}` names {shape}: this text names no such value, and reading it at " +
+            "run time would throw out of a function that declares no rejection.",
+            DiagnosticSeverity.Error,
+            location);
+    }
 
     private static Diagnostic? CheckInstant(string text, string position, SourceLocation location)
     {

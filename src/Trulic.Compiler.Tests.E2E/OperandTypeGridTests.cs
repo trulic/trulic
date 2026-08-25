@@ -99,7 +99,7 @@ public class OperandTypeGridTests
 
     private static readonly Reason LiteralTextRule = new Spec(
         "3.1",
-        "a bare literal target-types, and the text rule refuses one that would denote a value nobody wrote");
+        "a bare literal target-types, and the text rule refuses one that names no value of the stated type");
 
     private static readonly Reason InventedZone = new Defect(
         835,
@@ -123,12 +123,6 @@ public class OperandTypeGridTests
 
         /// <summary>Host-accepted, and the conversion invents a zone (#835).</summary>
         HostInventedAZone,
-
-        /// <summary>
-        /// The literal target-typed, and lowering it produced a runtime PARSE
-        /// of a text that denotes no such value (#854).
-        /// </summary>
-        LiteralParsedAtRuntime,
 
         /// <summary>
         /// The position's cells reach the documentation emitters
@@ -227,23 +221,23 @@ public class OperandTypeGridTests
     /// target-types against the slot (§3.1), so its text is read as the slot's
     /// scalar rather than as its own.
     /// <para>
-    /// <c>String -&gt; Date</c>, <c>-&gt; Time</c> and <c>-&gt; Uuid</c> accept
-    /// a text that names no such value:
-    /// <see cref="ScalarLiteralTextRules.Check"/> refuses only where accepting
-    /// would produce a value nobody wrote, and leaves those three to the host's
-    /// parse — which throws at run time (#854,
-    /// <see cref="LiteralParsesAtRuntime"/>). The three temporal texts beside
-    /// them are refused, which is what makes the asymmetry visible rather than
-    /// assumed.
+    /// All six scalars a string literal spells refuse a text that names no
+    /// value of them. <c>String -&gt; Date</c>, <c>-&gt; Time</c> and
+    /// <c>-&gt; Uuid</c> were the exception until #854: those three lowered to
+    /// <c>DateOnly.Parse("abc")</c>, <c>TimeOnly.Parse("abc")</c> and
+    /// <c>new Guid("abc")</c>, each an unconditional throw out of a function
+    /// declaring no rejection. They carry a different CODE from the three
+    /// temporal texts beside them because the fault is different — a throw
+    /// rather than a value nobody wrote.
     /// </para>
     /// </summary>
     private static readonly Dictionary<string, string> LiteralAtASlot = new(StringComparer.Ordinal)
     {
         ["Int64|Int32"] = "clean",
         ["Integer|Int32"] = "clean",
-        ["String|Date"] = "clean",
-        ["String|Time"] = "clean",
-        ["String|Uuid"] = "clean",
+        ["String|Date"] = "rejected " + DiagnosticCodes.ScalarLiteralNamesNoValue,
+        ["String|Time"] = "rejected " + DiagnosticCodes.ScalarLiteralNamesNoValue,
+        ["String|Uuid"] = "rejected " + DiagnosticCodes.ScalarLiteralNamesNoValue,
         ["String|Instant"] = "rejected " + DiagnosticCodes.InstantLiteralWithoutOffset,
         ["String|DateTime"] = "rejected " + DiagnosticCodes.ZonedDateTimeLiteral,
         ["String|Duration"] = "rejected " + DiagnosticCodes.DurationLiteralNotADuration,
@@ -280,44 +274,9 @@ public class OperandTypeGridTests
         "String|Date", "String|String", "String|Time", "String|Uuid",
     };
 
-    /// <summary>
-    /// The three pairs whose bare literal is target-typed and then PARSED at
-    /// run time: <c>"abc"</c> lowers to <c>DateOnly.Parse("abc")</c>,
-    /// <c>TimeOnly.Parse("abc")</c> and <c>new Guid("abc")</c>, each an
-    /// unconditional throw out of a function that declares no rejection.
-    /// <para>
-    /// Held apart from the numeric cells beside them because they are not the
-    /// same claim: a numeric literal target-types to a value it denotes, and
-    /// these three do not. #854 moves them to <c>rejected</c>, and the counts
-    /// fail until they are updated.
-    /// </para>
-    /// </summary>
-    private static readonly HashSet<string> LiteralParsesAtRuntime = new(StringComparer.Ordinal)
-    {
-        "String|Date", "String|Time", "String|Uuid",
-    };
-
-    /// <summary>
-    /// The three <see cref="LiteralParsesAtRuntime"/> pairs at a transition
-    /// arrow's <c>with</c>, where the host refuses the text instead. One field
-    /// walk, two answers: the <c>example</c> emitter spells a bare literal
-    /// through the string-literal scalar table and the transition emitter does
-    /// not. #854 closes the gap from the other side — when the text rule
-    /// refuses these three, both routes refuse them.
-    /// </summary>
-    private static readonly Reason LiteralRouteDisagreement = new Defect(
-        854,
-        "an `example` target-types this text into a runtime parse and a transition `with` does not, so one field walk answers two ways");
-
-    private static readonly Reason RuntimeParseFromLiteral = new Defect(
-        854,
-        "the literal lowers to a runtime parse of a text denoting no such value, from a function declaring no rejection");
-
     /// <summary>The one place a target-typed literal is classified.</summary>
     private static Prediction TargetTyped(string pair) =>
-        LiteralParsesAtRuntime.Contains(pair)
-            ? Clean("literal-parsed-at-runtime", Because.LiteralParsedAtRuntime, RuntimeParseFromLiteral)
-            : Clean("literal-target-typed", Because.LiteralTargetTyped);
+        Clean("literal-target-typed", Because.LiteralTargetTyped);
 
     /// <summary>
     /// The names whose sample is a bare LITERAL token. Every other name is
@@ -469,17 +428,6 @@ public class OperandTypeGridTests
             return Breaks("invariant-violation CS0173", "merge-common-type", MissingSlotRule);
         }
 
-        // A transition `with` reaches the same field walk as an `example` and
-        // takes the same slot rules, with one stated exception: it does not
-        // target-type a bare literal into a runtime parse.
-        if (position == "transition-update"
-            && literal
-            && LiteralParsesAtRuntime.Contains(pair))
-        {
-            return Breaks("invariant-violation CS0029",
-                "literal-not-target-typed", LiteralRouteDisagreement);
-        }
-
         if (literal && LiteralAtASlot.TryGetValue(pair, out var targetTyped))
         {
             return targetTyped == "clean"
@@ -534,7 +482,7 @@ public class OperandTypeGridTests
         {
             var p = Predict(position, feed, left, right);
             var needsReason = p.Expectation != "clean"
-                || p.Because is Because.HostInventedAZone or Because.LiteralParsedAtRuntime;
+                || p.Because is Because.HostInventedAZone;
             if (!needsReason) continue;
 
             var id = p.Reason?.Id;
@@ -705,8 +653,6 @@ public class OperandTypeGridTests
         {
             ["accepted"] = 1714,
             ["accepted-inventing-a-zone"] = 48,
-            ["literal-not-target-typed"] = 3,
-            ["literal-parsed-at-runtime"] = 21,
             ["literal-target-typed"] = 32,
             ["not-classified-here"] = 1125,
             ["slot-assignment"] = 3134,
@@ -719,6 +665,7 @@ public class OperandTypeGridTests
             ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 8,
             ["literal-text-" + DiagnosticCodes.ZonedDateTimeLiteral] = 8,
             ["literal-text-" + DiagnosticCodes.DurationLiteralNotADuration] = 8,
+            ["literal-text-" + DiagnosticCodes.ScalarLiteralNamesNoValue] = 24,
         };
 
         var actual = new SortedDictionary<string, int>(StringComparer.Ordinal);
