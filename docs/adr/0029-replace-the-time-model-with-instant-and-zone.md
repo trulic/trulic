@@ -209,8 +209,13 @@ throws at run time, so it is a reachable defect the checked-overflow contract
 reconciles. An out-of-range `Date` is a value the host cannot represent.
 
 The range is asserted on the quantified inputs only, and never on a derived
-term. No timeline literal is encoded either, so these constants are the only
-concrete anchors a timeline proof has.
+term. A timeline literal is a second anchor: it encodes to the whole number its
+unit gives, read by the runtime's own boundary parser, so a `where` clause can
+state a concrete bound (#828). The literal carries no type of its own, so the
+count comes from the position — a parameter slot, a sibling operand, or a
+declared return. A text the literal rule refuses reaches no count: the emitted
+instant parse is lenient and would invent the zone the text omits, and a proof
+row is not a position analysis walks.
 
 A `forall` binding usually NAMES a parameter. The range is then read from that
 parameter's declared type. A binding may instead name none, and it carries a

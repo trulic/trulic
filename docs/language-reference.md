@@ -688,6 +688,13 @@ argument. It is total and exact, and it is negative when the argument is the
 earlier day. It is the operation a proration factor is made of, and the proof
 tier discharges it.
 
+Every other member in the table is a civil COMPONENT, and the proof tier
+refuses each one (§6.9.2). A component is a calendar reading of the count the
+value encodes as, and that reading is not linear integer arithmetic. `daysUntil`
+is the exception because it is a difference of two counts rather than a reading
+of one. So a rule that computes over a component runs and is verified by its
+`verify` rows; a `proof` over one reports `Refused`.
+
 A call-spelled member on a receiver the table has no row for is `TRULIC2111`.
 `.in` on a `Date`, a `Time` or a `DateTime` reports it: those types carry no
 zone already, so a projection over one names nothing. A wrong number of
@@ -4140,7 +4147,9 @@ The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality
 
 `Decimal` and `Money` encode as Z3 `Real` (§4.8.8). Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges.
 
-The time types encode as whole numbers, so timeline arithmetic discharges (ADR-0029).
+The time types encode as whole numbers, so timeline arithmetic discharges (ADR-0029). A time LITERAL encodes to the whole number its unit gives, read by the runtime's own boundary parser, so a `where` clause can state a concrete bound. The literal carries no type of its own, so the count comes from the position — a parameter slot, a sibling operand, a call argument, or a declared return. A text the literal rule refuses (§3.3) reaches no count and the claim is refused; a literal of a name off the `Int` rows below reaches none either.
+
+Reading a civil COMPONENT off a time value refuses: `.Year`, `.Month`, `.Day`, `.DayOfWeek`, `.DayOfYear`, `.startOfMonth`, `.endOfMonth`, `.daysInMonth`, `.Hour`, `.Minute`, `.Second`, `DateTime.Date`, `DateTime.Time`, `.startOfDay` — every zero-argument member of the temporal table in §3.1. Civil conversion is not linear integer arithmetic, so no term over the count the value encodes as gives the component. `daysUntil` is a difference rather than a component and still discharges. A shape's own declared field of the same name is unaffected: the refusal is keyed on the receiver's declared type, not on the member's name.
 
 | Name | SMT sort | Unit |
 | :--- | :--- | :--- |
