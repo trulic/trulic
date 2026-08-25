@@ -95,6 +95,7 @@ public static class NumericNarrowingAnalyzer
                 lookup[m.Name] = m;
 
         var analysis = ModuleAnalysis.Build(module, modules);
+        var (scopes, letValues) = BinderMaps(module, analysis);
         var ctx = new Context(
             symbols,
             analysis,
@@ -104,7 +105,9 @@ public static class NumericNarrowingAnalyzer
             InitOwners(module),
             diagnostics)
         {
-            Scopes = BinderScopes(module, analysis),
+            Scopes = scopes,
+            LetValues = letValues,
+            InferredLetValues = UnannotatedLetValues(module),
         };
 
         // A transition verify row's single input is a synthesized `CallExpr`
@@ -323,11 +326,38 @@ public static class NumericNarrowingAnalyzer
         public Dictionary<AstNode, IReadOnlyDictionary<string, string>> Scopes
         { get; init; } = new(0, ByReference.Instance);
 
+        /// <summary>
+        /// The binder's <c>let</c> defining equations at each node — name to
+        /// the initializer that defines it — read from the same
+        /// <see cref="Binding.BoundSites"/> walk that supplies
+        /// <see cref="Scopes"/>, so shadowing and self-rebinding are already
+        /// resolved.
+        /// </summary>
+        public Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>> LetValues
+        { get; init; } = new(0, ByReference.Instance);
+
+        /// <summary>
+        /// The initializer of every <c>let</c> that states no type, by node
+        /// identity. An annotated <c>let</c> is a declaration the emitter
+        /// honours; an unannotated one lowers to <c>var</c>, so the binding
+        /// takes the host type of the initializer alone.
+        /// </summary>
+        public HashSet<AstNode> InferredLetValues
+        { get; init; } = new(ByReference.Instance);
+
         /// <summary>The binder's scope at <paramref name="node"/>, or the
         /// root's when the walk did not reach it — declining upward rather
         /// than answering with a scope that is not this node's.</summary>
         public IReadOnlyDictionary<string, string> ScopeAt(AstNode node) =>
             Scopes.TryGetValue(node, out var scope) ? scope : Scope;
+
+        /// <summary>The <c>let</c> equations in force at <paramref name="node"/>,
+        /// empty where the walk did not reach it.</summary>
+        public IReadOnlyDictionary<string, AstNode> LetsAt(AstNode node) =>
+            LetValues.TryGetValue(node, out var lets) ? lets : NoLets;
+
+        private static readonly Dictionary<string, AstNode> NoLets =
+            new(0, System.StringComparer.Ordinal);
     }
 
     // -------------------------------------------------------------------------
@@ -347,20 +377,46 @@ public static class NumericNarrowingAnalyzer
     /// untyped, which is the blindness that enumerator documents.
     /// </para>
     /// </summary>
-    private static Dictionary<AstNode, IReadOnlyDictionary<string, string>> BinderScopes(
-        ModuleDecl module, ModuleAnalysis analysis)
+    private static (Dictionary<AstNode, IReadOnlyDictionary<string, string>> Scopes,
+                    Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>> Lets)
+        BinderMaps(ModuleDecl module, ModuleAnalysis analysis)
     {
-        var map = new Dictionary<AstNode, IReadOnlyDictionary<string, string>>(
+        var scopes = new Dictionary<AstNode, IReadOnlyDictionary<string, string>>(
+            ByReference.Instance);
+        var lets = new Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>>(
             ByReference.Instance);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
             foreach (var site in BoundSites.Collect(
                 root.Node, root.Scope, analysis, [], _ => true))
             {
-                map[site.Node] = site.Scope;
+                scopes[site.Node] = site.Scope;
+                lets[site.Node] = site.Lets;
             }
         }
-        return map;
+        return (scopes, lets);
+    }
+
+    /// <summary>
+    /// Every <c>let</c> initializer in the module whose binding states no
+    /// type. Keyed by node identity, which is what tells an unannotated
+    /// <c>let n = 1</c> from a <c>let n: Integer = 1</c> that binds the same
+    /// initializer text to the same inferred name.
+    /// </summary>
+    private static HashSet<AstNode> UnannotatedLetValues(ModuleDecl module)
+    {
+        var values = new HashSet<AstNode>(ByReference.Instance);
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+            Collect(root.Node);
+        return values;
+
+        void Collect(AstNode node)
+        {
+            if (node is LetStatement { TypeAnnotation: null } let)
+                values.Add(let.Value);
+            foreach (var child in AstWalk.Children(node))
+                Collect(child);
+        }
     }
 
     private static void WalkReturns(Block block, TypeRef returnType, bool isReturnPosition, Context ctx)
@@ -839,7 +895,7 @@ public static class NumericNarrowingAnalyzer
             // spells only a `Decimal`: `1.50` in an `Int32` slot is a value the
             // slot cannot hold, which is this rule's question rather than a
             // target-typing.
-            LiteralExpr { Kind: LiteralKind.Integer } => IsScalarNumeric(slotBase),
+            LiteralExpr { Kind: LiteralKind.Integer } => ScalarSlotFit.IsNumeric(slotBase),
             LiteralExpr { Kind: LiteralKind.Decimal } =>
                 string.Equals(slotBase, "Decimal", System.StringComparison.Ordinal),
             LiteralExpr { Kind: LiteralKind.Boolean } =>
@@ -854,9 +910,6 @@ public static class NumericNarrowingAnalyzer
     /// lowering table.</summary>
     private static readonly HashSet<string> StringLiteralScalars =
         new(CodeGen.CommonEmitter.StringLiteralScalarNames, System.StringComparer.Ordinal);
-
-    private static bool IsScalarNumeric(string baseType) =>
-        baseType is "Integer" or "Int32" or "Int64" or "Decimal";
 
     /// <summary>
     /// The general slot rule (#835, TRULIC2115): a value of one built-in scalar
@@ -880,6 +933,14 @@ public static class NumericNarrowingAnalyzer
     /// at a `Date` one. What the text may SAY is TRULIC2114's and TRULIC2105's,
     /// and what a numeric literal may narrow to is
     /// <see cref="ReportIfNarrowing"/>'s.
+    /// </para>
+    /// <para>
+    /// The value's type is the one the EMITTER gives it. That is the binder's
+    /// answer everywhere but one: an unannotated <c>let</c> lowers to
+    /// <c>var</c>, so a whole-number constant binding is a C# <c>int</c> while
+    /// let-inference answers <c>Integer</c>. Asking the binder there put a
+    /// non-overridable error on <c>let n = 1; return n;</c> at an <c>Int32</c>
+    /// slot — see <see cref="BoundToAWholeNumberConstant"/>.
     /// </para>
     /// </summary>
     private static void ReportIfSlotMismatch(
@@ -908,8 +969,13 @@ public static class NumericNarrowingAnalyzer
         // would be refused on a correct program (measured by
         // `TemporalDomainTests`' if-fed shift row). What an arithmetic result
         // may be is TRULIC2107's and TRULIC2076's; the guess is in the cause
-        // list.
-        if (Unwrap(value) is BinaryExpr or UnaryExpr or RoundedDivisionExpr)
+        // list. The decline covers the operators the guess reaches and no
+        // more: a comparison, a logical connective and `!` are `Boolean` for
+        // every operand, which is a determination and not a guess
+        // (`ScalarSlotFitTests.AComparisonOrLogicalValue_IsJudgedHere`).
+        if (Unwrap(value) is BinaryExpr { Operator: "+" or "-" or "*" }
+            or UnaryExpr { Operator: "-" }
+            or RoundedDivisionExpr)
             return;
 
         var declared = Binding.ExpressionTypes.ResolveDeclaredType(
@@ -917,23 +983,63 @@ public static class NumericNarrowingAnalyzer
         if (declared is null || !IsTheBuiltInItself(declared, ctx))
             return;
 
+        // An unannotated `let` lowers to `var`, so the emitter types the
+        // binding from its initializer alone: `let n = 1` is a C# `int` where
+        // let-inference answers `Integer`. Reading the binder there refused
+        // `let n = 1; return n;` at an `Int32` slot — a program that verifies —
+        // while the same constant AT the slot was clean.
+        // `ScalarSlotFitTests.ALetBoundWholeNumber_TakesTheTypeTheEmitterGivesIt`
+        // holds the two answers together.
+        if (string.Equals(declared, "Integer", System.StringComparison.Ordinal)
+            && BoundToAWholeNumberConstant(value, ctx))
+            declared = "Int32";
+
         if (!ScalarSlotFit.Governs(declared, slotName))
             return;
         if (ScalarSlotFit.Accepts(declared, slotName))
             return;
 
-        var valueBase = declared;
-        var slotBase = slotName;
-
         var where = source is null ? "here" : $"here by {source}";
 
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ScalarSlotTypeMismatch,
-            $"a `{valueBase}` cannot fill the `{slotBase}` slot required {where}: "
-            + ScalarSlotFit.Remedy(valueBase!, slotBase!) + ".",
+            $"a `{declared}` cannot fill the `{slotName}` slot required {where}: "
+            + ScalarSlotFit.Remedy(declared, slotName) + ".",
             DiagnosticSeverity.Error,
             value.Location));
     }
+
+    /// <summary>
+    /// Whether <paramref name="value"/> is a NAME the emitter lowers to a C#
+    /// <c>int</c>: an unannotated <c>let</c>, transitively, over a whole-number
+    /// constant every literal of which the emitter spells BARE. A literal above
+    /// <c>int</c> range takes an <c>L</c> suffix and the binding is a
+    /// <c>long</c> after all, so the substitution stops there — the same
+    /// boundary <c>ExpressionEmitter.EmitIntegerLiteral</c> draws, because it is
+    /// the same question.
+    /// </summary>
+    private static bool BoundToAWholeNumberConstant(AstNode value, Context ctx)
+    {
+        if (Unwrap(value) is not IdentifierExpr) return false;
+
+        var lets = ctx.LetsAt(value);
+        return Follows(value);
+
+        bool Follows(AstNode node) => Unwrap(node) switch
+        {
+            LiteralExpr { Kind: LiteralKind.Integer } lit => TheEmitterSpellsItBare(lit.RawValue),
+            UnaryExpr { Operator: "-" } neg => Follows(neg.Operand),
+            BinaryExpr { Operator: "+" or "-" or "*" } b => Follows(b.Left) && Follows(b.Right),
+            IdentifierExpr id when lets.TryGetValue(id.Name, out var bound)
+                && ctx.InferredLetValues.Contains(bound) => Follows(bound),
+            _ => false,
+        };
+    }
+
+    private static bool TheEmitterSpellsItBare(string raw) =>
+        long.TryParse(raw, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var value)
+        && value <= int.MaxValue;
 
     private static void ReportIfNarrowing(
         AstNode value, TypeRef requiredType, Context ctx, string? source)

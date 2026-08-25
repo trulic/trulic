@@ -62,6 +62,14 @@ public static class ScalarSlotFit
     }
 
     /// <summary>
+    /// Whether the name is one of the numeric scalars — the single owner of
+    /// that set, which the widening rule below and every consumer that needs
+    /// "is this a number" both read. Spelling the set twice is how a name
+    /// added to one and not the other goes quiet.
+    /// </summary>
+    public static bool IsNumeric(string baseType) => WidthRank(baseType) is not null;
+
+    /// <summary>
     /// How much a numeric slot holds, so a value fits a slot at or above its
     /// own rank. <c>Int64</c> and <c>Integer</c> share a rank because they
     /// share a host type; a widening BETWEEN them loses nothing and the host
@@ -99,7 +107,8 @@ public static class ScalarSlotFit
             + "defines no conversion between them",
         _ when WidthRank(valueBase) is not null && WidthRank(slotBase) is not null =>
             $"a `{valueBase}` holds values a `{slotBase}` cannot. Narrowing is never implicit "
-            + "here — state it, or widen the slot",
+            + $"here — declare the value a `{slotBase}` (a `let` takes an annotation), or widen "
+            + "the slot",
         _ =>
             $"a `{valueBase}` is not a `{slotBase}`, and this language defines no conversion "
             + "between them",

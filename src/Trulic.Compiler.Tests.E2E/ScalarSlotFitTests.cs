@@ -114,8 +114,15 @@ public class ScalarSlotFitTests
     /// <summary>
     /// Every governed name pair at every declared-slot position, fed by a
     /// non-literal route. The expected side comes from
-    /// <see cref="ScalarSlotFit"/> and the actual side from the pipeline, so
-    /// neither reads the other.
+    /// <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/> — the table
+    /// WRITTEN DOWN in the test layer — and the actual side from the pipeline,
+    /// so a mutation of <see cref="ScalarSlotFit.Accepts"/> moves one side
+    /// only. Reading the production predicate here instead would move both and
+    /// the theory could not fail.
+    /// <para>
+    /// The written table is crossed against the production owner exactly once,
+    /// by <see cref="TheWrittenSlotTable_IsExactlyWhatTheFitOwnerAccepts"/>.
+    /// </para>
     /// <para>
     /// The <c>literal</c> feed is excluded here and crossed on its own below: a
     /// bare literal TARGET-TYPES to the slot, so its own type is not the
@@ -141,14 +148,13 @@ public class ScalarSlotFitTests
         var outcome = InvariantClassifier.ClassifySources(
             OperandTypeGrid.Build(position, left, right, "call"));
 
-        var accepted = ScalarSlotFit.Accepts(left, right);
-        var expected = accepted
+        var expected = OperandTypeGrid.SlotAccepts(left, right)
             ? "clean"
             : $"rejected [{DiagnosticCodes.ScalarSlotTypeMismatch}]";
 
         Assert.True(string.Equals(expected, outcome.Render(), StringComparison.Ordinal),
-            $"`{left}` at a `{right}` slot ({position}) is '{outcome.Render()}' but the fit "
-            + $"owner says '{expected}'.\n" + outcome.Detail);
+            $"`{left}` at a `{right}` slot ({position}) is '{outcome.Render()}' but the written "
+            + $"slot table says '{expected}'.\n" + outcome.Detail);
     }
 
     /// <summary>
@@ -232,6 +238,112 @@ public class ScalarSlotFitTests
             + outcome.Detail);
     }
 
+    /// <summary>
+    /// The value's type is the one the EMITTER gives it. An unannotated
+    /// <c>let</c> lowers to <c>var</c>, so <c>let n = 1</c> is a C# <c>int</c>
+    /// — but the binder's let-inference answers <c>Integer</c>, and reading
+    /// that refused this program at three positions while <c>return 1;</c> at
+    /// the same slot stayed clean. Same constant, opposite answer, one
+    /// <c>let</c> apart.
+    /// <para>
+    /// A rule keyed on a source that answers a different question than the code
+    /// it governs is the defect class the whole time-model plan exists to
+    /// prevent, so each position is a row rather than one case standing for
+    /// all three.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("return", "let n = 1;\n  return n;")]
+    [InlineData("argument", "let n = 1;\n  return Id(n);")]
+    [InlineData("shape-field", "let n = 1;\n  let b = Box { N: n };\n  return b.N;")]
+    [InlineData("let-chain", "let a = 1;\n  let b = a;\n  return b;")]
+    [InlineData("annotated", "let n: Int32 = 4;\n  return n - 3;")]
+    [InlineData("negated", "let n = -2147483647;\n  return n - n + 1;")]
+    [InlineData("computed", "let n = 2 * 3 - 5;\n  return n;")]
+    public void ALetBoundWholeNumber_TakesTheTypeTheEmitterGivesIt(string id, string body)
+    {
+        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", $$"""
+            module Test.LetBoundConstant
+
+            shape Box {
+              N: Int32
+            }
+
+            pure Id(x: Int32): Int32
+              verify "identity" {
+                (1) == 1
+              }
+            {
+              return x;
+            }
+
+            pure Op(): Int32
+              verify "one" {
+                () == 1
+              }
+            {
+              {{body}}
+            }
+            """)]);
+
+        Assert.True(outcome.Render() == "clean",
+            $"The `{id}` row is '{outcome.Render()}'. An unannotated `let` lowers to `var`, so a "
+            + "whole-number constant binding is a C# `int` — TRULIC2115 must ask what the emitter "
+            + "answers, not what let-inference does.\n" + outcome.Detail);
+    }
+
+    /// <summary>
+    /// What following a <c>let</c> must NOT cost. Each row is a refusal that
+    /// survives the indirection: an annotated <c>let</c> IS a declaration and
+    /// the emitter honours it, a non-constant initializer keeps the type the
+    /// binder reads, and a constant the host's own <c>int</c> cannot hold is
+    /// not one.
+    /// </summary>
+    [Theory]
+    [InlineData("annotated-integer", "Int32", "let n: Integer = 1; return n;")]
+    [InlineData("zone-inventing", "Instant", "let x = d; return x;")]
+    [InlineData("wider-than-int32", "Int32", "let n = 3000000000; return n;")]
+    [InlineData("int-min-is-64-bit", "Int32", "let n = -2147483648; return n;")]
+    [InlineData("text", "Int32", "let s = \"abc\"; return s;")]
+    public void ALetDoesNotWalkAroundTheRule(string id, string returnType, string body)
+    {
+        var codes = Codes($$"""
+            module Test.LetBoundResidual
+            pure Op(d: DateTime): {{returnType}} { {{body}} }
+            """);
+
+        Assert.True(
+            codes.Contains(DiagnosticCodes.ScalarSlotTypeMismatch, StringComparer.Ordinal),
+            $"Row '{id}' drew [{string.Join(", ", codes)}] and not TRULIC2115. Following a `let` "
+            + "may only reach the one form whose emitted type differs from the binder's.");
+    }
+
+    /// <summary>
+    /// A comparison, a logical connective and <c>!</c> are <c>Boolean</c> for
+    /// every operand type, so their type is a DETERMINATION and this rule
+    /// judges them. The decline beside them covers only the operators whose
+    /// type is a widening guess — see
+    /// <see cref="AnArithmeticValue_IsNotJudgedHere"/>, whose reason is stated
+    /// for <c>+ - *</c> and never held for these.
+    /// </summary>
+    [Theory]
+    [InlineData("less-than", "a: Integer, b: Integer", "a < b")]
+    [InlineData("negation", "f: Boolean", "!f")]
+    [InlineData("conjunction", "f: Boolean, g: Boolean", "f && g")]
+    public void AComparisonOrLogicalValue_IsJudgedHere(string id, string parameters, string body)
+    {
+        var codes = Codes($$"""
+            module Test.BooleanSlot
+            pure Op({{parameters}}): Date { return {{body}}; }
+            """);
+
+        Assert.True(
+            codes.Contains(DiagnosticCodes.ScalarSlotTypeMismatch, StringComparer.Ordinal),
+            $"Row '{id}' drew [{string.Join(", ", codes)}] and not TRULIC2115 at a `Date` slot. "
+            + "The arithmetic decline must not reach an operator whose result type is known for "
+            + "every operand.");
+    }
+
     private static string SampleTextFor(string type) => type switch
     {
         "Date" => "\"2026-01-20\"",
@@ -257,23 +369,39 @@ public class ScalarSlotFitTests
     [InlineData("alias-to-base", """
         module Test.Silence
         type Quantity: Integer
-        pure Op(q: Quantity): Integer { return q; }
+        pure Op(q: Quantity): Integer
+          verify "identity" {
+            (1) == 1
+          }
+        { return q; }
         """)]
     [InlineData("base-to-alias", """
         module Test.Silence
         type Quantity: Integer
-        pure Op(n: Integer): Quantity { return n; }
+        pure Op(n: Integer): Quantity
+          verify "identity" {
+            (1) == 1
+          }
+        { return n; }
         """)]
     [InlineData("generic-slot", """
         module Test.Silence
         shape Box<T> {
           Item: T
         }
-        pure Op(n: Integer): Box<Integer> { return Box<Integer> { Item: n }; }
+        pure Op(n: Integer): Box<Integer>
+          verify "boxed" {
+            (1) == Box<Integer> { Item: 1 }
+          }
+        { return Box<Integer> { Item: n }; }
         """)]
     [InlineData("collection-element", """
         module Test.Silence
-        pure Op(xs: List<Integer>): List<Integer> { return xs; }
+        pure Op(xs: List<Integer>): List<Integer>
+          verify "identity" {
+            ([1]) == [1]
+          }
+        { return xs; }
         """)]
     [InlineData("union-payload", """
         module Test.Silence
@@ -281,19 +409,28 @@ public class ScalarSlotFitTests
           Ready(Count: Integer)
           Idle
         }
-        pure Op(n: Integer): Status { return Status.Ready(n); }
+        pure Op(n: Integer): Status
+          verify "ready" {
+            (1) == Status.Ready(1)
+          }
+        { return Status.Ready(n); }
         """)]
     [InlineData("option-slot", """
         module Test.Silence
-        pure Op(n: Integer): Option<Integer> { return Some(n); }
+        pure Op(n: Integer): Option<Integer>
+          verify "some" {
+            (1) == Some(1)
+          }
+        { return Some(n); }
         """)]
     public void TheRuleDeclinesWhereItCannotDetermine(string id, string source)
     {
-        var codes = Codes(source);
-        Assert.True(
-            !codes.Contains(DiagnosticCodes.ScalarSlotTypeMismatch, StringComparer.Ordinal),
-            $"Silence row '{id}' drew TRULIC2115. This rule answers only where BOTH sides "
-            + "ARE a governed built-in scalar; anything else must decline.");
+        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", source)]);
+
+        Assert.True(outcome.Render() == "clean",
+            $"Silence row '{id}' is '{outcome.Render()}'. This rule answers only where BOTH "
+            + "sides ARE a governed built-in scalar; anything else must decline, and the program "
+            + "must still emit-compile.\n" + outcome.Detail);
     }
 
     /// <summary>
@@ -397,8 +534,12 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
-    /// The relation's own shape, so a rule change that quietly widened or
-    /// narrowed it fails with a count rather than passing pair by pair.
+    /// THE crossing between the written slot table and the production owner —
+    /// one test, so a divergence fails loudly here rather than silently
+    /// everywhere. Every other slot assertion in the suite reads the written
+    /// table for its expected side, which is what lets a mutation of
+    /// <see cref="ScalarSlotFit.Accepts"/> move one side of a comparison and
+    /// not both.
     /// <para>
     /// Fifteen governed names give 15 identity pairs; the numeric widenings add
     /// <c>Int32</c> to three wider slots, <c>Int64</c> and <c>Integer</c> to
@@ -406,21 +547,44 @@ public class ScalarSlotFitTests
     /// </para>
     /// </summary>
     [Fact]
-    public void TheAcceptedRelation_HasExactlyThisShape()
+    public void TheWrittenSlotTable_IsExactlyWhatTheFitOwnerAccepts()
     {
-        var pairs = ScalarSlotFit.AcceptedPairs()
+        var owner = ScalarSlotFit.AcceptedPairs()
             .Select(p => $"{p.Value}|{p.Slot}")
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
+        var written = OperandTypeGrid.SlotAcceptsByTheLanguage
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
 
-        Assert.Equal(22, pairs.Count);
-        Assert.DoesNotContain("DateTime|Instant", pairs);
-        Assert.DoesNotContain("Instant|DateTime", pairs);
-        Assert.Contains("Int32|Decimal", pairs);
-        Assert.Contains("Integer|Int64", pairs);
-        Assert.Contains("Int64|Integer", pairs);
-        Assert.DoesNotContain("Integer|Int32", pairs);
-        Assert.DoesNotContain("Decimal|Integer", pairs);
+        Assert.Equal(22, written.Count);
+        Assert.Equal(written, owner);
+        Assert.DoesNotContain("DateTime|Instant", written);
+        Assert.DoesNotContain("Instant|DateTime", written);
+        Assert.DoesNotContain("Integer|Int32", written);
+        Assert.DoesNotContain("Decimal|Integer", written);
+    }
+
+    /// <summary>
+    /// The numeric-scalar set has ONE owner, <see cref="ScalarSlotFit"/>, and
+    /// the two questions asked of it are different questions: which names have
+    /// a WIDTH, and which slots a whole-number constant TARGET-TYPES to. They
+    /// coincide, and a name added to one and not the other is the drift this
+    /// crossing catches — in one place rather than pair by pair.
+    /// </summary>
+    [Fact]
+    public void TheNumericScalars_AreExactlyTheSlotsAConstantTargetTypesTo()
+    {
+        var numeric = OperandTypeGrid.Names
+            .Where(ScalarSlotFit.IsNumeric)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(["Decimal", "Int32", "Int64", "Integer"], numeric);
+        Assert.Equal(
+            numeric,
+            OperandTypeGrid.Names.Where(n => OperandTypeGrid.ConstantTargetTypes("Integer", n))
+                .OrderBy(n => n, StringComparer.Ordinal).ToList());
     }
 
     private static IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> Diagnostics(string source) =>
