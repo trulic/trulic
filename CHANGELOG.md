@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A civil label converts up to the timeline, and says when it cannot** (#797,
+  ADR-0029). `local.at(zone)` takes a `DateTime` and gives the `Instant` it
+  names in that zone. It is the mirror of `.in(zone)` and, unlike it, not
+  total: a label inside a spring-forward gap never happened and a label inside
+  an autumn overlap happened twice, so it rejects `SkippedByDaylightSaving` or
+  `AmbiguousByDaylightSaving`. The host answers both cases without being asked
+  — it throws for the first and silently picks standard time for the second —
+  and neither answer is one the caller stated. The two kinds are the whole of
+  `DaylightSavingFault`, a built-in error union available everywhere without an
+  import, as `ExternFault` is.
+
+  **The demonstration is asked for by the contract, and that is the point.**
+  Prior art returns an option value or takes a disambiguation flag, both of
+  which a caller may ignore and a test suite need never exercise. Here the kinds
+  are the function's declared contract, so Contract Rejection Obligations
+  (§6.6.1) ask a converting rule for a `verify` row producing each one: the
+  author writes down a real gap label, a real overlap label, and the answer each
+  gives. Delete a row and `TRULIC3002` names the kind; §6.6.1 says what the
+  toolchain does with that today, and #859 tracks making it binding.
+  `docs/design-philosophy.md` §6 reads the rule as *Refuse Rather Than
+  Pretend*.
+
+  **`local.atEarlier(zone)` and `local.atLater(zone)` are TOTAL**, for an
+  author who states a policy instead. They agree on every label that is neither
+  skipped nor ambiguous; across an overlap they take the first and the second
+  occurrence, and across a gap they shift the label back and forward past the
+  jump. A rule that uses one declares no channel and owes no rejection row.
+
+  Every answer comes from the bundled TZDB and an explicit `Zone`. Nothing
+  reads the machine zone, and a `DateTime` still does not fit an `Instant` slot
+  (`TRULIC2115`) — the conversion is a spelling an author writes, never one the
+  compiler supplies.
+
 ### Changed (breaking)
 
 - **A value of one built-in scalar in a slot declared as another is refused**
@@ -17,9 +52,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DateTime` in an `Instant` slot COMPILED, because the host defines an implicit
   `DateTime`-to-`DateTimeOffset` conversion that reads `TimeZoneInfo.Local`, so
   the value silently gained the machine's offset and its ticks moved. Carry an
-  `Instant` and project it with `.in(zone)`; ADR-0029 designs the upward
-  conversion `DateTime.at(Zone)` and the language does not have it yet, so no
-  spelling goes the other way. #831 took `DateTime` off the SMT `IntSort` family
+  `Instant` and project it with `.in(zone)`; the upward conversion
+  `DateTime.at(Zone)` is #797, below. #831 took `DateTime` off the SMT `IntSort` family
   for the same reason, and this is the analyzer half of it. A slot takes its own
   type or a wider number — `Int32` into `Int64`/`Integer`/`Decimal`, and
   `Int64`/`Integer` into each other and into `Decimal` — and nothing else.
@@ -46,8 +80,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   catch-all arm told the author of `Time + Integer` to "count days between two
   `Date` values with `daysUntil`, and write a `CalendarDuration`", which is
   false of that program three ways over. Where the language defines no row —
-  shifting a label, or reaching the timeline from one — the remedy says so
-  instead of naming a spelling that does not exist.
+  shifting a label, or reaching the timeline from a `Date` or a `Time` — the
+  remedy says so instead of naming a spelling that does not exist. A `DateTime`
+  reaches the timeline with `.at(zone)` since #797, and its remedy names it.
 
 - **A transition `with` update whose value type does not match its field is
   refused** (#710, `TRULIC2115`). It was pinned as a known gap —

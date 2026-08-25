@@ -171,6 +171,10 @@
 796-rejecting-callee-timeline-arithmetic
 796-window-scaled-by-a-decimal
 796-zone-projection-argument-type
+797-a-conversion-up-on-a-receiver-with-no-label
+797-a-daylight-saving-gap-in-both-directions
+797-a-daylight-saving-overlap-in-both-directions
+797-a-declared-daylight-saving-fault
 827-civil-component-of-a-date
 828-a-duration-literal-in-a-where-clause
 834-parenless-intrinsic-on-its-own-receiver
@@ -199,3 +203,6 @@
 842-division-in-a-variant-payload-pattern
 842-division-in-an-is-expectation-payload
 854-a-literal-naming-no-value-throws
+860-a-match-handled-conversion-under-another-channel
+860-a-rejecting-call-rendered-in-place
+860-match-handles-a-rejecting-call

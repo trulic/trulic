@@ -36,6 +36,10 @@ public static class ScalarSlotFit
     private static readonly HashSet<string> Governed =
         new(CommonEmitter.HostMappedScalarNames, StringComparer.Ordinal);
 
+    /// <summary>The names above, for a gate that needs the whole set rather
+    /// than one question.</summary>
+    public static IReadOnlyCollection<string> GovernedNames => Governed;
+
     /// <summary>
     /// Whether the pair is this rule's business. Both sides must POSITIVELY
     /// resolve to a governed name; an unresolvable type declines, because
@@ -96,10 +100,11 @@ public static class ScalarSlotFit
     {
         ("DateTime", "Instant") =>
             "a `DateTime` carries no zone, so it names no point on the timeline. The host would "
-            + "convert it by reading the machine's zone, which moves the value. Take an "
-            + "`Instant` and project it with `.in(zone)` where a civil label is wanted — the "
-            + "upward conversion ADR-0029 designs is not implemented, so there is no spelling "
-            + "that goes the other way",
+            + "convert it by reading the machine's zone, which moves the value. Write "
+            + "`.at(zone)` with a `Zone` the caller supplies and declare "
+            + "`rejects DaylightSavingFault`, which carries the two kinds a gap label and an "
+            + "overlap label produce. `.atEarlier(zone)` and `.atLater(zone)` state a policy "
+            + "instead and are total",
         ("Instant", "DateTime") =>
             "an `Instant` is a point on the timeline and a `DateTime` is a label with no zone. "
             + "Write `.in(zone)` with a `Zone` the caller supplies",

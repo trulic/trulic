@@ -111,9 +111,13 @@ a member. #795 carries both changes.
 kinds, and a rule that converts upward declares the same two.
 
 ```trulic ignore
-pure StartOfBillingDay(d: Date, zone: Zone): Instant
-  rejects SkippedByDaylightSaving, AmbiguousByDaylightSaving
+pure StartOfBillingDay(local: DateTime, zone: Zone): Instant
+  rejects DaylightSavingFault
 ```
+
+`rejects` names one type, so the two kinds are the closed variant set of one
+built-in error union — `DaylightSavingFault`, available everywhere without an
+import, exactly as `ExternFault` is. #797 landed it that way.
 
 A civil time inside a spring-forward gap never happened. A civil time inside an
 autumn overlap happened two times. `.atEarlier(zone)` and `.atLater(zone)` stay
@@ -130,7 +134,10 @@ Trulic makes the demonstration mandatory. Contract Rejection Obligations force a
 Contract-Based Verification Obligations*). A function that declares
 `rejects AmbiguousByDaylightSaving` cannot ship without a row that produces it.
 The author must write down a real overlap instant. The author must also write
-down the expected answer. The build fails without that row.
+down the expected answer. That is the decision; the obligation is reported
+rather than enforced today, and
+[language-reference §6.6.1](../language-reference.md) says what the toolchain
+actually does with a missing row.
 
 Two more facts follow from the language, and a library gives neither.
 

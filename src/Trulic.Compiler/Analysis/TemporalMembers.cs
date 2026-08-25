@@ -26,6 +26,14 @@ namespace Trulic.Compiler.Analysis;
 /// A DECLARED member wins. A module may declare <c>shape Date</c> with its own
 /// <c>Year</c>. So the declaration index is asked first.
 /// </para>
+/// <para>
+/// One member REJECTS. <c>DateTime.at(Zone)</c> converts a civil label upward
+/// to the timeline, and a label inside a daylight-saving gap or overlap names
+/// no single instant (#797). Its <see cref="Member.Rejects"/> names the channel
+/// that carries the two kinds, and the consumers of that fact — the rejection
+/// call graph, the contract obligations, and the emitter's propagation — all
+/// read it here rather than each knowing which member it is.
+/// </para>
 /// </summary>
 public static class TemporalMembers
 {
@@ -39,10 +47,18 @@ public static class TemporalMembers
     /// rather than writing it two times: the receiver may be a call, and a
     /// <c>contextual</c> call that <c>emit</c>s must run one time.
     /// </para>
+    /// <para>
+    /// <paramref name="Rejects"/> names the error union a rejecting member's
+    /// shape produces. The shape then lowers to a
+    /// <c>Result&lt;T, Rejects&gt;</c>, and <paramref name="Result"/> stays the
+    /// SUCCESS type — the same reading a call to a rejecting function gets, so
+    /// a binding takes the unwrapped value either way. <c>null</c> means the
+    /// member is total.
+    /// </para>
     /// </summary>
     public readonly record struct Member(
         string Receiver, string Name, string Result, int Arity, string Shape,
-        string? Argument = null);
+        string? Argument = null, string? Rejects = null);
 
     private static readonly Member[] Table =
     [
@@ -78,6 +94,15 @@ public static class TemporalMembers
         new("DateTime", "Date", "Date", 0, "DateOnly.FromDateTime({0})"),
         new("DateTime", "Time", "Time", 0, "TimeOnly.FromDateTime({0})"),
         new("DateTime", "startOfDay", "DateTime", 0, "({0}).Date"),
+
+        // The conversion UP, and the one member that rejects (#797). A label
+        // and a zone do not always name one instant, and neither answer the
+        // host gives — a throw for the gap, standard time for the overlap — is
+        // one the caller stated.
+        new("DateTime", "at", "Instant", 1, "{1}.At({0})", "Zone", "DaylightSavingFault"),
+        // The two TOTAL alternatives, for an author who states a policy.
+        new("DateTime", "atEarlier", "Instant", 1, "{1}.AtEarlier({0})", "Zone"),
+        new("DateTime", "atLater", "Instant", 1, "{1}.AtLater({0})", "Zone"),
     ];
 
     private static readonly Dictionary<(string Receiver, string Name), Member> ByKey =
@@ -122,6 +147,21 @@ public static class TemporalMembers
     public static IReadOnlyList<string> ReceiversCarrying(string name) =>
         Table.Where(m => m.Name == name).Select(m => m.Receiver).Distinct().ToList();
 
+    /// <summary>
+    /// The rejection kinds a member can produce — the variants of the union it
+    /// rejects with, read from the runtime type that declares them. Empty for a
+    /// total member.
+    /// <para>
+    /// This is what the contract obligations count. A kind a rule can produce
+    /// and has no <c>verify</c> row for is an undemonstrated contract, and the
+    /// kinds come from the DECLARATION rather than from a list beside it.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<string> RejectionKindsOf(string? receiverBase, string? name) =>
+        Of(receiverBase, name)?.Rejects is { } union
+            ? VariantDomains.BuiltInErrorVariantNames(union)
+            : [];
+
     /// <summary>The receiver type names this table answers for.</summary>
     public static IReadOnlyCollection<string> ReceiverTypes { get; } =
         new HashSet<string>(Table.Select(m => m.Receiver), System.StringComparer.Ordinal);
@@ -154,10 +194,10 @@ public static class TemporalMembers
     /// <c>example</c> values and <c>@Tag(…)</c> arguments. The question is
     /// "what text will be lowered".
     /// </summary>
-    internal static IReadOnlyDictionary<Site, string> Collect(
+    internal static IReadOnlyDictionary<Site, Member> Collect(
         ModuleDecl module, ModuleAnalysis analysis)
     {
-        var shapes = new Dictionary<Site, string>();
+        var shapes = new Dictionary<Site, Member>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
             foreach (var site in BoundSites.Collect(
@@ -177,7 +217,7 @@ public static class TemporalMembers
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
-        Dictionary<Site, string> shapes)
+        Dictionary<Site, Member> shapes)
     {
         switch (node)
         {
@@ -187,7 +227,7 @@ public static class TemporalMembers
                 if (Of(receiver, target.MemberName) is not { } member) return;
                 if (member.Arity != call.Arguments.Count) return;
                 if (Declares(receiver, target.MemberName, analysis)) return;
-                shapes[new Site(call.Location, call.End, 0)] = member.Shape;
+                shapes[new Site(call.Location, call.End, 0)] = member;
                 return;
             }
             case MemberAccessExpr access:
@@ -195,7 +235,7 @@ public static class TemporalMembers
                 var receiver = ExpressionTypes.BaseTypeOf(access.Object, scope, analysis);
                 if (Of(receiver, access.MemberName) is not { Arity: 0 } member) return;
                 if (Declares(receiver, access.MemberName, analysis)) return;
-                shapes[new Site(access.Location, access.End, 0)] = member.Shape;
+                shapes[new Site(access.Location, access.End, 0)] = member;
                 return;
             }
             case QualifiedIdentifierExpr path when path.Parts.Count >= 2:
@@ -216,7 +256,7 @@ public static class TemporalMembers
                         && Of(analysis.ResolveBaseTypeName(current), path.Parts[i])
                             is { Arity: 0 } member)
                     {
-                        shapes[new Site(path.Location, path.End, i)] = member.Shape;
+                        shapes[new Site(path.Location, path.End, i)] = member;
                         current = member.Result;
                         continue;
                     }

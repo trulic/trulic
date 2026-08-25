@@ -9,7 +9,7 @@
 #   #653   53 cells  a declaration shadows a built-in type name
 #   #661   10 cells  an alias shadows a built-in type name
 #   #711    3 cells  a trait-typed position emits an undefined C# type
-#   #810   72 cells  an intrinsic lowers on a receiver that has no such member
+#   #810   81 cells  an intrinsic lowers on a receiver that has no such member
 #   #822    5 cells  a tag names no C# type and stands in a type position
 #   #823    3 cells  a zero-arity intrinsic does not lower when the receiver path's root is a declaration name
 #   #830    3 cells  the emitter writes a member name that is a C# keyword, so the file does not parse
@@ -21,6 +21,10 @@
 # TRULIC2111 refuses the call spelling on a String receiver. So only the
 # parenless spelling reaches the emitter. #834 tracks that spelling, and it
 # covers the take and drop rows above.
+#
+# The 9 member/{at,atEarlier,atLater}/* rows are the same case one tier on
+# (#797). Each takes a `Zone`, so TRULIC2111 refuses the call spelling on a
+# String receiver and only the parenless one reaches the emitter.
 member/add/bound-value | invariant-violation [CS1061] | #810
 member/add/call-result | invariant-violation [CS1061] | #810
 member/add/constructor-path | invariant-violation [CS1061] | #810
@@ -30,6 +34,15 @@ member/all/constructor-path | invariant-violation [CS1061] | #810
 member/any/bound-value | invariant-violation [CS1061] | #810
 member/any/call-result | invariant-violation [CS1061] | #810
 member/any/constructor-path | invariant-violation [CS1061] | #810
+member/at/bound-value | invariant-violation [CS1061] | #810
+member/at/call-result | invariant-violation [CS1061] | #810
+member/at/constructor-path | invariant-violation [CS1061] | #810
+member/atEarlier/bound-value | invariant-violation [CS1061] | #810
+member/atEarlier/call-result | invariant-violation [CS1061] | #810
+member/atEarlier/constructor-path | invariant-violation [CS1061] | #810
+member/atLater/bound-value | invariant-violation [CS1061] | #810
+member/atLater/call-result | invariant-violation [CS1061] | #810
+member/atLater/constructor-path | invariant-violation [CS1061] | #810
 member/contains/bound-value | invariant-violation [CS1061] | #810
 member/contains/call-result | invariant-violation [CS1061] | #810
 member/contains/constructor-path | invariant-violation [CS1061] | #810

@@ -91,7 +91,8 @@ public static class ScalarLiteralOperands
     /// </summary>
     public static (IReadOnlyDictionary<SourceLocation, string> Spellings,
                    IReadOnlyDictionary<SourceLocation, string> Operands,
-                   IReadOnlyDictionary<TemporalMembers.Site, string> TimeComponents) EmitMaps(
+                   IReadOnlyDictionary<TemporalMembers.Site, string> TimeComponents,
+                   IReadOnlyDictionary<TemporalMembers.Site, string> TimeRejections) EmitMaps(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
@@ -109,10 +110,14 @@ public static class ScalarLiteralOperands
         // this site lower to", and each construct keeps one owner.
         var temporal = new Dictionary<TemporalMembers.Site, string>();
         foreach (var member in TemporalMembers.Collect(module, analysis))
-            temporal[member.Key] = member.Value;
+            temporal[member.Key] = member.Value.Shape;
         foreach (var scaling in TemporalScaling.Collect(module, analysis))
             temporal[scaling.Key] = scaling.Value;
-        return (spellings, operands, temporal);
+        // WHICH sites reject is not decided here. TemporalRejectionSites answers
+        // it for the analyzers too, so the emitter's `Result` wrapping and the
+        // obligations cannot disagree about one program (#797).
+        var rejections = TemporalRejectionSites.Collect(module, analysis).ByLocation;
+        return (spellings, operands, temporal, rejections);
     }
 
     private static bool IsCandidate(AstNode node) =>

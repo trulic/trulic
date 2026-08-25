@@ -236,3 +236,14 @@ static Trulic.Runtime.Tzdb.ZoneDatabase.Contains(string! id) -> bool
 static Trulic.Runtime.Tzdb.ZoneDatabase.Ids.get -> System.Collections.Generic.IReadOnlyList<string!>!
 static Trulic.Runtime.Tzdb.ZoneDatabase.Rules(string! id) -> Trulic.Runtime.Tzdb.ZoneRules?
 static Trulic.Runtime.Tzdb.ZoneDatabase.Version.get -> string!
+Trulic.Runtime.DaylightSavingFault
+Trulic.Runtime.DaylightSavingFault.Variants
+Trulic.Runtime.DaylightSavingFault.Variants.AmbiguousByDaylightSaving
+Trulic.Runtime.DaylightSavingFault.Variants.AmbiguousByDaylightSaving.AmbiguousByDaylightSaving() -> void
+Trulic.Runtime.DaylightSavingFault.Variants.SkippedByDaylightSaving
+Trulic.Runtime.DaylightSavingFault.Variants.SkippedByDaylightSaving.SkippedByDaylightSaving() -> void
+static Trulic.Runtime.DaylightSavingFault.AmbiguousByDaylightSaving.get -> Trulic.Runtime.DaylightSavingFault!
+static Trulic.Runtime.DaylightSavingFault.SkippedByDaylightSaving.get -> Trulic.Runtime.DaylightSavingFault!
+Trulic.Runtime.Zone.At(System.DateTime local) -> Trulic.Runtime.Result<System.DateTimeOffset, Trulic.Runtime.DaylightSavingFault!>
+Trulic.Runtime.Zone.AtEarlier(System.DateTime local) -> System.DateTimeOffset
+Trulic.Runtime.Zone.AtLater(System.DateTime local) -> System.DateTimeOffset

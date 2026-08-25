@@ -640,6 +640,42 @@ internal static class VariantDomains
         BuiltInUnion(typeof(Runtime.DayOfWeek));
 
     /// <summary>
+    /// The <c>DaylightSavingFault</c> built-in's domain (#797, ADR-0029): the
+    /// two ways a civil label and a zone name no single instant. An ERROR
+    /// domain, so it is registered beside <see cref="ExternFaultDomain"/>
+    /// rather than with the value unions — a module names its variants in a
+    /// <c>rejects</c> clause and in a <c>verify</c> row, never as a value.
+    /// </summary>
+    internal static VariantDomain DaylightSavingFaultDomain() =>
+        BuiltInUnion(typeof(Runtime.DaylightSavingFault), isError: true);
+
+    /// <summary>
+    /// Every built-in ERROR union whose variants are fixed. <c>ExternFault</c>
+    /// is absent for the same reason it is absent below: its variants depend on
+    /// the extern functions in scope.
+    /// </summary>
+    internal static IReadOnlyList<VariantDomain> BuiltInErrorDomains { get; } =
+        [DaylightSavingFaultDomain()];
+
+    /// <summary>
+    /// The variant NAMES of a fixed built-in error union, or empty when
+    /// <paramref name="name"/> names none. The single answer to "which kinds
+    /// does this channel carry", so the obligation counter and the closed-set
+    /// check read one table.
+    /// </summary>
+    internal static IReadOnlyList<string> BuiltInErrorVariantNames(string? name) =>
+        BuiltInErrorDomains
+            .Where(d => string.Equals(d.Name, name, StringComparison.Ordinal))
+            .SelectMany(d => d.EffectiveVariants.Select(v => v.Name))
+            .ToList();
+
+    /// <summary>Whether <paramref name="name"/> names a fixed built-in error
+    /// union.</summary>
+    public static bool IsBuiltInErrorName(string? name) =>
+        name is not null
+        && BuiltInErrorDomains.Any(d => string.Equals(d.Name, name, StringComparison.Ordinal));
+
+    /// <summary>
     /// Every built-in UNION, so a consumer registers the set rather than one
     /// name at a time. <c>ExternFault</c> is absent because its variants depend
     /// on the extern functions in scope.
@@ -676,7 +712,7 @@ internal static class VariantDomains
     /// lists missing variants reads in the order an author wrote them.
     /// </para>
     /// </summary>
-    private static VariantDomain BuiltInUnion(Type unionType)
+    private static VariantDomain BuiltInUnion(Type unionType, bool isError = false)
     {
         var variants = unionType.GetNestedType("Variants")
             ?? throw new InvalidOperationException(
@@ -684,7 +720,7 @@ internal static class VariantDomains
 
         return new VariantDomain(
             unionType.Name,
-            IsError: false,
+            isError,
             variants.GetNestedTypes()
                 .Where(v => unionType.IsAssignableFrom(v))
                 .OrderBy(v => v.MetadataToken)

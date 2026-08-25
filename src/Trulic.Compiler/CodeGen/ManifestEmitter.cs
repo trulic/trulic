@@ -166,11 +166,12 @@ public static class ManifestEmitter
         // ADR-0029 and #794: a verify row lowers through the same
         // ExpressionEmitter as a function body. So it needs the same literal
         // spellings and target-typed operands.
-        var (rowSpellings, rowOperands, rowTimeComponents) =
+        var (rowSpellings, rowOperands, rowTimeComponents, rowTimeRejections) =
             Analysis.ScalarLiteralOperands.EmitMaps(module, [module, .. importedModules]);
         ExpressionEmitter.SetScalarLiteralSpellings(rowSpellings);
         ExpressionEmitter.SetScalarLiteralOperandTypes(rowOperands);
         ExpressionEmitter.SetTemporalMemberShapes(rowTimeComponents);
+        ExpressionEmitter.SetTemporalMemberRejections(rowTimeRejections);
         // The question here is what the EMITTED C# resolves, so it asks who
         // owns the C# name. A `trait DayOfWeek` lands as `IDayOfWeek` and a
         // `tag DayOfWeek` as `DayOfWeekAttribute`, so neither owns it (#795).

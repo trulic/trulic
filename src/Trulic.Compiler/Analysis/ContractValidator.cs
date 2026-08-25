@@ -25,6 +25,18 @@ public sealed class ContractValidator
     private readonly SymbolTable _symbols;
     private readonly List<Diagnostic> _diagnostics = new();
 
+    /// <summary>
+    /// The civil conversions the module carries, from the owner of that
+    /// question (#797). A rejection an INTRINSIC produces owes a verify row
+    /// exactly as one a <c>reject</c> statement produces does — the obligation
+    /// is about what the function can return, not about which syntax produced
+    /// it — and reading the sites from
+    /// <see cref="TemporalRejectionSites"/> keeps this validator and the
+    /// rejection call graph from disagreeing about which programs have one.
+    /// </summary>
+    private IReadOnlyDictionary<CallExpr, TemporalMembers.Member> _conversions =
+        new Dictionary<CallExpr, TemporalMembers.Member>();
+
     /// <summary>The module's own functions, indexed for callee resolution —
     /// needed to decide whether a projection handler is reject-capable.</summary>
     private Dictionary<string, FunctionDecl> _moduleFunctions = new(StringComparer.Ordinal);
@@ -34,11 +46,20 @@ public sealed class ContractValidator
         _symbols = symbols;
     }
 
-    public IReadOnlyList<Diagnostic> Validate(ModuleDecl module)
+    public IReadOnlyList<Diagnostic> Validate(ModuleDecl module) => Validate(module, [module]);
+
+    /// <summary>
+    /// <paramref name="allModules"/> types the receiver of a civil conversion,
+    /// which decides whether a call site rejects at all.
+    /// </summary>
+    public IReadOnlyList<Diagnostic> Validate(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
 
         _moduleFunctions = RejectionSites.IndexModuleFunctions(module);
+        _conversions = TemporalRejectionSites.Collect(
+            module, ModuleAnalysis.Build(module, allModules ?? [module])).ByNode;
 
         foreach (var decl in module.Declarations)
         {
@@ -227,7 +248,11 @@ public sealed class ContractValidator
         var declaredVariants = GetErrorVariants(rejectsTypeName);
         var uses = new List<RejectionUse>();
         foreach (var handler in projection.Handlers)
+        {
             uses.AddRange(CollectRejectionUses(handler.Body));
+            uses.AddRange(ConversionRejectionUses(handler.Body));
+        }
+        uses.AddRange(ConversionRejectionUses(projection.InitBlock));
         var usedVariants = new HashSet<string>(uses.Select(u => u.Variant), StringComparer.Ordinal);
 
         // Obligation: each rejection a handler can produce owes a verify row.
@@ -502,6 +527,7 @@ public sealed class ContractValidator
             if (checkUse is not null)
                 uses.Add(checkUse.Value);
         }
+        uses.AddRange(ConversionRejectionUses(func.Body));
         var usedVariants = new HashSet<string>(uses.Select(u => u.Variant), StringComparer.Ordinal);
 
         // Obligation 2: each rejection kind used must have a verification
@@ -539,6 +565,19 @@ public sealed class ContractValidator
         }
     }
 
+    /// <summary>
+    /// The rejections a civil conversion under <paramref name="root"/> can
+    /// produce — one per KIND per site, written against the union the
+    /// conversion declares, so the closed-set check and the obligation counter
+    /// read them exactly as they read a written <c>reject</c>.
+    /// </summary>
+    private IEnumerable<RejectionUse> ConversionRejectionUses(AstNode? root)
+    {
+        foreach (var (call, member) in TemporalRejectionSites.Under(root, _conversions))
+            foreach (var kind in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
+                yield return new RejectionUse(kind, member.Rejects, call.Location);
+    }
+
     /// <summary>Get the set of variant names from an error declaration, or null if not found.</summary>
     private HashSet<string>? GetErrorVariants(string errorTypeName)
     {
@@ -554,6 +593,11 @@ public sealed class ContractValidator
                     .Where(f => f.Declaration is FunctionDecl)
                     .Select(f => (FunctionDecl)f.Declaration),
                 injectInvalidState);
+
+        // A fixed built-in error union carries its variants in the runtime type
+        // that declares them, so there is no `ErrorDecl` to read (#797).
+        if (VariantDomains.IsBuiltInErrorName(errorTypeName))
+            return [.. VariantDomains.BuiltInErrorVariantNames(errorTypeName)];
 
         if (string.Equals(errorTypeName, "ExternFault", StringComparison.Ordinal))
             return ExternContracts.GetEffectiveErrorVariantNames(

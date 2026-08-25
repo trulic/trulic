@@ -7,6 +7,15 @@ member/all/constructor-path | invariant-violation [CS1061]
 member/any/bound-value | invariant-violation [CS1061]
 member/any/call-result | invariant-violation [CS1061]
 member/any/constructor-path | invariant-violation [CS1061]
+member/at/bound-value | invariant-violation [CS1061]
+member/at/call-result | invariant-violation [CS1061]
+member/at/constructor-path | invariant-violation [CS1061]
+member/atEarlier/bound-value | invariant-violation [CS1061]
+member/atEarlier/call-result | invariant-violation [CS1061]
+member/atEarlier/constructor-path | invariant-violation [CS1061]
+member/atLater/bound-value | invariant-violation [CS1061]
+member/atLater/call-result | invariant-violation [CS1061]
+member/atLater/constructor-path | invariant-violation [CS1061]
 member/contains/bound-value | invariant-violation [CS1061]
 member/contains/call-result | invariant-violation [CS1061]
 member/contains/constructor-path | invariant-violation [CS1061]
@@ -130,6 +139,13 @@ name/DayOfWeek/shape | clean
 name/DayOfWeek/tag | clean
 name/DayOfWeek/trait | clean
 name/DayOfWeek/union | clean
+name/DaylightSavingFault/alias | clean
+name/DaylightSavingFault/entity | clean
+name/DaylightSavingFault/error | clean
+name/DaylightSavingFault/shape | clean
+name/DaylightSavingFault/tag | clean
+name/DaylightSavingFault/trait | clean
+name/DaylightSavingFault/union | clean
 name/Decimal/alias | clean
 name/Decimal/entity | invariant-violation [CS0117]
 name/Decimal/error | invariant-violation [CS0117]

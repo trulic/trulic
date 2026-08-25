@@ -56,6 +56,13 @@ public class TemporalMemberTableTests
         ["DateTime.Date"] = "2026-02-12",
         ["DateTime.Time"] = "00:30:17",
         ["DateTime.startOfDay"] = "2026-02-12T00:00:00",
+        // The label 2026-02-12T00:30:17 is neither skipped nor ambiguous in
+        // Stockholm, so all three conversions up agree on the instant the
+        // projection started from — rendered as §3.12's invariant text, which
+        // carries an instant's offset.
+        ["DateTime.at"] = "2026-02-11T23:30:17.0000000+00:00",
+        ["DateTime.atEarlier"] = "2026-02-11T23:30:17.0000000+00:00",
+        ["DateTime.atLater"] = "2026-02-11T23:30:17.0000000+00:00",
     };
 
     /// <summary>The Trulic expression that reaches one row, from the projection
@@ -74,6 +81,20 @@ public class TemporalMemberTableTests
                 nameof(member), member.Receiver, "no expression shape for this receiver"),
         };
     }
+
+    /// <summary>
+    /// The label <see cref="Instant"/> reads as in the harness zone, so a
+    /// conversion UP starts from the value the projection produced and the two
+    /// directions meet on one instant.
+    /// </summary>
+    private const string Label = "2026-02-12T00:30:17";
+
+    /// <summary>Stockholm's gap and overlap labels, stated from the EU rule:
+    /// forward on the last Sunday of March, back on the last Sunday of
+    /// October.</summary>
+    private const string GapLabel = "2026-03-29T02:30:00";
+
+    private const string OverlapLabel = "2026-10-25T02:30:00";
 
     /// <summary>An argument of the type the row takes. It is derived from the
     /// row, so a member added later needs one edit for its own type
@@ -114,7 +135,11 @@ public class TemporalMemberTableTests
 
         Assert.True(Expected.ContainsKey(key), $"no expected value for the '{key}' row");
 
-        Assert.Equal(Expected[key], Answer(ExpressionFor(member), Expected[key]));
+        Assert.Equal(
+            Expected[key],
+            member.Rejects is null
+                ? Answer(ExpressionFor(member), Expected[key])
+                : RejectingAnswer(member, Expected[key]));
     }
 
     /// <summary>
@@ -151,21 +176,61 @@ public class TemporalMemberTableTests
     /// Runs one component through the whole pipeline and renders the answer as
     /// text, so one harness serves every result type the table produces.
     /// </summary>
-    private static string Answer(string expression, string expected)
-    {
-        // The verify row carries the SAME expectation the assertion below
-        // reads, so the row is discharged by the pipeline and the answer is
-        // read back through reflection — two independent readings of one
-        // stated value.
-        var module = TrulicParser.Parse(
+    private static string Answer(string expression, string expected) =>
+        (string)Run(
             "module Test.Components\n"
             + "pure Read(at: Instant, zone: Zone): String\n"
-            + $"  verify \"the component reads as stated\" {{\n"
+            + "  verify \"the component reads as stated\" {\n"
             + $"    (Instant(\"{Instant}\"), Zone.Of(\"Europe/Stockholm\")) == \"{expected}\"\n"
             + "  }\n"
             + "{\n"
             + $"  return ({expression}).text;\n"
-            + "}");
+            + "}",
+            expression,
+            [DateTimeOffset.Parse(Instant, System.Globalization.CultureInfo.InvariantCulture),
+             Trulic.Runtime.Zone.Of("Europe/Stockholm")!]);
+
+    /// <summary>
+    /// A REJECTING row takes the second shape: the rule declares the channel
+    /// and its <c>verify</c> block demonstrates both kinds, because Contract
+    /// Rejection Obligations will not let it ship otherwise (#797). It takes
+    /// the label directly, since no instant projects onto a gap label — that
+    /// is what a gap means — so a round trip could never reach one.
+    /// </summary>
+    private static string RejectingAnswer(TemporalMembers.Member member, string expected)
+    {
+        var expression = $"local.{member.Name}({ArgumentFor(member)})";
+        var outcome = Run(
+            "module Test.Components\n"
+            + "pure Read(local: DateTime, zone: Zone): String\n"
+            + $"  rejects {member.Rejects}\n"
+            + "  verify \"the conversion reads as stated\" {\n"
+            + $"    (DateTime(\"{Label}\"), Zone.Of(\"Europe/Stockholm\")) == \"{expected}\"\n"
+            + $"    (DateTime(\"{GapLabel}\"), Zone.Of(\"Europe/Stockholm\"))\n"
+            + $"      rejects {member.Rejects}.SkippedByDaylightSaving\n"
+            + $"    (DateTime(\"{OverlapLabel}\"), Zone.Of(\"Europe/Stockholm\"))\n"
+            + $"      rejects {member.Rejects}.AmbiguousByDaylightSaving\n"
+            + "  }\n"
+            + "{\n"
+            // The conversion is BOUND rather than rendered in place: a
+            // rejecting call propagates where a statement can carry the
+            // `Result`, and `.text` over the wrapper would render the wrapper.
+            + $"  let up = {expression};\n"
+            + "  return up.text;\n"
+            + "}",
+            expression,
+            [DateTime.ParseExact(
+                 Label, "yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
+             Trulic.Runtime.Zone.Of("Europe/Stockholm")!]);
+
+        var result = (Trulic.Runtime.Result<string, Trulic.Runtime.DaylightSavingFault>)outcome;
+        Assert.True(result.IsOk, $"'{expression}' refused a label that names one instant");
+        return result.Value;
+    }
+
+    private static object Run(string source, string expression, object[] arguments)
+    {
+        var module = TrulicParser.Parse(source);
 
         var analysis = SemanticAnalyzer.Analyze([module]);
         var errors = analysis.Diagnostics
@@ -197,11 +262,6 @@ public class TemporalMemberTableTests
             .GetType("Test.Components.ComponentsFunctions")!
             .GetMethod("Read", BindingFlags.Public | BindingFlags.Static)!;
 
-        return (string)read.Invoke(
-            null,
-            [
-                DateTimeOffset.Parse(Instant, System.Globalization.CultureInfo.InvariantCulture),
-                Trulic.Runtime.Zone.Of("Europe/Stockholm"),
-            ])!;
+        return read.Invoke(null, arguments)!;
     }
 }

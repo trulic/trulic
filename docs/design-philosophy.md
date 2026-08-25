@@ -58,7 +58,7 @@ Trulic uses **Contract-Based Verification Obligations** to ensure completeness:
   - **Closed Rejection Set**: It is a compile/verifier error if a function rejects with a kind not declared in its contract.
 - **Trulic Cyclomatic Complexity (TCC)**: The number of required distinct execution traces increases based on cyclomatic complexity computed from the Trulic AST/IR (not emitted host artifacts), using the formula: `requiredDistinctTraces = 1 + floor((TCC - 1) / 4)` (see language-reference §6.6.2 for the rationale behind the step width).
 - **No Dead Contract Members**: Every declared rejection kind must be reachable and demonstrated by at least one verification.
-- **Build Enforcement**: The build pipeline fails if any function lacks required verifications or declares rejection kinds without proof.
+- **Build Enforcement**: The build pipeline fails if any function lacks required verifications or declares rejection kinds without proof. This is the design; [language-reference §6.6.1](language-reference.md) says what the toolchain reports today and #859 tracks the gap.
 
 Verifications are used to demonstrate:
 
@@ -193,6 +193,58 @@ Examples of this principle in action:
 - **`conjecture` on raw `String`**: random Unicode sampling gives false confidence on a function whose interesting inputs depend on lexical structure. The language refuses the claim and asks for a constrained alias (`Email`, `CountryCode`, etc.) with a generator derived from its `check` predicate.
 - **`Decimal` rounding ops in `proof` discharge**: SMT reals cannot model banker's rounding, so the encoder statically refuses to discharge proofs over a `Decimal` rounding-bearing operation; the claim downgrades to `conjecture`. A `rounded` division of a whole number by a positive whole literal is exact, and it discharges (#807).
 - **Unprovable claims**: a `proof` block the compiler cannot discharge is a hard error, not a polite warning. The author must restrict the claim, downgrade to `conjecture`, or wait for the toolchain to widen.
+- **A civil label converted to an instant**: a date and a time of day with no zone do not always name one point on the timeline, so `DateTime.at(Zone)` refuses the two cases where they do not. This is the clearest example the language has, and it is worked below.
+
+**The worked example: a label plus a zone is not always an instant.**
+
+`2026-03-29T02:30` in `Europe/Stockholm` never happened — the clocks jumped from
+02:00 to 03:00 that morning. `2026-10-25T02:30` there happened twice — they went
+back from 03:00 to 02:00. The host pretends in both directions: it throws for the
+first and silently picks standard time for the second, and neither answer is one
+the caller stated.
+
+Trulic refuses instead, and the refusal is a declared part of the contract:
+
+```trulic emit
+module Billing.Refusal
+
+/// The instant a billing day starts at, in the customer's zone.
+pure StartOfBillingDay(local: DateTime, zone: Zone): Instant
+  rejects DaylightSavingFault
+  verify "a gap label and an overlap label each name their refusal" {
+    (DateTime("2026-06-11T02:30"), Zone.Of("Europe/Stockholm"))
+      == Instant("2026-06-11T00:30:00Z")
+    (DateTime("2026-03-29T02:30"), Zone.Of("Europe/Stockholm"))
+      rejects DaylightSavingFault.SkippedByDaylightSaving
+    (DateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"))
+      rejects DaylightSavingFault.AmbiguousByDaylightSaving
+  }
+{
+  return local.at(zone);
+}
+```
+
+Three things follow, and no library gives all three.
+
+- **The zone is unreachable by construction.** It arrives as a parameter, so the
+  compiler proves it did not come from the machine. The signature renders into
+  the doc artifact, and a business reader then sees which zone the rule means.
+- **The refusal is written into the contract, not left to the caller.** Prior art
+  returns an option value or takes a disambiguation flag; a caller can ignore the
+  value, and a test suite need never exercise the flag. Here the two kinds are
+  the function's declared contract, and Contract Rejection Obligations (Core
+  Philosophy §5, and
+  [language-reference §6.6.1](language-reference.md) for what the toolchain does
+  with them) ask for a `verify` row producing each one. Those are the three rows
+  above: a real gap label, a real overlap label, and the answer each gives.
+  Delete one and `TRULIC3002` names the kind that lost its demonstration.
+- **Refusing is not the only answer offered.** `.atEarlier(zone)` and
+  `.atLater(zone)` are total, and choosing one is the author stating a policy
+  rather than the tooling guessing. Refuse Rather Than Pretend is about not
+  inventing an answer, not about withholding one.
+
+The full rule, with the rows the obligation demands, is in
+[language-reference §3.1](language-reference.md).
 
 A `refused` state surfaced to the developer (yellow decoration in the LSP, distinct from `unverified`) is the honest signal that a tool reached a documented boundary. Silent fallbacks corrode trust in the rest of the verification surface.
 
