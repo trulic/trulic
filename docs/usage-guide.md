@@ -1266,8 +1266,8 @@ moment the calendar question gets answered for the first time.
    Sydney rule fail on different days.
 6. Bind the conversion with a `let` before reading a member off it. Rendering a
    rejecting call in place loses both its rejection and its value —
-   `probes/468-a-rejecting-call-rendered-in-place` reproduces it, over an
-   ordinary rejecting call as well as over this one, and #468 owns the fix.
+   `probes/860-a-rejecting-call-rendered-in-place` reproduces it, over an
+   ordinary rejecting call as well as over this one, and #860 owns the fix.
 
 **What a caller can do with the fault today.** There are two spellings, and
 handling the kinds in place is not one of them:
@@ -1290,7 +1290,7 @@ pure BillingWindowStartOrEarlier(local: DateTime, zone: Zone): Instant
 `match local.at(zone) { SkippedByDaylightSaving => … }` is not the third option.
 The match subject types to the SUCCESS type, so the arms name nothing and the
 emitted C# does not compile —
-`probes/468-match-handles-a-rejecting-call` reproduces it, over an ordinary
+`probes/860-match-handles-a-rejecting-call` reproduces it, over an ordinary
 rejecting call too. Propagate the kinds to a boundary that can answer them, or
 state a policy with `.atEarlier` / `.atLater`.
 

@@ -19,9 +19,9 @@ rationale {
 
   Recorded rather than fixed, because refusing is the conservative direction
   while a `match` over a rejecting call emits C# Roslyn refuses — the sibling
-  probe 468-match-handles-a-rejecting-call carries that half. Making this one
+  probe 860-match-handles-a-rejecting-call carries that half. Making this one
   silent without the other half would turn a refusal into an invariant
-  violation. #468 owns the subsystem.
+  violation. #860 owns the subsystem.
 }
 
 error MathError {

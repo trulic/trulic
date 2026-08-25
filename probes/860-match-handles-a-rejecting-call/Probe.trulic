@@ -20,7 +20,7 @@ rationale {
   The rows below therefore state what a working `match` would give for each
   arm that CAN be written.
 
-  #468 owns the rejection call graph and ContractValidator. This is the
+  #860 owns the rejection call graph and ContractValidator. This is the
   match-handling hole in that subsystem, not the by-name granularity its
   summary names.
 }
