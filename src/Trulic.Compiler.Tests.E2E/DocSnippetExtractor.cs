@@ -44,6 +44,35 @@ public sealed record DocSnippet(
     public bool RequiresEmit => HasFlag("emit");
 
     /// <summary>
+    /// A block opts OUT of having its <c>verify</c> rows executed with a
+    /// <c>no-verify</c> flag (<c>```trulic emit no-verify</c>). Only meaningful
+    /// on an <c>emit</c>-gated block, because that is the only population whose
+    /// rows run.
+    /// <para>
+    /// The flag exists so the opt-out is a statement rather than an absence. A
+    /// block that shows no rows, or whose rows cannot run in the gate's
+    /// environment, would otherwise leave the execution set by simply not being
+    /// in it — the silent-skip shape the execution gate exists to remove (#866).
+    /// </para>
+    /// </summary>
+    public bool SkipsVerifyExecution => HasFlag("no-verify");
+
+    /// <summary>
+    /// Whether the block's text opens a <c>verify</c> block. Textual on
+    /// purpose: an <c>ignore</c>d block need not parse, and this predicate's
+    /// population includes every one of them — it measures how much of the
+    /// documented `verify` surface the execution gate does NOT reach.
+    /// </summary>
+    public bool DeclaresVerifyRows =>
+        Code.Split('\n').Any(line =>
+        {
+            var trimmed = line.TrimStart();
+            return trimmed.StartsWith("verify", StringComparison.Ordinal)
+                && trimmed.Length > "verify".Length
+                && char.IsWhiteSpace(trimmed["verify".Length]);
+        });
+
+    /// <summary>
     /// The diagnostic code a block DEMONSTRATES, from a <c>fails &lt;CODE&gt;</c>
     /// flag (<c>```trulic fails TRULIC3002</c>); <c>null</c> when the block is
     /// an ordinary one that must analyse cleanly.

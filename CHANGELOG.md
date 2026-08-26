@@ -124,6 +124,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`TRULIC2115`) — the conversion is a spelling an author writes, never one the
   compiler supplies.
 
+- **The docs gate RUNS a snippet's `verify` rows** (#866, ADR-0017). A
+  ```` ```trulic emit ```` block's rows now execute through `compile verify`,
+  and a row that does not hold fails the build. The gate stopped at Roslyn
+  before, so a documented rule could carry rows stating its behaviour, have
+  them compile, and never have them evaluated — change the behaviour and the
+  prose beside the rows went false while CI stayed green. A block that runs no
+  rows says so with a `no-verify` flag; the executed set, the opt-outs, and the
+  count of documented `verify` blocks the gate does not reach are each pinned.
+
 ### Changed (breaking)
 
 - **Contract Rejection Obligations fail the build** (#859, closes #797's

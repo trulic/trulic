@@ -27,6 +27,14 @@ policy for futures.
   describing a rule the toolchain may have stopped applying — which is how the
   Contract Rejection Obligation claim stood in four documents for four
   releases while `TRULIC3002` shipped as a warning (#859).
+- **A `verify` row in a doc is EXECUTED, not merely compiled.** The `emit`
+  block's rows run through `compile verify` and the gate fails on a row that
+  does not hold (#866). Compilation cannot reach a row's verdict — a row
+  asserts a value — so without this the language's own verification vocabulary
+  sat in the reference manual unable to report a failure, which is the shape
+  #864 names. A block whose rows are not executed carries a `no-verify` flag
+  and is enumerated in the gate, because an opt-out inferred from absence is
+  the same silent skip in a different place.
 - Futures live in exactly one place: a **"Planned constructs" appendix**
   (name, one-paragraph intent, reserved keywords noted). Everything else in
   the reference is present tense and true.
