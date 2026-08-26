@@ -210,10 +210,9 @@ jobs:
           # reporting the first would hide the second.
           #
           # Each mode's key and the condition guarding it are read out of this
-          # file by MutationBlindSpotMapTests, which refuses every line naming
-          # this set in a shape it does not recognise. So a mode added here
-          # fails until the map states it — short of a write through a name
-          # never spelled literally, a bound stated where that gate lives.
+          # file by MutationBlindSpotMapTests and compared against the map's
+          # derived:stryker-fail-modes block, which states what that comparison
+          # does and does not reach.
           faults = {}
           baseline = os.environ.get("BASELINE_RESULT", "")
           if baseline != "success":
