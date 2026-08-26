@@ -67,13 +67,13 @@ public static class ScalarSlotFit
 
     /// <summary>
     /// Whether two governed scalar bases may meet at <c>==</c> / <c>!=</c>
-    /// (#789). Same base, or a numeric widening either way — the slot lattice
-    /// read symmetrically, so <c>Int64</c>↔<c>Integer</c> and
-    /// <c>Integer</c>↔<c>Decimal</c> stay legal. Ask <see cref="Governs"/>
-    /// first.
+    /// (#789). Identical declared base names only (after alias peel). §3.1
+    /// numeric widenings apply to <see cref="Accepts">slots</see>, not
+    /// equality — so <c>Integer</c>↔<c>Int64</c> and <c>Integer</c>↔
+    /// <c>Decimal</c> are refused. Ask <see cref="Governs"/> first.
     /// </summary>
     public static bool EqualityAccepts(string leftBase, string rightBase) =>
-        Accepts(leftBase, rightBase) || Accepts(rightBase, leftBase);
+        string.Equals(leftBase, rightBase, StringComparison.Ordinal);
 
     /// <summary>
     /// Whether the name is one of the numeric scalars — the single owner of

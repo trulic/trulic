@@ -14,7 +14,8 @@ namespace Trulic.Compiler.Analysis;
 /// <c>T</c> with no inference, so the author reads CS0411 naming a C# helper
 /// nothing in the source spells. One refusal at the equality site closes every
 /// pair; the legal-pair table is <see cref="ScalarSlotFit.EqualityAccepts"/> —
-/// same base through alias chains, or a numeric widening either way.</para>
+/// identical declared bases only (after alias chains). Slot widenings do not
+/// apply here.</para>
 ///
 /// <para>Positive determination on BOTH operands. An untyped or non-governed
 /// side declines, because over-fire is the expensive failure for a
@@ -74,8 +75,8 @@ public static class ScalarEqualityAnalyzer
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.MismatchedScalarEquality,
             $"`{left} {node.Operator} {right}` is not an equality this language defines. "
-            + "Compare two values of one scalar, or two numbers the widening lattice admits "
-            + "(including `Int64` and `Integer`, which share a host type).",
+            + $"`{left}` and `{right}` are nominally distinct — compare two values of one "
+            + "declared base, or widen into one typed slot / annotated `let` first.",
             DiagnosticSeverity.Error,
             node.Location));
     }

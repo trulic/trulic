@@ -13,9 +13,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>TrulicEquality.AreEqual&lt;T&gt;</c> and Roslyn reports CS0411 —
 /// a C# type-inference failure naming nothing the author wrote.
 /// <para>
-/// The legal-pair table is <see cref="ScalarSlotFit.EqualityAccepts"/>: same
-/// base through alias chains, or a numeric widening either way. Positive
-/// determination on BOTH operands; an untyped side declines.
+/// Legal pairs are identical declared bases only (after alias chains).
+/// §3.1 numeric widenings apply to slots, not equality — so
+/// <c>Integer</c>↔<c>Int64</c> and <c>Integer</c>↔<c>Decimal</c> fire.
+/// Positive determination on BOTH operands; an untyped side declines.
 /// </para>
 /// </summary>
 public class ScalarEqualityAnalyzerTests
@@ -29,6 +30,13 @@ public class ScalarEqualityAnalyzerTests
     [InlineData("Integer", "String", "42", "\"42\"")]
     [InlineData("Boolean", "Integer", "true", "42")]
     [InlineData("Instant", "Duration", "\"2026-01-20T12:00:00Z\"", "\"180.00:00:00\"")]
+    // Cross-numeric: previously emit-clean via host `long` / widening; owner A
+    // refuses at equality — widen into one declared base first.
+    [InlineData("Integer", "Int64", "42", "42")]
+    [InlineData("Int64", "Integer", "42", "42")]
+    [InlineData("Integer", "Decimal", "42", "1.50")]
+    [InlineData("Decimal", "Integer", "1.50", "42")]
+    [InlineData("Int32", "Integer", "42", "42")]
     public void MismatchedScalarEquality_WasAnalysisCleanAndIsNowRefused(
         string left, string right, string leftSample, string rightSample)
     {
@@ -68,6 +76,21 @@ public class ScalarEqualityAnalyzerTests
     }
 
     [Fact]
+    public void CrossNumericRefusal_NamesBothTypesAndPointsAtASlot()
+    {
+        var hit = Assert.Single(
+            Diagnostics("""
+                module Test.CrossNumericMessage
+                pure Op(a: Integer, b: Int64): Boolean { return a == b; }
+                """),
+            d => d.Code == DiagnosticCodes.MismatchedScalarEquality);
+
+        Assert.Contains("Integer", hit.Message, StringComparison.Ordinal);
+        Assert.Contains("Int64", hit.Message, StringComparison.Ordinal);
+        Assert.Contains("let", hit.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void BothMismatchedSites_AreReported()
     {
         var hits = Diagnostics("""
@@ -92,8 +115,10 @@ public class ScalarEqualityAnalyzerTests
     public static TheoryData<string, string, string> SilenceRows()
     {
         var data = new TheoryData<string, string, string>();
-        // Same-type pairs across the scalar vocabulary that equality answers for.
+        // Same-base pairs only. Cross-numeric pairs fire TRULIC2116.
         data.Add("same-integer", "a: Integer, b: Integer", "a == b");
+        data.Add("same-int64", "a: Int64, b: Int64", "a != b");
+        data.Add("same-decimal", "a: Decimal, b: Decimal", "a == b");
         data.Add("same-duration", "a: Duration, b: Duration", "a != b");
         data.Add("same-boolean", "a: Boolean, b: Boolean", "a == b");
         data.Add("same-string", "a: String, b: String", "a == b");
@@ -102,12 +127,6 @@ public class ScalarEqualityAnalyzerTests
         // Alias-chain same base: both operands resolve to Integer.
         data.Add("alias-same-base", "a: Qty, b: Qty", "a == b");
         data.Add("alias-chain-same-base", "a: Count, b: Count", "a != b");
-        // Numeric widenings the slot lattice already admits either way.
-        data.Add("integer-int64", "a: Integer, b: Int64", "a == b");
-        data.Add("int64-integer", "a: Int64, b: Integer", "a != b");
-        data.Add("integer-decimal", "a: Integer, b: Decimal", "a == b");
-        data.Add("int32-integer", "a: Int32, b: Integer", "a == b");
-        data.Add("decimal-int32", "a: Decimal, b: Int32", "a != b");
         return data;
     }
 
@@ -180,21 +199,26 @@ public class ScalarEqualityAnalyzerTests
     }
 
     // -------------------------------------------------------------------------
-    // Owner: the legal-pair predicate reuses the slot lattice
+    // Owner: equality admits identical bases only — not the slot lattice
     // -------------------------------------------------------------------------
 
     [Fact]
-    public void EqualityAccepts_IsTheSymmetricSlotLatticeAmongGovernedNames()
+    public void EqualityAccepts_IsIdentityOfBaseNamesOnly()
     {
         foreach (var left in ScalarSlotFit.GovernedNames)
         foreach (var right in ScalarSlotFit.GovernedNames)
         {
-            var expected = ScalarSlotFit.Accepts(left, right)
-                || ScalarSlotFit.Accepts(right, left);
+            var expected = string.Equals(left, right, StringComparison.Ordinal);
             Assert.True(
                 ScalarSlotFit.EqualityAccepts(left, right) == expected,
-                $"EqualityAccepts({left}, {right}) drifted from Accepts either way.");
+                $"EqualityAccepts({left}, {right}) must be identity-only; slot widenings "
+                + "do not apply at ==/!=.");
         }
+
+        Assert.False(ScalarSlotFit.EqualityAccepts("Integer", "Int64"));
+        Assert.False(ScalarSlotFit.EqualityAccepts("Integer", "Decimal"));
+        Assert.True(ScalarSlotFit.Accepts("Integer", "Int64"));
+        Assert.True(ScalarSlotFit.Accepts("Integer", "Decimal"));
     }
 
     private static string SampleCall(string type, string sample) => type switch

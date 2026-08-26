@@ -1466,10 +1466,11 @@ public static class DiagnosticCodes
     /// <c>TrulicEquality.AreEqual&lt;T&gt;</c>; mismatched operand types leave
     /// <c>T</c> with no inference and reach the author as CS0411 naming a C#
     /// helper nothing in the source spells. The legal-pair table is
-    /// <c>ScalarSlotFit.EqualityAccepts</c>: same base through alias chains, or
-    /// a numeric widening either way (including <c>Int64</c>↔<c>Integer</c>,
-    /// which share a host type and lattice rank). Positive determination on
-    /// BOTH operands; an untyped or non-governed side declines.
+    /// <c>ScalarSlotFit.EqualityAccepts</c>: identical declared bases only
+    /// (after alias chains). §3.1 numeric widenings apply to slots, not
+    /// equality — <c>Integer</c>↔<c>Int64</c> and <c>Integer</c>↔<c>Decimal</c>
+    /// are refused. Positive determination on BOTH operands; an untyped or
+    /// non-governed side declines.
     /// <para>
     /// Hard error, band-2 non-overridable.
     /// </para>
