@@ -774,6 +774,7 @@ public class VerifyRunnerTests : IDisposable
               using [Moment]
               verify "draft submits" {
                 (Order { Id: 1, Status: OrderStatus.Draft }) == Order { Id: 1, Status: OrderStatus.Submitted }
+                (Order { Id: 1, Status: OrderStatus.Paid }) rejects OrderError.InvalidStateTransition
               }
             {
               match o.Status {
@@ -794,7 +795,7 @@ public class VerifyRunnerTests : IDisposable
         // Filter out module-VC rows (#201). This test was written for the
         // verify-row pipeline only; module VCs flow through the same
         // channel now, so the verify-row count is what we assert on.
-        Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.None);
+        Assert.Equal(2, run.Results.Count(r => r.Claim == ModuleVcClaim.None));
     }
 
     [Fact]

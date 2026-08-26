@@ -1263,10 +1263,10 @@ pure StartOfBillingDay(local: DateTime, zone: Zone): Instant
 ```
 
 Both rejection rows are required, not decorative. Contract Rejection Obligations
-report `TRULIC3002` for a declared kind no row produces (see
-[language-reference §6.6.1](language-reference.md) for what the toolchain does
-with that today), so porting a host conversion asks you to find a real gap label
-and a real overlap label in the zone you actually use. That is usually the
+fail the build for a declared kind no row produces (`TRULIC3002`; see
+[language-reference §6.6.1](language-reference.md)), so porting a host conversion
+asks you to find a real gap label and a real overlap label in the zone you
+actually use. That is usually the
 moment the calendar question gets answered for the first time.
 
 **Do this, in order.**

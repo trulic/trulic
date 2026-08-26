@@ -109,8 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are the function's declared contract, so Contract Rejection Obligations
   (§6.6.1) ask a converting rule for a `verify` row producing each one: the
   author writes down a real gap label, a real overlap label, and the answer each
-  gives. Delete a row and `TRULIC3002` names the kind; §6.6.1 says what the
-  toolchain does with that today, and #859 tracks making it binding.
+  gives. Delete a row and the build fails naming the kind (`TRULIC3002`).
   `docs/design-philosophy.md` §6 reads the rule as *Refuse Rather Than
   Pretend*.
 
@@ -126,6 +125,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compiler supplies.
 
 ### Changed (breaking)
+
+- **Contract Rejection Obligations fail the build** (#859, closes #797's
+  acceptance criterion). `TRULIC3002` — a rejection kind a rule can produce with
+  no `verify` row producing it — was a warning at all three sites that raise it:
+  transitions, projections and functions. `compile check`, `compile verify` and
+  `compile emit` all exited 0 and the undemonstrated contract shipped, while
+  four documents said the build failed. It is now an error, and one of the two
+  `TRULIC3xxx` codes `trulic.json` cannot override: an obligation a project
+  config can switch off is a report, not a gate. `TRULIC3001`, whose required
+  row COUNT scales with complexity (§6.6.2), stays overridable.
+
+  **A module that declares a rejection kind and demonstrates none no longer
+  builds.** Give each declared kind a row that produces it. Where the kind is
+  genuinely unreachable — a conversion pinned to a zone with no daylight-saving
+  transitions is the measured case — the contract cannot be dropped either,
+  because the conversion carries the channel;
+  `probes/860-a-conversion-in-a-zone-with-no-transitions/` holds that shape
+  against #860. Taking the zone as an argument has neither problem.
+
+  The severity is now asserted, at every site and through the exit code, which
+  is what let this stand: the existing tests asserted only that a diagnostic
+  with the code existed. §6.6.1 carries a `fails TRULIC3002` snippet the
+  docs gate compiles and insists is still refused, so the claim is demonstrated
+  rather than asserted.
 
 - **A value of one built-in scalar in a slot declared as another is refused**
   (#835, `TRULIC2115`). A scalar slot asked no compatibility question at all, so

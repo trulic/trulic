@@ -208,6 +208,7 @@
 842-division-in-a-variant-payload-pattern
 842-division-in-an-is-expectation-payload
 854-a-literal-naming-no-value-throws
+860-a-conversion-in-a-zone-with-no-transitions
 860-a-match-handled-conversion-under-another-channel
 860-a-rejecting-call-rendered-in-place
 860-match-handles-a-rejecting-call

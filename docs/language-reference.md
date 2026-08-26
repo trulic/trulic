@@ -742,10 +742,9 @@ pure StartOfBillingDay(local: DateTime, zone: Zone): Instant
 }
 ```
 
-Delete either rejection row and `TRULIC3002` names the kind that lost its
-demonstration. That is Contract Rejection Obligations, and §6.6.1 says what the
-toolchain does with them today. It is what separates this from a runtime
-disambiguation flag: a flag is a value a caller may pass and a test suite need
+Delete either rejection row and the build fails, with `TRULIC3002` naming the
+kind that lost its demonstration (§6.6.1). That is Contract Rejection
+Obligations, and it is what separates this from a runtime disambiguation flag: a flag is a value a caller may pass and a test suite need
 never exercise, while the obligation asks the author for a real gap label, a
 real overlap label, and the answer each one gives.
 [design-philosophy §6](design-philosophy.md) reads the same example as *Refuse
@@ -3496,7 +3495,12 @@ error SplitError {
 
 pure SplitEvenly(total: Money, parts: Integer): Money
   rejects SplitError
-  check parts != 0 rejects SplitError.DivideByZero {
+  check parts != 0 rejects SplitError.DivideByZero
+  verify "an even split, and the divisor the guard refuses" {
+    (20.00, 2) == 10.00
+    (20.00, 0) rejects SplitError.DivideByZero
+  }
+{
   return total / parts;  // `parts` is guaranteed non-zero here
 }
 ```
@@ -4222,13 +4226,37 @@ Verification is deterministic and contract-driven. It is objective, stable acros
 - **No Dead Contract Members**: Every declared rejection kind must be demonstrated by at least one verification. If a rejection kind cannot be proven, it must be removed from the contract.
 - **No Unreachable Annotations**: The `unreachable` mechanism is not supported. All declared rejection kinds must be reachable and demonstrable.
 
-**What the toolchain reports today**: a rejection kind a rule can produce and
-has no verification for is `TRULIC3002`, naming the kind. It is a WARNING, and
-`compile check`, `compile verify` and `compile emit` all still exit 0 — so the
-obligation is reported rather than enforced, over every rejection kind the
-language has. #859 tracks making it binding and records what changes when it
-does. Every other surface that describes this obligation points here rather
-than restating it.
+**What the toolchain does**: a rejection kind a rule can produce and has no
+verification for is `TRULIC3002`, naming the kind. It is an ERROR, so
+`compile check`, `compile verify` and `compile emit` all exit non-zero and the
+undemonstrated contract does not ship. It is one of the two `TRULIC3xxx` codes
+`trulic.json` cannot override (the other is the ADR-0005 purity gate): an
+obligation a project config can switch off is a report, not a gate. Every other
+surface that describes this obligation points here rather than restating it.
+
+The rule below declares a rejection kind and produces no row for it, so it does
+not build:
+
+```trulic fails TRULIC3002
+module Docs.UndemonstratedRefusal
+
+error SplitError {
+  DivideByZero
+}
+
+pure SplitEvenly(total: Decimal, parts: Integer): Decimal
+  rejects SplitError
+  check parts != 0 rejects SplitError.DivideByZero
+  verify "an even split" {
+    (20.00, 2) == 10.00
+  }
+{
+  return total / parts;
+}
+```
+
+Adding `(20.00, 0) rejects SplitError.DivideByZero` to that block is the whole
+fix, and §4.8.3 shows the rule with the row in place.
 
 **Total Required Verifications**:
 

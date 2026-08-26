@@ -16,18 +16,32 @@ namespace Trulic.Compiler.Tests.E2E;
 /// whether the demonstrated construct is implemented: the verification-obligation
 /// family (a snippet need not carry a full verify suite) and the formatting
 /// check (snippets are hand-laid-out for the page, not `compile format` output).
+/// <para>
+/// <see cref="DiagnosticCodes.MissingRejectionVerification"/> is NOT among
+/// them, though it is one of that family. The line is not severity — TRULIC3001
+/// and TRULIC3005 are errors too, and a snippet may still carry them. It is
+/// what the snippet had to SAY to trip it. Those two fire on verification a
+/// snippet simply does not show, which is what being a fragment means. This one
+/// fires only on a snippet that declared a rejection contract and then did not
+/// honour it — and that rule is the SUBJECT of the sections these snippets
+/// illustrate, so a block violating it makes the prose around it false rather
+/// than abbreviated. Its allowance is what let a documented rule declare a
+/// rejection kind, demonstrate none, and ship under four documents saying such
+/// a program does not build (#859).
+/// </para>
 /// </summary>
 public static class DocSnippetChecker
 {
     /// <summary>
     /// Diagnostics a documentation snippet may carry without being "untrue".
     /// These are contract-completeness obligations, not statements about whether
-    /// a construct exists.
+    /// a construct exists. Two of them (TRULIC3001, TRULIC3005) are errors that
+    /// do fail a build; they are forgiven here because a snippet is a fragment,
+    /// not because they are mild.
     /// </summary>
     public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
     {
         DiagnosticCodes.MissingHappyPathVerification,       // TRULIC3001
-        DiagnosticCodes.MissingRejectionVerification,       // TRULIC3002
         DiagnosticCodes.DeadContractMember,                 // TRULIC3003
         DiagnosticCodes.InsufficientHappyPathDistinctTraces, // TRULIC3005
         DiagnosticCodes.FulfillsWithoutVerify,              // TRULIC2025
@@ -64,6 +78,23 @@ public static class DocSnippetChecker
     /// </summary>
     public static string Prepare(string code) =>
         HasModuleHeader(code) ? code : "module Docs.Snippet\n\n" + code;
+
+    /// <summary>
+    /// Every diagnostic the snippet produces, unfiltered. A block that
+    /// DEMONSTRATES a refusal is asserted against this rather than against
+    /// <see cref="Check"/>, whose whole job is to drop the codes a snippet may
+    /// carry — a demonstration read through that filter would pass on a
+    /// program the toolchain had stopped refusing.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> Diagnose(string code)
+    {
+        var (module, parseDiagnostics) = TrulicParser.TryParse(Prepare(code));
+        if (module is null)
+            return parseDiagnostics.ToList();
+
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        return parseDiagnostics.Concat(analysis.Diagnostics).ToList();
+    }
 
     private static List<Diagnostic> Fatal(IEnumerable<Diagnostic> diagnostics) =>
         diagnostics

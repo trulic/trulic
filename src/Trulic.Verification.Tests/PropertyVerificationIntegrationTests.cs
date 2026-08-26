@@ -137,6 +137,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               check n != 0 rejects MathError.DivideByZero
               verify "concrete" {
                 (10.0, 3.0) == 3.33
+                (10.0, 0.0) rejects MathError.DivideByZero
               }
               proof "rounded identity" forall (x) {
                 (x, 1.0) == x

@@ -35,18 +35,30 @@ public class DocSnippetGateTests
 
     [Theory]
     // Every flag combination the info string can carry, and what each means.
-    [InlineData("", false, false)]
-    [InlineData("ignore", true, false)]
-    [InlineData("no-check", true, false)]
-    [InlineData("emit", false, true)]
+    [InlineData("", false, false, null)]
+    [InlineData("ignore", true, false, null)]
+    [InlineData("no-check", true, false, null)]
+    [InlineData("emit", false, true, null)]
     // Order-independent, and one flag never implies the other.
-    [InlineData("emit ignore", true, true)]
-    [InlineData("ignore emit", true, true)]
+    [InlineData("emit ignore", true, true, null)]
+    [InlineData("ignore emit", true, true, null)]
     // Flags are exact tokens: a longer word that merely contains one is not it.
-    [InlineData("emitted", false, false)]
-    [InlineData("ignored", false, false)]
-    [InlineData("Emit", false, false)]
-    public void Extract_ReadsInfoStringFlags(string info, bool ignored, bool emit)
+    [InlineData("emitted", false, false, null)]
+    [InlineData("ignored", false, false, null)]
+    [InlineData("Emit", false, false, null)]
+    // `fails` takes the NEXT token as the code it demonstrates, and composes
+    // with the others (the conflict with `ignore` is refused by the gate, not
+    // by the extractor, which reports both honestly).
+    [InlineData("fails TRULIC3002", false, false, "TRULIC3002")]
+    [InlineData("emit fails TRULIC3002", false, true, "TRULIC3002")]
+    [InlineData("fails TRULIC3002 emit", false, true, "TRULIC3002")]
+    [InlineData("ignore fails TRULIC3002", true, false, "TRULIC3002")]
+    // A bare `fails` names nothing, so it demonstrates nothing — the block
+    // falls back to the ordinary must-be-clean gate rather than passing
+    // vacuously on the first error it happens to raise.
+    [InlineData("fails", false, false, null)]
+    [InlineData("failsTRULIC3002", false, false, null)]
+    public void Extract_ReadsInfoStringFlags(string info, bool ignored, bool emit, string? demonstrated)
     {
         // #586: `emit` opts a block IN to the emit + Roslyn-compile gate, the
         // one that catches a documented example whose generated C# does not
@@ -60,6 +72,56 @@ public class DocSnippetGateTests
         Assert.Equal(info.Trim(), snippet.InfoString);
         Assert.Equal(ignored, snippet.IsIgnored);
         Assert.Equal(emit, snippet.RequiresEmit);
+        Assert.Equal(demonstrated, snippet.DemonstratedFailure);
+    }
+
+    [Fact]
+    public void Check_NoLongerForgivesAnUndemonstratedRejection()
+    {
+        // #859: TRULIC3002 used to sit in the allowed set beside the rest of
+        // the obligation family, which is how a snippet declaring a rejection
+        // kind and demonstrating none passed the docs gate while four
+        // documents said such a program does not build. Unlike its siblings it
+        // cannot fire on a fragment — the snippet has to have declared the
+        // contract first — so carrying it is a claim, not an omission.
+        const string owed = """
+            module M
+
+            error E { Bad }
+
+            pure P(n: Integer): Integer
+              rejects E
+              check n > 0 rejects E.Bad
+              verify "happy only" { (1) == 1 }
+            { return n; }
+            """;
+
+        Assert.Contains(
+            DocSnippetChecker.Check(owed),
+            d => d.Code == DiagnosticCodes.MissingRejectionVerification);
+    }
+
+    [Fact]
+    public void Diagnose_ReportsTheCodesCheck_Filters()
+    {
+        // The two readings of one snippet. `Check` drops the codes an
+        // incomplete example may legitimately carry — a snippet need not
+        // supply a full verify suite, so TRULIC3001 is forgiven. `Diagnose`
+        // keeps everything, because a block claiming to DEMONSTRATE a refusal
+        // must be measured against what was actually raised: read through the
+        // filter, a `fails TRULIC3001` block would pass on a program the
+        // toolchain had stopped refusing.
+        const string noVerify = """
+            module M
+
+            pure P(n: Integer): Integer { return n + 1; }
+            """;
+
+        Assert.Empty(DocSnippetChecker.Check(noVerify));
+        Assert.Contains(
+            DocSnippetChecker.Diagnose(noVerify),
+            d => d.Code == DiagnosticCodes.MissingHappyPathVerification
+                && d.Severity == DiagnosticSeverity.Error);
     }
 
     [Fact]

@@ -1393,6 +1393,27 @@
                   "value": "120.00"
                 }
               ]
+            },
+            {
+              "name": "Submitted",
+              "assignments": [
+                {
+                  "path": "Id",
+                  "value": "\"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\""
+                },
+                {
+                  "path": "CustomerId",
+                  "value": "\"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb\""
+                },
+                {
+                  "path": "Status",
+                  "value": "OrderStatus.Submitted"
+                },
+                {
+                  "path": "Total",
+                  "value": "120.00"
+                }
+              ]
             }
           ],
           "transitionGraph": null
@@ -1502,6 +1523,22 @@
                     "emits": [
                       "OrderEvent.OrderSubmitted { OrderId: \"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\", CustomerId: \"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb\", At: \"2026-01-20T12:00:00Z\" }"
                     ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Submitting an order that is not a draft is refused",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Order.Submitted",
+                    "moment: \"2026-01-20T12:00:00Z\""
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "OrderError.InvalidStateTransition"
                   }
                 }
               ]

@@ -1570,15 +1570,26 @@ public class OperandTypeGridTests
     /// leaving the pair question this axis exists to ask unmeasured.
     /// <see cref="TheZeroGuard_AnswersBeforeThePairIsTyped"/> holds both halves
     /// of that, so the guard cannot quietly stop being the reason.
+    /// <para>
+    /// The guard is a BODY guard rather than a <c>check … rejects</c>
+    /// precondition, so the cell declares no rejection contract. Since #859 a
+    /// declared contract owes a <c>verify</c> row producing it, and over a
+    /// divisor with no zero — eleven of the fifteen names on this axis — no
+    /// such row can be written: the row's <c>0</c> is refused by the divisor's
+    /// own slot (TRULIC2115) before the pair is ever typed. A body guard
+    /// satisfies §4.8.3 just as well and asks for no error channel, so these
+    /// cells go on measuring the pair rather than the obligation.
+    /// </para>
     /// </summary>
     private static string OperatorCell(string left, string op, string right, bool guarded) =>
         "module Test.CivilOperator\n\n"
-        + (guarded ? "error MathError {\n  DivideByZero\n}\n\n" : "")
         + $"pure Op(a: {left}, b: {right}): Boolean\n"
-        + (guarded ? "  rejects MathError\n  check b != 0 rejects MathError.DivideByZero\n" : "")
         + "  verify \"the shape of the signature, not its values\" {\n"
-        + $"    ({OperandTypeGrid.Sample(left)}, {OperandTypeGrid.Sample(right)}) == true\n  }}\n"
-        + $"{{\n  let r = a {op} b;\n  return r == r;\n}}\n";
+        + $"    ({OperandTypeGrid.Sample(left)}, {OperandTypeGrid.Sample(right)}) == true\n"
+        + "  }\n"
+        + (guarded
+            ? $"{{\n  if (b != 0) {{\n    let r = a {op} b;\n    return r == r;\n  }}\n  return true;\n}}\n"
+            : $"{{\n  let r = a {op} b;\n  return r == r;\n}}\n");
 
     /// <summary>
     /// What an operator over a CIVIL left operand does, as a rule with
@@ -1831,7 +1842,8 @@ public class OperandTypeGridTests
                 + $"pure G(b: {name}): Boolean\n"
                 + "  rejects MathError\n  check b != 0 rejects MathError.DivideByZero\n"
                 + "  verify \"the guard's own typing\" {\n"
-                + $"    ({OperandTypeGrid.Sample(name)}) == true\n  }}\n"
+                + $"    ({OperandTypeGrid.Sample(name)}) == true\n"
+                + "    (0) rejects MathError.DivideByZero\n  }\n"
                 + "{\n  return true;\n}\n";
             return InvariantClassifier.ClassifySources([("Cell.trulic", source)]).Render() == "clean";
         }).OrderBy(n => n, StringComparer.Ordinal).ToArray();

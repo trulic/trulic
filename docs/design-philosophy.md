@@ -58,7 +58,7 @@ Trulic uses **Contract-Based Verification Obligations** to ensure completeness:
   - **Closed Rejection Set**: It is a compile/verifier error if a function rejects with a kind not declared in its contract.
 - **Trulic Cyclomatic Complexity (TCC)**: The number of required distinct execution traces increases based on cyclomatic complexity computed from the Trulic AST/IR (not emitted host artifacts), using the formula: `requiredDistinctTraces = 1 + floor((TCC - 1) / 4)` (see language-reference §6.6.2 for the rationale behind the step width).
 - **No Dead Contract Members**: Every declared rejection kind must be reachable and demonstrated by at least one verification.
-- **Build Enforcement**: The build pipeline fails if any function lacks required verifications or declares rejection kinds without proof. This is the design; [language-reference §6.6.1](language-reference.md) says what the toolchain reports today and #859 tracks the gap.
+- **Build Enforcement**: The build pipeline fails if any function lacks required verifications or declares rejection kinds without proof. [language-reference §6.6.1](language-reference.md) says which diagnostic each obligation raises and whether a project may override it.
 
 Verifications are used to demonstrate:
 
@@ -237,7 +237,7 @@ Three things follow, and no library gives all three.
   [language-reference §6.6.1](language-reference.md) for what the toolchain does
   with them) ask for a `verify` row producing each one. Those are the three rows
   above: a real gap label, a real overlap label, and the answer each gives.
-  Delete one and `TRULIC3002` names the kind that lost its demonstration.
+  Delete a row and the build fails naming the kind (`TRULIC3002`).
 - **Refusing is not the only answer offered.** `.atEarlier(zone)` and
   `.atLater(zone)` are total, and choosing one is the author stating a policy
   rather than the tooling guessing. Refuse Rather Than Pretend is about not
