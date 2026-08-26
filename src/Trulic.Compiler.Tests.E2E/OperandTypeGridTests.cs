@@ -253,9 +253,8 @@ public class OperandTypeGridTests
 
     /// <summary>
     /// Verify-row <c>==</c> is analysis-owned (#789): identical declared bases
-    /// only. A Bytes result against another scalar used to reach Roslyn as
-    /// CS1503; it now refuses TRULIC2116 with every other mismatched pair.
-    /// Two <c>Bytes</c> stay clean through the element-wise rule (§3.7.5).
+    /// only. Two <c>Bytes</c> stay clean through the element-wise rule (§3.7.5)
+    /// — <c>Cell_MatchesItsExpectedClassification</c> over <c>row-operator</c>.
     /// </summary>
     private static Prediction RowOperator(string feed, string left, string right)
     {
