@@ -35,44 +35,79 @@ public class DocSnippetGateTests
 
     [Theory]
     // Every flag combination the info string can carry, and what each means.
-    [InlineData("", false, false, null)]
-    [InlineData("ignore", true, false, null)]
-    [InlineData("no-check", true, false, null)]
-    [InlineData("emit", false, true, null)]
+    [InlineData("", false, false, false, null)]
+    [InlineData("ignore", true, false, false, null)]
+    [InlineData("no-check", true, false, false, null)]
+    [InlineData("emit", false, true, false, null)]
+    // `no-verify` subtracts an `emit` block from the EXECUTED set without
+    // subtracting it from the compile gate, so the two flags compose rather
+    // than one implying the other.
+    [InlineData("emit no-verify", false, true, true, null)]
+    [InlineData("no-verify emit", false, true, true, null)]
+    [InlineData("no-verify", false, false, true, null)]
     // Order-independent, and one flag never implies the other.
-    [InlineData("emit ignore", true, true, null)]
-    [InlineData("ignore emit", true, true, null)]
+    [InlineData("emit ignore", true, true, false, null)]
+    [InlineData("ignore emit", true, true, false, null)]
     // Flags are exact tokens: a longer word that merely contains one is not it.
-    [InlineData("emitted", false, false, null)]
-    [InlineData("ignored", false, false, null)]
-    [InlineData("Emit", false, false, null)]
+    [InlineData("emitted", false, false, false, null)]
+    [InlineData("ignored", false, false, false, null)]
+    [InlineData("Emit", false, false, false, null)]
+    [InlineData("no-verifying", false, false, false, null)]
+    [InlineData("No-Verify", false, false, false, null)]
     // `fails` takes the NEXT token as the code it demonstrates, and composes
     // with the others (the conflict with `ignore` is refused by the gate, not
     // by the extractor, which reports both honestly).
-    [InlineData("fails TRULIC3002", false, false, "TRULIC3002")]
-    [InlineData("emit fails TRULIC3002", false, true, "TRULIC3002")]
-    [InlineData("fails TRULIC3002 emit", false, true, "TRULIC3002")]
-    [InlineData("ignore fails TRULIC3002", true, false, "TRULIC3002")]
+    [InlineData("fails TRULIC3002", false, false, false, "TRULIC3002")]
+    [InlineData("emit fails TRULIC3002", false, true, false, "TRULIC3002")]
+    [InlineData("fails TRULIC3002 emit", false, true, false, "TRULIC3002")]
+    [InlineData("ignore fails TRULIC3002", true, false, false, "TRULIC3002")]
     // A bare `fails` names nothing, so it demonstrates nothing — the block
     // falls back to the ordinary must-be-clean gate rather than passing
     // vacuously on the first error it happens to raise.
-    [InlineData("fails", false, false, null)]
-    [InlineData("failsTRULIC3002", false, false, null)]
-    public void Extract_ReadsInfoStringFlags(string info, bool ignored, bool emit, string? demonstrated)
+    [InlineData("fails", false, false, false, null)]
+    [InlineData("failsTRULIC3002", false, false, false, null)]
+    public void Extract_ReadsInfoStringFlags(
+        string info, bool ignored, bool emit, bool skipsVerify, string? demonstrated)
     {
         // #586: `emit` opts a block IN to the emit + Roslyn-compile gate, the
         // one that catches a documented example whose generated C# does not
         // build. `ignore` opts out of checking entirely. A block carrying both
         // is contradictory — the extractor reports both honestly and
         // DocsSnippetsCompilationTests.NoBlock_IsBothIgnoredAndEmitGated
-        // refuses it rather than silently picking a winner.
+        // refuses it rather than silently picking a winner. `no-verify` (#866,
+        // ADR-0017) is the same shape one level in: it reports honestly here,
+        // and DocsSnippetsCompilationTests.EveryVerifyExecutionOptOut_IsEmitGated
+        // refuses it where it would subtract nothing.
         var snippet = Assert.Single(
             DocSnippetExtractor.Extract("docs/x.md", $"```trulic {info}\nmodule A\n```\n"));
 
         Assert.Equal(info.Trim(), snippet.InfoString);
         Assert.Equal(ignored, snippet.IsIgnored);
         Assert.Equal(emit, snippet.RequiresEmit);
+        Assert.Equal(skipsVerify, snippet.SkipsVerifyExecution);
         Assert.Equal(demonstrated, snippet.DemonstratedFailure);
+    }
+
+    [Theory]
+    // A row is `verify`, `proof` or `conjecture`, and the gate covers all
+    // three, so the measurement of what it does NOT reach has to span the same
+    // three (#866). Read off the lexer, which is why placement and spacing do
+    // not matter and why the word in a comment or a string is not a row.
+    [InlineData("pure F(): Boolean\n  verify \"holds\" { () == true }\n{ return true; }", true)]
+    [InlineData("pure F(): Boolean verify \"holds\" { () == true } { return true; }", true)]
+    [InlineData("pure F(): Boolean\n  verify\"holds\" { () == true }\n{ return true; }", true)]
+    [InlineData("pure F(x: Integer): Integer\n  proof \"identity\" forall (x) { (x) == x }\n{ return x; }", true)]
+    [InlineData("pure F(x: Integer): Integer\n  conjecture \"holds\" forall (x) { (x) == x }\n{ return x; }", true)]
+    [InlineData("shape S { verifyThreshold: Integer }", false)]
+    [InlineData("// verify this later\nshape S { A: Integer }", false)]
+    [InlineData("shape S { Note: String = \"verify me\" }", false)]
+    [InlineData("shape S { A: Integer }", false)]
+    public void DeclaresRows_SpansTheThreeRowKinds(string code, bool declares)
+    {
+        var snippet = Assert.Single(
+            DocSnippetExtractor.Extract("docs/x.md", $"```trulic ignore\n{code}\n```\n"));
+
+        Assert.Equal(declares, snippet.DeclaresRows);
     }
 
     [Fact]

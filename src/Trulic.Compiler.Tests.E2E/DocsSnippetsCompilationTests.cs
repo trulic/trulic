@@ -360,11 +360,6 @@ public class DocsSnippetsCompilationTests
         foreach (var (snippet, run) in ExecutedRuns.Value)
         {
             var where = Where(snippet);
-            if (run is null)
-            {
-                failures.AppendLine($"{where} — could not be parsed for verification.");
-                continue;
-            }
 
             // Errors are reported whether or not rows ran. The two gates in
             // VerifyRunner return no results at all, so an aborted run reads
@@ -386,7 +381,8 @@ public class DocsSnippetsCompilationTests
                 failures.AppendLine(errors.Count > 0
                     ? $"{where} — no row ran; an error above aborted the run before execution."
                     : $"{where} — is in the executed set and produced no row. "
-                      + "Add rows, or mark the block `no-verify` and enumerate it.");
+                      + "Add rows. `no-verify` is not the remedy: it is for rows that "
+                      + "CANNOT run (ADR-0017).");
                 continue;
             }
 
@@ -417,6 +413,18 @@ public class DocsSnippetsCompilationTests
             + "demonstrates what the prose beside it claims.");
     }
 
+    /// <summary>
+    /// The whole-module claims the executed set produces that are NOT rows, by
+    /// identity. A refusal that stops and a new one that starts in the same
+    /// change leave every tally where it was, so a count alone is blind to a
+    /// swap — the same reason the sibling pins name blocks rather than counting
+    /// them.
+    /// </summary>
+    private static readonly string[] ExpectedRefusedClaims =
+    [
+        "docs/getting-started.md#vc.check.Email",
+    ];
+
     [Fact]
     public void ClaimsBesideTheRows_AreCountedNotHidden()
     {
@@ -424,61 +432,83 @@ public class DocsSnippetsCompilationTests
         // this gate deliberately holds a document to its own rows: a
         // synthesised claim is not something the document says. Discarding them
         // silently is the other half of that choice, and it is the half that
-        // reports green — `Commerce.Orders` carries a Refused
-        // check-satisfiability VC, and a refusal is warning-severity, so the
-        // error filter drops it a second time. Counting them by state keeps the
-        // scope exactly as chosen and stops it reading as clean.
+        // reports green — a refusal is warning-severity, so the error filter
+        // drops it a second time.
         var claims = ExecutedRuns.Value
-            .Where(r => r.Run is not null)
-            .SelectMany(r => r.Run!.Results)
-            .Where(r => r.Claim != ModuleVcClaim.None)
+            .SelectMany(r => r.Run.Results.Select(x => (r.Snippet, Result: x)))
+            .Where(x => x.Result.Claim != ModuleVcClaim.None)
             .ToList();
-
-        var byState = claims.GroupBy(r => r.State).ToDictionary(g => g.Key, g => g.Count());
-        int Count(VerificationState state) => byState.TryGetValue(state, out var n) ? n : 0;
 
         // Failed is a defect the generator found in a documented module and
         // Unverified is one it could not settle. Neither is an accepted limit,
-        // so they are asserted at zero rather than counted.
-        Assert.Equal(0, Count(VerificationState.Failed));
-        Assert.Equal(0, Count(VerificationState.Unverified));
+        // so neither is countable: they are asserted absent.
+        var unsettled = claims
+            .Where(x => x.Result.State is VerificationState.Failed or VerificationState.Unverified)
+            .Select(x => $"{x.Snippet.RelativePath}#{x.Result.EntryName} [{x.Result.State}]")
+            .ToList();
+        Assert.True(unsettled.Count == 0, string.Join(", ", unsettled));
 
-        // Refused is the toolchain declining out loud, and one does today:
-        // `Commerce.Orders`' `vc.check.Email`, because the check-satisfiability
-        // encoder does not encode a call expression.
-        Assert.Equal(1, Count(VerificationState.Refused));
-        Assert.Equal(1, Count(VerificationState.Verified));
+        // Refused is the toolchain declining out loud, which is a verdict a
+        // documented module may carry — named here so it cannot be traded for
+        // a different one.
+        var refused = claims
+            .Where(x => x.Result.State == VerificationState.Refused)
+            .Select(x => $"{x.Snippet.RelativePath}#{x.Result.EntryName}")
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .ToList();
+        Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
+
+        Assert.Equal(1, claims.Count(x => x.Result.State == VerificationState.Verified));
         Assert.Equal(2, claims.Count);
     }
 
     [Fact]
-    public void VerifyRowsOutsideTheExecutedSet_AreCountedNotHidden()
+    public void RowsOutsideTheExecutedSet_AreCountedNotHidden()
     {
-        // The executed set is the `emit`-gated blocks, and most documented
-        // `verify` blocks are not in it: they sit in `ignore`d fragments and in
+        // The executed set is the `emit`-gated blocks, and most documented rows
+        // are not in it: they sit in `ignore`d fragments and in
         // checked-but-not-emit-gated blocks, where nothing evaluates them. That
         // is this issue's own defect, and shipping it unmeasured inside its fix
         // is how it would be rediscovered a sixth time (#864). The number is
         // the record. Precedent: CitationIntegrityTests.Citation_LimitIsRecordedNotHidden.
         var all = AllSnippets(GoldenFile.RepoRoot()).ToList();
         var executed = ExecutedSnippets(all).ToHashSet();
-        var unexecuted = all.Where(s => s.DeclaresVerifyRows && !executed.Contains(s)).ToList();
+        var unexecuted = all.Where(s => s.DeclaresRows && !executed.Contains(s)).ToList();
 
         // Each category reads its own flag rather than being the residual of
-        // the others, so the four may overlap or leave a gap — which is what
-        // makes the total below a cross-check rather than an identity.
+        // the others, so two of them can claim the same block and the total
+        // then disagrees with the parts. A block in NO category is impossible:
+        // `checkedOnly` is the complement of the other three.
         var ignored = unexecuted.Count(s => s.IsIgnored);
         var demonstratesFailure = unexecuted.Count(s => s.DemonstratedFailure is not null);
         var optedOut = unexecuted.Count(s => s.SkipsVerifyExecution);
         var checkedOnly = unexecuted.Count(s =>
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
-        Assert.Equal(26, ignored);
+        Assert.Equal(29, ignored);
         Assert.Equal(1, demonstratesFailure);
         Assert.Equal(0, optedOut);
-        Assert.Equal(9, checkedOnly);
-        Assert.Equal(36, unexecuted.Count);
-        Assert.Equal(unexecuted.Count, ignored + demonstratesFailure + optedOut + checkedOnly);
+        Assert.Equal(10, checkedOnly);
+        Assert.Equal(40, unexecuted.Count);
+    }
+
+    [Fact]
+    public void AnOptedOutBlock_LeavesTheExecutedSet()
+    {
+        // No block in the corpus carries `no-verify`, so every corpus-wide
+        // assertion about it passes with the flag removed from the extractor
+        // entirely — the flag is enforced and untested at once, which is the
+        // shape this PR exists to remove. A synthetic block is what can fail:
+        // it holds `emit` fixed and varies only the opt-out.
+        const string markdown =
+            "```trulic emit\nmodule Docs.Runs\n```\n\n"
+            + "```trulic emit no-verify\nmodule Docs.OptedOut\n```\n";
+
+        var snippets = DocSnippetExtractor.Extract("docs/synthetic.md", markdown);
+        Assert.Equal(2, snippets.Count);
+        Assert.All(snippets, s => Assert.True(s.RequiresEmit));
+
+        Assert.Equal(["module Docs.Runs\n"], ExecutedSnippets(snippets).Select(s => s.Code));
     }
 
     private static string Where(DocSnippet snippet) =>
@@ -501,17 +531,11 @@ public class DocsSnippetsCompilationTests
 
     /// <summary>
     /// The executed set, run once and shared: each snippet is a full in-process
-    /// pipeline, and the tests above ask different questions of the same run. A
-    /// snippet that will not parse carries a null run rather than dropping out.
+    /// pipeline, and the tests above ask different questions of the same run.
     /// </summary>
-    private static readonly Lazy<IReadOnlyList<(DocSnippet Snippet, VerifyRun? Run)>> ExecutedRuns =
+    private static readonly Lazy<IReadOnlyList<(DocSnippet Snippet, VerifyRun Run)>> ExecutedRuns =
         new(() => ExecutedSnippets(GoldenFile.RepoRoot())
-            .Select(snippet =>
-            {
-                var prepared = DocSnippetChecker.Prepare(snippet.Code);
-                var (module, _) = TrulicParser.TryParse(prepared);
-                return (snippet, module is null ? null : RunSnippet(module.Name, prepared));
-            })
+            .Select(snippet => (snippet, RunSnippet(DocSnippetChecker.Prepare(snippet.Code))))
             .ToList());
 
     /// <summary>
@@ -520,14 +544,21 @@ public class DocsSnippetsCompilationTests
     /// same shape <c>PatternTemplatesTests</c> and <c>ExamplesCorpusTests</c>
     /// use. <c>cacheRoot</c> stays null so nothing is read from or written to a
     /// proof cache and each run discharges from scratch.
+    /// <para>
+    /// The file name is fixed rather than taken from the module header: a
+    /// module name costs a parse this method would then have to interpret, and
+    /// a snippet that will not parse is one whose diagnostics the runner
+    /// already reports better than a pre-parse can. The two need not agree
+    /// outside folder mode (ADR-0014).
+    /// </para>
     /// </summary>
-    private static VerifyRun RunSnippet(string moduleName, string prepared)
+    private static VerifyRun RunSnippet(string prepared)
     {
         var dir = Path.Combine(Path.GetTempPath(), "trulic-doc-snippet-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
         {
-            var path = Path.Combine(dir, moduleName + ".trulic");
+            var path = Path.Combine(dir, "snippet.trulic");
             File.WriteAllText(path, prepared);
             return VerifyRunner.RunFiles([path], cacheRoot: null);
         }

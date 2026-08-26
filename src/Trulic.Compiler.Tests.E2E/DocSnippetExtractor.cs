@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -53,32 +54,34 @@ public sealed record DocSnippet(
     /// shows no rows because nobody wrote any, so accepting that lets any block
     /// leave the executed set by deleting its rows. The reason has to be that
     /// the rows CANNOT run — external state, or a deliberately-broken teaching
-    /// example. No block in the corpus carries it today, which
-    /// <c>DocsSnippetsCompilationTests.VerifyExecutionOptOuts_AreExactlyTheExpectedSet</c>
-    /// asserts.
+    /// example. No block in the corpus carries it today, asserted by
+    /// <c>DocsSnippetsCompilationTests.VerifyExecutionOptOuts_AreExactlyTheExpectedSet</c>;
+    /// that the flag still subtracts is asserted on a synthetic block by
+    /// <c>DocsSnippetsCompilationTests.AnOptedOutBlock_LeavesTheExecutedSet</c>,
+    /// since a corpus with no instance cannot show it.
     /// </para>
     /// </summary>
     public bool SkipsVerifyExecution => HasFlag("no-verify");
 
     /// <summary>
-    /// Whether the block's text opens a <c>verify</c> block. Textual on
-    /// purpose: an <c>ignore</c>d block need not parse, and this predicate's
-    /// population includes every one of them — it measures how much of the
-    /// documented `verify` surface the execution gate does NOT reach.
+    /// Whether the block declares any row — <c>verify</c>, <c>proof</c> or
+    /// <c>conjecture</c>, the three kinds
+    /// <c>Trulic.Verification.Tests.RowInputTextGateTests</c> enumerates. This
+    /// is the population the execution gate is measured against, so it must
+    /// span exactly the kinds the gate covers.
+    /// <para>
+    /// Read off the LEXER rather than the parser or the text. An
+    /// <c>ignore</c>d block need not parse, so the parser is unavailable to
+    /// most of this population; the text answers a different question, because
+    /// a keyword is a token wherever it sits — on its own line, after a
+    /// declaration, or against its label with no space — and the word inside a
+    /// comment or a string literal is not one at all. The lexer is total: it
+    /// reports its own diagnostics instead of throwing.
+    /// </para>
     /// </summary>
-    public bool DeclaresVerifyRows =>
-        Code.Split('\n').Any(line =>
-        {
-            var trimmed = line.TrimStart();
-            if (!trimmed.StartsWith("verify", StringComparison.Ordinal) || trimmed.Length == "verify".Length)
-                return false;
-            // The terminator is "not an identifier character", not "whitespace":
-            // the lexer separates the keyword from the label, so `verify"a label"`
-            // parses, and a whitespace test would drop such a block out of this
-            // measured population without failing anything.
-            var next = trimmed["verify".Length];
-            return !char.IsLetterOrDigit(next) && next != '_';
-        });
+    public bool DeclaresRows =>
+        Lexer.Tokenize(Code).Tokens.Any(t =>
+            t.Kind is TokenKind.Verify or TokenKind.Proof or TokenKind.Conjecture);
 
     /// <summary>
     /// The diagnostic code a block DEMONSTRATES, from a <c>fails &lt;CODE&gt;</c>

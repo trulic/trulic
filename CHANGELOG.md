@@ -124,16 +124,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`TRULIC2115`) — the conversion is a spelling an author writes, never one the
   compiler supplies.
 
-- **The docs gate RUNS a snippet's `verify` rows** (#866, ADR-0017). A
-  ```` ```trulic emit ```` block's rows now execute through `compile verify`,
-  and a row that does not hold fails the build. The gate stopped at Roslyn
-  before, so a documented rule could carry rows stating its behaviour, have
-  them compile, and never have them evaluated — change the behaviour and the
-  prose beside the rows went false while CI stayed green. An `emit` block whose
-  rows cannot run says so with a `no-verify` flag, and no block needs one
-  today. The executed set, the row count, the whole-module claims the gate
-  deliberately leaves out, and the count of documented `verify` blocks outside
-  `emit` altogether are each pinned.
+- **The docs gate RUNS a snippet's rows** (#866, ADR-0017). A
+  ```` ```trulic emit ```` block's `verify`, `proof` and `conjecture` rows now
+  execute through `compile verify`, and a row that does not hold fails the
+  build. The gate stopped at Roslyn before, so a documented rule could carry
+  rows stating its behaviour, have them compile, and never have them
+  evaluated — change the behaviour and the prose beside the rows went false
+  while CI stayed green. An `emit` block whose rows cannot run says so with a
+  `no-verify` flag, and no block needs one today. The executed set, the row
+  count, the whole-module claims the gate deliberately leaves out, and the
+  count of documented rows outside `emit` altogether are each pinned.
 
 ### Changed (breaking)
 

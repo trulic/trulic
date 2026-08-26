@@ -3240,6 +3240,8 @@ contextual Timeliness(slot: Slot): String
     verify "the bound capability decides the arm" {
         (Slot.Confirmed(Instant("2026-01-02T00:00:00Z")), moment: "2026-01-01T00:00:00Z") == "late"
         (Slot.Confirmed(Instant("2025-12-31T00:00:00Z")), moment: "2026-01-01T00:00:00Z") == "ontime"
+    }
+    verify "a slot with no instant never reaches the guard" {
         (Slot.Pending, moment: "2026-01-01T00:00:00Z") == "ontime"
     }
 {
