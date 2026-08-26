@@ -23,14 +23,16 @@ namespace Trulic.Compiler.Tests.E2E;
 /// syntax tree. Neither side can move the other, which is what
 /// <c>AGENTS.md</c>'s derive-one-side rule asks for.</para>
 ///
-/// <para><b>What it does not hold, and why that cannot go quiet.</b> Every
-/// decline is a member of <see cref="Decline"/>, and every <c>TRULIC\d{4}</c>
+/// <para><b>What it does not hold, and how far that is held to.</b> Every
+/// decline is a member of <see cref="Decline"/>, and every <c>TRULICNNNN</c>
 /// occurrence in the Markdown this repository TRACKS gets exactly one member.
-/// <see cref="EveryCodeMentionInTheTree_IsClassified"/> sums the members against
-/// a count git supplies, so a narrowing at any altitude — which files this
-/// assembly walks, which of them are declined, fence handling, sentence pairing
-/// — fails that sum until it is a member with a name. The counts are recomputed
-/// into that assertion's message, so no figure here is hand-taken.</para>
+/// <see cref="EveryCodeMentionInTheTree_IsClassified"/> compares those members
+/// against a count GIT takes, so a narrowing at any altitude — which files this
+/// assembly walks, which of them it declines, fence handling, sentence pairing —
+/// fails that comparison until it is a member with a name. The counts are
+/// recomputed into that assertion's message, so no figure here is hand-taken.
+/// The bound is one edit: a person who narrows the C# walk AND the git pathspec
+/// to match still hides, and nothing here claims otherwise.</para>
 ///
 /// <para>The corpus boundary is Markdown, and it is a boundary rather than a
 /// decline. A C# comment, a <c>.trulic</c> rationale and a workflow carry code
@@ -137,11 +139,20 @@ public class ProseSeverityClaimTests
         /// <summary>
         /// The repository does not track this file: build output under
         /// <c>bin/</c> or <c>obj/</c>, a vendored package, a scratch note. Not
-        /// prose the repository has, so it is subtracted before the sum rather
-        /// than compared against
-        /// <see cref="CitationIntegrityTests.TrackedMarkdown"/>.
+        /// prose the repository has, so it is subtracted before the census
+        /// rather than compared against it.
         /// </summary>
         Untracked,
+
+        /// <summary>
+        /// The repository tracks this file and the working tree does not hold
+        /// it. Prose the census counts and the classifier could not read, so it
+        /// is a member with a row rather than a <c>File.Exists</c> filter — and
+        /// <see cref="EveryCodeMentionInTheTree_IsClassified"/> requires the row
+        /// to be empty, because a gate reading an incomplete tree cannot say
+        /// what it covered.
+        /// </summary>
+        Missing,
 
         /// <summary>Machine-rendered or vendored Markdown: not ours to repair.</summary>
         Derived,
@@ -295,48 +306,67 @@ public class ProseSeverityClaimTests
     }
 
     /// <summary>
-    /// The denominator, and the only reason the class docstring may say
-    /// "every". It is asked of git — the Markdown the repository TRACKS — and
-    /// compared against what the classifier returned for the files this
-    /// assembly walked.
+    /// The census. Git counts the occurrences; this assembly classifies them;
+    /// the two are compared.
     ///
-    /// <para>The two sides are reached by different mechanisms on purpose. An
-    /// earlier form took both from one accessor, so a narrowing at the outermost
-    /// altitude moved numerator and denominator together and the equality could
-    /// not see it. Nothing inside this assembly can move
-    /// <see cref="CitationIntegrityTests.TrackedMarkdown"/>: a <c>.Where</c> in
-    /// <see cref="CitationIntegrityTests.AllMarkdown"/> that drops one file
-    /// reddens this sum by exactly that file's mentions.</para>
+    /// <para>The two sides are given DIFFERENT QUESTIONS rather than a shared
+    /// list. <see cref="CitationIntegrityTests.TrackedCodeMentions"/> asks git
+    /// for a count and yields no paths to the classifier;
+    /// <see cref="CitationIntegrityTests.TrackedMarkdown"/> asks git for paths
+    /// and feeds no number to the census. So a narrowing applied to the walk
+    /// leaves the count alone and this sum reddens, and a narrowing applied to
+    /// the count's pathspec leaves the walk alone and this sum reddens. Hiding
+    /// one means writing it twice, in two languages, in two places that do not
+    /// look alike.</para>
     ///
-    /// <para><see cref="Decline.Untracked"/> is subtracted rather than compared,
-    /// because a file git does not track is not prose the repository has —
-    /// <c>bin/</c> holds copies of fixture Markdown, and counting them made this
-    /// population a function of what had been built.</para>
+    /// <para>What it is not: a proof that no narrowing exists. Both git
+    /// questions live in this repository and a person editing both can still
+    /// move both. The claim is bounded — no SINGLE edit inside this assembly's
+    /// walks, and no single git pathspec, moves numerator and denominator
+    /// together.</para>
+    ///
+    /// <para><see cref="Decline.Untracked"/> is subtracted rather than compared:
+    /// a file git does not track is not prose the repository has.
+    /// <see cref="Decline.Missing"/> is the opposite case and must be EMPTY —
+    /// the count includes a tracked file the working tree no longer holds, and a
+    /// gate reading an incomplete tree cannot say what it covered.</para>
     ///
     /// <para>Derived, not enumerated (AGENTS.md:82): the rows come from
-    /// <see cref="Decline"/>, so a narrowing added at any altitude fails the sum
-    /// until it is a member with a name, and <see cref="Floor"/> forces that
-    /// member to carry a size the day it is added.</para>
+    /// <see cref="Decline"/>, so a narrowing at any altitude fails this sum
+    /// until it is a member with a name, and <see cref="Floor"/> gives that
+    /// member a size.</para>
     /// </summary>
     [Fact]
     public void EveryCodeMentionInTheTree_IsClassified()
     {
         var harvest = HarvestProse(Breakers, DeclaredSeverities());
-
-        var tracked = CitationIntegrityTests.TrackedMarkdown()
-            .Sum(path => CodeMention.Count(File.ReadAllText(path)));
+        var counted = CitationIntegrityTests.TrackedCodeMentions().Values.Sum();
+        var classified = harvest.Mentions.Count - harvest.CountOf(Decline.Untracked);
 
         var table = string.Join(
             "\n",
             Enum.GetValues<Decline>()
                 .Select(kind => $"  {kind,-18} {harvest.CountOf(kind),5}   floor {Floor(kind)}"));
 
+        var absent = CitationIntegrityTests.TrackedMarkdown()
+            .Where(path => !File.Exists(path))
+            .Select(Show)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToList();
+
         Assert.True(
-            harvest.Mentions.Count - harvest.CountOf(Decline.Untracked) == tracked,
-            $"{tracked} code mentions sit in the Markdown this repository tracks, and the "
-            + $"classifier accounted for "
-            + $"{harvest.Mentions.Count - harvest.CountOf(Decline.Untracked)}. A mention no member "
-            + $"of `Decline` claims is prose this gate silently drops.\n{table}");
+            absent.Count == 0,
+            $"the repository tracks {absent.Count} Markdown file(s) the working tree does not "
+            + $"hold, "
+            + $"carrying {harvest.CountOf(Decline.Missing)} code mentions this gate could not "
+            + $"read. Restore them before trusting anything below.\n  "
+            + string.Join("\n  ", absent));
+
+        Assert.True(
+            classified == counted,
+            $"git counts {counted} code mentions in the Markdown it tracks, and the classifier "
+            + $"accounted for {classified}. A mention no member of `Decline` claims is prose this "
+            + $"gate silently drops.\n{table}");
 
         foreach (var kind in Enum.GetValues<Decline>())
         {
@@ -351,24 +381,29 @@ public class ProseSeverityClaimTests
     }
 
     /// <summary>
-    /// The size each member is expected to keep. A total switch, so a new
-    /// <see cref="Decline"/> member cannot compile without one: that is what
-    /// makes the floors a property of the axis rather than a list beside it.
+    /// The size each member is expected to keep, set below the measured
+    /// population with room for ordinary drift.
     ///
-    /// <para>Each is set below the measured population with room for ordinary
-    /// drift. They exist because the sum cannot see a MIGRATION — widen the
-    /// fence detector so a hundred <see cref="Decline.NoVocabularyWord"/>
-    /// mentions become <see cref="Decline.InFence"/> and the total is unchanged,
-    /// every member is still non-empty, and the claims are untouched
+    /// <para>They exist because the sum cannot see a MIGRATION: widen the fence
+    /// detector so a hundred <see cref="Decline.NoVocabularyWord"/> mentions
+    /// become <see cref="Decline.InFence"/> and the total is unchanged, every
+    /// member is still non-empty, and the claims are untouched
     /// (AGENTS.md:114).</para>
     ///
-    /// <para><see cref="Decline.Untracked"/> is floored at zero: it is empty on
-    /// a clean checkout and grows with whatever has been built, so a floor over
-    /// it would assert build state.</para>
+    /// <para>A new <see cref="Decline"/> member reaches the <c>throw</c> rather
+    /// than a compiler error, so what makes a missing floor visible is
+    /// <see cref="EveryCodeMentionInTheTree_IsClassified"/> failing on the first
+    /// run, not the build.</para>
+    ///
+    /// <para><see cref="Decline.Untracked"/> and <see cref="Decline.Missing"/>
+    /// are floored at zero. The first grows with whatever has been built and the
+    /// second must stay empty, so a floor over either would assert something
+    /// other than the size of a population.</para>
     /// </summary>
     private static int Floor(Decline kind) => kind switch
     {
         Decline.Untracked => 0,
+        Decline.Missing => 0,
         Decline.Derived => 30,
         Decline.DatedRecord => 90,
         Decline.Fixture => 1,
@@ -495,6 +530,15 @@ public class ProseSeverityClaimTests
                 kind, new ProseClaim(path, line, code, default, string.Empty, sentence)));
 
         var tracked = CitationIntegrityTests.TrackedMarkdown();
+        var counted = CitationIntegrityTests.TrackedCodeMentions();
+
+        foreach (var absent in tracked.Where(path => !File.Exists(path)))
+        {
+            for (var i = 0; i < (counted.TryGetValue(absent, out var held) ? held : 0); i++)
+            {
+                Add(Decline.Missing, absent, 0, string.Empty, string.Empty);
+            }
+        }
 
         foreach (var path in CitationIntegrityTests.AllMarkdown())
         {
@@ -518,7 +562,11 @@ public class ProseSeverityClaimTests
                 {
                     CitationIntegrityTests.MarkdownScope.Derived => Decline.Derived,
                     CitationIntegrityTests.MarkdownScope.DatedRecord => Decline.DatedRecord,
-                    _ => Decline.Fixture,
+                    CitationIntegrityTests.MarkdownScope.Fixture => Decline.Fixture,
+                    _ => throw new Xunit.Sdk.XunitException(
+                        $"`MarkdownScope.{scope}` has no `Decline` member. A new scope absorbed "
+                        + "into an existing member is a population moving with nothing reporting "
+                        + "it."),
                 };
 
                 foreach (var (line, text) in NumberedLines(path))

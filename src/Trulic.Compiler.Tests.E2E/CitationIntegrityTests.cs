@@ -679,61 +679,144 @@ public class CitationIntegrityTests
         Directory.EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories);
 
     /// <summary>
-    /// Every Markdown file the REPOSITORY TRACKS, asked of git rather than of
-    /// this assembly. What a prose gate must ACCOUNT FOR.
+    /// Every Markdown path the repository TRACKS, asked of git. What decides
+    /// whether a file the walk found is prose the repository has.
     ///
-    /// <para>Defined outside the gate on purpose. A population the gate itself
-    /// chooses cannot bound the gate: each round of #865 moved that boundary up
-    /// one layer and found the same defect waiting, because the denominator and
-    /// the numerator kept sharing a walk. Nothing in this assembly can move this
-    /// list — an edit to <see cref="AllMarkdown"/>, to <see cref="InScope"/> or
-    /// to <see cref="ScopeOf"/> leaves it exactly where it was.</para>
+    /// <para>This is one of TWO git questions, and they are deliberately not the
+    /// same question. This one yields PATHS and feeds only the classifier;
+    /// <see cref="TrackedCodeMentions"/> yields a COUNT and feeds only the
+    /// census denominator. Narrowing either moves one side of that sum and
+    /// reddens it, which is what handing the two sides different questions
+    /// buys.</para>
     ///
-    /// <para>It is independent of BUILD STATE too, which a filesystem walk is
-    /// not: <c>bin/</c> carries copies of fixture Markdown, so the same prose
-    /// counted twice on a built tree and once on a clean one. A copy is
-    /// untracked, so it is
-    /// <see cref="ProseSeverityClaimTests.Decline.Untracked"/> and never part of
-    /// this count.</para>
+    /// <para>What this settles and what it does not. It puts the population
+    /// outside this assembly's own walks: an edit to <see cref="AllMarkdown"/>,
+    /// to <see cref="InScope"/> or to <see cref="ScopeOf"/> cannot reach it. It
+    /// does not put the population outside this METHOD — a pathspec added here
+    /// narrows what the classifier treats as tracked, and the census is what
+    /// catches that, not this sentence.</para>
+    ///
+    /// <para>It is independent of build state, which a filesystem walk is not:
+    /// <c>bin/</c> carries copies of fixture Markdown. A copy is untracked, so
+    /// it is <see cref="ProseSeverityClaimTests.Decline.Untracked"/> and never
+    /// part of the census. The same rule makes a stray file anywhere in this
+    /// tree somebody's measurement error rather than a silent shift in what
+    /// these gates cover.</para>
     ///
     /// <para>Without git this fails rather than falling back to a walk. A
     /// fallback would be the gate choosing its own denominator again.</para>
     /// </summary>
-    internal static IReadOnlySet<string> TrackedMarkdown()
-    {
-        if (_trackedMarkdown is not null)
-        {
-            return _trackedMarkdown;
-        }
-
-        using var git = Process.Start(new ProcessStartInfo
-        {
-            FileName = "git",
-            ArgumentList = { "-C", GoldenFile.RepoRoot(), "ls-files", "-z", "--", "*.md" },
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-        })!;
-
-        var listing = git.StandardOutput.ReadToEnd();
-        git.WaitForExit();
-
-        Assert.True(
-            git.ExitCode == 0,
-            $"`git ls-files` exited {git.ExitCode}. The prose gates take their population from "
-            + "what the repository tracks, so that no edit inside them can move it. Without git "
-            + "there is no such population and they cannot say what they cover.");
-
-        var tracked = listing
+    internal static IReadOnlySet<string> TrackedMarkdown() =>
+        _trackedMarkdown ??= Git("ls-files", "-z", "--", "*.md")
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Select(relative => Path.GetFullPath(Path.Combine(GoldenFile.RepoRoot(), relative)))
-            .Where(File.Exists)
             .ToHashSet(StringComparer.Ordinal);
 
-        Assert.NotEmpty(tracked);
-        return _trackedMarkdown = tracked;
+    private static IReadOnlySet<string>? _trackedMarkdown;
+
+    /// <summary>
+    /// How many <c>TRULICNNNN</c> occurrences the tracked Markdown holds, per
+    /// path, COUNTED BY GIT over its own index.
+    ///
+    /// <para>The census denominator, and a count rather than a file list. A
+    /// denominator handed to the classifier as a list is a denominator the
+    /// classifier can narrow: both sides then move together and the census
+    /// cannot see it. This method yields no paths — those come from
+    /// <see cref="TrackedMarkdown"/>, a different question — so a narrowing has
+    /// to be written twice, once as a git pathspec and once as a C# filter,
+    /// before it hides.</para>
+    ///
+    /// <para><c>--cached</c> reads the INDEX, so a tracked file deleted from the
+    /// working tree still counts and the classifier's inability to read it
+    /// surfaces as <see cref="ProseSeverityClaimTests.Decline.Missing"/>. The
+    /// cost is real and stated: an UNCOMMITTED Markdown edit that adds or
+    /// removes a code mention makes the index and the working tree disagree, and
+    /// the census reddens until it is committed or stashed. The census measures
+    /// the repository, not the desk.</para>
+    ///
+    /// <para><c>-o</c> prints one line per OCCURRENCE rather than per matching
+    /// line, so a sentence naming two codes contributes two.</para>
+    /// </summary>
+    internal static IReadOnlyDictionary<string, int> TrackedCodeMentions()
+    {
+        if (_trackedCodeMentions is not null)
+        {
+            return _trackedCodeMentions;
+        }
+
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        foreach (var line in Git("grep", "--cached", "-o", "-e", @"TRULIC[0-9]\{4\}", "--", "*.md")
+                     .Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var separator = line.LastIndexOf(':');
+            if (separator <= 0)
+            {
+                continue;
+            }
+
+            var path = Path.GetFullPath(Path.Combine(GoldenFile.RepoRoot(), line[..separator]));
+            counts[path] = counts.TryGetValue(path, out var seen) ? seen + 1 : 1;
+        }
+
+        Assert.NotEmpty(counts);
+        return _trackedCodeMentions = counts;
     }
 
-    private static IReadOnlySet<string>? _trackedMarkdown;
+    private static IReadOnlyDictionary<string, int>? _trackedCodeMentions;
+
+    /// <summary>
+    /// One git question, passed through verbatim.
+    ///
+    /// <para>The PATHSPEC belongs to the caller, not to this helper. A pathspec
+    /// applied here would reach both questions at once, and the census's whole
+    /// value is that narrowing one of them leaves the other standing.</para>
+    ///
+    /// <para>A git that cannot answer is a decline, and it is delivered as one
+    /// however it fails: an absent executable throws before there is a process
+    /// to have an exit code, so both routes end at the same sentence.</para>
+    /// </summary>
+    private static string Git(params string[] arguments)
+    {
+        var invocation = new ProcessStartInfo
+        {
+            FileName = "git",
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        };
+
+        invocation.ArgumentList.Add("-C");
+        invocation.ArgumentList.Add(GoldenFile.RepoRoot());
+        foreach (var argument in arguments)
+        {
+            invocation.ArgumentList.Add(argument);
+        }
+
+        string output;
+        int exit;
+
+        try
+        {
+            using var git = Process.Start(invocation)!;
+            output = git.StandardOutput.ReadToEnd();
+            git.WaitForExit();
+            exit = git.ExitCode;
+        }
+        catch (Exception failure) when (failure is System.ComponentModel.Win32Exception
+                                            or InvalidOperationException
+                                            or PlatformNotSupportedException)
+        {
+            throw new Xunit.Sdk.XunitException(NoGit(arguments, $"could not be run: {failure.Message}"));
+        }
+
+        Assert.True(exit == 0, NoGit(arguments, $"exited {exit}"));
+        return output;
+    }
+
+    private static string NoGit(string[] arguments, string outcome) =>
+        $"`git {string.Join(' ', arguments)}` {outcome}. The prose gates take their population "
+        + "from what the repository tracks, so that no edit inside their own walks can move it. "
+        + "Without git there is no such population and they cannot say what they cover.";
 
     /// <summary>
     /// Every comment line in the non-Markdown surfaces — C# comment trivia, and
