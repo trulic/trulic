@@ -800,6 +800,11 @@ public class CitationIntegrityTests
         invocation.ArgumentList.Add("grep");
         invocation.ArgumentList.Add("--cached");
         invocation.ArgumentList.Add("-o");
+        // Without --text git prints `Binary file … matches` for a path it judges
+        // binary — one line, no path separator, and every occurrence in that file
+        // absent from the count. --text makes it count them; the assertion below
+        // is the backstop if some other line shape ever reaches the parse.
+        invocation.ArgumentList.Add("--text");
         invocation.ArgumentList.Add("-e");
         invocation.ArgumentList.Add(@"TRULIC[0-9]\{4\}");
         invocation.ArgumentList.Add("--");
