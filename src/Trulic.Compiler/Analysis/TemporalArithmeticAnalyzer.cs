@@ -43,9 +43,8 @@ namespace Trulic.Compiler.Analysis;
 public static class TemporalArithmeticAnalyzer
 {
     /// <summary>
-    /// The operators this rule answers for. Equality is deliberately absent.
-    /// <c>==</c> lowers through <c>TrulicEquality.AreEqual</c>, one mechanism
-    /// for every type. A temporal operand raises no question there.
+    /// The operators this rule answers for. Equality is deliberately absent —
+    /// <see cref="ScalarEqualityAnalyzer"/> owns <c>==</c> / <c>!=</c> (#789).
     /// <para>
     /// <c>%</c> is deliberate and unreachable today. No <c>%</c> lexes, which
     /// <c>LexerTests.PercentSign_DoesNotLex</c> re-measures. <c>TimeSpan</c>

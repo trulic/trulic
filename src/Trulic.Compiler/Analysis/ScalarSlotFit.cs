@@ -66,6 +66,16 @@ public static class ScalarSlotFit
     }
 
     /// <summary>
+    /// Whether two governed scalar bases may meet at <c>==</c> / <c>!=</c>
+    /// (#789). Same base, or a numeric widening either way — the slot lattice
+    /// read symmetrically, so <c>Int64</c>↔<c>Integer</c> and
+    /// <c>Integer</c>↔<c>Decimal</c> stay legal. Ask <see cref="Governs"/>
+    /// first.
+    /// </summary>
+    public static bool EqualityAccepts(string leftBase, string rightBase) =>
+        Accepts(leftBase, rightBase) || Accepts(rightBase, leftBase);
+
+    /// <summary>
     /// Whether the name is one of the numeric scalars — the single owner of
     /// that set, which the widening rule below and every consumer that needs
     /// "is this a number" both read. Spelling the set twice is how a name
