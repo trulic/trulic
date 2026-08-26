@@ -57,7 +57,7 @@ public class IntrinsicReferenceTableTests
             ["atLater"] = ("DateTime", "The LATER instant a civil label could name in an explicit `Zone` → `Instant`; total, and the mirror of `atEarlier` (ADR-0029)"),
             ["plus"] = ("Date / DateTime", "The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029)"),
             ["plusClamping"] = ("Date / DateTime", "The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029)"),
-            ["calendarDurationUntil"] = ("Date / DateTime", "The span of whole months and left-over days from the receiver to the argument → `CalendarDuration`; the span `plusClamping` takes the receiver back to the argument by (ADR-0029)"),
+            ["calendarDurationUntil"] = ("Date / DateTime", "The span of whole months and left-over days from the receiver to the argument → `CalendarDuration`; the span `plusClamping` takes the receiver to the argument's DATE by — a span carries no time of day, so a `DateTime` round trip keeps the receiver's clock (ADR-0029)"),
         };
 
     [Fact]

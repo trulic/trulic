@@ -1101,10 +1101,18 @@ days between two dates is a different question, and `a.daysUntil(b)` answers it
 on the provable side.
 
 `a.calendarDurationUntil(b)` measures a span: whole months first, then the days
-left over, both counts carrying one sign. It is the inverse of `plusClamping`,
-and that law is swept rather than stated — `a.plusClamping(a.calendarDurationUntil(b))`
-is `b`. It is not the inverse of `plus`: the span from 31 January to 28 February
-is one month, and one month from 31 January names no date.
+left over, both counts carrying one sign. It is the inverse of `plusClamping`
+over a `Date`, and that law is swept rather than stated —
+`a.plusClamping(a.calendarDurationUntil(b))` is `b`.
+
+**Over a `DateTime` the round trip lands on `b`'s DATE wearing `a`'s clock.** A
+calendar span carries no time of day, so the measurement reads the two dates and
+the shift keeps the receiver's time. The two halves compose to the identity only
+where there is no clock to keep, which is the `Date` receiver. Where the time of
+day matters, take it from the value you meant.
+
+It is not the inverse of `plus` on either receiver: the span from 31 January to
+28 February is one month, and one month from 31 January names no date.
 
 ```trulic emit
 module Billing.Anniversary
@@ -2537,7 +2545,7 @@ that spelling. A `Zone`-typed value receiver is #739's open route instead.
 | `at` | DateTime | The instant a civil label names in an explicit `Zone` → `Instant`; REJECTS `SkippedByDaylightSaving` and `AmbiguousByDaylightSaving`, because a gap label never happened and an overlap label happened twice (ADR-0029) |
 | `atEarlier` | DateTime | The EARLIER instant a civil label could name in an explicit `Zone` → `Instant`; total, and equal to `atLater` wherever the label is neither skipped nor ambiguous (ADR-0029) |
 | `atLater` | DateTime | The LATER instant a civil label could name in an explicit `Zone` → `Instant`; total, and the mirror of `atEarlier` (ADR-0029) |
-| `calendarDurationUntil` | Date / DateTime | The span of whole months and left-over days from the receiver to the argument → `CalendarDuration`; the span `plusClamping` takes the receiver back to the argument by (ADR-0029) |
+| `calendarDurationUntil` | Date / DateTime | The span of whole months and left-over days from the receiver to the argument → `CalendarDuration`; the span `plusClamping` takes the receiver to the argument's DATE by — a span carries no time of day, so a `DateTime` round trip keeps the receiver's clock (ADR-0029) |
 | `contains` | List / String | Membership test (List) / ordinal substring test (String, §3.1.2) → `Boolean` |
 | `containsKey` | Map | Key-presence test → `Boolean` |
 | `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |

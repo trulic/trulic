@@ -99,10 +99,13 @@ carry a calendar, and a span carries no time of day, so the compound label's
 time rides along untouched. An `Instant` is a point on the timeline and takes
 no calendar span at all.
 
-`a.calendarDurationUntil(b)` is the inverse of `plusClamping`, and the round
-trip is a swept law rather than a sentence. It is NOT the inverse of `plus`:
-the span from 31 January to 28 February is one month, and one month from 31
-January names no date.
+`a.calendarDurationUntil(b)` is the inverse of `plusClamping` over a `Date`,
+and the round trip is a swept law rather than a sentence. Over a `DateTime` it
+lands on the argument's DATE wearing the receiver's clock: the span is measured
+from the two dates and the shift keeps the receiver's time, so the two compose
+to the identity only where there is no clock to keep. It is NOT the inverse of
+`plus` on either receiver: the span from 31 January to 28 February is one month,
+and one month from 31 January names no date.
 
 ## Why the rename
 

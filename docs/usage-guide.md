@@ -1349,9 +1349,11 @@ refusal, and write which one down.
    `rejects CalendarShiftFault`, and add the `verify` row that produces the
    kind. Picking the date for that row is usually where the question gets
    answered for the first time.
-5. Replace a host month difference with `a.calendarDurationUntil(b)`. It is the
-   inverse of `plusClamping`, so a round trip through the two lands back on
-   `b`.
+5. Replace a host month difference with `a.calendarDurationUntil(b)`. Over a
+   `Date` it is the inverse of `plusClamping`, so a round trip through the two
+   lands back on `b`. Over a `DateTime` it lands on `b`'s DATE wearing the
+   receiver's clock — a span carries no time of day, so the clock is never
+   restored by the round trip.
 6. Do NOT reach for `CalendarDuration.Days(n)` where you want a day count.
    `a.daysUntil(b)` counts days, is total and exact, and the proof tier
    discharges it. A span is for shifting, not for counting.

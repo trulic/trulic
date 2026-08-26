@@ -46,11 +46,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   along untouched. An `Instant` takes no calendar span at all: project it down
   with `.in(zone)`, shift the label, and convert back up.
   **`a.calendarDurationUntil(b)` measures a span** — whole months first, then
-  the days left over, both counts carrying one sign. It is the inverse of
-  `plusClamping`, and that round trip is swept over 26,298 date pairs across a
-  leap year and its neighbours rather than sampled. It is NOT the inverse of
-  `plus`: the span from 31 January to 28 February is one month, and one month
-  from 31 January names no date.
+  the days left over, both counts carrying one sign. Over a `Date` it is the
+  inverse of `plusClamping`; over a `DateTime` the round trip lands on `b`'s
+  DATE wearing `a`'s clock, because a calendar span carries no time of day. The
+  sweep crosses every date with three times of day rather than measuring at
+  midnight only, which is the one dimension that separates the two receivers
+  (`CalendarShiftLawTests.EverySpanBetweenTwoLabels_TakesTheFirstToTheSecondsDay`).
+  It is NOT the inverse of `plus` on either receiver: the span from 31 January
+  to 28 February is one month, and one month from 31 January names no date.
   **A span whose months are zero is still a span**, and there is no day-only
   shortcut. `a.daysUntil(b)` counts days, is total and exact, and the proof tier
   discharges it (#796).

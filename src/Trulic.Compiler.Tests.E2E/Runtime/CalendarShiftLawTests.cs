@@ -33,6 +33,26 @@ public class CalendarShiftLawTests
             yield return day;
     }
 
+    /// <summary>
+    /// The times of day the sweep crosses every date with — midnight, a working
+    /// hour, and the last second of the day.
+    /// <para>
+    /// TIME OF DAY IS A DIMENSION, not a detail. The <c>DateTime</c> receiver
+    /// introduced it: <see cref="TrulicCalendar.Between"/> reads the date and
+    /// nothing else, while <see cref="TrulicCalendar.Clamp"/> keeps the
+    /// RECEIVER's time. Each half is measured on its own below, and their
+    /// COMPOSITION is where they disagree — which a sweep at one time of day
+    /// cannot see, because every pair in it shares that time.
+    /// </para>
+    /// </summary>
+    private static readonly TimeSpan[] TimesOfDay =
+        [TimeSpan.Zero, new TimeSpan(9, 0, 0), new TimeSpan(23, 59, 59)];
+
+    /// <summary>Every day crossed with every time of day: the labels a
+    /// <c>DateTime</c> receiver actually ranges over.</summary>
+    private static IEnumerable<DateTime> EveryLabel() =>
+        EveryDay().SelectMany(day => TimesOfDay.Select(time => day + time));
+
     /// <summary>The day offsets the round trip is measured over — inside a
     /// month, across one, across a year, and in both directions.</summary>
     private static readonly int[] Offsets =
@@ -44,10 +64,20 @@ public class CalendarShiftLawTests
         [-24, -13, -12, -11, -2, -1, 0, 1, 2, 11, 12, 13, 24];
 
     /// <summary>
-    /// THE round trip: the span from one day to another, applied to the first,
-    /// gives the second. This is what makes
-    /// <c>Date.calendarDurationUntil</c> and <c>Date.plusClamping</c> a pair
-    /// rather than two unrelated members.
+    /// THE round trip: the span from one label to another, applied to the
+    /// first, lands on the second's CALENDAR DAY. This is what makes
+    /// <c>calendarDurationUntil</c> and <c>plusClamping</c> a pair rather than
+    /// two unrelated members.
+    /// <para>
+    /// The day and not the label, because a calendar span carries no time of
+    /// day: the span is measured from the two dates and the shift keeps the
+    /// RECEIVER's time. On a <c>Date</c> there is no time to keep and the law
+    /// is <c>a.plusClamping(a.calendarDurationUntil(b))</c> is <c>b</c>. On a
+    /// <c>DateTime</c> the composition lands on <c>b</c>'s date wearing
+    /// <c>a</c>'s clock, and
+    /// <see cref="TheRoundTrip_LandsOnTheSecondsDateWearingTheFirstsClock"/> is
+    /// the cell that says so.
+    /// </para>
     /// <para>
     /// Stated over <c>Clamp</c> and not over <c>Plus</c>, because the span
     /// <c>Between</c> gives can name a day the intermediate month does not
@@ -58,22 +88,56 @@ public class CalendarShiftLawTests
     /// </para>
     /// </summary>
     [Fact]
-    public void EverySpanBetweenTwoDays_TakesTheFirstDayToTheSecond()
+    public void EverySpanBetweenTwoLabels_TakesTheFirstToTheSecondsDay()
     {
         var broken = new List<string>();
-        foreach (var from in EveryDay())
+        var pairs = 0;
+        foreach (var from in EveryLabel())
         foreach (var offset in Offsets)
+        foreach (var time in TimesOfDay)
         {
-            var to = from.AddDays(offset);
+            pairs++;
+            var to = from.Date.AddDays(offset) + time;
             var span = TrulicCalendar.Between(from, to);
             var back = TrulicCalendar.Clamp(from, span);
-            if (back != to) broken.Add($"{from:yyyy-MM-dd} -> {to:yyyy-MM-dd} gave {span}, "
-                + $"which lands on {back:yyyy-MM-dd}");
+            if (back.Date != to.Date || back.TimeOfDay != from.TimeOfDay)
+            {
+                broken.Add($"{from:yyyy-MM-dd HH:mm:ss} -> {to:yyyy-MM-dd HH:mm:ss} gave {span}, "
+                    + $"which lands on {back:yyyy-MM-dd HH:mm:ss}");
+            }
         }
 
         Assert.True(broken.Count == 0,
-            $"{broken.Count} of {EveryDay().Count() * Offsets.Length} pairs do not round-trip:\n  "
+            $"{broken.Count} of {pairs} pairs do not round-trip:\n  "
             + string.Join("\n  ", broken.Take(10)));
+    }
+
+    /// <summary>
+    /// The composition of the two halves below, which is the cell neither of
+    /// them covers. A <c>DateTime</c> receiver does NOT round-trip to the
+    /// argument: the span carries no clock, so the answer wears the receiver's.
+    /// <para>
+    /// Pinned as an inequality as well as an equality, so a claim that the
+    /// round trip is unconditional cannot be written back into the docs without
+    /// this failing.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheRoundTrip_LandsOnTheSecondsDateWearingTheFirstsClock()
+    {
+        var from = new DateTime(2026, 1, 15, 9, 0, 0);
+        var to = new DateTime(2026, 2, 20, 17, 30, 0);
+
+        var back = TrulicCalendar.Clamp(from, TrulicCalendar.Between(from, to));
+
+        Assert.NotEqual(to, back);
+        Assert.Equal(new DateTime(2026, 2, 20, 9, 0, 0), back);
+
+        // A `Date` receiver carries no time of day, so for it the same
+        // composition IS the identity the reference states.
+        var day = new DateTime(2026, 1, 15);
+        var otherDay = new DateTime(2026, 2, 20);
+        Assert.Equal(otherDay, TrulicCalendar.Clamp(day, TrulicCalendar.Between(day, otherDay)));
     }
 
     /// <summary>
@@ -101,7 +165,7 @@ public class CalendarShiftLawTests
     [Fact]
     public void EverySpan_CarriesOneSign()
     {
-        var mixed = EveryDay()
+        var mixed = EveryLabel()
             .SelectMany(from => Offsets.Select(o => TrulicCalendar.Between(from, from.AddDays(o))))
             .Where(s => (s.Months > 0 && s.Days < 0) || (s.Months < 0 && s.Days > 0))
             .Take(10)
@@ -120,7 +184,7 @@ public class CalendarShiftLawTests
     {
         var disagreed = new List<string>();
         var refused = 0;
-        foreach (var from in EveryDay())
+        foreach (var from in EveryLabel())
         foreach (var months in MonthOffsets)
         {
             var span = CalendarDuration.OfMonths(months);
@@ -147,7 +211,7 @@ public class CalendarShiftLawTests
     public void TheRejectingMember_RefusesExactlyTheDaysTheShiftedMonthLacks()
     {
         var wrong = new List<string>();
-        foreach (var from in EveryDay())
+        foreach (var from in EveryLabel())
         foreach (var months in MonthOffsets)
         {
             var total = (from.Year * 12) + (from.Month - 1) + months;

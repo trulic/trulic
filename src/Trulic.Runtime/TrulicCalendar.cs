@@ -66,9 +66,11 @@ public static class TrulicCalendar
     /// months first, then the days left over. Both counts carry the same sign,
     /// and the TIME OF DAY is not read — a calendar span carries none.
     /// <para>
-    /// The span is the one <see cref="Clamp"/> takes the start label back to
-    /// the end label by, and <c>CalendarShiftLawTests</c> sweeps that round
-    /// trip rather than stating it here.
+    /// The span is the one <see cref="Clamp"/> takes the start label to the end
+    /// label's DATE by. The clock is not restored, because neither member
+    /// carries one: this reads the two dates and <see cref="Clamp"/> keeps the
+    /// receiver's time. <c>CalendarShiftLawTests</c> sweeps that composition
+    /// across three times of day rather than stating it here.
     /// </para>
     /// </summary>
     public static CalendarDuration Between(DateTime from, DateTime to)
