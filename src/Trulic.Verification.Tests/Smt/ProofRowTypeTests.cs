@@ -183,11 +183,15 @@ public class ProofRowTypeTests : IDisposable
     /// The `where` clause reaches the same leak without touching a slot. The
     /// row is correctly typed, and the antecedent equates the two parameters.
     /// `==` took the FIRST non-null base type, which hid the disagreement.
+    /// <para>
+    /// Analysis owns the site under #789; the encoder guard stays measured via
+    /// the direct-discharge route.
+    /// </para>
     /// </summary>
     [Fact]
     public void AWhereClauseThatEquatesTwoHostRanges_IsRefused()
     {
-        var run = Run($$"""
+        var source = $$"""
             module Test.WhereBridge
 
             pure Echo(p: Integer, q: Instant): Integer
@@ -200,11 +204,13 @@ public class ProofRowTypeTests : IDisposable
             {
               return p;
             }
-            """);
+            """;
 
-        Assert.Equal(
-            VerificationState.Refused,
-            Single(run, "a_where_clause_bridges_the_two_ranges").State);
+        var result = RefusedBelowAnalysis(
+            source, "a where clause bridges the two ranges",
+            DiagnosticCodes.MismatchedScalarEquality);
+
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, result.Outcome);
     }
 
     /// <summary>
@@ -905,18 +911,15 @@ public class ProofRowTypeTests : IDisposable
     /// refusals exist to avoid, so the fallback maps the interpreted sorts back
     /// to Trulic names.
     /// <para>
-    /// The comparison is an EQUALITY. It was `dt &lt; 5` until #793 widened
-    /// `IsTemporalBase` to the civil names, after which TRULIC2107 refuses a
-    /// `DateTime` ordered against a number before this tier runs. Equality is
-    /// deliberately outside that rule — it lowers through one generic equality
-    /// for every type — so it still carries a literal into the encoder, which
-    /// is all this claim needs.
+    /// #789's analysis rule owns the site when both sides are governed scalars
+    /// (<c>DateTime == Integer</c>). The encoder's guard is not retired: the
+    /// direct discharge route still reaches it. Both tiers stay measured.
     /// </para>
     /// </summary>
     [Fact]
     public void ARefusalOverALiteral_NamesTheTrulicTypeNotTheZ3Sort()
     {
-        var run = Run("""
+        var source = """
             module Test.LiteralNaming
 
             pure Keep(dt: DateTime): DateTime
@@ -929,12 +932,15 @@ public class ProofRowTypeTests : IDisposable
             {
               return dt;
             }
-            """);
+            """;
 
-        var result = Single(run, "a_datetime_equals_five");
-        Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Contains("`Integer`", result.Message!, StringComparison.Ordinal);
-        Assert.DoesNotContain("`Int`", result.Message!, StringComparison.Ordinal);
+        var result = RefusedBelowAnalysis(
+            source, "a datetime equals five",
+            DiagnosticCodes.MismatchedScalarEquality);
+
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, result.Outcome);
+        Assert.Contains("`Integer`", result.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("`Int`", result.Detail, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -978,11 +984,15 @@ public class ProofRowTypeTests : IDisposable
     /// read `Sorts DateTime and Int are incompatible` — a solver error, not a
     /// reason. The tier now gives ONE answer for such a pair, at the merge, at
     /// an ordering, and here.
+    /// <para>
+    /// Analysis owns the site under #789; the encoder guard stays measured via
+    /// the direct-discharge route.
+    /// </para>
     /// </summary>
     [Fact]
     public void AnEqualityAcrossTwoSortsThatDoNotMeet_IsRefused()
     {
-        var run = Run("""
+        var source = """
             module Test.NoCommonSort
 
             pure Echo(n: Integer): Integer
@@ -995,12 +1005,15 @@ public class ProofRowTypeTests : IDisposable
             {
               return n;
             }
-            """);
+            """;
 
-        var result = Single(run, "a_datetime_equals_a_whole_number");
-        Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Contains("encodes no common sort", result.Message!, StringComparison.Ordinal);
-        Assert.Contains("`DateTime`", result.Message!, StringComparison.Ordinal);
+        var result = RefusedBelowAnalysis(
+            source, "a datetime equals a whole number",
+            DiagnosticCodes.MismatchedScalarEquality);
+
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, result.Outcome);
+        Assert.Contains("encodes no common sort", result.Detail, StringComparison.Ordinal);
+        Assert.Contains("`DateTime`", result.Detail, StringComparison.Ordinal);
     }
 
     /// <summary>

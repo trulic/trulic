@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -277,12 +278,12 @@ public class DeclaredEqualityGateTests : IDisposable
     }
 
     [Fact]
-    public void OperandsOfDifferentNumericWidths_StillCompareEqual()
+    public void OperandsOfDifferentNumericWidths_AreRefusedAtAnalysis()
     {
-        // `==` emits `TrulicEquality.AreEqual(l, r)`, so C# infers ONE type
-        // argument from two operands. The host operator promoted them instead.
-        // A width the inference resolves differently would answer `false` for
-        // equal numbers, and every row below would go red.
+        // Owner A (#789): identical declared bases only at ==/!=. Cross-width
+        // pairs that used to verify through host promotion refuse TRULIC2116.
+        // A whole literal against a Decimal still target-types and stays legal
+        // — that case is not this gate.
         WriteSource("widths.trulic", """
             module Test.MixedWidthGate
 
@@ -309,6 +310,27 @@ public class DeclaredEqualityGateTests : IDisposable
             {
               return a != b;
             }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var mismatches = run.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.MismatchedScalarEquality)
+            .ToList();
+        Assert.Equal(3, mismatches.Count);
+        Assert.Contains(mismatches, d => d.Message.Contains("Integer", StringComparison.Ordinal)
+            && d.Message.Contains("Int32", StringComparison.Ordinal));
+        Assert.Contains(mismatches, d => d.Message.Contains("Integer", StringComparison.Ordinal)
+            && d.Message.Contains("Decimal", StringComparison.Ordinal));
+        Assert.Contains(mismatches, d => d.Message.Contains("Int64", StringComparison.Ordinal)
+            && d.Message.Contains("Int32", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ADecimalEqualsAWholeLiteral_StillVerifies()
+    {
+        WriteSource("decimal-literal.trulic", """
+            module Test.DecimalLiteralGate
 
             pure DecimalVsWholeLiteral(a: Decimal): Boolean
               verify "a Decimal equals a whole literal" {
@@ -322,9 +344,6 @@ public class DeclaredEqualityGateTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         AssertAnalysisClean(run);
-        Assert.Equal(VerificationState.Verified, Row(run, "equals an Int32 of the same").State);
-        Assert.Equal(VerificationState.Verified, Row(run, "equals a Decimal of the same").State);
-        Assert.Equal(VerificationState.Verified, Row(run, "differs from an Int32 of another").State);
         Assert.Equal(VerificationState.Verified, Row(run, "equals_a_whole_literal").State);
     }
 

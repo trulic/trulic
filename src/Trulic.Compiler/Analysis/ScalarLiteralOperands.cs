@@ -6,10 +6,10 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// The string literals a comparison target-types against the OTHER operand
-/// (#794). <c>d &gt;= "180.00:00:00"</c> over a <c>Duration</c> reads the
-/// literal as a <c>Duration</c>. <c>x &gt;= 1</c> over a <c>Decimal</c> reads
-/// <c>1</c> as a number the same way.
+/// The literals a comparison target-types against the OTHER operand
+/// (#794, #789). <c>d &gt;= "180.00:00:00"</c> over a <c>Duration</c> reads
+/// the string as a <c>Duration</c>. <c>price == 0</c> over a <c>Decimal</c>
+/// reads <c>0</c> as a <c>Decimal</c> the same way.
 /// <para>
 /// The literal target-types in a <c>verify</c> row, a shape field, an
 /// <c>example</c> and a call argument. Only the binary operand missed, so this
