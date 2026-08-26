@@ -302,6 +302,108 @@ public class CalendarShiftLawTests
     }
 
     /// <summary>
+    /// The two endorsed idioms compose into a trap. <c>Of(0, 1, -1)</c> is the
+    /// end-of-period span, and the rejecting member tests the missing day
+    /// BEFORE the day component is applied — so it refuses for a label whose
+    /// asked-for answer exists.
+    /// </summary>
+    [Fact]
+    public void TheEndOfPeriodSpan_RefusesUnderTheRejectingMemberWhereTheAnswerExists()
+    {
+        var span = CalendarDuration.Of(0, 1, -1);
+
+        // 31 January: the month shift names 31 February, and 27 February — the
+        // day the span asks for — is never reached.
+        Assert.True(TrulicCalendar.Plus(new DateTime(2026, 1, 31), span).IsError);
+        Assert.Equal(
+            new DateTime(2026, 2, 27), TrulicCalendar.Clamp(new DateTime(2026, 1, 31), span));
+
+        var refused = EveryDay().Count(day => TrulicCalendar.Plus(day, span).IsError);
+        Assert.True(refused > 0,
+            "no start day in the swept domain refuses the end-of-period span, so the trap this "
+            + "pins is not reachable and the reference should stop naming it");
+    }
+
+    /// <summary>
+    /// <c>plusClamping</c> is NOT additive: shifting twice by one month is not
+    /// shifting once by two. Clamping loses the day, and the second shift has
+    /// no way back to it.
+    /// </summary>
+    [Fact]
+    public void AClampingShift_IsNotAdditive()
+    {
+        var start = new DateTime(2023, 1, 29);
+        Assert.Equal(
+            new DateTime(2023, 3, 28),
+            TrulicCalendar.Clamp(
+                TrulicCalendar.Clamp(start, CalendarDuration.OfMonths(1)),
+                CalendarDuration.OfMonths(1)));
+        Assert.Equal(
+            new DateTime(2023, 3, 29),
+            TrulicCalendar.Clamp(start, CalendarDuration.OfMonths(2)));
+
+        Assert.True(StepwiseDiffersFromDirect() > 0,
+            "no label in the swept domain distinguishes a stepwise shift from a direct one, so "
+            + "the reference's claim that the two differ has no witness");
+    }
+
+    /// <summary>The labels and month counts where two shifts of <c>n</c> months
+    /// do not agree with one shift of <c>2n</c>.</summary>
+    private static int StepwiseDiffersFromDirect() =>
+        EveryLabel().SelectMany(_ => MonthOffsets, (label, months) => (label, months))
+            .Count(c =>
+                TrulicCalendar.Clamp(
+                    TrulicCalendar.Clamp(c.label, CalendarDuration.OfMonths(c.months)),
+                    CalendarDuration.OfMonths(c.months))
+                != TrulicCalendar.Clamp(c.label, CalendarDuration.OfMonths(2L * c.months)));
+
+    /// <summary>
+    /// <c>plusClamping</c> is NOT invertible: a shift forward and the same
+    /// shift back does not return the label it started from.
+    /// </summary>
+    [Fact]
+    public void AClampingShift_IsNotInvertible()
+    {
+        var start = new DateTime(2023, 1, 29);
+        var there = TrulicCalendar.Clamp(start, CalendarDuration.OfMonths(1));
+        Assert.Equal(
+            new DateTime(2023, 1, 28), TrulicCalendar.Clamp(there, CalendarDuration.OfMonths(-1)));
+
+        var lost = EveryLabel().SelectMany(_ => MonthOffsets, (label, months) => (label, months))
+            .Count(c => TrulicCalendar.Clamp(
+                TrulicCalendar.Clamp(c.label, CalendarDuration.OfMonths(c.months)),
+                CalendarDuration.OfMonths(-c.months)) != c.label);
+        Assert.True(lost > 0,
+            "no label in the swept domain fails to return, so the reference's claim that the "
+            + "member is not invertible has no witness");
+    }
+
+    /// <summary>
+    /// <c>calendarDurationUntil</c> is NOT antisymmetric: the span back is not
+    /// the span out negated, because each is measured from its own start.
+    /// </summary>
+    [Fact]
+    public void ASpanBetweenTwoDays_IsNotTheNegationOfTheSpanBack()
+    {
+        var from = new DateTime(2023, 1, 1);
+        var to = new DateTime(2022, 11, 2);
+        Assert.Equal(CalendarDuration.Of(0, -1, -29), TrulicCalendar.Between(from, to));
+        Assert.Equal(CalendarDuration.Of(0, 1, 30), TrulicCalendar.Between(to, from));
+
+        var asymmetric = EveryDay().SelectMany(_ => Offsets, (day, offset) => (day, offset))
+            .Count(c =>
+            {
+                var other = c.day.AddDays(c.offset);
+                var there = TrulicCalendar.Between(c.day, other);
+                var back = TrulicCalendar.Between(other, c.day);
+                return there.Months != -back.Months || there.Days != -back.Days;
+            });
+        Assert.True(asymmetric > 0,
+            "no pair in the swept domain breaks antisymmetry, so the reference's claim that it "
+            + "does not hold has no witness");
+    }
+
+    /// <summary>
     /// A year is twelve months, so the two spellings of one span are one value.
     /// </summary>
     [Fact]

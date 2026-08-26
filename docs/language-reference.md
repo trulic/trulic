@@ -1062,7 +1062,11 @@ computed.
 
 The three arguments of `Of` need not agree in sign, and mixing them is how an
 end-of-period boundary is stated: `CalendarDuration.Of(0, 1, -1)` is "the day
-before the same day next month". `.text` renders a span in ISO 8601 —
+before the same day next month". **Write that span with `plusClamping`.** The
+rejecting member tests the missing day BEFORE the day component is applied, so
+31 January plus `Of(0, 1, -1)` refuses: the month shift names 31 February, and
+the day the author asked for — 27 February — is never reached. Each statement
+is true on its own and the composition is the trap. `.text` renders a span in ISO 8601 —
 `P1Y2M3D`, and `P0D` for a span of nothing. The surface is closed on the
 `CalendarDuration.` spelling exactly as the `Zone.` one is: those three
 constructors plus `.text`, and every other member there is `TRULIC2110`.
@@ -1115,6 +1119,17 @@ day matters, take it from the value you meant.
 
 It is not the inverse of `plus` on either receiver: the span from 31 January to
 28 February is one month, and one month from 31 January names no date.
+
+**Two more laws do not hold, and the silence above is not a promise that they
+do.** `plusClamping` is neither ADDITIVE nor INVERTIBLE: 29 January shifted a
+month at a time lands on 28 March, while one shift of two months lands on 29
+March, and a month forward then a month back lands on 28 January. So a schedule
+built one period at a time drifts from one measured from its anchor — 31 January
+chained monthly gives 28 February then 28 March, where shifting from the anchor
+gives 31 March. And `a.calendarDurationUntil(b)` is not ANTISYMMETRIC: the span
+back is not the span out negated, because each is measured from its own start.
+All three are swept in `CalendarShiftLawTests`. Clamping is what makes them
+fail, and it is the price of a total member.
 
 ```trulic emit
 module Billing.Anniversary

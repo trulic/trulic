@@ -56,6 +56,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`CalendarShiftLawTests.EverySpanBetweenTwoLabels_TakesTheFirstToTheSecondsDay`).
   It is NOT the inverse of `plus` on either receiver: the span from 31 January
   to 28 February is one month, and one month from 31 January names no date.
+  **`plusClamping` is neither additive nor invertible, and
+  `calendarDurationUntil` is not antisymmetric.** Clamping loses the day, so a
+  schedule built one period at a time drifts from one measured from its anchor,
+  and the span back is not the span out negated. §3.1 states all three beside
+  the law that does hold, and `CalendarShiftLawTests` sweeps them — an unstated
+  non-law reads as an assurance next to a stated one.
+  **The end-of-period span composes into a trap.** `plus` tests the missing day
+  BEFORE the day component is applied, so 31 January plus `Of(0, 1, -1)`
+  refuses even though 27 February is what the span asks for and it exists.
+  Write that span with `plusClamping`.
   **A span whose months are zero is still a span**, and there is no day-only
   shortcut. `a.daysUntil(b)` counts days, is total and exact, and the proof tier
   discharges it (#796).
