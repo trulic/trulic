@@ -1855,7 +1855,15 @@ public static class ExpressionEmitter
     /// <summary>How one compile-time constructor lowers: the argument count it
     /// requires (<c>null</c> accepts any, which is what the <c>Bytes</c> forms
     /// want) and the emitted C# built from the already-emitted arguments.</summary>
-    private sealed record IntrinsicConstructor(int? Arity, Func<IReadOnlyList<string>, string> Lower);
+    /// <param name="Denotes">
+    /// The built-in scalar a call of this constructor is a VALUE of, or null
+    /// where no one scalar name answers — <c>List.Repeat</c> returns a generic
+    /// list. It is here rather than in a second table because "is this call an
+    /// intrinsic" already has one answer, and "what is it a value of" is the
+    /// same question asked by the binder (#798).
+    /// </param>
+    private sealed record IntrinsicConstructor(
+        int? Arity, Func<IReadOnlyList<string>, string> Lower, string? Denotes = null);
 
     /// <summary>
     /// The compile-time constructors, keyed by the exact two-segment target that
@@ -1873,22 +1881,26 @@ public static class ExpressionEmitter
     private static readonly Dictionary<(string Head, string Member), IntrinsicConstructor> IntrinsicConstructors = new()
     {
         [("List", "Repeat")] = new(2, args => $"TrulicList.Repeat({args[0]}, {args[1]})"),
-        [("Bytes", "FromHex")] = new(null, args => $"System.Convert.FromHexString({SoleArgument(args)})"),
-        [("Bytes", "FromString")] = new(null, args => $"System.Text.Encoding.UTF8.GetBytes({SoleArgument(args)})"),
+        [("Bytes", "FromHex")] = new(
+            null, args => $"System.Convert.FromHexString({SoleArgument(args)})", "Bytes"),
+        [("Bytes", "FromString")] = new(
+            null, args => $"System.Text.Encoding.UTF8.GetBytes({SoleArgument(args)})", "Bytes"),
         // The zone constructors (#795, ADR-0029). `FixedOffset` is total and
         // machine-independent. `Of` names a zone of the bundled release, and
         // `BuiltInConstructorAnalyzer` has already checked that the release
         // carries it — so the emitted call is the one that never gives null.
-        [("Zone", "FixedOffset")] = new(2, args => $"Zone.FixedOffset({args[0]}, {args[1]})"),
-        [("Zone", "Of")] = new(1, args => $"Zone.Named({args[0]})"),
+        [("Zone", "FixedOffset")] = new(
+            2, args => $"Zone.FixedOffset({args[0]}, {args[1]})", "Zone"),
+        [("Zone", "Of")] = new(1, args => $"Zone.Named({args[0]})", "Zone"),
         // The calendar-span constructors (#798, ADR-0029). The host names two
         // of them differently, because the struct reads its counts back
         // through properties of those names.
         [("CalendarDuration", "Of")] = new(
-            3, args => $"CalendarDuration.Of({args[0]}, {args[1]}, {args[2]})"),
+            3, args => $"CalendarDuration.Of({args[0]}, {args[1]}, {args[2]})", "CalendarDuration"),
         [("CalendarDuration", "Months")] = new(
-            1, args => $"CalendarDuration.OfMonths({args[0]})"),
-        [("CalendarDuration", "Days")] = new(1, args => $"CalendarDuration.OfDays({args[0]})"),
+            1, args => $"CalendarDuration.OfMonths({args[0]})", "CalendarDuration"),
+        [("CalendarDuration", "Days")] = new(
+            1, args => $"CalendarDuration.OfDays({args[0]})", "CalendarDuration"),
     };
 
     /// <summary>The `Bytes` constructors take one argument; any other count
@@ -1905,6 +1917,25 @@ public static class ExpressionEmitter
     /// </summary>
     internal static IReadOnlyCollection<(string Head, string Member)> IntrinsicConstructorNames { get; } =
         new ReadOnlyCollection<(string, string)>([.. IntrinsicConstructors.Keys]);
+
+    /// <summary>
+    /// The built-in scalar a call of <c>head.member</c> with
+    /// <paramref name="arguments"/> arguments is a value of, or null when this
+    /// emitter lowers no such constructor, when the count disagrees, or when
+    /// no one scalar name answers.
+    /// <para>
+    /// Published so the BINDER reads the same table the lowering does. A
+    /// spelling the emitter turns into a value of a scalar, and the binder
+    /// cannot type, is a program where every rule needing both operands
+    /// determined goes silent and the author meets the host's CS0019 instead
+    /// (#798).
+    /// </para>
+    /// </summary>
+    internal static string? IntrinsicConstructorDenotes(string head, string member, int arguments) =>
+        IntrinsicConstructors.TryGetValue((head, member), out var constructor)
+        && (constructor.Arity is null || constructor.Arity == arguments)
+            ? constructor.Denotes
+            : null;
 
     /// <summary>The compile-time constructor this call names, or <c>null</c>.</summary>
     private static IntrinsicConstructor? IntrinsicConstructorFor(CallExpr call) =>

@@ -460,48 +460,10 @@ public class OperandTypeGridTests
             return TargetTyped(pair);
         }
 
-        if (feed == "literal" && SpellingsTheBinderDoesNotType.Contains(left))
-        {
-            return Breaks(HostSlotCode(position), "slot-value-untypeable", UntypedSpelling);
-        }
-
         return Breaks(
             "rejected " + DiagnosticCodes.ScalarSlotTypeMismatch, "slot-type-mismatch",
             SlotRuleRefusal);
     }
-
-    /// <summary>What the host says at a slot position when no Trulic rule
-    /// answers: an assignment and an argument fail with different codes, and a
-    /// cell that moves between them says something new about the emitted
-    /// shape.</summary>
-    private static string HostSlotCode(string position) => position switch
-    {
-        "callee-return" or "body-let" or "transition-update" => "invariant-violation CS0029",
-        "callee-argument" or "verify-row-slot" or "construction-field" or "example-value" =>
-            "invariant-violation CS1503",
-        _ => throw new ArgumentOutOfRangeException(nameof(position), position, "No slot code"),
-    };
-
-    /// <summary>
-    /// The names whose <c>literal</c> feed is a spelling
-    /// <c>ExpressionTypes.ResolveDeclaredType</c> does not resolve — a static
-    /// member access (<c>Zone.Utc</c>) and an intrinsic constructor
-    /// (<c>Bytes.FromHex(…)</c>). The slot rule needs a positive determination
-    /// on the VALUE, so it declines there and the host answers.
-    /// <para>
-    /// Recorded as its own family rather than folded into the host-refusal
-    /// ones. "The rule declined" and "the rule does not exist" are different
-    /// claims, and only a separate count notices the day the binder learns
-    /// these two spellings — at which point these cells become TRULIC2115 like
-    /// every other unaccepted pair.
-    /// </para>
-    /// </summary>
-    private static readonly HashSet<string> SpellingsTheBinderDoesNotType =
-        new(StringComparer.Ordinal) { "Bytes", "Zone", "CalendarDuration" };
-
-    private static readonly Reason UntypedSpelling = new Defect(
-        835,
-        "the binder resolves no type for this value's spelling, so the slot rule declines and the host answers");
 
     /// <summary>
     /// An accepted pair at a declared slot or a branch merge, separating the
@@ -512,8 +474,21 @@ public class OperandTypeGridTests
             ? Clean("accepted-inventing-a-zone", Because.HostInventedAZone, InventedZone)
             : Clean("accepted", Because.HostAccepted);
 
-    private static string LiteralTextFamily(string refusal) =>
+    internal static string LiteralTextFamily(string refusal) =>
         "literal-text-" + refusal.Split(' ')[1];
+
+    /// <summary>
+    /// The refusal a bare literal of <paramref name="valueType"/> draws when it
+    /// target-types to a <paramref name="slotType"/>, or null when the text
+    /// names a value of it. Published so the temporal grid reads the same
+    /// table: a string literal target-types at a COMPARISON too (#794), so the
+    /// two grids must not disagree about what `"abc"` means at a `Date`.
+    /// </summary>
+    internal static string? LiteralTextRefusalFor(string valueType, string slotType) =>
+        LiteralAtASlot.TryGetValue($"{valueType}|{slotType}", out var refusal)
+        && !string.Equals(refusal, "clean", StringComparison.Ordinal)
+            ? refusal
+            : null;
 
     // ---------------------------------------------------------------------
     // The derived baseline's two conditions: a named issue per non-clean cell,
@@ -710,8 +685,7 @@ public class OperandTypeGridTests
             ["accepted-inventing-a-zone"] = 12,
             ["literal-target-typed"] = 32,
             ["not-classified-here"] = 1280,
-            ["slot-type-mismatch"] = 8017,
-            ["slot-value-untypeable"] = 315,
+            ["slot-type-mismatch"] = 8332,
             ["merge-common-type"] = 1356,
             ["equality-bytes-result"] = 56,
             ["equality-bytes-result-string-expectation"] = 4,
@@ -1038,50 +1012,22 @@ public class OperandTypeGridTests
             + $"{left} -> {right}.");
     }
 
+    /// <summary>
+    /// Every name spelled by a construction. The <c>slot-value-untypeable</c>
+    /// carve-out this theory used to take is gone: the binder reads the
+    /// emitter's own compile-time-constructor table now, so
+    /// <c>Bytes.FromHex(…)</c>, <c>Zone.Utc</c> and
+    /// <c>CalendarDuration.Months(n)</c> all resolve and the slot rule answers
+    /// for them (#798). This theory is what says so — each one's literal feed
+    /// must classify exactly like its call feed.
+    /// </summary>
     public static TheoryData<string, string, string> ConstructionSpelledCells()
     {
         var data = new TheoryData<string, string, string>();
-        foreach (var left in OperandTypeGrid.Names
-            .Where(n => !BareLiteralNames.Contains(n))
-            .Where(n => !SpellingsTheBinderDoesNotType.Contains(n)))
+        foreach (var left in OperandTypeGrid.Names.Where(n => !BareLiteralNames.Contains(n)))
         foreach (var right in OperandTypeGrid.Names)
             data.Add("callee-return", left, right);
         return data;
-    }
-
-    /// <summary>
-    /// The two names the theory above excludes, and the measurement that makes
-    /// the exclusion checkable rather than a convenience.
-    /// <para>
-    /// <c>Zone.Utc</c> is a static member access and <c>Bytes.FromHex(…)</c> an
-    /// intrinsic constructor, and <c>ExpressionTypes.ResolveDeclaredType</c>
-    /// resolves neither. So the slot rule declines on the literal feed and
-    /// refuses on the call feed, where the callee's declared return type
-    /// answers. Their cells still coincide in every other respect — the
-    /// difference is the RULE reaching one and not the other, which is what
-    /// <c>slot-value-untypeable</c> counts.
-    /// </para>
-    /// <para>
-    /// Asserted as a DIFFERENCE, so the day the binder learns those two
-    /// spellings this fails and asks for the exclusion to be removed rather
-    /// than leaving a stale carve-out behind.
-    /// </para>
-    /// </summary>
-    [Theory]
-    [InlineData("Bytes")]
-    [InlineData("Zone")]
-    public void ASpellingTheBinderDoesNotType_ClassifiesUnlikeItsCallFeed(string left)
-    {
-        // A slot the name does not fit, so the rule has something to say.
-        const string right = "Boolean";
-
-        var asLiteral = InvariantClassifier.ClassifySources(
-            OperandTypeGrid.Build("callee-return", left, right, "literal")).Render();
-        var asCall = InvariantClassifier.ClassifySources(
-            OperandTypeGrid.Build("callee-return", left, right, "call")).Render();
-
-        Assert.Equal("invariant-violation [CS0029]", asLiteral);
-        Assert.Equal($"rejected [{DiagnosticCodes.ScalarSlotTypeMismatch}]", asCall);
     }
 
     // ---------------------------------------------------------------------

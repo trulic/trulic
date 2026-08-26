@@ -88,7 +88,10 @@ internal static class ExpressionTypes
                 if (q.Parts[q.Parts.Count - 1] == "text")
                     return Synthesised("String", analysis);
                 if (!scope.TryGetValue(q.Parts[0], out var cur))
-                    return VariantValueUnion(q.Parts, analysis);
+                {
+                    return BuiltInConstructed(q, analysis)
+                        ?? VariantValueUnion(q.Parts, analysis);
+                }
                 for (var i = 1; i < q.Parts.Count; i++)
                 {
                     var next = ResolveMember(cur, q.Parts[i], analysis);
@@ -97,6 +100,16 @@ internal static class ExpressionTypes
                 }
                 return cur;
             }
+            // A compile-time CONSTRUCTOR call — `CalendarDuration.Months(n)`,
+            // `Zone.FixedOffset(h, m)`, `Bytes.FromHex("00ff")`. Ordered before
+            // the reading below because it is the narrower case, and asked of
+            // the emitter's own lowering table so the type a consumer reads and
+            // the value the emitter builds cannot disagree.
+            case CallExpr { Target: QualifiedIdentifierExpr ctor } ctorCall
+                when !scope.ContainsKey(ctor.Parts[0])
+                     && IntrinsicConstructed(ctor, ctorCall.Arguments.Count, analysis)
+                         is { } constructed:
+                return constructed;
             case CallExpr { Target: QualifiedIdentifierExpr ct } when !scope.ContainsKey(ct.Parts[0]):
             {
                 // One syntactic shape, two readings: a payload variant
@@ -219,6 +232,48 @@ internal static class ExpressionTypes
     /// </summary>
     private static string? Synthesised(string? builtIn, ModuleAnalysis analysis) =>
         builtIn is not null && analysis.RebindsBuiltInName(builtIn) ? null : builtIn;
+
+    /// <summary>
+    /// The built-in scalar a bare <c>&lt;BuiltIn&gt;.&lt;Member&gt;</c> VALUE
+    /// spelling denotes — <c>Zone.Utc</c> — or null when the path names no such
+    /// value. <see cref="BuiltInConstructors"/> owns that surface. A
+    /// constructor written as a value declines: it is a program
+    /// <see cref="BuiltInConstructorAnalyzer"/> refuses, and typing one would
+    /// answer for a value the language never builds.
+    /// </summary>
+    private static string? BuiltInConstructed(
+        QualifiedIdentifierExpr path, ModuleAnalysis analysis)
+    {
+        if (path.Parts.Count != 2) return null;
+        if (BuiltInConstructors.Named(path.Parts[0], path.Parts[1]) is not { IsValue: true })
+            return null;
+        return NoCompetingCallee(path, path.Parts[0], analysis);
+    }
+
+    /// <summary>
+    /// The scalar a compile-time constructor CALL is a value of, read from
+    /// <see cref="CodeGen.ExpressionEmitter.IntrinsicConstructorDenotes"/> —
+    /// the one table that already answers "is this call an intrinsic", so the
+    /// binder's reading and the emitter's lowering come from one place.
+    /// </summary>
+    private static string? IntrinsicConstructed(
+        QualifiedIdentifierExpr path, int arity, ModuleAnalysis analysis)
+    {
+        if (path.Parts.Count != 2) return null;
+        var denoted = CodeGen.ExpressionEmitter.IntrinsicConstructorDenotes(
+            path.Parts[0], path.Parts[1], arity);
+        return denoted is null ? null : NoCompetingCallee(path, denoted, analysis);
+    }
+
+    /// <summary>
+    /// <paramref name="denoted"/>, unless a qualified FUNCTION of the same
+    /// spelling is a competing claim — the resolver picks no reading between
+    /// two, the same rule the variant arm below applies — or the module rebinds
+    /// the built-in name.
+    /// </summary>
+    private static string? NoCompetingCallee(
+        QualifiedIdentifierExpr path, string denoted, ModuleAnalysis analysis) =>
+        analysis.CallReturnTypeName(path) is not null ? null : Synthesised(denoted, analysis);
 
     /// <summary>
     /// The union/error type a two-segment variant VALUE
