@@ -433,9 +433,8 @@ internal static class ExpressionTypes
 
     /// <summary>
     /// A numeric literal, including a single unary negation
-    /// (<c>-7</c> / <c>-1.5</c>). Slots target-type the same way for both;
-    /// leaving the negated form as bare <c>Integer</c> is how
-    /// <c>(7) == -7</c> over an <c>Int32</c> verify row refused under #789.
+    /// (<c>-7</c> / <c>-1.5</c>). Slots target-type the same way for both —
+    /// <c>ANegatedNumericLiteral_TargetTypesOnAVerifyRow</c>.
     /// </summary>
     private static LiteralExpr? AsNumericLiteral(AstNode node) => node switch
     {
