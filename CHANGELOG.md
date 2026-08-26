@@ -129,9 +129,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a row that does not hold fails the build. The gate stopped at Roslyn
   before, so a documented rule could carry rows stating its behaviour, have
   them compile, and never have them evaluated — change the behaviour and the
-  prose beside the rows went false while CI stayed green. A block that runs no
-  rows says so with a `no-verify` flag; the executed set, the opt-outs, and the
-  count of documented `verify` blocks the gate does not reach are each pinned.
+  prose beside the rows went false while CI stayed green. An `emit` block whose
+  rows cannot run says so with a `no-verify` flag, and no block needs one
+  today. The executed set, the row count, the whole-module claims the gate
+  deliberately leaves out, and the count of documented `verify` blocks outside
+  `emit` altogether are each pinned.
 
 ### Changed (breaking)
 

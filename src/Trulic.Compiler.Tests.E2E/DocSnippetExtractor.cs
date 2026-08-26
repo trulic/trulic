@@ -45,14 +45,17 @@ public sealed record DocSnippet(
 
     /// <summary>
     /// A block opts OUT of having its <c>verify</c> rows executed with a
-    /// <c>no-verify</c> flag (<c>```trulic emit no-verify</c>). Only meaningful
-    /// on an <c>emit</c>-gated block, because that is the only population whose
-    /// rows run.
+    /// <c>no-verify</c> flag (<c>```trulic emit no-verify</c>), under the
+    /// opt-out policy in ADR-0017. Only meaningful on an <c>emit</c>-gated
+    /// block, because that is the only population whose rows run.
     /// <para>
-    /// The flag exists so the opt-out is a statement rather than an absence. A
-    /// block that shows no rows, or whose rows cannot run in the gate's
-    /// environment, would otherwise leave the execution set by simply not being
-    /// in it — the silent-skip shape the execution gate exists to remove (#866).
+    /// Carrying no rows is not on its own a reason to take the flag: a block
+    /// shows no rows because nobody wrote any, so accepting that lets any block
+    /// leave the executed set by deleting its rows. The reason has to be that
+    /// the rows CANNOT run — external state, or a deliberately-broken teaching
+    /// example. No block in the corpus carries it today, which
+    /// <c>DocsSnippetsCompilationTests.VerifyExecutionOptOuts_AreExactlyTheExpectedSet</c>
+    /// asserts.
     /// </para>
     /// </summary>
     public bool SkipsVerifyExecution => HasFlag("no-verify");
@@ -67,9 +70,14 @@ public sealed record DocSnippet(
         Code.Split('\n').Any(line =>
         {
             var trimmed = line.TrimStart();
-            return trimmed.StartsWith("verify", StringComparison.Ordinal)
-                && trimmed.Length > "verify".Length
-                && char.IsWhiteSpace(trimmed["verify".Length]);
+            if (!trimmed.StartsWith("verify", StringComparison.Ordinal) || trimmed.Length == "verify".Length)
+                return false;
+            // The terminator is "not an identifier character", not "whitespace":
+            // the lexer separates the keyword from the label, so `verify"a label"`
+            // parses, and a whitespace test would drop such a block out of this
+            // measured population without failing anything.
+            var next = trimmed["verify".Length];
+            return !char.IsLetterOrDigit(next) && next != '_';
         });
 
     /// <summary>

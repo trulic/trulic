@@ -3227,7 +3227,7 @@ pure Timeliness(booking: Booking, cutoff: Integer): String
 
 Guards are pure functions of already-bound values. **Capability access (`Moment`, `CauseId`) is forbidden inside a guard** — a capability read would make arm order observable and defeat the reorderability the ordered-first-match rule relies on. Bind the capability in a `let` before the match and reference the binding:
 
-```trulic emit no-verify
+```trulic emit
 module Docs.BookingNow
 
 union Slot {
@@ -3237,6 +3237,11 @@ union Slot {
 
 contextual Timeliness(slot: Slot): String
     using [Moment]
+    verify "the bound capability decides the arm" {
+        (Slot.Confirmed(Instant("2026-01-02T00:00:00Z")), moment: "2026-01-01T00:00:00Z") == "late"
+        (Slot.Confirmed(Instant("2025-12-31T00:00:00Z")), moment: "2026-01-01T00:00:00Z") == "ontime"
+        (Slot.Pending, moment: "2026-01-01T00:00:00Z") == "ontime"
+    }
 {
     let now = Moment;                              // bind once, in the body
     return match slot {

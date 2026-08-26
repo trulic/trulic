@@ -32,12 +32,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// enforces instead of asserting it in prose nothing re-reads (#859).
 /// </para>
 /// <para>
-/// An <c>emit</c>-gated block's <c>verify</c> rows are also EXECUTED, and a row
-/// that does not hold fails the gate (#866). Compilation cannot reach a row's
-/// verdict — a row asserts a value — so without this the language's own
-/// verification vocabulary sat in the reference manual unable to report a
-/// failure. A block whose rows are not executed says so with a
-/// <c>no-verify</c> flag.
+/// An <c>emit</c>-gated block's rows are also EXECUTED — the rule and its
+/// reason are stated in ADR-0017, and a block whose rows cannot run says so
+/// with a <c>no-verify</c> flag (#866).
 /// </para>
 /// </summary>
 public class DocsSnippetsCompilationTests
@@ -298,20 +295,18 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Billing.Anniversary",
         "docs/language-reference.md#Billing.Windows",
         "docs/language-reference.md#Docs.Booking",
+        "docs/language-reference.md#Docs.BookingNow",
         "docs/language-reference.md#Docs.ContextualVerification",
     ];
 
     /// <summary>
-    /// The doc locations carrying <c>no-verify</c>. One today:
-    /// <c>Docs.BookingNow</c> shows where a capability is bound so a guard can
-    /// read it, and deliberately shows no verification, so it declares no rows
-    /// to run — which the compiler reports as TRULIC3001, an error that aborts
-    /// the verify pipeline before any row executes.
+    /// The doc locations carrying <c>no-verify</c>: none. The flag is the way
+    /// an executed block states that its rows cannot run (ADR-0017), and no
+    /// block in the corpus has that reason — every <c>emit</c> block's rows
+    /// execute. An empty set is the honest value, and this pin is what makes a
+    /// future entry a stated decision rather than a quiet one.
     /// </summary>
-    private static readonly string[] ExpectedVerifyExecutionOptOuts =
-    [
-        "docs/language-reference.md#Docs.BookingNow",
-    ];
+    private static readonly string[] ExpectedVerifyExecutionOptOuts = [];
 
     [Fact]
     public void VerifyExecutedBlocks_AreExactlyTheExpectedSet()
@@ -357,57 +352,45 @@ public class DocsSnippetsCompilationTests
     [Fact]
     public void EveryExecutedSnippet_VerifyRowsHold()
     {
-        // `compile check` proves the source is well-formed and the emit gate
-        // proves the generated C# builds. Neither reaches a `verify` row's
-        // VERDICT, because a row asserts a value. So a documented rule could
-        // carry rows stating its behaviour, have them compile, and never have
-        // them evaluated — the rows were decorative (#866). Running them is
-        // what makes the reference manual's own verification vocabulary able to
-        // report a failure.
-        var root = GoldenFile.RepoRoot();
+        // Compilation cannot reach a row's verdict, because a row asserts a
+        // value (ADR-0017 — a `verify` row in a doc is executed, not compiled).
         var failures = new StringBuilder();
-        var executedRows = 0;
+        var authoredRows = 0;
 
-        foreach (var snippet in ExecutedSnippets(root))
+        foreach (var (snippet, run) in ExecutedRuns.Value)
         {
-            var where = $"{snippet.RelativePath}: block #{snippet.BlockIndex} (opens at line {snippet.StartLine})";
-            var prepared = DocSnippetChecker.Prepare(snippet.Code);
-            var (module, _) = TrulicParser.TryParse(prepared);
-            if (module is null)
+            var where = Where(snippet);
+            if (run is null)
             {
                 failures.AppendLine($"{where} — could not be parsed for verification.");
                 continue;
             }
 
-            var run = RunSnippet(module.Name, prepared);
-
-            // Any error diagnostic aborts VerifyRunner before a single row
-            // executes, and an aborted run yields zero results — which reads
-            // exactly like a snippet with nothing to check. The codes
-            // DocSnippetChecker forgives a fragment (TRULIC3001, TRULIC3005, …)
-            // are errors too, so they abort as well: an executed block cannot
-            // be a fragment.
+            // Errors are reported whether or not rows ran. The two gates in
+            // VerifyRunner return no results at all, so an aborted run reads
+            // exactly like a snippet with nothing to check; the phases after
+            // execution keep their results, and those rows still owe a verdict.
             var errors = run.Diagnostics
                 .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
                 .ToList();
             if (errors.Count > 0)
             {
-                failures.AppendLine($"{where} — `compile verify` reported errors, so no row ran:");
+                failures.AppendLine($"{where} — `compile verify` reported errors:");
                 foreach (var d in errors)
                     failures.AppendLine($"    {d.Code} @ {d.Location.Line}:{d.Location.Column}: {d.Message}");
-                continue;
             }
 
-            var rows = VerifyRows(run).ToList();
+            var rows = AuthoredRows(run).ToList();
             if (rows.Count == 0)
             {
-                failures.AppendLine(
-                    $"{where} — is in the executed set and produced no `verify` row. "
-                    + "Add rows, or mark the block `no-verify` and enumerate it.");
+                failures.AppendLine(errors.Count > 0
+                    ? $"{where} — no row ran; an error above aborted the run before execution."
+                    : $"{where} — is in the executed set and produced no row. "
+                      + "Add rows, or mark the block `no-verify` and enumerate it.");
                 continue;
             }
 
-            executedRows += rows.Count;
+            authoredRows += rows.Count;
             foreach (var row in rows.Where(r => r.State != VerificationState.Verified))
             {
                 failures.AppendLine(
@@ -421,17 +404,51 @@ public class DocsSnippetsCompilationTests
         }
 
         Assert.True(failures.Length == 0,
-            "Documentation blocks marked ```trulic emit must have their `verify` rows hold. "
-            + "The prose beside a failing row is describing behaviour the toolchain no longer "
-            + $"has.\n\n{failures}");
+            "Documentation blocks marked ```trulic emit must have their rows hold. "
+            + "The prose beside a failing row is describing behaviour the toolchain no "
+            + $"longer has.\n\n{failures}");
 
         // The loop above passes vacuously on an empty executed set, and the set
         // pin counts BLOCKS. A row deleted from a block that still has others
         // is invisible to both. This is the row-level count.
-        Assert.True(executedRows == 18,
-            $"{executedRows} verify rows executed, expected 18. A documented example "
+        Assert.True(authoredRows == 21,
+            $"{authoredRows} rows executed, expected 21. A documented example "
             + "gained or lost rows: update the number, and check the block still "
             + "demonstrates what the prose beside it claims.");
+    }
+
+    [Fact]
+    public void ClaimsBesideTheRows_AreCountedNotHidden()
+    {
+        // An executed snippet also produces whole-module VCs (ADR-0003), and
+        // this gate deliberately holds a document to its own rows: a
+        // synthesised claim is not something the document says. Discarding them
+        // silently is the other half of that choice, and it is the half that
+        // reports green — `Commerce.Orders` carries a Refused
+        // check-satisfiability VC, and a refusal is warning-severity, so the
+        // error filter drops it a second time. Counting them by state keeps the
+        // scope exactly as chosen and stops it reading as clean.
+        var claims = ExecutedRuns.Value
+            .Where(r => r.Run is not null)
+            .SelectMany(r => r.Run!.Results)
+            .Where(r => r.Claim != ModuleVcClaim.None)
+            .ToList();
+
+        var byState = claims.GroupBy(r => r.State).ToDictionary(g => g.Key, g => g.Count());
+        int Count(VerificationState state) => byState.TryGetValue(state, out var n) ? n : 0;
+
+        // Failed is a defect the generator found in a documented module and
+        // Unverified is one it could not settle. Neither is an accepted limit,
+        // so they are asserted at zero rather than counted.
+        Assert.Equal(0, Count(VerificationState.Failed));
+        Assert.Equal(0, Count(VerificationState.Unverified));
+
+        // Refused is the toolchain declining out loud, and one does today:
+        // `Commerce.Orders`' `vc.check.Email`, because the check-satisfiability
+        // encoder does not encode a call expression.
+        Assert.Equal(1, Count(VerificationState.Refused));
+        Assert.Equal(1, Count(VerificationState.Verified));
+        Assert.Equal(2, claims.Count);
     }
 
     [Fact]
@@ -447,15 +464,55 @@ public class DocsSnippetsCompilationTests
         var executed = ExecutedSnippets(all).ToHashSet();
         var unexecuted = all.Where(s => s.DeclaresVerifyRows && !executed.Contains(s)).ToList();
 
+        // Each category reads its own flag rather than being the residual of
+        // the others, so the four may overlap or leave a gap — which is what
+        // makes the total below a cross-check rather than an identity.
         var ignored = unexecuted.Count(s => s.IsIgnored);
-        var demonstratesFailure = unexecuted.Count(s => !s.IsIgnored && s.DemonstratedFailure is not null);
-        var checkedOnly = unexecuted.Count - ignored - demonstratesFailure;
+        var demonstratesFailure = unexecuted.Count(s => s.DemonstratedFailure is not null);
+        var optedOut = unexecuted.Count(s => s.SkipsVerifyExecution);
+        var checkedOnly = unexecuted.Count(s =>
+            !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
         Assert.Equal(26, ignored);
         Assert.Equal(1, demonstratesFailure);
+        Assert.Equal(0, optedOut);
         Assert.Equal(9, checkedOnly);
         Assert.Equal(36, unexecuted.Count);
+        Assert.Equal(unexecuted.Count, ignored + demonstratesFailure + optedOut + checkedOnly);
     }
+
+    private static string Where(DocSnippet snippet) =>
+        $"{snippet.RelativePath}: block #{snippet.BlockIndex} (opens at line {snippet.StartLine})";
+
+    /// <summary>
+    /// The rows the document's author WROTE — <c>verify</c>, <c>proof</c> and
+    /// <c>conjecture</c> — which is what <see cref="ModuleVcClaim.None"/>
+    /// selects. The whole-module VCs a run also produces carry a claim and are
+    /// counted by <see cref="ClaimsBesideTheRows_AreCountedNotHidden"/>.
+    /// <para>
+    /// Nothing here reads an entry NAME. The dispatcher prefixes a proof row
+    /// with <c>proof_</c>, and so is a verify row on a function someone spelled
+    /// <c>proof_Something</c>; classifying by that prefix would drop a real
+    /// row's verdict on a name collision.
+    /// </para>
+    /// </summary>
+    private static IEnumerable<VerificationResult> AuthoredRows(VerifyRun run) =>
+        run.Results.Where(r => r.Claim == ModuleVcClaim.None);
+
+    /// <summary>
+    /// The executed set, run once and shared: each snippet is a full in-process
+    /// pipeline, and the tests above ask different questions of the same run. A
+    /// snippet that will not parse carries a null run rather than dropping out.
+    /// </summary>
+    private static readonly Lazy<IReadOnlyList<(DocSnippet Snippet, VerifyRun? Run)>> ExecutedRuns =
+        new(() => ExecutedSnippets(GoldenFile.RepoRoot())
+            .Select(snippet =>
+            {
+                var prepared = DocSnippetChecker.Prepare(snippet.Code);
+                var (module, _) = TrulicParser.TryParse(prepared);
+                return (snippet, module is null ? null : RunSnippet(module.Name, prepared));
+            })
+            .ToList());
 
     /// <summary>
     /// One snippet through the shipped <c>compile verify</c> pipeline. The
@@ -481,17 +538,6 @@ public class DocsSnippetsCompilationTests
             catch (UnauthorizedAccessException) { }
         }
     }
-
-    /// <summary>
-    /// The <c>verify</c> rows of a run. A module VC carries a
-    /// <see cref="ModuleVcClaim"/>; a proof or conjecture row carries none but
-    /// is named by its prefix. What is left is what the doc author wrote.
-    /// </summary>
-    private static IEnumerable<VerificationResult> VerifyRows(VerifyRun run) =>
-        run.Results.Where(r =>
-            r.Claim == ModuleVcClaim.None
-            && !r.EntryName.StartsWith("proof_", StringComparison.Ordinal)
-            && !r.EntryName.StartsWith("conjecture_", StringComparison.Ordinal));
 
     private static IEnumerable<DocSnippet> ExecutedSnippets(string root) =>
         ExecutedSnippets(AllSnippets(root));

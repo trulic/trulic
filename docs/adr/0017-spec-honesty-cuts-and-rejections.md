@@ -32,9 +32,14 @@ policy for futures.
   does not hold (#866). Compilation cannot reach a row's verdict — a row
   asserts a value — so without this the language's own verification vocabulary
   sat in the reference manual unable to report a failure, which is the shape
-  #864 names. A block whose rows are not executed carries a `no-verify` flag
-  and is enumerated in the gate, because an opt-out inferred from absence is
-  the same silent skip in a different place.
+  #864 names. The gate reaches `emit` blocks ONLY: the documented `verify`
+  surface outside them is not executed, and how much of it there is, is
+  asserted by
+  `DocsSnippetsCompilationTests.VerifyRowsOutsideTheExecutedSet_AreCountedNotHidden`
+  rather than restated here. An `emit` block whose rows cannot run says so with
+  a `no-verify` flag and is enumerated in the gate, because an opt-out inferred
+  from absence is the same silent skip in a different place; carrying no rows
+  is not a reason to take it, since a block can always be given rows.
 - Futures live in exactly one place: a **"Planned constructs" appendix**
   (name, one-paragraph intent, reserved keywords noted). Everything else in
   the reference is present tense and true.
