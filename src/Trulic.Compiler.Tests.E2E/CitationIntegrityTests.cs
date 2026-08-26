@@ -668,7 +668,7 @@ public class CitationIntegrityTests
     /// keeps as a FIXTURE. Together with <see cref="AuthoredMarkdown"/> these are
     /// every Markdown file the tree owns: one predicate decides each split, in
     /// one order, so a file lands in exactly one.
-    /// <see cref="EveryMarkdownFile_IsInExactlyOneHalfOfTheScope"/> asserts that
+    /// <see cref="EveryMarkdownFile_IsInExactlyOneScopeClass"/> asserts that
     /// rather than asking a reader to believe it — a hand-written second rule
     /// for "which prose is dated" had already drifted from the first, and a
     /// third kind arriving is how it drifts again.
@@ -704,13 +704,13 @@ public class CitationIntegrityTests
             .SelectMany(NumberedLines);
 
     /// <summary>
-    /// The scope splits are exhaustive and disjoint. Both halves matter: a file
-    /// in neither is prose no gate reads and no inventory counts, and a file in
-    /// both would be double-counted by the numbers
+    /// The scope splits are exhaustive and disjoint. All four buckets matter: a
+    /// file in none is prose no gate reads and no inventory counts, and a file
+    /// in two would be double-counted by the numbers
     /// <see cref="ProseSeverityClaimTests"/> records.
     /// </summary>
     [Fact]
-    public void EveryMarkdownFile_IsInExactlyOneHalfOfTheScope()
+    public void EveryMarkdownFile_IsInExactlyOneScopeClass()
     {
         var all = Directory
             .EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories)
