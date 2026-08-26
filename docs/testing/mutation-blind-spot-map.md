@@ -10,7 +10,7 @@ native `compile mutate` over `.trulic` logic.
 |---|---|---|
 | Mutates | C# source of `Trulic.Compiler` | dogfooded `.trulic` modules |
 | Runs | `mutation.yml`, on the triggers derived below | a step in `dotnet-tests.yml`, on the triggers derived below |
-| Can fail the build | not on the score (`thresholds.break` below); the aggregate job fails only when *no* shard produced a scored report at all | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
+| Can fail the build | not on the score (`thresholds.break` below); the run fails when a shard fails or is cancelled, or when fewer shards report than the matrix declares | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
 | Catalog | Stryker's, at `"mutation-level": "Standard"` | `MutationOp`, a closed union (ADR-0019) |
 | Published as | the README badge and per-shard table | per-declaration diagnostics; no badge |
 
@@ -44,12 +44,13 @@ recover from the number:
   all-suites sweep, where a mutant must survive every suite, does not fit a
   hosted runner's six-hour limit and is a local overnight run (CONTRIBUTING,
   § Mutation Testing).
-- A shard that fails contributes nothing to either side of the ratio, and the
-  run still publishes: the aggregate warns on a partial set and fails only on a
-  total outage. So the number can cover fewer shards than the matrix has, and it
-  is a floor on the shards that reported rather than on the whole project. The
-  per-shard table beside the badge is what says which reported; a shard missing
-  from it is the signal.
+- The number covers every shard the matrix declares, or it is not published at
+  all. A run that lost a shard — to a failed job, to a cancellation, or to a
+  missing report — fails and leaves the badge at its previous value, so the
+  ratio is never taken over a subset (`MutationWorkflowHonestyTests`). What the
+  badge cannot say is *when* it was last refreshed: a fortnight of failed weekly
+  runs leaves a number that is true of the tree it measured and old. The
+  workflow's run history is what says which week produced it.
 
 ## Stryker: the measured set
 
@@ -224,7 +225,10 @@ touching this file fails that class.
 
 **Cited, not gated.** The reasons — the six-hour limit, why the baseline is
 sharded, what each operator edits — point at `mutation.yml`, `MutationOp` and
-ADR-0019 by name.
+ADR-0019 by name. So does the publish rule above: what a run must do before its
+number reaches the badge is held by `MutationWorkflowHonestyTests`, which reads
+`mutation.yml` and runs the aggregate's own script, and nothing in this class
+re-takes it.
 
 **Neither, and knowingly so.** Three gaps are worth naming, because each one
 looks covered:

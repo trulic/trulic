@@ -191,7 +191,7 @@ can't-happen defensive guard, by annotating the site with a justified
 real gaps rather than unreachable branches.
 
 CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml) as a
-**non-blocking, scheduled** job — there is deliberately no per-PR or per-merge
+**scheduled** job — there is deliberately no per-PR or per-merge
 run, since a non-blocking sweep on every push only spends Actions minutes without
 gating anything. Run a changed-files sweep locally instead
 (`dotnet stryker --since:origin/main`, above).
@@ -203,6 +203,11 @@ per-shard reports into one project-wide baseline score and, with a `[skip ci]`
 commit when anything changes, refreshes the README mutation badge and the
 per-shard table there (between the `<!-- mutation-score -->` / `<!-- mutation-shards -->`
 markers).
+
+The score gates nothing; the **run** does. A shard that fails or is cancelled,
+or a run where fewer shards report than the matrix declares, fails the
+aggregation job and leaves the badge at its previous value — a number taken over
+a subset is not the badge's claim (`MutationWorkflowHonestyTests`).
 
 In that table, **targets are aspirational** — the `break` gate is still `0`, so
 they are not enforced; they mark where each subtree should land (the semantic

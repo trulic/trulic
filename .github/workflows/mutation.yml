@@ -21,7 +21,13 @@ name: Mutation Testing
 # every suite) is NOT in CI — it cannot finish within 6h on a hosted runner.
 # Run it locally/overnight on a many-core machine (see CONTRIBUTING).
 #
-# Every job is continue-on-error (non-blocking) and uploads its report artifact.
+# The SCORE gates nothing — `thresholds.break` stays 0 and no shard fails on a
+# low number. The RUN is gated instead: a shard that fails, errors or is
+# cancelled fails the run, and the aggregate publishes the badge only from a run
+# where every shard reported. A partial run leaves the badge at its previous
+# value rather than rewriting main with a number covering part of the tree
+# (#864). `MutationWorkflowHonestyTests` runs the aggregate's own script to hold
+# that, and reads this file for the conditions it depends on.
 
 on:
   schedule:
@@ -38,7 +44,6 @@ jobs:
   # single shard approaches the 6h limit. Unit suite only (the config default).
   mutation-baseline:
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 240
     strategy:
       fail-fast: false
@@ -96,14 +101,19 @@ jobs:
             fi
           fi
 
-  # Sum the per-shard JSON reports into one project-wide score. Tolerates a few
-  # missing shards (they simply don't contribute, surfaced as a warning), but —
-  # unlike the shards — is NOT continue-on-error and FAILS when *no* shard
-  # produced a scored report. That makes a total outage (e.g. an Actions billing
-  # block, which once made every shard fail in ~2s while the run still showed
-  # green) turn the run red instead of masking it.
+  # Sum the per-shard JSON reports into one project-wide score, and decide
+  # whether the run measured enough of the tree to publish it. The badge is a
+  # claim about the whole mutated project, so it is refreshed only by a run
+  # where the matrix succeeded AND every shard produced a loadable report;
+  # anything else fails here with an annotation and leaves the badge alone.
+  #
+  # `always()`, not the default `success()`: a failed, errored or cancelled
+  # matrix would otherwise SKIP the one job that reports the run, which is how
+  # two consecutive weekly runs (one cancelled, one failed) left the published
+  # badge asserting a fortnight-old number with nothing saying so.
   mutation-aggregate:
     needs: mutation-baseline
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:
       contents: write  # commit the refreshed README badge back to main
@@ -130,7 +140,14 @@ jobs:
           path: shards
 
       - name: Aggregate mutation score
-        # EXPECTED_SHARDS must match the mutation-baseline matrix length below.
+        # EXPECTED_SHARDS must match the mutation-baseline matrix length above;
+        # MutationWorkflowHonestyTests compares the two.
+        env:
+          # The matrix's own verdict. `needs.<job>.result` is `failure` when any
+          # leg failed and `cancelled` when the run was cancelled — neither of
+          # which the downloaded artifacts can show, because a shard that dies
+          # after uploading looks exactly like one that finished.
+          BASELINE_RESULT: ${{ needs.mutation-baseline.result }}
         run: |
           python3 <<'PY'
           import glob, json, os, sys
@@ -177,6 +194,21 @@ jobs:
           scored = sum(v for k, v in totals.items() if k in scored_states)
           score = (detected / scored * 100) if scored else None
 
+          # What this run did NOT measure. The badge claims a number for the
+          # whole mutated project, so anything short of a complete run makes it
+          # a false claim rather than a smaller one. Every reason is collected
+          # before failing: one run can lose the matrix AND its reports, and
+          # reporting the first would hide the second.
+          faults = []
+          baseline = os.environ.get("BASELINE_RESULT", "")
+          if baseline != "success":
+              faults.append(f"the shard matrix finished as '{baseline or 'unknown'}', not success")
+          if shard_count < EXPECTED_SHARDS:
+              faults.append(f"only {shard_count}/{EXPECTED_SHARDS} shards produced a scored report")
+          if score is None:
+              faults.append("no shard produced a scored mutant at all "
+                            "(e.g. an Actions billing/runner outage)")
+
           lines = ["# Mutation baseline (aggregated, unit suite)", ""]
           if score is not None:
               lines.append(
@@ -185,6 +217,8 @@ jobs:
           else:
               lines.append("**No scored mutants found** across shards — every shard "
                            "failed or produced no report (e.g. an Actions billing/runner outage).")
+          if faults:
+              lines += ["", "**Incomplete run — not published:** " + "; ".join(faults) + "."]
           lines += ["", "| Status | Count |", "|---|---|"]
           lines += [f"| {k} | {totals[k]} |" for k in sorted(totals)]
           summary = "\n".join(lines) + "\n"
@@ -198,11 +232,13 @@ jobs:
                   fh.write(summary)
           print(summary)
 
-          # Refresh the README mutation badge and per-shard table. A Shields
-          # *static* badge bakes the % into the URL, so it renders without Shields
-          # reading this private repo (an `endpoint` badge on a private raw URL
-          # would not). The commit step below pushes any change.
-          if score is not None:
+          # Refresh the README mutation badge and per-shard table, but only for a
+          # complete run: the commit step below pushes whatever this leaves in the
+          # working tree, so writing it first and failing afterwards would publish
+          # the partial number anyway. A Shields *static* badge bakes the % into
+          # the URL, so it renders without Shields reading this private repo (an
+          # `endpoint` badge on a private raw URL would not).
+          if not faults:
               import re
               pct = f"{round(score, 1):g}"
               color = ("red" if score < 50 else "orange" if score < 60
@@ -251,13 +287,12 @@ jobs:
               with open("README.md", "w", encoding="utf-8") as fh:
                   fh.write(readme)
 
-          if score is None:
-              print("::error::Mutation baseline produced no scored mutants — every shard "
-                    "failed or uploaded no report. Check runner/billing status and shard logs.")
+          for fault in faults:
+              print(f"::error::Weekly mutation baseline is incomplete: {fault}. The README badge "
+                    "still shows the last complete run's score. Check runner/billing status and "
+                    "the shard logs.")
+          if faults:
               sys.exit(1)
-          if shard_count < EXPECTED_SHARDS:
-              print(f"::warning::Only {shard_count}/{EXPECTED_SHARDS} mutation shards reported; "
-                    "the aggregated score is partial.")
           PY
 
       - name: Commit refreshed badge and table to main
