@@ -285,33 +285,10 @@ public class RowInputTextGateTests
 
     /// <summary>
     /// The keyword for each block kind on <c>FunctionDecl</c> that holds a list
-    /// of <c>VerifyAssertion</c>.
+    /// of <c>VerifyAssertion</c>. <see cref="RowBearingBlocks"/> owns the
+    /// derivation; the docs-snippet census reads the same axis.
     /// </summary>
-    private static IEnumerable<string> RowBearingKinds()
-    {
-        var fn = typeof(Trulic.Compiler.Ast.FunctionDecl);
-        var members = fn.GetProperties()
-            .Select(p => p.PropertyType)
-            .Concat(fn.GetConstructors().SelectMany(c => c.GetParameters()).Select(p => p.ParameterType));
-
-        return members
-            .Where(t => t.IsGenericType
-                && t.GetGenericTypeDefinition() == typeof(IReadOnlyList<>))
-            .Select(t => t.GetGenericArguments()[0])
-            .Where(HoldsAssertions)
-            .Select(t => t.Name.EndsWith("Block", StringComparison.Ordinal)
-                ? t.Name.Substring(0, t.Name.Length - "Block".Length).ToLowerInvariant()
-                : t.Name.ToLowerInvariant())
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(n => n, StringComparer.Ordinal);
-    }
-
-    private static bool HoldsAssertions(Type blockType) =>
-        blockType.GetProperties().Any(p =>
-            p.Name == "Assertions"
-            && p.PropertyType.IsGenericType
-            && p.PropertyType.GetGenericTypeDefinition() == typeof(IReadOnlyList<>)
-            && p.PropertyType.GetGenericArguments()[0] == typeof(Trulic.Compiler.Ast.VerifyAssertion));
+    private static IEnumerable<string> RowBearingKinds() => RowBearingBlocks.Keywords;
 
     private static IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> Diagnostics(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
