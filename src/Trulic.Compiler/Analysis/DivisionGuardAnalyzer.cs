@@ -49,7 +49,7 @@ public static class DivisionGuardAnalyzer
                 .SelectMany(c => FactsOf(c.Condition))
                 .ToList();
 
-            WalkBlock(body, entryFacts, diagnostics);
+            WalkBlock(body, entryFacts, diagnostics, func);
         }
         return diagnostics;
     }
@@ -58,13 +58,14 @@ public static class DivisionGuardAnalyzer
     // Flow walk
     // -------------------------------------------------------------------------
 
-    private static void WalkBlock(Block block, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics)
+    private static void WalkBlock(
+        Block block, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, FunctionDecl func)
     {
-        // `facts` accumulates as diverging guards narrow the remaining statements.
+        // `facts` accumulates as diverging guards narrowing the remaining statements.
         var current = new List<AstNode>(facts);
         foreach (var stmt in block.Statements)
         {
-            WalkStatement(stmt, current, diagnostics);
+            WalkStatement(stmt, current, diagnostics, func);
 
             // An early-return guard establishes its negation for everything after
             // it: once `if d == 0 { reject }` has run, the rest of the block only
@@ -74,33 +75,34 @@ public static class DivisionGuardAnalyzer
         }
 
         if (block.TrailingExpr is not null)
-            WalkExpr(block.TrailingExpr, current, diagnostics);
+            WalkExpr(block.TrailingExpr, current, diagnostics, func);
     }
 
-    private static void WalkStatement(AstNode stmt, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics)
+    private static void WalkStatement(
+        AstNode stmt, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, FunctionDecl func)
     {
         switch (stmt)
         {
             case LetStatement let:
-                WalkExpr(let.Value, facts, diagnostics);
+                WalkExpr(let.Value, facts, diagnostics, func);
                 break;
             case ReturnStatement ret:
-                WalkExpr(ret.Value, facts, diagnostics);
+                WalkExpr(ret.Value, facts, diagnostics, func);
                 break;
             case RejectStatement rej:
-                WalkExpr(rej.Error, facts, diagnostics);
+                WalkExpr(rej.Error, facts, diagnostics, func);
                 break;
             case EmitStatement emit:
-                WalkExpr(emit.Event, facts, diagnostics);
+                WalkExpr(emit.Event, facts, diagnostics, func);
                 break;
             case ExprStatement es:
-                WalkExpr(es.Expression, facts, diagnostics);
+                WalkExpr(es.Expression, facts, diagnostics, func);
                 break;
             case IfStatement ifs:
-                WalkExpr(ifs.Condition, facts, diagnostics);
-                WalkBlock(ifs.ThenBlock, Concat(facts, FactsOf(ifs.Condition)), diagnostics);
+                WalkExpr(ifs.Condition, facts, diagnostics, func);
+                WalkBlock(ifs.ThenBlock, Concat(facts, FactsOf(ifs.Condition)), diagnostics, func);
                 if (ifs.ElseBlock is { } elseBlock)
-                    WalkBlock(elseBlock, Concat(facts, FactsOfNegated(ifs.Condition)), diagnostics);
+                    WalkBlock(elseBlock, Concat(facts, FactsOfNegated(ifs.Condition)), diagnostics, func);
                 break;
             // The statement set is closed; every form is handled above. A future
             // statement kind carrying an expression must be added here so its
@@ -108,35 +110,43 @@ public static class DivisionGuardAnalyzer
         }
     }
 
-    private static void WalkExpr(AstNode node, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics)
+    private static void WalkExpr(
+        AstNode node, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, FunctionDecl func)
     {
         switch (node)
         {
             case BinaryExpr { Operator: "/" } div:
-                WalkExpr(div.Left, facts, diagnostics);
-                WalkExpr(div.Right, facts, diagnostics);
-                CheckDivisor(div.Right, facts, diagnostics);
+                WalkExpr(div.Left, facts, diagnostics, func);
+                WalkExpr(div.Right, facts, diagnostics, func);
+                CheckDivisor(div.Right, facts, diagnostics, func);
                 break;
             case RoundedDivisionExpr rd:
-                WalkExpr(rd.Left, facts, diagnostics);
-                WalkExpr(rd.Right, facts, diagnostics);
-                if (rd.Increment is { } inc) WalkExpr(inc, facts, diagnostics);
-                CheckDivisor(rd.Right, facts, diagnostics);
+                WalkExpr(rd.Left, facts, diagnostics, func);
+                WalkExpr(rd.Right, facts, diagnostics, func);
+                if (rd.Increment is { } inc) WalkExpr(inc, facts, diagnostics, func);
+                CheckDivisor(rd.Right, facts, diagnostics, func);
                 break;
             case IfExpr ife:
-                WalkExpr(ife.Condition, facts, diagnostics);
-                WalkExpr(ife.ThenBranch, Concat(facts, FactsOf(ife.Condition)), diagnostics);
-                WalkExpr(ife.ElseBranch, Concat(facts, FactsOfNegated(ife.Condition)), diagnostics);
+                WalkExpr(ife.Condition, facts, diagnostics, func);
+                WalkExpr(ife.ThenBranch, Concat(facts, FactsOf(ife.Condition)), diagnostics, func);
+                WalkExpr(ife.ElseBranch, Concat(facts, FactsOfNegated(ife.Condition)), diagnostics, func);
                 break;
             default:
                 foreach (var child in ChildNodes(node))
-                    WalkExpr(child, facts, diagnostics);
+                    WalkExpr(child, facts, diagnostics, func);
                 break;
         }
     }
 
-    private static void CheckDivisor(AstNode divisor, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics)
+    private static void CheckDivisor(
+        AstNode divisor, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, FunctionDecl func)
     {
+        // The zero rule is for NUMERIC division. A governed non-numeric divisor
+        // cannot be "zero" in that sense — temporal / scalar-equality rules own
+        // those sites, and requiring `b != 0` would stack a second cause (#789).
+        if (DivisorIsKnownNonNumeric(divisor, func))
+            return;
+
         if (ProvesNonZero(divisor, facts))
             return;
 
@@ -151,6 +161,21 @@ public static class DivisionGuardAnalyzer
                    $"or an early return `if {rendered} == 0 {{ reject MathError.DivideByZero }}` before dividing; " +
                    "the rejection carries a variant of your own domain error, and a non-zero literal divisor needs no guard",
         });
+    }
+
+    /// <summary>
+    /// A parameter whose declared type is a governed non-numeric scalar — the
+    /// civil / temporal grid's `b: DateTime` and friends. Aliases and untyped
+    /// expressions decline (keep requiring a guard).
+    /// </summary>
+    private static bool DivisorIsKnownNonNumeric(AstNode divisor, FunctionDecl func)
+    {
+        if (divisor is not IdentifierExpr id) return false;
+        var param = func.Params.FirstOrDefault(p =>
+            string.Equals(p.Name, id.Name, System.StringComparison.Ordinal));
+        if (param is null) return false;
+        var name = param.Type.Name;
+        return ScalarSlotFit.Governs(name, name) && !ScalarSlotFit.IsNumeric(name);
     }
 
     // -------------------------------------------------------------------------

@@ -1460,6 +1460,13 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ScalarSlotTypeMismatch = "TRULIC2115";
 
+    /// <summary>
+    /// <c>==</c> / <c>!=</c> over two DIFFERENT governed scalars (#789).
+    /// Policy: <see cref="Analysis.ScalarSlotFit.EqualityAccepts"/> (identical
+    /// bases only). Hard error, band-2 non-overridable.
+    /// </summary>
+    public const string MismatchedScalarEquality = "TRULIC2116";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

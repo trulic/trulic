@@ -66,6 +66,16 @@ public static class ScalarSlotFit
     }
 
     /// <summary>
+    /// Whether two governed scalar bases may meet at <c>==</c> / <c>!=</c>
+    /// (#789). Identical declared base names only (after alias peel). §3.1
+    /// numeric widenings apply to <see cref="Accepts">slots</see>, not
+    /// equality — so <c>Integer</c>↔<c>Int64</c> and <c>Integer</c>↔
+    /// <c>Decimal</c> are refused. Ask <see cref="Governs"/> first.
+    /// </summary>
+    public static bool EqualityAccepts(string leftBase, string rightBase) =>
+        string.Equals(leftBase, rightBase, StringComparison.Ordinal);
+
+    /// <summary>
     /// Whether the name is one of the numeric scalars — the single owner of
     /// that set, which the widening rule below and every consumer that needs
     /// "is this a number" both read. Spelling the set twice is how a name

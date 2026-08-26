@@ -1770,21 +1770,54 @@ public static class ExpressionEmitter
     }
 
     /// <summary>
-    /// An operand, with a target-typed string literal lowered to the scalar it
-    /// denotes (#794). The map holds only the literals the binder typed
+    /// An operand, with a target-typed literal lowered to the scalar it
+    /// denotes (#794, #789). The map holds only the literals the binder typed
     /// positively, so every other operand takes the ordinary path.
     /// </summary>
     private static string EmitOperand(AstNode operand)
     {
-        if (operand is LiteralExpr { Kind: LiteralKind.String } literal
-            && _literalOperandTypes is { } types
-            && types.TryGetValue(literal.Location, out var trulicType)
-            && CommonEmitter.EmitStringLiteralScalar(trulicType, EmitLiteral(literal)) is { } scalar)
+        if (_literalOperandTypes is not { } types)
+            return Emit(operand);
+
+        // A target-typed bare numeric/string literal.
+        if (operand is LiteralExpr literal
+            && types.TryGetValue(literal.Location, out var trulicType))
         {
-            return scalar;
+            if (literal.Kind == LiteralKind.String
+                && CommonEmitter.EmitStringLiteralScalar(trulicType, EmitLiteral(literal)) is { } scalar)
+            {
+                return scalar;
+            }
+
+            if (literal.Kind is LiteralKind.Integer or LiteralKind.Decimal
+                && Analysis.ScalarSlotFit.IsNumeric(trulicType))
+            {
+                return EmitNumericLiteralForTarget(trulicType, literal);
+            }
         }
+
+        // A target-typed negated numeric literal (`== -7` over Int32 / Decimal).
+        if (operand is UnaryExpr { Operator: "-", Operand: LiteralExpr negLit }
+            && types.TryGetValue(negLit.Location, out var negType)
+            && negLit.Kind is LiteralKind.Integer or LiteralKind.Decimal
+            && Analysis.ScalarSlotFit.IsNumeric(negType))
+        {
+            return $"checked(-({EmitNumericLiteralForTarget(negType, negLit)}))";
+        }
+
         return Emit(operand);
     }
+
+    /// <summary>
+    /// A numeric literal the binder target-typed to a numeric scalar. A
+    /// <c>Decimal</c> target needs the <c>m</c> suffix so
+    /// <c>TrulicEquality.AreEqual</c> infers one type; whole-number targets
+    /// reuse the ordinary integer emit (bare when it fits <c>int</c>).
+    /// </summary>
+    private static string EmitNumericLiteralForTarget(string trulicType, LiteralExpr lit) =>
+        string.Equals(trulicType, "Decimal", System.StringComparison.Ordinal)
+            ? lit.RawValue + "m"
+            : EmitLiteral(lit);
 
     private static string EmitUnary(UnaryExpr un)
     {
