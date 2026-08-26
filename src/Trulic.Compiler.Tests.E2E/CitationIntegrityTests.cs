@@ -792,13 +792,18 @@ public class CitationIntegrityTests
             invocation.ArgumentList.Add(argument);
         }
 
+        invocation.RedirectStandardError = true;
+
         string output;
+        string diagnostics;
         int exit;
 
         try
         {
-            using var git = Process.Start(invocation)!;
+            using var git = Process.Start(invocation)
+                ?? throw new InvalidOperationException("no process was started");
             output = git.StandardOutput.ReadToEnd();
+            diagnostics = git.StandardError.ReadToEnd();
             git.WaitForExit();
             exit = git.ExitCode;
         }
@@ -809,7 +814,7 @@ public class CitationIntegrityTests
             throw new Xunit.Sdk.XunitException(NoGit(arguments, $"could not be run: {failure.Message}"));
         }
 
-        Assert.True(exit == 0, NoGit(arguments, $"exited {exit}"));
+        Assert.True(exit == 0, NoGit(arguments, $"exited {exit}: {diagnostics.Trim()}"));
         return output;
     }
 
@@ -945,12 +950,20 @@ public class CitationIntegrityTests
     /// Exposed because <see cref="ProseSeverityClaimTests"/> asks the same
     /// question of the C# side.
     /// </summary>
+    /// <summary>
+    /// How a project declares itself a test project. Whitespace-tolerant: MSBuild
+    /// reads <c><IsTestProject> true </IsTestProject></c> the same way it reads the tight
+    /// form, and a raw substring match would quietly stop excluding a project
+    /// that was formatted differently.
+    /// </summary>
+    private static readonly Regex TestProjectMarker = new(
+        @"<IsTestProject>\s*true\s*</IsTestProject>", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     internal static IReadOnlyList<string> TestProjectTrees() =>
         _testProjectTrees ??= Directory
             .EnumerateFiles(Path.Combine(GoldenFile.RepoRoot(), "src"), "*.csproj",
                 SearchOption.AllDirectories)
-            .Where(project => File.ReadAllText(project)
-                .Contains("<IsTestProject>true</IsTestProject>", StringComparison.OrdinalIgnoreCase))
+            .Where(project => TestProjectMarker.IsMatch(File.ReadAllText(project)))
             .Select(project => Path.GetDirectoryName(project)! + Path.DirectorySeparatorChar)
             .ToList();
 
