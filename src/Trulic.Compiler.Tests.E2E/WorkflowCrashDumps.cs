@@ -37,6 +37,18 @@ namespace Trulic.Compiler.Tests.E2E;
 /// workflow in this directory is still gated as its own file.
 /// </para>
 /// <para>
+/// <b>A job is credited only on keys the gate has classified.</b> Any other key
+/// on the job, on one of its steps, or on its container refuses the job. The
+/// set is <see cref="RecognizedKeys"/>, and it is narrower than GitHub's
+/// workflow schema rather than a copy of it, so a key nobody has read about
+/// stops the gate instead of falling through it.
+/// </para>
+/// <para>
+/// That reaches keys, and only keys. What a value says is the separate question
+/// the rules above answer, at the shapes they state: a <c>run:</c> script is
+/// matched as literal text, and <c>with:</c> is read for <c>path</c> alone.
+/// </para>
+/// <para>
 /// One reader is still a pattern: the <c>dotnet test</c> match that selects
 /// which jobs to gate. Every other reader classifies, and a classifier that
 /// cannot decide exactly refuses, because a false report is loud. A detector
@@ -350,6 +362,10 @@ internal static class WorkflowCrashDumps
     /// The keys a gated job and its steps declare that the gate has never
     /// classified, tagged by the scope that declares them.
     /// </summary>
+    /// <remarks>
+    /// The container surface is refused by <c>Job.ContainerHazard</c> instead,
+    /// which names what such a key can do to the create.
+    /// </remarks>
     private static List<string> Unclassified(Job job) =>
         job.Keys.Select(key => "job:" + key)
             .Concat(job.Steps.SelectMany(step => step.Keys.Select(key => "step:" + key)))
