@@ -20,6 +20,17 @@ rationale {
   A day-only span is not a special case. `CalendarDuration.Days(1)` shifts
   31 January to 1 February through the same member, because a span whose
   months are zero is still a span.
+
+  That last rule reaches the member through a PARAMETER rather than a literal
+  span, and the reason is a live defect rather than style. The obligation is
+  checked at the SITE; `NoSuchDayInMonth` is reachable only when the months
+  are non-zero, which is a property of the VALUE. So a rule whose span is a
+  literal `CalendarDuration.Days(1)` owes a row no input can satisfy, and
+  every way out is an error: drop the clause and TRULIC2027 refuses, keep it
+  bare and TRULIC3002 refuses, write the row and the row fails. #863 owns
+  that. Taking the span as a parameter keeps what this probe is here to pin —
+  that a day-only span takes the same member as any other — without writing
+  the rule around the gate.
 }
 
 /// The same day next month, refusing the day the shifted month does not have.
@@ -47,13 +58,15 @@ pure NextMonthClamping(day: Date): Date
   return day.plusClamping(CalendarDuration.Months(1));
 }
 
-/// A span whose months are zero takes the same members as any other.
-pure NextDay(day: Date): Date
+/// A span whose months are zero takes the same members as any other. The span
+/// arrives as a parameter so the one member can be shown doing both (#863).
+pure Shift(day: Date, span: CalendarDuration): Date
   rejects CalendarShiftFault
-  verify "a day-only span never names a day a month lacks" {
-    (Date("2024-01-31")) == Date("2024-02-01")
-    (Date("2026-02-28")) == Date("2026-03-01")
+  verify "a day-only span never names a day a month lacks, and the same member still refuses" {
+    (Date("2024-01-31"), CalendarDuration.Days(1)) == Date("2024-02-01")
+    (Date("2026-02-28"), CalendarDuration.Days(1)) == Date("2026-03-01")
+    (Date("2026-01-31"), CalendarDuration.Months(1)) rejects CalendarShiftFault.NoSuchDayInMonth
   }
 {
-  return day.plus(CalendarDuration.Days(1));
+  return day.plus(span);
 }
