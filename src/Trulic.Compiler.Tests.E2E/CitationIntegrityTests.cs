@@ -648,6 +648,25 @@ public class CitationIntegrityTests
     private static IEnumerable<(string Path, int Line, string Text)> Comments() =>
         CommentsInSource().Concat(LinesInMarkdown());
 
+    /// <summary>
+    /// Every line of the Markdown this repository AUTHORS, with its path and
+    /// 1-based line number. Exposed because a second prose gate reads the same
+    /// corpus (<see cref="ProseSeverityClaimTests"/>): re-deriving the scope
+    /// there would give two answers to "which prose is ours", and the narrower
+    /// one would go quiet without saying so. <see cref="InScope"/> is the one
+    /// answer.
+    /// </summary>
+    internal static IEnumerable<(string Path, int Line, string Text)> AuthoredMarkdownLines() =>
+        LinesInMarkdown();
+
+    /// <summary>
+    /// Every comment line in the non-Markdown surfaces — C# comment trivia, and
+    /// every line of a <c>.trulic</c> module or project file. Exposed for the
+    /// same reason as <see cref="AuthoredMarkdownLines"/>.
+    /// </summary>
+    internal static IEnumerable<(string Path, int Line, string Text)> AuthoredCommentLines() =>
+        CommentsInSource();
+
     private static IEnumerable<(string Path, int Line, string Text)> LinesInMarkdown()
     {
         var root = GoldenFile.RepoRoot();
