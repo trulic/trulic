@@ -264,6 +264,7 @@ override Trulic.Runtime.CalendarDuration.ToString() -> string!
 static Trulic.Runtime.CalendarDuration.Of(long years, long months, long days) -> Trulic.Runtime.CalendarDuration
 static Trulic.Runtime.CalendarDuration.OfDays(long days) -> Trulic.Runtime.CalendarDuration
 static Trulic.Runtime.CalendarDuration.OfMonths(long months) -> Trulic.Runtime.CalendarDuration
+static Trulic.Runtime.CalendarDuration.OfYears(long years) -> Trulic.Runtime.CalendarDuration
 static Trulic.Runtime.CalendarDuration.operator !=(Trulic.Runtime.CalendarDuration left, Trulic.Runtime.CalendarDuration right) -> bool
 static Trulic.Runtime.CalendarDuration.operator ==(Trulic.Runtime.CalendarDuration left, Trulic.Runtime.CalendarDuration right) -> bool
 static Trulic.Runtime.CalendarShiftFault.NoSuchDayInMonth.get -> Trulic.Runtime.CalendarShiftFault!

@@ -63,6 +63,17 @@ public readonly struct CalendarDuration : IEquatable<CalendarDuration>, IFormatt
     public static CalendarDuration OfMonths(long months) => new(months, 0);
 
     /// <summary>
+    /// A span of whole years. Written <c>CalendarDuration.Years</c> in a rule.
+    /// <para>
+    /// It is <see cref="OfMonths"/> times twelve and not a fourth count. It
+    /// exists because <c>Of(n, 0, 0)</c> is the guessable-wrong construction:
+    /// every slot is an <c>Integer</c>, so a year count written in the month
+    /// position is a program no diagnostic can refuse.
+    /// </para>
+    /// </summary>
+    public static CalendarDuration OfYears(long years) => new(checked(years * 12), 0);
+
+    /// <summary>
     /// A span of whole days. Written <c>CalendarDuration.Days</c> in a rule.
     /// <para>
     /// A span whose months are zero is still a <c>CalendarDuration</c>, and it
@@ -98,9 +109,18 @@ public readonly struct CalendarDuration : IEquatable<CalendarDuration>, IFormatt
         !left.Equals(right);
 
     /// <summary>
-    /// The ISO 8601 spelling of the span, with years split back out of the
-    /// month count — <c>P1Y2M3D</c>. A zero span renders <c>P0D</c>, because a
-    /// bare <c>P</c> is not a duration in that grammar.
+    /// The span as <c>P1Y2M3D</c>, with years split back out of the month count
+    /// and EACH COMPONENT carrying its own sign. A zero span renders
+    /// <c>P0D</c>, because a bare <c>P</c> names no duration.
+    /// <para>
+    /// Per-component signs are <c>java.time.Period</c>'s extension, not ISO
+    /// 8601, which puts one sign before the <c>P</c>. So a span whose
+    /// components agree in sign renders identically under both readings and a
+    /// span whose components disagree — <c>P1M-1D</c> — is not an ISO 8601
+    /// duration and a strict parser refuses it.
+    /// <c>CalendarShiftLawTests.ASpan_RendersEachComponentWithItsOwnSign</c>
+    /// pins the form.
+    /// </para>
     /// </summary>
     public override string ToString() => ToString(null, CultureInfo.InvariantCulture);
 

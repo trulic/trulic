@@ -71,9 +71,13 @@ public static class BuiltInConstructors
     /// string LITERAL, checked at compile time.
     /// </para>
     /// <para>
-    /// <c>CalendarDuration</c>: three spellings of one value, and every one
+    /// <c>CalendarDuration</c>: four spellings of one value, and every one
     /// takes ordinary expressions — a span is usually computed, so a literal
     /// requirement would put the common case outside the language.
+    /// <c>Years</c> is <c>Months</c> times twelve rather than a fourth count,
+    /// and it is here because <c>Of(n, 0, 0)</c> is the construction a reader
+    /// guesses wrong: every slot is an <c>Integer</c>, so a year count written
+    /// in the month position is a program no diagnostic can refuse.
     /// </para>
     /// </summary>
     public static IReadOnlyList<Owner> All { get; } =
@@ -97,6 +101,7 @@ public static class BuiltInConstructors
                 + "`date.plusClamping(span)`, and `a.calendarDurationUntil(b)` measures one.",
             [
                 new("Of", 3, IsValue: false),
+                new("Years", 1, IsValue: false),
                 new("Months", 1, IsValue: false),
                 new("Days", 1, IsValue: false),
             ]),

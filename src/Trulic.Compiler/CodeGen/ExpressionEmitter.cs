@@ -1897,6 +1897,8 @@ public static class ExpressionEmitter
         // through properties of those names.
         [("CalendarDuration", "Of")] = new(
             3, args => $"CalendarDuration.Of({args[0]}, {args[1]}, {args[2]})", "CalendarDuration"),
+        [("CalendarDuration", "Years")] = new(
+            1, args => $"CalendarDuration.OfYears({args[0]})", "CalendarDuration"),
         [("CalendarDuration", "Months")] = new(
             1, args => $"CalendarDuration.OfMonths({args[0]})", "CalendarDuration"),
         [("CalendarDuration", "Days")] = new(

@@ -416,8 +416,15 @@ public class CalendarShiftLawTests
 
     /// <summary>
     /// The rendered span, which is what <c>.text</c> gives a rule and a
-    /// document. Years come back out of the month count, and a zero span is
-    /// <c>P0D</c> rather than a bare <c>P</c>.
+    /// document. Years come back out of the month count, a zero span is
+    /// <c>P0D</c> rather than a bare <c>P</c>, and EACH COMPONENT carries its
+    /// own sign.
+    /// <para>
+    /// The last two rows are the ones the name is about. Per-component signs
+    /// are <c>java.time.Period</c>'s extension rather than ISO 8601, which puts
+    /// one sign before the <c>P</c>, so <c>P1M-1D</c> — the end-of-period span
+    /// the reference holds up — is not an ISO 8601 duration.
+    /// </para>
     /// </summary>
     [Theory]
     [InlineData(0, 0, 0, "P0D")]
@@ -426,8 +433,20 @@ public class CalendarShiftLawTests
     [InlineData(1, 2, 3, "P1Y2M3D")]
     [InlineData(0, 14, 0, "P1Y2M")]
     [InlineData(-1, -2, -3, "P-1Y-2M-3D")]
-    public void ASpan_RendersAsItsIsoSpelling(long years, long months, long days, string text) =>
+    [InlineData(0, 1, -1, "P1M-1D")]
+    [InlineData(0, -14, 0, "P-1Y-2M")]
+    public void ASpan_RendersEachComponentWithItsOwnSign(
+        long years, long months, long days, string text) =>
         Assert.Equal(text, CalendarDuration.Of(years, months, days).ToString());
+
+    /// <summary>A year is twelve months, so the shorthand and the count are one
+    /// value.</summary>
+    [Fact]
+    public void AYearSpan_IsTwelveMonths()
+    {
+        Assert.Equal(CalendarDuration.OfMonths(12), CalendarDuration.OfYears(1));
+        Assert.Equal(CalendarDuration.Of(-3, 0, 0), CalendarDuration.OfYears(-3));
+    }
 
     /// <summary>
     /// A shift past the host's range is a DEFECT, not a rejection kind, and it

@@ -20,12 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the month count at twelve months each, because nothing about the calendar
   makes a year anything else. Three constructors build one, and each takes
   ordinary expressions rather than literals: `CalendarDuration.Of(years, months,
-  days)`, `CalendarDuration.Months(n)` and `CalendarDuration.Days(n)`. The three
-  arguments of `Of` need not agree in sign — `Of(0, 1, -1)` is "the day before
-  the same day next month". `.text` renders a span in ISO 8601, `P1Y2M3D`, and
-  `P0D` for a span of nothing. There is no literal spelling. The
-  `CalendarDuration.` surface is closed exactly as the `Zone.` one is: those
-  three constructors plus `.text`, and every other member there is
+  days)`, `CalendarDuration.Years(n)`, `CalendarDuration.Months(n)` and
+  `CalendarDuration.Days(n)`. `Years(n)` is `Months(12n)` rather than a fourth
+  count, and it is there because every slot of `Of` is an `Integer`, so a year
+  count written in the month position is a program no diagnostic can refuse.
+  The three arguments of `Of` need not agree in sign — `Of(0, 1, -1)` is "the
+  day before the same day next month". `.text` renders a span as `P1Y2M3D` with
+  each component carrying its own sign, and `P0D` for a span of nothing — which
+  is ISO 8601 only where the components agree in sign, because ISO puts one
+  sign before the `P` and `Of(0, 1, -1)` renders `P1M-1D`. There is no literal
+  spelling. The `CalendarDuration.` surface is closed exactly as the `Zone.` one
+  is: those four constructors plus `.text`, and every other member there is
   **`TRULIC2110`**, whose name is now `InvalidBuiltInConstructor` because the
   rule governs two built-ins rather than one.
   **"31 January plus one month" is a POLICY, so it is a member and not an

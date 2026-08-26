@@ -1057,8 +1057,14 @@ computed.
 | Constructor | Means |
 | :--- | :--- |
 | `CalendarDuration.Of(years, months, days)` | all three, with the years folded into the month count |
+| `CalendarDuration.Years(n)` | `n` whole years, which is `12n` whole months |
 | `CalendarDuration.Months(n)` | `n` whole months |
 | `CalendarDuration.Days(n)` | `n` whole days |
+
+`Years(n)` is `Months(12n)` rather than a fourth count, and it exists because
+`Of(n, 0, 0)` is the construction a reader guesses wrong. Every slot is an
+`Integer`, so a year count written in the month position is a program no
+diagnostic can refuse.
 
 The three arguments of `Of` need not agree in sign, and mixing them is how an
 end-of-period boundary is stated: `CalendarDuration.Of(0, 1, -1)` is "the day
@@ -1066,10 +1072,21 @@ before the same day next month". **Write that span with `plusClamping`.** The
 rejecting member tests the missing day BEFORE the day component is applied, so
 31 January plus `Of(0, 1, -1)` refuses: the month shift names 31 February, and
 the day the author asked for — 27 February — is never reached. Each statement
-is true on its own and the composition is the trap. `.text` renders a span in ISO 8601 —
-`P1Y2M3D`, and `P0D` for a span of nothing. The surface is closed on the
-`CalendarDuration.` spelling exactly as the `Zone.` one is: those three
-constructors plus `.text`, and every other member there is `TRULIC2110`.
+is true on its own and the composition is the trap. `.text` renders a span as `P1Y2M3D`, with
+each component carrying ITS OWN SIGN — `Of(0, 1, -1)` renders `P1M-1D` — and
+`P0D` for a span of nothing.
+
+**That is not ISO 8601 where the components disagree in sign.** ISO 8601 puts
+one sign before the `P`; per-component signs are `java.time.Period`'s
+extension. A span whose components agree renders the same text under both
+readings, so `P1Y2M3D` is portable and `P1M-1D` is not: an XML Schema or JSON
+Schema `duration`, or a Postgres `interval`, refuses it — and the mixed-sign
+span is the one this section holds up as the end-of-period idiom. Build the
+text you hand such a consumer from the components instead.
+
+The surface is closed on the `CalendarDuration.` spelling exactly as the
+`Zone.` one is: those four constructors plus `.text`, and every other member
+there is `TRULIC2110`.
 
 **MONTHS FIRST, THEN DAYS.** The order is observable, so it is stated. 31
 January plus one month less one day is 27 February in a common year under this
