@@ -431,10 +431,30 @@ internal static class ExpressionTypes
     private static LiteralExpr? AsStringLiteral(AstNode node) =>
         node is LiteralExpr { Kind: LiteralKind.String } lit ? lit : null;
 
-    private static LiteralExpr? AsNumericLiteral(AstNode node) =>
-        node is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } lit
-            ? lit
-            : null;
+    /// <summary>
+    /// A numeric literal, including a single unary negation
+    /// (<c>-7</c> / <c>-1.5</c>). Slots target-type the same way for both;
+    /// leaving the negated form as bare <c>Integer</c> is how
+    /// <c>(7) == -7</c> over an <c>Int32</c> verify row refused under #789.
+    /// </summary>
+    private static LiteralExpr? AsNumericLiteral(AstNode node) => node switch
+    {
+        LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } lit => lit,
+        UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } lit } =>
+            lit,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Whether <paramref name="side"/> is the target-typed literal, or a unary
+    /// negation wrapping it. <see cref="OperandBaseTypes"/> attributes the
+    /// target type to that side — <c>ReferenceEquals(side, literal)</c> alone
+    /// misses <c>-7</c>.
+    /// </summary>
+    private static bool SideHostsLiteral(AstNode side, LiteralExpr literal) =>
+        ReferenceEquals(side, literal)
+        || (side is UnaryExpr { Operator: "-", Operand: var inner }
+            && ReferenceEquals(inner, literal));
 
     private static ScalarLiteralOperands.TargetTypedLiteral? TargetTypedString(
         LiteralExpr literal, AstNode other,
@@ -472,10 +492,18 @@ internal static class ExpressionTypes
         var right = BaseTypeOf(node.Right, scope, analysis);
         if (TargetTypedLiteralOperand(node, scope, analysis) is not { } hit)
             return (left, right);
-        return ReferenceEquals(node.Left, hit.Literal)
+        return SideHostsLiteral(node.Left, hit.Literal)
             ? (hit.TypeName, right)
             : (left, hit.TypeName);
     }
+
+    /// <summary>
+    /// A numeric literal (or its unary negation) that SPELLS
+    /// <paramref name="slotBase"/>, for verify-row expectations that are not a
+    /// <see cref="BinaryExpr"/>.
+    /// </summary>
+    public static bool NumericLiteralSpellsBase(AstNode node, string slotBase) =>
+        AsNumericLiteral(node) is { } lit && LiteralSpellsBase(lit, slotBase);
 
     /// <summary>
     /// What an arithmetic operator over two base primitives denotes when a

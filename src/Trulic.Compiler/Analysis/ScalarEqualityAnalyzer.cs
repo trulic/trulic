@@ -108,6 +108,11 @@ public static class ScalarEqualityAnalyzer
     private static string? ExpectedBase(
         AstNode expected, string? successBase, ModuleAnalysis analysis)
     {
+        if (successBase is not null
+            && ExpressionTypes.NumericLiteralSpellsBase(expected, successBase))
+        {
+            return successBase;
+        }
         if (expected is LiteralExpr lit
             && successBase is not null
             && ExpressionTypes.LiteralSpellsBase(lit, successBase))

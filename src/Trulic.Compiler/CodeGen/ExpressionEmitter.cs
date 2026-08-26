@@ -1776,23 +1776,33 @@ public static class ExpressionEmitter
     /// </summary>
     private static string EmitOperand(AstNode operand)
     {
-        if (operand is not LiteralExpr literal
-            || _literalOperandTypes is not { } types
-            || !types.TryGetValue(literal.Location, out var trulicType))
-        {
+        if (_literalOperandTypes is not { } types)
             return Emit(operand);
+
+        // A target-typed bare numeric/string literal.
+        if (operand is LiteralExpr literal
+            && types.TryGetValue(literal.Location, out var trulicType))
+        {
+            if (literal.Kind == LiteralKind.String
+                && CommonEmitter.EmitStringLiteralScalar(trulicType, EmitLiteral(literal)) is { } scalar)
+            {
+                return scalar;
+            }
+
+            if (literal.Kind is LiteralKind.Integer or LiteralKind.Decimal
+                && Analysis.ScalarSlotFit.IsNumeric(trulicType))
+            {
+                return EmitNumericLiteralForTarget(trulicType, literal);
+            }
         }
 
-        if (literal.Kind == LiteralKind.String
-            && CommonEmitter.EmitStringLiteralScalar(trulicType, EmitLiteral(literal)) is { } scalar)
+        // A target-typed negated numeric literal (`== -7` over Int32 / Decimal).
+        if (operand is UnaryExpr { Operator: "-", Operand: LiteralExpr negLit }
+            && types.TryGetValue(negLit.Location, out var negType)
+            && negLit.Kind is LiteralKind.Integer or LiteralKind.Decimal
+            && Analysis.ScalarSlotFit.IsNumeric(negType))
         {
-            return scalar;
-        }
-
-        if (literal.Kind is LiteralKind.Integer or LiteralKind.Decimal
-            && Analysis.ScalarSlotFit.IsNumeric(trulicType))
-        {
-            return EmitNumericLiteralForTarget(trulicType, literal);
+            return $"checked(-({EmitNumericLiteralForTarget(negType, negLit)}))";
         }
 
         return Emit(operand);

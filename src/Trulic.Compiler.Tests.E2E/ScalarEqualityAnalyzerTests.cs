@@ -115,6 +115,46 @@ public class ScalarEqualityAnalyzerTests
     }
 
     [Fact]
+    public void ANegatedNumericLiteral_TargetTypesOnAVerifyRow()
+    {
+        // expressions.trulic snapshot: Int32 function, expectation `== -7`.
+        // Without unwrapping unary negation the row was Int32 == Integer.
+        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", """
+            module Test.NegatedLiteralRow
+
+            pure Negate(a: Int32): Int32
+              verify "negation" {
+                (7) == -7
+              }
+            {
+              return -a;
+            }
+            """)]);
+
+        Assert.True(outcome.Render() == "clean",
+            $"Verify-row `== -7` over Int32 must target-type the negated literal.\n{outcome.Detail}");
+    }
+
+    [Fact]
+    public void ANegatedNumericLiteral_TargetTypesInABinaryExpr()
+    {
+        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", """
+            module Test.NegatedLiteralBinary
+
+            pure IsMinusOne(n: Int32): Boolean
+              verify "shape" {
+                (-1) == true
+              }
+            {
+              return n == -1;
+            }
+            """)]);
+
+        Assert.True(outcome.Render() == "clean",
+            $"`n == -1` over Int32 must target-type the negated literal.\n{outcome.Detail}");
+    }
+
+    [Fact]
     public void AVerifyRowEquality_OverMismatchedScalars_IsRefused()
     {
         var hit = Assert.Single(
