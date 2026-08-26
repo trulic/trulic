@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Analysis.Mutation;
@@ -10,18 +11,18 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>A map of what a mutation catalog cannot reach is worth nothing if the
 /// catalog can grow without the map noticing — that is the same defect the map
 /// describes, wearing the map's own clothes. So the map states its COVERED half
-/// in four marker-delimited blocks and this class re-derives each one from the
-/// owner rather than from the map: the operator catalog from
-/// <see cref="MutationOp"/> by reflection, Stryker's scope from
-/// <c>stryker-config.json</c>, the mutated subtrees from <c>mutation.yml</c>'s
-/// shard matrix crossed with the source tree, and the projects in neither
-/// catalog from the solution's own project list less what the two gates name.
-/// Every comparison is exact set or sequence equality, never containment: a
-/// block that lists nothing must fail, and a block that lists something the
-/// owner dropped must fail too.</para>
+/// in marker-delimited blocks and this class re-derives each one from the owner
+/// rather than from the map: the operator catalog from <see cref="MutationOp"/>
+/// by reflection, Stryker's scope and exclusion globs from
+/// <c>stryker-config.json</c>, its triggers and shard matrix from
+/// <c>mutation.yml</c>, and the per-PR gate modes and the projects in neither
+/// catalog from <c>dotnet-tests.yml</c> crossed with the source tree. Every
+/// comparison is exact set or sequence equality, never containment: a block
+/// that lists nothing must fail, and a block that lists something the owner
+/// dropped must fail too.</para>
 ///
-/// <para><b>Why this sits in the E2E project.</b> Two of the three owners are
-/// repo files and the subject is a fourth, so the gate is file I/O throughout;
+/// <para><b>Why this sits in the E2E project.</b> Most of the owners are repo
+/// files and the subject is another, so the gate is file I/O throughout;
 /// <c>Trulic.Compiler.Tests</c> is the no-file-I/O unit project (AGENTS.md
 /// § Compiler). This project already reads the tree through
 /// <c>GoldenFile.RepoRoot()</c> and already sees <c>Trulic.Compiler</c>'s
@@ -29,7 +30,9 @@ namespace Trulic.Compiler.Tests.E2E;
 ///
 /// <para><b>What it does not hold.</b> The map's UNCOVERED half — the fault
 /// classes each catalog cannot derive — is judgement, and nothing here re-takes
-/// it. That asymmetry is the map's whole design and is stated in the map.</para>
+/// it. Neither is a member of the operator union widened IN PLACE, which
+/// changes what an operator edits while the member set stands. Both asymmetries
+/// are stated in the map rather than hidden.</para>
 /// </summary>
 public class MutationBlindSpotMapTests
 {
@@ -41,15 +44,17 @@ public class MutationBlindSpotMapTests
     /// <summary>Every token the map wraps in backticks, in source order.</summary>
     private static readonly Regex BacktickToken = new(@"`([^`\n]+)`", RegexOptions.Compiled);
 
-    /// <summary>
-    /// A <c>--mutate "&lt;glob&gt;"</c> argument in the shard matrix. The
-    /// negated forms (<c>"!…"</c>) subtract from a shard that already reaches
-    /// the subtree, so they name no subtree of their own.
-    /// </summary>
+    /// <summary>One <c>--mutate "&lt;glob&gt;"</c> argument of a shard's command line.</summary>
     private static readonly Regex MutateGlob = new(@"--mutate\s+""([^""]+)""", RegexOptions.Compiled);
 
-    /// <summary>A <c>compile mutate --input src/&lt;project&gt;</c> gate step.</summary>
-    private static readonly Regex MutateInput = new(@"compile mutate --input src/([\w.]+)", RegexOptions.Compiled);
+    /// <summary>One row of the shard matrix: its name and its whole command line.</summary>
+    private static readonly Regex ShardRow = new(
+        @"-\s+name:\s*(?<name>[\w-]+)\s*\r?\n\s*mutate:\s*(?<globs>.*)", RegexOptions.Compiled);
+
+    /// <summary>A <c>compile mutate</c> gate step, with the mode it runs in.</summary>
+    private static readonly Regex MutateGate = new(
+        @"compile mutate --input src/(?<project>[\w.]+).*?(?<mode>--fail-on-new|--fail-on indistinguishable)",
+        RegexOptions.Compiled);
 
     private static readonly Regex TestProjectFlag = new(
         @"<IsTestProject>\s*true\s*</IsTestProject>", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -64,44 +69,52 @@ public class MutationBlindSpotMapTests
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();
 
-        Assert.NotEmpty(declared);
+        Assert.NotEmpty(mapped);
         Assert.Equal(declared, mapped);
     }
 
     [Fact]
-    public void MapsStrykerScope_IsExactlyTheConfiguredScope()
-    {
-        var configured = ConfiguredScope();
-        var mapped = MappedScope();
+    public void MapsStrykerScope_IsExactlyTheConfiguredScope() =>
+        AssertBlockMatches("derived:stryker-scope", ConfiguredScope());
 
-        Assert.NotEmpty(configured);
-        Assert.Equal(configured.Keys.OrderBy(k => k, StringComparer.Ordinal), mapped.Keys.OrderBy(k => k, StringComparer.Ordinal));
-        foreach (var (key, values) in configured)
-        {
-            Assert.Equal(values, mapped[key]);
-        }
-    }
+    [Fact]
+    public void MapsStrykerTriggers_AreExactlyTheWorkflowsOwn() =>
+        AssertBlockMatches("derived:stryker-triggers", StrykerTriggers());
+
+    [Fact]
+    public void MapsGateModes_AreExactlyThePerPullRequestGates() =>
+        AssertBlockMatches("derived:mutate-gate", GateModes());
 
     /// <summary>
-    /// The shard matrix is a hand-written list of subtree globs, and
-    /// <c>stryker-config.json</c>'s <c>project</c> says nothing about it: a
-    /// directory added to <c>Trulic.Compiler</c> is inside the mutated project
-    /// and outside every shard until someone edits the matrix, so it would be
-    /// silently unmutated while the badge kept reading "Trulic.Compiler".
+    /// The shard matrix is a hand-written list of subtree globs and
+    /// <c>stryker-config.json</c>'s <c>project</c> says nothing about it, so a
+    /// file added to the mutated project is inside <c>project</c> and outside
+    /// every shard until someone edits the matrix — silently unmutated while
+    /// the badge keeps reading "Trulic.Compiler".
+    ///
+    /// <para>The comparison is per FILE, not per directory. A shard glob
+    /// narrowed within a subtree it already names (<c>**/Analysis/**/*.cs</c>
+    /// to <c>**/Analysis/Binding/**/*.cs</c>) leaves the subtree list
+    /// unchanged, so only file identity can see it.</para>
     /// </summary>
     [Fact]
-    public void ShardMatrix_ReachesEveryMutableSourceDirectory()
+    public void ShardMatrix_ReachesEveryMutableSourceFile()
     {
-        var sharded = ShardedSubtrees();
-        var present = MutableSourceDirectories();
+        var mutable = MutableSourceFiles(MutatedProjectDirectory());
+        var reached = ShardEntries()
+            .SelectMany(shard => mutable.Where(shard.Reaches))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToList();
 
-        Assert.NotEmpty(present);
-        Assert.Equal(present, sharded);
+        Assert.NotEmpty(mutable);
+        Assert.Equal(mutable, reached);
     }
 
     [Fact]
     public void MapsMutatedSubtrees_AreExactlyTheShardedOnes()
     {
+        var project = MutatedProjectDirectory();
         var sharded = ShardedSubtrees();
         var mapped = TokensIn("derived:stryker-subtrees")
             .OrderBy(name => name, StringComparer.Ordinal)
@@ -109,6 +122,11 @@ public class MutationBlindSpotMapTests
 
         Assert.NotEmpty(sharded);
         Assert.Equal(sharded, mapped);
+        // A glob naming a directory the project does not have would otherwise
+        // pass: the map would list it and the file sweep would never miss it.
+        Assert.All(sharded, name => Assert.True(
+            Directory.Exists(Path.Combine(project, name)),
+            "Shard glob names '" + name + "', which is not a directory of the mutated project."));
     }
 
     /// <summary>
@@ -129,23 +147,39 @@ public class MutationBlindSpotMapTests
     }
 
     /// <summary>
-    /// The README's one-sentence reading of the badge points at the map. The
-    /// pointer is outside the <c>mutation-score</c> / <c>mutation-shards</c>
-    /// marker blocks on purpose: the weekly aggregate rewrites everything
-    /// between those markers and commits it to <c>main</c>, so a sentence
-    /// inside one does not survive a run.
+    /// The README's one-sentence reading of the badge is the map's own
+    /// sentence, quoted. Two copies of one claim with nothing comparing them is
+    /// the defect the map is about, so the map owns the wording and the README
+    /// is checked against it.
+    ///
+    /// <para>The sentence and the pointer both sit outside the
+    /// <c>mutation-score</c> / <c>mutation-shards</c> marker blocks on purpose:
+    /// the weekly aggregate rewrites everything between those markers and
+    /// commits it to <c>main</c>, so neither would survive a run from inside
+    /// one.</para>
     /// </summary>
     [Fact]
-    public void Readme_PointsAtTheMapFromOutsideTheRewrittenBlocks()
+    public void Readme_QuotesTheMapsBadgeSentenceOutsideTheRewrittenBlocks()
     {
         var readme = File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "README.md"));
         var outsideMarkers = StripMarkerBlocks(readme, "mutation-score", "mutation-shards");
+        var sentence = string.Join(" ", BlockLines("derived:badge-sentence"));
 
+        // A Regex.Replace that matches nothing is a silent no-op, which would
+        // leave this asserting only that the README mentions the map somewhere.
+        Assert.NotEqual(readme, outsideMarkers);
+
+        Assert.NotEmpty(sentence);
+        Assert.Contains(sentence, outsideMarkers, StringComparison.Ordinal);
         Assert.Contains(MapPath, outsideMarkers, StringComparison.Ordinal);
-        Assert.True(File.Exists(RepoFile(MapPath)), MapPath + " is referenced by README.md and does not exist.");
     }
 
     // ---- the owners ----------------------------------------------------------
+
+    private static string MutatedProjectDirectory() => Path.Combine(
+        GoldenFile.RepoRoot(),
+        "src",
+        Path.GetFileNameWithoutExtension(ConfiguredScope()["project"][0]));
 
     private static SortedDictionary<string, List<string>> ConfiguredScope()
     {
@@ -158,7 +192,54 @@ public class MutationBlindSpotMapTests
             ["test-projects"] = [.. config.GetProperty("test-projects").EnumerateArray().Select(e => e.GetString()!)],
             ["mutation-level"] = [config.GetProperty("mutation-level").GetString()!],
             ["thresholds.break"] = [config.GetProperty("thresholds").GetProperty("break").GetRawText()],
+            ["mutate"] = [.. config.GetProperty("mutate").EnumerateArray().Select(e => e.GetString()!)],
         };
+    }
+
+    /// <summary>The keys of the mutation workflow's <c>on:</c> mapping.</summary>
+    private static SortedDictionary<string, List<string>> StrykerTriggers()
+    {
+        var workflow = File.ReadAllText(RepoFile(MutationWorkflowPath));
+        var block = Regex.Match(workflow, @"(?m)^on:\r?\n((?:[ \t]+.*\r?\n|\r?\n)+)");
+        Assert.True(block.Success, MutationWorkflowPath + " has no top-level 'on:' block to read triggers from.");
+
+        var triggers = Regex.Matches(block.Groups[1].Value, @"(?m)^  (\w+):")
+            .Select(match => match.Groups[1].Value)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(triggers);
+        return new SortedDictionary<string, List<string>>(StringComparer.Ordinal) { ["on"] = triggers };
+    }
+
+    /// <summary>
+    /// Which projects the per-PR <c>compile mutate</c> gate runs in which mode.
+    /// The map's opening table contrasts the two gates, and the mode a project
+    /// runs in is the whole content of that contrast.
+    /// </summary>
+    private static SortedDictionary<string, List<string>> GateModes()
+    {
+        var modes = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (Match gate in MutateGate.Matches(File.ReadAllText(RepoFile(TestWorkflowPath))))
+        {
+            var mode = gate.Groups["mode"].Value;
+            if (!modes.TryGetValue(mode, out var projects))
+            {
+                projects = [];
+                modes[mode] = projects;
+            }
+
+            projects.Add(gate.Groups["project"].Value);
+        }
+
+        Assert.NotEmpty(modes);
+        foreach (var projects in modes.Values)
+        {
+            projects.Sort(StringComparer.Ordinal);
+        }
+
+        return modes;
     }
 
     /// <summary>
@@ -172,90 +253,169 @@ public class MutationBlindSpotMapTests
     private static List<string> ProjectsInNeitherCatalog()
     {
         var strykerProject = Path.GetFileNameWithoutExtension(ConfiguredScope()["project"][0]);
-        var mutateInputs = MutateInput
-            .Matches(File.ReadAllText(RepoFile(TestWorkflowPath)))
-            .Select(match => match.Groups[1].Value)
-            .ToHashSet(StringComparer.Ordinal);
-
-        Assert.NotEmpty(mutateInputs);
+        var gated = GateModes().Values.SelectMany(projects => projects).ToHashSet(StringComparer.Ordinal);
 
         return [.. Directory
             .EnumerateDirectories(Path.Combine(GoldenFile.RepoRoot(), "src"))
             .Select(dir => Directory.EnumerateFiles(dir, "*.csproj").SingleOrDefault())
             .OfType<string>()
             .Where(path => !TestProjectFlag.IsMatch(File.ReadAllText(path)))
-            .Where(path => Directory
-                .EnumerateFiles(Path.GetDirectoryName(path)!, "*.cs", SearchOption.AllDirectories)
-                .Any(IsMutableSource))
+            .Where(path => MutableSourceFiles(Path.GetDirectoryName(path)!).Count > 0)
             .Select(path => Path.GetFileNameWithoutExtension(path))
             .Where(name => !string.Equals(name, strykerProject, StringComparison.Ordinal))
-            .Where(name => !mutateInputs.Contains(name))
+            .Where(name => !gated.Contains(name))
             .OrderBy(name => name, StringComparer.Ordinal)];
     }
 
     /// <summary>
-    /// The top-level directories of the mutated project that hold at least one
-    /// <c>.cs</c> file Stryker's own <c>mutate</c> excludes do not remove. The
-    /// bootstrap snapshot under <c>Generated/</c> is entirely <c>*.g.cs</c>, so
-    /// it carries no mutable source and names no subtree.
+    /// Every <c>.cs</c> file of a project that Stryker's own <c>mutate</c>
+    /// exclusions leave in place, as project-relative forward-slash paths. The
+    /// exclusions are read from the config rather than restated here: they are
+    /// what the map's claim about <c>Generated/</c> rests on, and a copy of them
+    /// could not report that the config had moved.
     /// </summary>
-    private static List<string> MutableSourceDirectories()
+    private static List<string> MutableSourceFiles(string projectDirectory)
     {
-        var project = Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler");
+        var excludes = MutateExclusions();
 
-        return [.. Directory.EnumerateDirectories(project)
-            .Where(dir => Directory
-                .EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories)
-                .Any(IsMutableSource))
-            .Select(dir => Path.GetFileName(dir)!)
-            .OrderBy(name => name, StringComparer.Ordinal)];
-    }
-
-    private static bool IsMutableSource(string path)
-    {
-        var name = Path.GetFileName(path);
-        if (name.EndsWith(".g.cs", StringComparison.Ordinal)
-            || name.EndsWith(".Generated.cs", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        var segments = path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return !segments.Contains("obj") && !segments.Contains("bin");
+        return [.. Directory
+            .EnumerateFiles(projectDirectory, "*.cs", SearchOption.AllDirectories)
+            .Select(path => Path
+                .GetRelativePath(projectDirectory, path)
+                .Replace(Path.DirectorySeparatorChar, '/'))
+            .Where(relative => !excludes.Any(exclude => exclude.IsMatch(relative)))
+            .OrderBy(relative => relative, StringComparer.Ordinal)];
     }
 
     /// <summary>
-    /// The subtree each shard glob reaches: the first segment that is not the
-    /// recursive wildcard. <c>**/CodeGen/Documentation*.cs</c> and
-    /// <c>**/CodeGen/**/*.cs</c> both name <c>CodeGen</c>.
+    /// The config's <c>mutate</c> entries, every one of which must be a
+    /// negation. A positive entry would make the mutated set an allow-list
+    /// rather than "everything but these", and deriving exclusions alone would
+    /// then overstate what Stryker mutates — so this refuses rather than guesses.
     /// </summary>
-    private static List<string> ShardedSubtrees()
+    private static List<Regex> MutateExclusions()
+    {
+        var globs = ConfiguredScope()["mutate"];
+        Assert.NotEmpty(globs);
+        Assert.All(globs, glob => Assert.True(
+            glob.StartsWith('!'),
+            "stryker-config.json 'mutate' carries the positive glob '" + glob
+            + "'. This gate derives exclusions only; a positive entry changes what the list means."));
+
+        return [.. globs.Select(glob => GlobToRegex(glob[1..]))];
+    }
+
+    /// <summary>One row of the shard matrix, as the file sweep needs it.</summary>
+    private sealed record Shard(string Name, List<Regex> Included, List<Regex> Excluded)
+    {
+        public bool Reaches(string relativePath) =>
+            Included.Exists(glob => glob.IsMatch(relativePath))
+            && !Excluded.Exists(glob => glob.IsMatch(relativePath));
+    }
+
+    private static List<Shard> ShardEntries()
     {
         var workflow = File.ReadAllText(RepoFile(MutationWorkflowPath));
+        var shards = ShardRow.Matches(workflow).Select(row =>
+        {
+            var globs = MutateGlob.Matches(row.Groups["globs"].Value)
+                .Select(match => match.Groups[1].Value)
+                .ToList();
 
-        return [.. MutateGlob.Matches(workflow)
+            return new Shard(
+                row.Groups["name"].Value,
+                [.. globs.Where(glob => !glob.StartsWith('!')).Select(GlobToRegex)],
+                [.. globs.Where(glob => glob.StartsWith('!')).Select(glob => GlobToRegex(glob[1..]))]);
+        }).ToList();
+
+        Assert.NotEmpty(shards);
+        Assert.All(shards, shard => Assert.NotEmpty(shard.Included));
+        return shards;
+    }
+
+    /// <summary>
+    /// The subtree each shard's POSITIVE globs reach: the first segment that is
+    /// not the recursive wildcard. A negation subtracts files from a shard that
+    /// already covers the subtree, so it names no subtree of its own.
+    /// </summary>
+    private static List<string> ShardedSubtrees() =>
+        [.. MutateGlob
+            .Matches(File.ReadAllText(RepoFile(MutationWorkflowPath)))
             .Select(match => match.Groups[1].Value)
             .Where(glob => !glob.StartsWith('!'))
             .Select(glob => glob.Split('/').First(segment => segment != "**"))
             .Distinct(StringComparer.Ordinal)
             .OrderBy(name => name, StringComparer.Ordinal)];
+
+    /// <summary>
+    /// The glob dialect both owners write: <c>**</c> crosses directory
+    /// separators, <c>*</c> and <c>?</c> do not, and a <c>**/</c> segment
+    /// matches zero directories, so <c>**/CodeGen/**/*.cs</c> reaches
+    /// <c>CodeGen/Emitter.cs</c>. Paths are matched project-relative with
+    /// forward slashes.
+    /// </summary>
+    private static Regex GlobToRegex(string glob)
+    {
+        var pattern = new StringBuilder("^");
+        for (var i = 0; i < glob.Length; i++)
+        {
+            if (glob[i] == '*' && i + 1 < glob.Length && glob[i + 1] == '*')
+            {
+                var segment = i + 2 < glob.Length && glob[i + 2] == '/';
+                pattern.Append(segment ? "(?:[^/]+/)*" : ".*");
+                i += segment ? 2 : 1;
+            }
+            else if (glob[i] == '*')
+            {
+                pattern.Append("[^/]*");
+            }
+            else if (glob[i] == '?')
+            {
+                pattern.Append("[^/]");
+            }
+            else
+            {
+                pattern.Append(Regex.Escape(glob[i].ToString()));
+            }
+        }
+
+        return new Regex(pattern.Append('$').ToString(), RegexOptions.Compiled);
     }
 
     // ---- the subject ---------------------------------------------------------
 
-    private static SortedDictionary<string, List<string>> MappedScope()
+    private static void AssertBlockMatches(string marker, SortedDictionary<string, List<string>> owned)
     {
-        var scope = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var line in BlockLines("derived:stryker-scope"))
+        var mapped = MappedEntries(marker);
+
+        Assert.NotEmpty(mapped);
+        Assert.Equal(
+            owned.Keys.OrderBy(key => key, StringComparer.Ordinal),
+            mapped.Keys.OrderBy(key => key, StringComparer.Ordinal));
+        foreach (var (key, values) in owned)
+        {
+            Assert.Equal(values, mapped[key]);
+        }
+    }
+
+    /// <summary>
+    /// A block of <c>- `key` → `value` `value`</c> lines. The first backticked
+    /// token on a line is the key an owner names; the rest are its values, in
+    /// the order the owner states them.
+    /// </summary>
+    private static SortedDictionary<string, List<string>> MappedEntries(string marker)
+    {
+        var entries = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var line in BlockLines(marker))
         {
             var tokens = BacktickToken.Matches(line).Select(m => m.Groups[1].Value).ToList();
             Assert.True(
                 tokens.Count >= 2,
-                "Every line of the derived:stryker-scope block names a config key and at least one value in backticks. Offending line: " + line);
-            scope[tokens[0]] = [.. tokens.Skip(1)];
+                "Every line of the " + marker + " block names a key and at least one value in backticks. Offending line: " + line);
+            entries[tokens[0]] = [.. tokens.Skip(1)];
         }
 
-        return scope;
+        return entries;
     }
 
     private static List<string> TokensIn(string marker) =>

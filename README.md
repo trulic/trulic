@@ -8,7 +8,7 @@
 
 <sub>Weekly mutation-test coverage — targets are aspirational (🟢 at/above target); see [CONTRIBUTING](CONTRIBUTING.md#mutation-testing).</sub>
 
-<sub>The badge scores `Trulic.Compiler`'s C# against the unit suite alone, so it is a floor on assertion quality rather than a measure of how much of the repo is pinned — [what it cannot see](docs/testing/mutation-blind-spot-map.md).</sub>
+<sub>The badge scores `Trulic.Compiler`'s C# against the unit suite alone, so it is a floor on assertion quality rather than a measure of how much of the repo is pinned. See [the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md).</sub>
 
 <!-- mutation-shards:start -->
 **All shards: 69%** · **Semantic core (analysis + syntax + codegen-core): 69%**
