@@ -8,26 +8,26 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Closes the <c>Zone</c> surface (#795, ADR-0029).
+/// Closes the constructor surface of every built-in scalar that has one (#795,
+/// #798, ADR-0029).
 /// <para>
-/// <c>ZoneConstructors</c> owns the three spellings a module may write.
-/// <c>Zone.Utc</c> is a value. <c>Zone.FixedOffset(hours, minutes)</c> is
-/// total and machine-independent. <c>Zone.Of("Europe/Stockholm")</c> names a
-/// zone of the bundled release and takes a string LITERAL, so a misspelt zone
-/// is <c>TRULIC2110</c> at compile time rather than a throw from a rule that
-/// passed every gate.
+/// <see cref="BuiltInConstructors"/> owns the spellings a module may write:
+/// <c>Zone.Utc</c> is a value, <c>Zone.FixedOffset(hours, minutes)</c> is total
+/// and machine-independent, <c>Zone.Of("Europe/Stockholm")</c> names a zone of
+/// the bundled release and takes a string LITERAL, and the three
+/// <c>CalendarDuration</c> spellings take ordinary expressions.
 /// </para>
 /// <para>
-/// EVERY OTHER MEMBER OF A <c>Zone.</c> PATH IS REFUSED, and that is the point
-/// rather than tidiness. <c>Zone</c> is a built-in type name, so
+/// EVERY OTHER MEMBER OF SUCH A PATH IS REFUSED, and that is the point rather
+/// than tidiness. These are built-in type names, so
 /// <c>UndefinedReferenceAnalyzer</c> reports nothing here. A member the runtime
-/// happens to expose otherwise passes analysis, passes Roslyn, and throws at
-/// run time. <c>Named</c> is the one that matters, because emitted code calls
-/// it. One member name survives. It is <c>.text</c>, the rendering §3.12 gives
-/// every value.
+/// happens to expose otherwise passes analysis, passes Roslyn, and throws or
+/// answers wrongly at run time. <c>Zone.Named</c> is the one that matters,
+/// because emitted code calls it. One member name survives. It is <c>.text</c>,
+/// the rendering §3.12 gives every value.
 /// </para>
 /// <para>
-/// A <c>Zone</c>-TYPED VALUE RECEIVER IS ANOTHER ROUTE, and it stays open.
+/// A TYPED VALUE RECEIVER IS ANOTHER ROUTE, and it stays open.
 /// <see cref="IsSite"/> reads the head of the path, so it never sees that
 /// spelling. <c>z.Id</c> on a parameter <c>z: Zone</c> reaches the
 /// bundled-release identifier. That route is #739, untyped member access,
@@ -44,10 +44,10 @@ namespace Trulic.Compiler.Analysis;
 /// code that reaches the run-time entry point.
 /// </para>
 /// <para>
-/// A VALUE named <c>Zone</c> does not own the head either, for the same
-/// reason. So a path rooted on one is refused rather than passed. That refusal
-/// is truthful. The emitted head is <c>Trulic.Runtime.Zone</c>, so the value
-/// is never read and <c>Zone.Named("…")</c> reaches the run-time entry point.
+/// A VALUE of the name does not own the head either, for the same reason. So a
+/// path rooted on one is refused rather than passed. That refusal is truthful.
+/// The emitted head is the runtime type, so the value is never read and
+/// <c>Zone.Named("…")</c> reaches the run-time entry point.
 /// <c>probes/795-zone-bound-name/</c> records the emit half, which is the #693
 /// family.
 /// </para>
@@ -58,10 +58,8 @@ namespace Trulic.Compiler.Analysis;
 /// one refuses a legal program with a non-overridable error.
 /// </para>
 /// </summary>
-public static class ZoneConstructorAnalyzer
+public static class BuiltInConstructorAnalyzer
 {
-    private const string Owner = "Zone";
-
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
@@ -73,15 +71,17 @@ public static class ZoneConstructorAnalyzer
         // WHO OWNS THE HEAD IN C#, which is a narrower question than which
         // declaration rebinds the Trulic name. Any other question here makes
         // the two halves disagree about one program.
-        // `ZoneConstructorSurfaceTests.TheTwoHalves_AgreeOnWhoOwnsTheName`
+        // `BuiltInConstructorSurfaceTests.TheTwoHalves_AgreeOnWhoOwnsTheName`
         // crosses every declaration kind against the emitted head.
-        if (VariantDomains.BuiltInNamesOwnedInCSharp(module, lookup).Contains(Owner))
-            return [];
+        var declared = VariantDomains.BuiltInNamesOwnedInCSharp(module, lookup);
+        var owners = BuiltInConstructors.All.Where(o => !declared.Contains(o.Name)).ToList();
+        if (owners.Count == 0) return [];
 
         var analysis = ModuleAnalysis.Build(module, modules);
         var diagnostics = new List<Diagnostic>();
+        foreach (var owner in owners)
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
-            Refuse(root, analysis, diagnostics);
+            Refuse(owner, root, analysis, diagnostics);
         return diagnostics;
     }
 
@@ -102,20 +102,24 @@ public static class ZoneConstructorAnalyzer
     /// </para>
     /// </summary>
     private static void Refuse(
-        ExpressionRoot root, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+        BuiltInConstructors.Owner owner,
+        ExpressionRoot root,
+        ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
     {
-        var sites = BoundSites.Collect(root.Node, root.Scope, analysis, [], IsSite);
+        var sites = BoundSites.Collect(
+            root.Node, root.Scope, analysis, [], node => IsSite(owner.Name, node));
         // No site means no path rooted on the name. It also means no `match`
         // whose arm pattern could carry one. So there is nothing to judge.
         if (sites.Count == 0) return;
 
         var boundAt = new Dictionary<AstNode, bool>(ByReference.Instance);
-        foreach (var site in sites) boundAt[site.Node] = site.Binders.Contains(Owner);
+        foreach (var site in sites) boundAt[site.Node] = site.Binders.Contains(owner.Name);
 
         // The walked tree, not the caller's. `BoundSites` reconstructs a
         // root that mentions `self`, and a reference lookup against the stale
         // tree matches nothing.
-        Walk(sites[0].Root, root.Scope.ContainsKey(Owner), boundAt, diagnostics);
+        Walk(owner, sites[0].Root, root.Scope.ContainsKey(owner.Name), boundAt, diagnostics);
     }
 
     /// <summary>
@@ -125,16 +129,16 @@ public static class ZoneConstructorAnalyzer
     /// pattern reaches the walk below through no site of its own. The binder
     /// does visit a table row's patterns, so such a path is already a site.
     /// </summary>
-    private static bool IsSite(AstNode node) => node switch
+    private static bool IsSite(string owner, AstNode node) => node switch
     {
         MatchExpr => true,
         CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } target } =>
-            target.Parts[0] == Owner,
-        QualifiedIdentifierExpr { Parts.Count: >= 2 } value => value.Parts[0] == Owner,
+            target.Parts[0] == owner,
+        QualifiedIdentifierExpr { Parts.Count: >= 2 } value => value.Parts[0] == owner,
         MemberAccessExpr { Object: CallExpr { Target: QualifiedIdentifierExpr
-            { Parts.Count: 2 } constructed } } => constructed.Parts[0] == Owner,
+            { Parts.Count: 2 } constructed } } => constructed.Parts[0] == owner,
         MemberAccessExpr { Object: QualifiedIdentifierExpr { Parts.Count: >= 2 } path } =>
-            path.Parts[0] == Owner,
+            path.Parts[0] == owner,
         _ => false,
     };
 
@@ -154,7 +158,7 @@ public static class ZoneConstructorAnalyzer
     /// report every <c>Zone.Of("…")</c> twice.
     /// </summary>
     private static void Walk(
-        AstNode node, bool nameIsBound,
+        BuiltInConstructors.Owner owner, AstNode node, bool nameIsBound,
         IReadOnlyDictionary<AstNode, bool> boundAt, List<Diagnostic> diagnostics)
     {
         if (boundAt.TryGetValue(node, out var here)) nameIsBound = here;
@@ -163,68 +167,74 @@ public static class ZoneConstructorAnalyzer
         switch (node)
         {
             case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } target } call
-                when target.Parts[0] == Owner:
+                when target.Parts[0] == owner.Name:
                 if (nameIsBound)
-                    diagnostics.Add(Refuse(Collides(string.Join(".", target.Parts)), call.Location));
+                    diagnostics.Add(Refuse(Collides(owner, string.Join(".", target.Parts)), call.Location));
                 else
-                    ValidateCall(target.Parts[1], call, diagnostics);
+                    ValidateCall(owner, target.Parts[1], call, diagnostics);
                 skip = target;
                 break;
-            case QualifiedIdentifierExpr { Parts.Count: >= 2 } value when value.Parts[0] == Owner:
-                ValidateValue(value, nameIsBound, diagnostics);
+            case QualifiedIdentifierExpr { Parts.Count: >= 2 } value when value.Parts[0] == owner.Name:
+                ValidateValue(owner, value, nameIsBound, diagnostics);
                 break;
-            // A member read off a CONSTRUCTED zone — `Zone.Of("UTC").Id`. The
+            // A member read off a CONSTRUCTED value — `Zone.Of("UTC").Id`. The
             // call breaks the name up, so the path rule above cannot see it.
             case MemberAccessExpr { Object: CallExpr { Target: QualifiedIdentifierExpr
                     { Parts.Count: 2 } constructed } } read
-                when constructed.Parts[0] == Owner
+                when constructed.Parts[0] == owner.Name
                     && !nameIsBound
                     && !IntrinsicMemberCalls.UniversalProjection(read.MemberName):
-                diagnostics.Add(Refuse(MemberOfAZone($"{string.Join(".", constructed.Parts)}(…).{read.MemberName}"), read.Location));
+                diagnostics.Add(Refuse(
+                    MemberOfAValue(owner, $"{string.Join(".", constructed.Parts)}(…).{read.MemberName}"),
+                    read.Location));
                 break;
-            // A member read off a zone-valued PATH — `Zone.Utc.in`. A member
+            // A member read off a constructed PATH — `Zone.Utc.in`. A member
             // name the lexer reserves ends the qualified name, so the path
             // rule above sees `Zone.Utc` and stops.
             case MemberAccessExpr { Object: QualifiedIdentifierExpr
                     { Parts.Count: >= 2 } path } read
-                when path.Parts[0] == Owner
+                when path.Parts[0] == owner.Name
                     && !nameIsBound
                     && !IntrinsicMemberCalls.UniversalProjection(read.MemberName):
                 diagnostics.Add(Refuse(
-                    MemberOfAZone($"{string.Join(".", path.Parts)}.{read.MemberName}"),
+                    MemberOfAValue(owner, $"{string.Join(".", path.Parts)}.{read.MemberName}"),
                     read.Location));
                 break;
         }
 
         foreach (var child in AstWalk.Children(node))
             if (!ReferenceEquals(child, skip))
-                Walk(child, nameIsBound, boundAt, diagnostics);
+                Walk(owner, child, nameIsBound, boundAt, diagnostics);
     }
 
     private static void ValidateValue(
-        QualifiedIdentifierExpr value, bool nameIsBound, List<Diagnostic> diagnostics)
+        BuiltInConstructors.Owner owner,
+        QualifiedIdentifierExpr value,
+        bool nameIsBound,
+        List<Diagnostic> diagnostics)
     {
         var member = value.Parts[1];
 
         if (nameIsBound)
         {
-            diagnostics.Add(Refuse(Collides(string.Join(".", value.Parts)), value.Location));
+            diagnostics.Add(Refuse(Collides(owner, string.Join(".", value.Parts)), value.Location));
             return;
         }
 
         if (value.Parts.Count > 2)
         {
-            if (!RendersTheZone(value)) diagnostics.Add(
-                Refuse(MemberOfAZone(string.Join(".", value.Parts)), value.Location));
+            if (!RendersTheValue(owner, value)) diagnostics.Add(
+                Refuse(MemberOfAValue(owner, string.Join(".", value.Parts)), value.Location));
             return;
         }
 
-        if (ZoneConstructors.Named(member) is { IsValue: true }) return;
+        if (BuiltInConstructors.Named(owner.Name, member) is { IsValue: true }) return;
 
         diagnostics.Add(Refuse(
-            ZoneConstructors.Named(member) is not null
-                ? $"'Zone.{member}' is a constructor, not a value — write its arguments in parentheses."
-                : Unknown(member),
+            BuiltInConstructors.Named(owner.Name, member) is not null
+                ? $"'{owner.Name}.{member}' is a constructor, not a value — write its arguments "
+                    + "in parentheses."
+                : Unknown(owner, member),
             value.Location));
     }
 
@@ -247,23 +257,29 @@ public static class ZoneConstructorAnalyzer
     /// <c>Zone.Of("UTC").text.length</c> lowers and stays legal.
     /// </para>
     /// </summary>
-    private static bool RendersTheZone(QualifiedIdentifierExpr value) =>
+    private static bool RendersTheValue(
+        BuiltInConstructors.Owner owner, QualifiedIdentifierExpr value) =>
         value.Parts.Count == 3
-        && ZoneConstructors.Named(value.Parts[1]) is { IsValue: true }
+        && BuiltInConstructors.Named(owner.Name, value.Parts[1]) is { IsValue: true }
         && IntrinsicMemberCalls.UniversalProjection(value.Parts[2]);
 
-    private static void ValidateCall(string member, CallExpr call, List<Diagnostic> diagnostics)
+    private static void ValidateCall(
+        BuiltInConstructors.Owner owner,
+        string member,
+        CallExpr call,
+        List<Diagnostic> diagnostics)
     {
-        if (ZoneConstructors.Named(member) is not { } constructor)
+        if (BuiltInConstructors.Named(owner.Name, member) is not { } constructor)
         {
-            diagnostics.Add(Refuse(Unknown(member), call.Location));
+            diagnostics.Add(Refuse(Unknown(owner, member), call.Location));
             return;
         }
 
         if (constructor.IsValue)
         {
             diagnostics.Add(Refuse(
-                $"'Zone.{member}' is a value, not a function — write it without parentheses.",
+                $"'{owner.Name}.{member}' is a value, not a function — write it without "
+                + "parentheses.",
                 call.Location));
             return;
         }
@@ -271,13 +287,16 @@ public static class ZoneConstructorAnalyzer
         if (call.Arguments.Count != constructor.Arity)
         {
             diagnostics.Add(Refuse(
-                $"'Zone.{member}' takes {Count(constructor.Arity)}, and this call gives "
+                $"'{owner.Name}.{member}' takes {Count(constructor.Arity)}, and this call gives "
                 + $"{Count(call.Arguments.Count)}.",
                 call.Location));
             return;
         }
 
-        if (member == "Of") ValidateOf(call, diagnostics);
+        // The one constructor whose ARGUMENT is checked here rather than by the
+        // type rules: a zone identifier names a row of the bundled release, and
+        // a misspelling is a compile-time fact.
+        if (owner.Name == "Zone" && member == "Of") ValidateZoneOf(call, diagnostics);
     }
 
     /// <summary>
@@ -285,20 +304,22 @@ public static class ZoneConstructorAnalyzer
     /// surface is small enough to state and an author reaching a refused member
     /// has no other way to learn it.
     /// </summary>
-    private static string Unknown(string member) =>
-        $"'Zone.{member}' is not part of the `Zone` surface. A `Zone` is built with "
-        + string.Join(", ", ZoneConstructors.All.Select(Describe))
-        + ". A zone chosen at run time arrives as a `Zone` parameter.";
+    private static string Unknown(BuiltInConstructors.Owner owner, string member) =>
+        $"'{owner.Name}.{member}' is not part of the `{owner.Name}` surface. "
+        + $"A `{owner.Name}` is built with "
+        + string.Join(", ", owner.Constructors.Select(c => Describe(owner, c)))
+        + ". " + owner.Alternative;
 
-    private static string Describe(ZoneConstructors.Constructor constructor) =>
+    private static string Describe(
+        BuiltInConstructors.Owner owner, BuiltInConstructors.Constructor constructor) =>
         constructor.IsValue
-            ? $"'Zone.{constructor.Name}'"
-            : $"'Zone.{constructor.Name}' ({Count(constructor.Arity)})";
+            ? $"'{owner.Name}.{constructor.Name}'"
+            : $"'{owner.Name}.{constructor.Name}' ({Count(constructor.Arity)})";
 
     private static string Count(int arguments) =>
         arguments == 1 ? "1 argument" : $"{arguments} arguments";
 
-    private static void ValidateOf(CallExpr call, List<Diagnostic> diagnostics)
+    private static void ValidateZoneOf(CallExpr call, List<Diagnostic> diagnostics)
     {
         if (call.Arguments[0] is not LiteralExpr { Kind: LiteralKind.String } literal)
         {
@@ -419,35 +440,35 @@ public static class ZoneConstructorAnalyzer
     }
 
     /// <summary>
-    /// The refusal for a path that reads a member OFF a zone. Shaped like
-    /// <see cref="Unknown"/>: it names the wrong segment, lists every spelling
-    /// the language offers, and names the run-time route.
+    /// The refusal for a path that reads a member OFF a built-in value. Shaped
+    /// like <see cref="Unknown"/>: it names the wrong segment, lists every
+    /// spelling the language offers, and names what to write instead.
     /// <para>
     /// The runtime type carries public members because emitted code lives in
     /// another assembly. This spelling offers none of them.
     /// </para>
     /// </summary>
-    private static string MemberOfAZone(string path) =>
-        $"'{path}' reads a member of a `Zone`, and a `Zone.` path carries none. A `Zone` is built "
-        + "with " + string.Join(", ", ZoneConstructors.All.Select(Describe))
-        + ". `.text` renders one. A zone chosen at run time arrives as a `Zone` parameter. "
-        + "To read a civil component, project an `Instant` with `.in(zone)`.";
+    private static string MemberOfAValue(BuiltInConstructors.Owner owner, string path) =>
+        $"'{path}' reads a member of a `{owner.Name}`, and a `{owner.Name}.` path carries none. "
+        + $"A `{owner.Name}` is built with "
+        + string.Join(", ", owner.Constructors.Select(c => Describe(owner, c)))
+        + ". " + owner.MemberAlternative;
 
     /// <summary>
-    /// The refusal for a path rooted on a VALUE named <c>Zone</c>. The value
+    /// The refusal for a path rooted on a VALUE of a built-in's name. The value
     /// does not own the head. The emitter maps a qualified head through the
     /// scalar ABI, so the emitted path starts at the runtime type.
     /// <para>
     /// Naming the collision is the whole point. The member message would send
-    /// the author to the zone surface. The fault is the name.
+    /// the author to the constructor surface. The fault is the name.
     /// </para>
     /// </summary>
-    private static string Collides(string path) =>
-        $"'{path}' starts at a value named `Zone`, and `Zone` is a built-in type name. The "
-        + "emitted code reads the built-in there, not the value. Rename the parameter, the "
-        + "field or the binding. A module that wants the name for itself declares a `shape`, "
+    private static string Collides(BuiltInConstructors.Owner owner, string path) =>
+        $"'{path}' starts at a value named `{owner.Name}`, and `{owner.Name}` is a built-in type "
+        + "name. The emitted code reads the built-in there, not the value. Rename the parameter, "
+        + "the field or the binding. A module that wants the name for itself declares a `shape`, "
         + "`entity`, `union`, `error` or `type` of it.";
 
     private static Diagnostic Refuse(string message, SourceLocation location) =>
-        new(DiagnosticCodes.InvalidZoneConstructor, message, DiagnosticSeverity.Error, location);
+        new(DiagnosticCodes.InvalidBuiltInConstructor, message, DiagnosticSeverity.Error, location);
 }

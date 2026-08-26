@@ -63,6 +63,8 @@ public class BuiltInScalarClassTests
             ["DateTime"] = (ScalarClass.Opaque, "System.DateTime — no CONSTANT-pattern spelling"),
             ["Uuid"] = (ScalarClass.Opaque, "Guid — no CONSTANT-pattern spelling"),
             ["Duration"] = (ScalarClass.Opaque, "TimeSpan — no CONSTANT-pattern spelling"),
+            ["CalendarDuration"] = (ScalarClass.Opaque,
+                "Trulic.Runtime.CalendarDuration — no CONSTANT-pattern spelling"),
             ["Bytes"] = (ScalarClass.Opaque, "byte[] — one letter from Byte, and a different class"),
 
             // The declines, each with the reason the policy states.
@@ -76,6 +78,9 @@ public class BuiltInScalarClassTests
             ["ExternFault"] = (ScalarClass.Unclassified, "an error record with fields, not a scalar"),
             ["DaylightSavingFault"] = (ScalarClass.Unclassified,
                 "a closed error union of two rejection kinds, matched by variant name rather "
+                + "than compared as a scalar; no literal spells one (ADR-0029)"),
+            ["CalendarShiftFault"] = (ScalarClass.Unclassified,
+                "a closed error union of one rejection kind, matched by variant name rather "
                 + "than compared as a scalar; no literal spells one (ADR-0029)"),
             ["Locale"] = (ScalarClass.Unclassified,
                 "a closed union of case tailorings, matched by variant name rather than "

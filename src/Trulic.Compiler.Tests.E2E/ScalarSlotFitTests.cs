@@ -653,9 +653,9 @@ public class ScalarSlotFitTests
     /// <see cref="ScalarSlotFit.Accepts"/> move one side of a comparison and
     /// not both.
     /// <para>
-    /// Fifteen governed names give 15 identity pairs; the numeric widenings add
+    /// Sixteen governed names give 16 identity pairs; the numeric widenings add
     /// <c>Int32</c> to three wider slots, <c>Int64</c> and <c>Integer</c> to
-    /// each other and to <c>Decimal</c>. That is 15 + 3 + 2 + 2 = 22.
+    /// each other and to <c>Decimal</c>. That is 16 + 3 + 2 + 2 = 23.
     /// </para>
     /// </summary>
     [Fact]
@@ -669,7 +669,7 @@ public class ScalarSlotFitTests
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(22, written.Count);
+        Assert.Equal(23, written.Count);
         Assert.Equal(written, owner);
         Assert.DoesNotContain("DateTime|Instant", written);
         Assert.DoesNotContain("Instant|DateTime", written);

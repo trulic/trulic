@@ -174,7 +174,8 @@ public class OperandTypeGridTests
     /// </summary>
     private static readonly HashSet<string> HostSlotAccepts = new(StringComparer.Ordinal)
     {
-        "Boolean|Boolean", "Bytes|Bytes", "Date|Date", "DateTime|DateTime", "DateTime|Instant",
+        "Boolean|Boolean", "Bytes|Bytes", "CalendarDuration|CalendarDuration",
+        "Date|Date", "DateTime|DateTime", "DateTime|Instant",
         "DayOfWeek|DayOfWeek", "Decimal|Decimal", "Duration|Duration", "Instant|Instant",
         "Int32|Decimal", "Int32|Int32", "Int32|Int64", "Int32|Integer",
         "Int64|Decimal", "Int64|Int64", "Int64|Integer",
@@ -496,7 +497,7 @@ public class OperandTypeGridTests
     /// </para>
     /// </summary>
     private static readonly HashSet<string> SpellingsTheBinderDoesNotType =
-        new(StringComparer.Ordinal) { "Bytes", "Zone" };
+        new(StringComparer.Ordinal) { "Bytes", "Zone", "CalendarDuration" };
 
     private static readonly Reason UntypedSpelling = new Defect(
         835,
@@ -705,16 +706,16 @@ public class OperandTypeGridTests
     {
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
-            ["accepted"] = 1714,
+            ["accepted"] = 1870,
             ["accepted-inventing-a-zone"] = 12,
             ["literal-target-typed"] = 32,
-            ["not-classified-here"] = 1125,
-            ["slot-type-mismatch"] = 7056,
-            ["slot-value-untypeable"] = 196,
-            ["merge-common-type"] = 1176,
-            ["equality-bytes-result"] = 52,
+            ["not-classified-here"] = 1280,
+            ["slot-type-mismatch"] = 8017,
+            ["slot-value-untypeable"] = 315,
+            ["merge-common-type"] = 1356,
+            ["equality-bytes-result"] = 56,
             ["equality-bytes-result-string-expectation"] = 4,
-            ["equality-literal-cast"] = 60,
+            ["equality-literal-cast"] = 66,
             ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 8,
             ["literal-text-" + DiagnosticCodes.ZonedDateTimeLiteral] = 8,
             ["literal-text-" + DiagnosticCodes.DurationLiteralNotADuration] = 8,
@@ -752,7 +753,7 @@ public class OperandTypeGridTests
             + $"move this figure with the reason.\n" + NewTotalsWithheld);
     }
 
-    private const int ExpectedTotalCells = 11475;
+    private const int ExpectedTotalCells = 13056;
 
     private const int MovedCellsShown = 6;
 
@@ -824,8 +825,8 @@ public class OperandTypeGridTests
     /// </para>
     /// <para>
     /// The sub-cube is <c>callee-return</c> — the position #835 names — over
-    /// all 225 pairs and the routes listed below. The other statement
-    /// positions are dropped rather than crossed: at 225 pairs each they would
+    /// all 256 pairs and the routes listed below. The other statement
+    /// positions are dropped rather than crossed: at 256 pairs each they would
     /// multiply this class's cost for a claim the main theory already
     /// pins cell by cell (AGENTS.md: name the sub-cube, never truncate
     /// silently). The <c>literal</c> route is deliberately outside the claim —
@@ -1546,15 +1547,17 @@ public class OperandTypeGridTests
     /// <see cref="TheTemporalRefusal_RecognisesExactlyTheseNames"/> holds the
     /// two sides together.
     /// <para>
-    /// It widened exactly once, and this list is what made the move visible:
+    /// It has widened twice, and this list is what made each move visible:
     /// #793 added the three civil names, every cell over them left this file
     /// for <c>TemporalArithmeticGridTests</c>' operand axis, and <c>Uuid</c> is
     /// what remains — the one name with a string-literal spelling that no
-    /// temporal rule governs.
+    /// temporal rule governs. #798 added <c>CalendarDuration</c>, which has no
+    /// literal spelling at all, so it never joined the civil axis and only the
+    /// RIGHT operand ranges over it.
     /// </para>
     /// </summary>
     private static readonly string[] TemporalArithmeticOperands =
-        ["Date", "DateTime", "Duration", "Instant", "Time"];
+        ["CalendarDuration", "Date", "DateTime", "Duration", "Instant", "Time"];
 
     /// <summary>
     /// The written-down side above, against the owner. Widening the refusal
@@ -1782,7 +1785,11 @@ public class OperandTypeGridTests
     /// over those three onto <c>TemporalArithmeticGridTests</c>' operand axis,
     /// where a cell states what the language DENOTES rather than what the host
     /// happens to do. That grid grew from 448 cells to 1,000 in the same
-    /// change.
+    /// change, and to 1,248 when #798 put <c>CalendarDuration</c> on its
+    /// operand axis. The eight cells this table gained in that change —
+    /// <c>Uuid</c> against a calendar span, one per operator — are
+    /// <c>temporal-refusal</c> rather than the host answers they would have
+    /// been, because the refusal recognises the RIGHT operand.
     /// </para>
     /// <para>
     /// The <c>/</c> families are the ones the guarded divisor bought: with the
@@ -1800,7 +1807,7 @@ public class OperandTypeGridTests
             ["division-left-not-numeric-divisor-unguardable"] = 6,
             ["host-refusal"] = 65,
             ["implicit-rendering"] = 1,
-            ["temporal-refusal"] = 40,
+            ["temporal-refusal"] = 48,
         };
 
         var cells = OperatorCells().ToList();
@@ -1831,7 +1838,7 @@ public class OperandTypeGridTests
             + "move this figure with the reason.\n" + NewTotalsWithheld);
     }
 
-    private const int ExpectedOperatorCells = 120;
+    private const int ExpectedOperatorCells = 128;
 
     /// <summary>
     /// The claim the guarded divisor rests on, measured from both sides: the

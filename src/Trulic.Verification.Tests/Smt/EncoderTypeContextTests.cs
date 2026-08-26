@@ -594,25 +594,27 @@ public class EncoderTypeContextTests : IDisposable
     /// <summary>
     /// <c>ProjectionRefusal</c> asks the DECLARED member before the name-keyed
     /// table, so a module's own field wins over a member the encoder refuses by
-    /// name. That ordering cannot be pinned from a legal program: every name in
-    /// that table is rejected as a field name by the parser, so the module that
-    /// would cross the two tables does not compile.
+    /// name. Every name in that table lands on one of two answers, and this
+    /// measures which rather than assuming: the parser refuses it as a field
+    /// name, so the crossing is inexpressible; or the field is legal and the
+    /// declared member wins.
     /// <para>
-    /// This is the gate on that gap rather than a comment about it. The day the
-    /// parser accepts one of these as a field name, the crossing becomes
-    /// expressible and this test goes red — which is the signal to pin the
-    /// ordering itself. The other half of the same ordering, declared member
-    /// before the TEMPORAL table, IS expressible and is pinned by
-    /// <see cref="AUserFieldSharingAComponentName_KeepsItsOwnAnswer"/>.
+    /// The axis is DERIVED from the encoder's own table. It was hand-listed,
+    /// and <c>in</c> joined the table at #795 with nothing here crossing it —
+    /// which is the failure mode an enumerated axis has (AGENTS.md).
     /// </para>
     /// </summary>
+    public static TheoryData<string> NameKeyedRefusals()
+    {
+        var data = new TheoryData<string>();
+        foreach (var member in SmtExprEncoder.NameKeyedRefusals.Keys) data.Add(member);
+        return data;
+    }
+
     [Theory]
-    [InlineData("values")]
-    [InlineData("keys")]
-    [InlineData("reverse")]
-    [InlineData("toUpper")]
-    [InlineData("toLower")]
-    public void AMemberTheNameKeyedTableRefuses_IsNoLegalFieldName(string member)
+    [MemberData(nameof(NameKeyedRefusals))]
+    public void AMemberTheNameKeyedTableRefuses_IsNoLegalFieldName_OrLosesToTheDeclaredField(
+        string member)
     {
         var dir = Path.Combine(Path.GetTempPath(), "trulic-typectx-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -622,16 +624,55 @@ public class EncoderTypeContextTests : IDisposable
 
             shape Bag {
               {{member}}: Integer
+
+              example Only {
+                {{member}}: 1
+              }
+            }
+
+            pure Read(b: Bag): Integer
+              verify "the declared field reads" {
+                (Bag.Only) == 1
+              }
+              proof "the declared field is itself" forall (b: Bag) {
+                (b) == b.{{member}}
+              }
+            {
+              return b.{{member}};
             }
             """);
 
-        var parseErrors = VerifyRunner.Run(dir).Diagnostics
+        var run = VerifyRunner.Run(dir);
+        var parseErrors = run.Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error
                         && d.Code == DiagnosticCodes.UnexpectedToken)
             .ToList();
 
-        Assert.NotEmpty(parseErrors);
-        Assert.Contains(parseErrors, d => d.Message.Contains(member, StringComparison.Ordinal));
+        if (parseErrors.Count > 0)
+        {
+            Assert.Contains(parseErrors, d => d.Message.Contains(member, StringComparison.Ordinal));
+            return;
+        }
+
+        // A legal field name, so the crossing IS expressible and the ordering
+        // is pinned rather than deferred: the declared field answers, and the
+        // name-keyed refusal does not reach it.
+        Assert.Equal(
+            VerificationState.Verified, Single(run, "the_declared_field_is_itself").State);
+    }
+
+    /// <summary>
+    /// The axis above is not vacuous, and it reaches the two members whose
+    /// refusal this tier added. A derivation that returned nothing would make
+    /// every row above pass with no rows at all.
+    /// </summary>
+    [Fact]
+    public void TheNameKeyedAxis_ReachesTheCalendarMembers()
+    {
+        Assert.Contains("plus", SmtExprEncoder.NameKeyedRefusals.Keys);
+        Assert.Contains("plusClamping", SmtExprEncoder.NameKeyedRefusals.Keys);
+        Assert.Contains("calendarDurationUntil", SmtExprEncoder.NameKeyedRefusals.Keys);
+        Assert.Contains("in", SmtExprEncoder.NameKeyedRefusals.Keys);
     }
 
     // ------------------------------------------------------------------

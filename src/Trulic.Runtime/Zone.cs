@@ -121,8 +121,8 @@ public sealed class Zone : IEquatable<Zone>
     /// This member is part of the HOST ABI, not of the Trulic surface. Emitted
     /// code calls it, and it is public only because that code lives in another
     /// assembly. A Trulic module reaches it through neither spelling.
-    /// <c>ZoneConstructors</c> owns the three spellings a module may write, and
-    /// <c>ZoneConstructorAnalyzer</c> refuses every other member on the
+    /// <c>BuiltInConstructors</c> owns the three spellings a module may write,
+    /// and <c>BuiltInConstructorAnalyzer</c> refuses every other member on the
     /// <c>Zone.</c> spelling. On a <c>Zone</c>-typed VALUE receiver,
     /// <c>z.Named("…")</c> is <c>TRULIC2002</c> instead. That name is neither
     /// an intrinsic nor a known function.

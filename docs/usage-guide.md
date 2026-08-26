@@ -29,6 +29,7 @@ This guide walks through Trulic's features in the order you will typically use t
 - [16. Authoring & Refactoring](#16-authoring--refactoring)
 - [17. Migrations](#17-migrations)
   - [17.1 The time types: `DateTime` becomes `Instant`](#171-the-time-types-datetime-becomes-instant)
+  - [17.5 Month arithmetic: the host stops choosing for you](#175-month-arithmetic-the-host-stops-choosing-for-you)
 
 ---
 
@@ -1110,7 +1111,7 @@ states the question, and it states the zone with it.
 | `pure InWindow(isSunday: Boolean, hour: Integer): Boolean` | `pure InWindow(at: Instant, zone: Zone): Boolean` | The host pre-computed the day and the hour. The rule now reads them, and the document names the zone. |
 | a host `TimeZoneInfo` lookup | `Zone.Of("Europe/Stockholm")` | The identifier is checked against the bundled release at compile time. |
 | a host offset constant | `Zone.FixedOffset(2, 0)` | Total, and it reads no bundled data. |
-| `nextMonth.AddMonths(1).AddDays(-1)` in the host | `d.endOfMonth` | Neither `endOfMonth` nor `daysInMonth` needs a `CalendarDuration`. |
+| `nextMonth.AddMonths(1).AddDays(-1)` in the host | `d.endOfMonth` | Neither `endOfMonth` nor `daysInMonth` needs a `CalendarDuration`. §17.5 covers the shifts that do. |
 
 **State the zone once for each rule.**
 
@@ -1297,6 +1298,71 @@ state a policy with `.atEarlier` / `.atLater`.
 **A `DateTime` still does not fit an `Instant` slot** (`TRULIC2115`). That is
 deliberate and it does not change here: the conversion is a spelling an author
 writes, never one the compiler supplies.
+
+### 17.5 Month arithmetic: the host stops choosing for you
+
+ADR-0029 added `CalendarDuration`. Before it, a rule that had to shift a date by
+months could not say so, so the host did it — and the host chose an answer for
+"31 January plus one month" without being asked. `DateTime.AddMonths` clamps.
+Nothing at the seam records that the choice was made, and nothing distinguishes
+a rule that wanted the clamp from one that would rather have refused.
+
+| Before | After | Why |
+| :--- | :--- | :--- |
+| `start.AddMonths(n)` in the host | `start.plusClamping(CalendarDuration.Months(n))` | The clamp is now the member's NAME, so the document says which answer the rule took. |
+| `start.AddMonths(n)` where a short month is a business error | `start.plus(CalendarDuration.Months(n))`, with `rejects CalendarShiftFault` | The refusal is a value the caller handles, and a `verify` row has to produce it. |
+| `start.AddYears(n)` | `start.plusClamping(CalendarDuration.Of(n, 0, 0))` | A year is twelve months, so one span spells both. |
+| `new DateTime(y, m, 1)` and `DateTime.DaysInMonth(y, m)` in the host | `d.startOfMonth`, `d.endOfMonth`, `d.daysInMonth` | These arrived at #795 and need no span. |
+| a host month difference | `a.calendarDurationUntil(b)` | Whole months first, then the days left over, both counts one sign. |
+| `date + span` | `TRULIC2107` | An operator has room for one answer, and this question has two. |
+
+**The two members are the decision, and the names are the record.**
+
+```trulic ignore
+/// A notice period that must land on a real date, or say it cannot.
+pure NoticeExpiry(served: Date, months: Integer): Date
+  rejects CalendarShiftFault
+  verify "a short month has no 31st" {
+    (Date("2026-01-31"), 1) rejects CalendarShiftFault.NoSuchDayInMonth
+    (Date("2026-01-15"), 1) == Date("2026-02-15")
+  }
+{
+  return served.plus(CalendarDuration.Months(months));
+}
+```
+
+Rolling over to 1 March is not on offer, and that is deliberate — see
+[language-reference §3.1](language-reference.md). If your host code rolled
+over, the port is a real decision rather than a rename: pick the clamp or the
+refusal, and write which one down.
+
+**Do this, in order.**
+
+1. Find every host `AddMonths` and `AddYears` on a value that reaches the
+   domain. Each one is a rule the host was holding, and each one already made
+   a choice.
+2. For each, ask what the domain wants when the shifted month is short. There
+   are two answers, and both have a name.
+3. Write `plusClamping` where the last day of the short month is right — a
+   subscription renewal, a monthly report boundary.
+4. Write `plus` where a missing day is a business error, declare
+   `rejects CalendarShiftFault`, and add the `verify` row that produces the
+   kind. Picking the date for that row is usually where the question gets
+   answered for the first time.
+5. Replace a host month difference with `a.calendarDurationUntil(b)`. It is the
+   inverse of `plusClamping`, so a round trip through the two lands back on
+   `b`.
+6. Do NOT reach for `CalendarDuration.Days(n)` where you want a day count.
+   `a.daysUntil(b)` counts days, is total and exact, and the proof tier
+   discharges it. A span is for shifting, not for counting.
+7. Expect a `proof` over any of the three members to report `Refused`. A month
+   is not a fixed number of days, so no linear term gives the shifted label.
+   Keep the `verify` rows: they execute.
+
+**A span never touches an `Instant`.** An instant is a point on the timeline and
+carries no calendar. Project it down with `.in(zone)` first, shift the label,
+and convert back up with `.at(zone)` — which states the zone the calendar
+question needed all along.
 
 ## Next Steps
 

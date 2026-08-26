@@ -9,7 +9,8 @@
 > spelling and Int32 the narrow option; Instant carries an offset by
 > design (DateTimeOffset), and DateTime carries none (System.DateTime
 > with Kind.Unspecified); Duration is a fixed number of ticks
-> (TimeSpan), so it names a window and never a calendar span; an
+> (TimeSpan), so it names a window and never a calendar span, and
+> CalendarDuration is the other half of that pair; an
 > unmapped name passes through unchanged —
 > it names a user-declared shape, entity, union, or alias. Generic
 > composition (Option, Result, List, Map) and trait-interface renaming
@@ -38,6 +39,7 @@ The C# type a Trulic scalar type name emits as.
   - `"Date"` == "DateOnly"
   - `"Time"` == "TimeOnly"
   - `"Duration"` == "TimeSpan"
+  - `"CalendarDuration"` == "Trulic.Runtime.CalendarDuration"
   - `"DayOfWeek"` == "Trulic.Runtime.DayOfWeek"
   - `"Zone"` == "Trulic.Runtime.Zone"
   - `"Void"` == "void"

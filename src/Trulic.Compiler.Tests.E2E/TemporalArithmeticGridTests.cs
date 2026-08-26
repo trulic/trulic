@@ -73,6 +73,12 @@ public class TemporalArithmeticGridTests
     /// The temporal operands. A cell is this grid's business exactly when one
     /// of its two types is here.
     /// <para>
+    /// <c>CalendarDuration</c> joined them in #798. It carries no defined row at
+    /// all — not even ordering — so every cell over one is refused; it is here
+    /// so the table is ASKED, because a pair this table declines is a pair the
+    /// host decides.
+    /// </para>
+    /// <para>
     /// The three CIVIL names joined the two timeline ones in #793. They were on
     /// <c>OperandTypeGridTests</c>' civil axis until then, which could say only
     /// what the HOST did with each pair; here each cell states what the
@@ -82,7 +88,7 @@ public class TemporalArithmeticGridTests
     /// </para>
     /// </summary>
     private static readonly string[] Temporal =
-        ["Instant", "Duration", "Date", "Time", "DateTime"];
+        ["Instant", "Duration", "Date", "Time", "DateTime", "CalendarDuration"];
 
     /// <summary>
     /// The operations §3.1 documents, written down rather than read back from
@@ -223,9 +229,9 @@ public class TemporalArithmeticGridTests
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
             ["documented-clean"] = 31,
-            ["rendering-not-time"] = 10,
-            ["undefined-temporal"] = 834,
-            ["undefined-temporal-unguarded-division"] = 125,
+            ["rendering-not-time"] = 12,
+            ["undefined-temporal"] = 1049,
+            ["undefined-temporal-unguarded-division"] = 156,
         };
 
         var actual = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -259,7 +265,7 @@ public class TemporalArithmeticGridTests
             + "move this figure with the reason.\n" + OperandTypeGridTests.NewTotalsWithheld);
     }
 
-    private const int ExpectedTotalCells = 1000;
+    private const int ExpectedTotalCells = 1248;
 
     /// <summary>
     /// Why the cells a drift names are not the cells that moved. The baseline
@@ -332,6 +338,7 @@ public class TemporalArithmeticGridTests
         "Bytes" => "Bytes.FromHex(\"00ff\")",
         "DayOfWeek" => "DayOfWeek.Sunday",
         "Zone" => "Zone.Utc",
+        "CalendarDuration" => "CalendarDuration.Months(1)",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No sample value"),
     };
 

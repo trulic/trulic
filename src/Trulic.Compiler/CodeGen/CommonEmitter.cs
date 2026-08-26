@@ -81,8 +81,9 @@ public static class CommonEmitter
         System.Collections.Generic.IReadOnlyCollection<string>? names) => _namesOwnedInCSharp = names;
 
     /// <summary>
-    /// The built-in names THIS TIER gave a scalar-ABI row: <c>Zone</c> and
-    /// <c>DayOfWeek</c> (#795, ADR-0029). Neither had one before it.
+    /// The built-in names the ADR-0029 tiers gave a scalar-ABI row:
+    /// <c>Zone</c> and <c>DayOfWeek</c> (#795), and <c>CalendarDuration</c>
+    /// (#798). None of the three had one before.
     /// <para>
     /// A module may legally declare a type of either name. Every consumer then
     /// answers from the DECLARATION. Exhaustiveness reads the declared union,
@@ -105,7 +106,7 @@ public static class CommonEmitter
     /// </para>
     /// </summary>
     internal static readonly System.Collections.Generic.IReadOnlyCollection<string>
-        NamesThisTierMapped = new[] { "Zone", "DayOfWeek" };
+        NamesThisTierMapped = new[] { "Zone", "DayOfWeek", "CalendarDuration" };
 
     /// <summary>Whether a type of one of those names takes the C# name too.
     /// The module or one of its direct imports declares it. The scalar ABI does

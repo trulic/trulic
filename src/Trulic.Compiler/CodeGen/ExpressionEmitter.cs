@@ -1877,10 +1877,18 @@ public static class ExpressionEmitter
         [("Bytes", "FromString")] = new(null, args => $"System.Text.Encoding.UTF8.GetBytes({SoleArgument(args)})"),
         // The zone constructors (#795, ADR-0029). `FixedOffset` is total and
         // machine-independent. `Of` names a zone of the bundled release, and
-        // `ZoneConstructorAnalyzer` has already checked that the release
+        // `BuiltInConstructorAnalyzer` has already checked that the release
         // carries it — so the emitted call is the one that never gives null.
         [("Zone", "FixedOffset")] = new(2, args => $"Zone.FixedOffset({args[0]}, {args[1]})"),
         [("Zone", "Of")] = new(1, args => $"Zone.Named({args[0]})"),
+        // The calendar-span constructors (#798, ADR-0029). The host names two
+        // of them differently, because the struct reads its counts back
+        // through properties of those names.
+        [("CalendarDuration", "Of")] = new(
+            3, args => $"CalendarDuration.Of({args[0]}, {args[1]}, {args[2]})"),
+        [("CalendarDuration", "Months")] = new(
+            1, args => $"CalendarDuration.OfMonths({args[0]})"),
+        [("CalendarDuration", "Days")] = new(1, args => $"CalendarDuration.OfDays({args[0]})"),
     };
 
     /// <summary>The `Bytes` constructors take one argument; any other count
@@ -1892,7 +1900,7 @@ public static class ExpressionEmitter
     /// The <c>(head, member)</c> pairs this emitter lowers as compile-time
     /// constructors, read from the table itself. Published so a gate can cross
     /// them against the vocabulary Analysis refuses from —
-    /// <c>ZoneConstructorSurfaceTests</c> is that gate, and the two sides come
+    /// <c>BuiltInConstructorSurfaceTests</c> is that gate, and the two sides come
     /// from different files so neither can drift silently.
     /// </summary>
     internal static IReadOnlyCollection<(string Head, string Member)> IntrinsicConstructorNames { get; } =

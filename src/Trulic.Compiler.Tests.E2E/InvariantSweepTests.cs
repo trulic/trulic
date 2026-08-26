@@ -83,6 +83,11 @@ public class InvariantSweepTests
         "TRULIC2111 refuses the call spelling on a String receiver. So only the",
         "parenless spelling reaches the emitter. #834 tracks that spelling, and it",
         "covers the take and drop rows above.",
+        "",
+        "The 9 member/{plus,plusClamping,calendarDurationUntil}/* rows are the same",
+        "case one tier on (#798). Each takes an argument, so TRULIC2111 refuses the",
+        "call spelling on a String receiver and only the parenless one reaches the",
+        "emitter.",
     ];
 
     private static string SweepDir => Path.Combine(

@@ -54,6 +54,56 @@ The pair IS the provability split, and that is why there are two types.
 | `Duration` | an exact count of ticks | `IntSort` since #796 — discharges |
 | `CalendarDuration` | years, months and days | uninterpreted — refuses |
 
+## "31 January plus one month" is a policy, so it is a member
+
+The split above turns the trap into a question. It does not answer it, and
+#798 does.
+
+An operator has room for one answer. This question has more than one, so the
+language offers two MEMBERS and no operator.
+
+| Spelling | 31 January shifted by one month | Total |
+| :--- | :--- | :--- |
+| `a.plus(span)` | `NoSuchDayInMonth` | no |
+| `a.plusClamping(span)` | 28 or 29 February | yes |
+
+Reject is the SIGNATURE and constrain is a separately named total member. That
+is the same split #797 took for `DateTime.at(zone)` against `.atEarlier` /
+`.atLater`, and it is taken here for the same reason: a rule that must not
+invent an answer declares the channel, and a rule that states a policy writes
+the policy's name down.
+
+**Roll-over to 1 March is not offered.** No measured rule wants it. An
+anniversary, a notice period and a billing date each want the last day of the
+short month or an outright refusal. A third answer adds no case anybody asked
+for, and it makes every caller choose between two answers they do not already
+understand, on a question they reached by accident.
+
+**The channel is `CalendarShiftFault` and the kind is `NoSuchDayInMonth`.**
+`rejects` names one type, and that type is the CHANNEL whose variants are the
+kinds — the shape #797 landed for `DaylightSavingFault`. Naming the channel
+after its single kind would make a `match` arm read
+`NoSuchDayInMonth.NoSuchDayInMonth`, and it would spend the room a second kind
+would need.
+
+**A date the host cannot represent is a defect, not a kind.** It throws, as an
+out-of-range `Instant + Duration` does (ADR-0009). Making it a rejection would
+classify one overflow as a business outcome while every sibling stays a defect.
+
+**Months apply before days**, and the order is stated because it is
+observable: 31 January plus one month less one day is 27 or 28 February under
+this order and 30 or 31 December of the wrong year under any other.
+
+**The shift applies to both ZONELESS labels.** A `Date` and a `DateTime` each
+carry a calendar, and a span carries no time of day, so the compound label's
+time rides along untouched. An `Instant` is a point on the timeline and takes
+no calendar span at all.
+
+`a.calendarDurationUntil(b)` is the inverse of `plusClamping`, and the round
+trip is a swept law rather than a sentence. It is NOT the inverse of `plus`:
+the span from 31 January to 28 February is one month, and one month from 31
+January names no date.
+
 ## Why the rename
 
 `DateTime` denotes an instant, and the name says otherwise. An author who reads
@@ -348,6 +398,10 @@ only. A zone-data difference changes which day a payment falls on.
   netstandard2.0. Both must compile there, and the bundled TZDB must load there
   (ADR-0018).
 - The tiers land in #794, #795, #796, #797 and #798, in that order.
+- `CalendarDuration` gains a `TypeMappingPolicy.CsType` row, because it is a
+  parameter type in emitted C#. That puts it on `CommonEmitter.HostMappedScalarNames`,
+  which is the derived operand axis of both grid oracles, so both counts move.
+  `DaylightSavingFault` took no such row and moved neither.
 
 ## Related
 

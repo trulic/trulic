@@ -247,3 +247,26 @@ static Trulic.Runtime.DaylightSavingFault.SkippedByDaylightSaving.get -> Trulic.
 Trulic.Runtime.Zone.At(System.DateTime local) -> Trulic.Runtime.Result<System.DateTimeOffset, Trulic.Runtime.DaylightSavingFault!>
 Trulic.Runtime.Zone.AtEarlier(System.DateTime local) -> System.DateTimeOffset
 Trulic.Runtime.Zone.AtLater(System.DateTime local) -> System.DateTimeOffset
+Trulic.Runtime.CalendarDuration
+Trulic.Runtime.CalendarDuration.CalendarDuration() -> void
+Trulic.Runtime.CalendarDuration.Days.get -> long
+Trulic.Runtime.CalendarDuration.Equals(Trulic.Runtime.CalendarDuration other) -> bool
+Trulic.Runtime.CalendarDuration.Months.get -> long
+Trulic.Runtime.CalendarDuration.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Trulic.Runtime.CalendarShiftFault
+Trulic.Runtime.CalendarShiftFault.Variants
+Trulic.Runtime.CalendarShiftFault.Variants.NoSuchDayInMonth
+Trulic.Runtime.CalendarShiftFault.Variants.NoSuchDayInMonth.NoSuchDayInMonth() -> void
+Trulic.Runtime.TrulicCalendar
+override Trulic.Runtime.CalendarDuration.Equals(object? obj) -> bool
+override Trulic.Runtime.CalendarDuration.GetHashCode() -> int
+override Trulic.Runtime.CalendarDuration.ToString() -> string!
+static Trulic.Runtime.CalendarDuration.Of(long years, long months, long days) -> Trulic.Runtime.CalendarDuration
+static Trulic.Runtime.CalendarDuration.OfDays(long days) -> Trulic.Runtime.CalendarDuration
+static Trulic.Runtime.CalendarDuration.OfMonths(long months) -> Trulic.Runtime.CalendarDuration
+static Trulic.Runtime.CalendarDuration.operator !=(Trulic.Runtime.CalendarDuration left, Trulic.Runtime.CalendarDuration right) -> bool
+static Trulic.Runtime.CalendarDuration.operator ==(Trulic.Runtime.CalendarDuration left, Trulic.Runtime.CalendarDuration right) -> bool
+static Trulic.Runtime.CalendarShiftFault.NoSuchDayInMonth.get -> Trulic.Runtime.CalendarShiftFault!
+static Trulic.Runtime.TrulicCalendar.Between(System.DateTime from, System.DateTime to) -> Trulic.Runtime.CalendarDuration
+static Trulic.Runtime.TrulicCalendar.Clamp(System.DateTime label, Trulic.Runtime.CalendarDuration span) -> System.DateTime
+static Trulic.Runtime.TrulicCalendar.Plus(System.DateTime label, Trulic.Runtime.CalendarDuration span) -> Trulic.Runtime.Result<System.DateTime, Trulic.Runtime.CalendarShiftFault!>

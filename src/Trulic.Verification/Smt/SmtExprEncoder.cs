@@ -963,34 +963,65 @@ internal sealed class SmtExprEncoder
     /// a construct that should have declined (#729).
     /// </para>
     /// </summary>
-    internal static string? RefusalReasonFor(string memberName) => memberName switch
-    {
-        "reverse" =>
-            "Z3's sequence theory has no reverse, and a recursive definition over an unbounded "
-            + "sequence returns unknown — which reports unverified and fails the build rather "
-            + "than declining (ADR-0028)",
-        // Says what the encoder ACTUALLY does before saying why widening it
-        // would not help. Naming the array first described a model this
-        // encoder does not build — the same mistake as a refusal that named
-        // the Z3 sort `Seq` where the user wrote `List`.
-        "keys" or "values" =>
-            "a `Map` encodes as an uninterpreted sort — an opaque value with no structure — so "
-            + "no term yields the finite list this member returns. Encoding it as a Z3 array "
-            + "would not help: an array is a total function with no enumerable domain "
-            + "(ADR-0028)",
-        "toLower" or "toUpper" =>
-            "`String` is an uninterpreted sort and no case-mapping axioms exist, so the encoder "
-            + "could only relate two mappings when their inputs are already equal — which refuses "
-            + "the very merge the member exists for (ADR-0028)",
-        // The zone conversion. A `Zone` holds a table of transition dates.
-        // Reading one is not linear integer arithmetic. So no term over the
-        // instant's tick count gives the civil label (ADR-0029).
-        "in" =>
-            "a `Zone` carries a table of daylight-saving transitions, and reading it is not "
-            + "linear integer arithmetic. So no term over the instant's ticks gives the civil "
-            + "label a zone puts on it (ADR-0029)",
-        _ => null,
-    };
+    internal static string? RefusalReasonFor(string memberName) =>
+        NameKeyedRefusals.TryGetValue(memberName, out var reason) ? reason : null;
+
+    /// <summary>
+    /// The table above, keyed by member name. A DICTIONARY rather than a
+    /// <c>switch</c> so the NAMES are readable: a gate over "every member this
+    /// table refuses" then derives its axis instead of predicting each
+    /// addition, which is the enumeration that let <c>in</c> join the table
+    /// with nothing crossing it.
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, string> NameKeyedRefusals =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["reverse"] =
+                "Z3's sequence theory has no reverse, and a recursive definition over an "
+                + "unbounded sequence returns unknown — which reports unverified and fails the "
+                + "build rather than declining (ADR-0028)",
+            // Says what the encoder ACTUALLY does before saying why widening it
+            // would not help. Naming the array first described a model this
+            // encoder does not build — the same mistake as a refusal that named
+            // the Z3 sort `Seq` where the user wrote `List`.
+            ["keys"] = MapHasNoStructure,
+            ["values"] = MapHasNoStructure,
+            ["toLower"] = NoCaseAxioms,
+            ["toUpper"] = NoCaseAxioms,
+            // The zone conversion. A `Zone` holds a table of transition dates.
+            // Reading one is not linear integer arithmetic. So no term over the
+            // instant's tick count gives the civil label (ADR-0029).
+            ["in"] =
+                "a `Zone` carries a table of daylight-saving transitions, and reading it is not "
+                + "linear integer arithmetic. So no term over the instant's ticks gives the "
+                + "civil label a zone puts on it (ADR-0029)",
+            // The calendar shift. A `CalendarDuration` carries MONTHS, and a
+            // month is not a fixed number of days — which is the whole reason it
+            // is a different type from `Duration`, and the reason this refuses
+            // where `Duration` discharges (#798, ADR-0029).
+            ["plus"] = MonthsAreNotDays,
+            ["plusClamping"] = MonthsAreNotDays,
+            ["calendarDurationUntil"] =
+                "the span between two calendar labels is a `CalendarDuration`, counted in "
+                + "months, and a month is not a fixed number of days. So no linear term over "
+                + "the two day counts gives it. `a.daysUntil(b)` counts days and discharges "
+                + "(ADR-0029)",
+        };
+
+    private const string MapHasNoStructure =
+        "a `Map` encodes as an uninterpreted sort — an opaque value with no structure — so "
+        + "no term yields the finite list this member returns. Encoding it as a Z3 array "
+        + "would not help: an array is a total function with no enumerable domain (ADR-0028)";
+
+    private const string NoCaseAxioms =
+        "`String` is an uninterpreted sort and no case-mapping axioms exist, so the encoder "
+        + "could only relate two mappings when their inputs are already equal — which refuses "
+        + "the very merge the member exists for (ADR-0028)";
+
+    private const string MonthsAreNotDays =
+        "a `CalendarDuration` carries months, and a month is not a fixed number of days. So no "
+        + "linear term over the day count a calendar label encodes as gives the shifted label. "
+        + "A `Duration` is an exact count of ticks and its arithmetic discharges (ADR-0029)";
 
     /// <summary>
     /// The reason a member of a <paramref name="receiverBase"/> cannot be

@@ -47,6 +47,14 @@ public class SmtEncodingPolicyScalarTableTests
         "Locale",
         // And a DayOfWeek is a closed union of seven days (#795, ADR-0029).
         "DayOfWeek",
+        // `CalendarDuration` is NOT an exception (#798, ADR-0029). It is a
+        // scalar whose value rides in the sort element, exactly as `Zone` and
+        // `Duration` do, so it carries a name-table row. What refuses over it
+        // is ARITHMETIC, and that is a different question: ADR-0029 says the
+        // name "still carries an uninterpreted sort, so EQUALITY over it
+        // discharges". `CalendarShiftFault` is not here either, for the reason
+        // `DaylightSavingFault` is not: an error name is no built-in TYPE
+        // name, so the set this list subtracts from never held it.
     };
 
     /// <summary>

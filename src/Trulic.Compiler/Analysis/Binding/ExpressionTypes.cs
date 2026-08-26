@@ -269,6 +269,9 @@ internal static class ExpressionTypes
     /// bases it defines an operation over. An <c>Instant</c> and a
     /// <c>Duration</c> carry defined rows; the three civil names carry only
     /// ordering, and every other operator over one of them is refused (#793).
+    /// <c>CalendarDuration</c> carries no row at all: a month is not a count of
+    /// ticks, so it neither shifts a label with <c>+</c> nor orders against
+    /// another span, and every operator over one is refused (#798).
     /// <para>
     /// A name is here so that the table is ASKED. Leaving the civil three out
     /// made the table decline them, and a declined pair is one no rule governs:
@@ -297,7 +300,8 @@ internal static class ExpressionTypes
     /// </para>
     /// </summary>
     public static bool IsTemporalBase(string? baseType) =>
-        baseType is "Instant" or "Duration" or "Date" or "Time" or "DateTime";
+        baseType is "Instant" or "Duration" or "Date" or "Time" or "DateTime"
+            or "CalendarDuration";
 
     /// <summary>
     /// The string literal a comparison target-types against its OTHER operand,
@@ -394,7 +398,15 @@ internal static class ExpressionTypes
     /// The three CIVIL names — <c>Date</c>, <c>Time</c> and <c>DateTime</c> —
     /// define ORDERING over two values of one name and nothing else. A day
     /// count is spelled <c>Date.daysUntil(Date)</c>, and shifting a calendar
-    /// label is a <c>CalendarDuration</c> question (#798), not a <c>+</c>.
+    /// label is spelled <c>Date.plus(CalendarDuration)</c> or
+    /// <c>Date.plusClamping(CalendarDuration)</c> (#798), never a <c>+</c>:
+    /// "31 January plus one month" is a POLICY, and an operator has room for
+    /// only one answer.
+    /// </para>
+    /// <para>
+    /// <c>CalendarDuration</c> defines NOTHING here, ordering included. One
+    /// month and thirty days agree on no date, so no comparison of two spans
+    /// holds for every date they are added to.
     /// </para>
     /// <para>
     /// Everything else with a temporal operand is REFUSED, and refusing is the

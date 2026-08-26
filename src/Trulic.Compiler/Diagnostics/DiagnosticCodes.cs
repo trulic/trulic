@@ -1320,13 +1320,18 @@ public static class DiagnosticCodes
     public const string ZonedDateTimeLiteral = "TRULIC2109";
 
     /// <summary>
-    /// A <c>Zone</c> constructor is written in a form the language does not
-    /// define (#795, ADR-0029).
+    /// A built-in scalar's constructor is written in a form the language does
+    /// not define (#795, #798, ADR-0029).
     /// <para>
-    /// Three forms carry the whole surface. <c>Zone.Utc</c> is a value, so it
-    /// takes no parentheses. <c>Zone.FixedOffset(hours, minutes)</c> is total
-    /// and machine-independent. <c>Zone.Of("Europe/Stockholm")</c> names a zone
-    /// of the bundled release, and it takes a string LITERAL.
+    /// Three forms carry the whole <c>Zone</c> surface. <c>Zone.Utc</c> is a
+    /// value, so it takes no parentheses. <c>Zone.FixedOffset(hours, minutes)</c>
+    /// is total and machine-independent. <c>Zone.Of("Europe/Stockholm")</c>
+    /// names a zone of the bundled release, and it takes a string LITERAL.
+    /// </para>
+    /// <para>
+    /// Three carry the whole <c>CalendarDuration</c> surface, and each takes
+    /// ordinary expressions: <c>CalendarDuration.Of(years, months, days)</c>,
+    /// <c>CalendarDuration.Months(n)</c> and <c>CalendarDuration.Days(n)</c>.
     /// </para>
     /// <para>
     /// The literal is checked against the bundled release at compile time, so a
@@ -1336,7 +1341,7 @@ public static class DiagnosticCodes
     /// reason.
     /// </para>
     /// </summary>
-    public const string InvalidZoneConstructor = "TRULIC2110";
+    public const string InvalidBuiltInConstructor = "TRULIC2110";
 
     /// <summary>
     /// A call-spelled time member is written on a receiver the table has no row

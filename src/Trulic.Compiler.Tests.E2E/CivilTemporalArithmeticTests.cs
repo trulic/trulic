@@ -99,6 +99,23 @@ public class CivilTemporalArithmeticTests
     [InlineData("a: DateTime, n: Integer", "a * n", "Duration", "daysUntil,`Date`")]
     [InlineData("a: Date, b: Time", "a + b", "Instant", "daysUntil,CalendarDuration")]
     [InlineData("a: DateTime, b: Instant", "a - b", "Instant", "daysUntil,`Date`")]
+    // A calendar span written as an operand. `+` has room for one answer and
+    // "31 January plus one month" has two, so the span shifts through a member
+    // and the refusal names both members (#798).
+    [InlineData("a: Date, s: CalendarDuration", "a + s", "a.plus(span)", "daysUntil,Instant")]
+    [InlineData("a: Date, s: CalendarDuration", "a - s", "a.plusClamping(span)", "daysUntil")]
+    [InlineData("a: DateTime, s: CalendarDuration", "a + s", "a.plus(span)", "daysUntil")]
+    [InlineData("s: CalendarDuration, a: Date", "s + a", "a.plusClamping(span)", "daysUntil")]
+    // A `Time` carries no calendar, so its refusal must not name a shift.
+    [InlineData("t: Time, s: CalendarDuration", "t + s", "Time", "plus,daysUntil")]
+    // Two spans, and a span against a window.
+    [InlineData("s: CalendarDuration, r: CalendarDuration", "s + r",
+        "CalendarDuration.Of(years, months, days)", "plus,daysUntil")]
+    [InlineData("s: CalendarDuration, r: CalendarDuration", "s < r",
+        "CalendarDuration", "plus,daysUntil")]
+    [InlineData("s: CalendarDuration, n: Integer", "s * n",
+        "CalendarDuration.Months(n)", "plus,daysUntil")]
+    [InlineData("s: CalendarDuration, d: Duration", "s + d", "a.plus(span)", "daysUntil")]
     public void ACivilArithmeticRefusal_NamesTheSpellingThatWorks(
         string parameters, string body, string remedyNames, string remedyDoesNotName)
     {
@@ -181,6 +198,18 @@ public class CivilTemporalArithmeticTests
         // The spelling `Date - Date` is refused IN FAVOUR of: a day count.
         data.Add("daysUntil", "a: Date, b: Date", "a.daysUntil(b) >= 0");
 
+        // And `Date + CalendarDuration` is refused IN FAVOUR of these. Each is
+        // the spelling its own refusal names, so an over-fire on one would make
+        // the advice unfollowable.
+        data.Add("plusClamping-date", "a: Date, s: CalendarDuration",
+            "a.plusClamping(s) >= a.plusClamping(s)");
+        data.Add("plusClamping-datetime", "a: DateTime, s: CalendarDuration",
+            "a.plusClamping(s) >= a.plusClamping(s)");
+        data.Add("calendarDurationUntil", "a: Date, b: Date",
+            "a.calendarDurationUntil(b) == a.calendarDurationUntil(b)");
+        data.Add("span-equality", "s: CalendarDuration, r: CalendarDuration", "s == r");
+        data.Add("span-inequality", "s: CalendarDuration, r: CalendarDuration", "s != r");
+
         // A COMPONENT is an Integer, and Integer arithmetic is untouched. This
         // is the sharpest silence row: the operand is reached through a
         // temporal receiver, and a rule keyed on the receiver rather than on
@@ -239,6 +268,13 @@ public class CivilTemporalArithmeticTests
     [InlineData("a: Date, b: Date", "a.daysUntil(b)", "Integer", "0")]
     [InlineData("a: Instant, b: Instant", "a - b", "Duration", "\"00:00:00\"")]
     [InlineData("a: Instant, d: Duration", "a + d", "Instant", "\"2026-05-19T12:00:00Z\"")]
+    // The two members the calendar-span refusals name. `plus` rejects, so it
+    // is run by `TheRejectingRemedy_Compiles` below rather than here.
+    [InlineData("a: Date, s: CalendarDuration", "a.plusClamping(s)", "Date", "\"2026-02-20\"")]
+    [InlineData("a: DateTime, s: CalendarDuration", "a.plusClamping(s)", "DateTime",
+        "\"2026-02-20T12:00\"")]
+    [InlineData("a: Date, b: Date", "a.calendarDurationUntil(b)", "CalendarDuration",
+        "CalendarDuration.Days(0)")]
     public void EveryRemedyNamesASpellingThatCompiles(
         string parameters, string body, string resultType, string expected)
     {
@@ -256,6 +292,37 @@ public class CivilTemporalArithmeticTests
 
         Assert.True(outcome.Render() == "clean",
             $"The remedy spelling `{body}` does not compile: {outcome.Render()}\n{outcome.Detail}");
+    }
+
+    /// <summary>
+    /// The other member every calendar-span refusal names. It REJECTS, so its
+    /// spelling carries a <c>rejects</c> clause and a row producing the kind —
+    /// which is what an author following the advice has to write, and therefore
+    /// what has to compile.
+    /// </summary>
+    [Theory]
+    [InlineData("Date", "\"2026-01-20\"", "\"2026-01-31\"", "\"2026-02-20\"")]
+    [InlineData("DateTime", "\"2026-01-20T12:00\"", "\"2026-01-31T12:00\"", "\"2026-02-20T12:00\"")]
+    public void TheRejectingRemedy_Compiles(
+        string label, string shifts, string missing, string shifted)
+    {
+        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", $$"""
+            module Test.CivilRejectingRemedy
+
+            pure Op(a: {{label}}, s: CalendarDuration): {{label}}
+              rejects CalendarShiftFault
+              verify "the shift, and the day the shifted month does not have" {
+                ({{shifts}}, CalendarDuration.Months(1)) == {{shifted}}
+                ({{missing}}, CalendarDuration.Months(1))
+                  rejects CalendarShiftFault.NoSuchDayInMonth
+              }
+            {
+              return a.plus(s);
+            }
+            """)]);
+
+        Assert.True(outcome.Render() == "clean",
+            $"`{label}.plus(span)` does not compile: {outcome.Render()}\n{outcome.Detail}");
     }
 
     /// <summary>
@@ -328,6 +395,7 @@ public class CivilTemporalArithmeticTests
         "DateTime" => "\"2026-01-20T12:00\"",
         "Instant" => "\"2026-01-20T12:00:00Z\"",
         "Duration" => "\"180.00:00:00\"",
+        "CalendarDuration" => "CalendarDuration.Months(1)",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No sample value"),
     };
 

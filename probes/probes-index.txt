@@ -175,6 +175,8 @@
 797-a-daylight-saving-gap-in-both-directions
 797-a-daylight-saving-overlap-in-both-directions
 797-a-declared-daylight-saving-fault
+798-a-calendar-span-is-not-an-operand
+798-a-day-the-shifted-month-does-not-have
 827-civil-component-of-a-date
 828-a-duration-literal-in-a-where-clause
 834-parenless-intrinsic-on-its-own-receiver

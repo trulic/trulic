@@ -16,6 +16,9 @@ member/atEarlier/constructor-path | invariant-violation [CS1061]
 member/atLater/bound-value | invariant-violation [CS1061]
 member/atLater/call-result | invariant-violation [CS1061]
 member/atLater/constructor-path | invariant-violation [CS1061]
+member/calendarDurationUntil/bound-value | invariant-violation [CS1061]
+member/calendarDurationUntil/call-result | invariant-violation [CS1061]
+member/calendarDurationUntil/constructor-path | invariant-violation [CS1061]
 member/contains/bound-value | invariant-violation [CS1061]
 member/contains/call-result | invariant-violation [CS1061]
 member/contains/constructor-path | invariant-violation [CS1061]
@@ -64,6 +67,12 @@ member/length/constructor-path | clean
 member/map/bound-value | invariant-violation [CS1061]
 member/map/call-result | invariant-violation [CS1061]
 member/map/constructor-path | invariant-violation [CS1061]
+member/plus/bound-value | invariant-violation [CS1061]
+member/plus/call-result | invariant-violation [CS1061]
+member/plus/constructor-path | invariant-violation [CS1061]
+member/plusClamping/bound-value | invariant-violation [CS1061]
+member/plusClamping/call-result | invariant-violation [CS1061]
+member/plusClamping/constructor-path | invariant-violation [CS1061]
 member/reduce/bound-value | invariant-violation [CS1061]
 member/reduce/call-result | invariant-violation [CS1061]
 member/reduce/constructor-path | invariant-violation [CS1061]
@@ -118,6 +127,20 @@ name/Bytes/shape | invariant-violation [CS0443, CS1525]
 name/Bytes/tag | clean
 name/Bytes/trait | clean
 name/Bytes/union | invariant-violation [CS0443, CS1525]
+name/CalendarDuration/alias | clean
+name/CalendarDuration/entity | clean
+name/CalendarDuration/error | clean
+name/CalendarDuration/shape | clean
+name/CalendarDuration/tag | clean
+name/CalendarDuration/trait | clean
+name/CalendarDuration/union | clean
+name/CalendarShiftFault/alias | clean
+name/CalendarShiftFault/entity | clean
+name/CalendarShiftFault/error | clean
+name/CalendarShiftFault/shape | clean
+name/CalendarShiftFault/tag | clean
+name/CalendarShiftFault/trait | clean
+name/CalendarShiftFault/union | clean
 name/Date/alias | invariant-violation [CS1503]
 name/Date/entity | invariant-violation [CS0117]
 name/Date/error | invariant-violation [CS0117]

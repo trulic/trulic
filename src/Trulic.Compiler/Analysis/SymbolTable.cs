@@ -38,6 +38,10 @@ public sealed class SymbolTable
         // The day a `Date` falls on (#795, ADR-0029). A built-in union: the
         // calendar closes it at seven.
         "DayOfWeek",
+        // Years, months and days (#798, ADR-0029). A SCALAR, and the half of
+        // the duration pair that carries no fixed tick count — so it applies
+        // to `Date` and `DateTime` and never to `Instant`.
+        "CalendarDuration",
         "Weight", "Length", "Volume"
     };
 
@@ -50,7 +54,11 @@ public sealed class SymbolTable
         // The channel a civil conversion rejects on (#797, ADR-0029). Closed
         // at two kinds: a label either exists once in a zone, or not at all,
         // or twice.
-        "DaylightSavingFault"
+        "DaylightSavingFault",
+        // The channel a calendar shift rejects on (#798, ADR-0029). Closed at
+        // one kind: a shifted month either has the day the date names or it
+        // does not.
+        "CalendarShiftFault"
     };
 
     /// <summary>

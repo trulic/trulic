@@ -75,6 +75,7 @@ pure SortFamily(typeName: String): SmtSort
     ("Time") == SmtSort.IntSort
   }
   verify "Calendar, zone and datetime work is not linear, so it refuses" {
+    ("CalendarShiftFault") == SmtSort.Uninterpreted
     ("CalendarDuration") == SmtSort.Uninterpreted
     ("Zone") == SmtSort.Uninterpreted
     ("DayOfWeek") == SmtSort.Uninterpreted
@@ -181,6 +182,7 @@ pure UndeclaredEquality(typeName: String): EqualityEncoding
     ("Length") == EqualityEncoding.ByValue
     ("Volume") == EqualityEncoding.ByValue
     ("Zone") == EqualityEncoding.ByValue
+    ("CalendarDuration") == EqualityEncoding.ByValue
   }
   verify "Numeric and boolean names reach a primitive sort" {
     ("Integer") == EqualityEncoding.ByValue
@@ -195,6 +197,7 @@ pure UndeclaredEquality(typeName: String): EqualityEncoding
     ("Result") == EqualityEncoding.Inexpressible
     ("OrderStatus") == EqualityEncoding.Inexpressible
     ("DayOfWeek") == EqualityEncoding.Inexpressible
+    ("CalendarShiftFault") == EqualityEncoding.Inexpressible
     ("T") == EqualityEncoding.Inexpressible
   }
 {
@@ -215,6 +218,7 @@ pure UndeclaredEquality(typeName: String): EqualityEncoding
     "Length" => EqualityEncoding.ByValue
     "Volume" => EqualityEncoding.ByValue
     "Zone" => EqualityEncoding.ByValue
+    "CalendarDuration" => EqualityEncoding.ByValue
     _ => PrimitiveEquality(SortFamily(typeName))
   };
 }

@@ -1,0 +1,59 @@
+module Probe
+
+rationale {
+  "31 January plus one month" is a POLICY, not a computation, and this pins
+  both answers the language offers across a leap year and a common year.
+
+  `plus` REJECTS. 31 February names no date, and neither 28 February nor
+  1 March is an answer the caller stated. The signature says so, and a rule
+  that shifts a calendar day cannot ship without a `verify` row producing the
+  kind.
+
+  `plusClamping` is total and answers with the last day the shifted month
+  does have: 29 February in 2024 and 28 February in 2026. The two years are
+  both here because a rule that hard-coded either number would pass on one.
+
+  ROLL-OVER TO 1 MARCH IS NOT OFFERED. Language-reference 3.1 says why: no
+  measured rule wants it, and a third answer makes the caller choose between
+  two they do not understand.
+
+  A day-only span is not a special case. `CalendarDuration.Days(1)` shifts
+  31 January to 1 February through the same member, because a span whose
+  months are zero is still a span.
+}
+
+/// The same day next month, refusing the day the shifted month does not have.
+pure NextMonth(day: Date): Date
+  rejects CalendarShiftFault
+  verify "a short month has no 31st, in either kind of year" {
+    (Date("2024-01-31")) rejects CalendarShiftFault.NoSuchDayInMonth
+    (Date("2026-01-31")) rejects CalendarShiftFault.NoSuchDayInMonth
+    (Date("2024-01-15")) == Date("2024-02-15")
+    (Date("2026-01-15")) == Date("2026-02-15")
+  }
+{
+  return day.plus(CalendarDuration.Months(1));
+}
+
+/// The same shift, taking a missing day back to the last day the month has.
+pure NextMonthClamping(day: Date): Date
+  verify "the leap year gives 29 February and the common year 28" {
+    (Date("2024-01-31")) == Date("2024-02-29")
+    (Date("2026-01-31")) == Date("2026-02-28")
+    (Date("2024-01-15")) == Date("2024-02-15")
+    (Date("2026-01-15")) == Date("2026-02-15")
+  }
+{
+  return day.plusClamping(CalendarDuration.Months(1));
+}
+
+/// A span whose months are zero takes the same members as any other.
+pure NextDay(day: Date): Date
+  rejects CalendarShiftFault
+  verify "a day-only span never names a day a month lacks" {
+    (Date("2024-01-31")) == Date("2024-02-01")
+    (Date("2026-02-28")) == Date("2026-03-01")
+  }
+{
+  return day.plus(CalendarDuration.Days(1));
+}

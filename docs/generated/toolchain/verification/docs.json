@@ -1353,6 +1353,15 @@
               "assertions": [
                 {
                   "inputs": [
+                    "\"CalendarShiftFault\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.Uninterpreted"
+                  }
+                },
+                {
+                  "inputs": [
                     "\"CalendarDuration\""
                   ],
                   "expected": {
@@ -1650,6 +1659,15 @@
                     "kind": "equality",
                     "value": "EqualityEncoding.ByValue"
                   }
+                },
+                {
+                  "inputs": [
+                    "\"CalendarDuration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
                 }
               ]
             },
@@ -1747,6 +1765,15 @@
                 {
                   "inputs": [
                     "\"DayOfWeek\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.Inexpressible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"CalendarShiftFault\""
                   ],
                   "expected": {
                     "kind": "equality",

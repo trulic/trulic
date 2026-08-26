@@ -27,12 +27,16 @@ namespace Trulic.Compiler.Analysis;
 /// <c>Year</c>. So the declaration index is asked first.
 /// </para>
 /// <para>
-/// One member REJECTS. <c>DateTime.at(Zone)</c> converts a civil label upward
-/// to the timeline, and a label inside a daylight-saving gap or overlap names
-/// no single instant (#797). Its <see cref="Member.Rejects"/> names the channel
-/// that carries the two kinds, and the consumers of that fact — the rejection
-/// call graph, the contract obligations, and the emitter's propagation — all
-/// read it here rather than each knowing which member it is.
+/// Three members REJECT, and each one has a total sibling beside it.
+/// <c>DateTime.at(Zone)</c> converts a civil label upward to the timeline, and
+/// a label inside a daylight-saving gap or overlap names no single instant
+/// (#797). <c>.plus(CalendarDuration)</c> shifts a calendar label on either
+/// zoneless receiver, and a month shorter than the day the label names has no
+/// such date (#798). A
+/// <see cref="Member.Rejects"/> names the channel, and the consumers of that
+/// fact — the rejection call graph, the contract obligations, and the
+/// emitter's propagation — all read it here rather than each knowing which
+/// member it is.
 /// </para>
 /// </summary>
 public static class TemporalMembers
@@ -87,6 +91,24 @@ public static class TemporalMembers
         new("Date", "daysUntil", "Integer", 1,
             "((long)({1}).DayNumber - (long)({0}).DayNumber)", "Date"),
 
+        // Shifting a calendar label by months and days (#798). The month shift
+        // is the one that can name no date, so it is the one that splits: the
+        // first member REJECTS and the second clamps. `TrulicCalendar` owns
+        // the policy and the order the two counts apply in; the runtime cannot
+        // name a `DateOnly` (netstandard2.0), so a `Date` converts at the call.
+        new("Date", "plus", "Date", 1,
+            "TrulicCalendar.Plus(({0}).ToDateTime(TimeOnly.MinValue), {1})"
+            + ".Map(DateOnly.FromDateTime)",
+            "CalendarDuration", "CalendarShiftFault"),
+        new("Date", "plusClamping", "Date", 1,
+            "DateOnly.FromDateTime("
+            + "TrulicCalendar.Clamp(({0}).ToDateTime(TimeOnly.MinValue), {1}))",
+            "CalendarDuration"),
+        new("Date", "calendarDurationUntil", "CalendarDuration", 1,
+            "TrulicCalendar.Between("
+            + "({0}).ToDateTime(TimeOnly.MinValue), ({1}).ToDateTime(TimeOnly.MinValue))",
+            "Date"),
+
         new("Time", "Hour", "Integer", 0, "(long)({0}).Hour"),
         new("Time", "Minute", "Integer", 0, "(long)({0}).Minute"),
         new("Time", "Second", "Integer", 0, "(long)({0}).Second"),
@@ -103,6 +125,16 @@ public static class TemporalMembers
         // The two TOTAL alternatives, for an author who states a policy.
         new("DateTime", "atEarlier", "Instant", 1, "{1}.AtEarlier({0})", "Zone"),
         new("DateTime", "atLater", "Instant", 1, "{1}.AtLater({0})", "Zone"),
+
+        // The same calendar shift on the compound label (#798). A span carries
+        // no time of day, so the time rides along untouched and the two
+        // receivers share one policy.
+        new("DateTime", "plus", "DateTime", 1,
+            "TrulicCalendar.Plus({0}, {1})", "CalendarDuration", "CalendarShiftFault"),
+        new("DateTime", "plusClamping", "DateTime", 1,
+            "TrulicCalendar.Clamp({0}, {1})", "CalendarDuration"),
+        new("DateTime", "calendarDurationUntil", "CalendarDuration", 1,
+            "TrulicCalendar.Between({0}, {1})", "DateTime"),
     ];
 
     private static readonly Dictionary<(string Receiver, string Name), Member> ByKey =

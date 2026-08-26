@@ -185,12 +185,13 @@ public static class TemporalArithmeticAnalyzer
     /// Where a defined row does the job the remedy names it, and following it
     /// lands on a program that compiles.
     /// <para>
-    /// One of these operations has no defined row and the remedy says so
-    /// rather than naming a spelling that does not exist: shifting a calendar
-    /// label by months or days needs a <c>CalendarDuration</c>, which is not in
-    /// <c>SymbolTable.BuiltInTypeNames</c> today (#798), so a remedy that told
-    /// an author to write one would refuse at the next compile — an expensive
-    /// answer for an error nothing can suppress.
+    /// Every remedy names a spelling that COMPILES, and #798 closed the last
+    /// one that did not: shifting a calendar label by months or days is
+    /// <c>a.plus(span)</c> or <c>a.plusClamping(span)</c> over a
+    /// <c>CalendarDuration</c>, so the remedies that used to say the language
+    /// had no such type now name the members it has.
+    /// <c>CivilTemporalArithmeticTests.EveryRemedyNamesASpellingThatCompiles</c>
+    /// runs each named form rather than reading the sentence.
     /// </para>
     /// <para>
     /// Reaching the timeline FROM a zoneless <c>DateTime</c> is a defined row
@@ -219,6 +220,22 @@ public static class TemporalArithmeticAnalyzer
         ("-", "DateTime", "DateTime") =>
             "A `DateTime` carries no zone, so the window between two of them depends on a "
             + "zone nobody wrote. Subtract two `Instant` values for the window between them",
+        // A calendar span is nobody's operand. It shifts a label through a
+        // MEMBER, because "31 January plus one month" is a policy and an
+        // operator has room for one answer (#798). These rows come before the
+        // civil ones below, so a pair carrying a span gets the span's advice
+        // rather than the label's.
+        ("+" or "-", "Date" or "DateTime", "CalendarDuration") =>
+            Article(left, capital: true) + " `" + left + "` shifts by " + CalendarShiftAdvice,
+        ("+" or "-", "CalendarDuration", "Date" or "DateTime") =>
+            "The label carries the shift, not the other way round — a `" + right + "` shifts by "
+            + CalendarShiftAdvice,
+        ("<" or "<=" or ">" or ">=", "CalendarDuration", "CalendarDuration") =>
+            "One month and thirty days agree on no date, so two `CalendarDuration` values do "
+            + "not order. No comparison of two spans holds for every label they shift",
+        ("+" or "-" or "*" or "/" or "%", _, _)
+            when left is "CalendarDuration" || right is "CalendarDuration" =>
+            CalendarSpanRemedy(op, left, right),
         ("*" or "/" or "%", _, _) when IsCivil(left) || IsCivil(right) =>
             $"{Article(CivilOf(left, right), capital: true)} `{CivilOf(left, right)}` is a "
             + "position rather than a quantity, and a position does not scale. Scale a "
@@ -240,6 +257,48 @@ public static class TemporalArithmeticAnalyzer
             + "`Duration + Duration`, `Duration - Duration`, `Instant - Instant` and "
             + "`Duration * Integer`",
     };
+
+    /// <summary>
+    /// What a calendar span DOES, in the half-sentence every row that names one
+    /// ends with. Both members are named, because the split between them is the
+    /// decision the author has to make.
+    /// </summary>
+    private const string CalendarShiftAdvice =
+        "a `CalendarDuration`, and it shifts through a member rather than an operator because "
+        + "\"31 January plus one month\" is a policy: write `a.plus(span)` to refuse the day the "
+        + "shifted month does not have, or `a.plusClamping(span)` to take it back to the last "
+        + "day it does";
+
+    /// <summary>
+    /// What to write instead when one operand is a calendar span and no member
+    /// takes the pair. Each arm names only what the program in front of the
+    /// author actually has.
+    /// </summary>
+    private static string CalendarSpanRemedy(string op, string left, string right)
+    {
+        var other = string.Equals(left, "CalendarDuration", System.StringComparison.Ordinal)
+            ? right
+            : left;
+        if (string.Equals(other, "Time", System.StringComparison.Ordinal))
+        {
+            return "A `Time` is a clock reading with no calendar, so a `CalendarDuration` does "
+                + "not shift it. A `Date` and a `DateTime` carry the calendar a span moves";
+        }
+        if (op is "*" or "/" or "%")
+        {
+            return "A calendar span does not scale, because a month is not a fixed number of "
+                + "days. State the span you mean with `CalendarDuration.Months(n)`, or with "
+                + "`CalendarDuration.Of(years, months, days)`";
+        }
+        if (string.Equals(other, "CalendarDuration", System.StringComparison.Ordinal))
+        {
+            return "Two calendar spans do not combine: one month and thirty days agree on no "
+                + "date. State the span you mean with `CalendarDuration.Of(years, months, days)`";
+        }
+        return $"A `CalendarDuration` is a span of calendar months and days, and "
+            + $"{Article(other)} `{other}` is not something it combines with. A span shifts a "
+            + "calendar label, through `a.plus(span)` or `a.plusClamping(span)`";
+    }
 
     private static bool IsCivil(string baseType) =>
         baseType is "Date" or "Time" or "DateTime";
@@ -269,12 +328,16 @@ public static class TemporalArithmeticAnalyzer
                 ? "A `DateTime` is not on the timeline, so an exact window does not shift it. "
                     + "Convert the label with `.at(zone)` — or `.atEarlier(zone)` / "
                     + "`.atLater(zone)` — and add the `Duration` to that `Instant`. Month and "
-                    + "day arithmetic needs a `CalendarDuration`, which this language does not "
-                    + "yet have (#798)"
-                : $"{Article(civil, capital: true)} `{civil}` is not on the timeline, so an "
-                    + "exact window does not shift it. Add the `Duration` to an `Instant` "
-                    + $"instead — this language defines no conversion up from a `{civil}`, and "
-                    + "no `CalendarDuration` for month and day arithmetic (#798)";
+                    + "day arithmetic is `a.plus(span)` or `a.plusClamping(span)` over a "
+                    + "`CalendarDuration`"
+                : string.Equals(civil, "Date", System.StringComparison.Ordinal)
+                    ? "A `Date` is not on the timeline, so an exact window does not shift it. "
+                        + "Add the `Duration` to an `Instant` instead — this language defines no "
+                        + "conversion up from a `Date`. Month and day arithmetic is "
+                        + "`a.plus(span)` or `a.plusClamping(span)` over a `CalendarDuration`"
+                    : $"{Article(civil, capital: true)} `{civil}` is not on the timeline, so an "
+                        + "exact window does not shift it. Add the `Duration` to an `Instant` "
+                        + $"instead — this language defines no conversion up from a `{civil}`";
         }
         if (IsCivil(other) || string.Equals(other, "Instant", System.StringComparison.Ordinal))
         {
@@ -288,8 +351,8 @@ public static class TemporalArithmeticAnalyzer
             return string.Equals(civil, "Date", System.StringComparison.Ordinal)
                 ? "A `Date` does not shift by a bare number — \"31 January plus one month\" has "
                     + "no day count. Count days between two `Date` values with `a.daysUntil(b)`; "
-                    + "shifting one needs a `CalendarDuration`, which this language does not yet "
-                    + "have (#798)"
+                    + "shifting one is `a.plus(span)` or `a.plusClamping(span)` over a "
+                    + "`CalendarDuration`"
                 : $"{Article(civil, capital: true)} `{civil}` does not shift by a bare number, "
                     + "and this language defines no operation over the two";
         }

@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// One owner answers "does this call site reject", and every consumer reads it
-/// (#797, ADR-0029).
+/// (#797, #798, ADR-0029).
 /// <para>
 /// The analyzers and the emitter need different KEYS for that answer — the
 /// analyzers hold the AST they walked, the emitter runs over a rewritten tree
@@ -46,41 +46,79 @@ public class TemporalConversionOwnerTests
         var cells = new TheoryData<string, int>();
         foreach (var m in Rejecting)
         {
-            cells.Add(Rule($"  return local.{m.Name}(zone);"), 1);
-            cells.Add(Rule($"  let up = local.{m.Name}(zone);\n  return up;"), 1);
+            cells.Add(Rule(m, m.Result, $"  return subject.{m.Name}(arg);"), 1);
+            cells.Add(Rule(m, m.Result, $"  let up = subject.{m.Name}(arg);\n  return up;"), 1);
             // Two textually identical conversions in one body are two sites,
             // under either key.
             cells.Add(
-                Rule($"  let a = local.{m.Name}(zone);\n"
-                    + $"  let b = local.{m.Name}(zone);\n  return b;"),
+                Rule(m, m.Result,
+                    $"  let a = subject.{m.Name}(arg);\n"
+                    + $"  let b = subject.{m.Name}(arg);\n  return b;"),
                 2);
             // A verify row is an expression root the emitter lowers and the VC
             // roots do not reach, so it is counted here too.
-            cells.Add(Verifying(m.Name), 1);
+            cells.Add(Verifying(m), 1);
         }
         foreach (var m in TotalSiblings)
-            cells.Add(Rule($"  return local.{m.Name}(zone);"), 0);
+            cells.Add(Rule(Channelling(m), m.Result, $"  return subject.{m.Name}(arg);"), 0);
         return cells;
     }
 
-    private static string Rule(string body) =>
+    /// <summary>The rejecting member a total sibling shares its receiver and
+    /// argument with, so the silence cell still carries a `rejects` clause and
+    /// measures the member rather than the clause.</summary>
+    private static TemporalMembers.Member Channelling(TemporalMembers.Member total) =>
+        Rejecting.First(r => r.Receiver == total.Receiver && r.Argument == total.Argument);
+
+    private static string Rule(TemporalMembers.Member m, string result, string body) =>
         "module Test.Owner\n"
-        + "pure Op(local: DateTime, zone: Zone): Instant\n"
-        + "  rejects DaylightSavingFault\n"
+        + $"pure Op(subject: {m.Receiver}, arg: {m.Argument}): {result}\n"
+        + $"  rejects {m.Rejects}\n"
         + "{\n" + body + "\n}\n";
+
+    /// <summary>
+    /// A sample value of each type a cell needs, in the spelling an expression
+    /// position takes.
+    /// </summary>
+    private static string Sample(string? type) => type switch
+    {
+        "Date" => "Date(\"2026-01-20\")",
+        "DateTime" => "DateTime(\"2026-01-20T12:00\")",
+        "Zone" => "Zone.Utc",
+        "CalendarDuration" => "CalendarDuration.Months(1)",
+        _ => throw new System.ArgumentOutOfRangeException(nameof(type), type, "No sample value"),
+    };
+
+    /// <summary>
+    /// A conversion written so its RESULT is its own receiver's type again, so
+    /// a row input can carry one. <c>Date.plus</c> already gives a
+    /// <c>Date</c>; <c>DateTime.at</c> reaches the timeline and comes back
+    /// through the projection.
+    /// <para>
+    /// Hand-written, because the way back is a property of the member rather
+    /// than of the table. <see cref="TheRejectingPopulation_IsWhatTheCellsCover"/>
+    /// is what fails when a third rejecting member arrives without a row here.
+    /// </para>
+    /// </summary>
+    private static string RoundTrip(TemporalMembers.Member m) => m.Name switch
+    {
+        "at" => $"{Sample(m.Receiver)}.at({Sample(m.Argument)}).in({Sample(m.Argument)})",
+        "plus" => $"{Sample(m.Receiver)}.plus({Sample(m.Argument)})",
+        _ => throw new System.ArgumentOutOfRangeException(nameof(m), m.Name, "No round trip"),
+    };
 
     /// <summary>A conversion inside a <c>verify</c> row rather than in the
     /// body, so the cell reaches an expression root that is not a code
     /// root.</summary>
-    private static string Verifying(string member) =>
+    private static string Verifying(TemporalMembers.Member m) =>
         "module Test.Owner\n"
-        + "pure Op(local: DateTime, zone: Zone): Instant\n"
-        + "  rejects DaylightSavingFault\n"
+        + $"pure Op(subject: {m.Receiver}, arg: {m.Argument}): {m.Receiver}\n"
+        + $"  rejects {m.Rejects}\n"
         + "  verify \"a row that converts\" {\n"
-        + $"    (DateTime(\"2026-01-20T12:00\").{member}(Zone.Utc).in(Zone.Utc), Zone.Utc)\n"
-        + "      == Instant(\"2026-01-20T12:00:00Z\")\n"
+        + $"    ({RoundTrip(m)}, {Sample(m.Argument)})\n"
+        + $"      == {Sample(m.Receiver)}\n"
         + "  }\n"
-        + "{\n  return local.atEarlier(zone);\n}\n";
+        + "{\n  return subject;\n}\n";
 
     private static (ModuleDecl Module, ModuleAnalysis Analysis) Parse(string source)
     {
@@ -154,8 +192,15 @@ public class TemporalConversionOwnerTests
     [Fact]
     public void TheRejectingPopulation_IsWhatTheCellsCover()
     {
-        Assert.Single(Rejecting);
-        Assert.Equal(2, TotalSiblings.Length);
+        Assert.Equal(
+            ["Date.plus", "DateTime.at", "DateTime.plus"],
+            Rejecting.Select(m => $"{m.Receiver}.{m.Name}")
+                .OrderBy(n => n, System.StringComparer.Ordinal).ToArray());
+        Assert.Equal(
+            ["Date.plusClamping", "DateTime.atEarlier", "DateTime.atLater",
+                "DateTime.plusClamping"],
+            TotalSiblings.Select(m => $"{m.Receiver}.{m.Name}")
+                .OrderBy(n => n, System.StringComparer.Ordinal).ToArray());
         Assert.Equal(
             (Rejecting.Length * 4) + TotalSiblings.Length, Cells().Count);
     }

@@ -650,12 +650,20 @@ internal static class VariantDomains
         BuiltInUnion(typeof(Runtime.DaylightSavingFault), isError: true);
 
     /// <summary>
+    /// The <c>CalendarShiftFault</c> built-in's domain (#798, ADR-0029): the
+    /// one way a calendar shift names no date. Registered beside
+    /// <see cref="DaylightSavingFaultDomain"/> for the same reason.
+    /// </summary>
+    internal static VariantDomain CalendarShiftFaultDomain() =>
+        BuiltInUnion(typeof(Runtime.CalendarShiftFault), isError: true);
+
+    /// <summary>
     /// Every built-in ERROR union whose variants are fixed. <c>ExternFault</c>
     /// is absent for the same reason it is absent below: its variants depend on
     /// the extern functions in scope.
     /// </summary>
     internal static IReadOnlyList<VariantDomain> BuiltInErrorDomains { get; } =
-        [DaylightSavingFaultDomain()];
+        [DaylightSavingFaultDomain(), CalendarShiftFaultDomain()];
 
     /// <summary>
     /// The variant NAMES of a fixed built-in error union, or empty when

@@ -15,9 +15,10 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// rather than a sample. BOTH axes are DERIVED: the receivers from
 /// <c>SymbolTable.AllBuiltInTypeNames</c>, the members from
 /// <c>TemporalMembers.All</c>. A scalar or a member added later crosses this
-/// rule with no edit here. Exactly one receiver is clean for each member — its
-/// own — and the count is asserted, because an existence check would pass with
-/// a second receiver wrongly let through.
+/// rule with no edit here. The clean receivers for a member NAME are the ones
+/// the table gives it — one for <c>.in</c>, two for <c>.plus</c> since #798 —
+/// and the count is asserted, because an existence check would pass with a
+/// third receiver wrongly let through.
 /// </para>
 /// </summary>
 public class ProjectionReceiverTests
@@ -38,9 +39,9 @@ public class ProjectionReceiverTests
     public static TheoryData<string, string> Receivers()
     {
         var data = new TheoryData<string, string>();
-        foreach (var member in CallSpelled())
-            foreach (var name in Axis())
-                data.Add(member.Name, name);
+        foreach (var name in CallSpelled().Select(m => m.Name).Distinct(StringComparer.Ordinal))
+            foreach (var receiver in Axis())
+                data.Add(name, receiver);
         return data;
     }
 
@@ -57,8 +58,23 @@ public class ProjectionReceiverTests
             .OrderBy(m => m.Name, StringComparer.Ordinal)
             .ToArray();
 
+    /// <summary>
+    /// A row to build the fixture from. A name the table gives two receivers —
+    /// <c>.plus</c> on a <c>Date</c> and on a <c>DateTime</c> — supplies one
+    /// argument type and one result, and the receiver is what this class
+    /// varies. Which of the two rows it is does not change the refusal, and
+    /// <see cref="TheWholeVocabularyMapsToTwoOutcomes"/> asserts BOTH are
+    /// clean.
+    /// </summary>
     private static TemporalMembers.Member MemberNamed(string name) =>
-        CallSpelled().Single(m => m.Name == name);
+        CallSpelled().First(m => m.Name == name);
+
+    /// <summary>The receivers the table gives this member name, which is the
+    /// clean set the refusal must leave alone.</summary>
+    private static string[] Carriers(string name) =>
+        TemporalMembers.ReceiversCarrying(name)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToArray();
 
     [Theory]
     [MemberData(nameof(Receivers))]
@@ -67,7 +83,7 @@ public class ProjectionReceiverTests
         var member = MemberNamed(memberName);
         var reported = Refusals(receiver, member);
 
-        if (receiver == member.Receiver)
+        if (Carriers(memberName).Contains(receiver, StringComparer.Ordinal))
         {
             Assert.Empty(reported);
             return;
@@ -84,9 +100,10 @@ public class ProjectionReceiverTests
     }
 
     /// <summary>
-    /// The full mapping, with counts. One receiver is clean for each member and
-    /// every other one is refused, so a rule that let a second receiver through
-    /// fails here even though each single cell above would still pass.
+    /// The full mapping, with counts. The receivers the table gives a member
+    /// are clean and every other one is refused, so a rule that let one more
+    /// receiver through fails here even though each single cell above would
+    /// still pass.
     /// </summary>
     [Theory]
     [MemberData(nameof(Members))]
@@ -99,14 +116,16 @@ public class ProjectionReceiverTests
         var clean = axis.Where(n => Refusals(n, member).Count == 0).ToArray();
         var refused = axis.Where(n => Refusals(n, member).Count == 1).ToArray();
 
-        Assert.Equal([member.Receiver], clean);
-        Assert.Equal(axis.Length - 1, refused.Length);
+        var carriers = Carriers(memberName);
+        Assert.Equal(carriers, clean);
+        Assert.Equal(axis.Length - carriers.Length, refused.Length);
     }
 
     public static TheoryData<string> Members()
     {
         var data = new TheoryData<string>();
-        foreach (var member in CallSpelled()) data.Add(member.Name);
+        foreach (var name in CallSpelled().Select(m => m.Name).Distinct(StringComparer.Ordinal))
+            data.Add(name);
         return data;
     }
 
