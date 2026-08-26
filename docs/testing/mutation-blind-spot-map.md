@@ -1,0 +1,254 @@
+# Mutation blind-spot map
+
+**Two mechanisms answer to the word "mutation" in this repo, and their blind
+spots are different in kind.** Establish which one a claim is about before
+reading the claim. ADR-0019 fixes the convention: *"mutation baseline" without
+qualification refers to #337* — Stryker.NET over the compiler's C# — *not* to
+native `compile mutate` over `.trulic` logic.
+
+| | Stryker.NET | `compile mutate` |
+|---|---|---|
+| Mutates | C# source of `Trulic.Compiler` | dogfooded `.trulic` modules |
+| Runs | `mutation.yml`, on the triggers derived below | a step in `dotnet-tests.yml`, on the triggers derived below |
+| Can fail the build | not on the score (`thresholds.break` below); the aggregate job fails only when *no* shard produced a scored report at all | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
+| Catalog | Stryker's, at `"mutation-level": "Standard"` | `MutationOp`, a closed union (ADR-0019) |
+| Published as | the README badge and per-shard table | per-declaration diagnostics; no badge |
+
+The published number gates nothing. The gate publishes no number.
+
+What they do share is the shape of their limits. Both derive edits from source
+that exists, so neither can mutate an absent arm or a paragraph, and the section
+below applies to both even though it is filed under Stryker. Between them they
+also leave whole projects untouched, listed further down. Their coverage is not
+complementary, and adding the two together does not make a whole.
+
+## What the published score means
+
+<!-- derived:badge-sentence begin -->
+The badge scores `Trulic.Compiler`'s C# against the unit suite alone, so it is a
+floor on assertion quality rather than a measure of how much of the repo is pinned.
+<!-- derived:badge-sentence end -->
+
+That sentence is quoted verbatim beside the badge in `README.md`, and
+`MutationBlindSpotMapTests` compares the two copies so they cannot drift apart.
+The error runs in the understating direction. The consequences a reader cannot
+recover from the number:
+
+- A mutant that only the E2E, verification, LSP, CLI or testing-harness suites
+  kill still counts against the score. `test-projects` names one project, and
+  the weekly baseline runs each shard against it.
+- Every other project is outside the measurement entirely. `TrulicCalendar` and
+  `Zone` — the whole time model's runtime — live in `Trulic.Runtime`, which
+  neither gate touches.
+- Raising the score and pinning more behaviour are different acts. The deep
+  all-suites sweep, where a mutant must survive every suite, does not fit a
+  hosted runner's six-hour limit and is a local overnight run (CONTRIBUTING,
+  § Mutation Testing).
+- A shard that fails contributes nothing to either side of the ratio, and the
+  run still publishes: the aggregate warns on a partial set and fails only on a
+  total outage. So the number can cover fewer shards than the matrix has, and it
+  is a floor on the shards that reported rather than on the whole project. The
+  per-shard table beside the badge is what says which reported; a shard missing
+  from it is the signal.
+
+## Stryker: the measured set
+
+The mutated project, the suite that judges it, the catalog depth, the score
+threshold and the exclusions, as `stryker-config.json` states them:
+
+<!-- derived:stryker-scope begin -->
+- `project` → `Trulic.Compiler.csproj`
+- `test-projects` → `src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj`
+- `mutation-level` → `Standard`
+- `thresholds.break` → `0`
+- `mutate` → `!**/obj/**/*.cs` `!**/bin/**/*.cs` `!**/*.g.cs` `!**/*.Generated.cs`
+<!-- derived:stryker-scope end -->
+
+Nothing schedules it per change:
+
+<!-- derived:stryker-triggers begin -->
+- `on` → `schedule` `workflow_dispatch`
+<!-- derived:stryker-triggers end -->
+
+`project` alone overstates what runs. `mutation.yml` records a single
+full-project job killed at exactly the runner's six-hour limit with no report
+written, so the baseline is sharded by source subtree instead — and those shard
+globs are a hand-written list, which nothing about the project's shape keeps in
+step with it. These are the subtrees of `Trulic.Compiler` they reach:
+
+<!-- derived:stryker-subtrees begin -->
+`Analysis` · `Ast` · `CodeGen` · `Config` · `Diagnostics` · `Formatting` · `Syntax`
+<!-- derived:stryker-subtrees end -->
+
+Today the shards divide between them every `.cs` file of the project that the
+`mutate` exclusions above leave in place: each such file belongs to exactly one
+shard. The bootstrap snapshot under `Generated/` is absent because those
+exclusions remove it by name, not because the matrix forgot it. Both ways out of
+that arrangement cost something. A file added to the project falls inside
+`project` and outside every shard until someone edits the matrix, and goes
+unmutated while the badge still reads `Trulic.Compiler`. A file that two shards
+both claim — one dropped exclusion is enough — has its mutants counted twice,
+because the aggregate sums every shard's report.
+
+Neither gate names these projects at all:
+
+<!-- derived:neither-catalog begin -->
+`Trulic.Analyzers` · `Trulic.Benchmarks` · `Trulic.Runtime` · `Trulic.SourceGenerator` · `Trulic.Testing`
+<!-- derived:neither-catalog end -->
+
+## Stryker: what it cannot reach
+
+Judgement, not derivation. Each entry names the case that established it. The
+first two are properties of deriving edits from existing source, so they hold of
+`compile mutate` equally.
+
+**No mutant of an arm that does not exist.** Tier 5 of #793: the binder could
+type no built-in constructor call, so `d + CalendarDuration.Months(n)` passed
+`compile check` and failed Roslyn. Mutating the analyzer's operand guard is
+killed by the existing parameter-based tests, and the missing case has no code
+to mutate — a fault whose signature is *absence* is invisible to an operator
+that edits what is present. #846 states the general form: a sweep whose mutation
+set comes from the implementation certifies that implementation's blind spots
+rather than probing them.
+
+**No mutant of a paragraph.** A behavioural claim that exists only as prose has
+no executable counterpart to edit, so no score moves when it becomes false
+(#865). This map is subject to the same rule, which is why its measured half is
+derived and its judgement half says so.
+
+**A sibling assertion can kill the mutant while the composed claim stays
+false.** Mutating `Between` to keep the time of day *is* killed by
+`CalendarShiftLawTests.ASpan_IgnoresTheTimeOfDay`, so the line reports as
+covered — while "the round trip is the inverse of `plusClamping`" was false for
+every `DateTime` receiver with a non-midnight clock. Both halves were measured;
+their composition was not. This is the entry that matters most, because it is
+the case where a *high* score is actively misleading rather than merely
+incomplete.
+
+## `compile mutate`: the derived catalog
+
+The native catalog is a closed union, and these are its members:
+
+<!-- derived:mutation-op begin -->
+`ArithmeticSwap` · `BooleanConnectiveSwap` · `NegationRemoval` · `RejectionKindSwap` · `RelationalSwap` · `RoundingModeFlip` · `TableCellFlip`
+<!-- derived:mutation-op end -->
+
+What each one edits is stated once, on the member itself in
+`src/Trulic.Compiler/Analysis/Mutation/MutationOp.cs`, and the rationale for the
+union being closed is ADR-0019. Neither is restated here.
+
+The gate that consumes it runs per pull request, in two modes:
+
+<!-- derived:mutate-gate begin -->
+- `--fail-on-new` → `Trulic.Compiler` `Trulic.Verification` `Trulic.Verification.Execution`
+- `--fail-on indistinguishable` → `Trulic.Cli` `Trulic.Lsp`
+<!-- derived:mutate-gate end -->
+
+Its workflow answers to these triggers:
+
+<!-- derived:gate-triggers begin -->
+- `on` → `pull_request` `push` `workflow_dispatch`
+<!-- derived:gate-triggers end -->
+
+Trigger keys are not the whole story, and the two qualifications are worth
+knowing before reading "per pull request" as universal: both `push` and
+`pull_request` are branch-filtered to `main` in `dotnet-tests.yml`, so a push to
+a feature branch runs nothing and the pull request from it is what gates; and
+the `suites` job that carries the step is guarded `if:
+github.event.pull_request.draft == false`, so a draft pull request runs no
+mutation gate either. Neither qualification is derived here — the trigger keys
+are, and the rest is in `dotnet-tests.yml`.
+
+## `compile mutate`: what it cannot derive
+
+Judgement again. #755 holds the run behind every entry below: across one
+brownfield adoption, every distinct edit that fired was a binary-operator or a
+rounding-mode swap. What follows describes the catalog as it stands. Whether any
+of it changes is #755's question, and nothing here depends on the answer.
+
+**Argument transposition.** The sharpest case, because the score is not merely
+incomplete there — it is perfect and wrong. `Nrr(startMrr, expansionMrr,
+contractionMrr, churnedMrr)` subtracts the last two, so transposing them in the
+signature, the body or a row leaves every verification green — and in #755's run
+it scored a perfect distinguishing ratio anyway. ADR-0013 requires named-record
+construction at two or more payload fields precisely because the positional form
+reintroduces this fault class, and `verify` rows are positional at every arity
+(#748), so a row cannot detect a transposition in the function it specifies.
+
+**Rounding precision digits.** `RoundingModeFlip` edits the mode and never the
+digit count, and #755 records ten rounding sites mode-mutated with none
+digit-mutated. Precision is at least as error-prone as mode and its errors are
+less visible: on money, one digit is öre versus krona.
+
+**Union-variant substitution outside a rejection or a table cell.** Two
+operators already substitute variants, and between them they cover two
+positions: `RejectionKindSwap` at a rejection, within the declared closed set,
+and `TableCellFlip` in a decision-table output cell, stepping to the next
+declared zero-payload variant. Everywhere else a closed union is produced as a
+value — returned from a function body, or assigned into a constructed record's
+field — no variant is derived, so returning the wrong decision, the archetypal
+copy-paste error in a wide union, is an edit nothing produces. #755 measures a
+ten-variant union built into a record field at about twelve sites, none of them
+a table, with zero variants derived.
+
+**Numeric literals, and guard deletion.** One literal position is covered:
+`TableCellFlip` flips a Boolean output cell of a decision table. No numeric
+literal is edited anywhere, and no literal of any kind outside a table cell, so
+a domain constant embedded in an expression is unperturbed. Nor is a guard ever
+removed, which matters here specifically because TRULIC2053 refuses an unguarded
+divisor — a guard may exist only to satisfy the compiler, with no row proving it
+does anything.
+
+## What holds this map, and what does not
+
+The distinction is the point of the file, so it is stated rather than implied.
+
+**Gated.** Every marker block above is re-derived from its owner by
+`MutationBlindSpotMapTests` and compared as an exact set: the operator list
+against `MutationOp` by reflection; `project`, `test-projects`,
+`mutation-level`, `thresholds.break` and `mutate` against `stryker-config.json`;
+the trigger set and the subtree list against `mutation.yml`; the gate's own
+triggers, its two modes and their projects against `dotnet-tests.yml`; the
+unmeasured-project list against the source-carrying, non-test projects under
+`src/` less what each gate names; and the badge sentence against the copy in
+`README.md`, whose links are checked to resolve. Separately, the shard globs are
+swept against every `.cs` file of the mutated project that the `mutate`
+exclusions leave in place: each such file must be reached by exactly one shard,
+so a file outside every shard goes unmutated silently and a file inside two is
+counted twice in the published score, and both fail. Those globs are matched by
+DotNet.Glob, the library Stryker's own `FilePattern` parses with, so the sweep
+reads them the way the tool that runs them does — for the Stryker this tree
+pins, which is itself asserted: the two version pins are held as a pair, and
+moving one alone fails naming the other. Widening either catalog without
+touching this file fails that class.
+
+**Cited, not gated.** The reasons — the six-hour limit, why the baseline is
+sharded, what each operator edits — point at `mutation.yml`, `MutationOp` and
+ADR-0019 by name.
+
+**Neither, and knowingly so.** Three gaps are worth naming, because each one
+looks covered:
+
+- *An operator widened in place.* The member set is what is compared, so if
+  `RoundingModeFlip` learned to edit the digit count, nothing here would go red
+  and this file's rounding entry would be quietly false. `MutationOp`'s own doc
+  comment holds that line by convention — a new edit kind is a new member — and
+  a new member does fail the comparison.
+- *The `README.md` claims this map moved.* The `compile mutate` guarantee and the
+  closing caveat were both corrected against this file, and neither correction
+  is gated: a claim that exists only as prose has no executable counterpart to
+  edit, which is this file's own "no mutant of a paragraph" entry pointed at the
+  README, and a substring pin on prose is the vacuous shape argued against
+  throughout. Part of the pointer is held: the README's copy of the badge
+  sentence is compared against this file, and every relative Markdown link in it
+  must resolve — so a reference to a file that no longer exists fails. What is not
+  held is which file a link points AT: retargeted from this map to another
+  document that does exist, it still resolves and nothing notices.
+- *Every "what it cannot reach" entry.* Each is judgement, tied to the case that
+  established it and to nothing that re-runs. That is deliberate: those claims
+  are the smaller, stabler half, and the alternative — a hand-kept list of fault
+  classes maintained beside a catalog that moves — is the failure #846 warns
+  about. It sits beside `output-validation-inventory.md` and
+  `harness-altitude-audit.md` for the same reason.
+
+Refs #864, #755, #846, #865, #793, ADR-0019, ADR-0013.
