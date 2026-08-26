@@ -345,7 +345,7 @@ public class ProjectionRejectionTests
     }
 
     [Fact]
-    public void UsedRejectionVariant_WithoutVerify_Warns()
+    public void UsedRejectionVariant_WithoutVerify_IsAnError()
     {
         var diags = Contracts("""
             module Test.P
@@ -366,7 +366,7 @@ public class ProjectionRejectionTests
             """);
 
         var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.MissingRejectionVerification);
-        Assert.Equal(DiagnosticSeverity.Warning, d.Severity);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Equal(
             "Rejection 'Negative' is used in projection 'Ledger' but has no verification",
             d.Message);
