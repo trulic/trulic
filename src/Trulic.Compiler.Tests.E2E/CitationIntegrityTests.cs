@@ -664,26 +664,21 @@ public class CitationIntegrityTests
             .Where(InScope);
 
     /// <summary>
-    /// The Markdown this repository keeps as a DATED RECORD, and the Markdown it
-    /// keeps as a FIXTURE. Together with <see cref="AuthoredMarkdown"/> these are
-    /// every Markdown file the tree owns: one predicate decides each split, in
-    /// one order, so a file lands in exactly one.
-    /// <see cref="EveryMarkdownFile_IsInExactlyOneHalfOfTheScope"/> asserts that
-    /// rather than asking a reader to believe it — a hand-written second rule
-    /// for "which prose is dated" had already drifted from the first, and a
-    /// third kind arriving is how it drifts again.
+    /// EVERY Markdown file in the tree, filtered by nothing. The population a
+    /// prose gate has to account for: a file this returns and
+    /// <see cref="AuthoredMarkdown"/> does not is a decline, and a decline
+    /// nothing counts is the defect these gates exist to catch.
     /// </summary>
-    internal static IEnumerable<(string Path, int Line, string Text)> DatedRecordMarkdownLines() =>
-        MarkdownIn(MarkdownScope.DatedRecord);
-
-    internal static IEnumerable<(string Path, int Line, string Text)> FixtureMarkdownLines() =>
-        MarkdownIn(MarkdownScope.Fixture);
+    internal static IEnumerable<string> AllMarkdown() =>
+        Directory.EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories);
 
     /// <summary>
-    /// Which of the three kinds one Markdown file is. Ordered, and the order is
-    /// the definition: a dated record inside a test project is a dated record.
+    /// Which kind one Markdown file is. Ordered, and the order is the
+    /// definition: a dated record inside a test project is a dated record.
+    /// Total by construction — every file gets a value, so a new kind is a new
+    /// enum member and never a silent omission.
     /// </summary>
-    private enum MarkdownScope
+    internal enum MarkdownScope
     {
         Derived,
         DatedRecord,
@@ -691,61 +686,39 @@ public class CitationIntegrityTests
         Authored,
     }
 
-    private static MarkdownScope ScopeOf(string path) =>
+    internal static MarkdownScope ScopeOf(string path) =>
         IsDerivedOrVendored(path) ? MarkdownScope.Derived
         : IsDatedRecord(path) ? MarkdownScope.DatedRecord
         : InsideATestProject(path) ? MarkdownScope.Fixture
         : MarkdownScope.Authored;
 
-    private static IEnumerable<(string Path, int Line, string Text)> MarkdownIn(MarkdownScope scope) =>
-        Directory
-            .EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories)
-            .Where(path => ScopeOf(path) == scope)
-            .SelectMany(NumberedLines);
-
     /// <summary>
-    /// The scope splits are exhaustive and disjoint. Both halves matter: a file
-    /// in neither is prose no gate reads and no inventory counts, and a file in
-    /// both would be double-counted by the numbers
-    /// <see cref="ProseSeverityClaimTests"/> records.
+    /// <see cref="AuthoredMarkdown"/> is exactly the <c>Authored</c> kind, and
+    /// every kind has files in it. The totality of <see cref="ScopeOf"/> is
+    /// structural — it returns a value for every path — so what is worth
+    /// asserting is that the two derivations agree and that no kind has quietly
+    /// emptied. Whether every code MENTION is accounted for is a different
+    /// altitude, and
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
+    /// is where it is asked.
     /// </summary>
     [Fact]
-    public void EveryMarkdownFile_IsInExactlyOneHalfOfTheScope()
+    public void EveryMarkdownFile_HasExactlyOneScope()
     {
-        var all = Directory
-            .EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories)
-            .ToList();
-
-        var byScope = all.ToLookup(ScopeOf);
-
-        Assert.Equal(
-            all.Count,
-            byScope[MarkdownScope.Derived].Count()
-            + byScope[MarkdownScope.DatedRecord].Count()
-            + byScope[MarkdownScope.Fixture].Count()
-            + byScope[MarkdownScope.Authored].Count());
+        var byScope = AllMarkdown().ToLookup(ScopeOf);
 
         Assert.Equal(
             byScope[MarkdownScope.Authored].OrderBy(p => p, StringComparer.Ordinal),
             AuthoredMarkdown().OrderBy(p => p, StringComparer.Ordinal));
 
-        foreach (var scope in new[]
-                 { MarkdownScope.DatedRecord, MarkdownScope.Fixture, MarkdownScope.Authored })
+        foreach (var scope in Enum.GetValues<MarkdownScope>())
         {
             Assert.True(
                 byScope[scope].Any(),
-                $"no Markdown file is classified {scope}, so that split reads nothing and the "
+                $"no Markdown file is classified {scope}, so that kind reads nothing and the "
                 + "population it names has silently emptied.");
         }
     }
-
-    /// <summary>
-    /// Every comment line in the non-Markdown surfaces — C# comment trivia, and
-    /// every line of a <c>.trulic</c> module or project file. Exposed for the
-    /// same reason as <see cref="AuthoredMarkdown"/>.
-    /// </summary>
-    internal static IEnumerable<(string Path, int Line, string Text)> AuthoredCommentLines() =>
-        CommentsInSource();
 
     private static IEnumerable<(string Path, int Line, string Text)> NumberedLines(string path)
     {
