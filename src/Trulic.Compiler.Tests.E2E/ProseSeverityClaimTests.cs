@@ -23,18 +23,22 @@ namespace Trulic.Compiler.Tests.E2E;
 /// syntax tree. Neither side can move the other, which is what
 /// <c>AGENTS.md</c>'s derive-one-side rule asks for.</para>
 ///
-/// <para><b>What it does not hold.</b> A mention whose sentence carries no
-/// severity word asserts nothing here. A code whose severity no
-/// <c>new Diagnostic(...)</c> site states — it is raised through a helper that
-/// takes the code as a parameter — is skipped. Prose in a C# comment, in a
-/// <c>.trulic</c> rationale, in an ADR or in the CHANGELOG is not read. Each of
-/// those populations is counted, not described, by
-/// <see cref="WhatThisGateDoesNotRead_IsRecordedAsANumber"/>.</para>
+/// <para><b>What it does not hold.</b> Five populations, each counted rather
+/// than described by <see cref="WhatThisGateDoesNotRead_IsRecordedAsANumber"/>.
+/// A mention whose sentence carries no word from
+/// <see cref="SeverityWords">this gate's vocabulary</see> asserts nothing here.
+/// A mention a <see cref="Breakers">breaker</see> severs from its severity word
+/// is declined. A code whose severity no <c>new Diagnostic(...)</c> site states
+/// is skipped. The compiler's THIRD severity band — <c>Info</c>, which
+/// <c>DiagnosticRenderer</c> spells <c>note</c> — is not in the vocabulary, so a
+/// sentence stating that band is read as stating none. And prose in a C#
+/// comment, in a <c>.trulic</c> rationale, in an ADR or in a CHANGELOG is not
+/// read at all.</para>
 ///
 /// <para><b>Why there is no suppression list.</b> A mention is exempt only when
-/// its own sentence puts a <see cref="Breakers">breaker word</see> between the
-/// code and the severity word, so the exemption is visible at the mention and
-/// belongs to no list kept elsewhere.
+/// its own sentence puts a breaker word between the code and the severity word,
+/// so the exemption is visible at the mention and belongs to no list kept
+/// elsewhere.
 /// <see cref="EveryBreaker_IsEarnedByAMentionThatWouldOtherwiseBeMisread"/>
 /// requires each breaker to be paid for by a sentence in this tree that the gate
 /// would otherwise misread, so the set cannot grow on speculation — which is the
@@ -50,6 +54,13 @@ public class ProseSeverityClaimTests
     /// unread rather than misread, and
     /// <see cref="EverySeverityWord_IsSpokenByThisTreesProse"/> holds the list to
     /// what the corpus pays for.
+    ///
+    /// <para><c>Info</c> has no entry, and that is a DECLINE rather than a gap:
+    /// the phrases this tree uses for that band — "advisory lint", "advisory
+    /// <c>note</c> severity" — sit beside codes of two different declared bands,
+    /// so a rule mapping them would redden correct prose. The band's absence is
+    /// counted, not left implicit; see
+    /// <see cref="WhatThisGateDoesNotRead_IsRecordedAsANumber"/>.</para>
     /// </summary>
     private static readonly (string Pattern, DiagnosticSeverity States)[] SeverityWords =
     [
@@ -70,7 +81,10 @@ public class ProseSeverityClaimTests
     ///
     /// <para>Severing DROPS the pairing rather than inverting it. The gate reads
     /// what a sentence asserts, never what it denies, so no reading of English
-    /// negation is involved.</para>
+    /// negation is involved. The measured cost of that choice is one claim:
+    /// "an advisory lint (<c>TRULIC6005</c>), not an error" is a true statement
+    /// about a <c>Warning</c> that inverting would have checked and this reads
+    /// as nothing.</para>
     /// </summary>
     private static readonly string[] Breakers = ["not", "unlike", "while"];
 
@@ -82,13 +96,29 @@ public class ProseSeverityClaimTests
     private static readonly Regex SentenceBoundary =
         new(@"(?<=[.;:!?])\s+|\s*\|\s*|\s+—\s+", RegexOptions.Compiled);
 
+    /// <summary>
+    /// A line that opens a new Markdown block rather than continuing the
+    /// paragraph above it: a heading, a quote, a table row, a fence, a list
+    /// item, a rule. Everything else is a WRAPPED continuation and is joined, so
+    /// where a line broke stops deciding what this gate can see.
+    /// </summary>
+    private static readonly Regex BlockStart =
+        new(@"^(?:#|>|\||```|~~~|[-*+]\s|\d+[.)]\s|-{3,}|\*{3,})", RegexOptions.Compiled);
+
     private readonly record struct ProseClaim(
         string Path, int Line, string Code, DiagnosticSeverity Claimed, string Word, string Sentence);
 
+    /// <summary>
+    /// Every code mention lands in exactly one of these, which
+    /// <see cref="WhatThisGateDoesNotRead_IsRecordedAsANumber"/> asserts by
+    /// arithmetic so a fourth route cannot be added without saying so.
+    /// </summary>
     private sealed record Harvest(
         IReadOnlyList<ProseClaim> Claims,
         int Mentions,
         int MentionsWithoutASeverityWord,
+        int MentionsSeveredByABreaker,
+        int MentionsOfCodesWithNoDeclaredSeverity,
         IReadOnlyList<string> CodesWithNoDeclaredSeverity);
 
     // -------------------------------------------------------------------------
@@ -120,25 +150,24 @@ public class ProseSeverityClaimTests
 
     /// <summary>
     /// The population, pinned exactly. A harvester that matches nothing passes
-    /// the gate above with no work done, which is the defect
-    /// <c>TheZoneRemedies_NameConversionsThatRun</c> carried before #862 round 2.
-    /// The set and both counts move together: a doc that stops naming a code
-    /// fails on the set, and a doc that stops making the claim fails on the
-    /// count even when the code is still named.
+    /// the gate above with no work done. The set and both counts move together:
+    /// a doc that stops naming a code fails the set, and a doc that stops making
+    /// the claim fails the count even when the code is still named.
     /// </summary>
     [Fact]
     public void TheHarvestedClaims_AreExactlyTheProseThisTreeCarries()
     {
         string[] claimedCodes =
         [
-            "TRULIC1006", "TRULIC1007", "TRULIC2003", "TRULIC2014", "TRULIC2020", "TRULIC2026",
-            "TRULIC2028", "TRULIC2029", "TRULIC2030", "TRULIC2038", "TRULIC2041", "TRULIC2043",
-            "TRULIC2044", "TRULIC2045", "TRULIC2048", "TRULIC2049", "TRULIC2051", "TRULIC2052",
-            "TRULIC2053", "TRULIC2064", "TRULIC2071", "TRULIC2072", "TRULIC2076", "TRULIC2077",
-            "TRULIC2079", "TRULIC2082", "TRULIC2085", "TRULIC2086", "TRULIC2087", "TRULIC2089",
-            "TRULIC2090", "TRULIC2092", "TRULIC2093", "TRULIC2095", "TRULIC2097", "TRULIC2098",
-            "TRULIC2099", "TRULIC2100", "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105",
-            "TRULIC3002", "TRULIC3004", "TRULIC3014", "TRULIC3017",
+            "TRULIC1006", "TRULIC1007", "TRULIC2003", "TRULIC2020", "TRULIC2026", "TRULIC2028",
+            "TRULIC2029", "TRULIC2030", "TRULIC2038", "TRULIC2041", "TRULIC2043", "TRULIC2044",
+            "TRULIC2045", "TRULIC2048", "TRULIC2049", "TRULIC2051", "TRULIC2052", "TRULIC2053",
+            "TRULIC2064", "TRULIC2067", "TRULIC2071", "TRULIC2072", "TRULIC2073", "TRULIC2076",
+            "TRULIC2077", "TRULIC2079", "TRULIC2082", "TRULIC2085", "TRULIC2086", "TRULIC2087",
+            "TRULIC2089", "TRULIC2090", "TRULIC2092", "TRULIC2093", "TRULIC2095", "TRULIC2097",
+            "TRULIC2098", "TRULIC2099", "TRULIC2100", "TRULIC2101", "TRULIC2102", "TRULIC2103",
+            "TRULIC2105", "TRULIC2106", "TRULIC2114", "TRULIC3002", "TRULIC3004", "TRULIC3014",
+            "TRULIC3017",
         ];
 
         var harvest = HarvestProse(Breakers, DeclaredSeverities());
@@ -147,8 +176,8 @@ public class ProseSeverityClaimTests
             claimedCodes,
             harvest.Claims.Select(c => c.Code).Distinct(StringComparer.Ordinal)
                 .OrderBy(c => c, StringComparer.Ordinal));
-        Assert.Equal(67, harvest.Claims.Count);
-        Assert.Equal(10, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        Assert.Equal(74, harvest.Claims.Count);
+        Assert.Equal(9, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>
@@ -209,11 +238,10 @@ public class ProseSeverityClaimTests
     /// acceptance is worth re-opening; the figure a reader wants is recomputed
     /// into the message on every run.
     ///
-    /// <para>The codes are pinned as a SET rather than a floor, because that
-    /// population is meant to shrink: each entry is a code no
-    /// <c>new Diagnostic(...)</c> site states a severity for, so a prose claim
-    /// about it is skipped. Widen the resolver and this list is what tells you
-    /// what you bought.</para>
+    /// <para>Two things are pinned exactly rather than floored, because both are
+    /// meant to move only on purpose: the arithmetic that says every mention is
+    /// routed somewhere, and the codes prose states a severity for that no raise
+    /// site declares.</para>
     ///
     /// <para>It guards nothing else. The floor under the harvest itself lives in
     /// <see cref="TheHarvestedClaims_AreExactlyTheProseThisTreeCarries"/>, which
@@ -228,6 +256,13 @@ public class ProseSeverityClaimTests
         var harvest = HarvestProse(Breakers, declared);
 
         Assert.Equal(
+            harvest.Mentions,
+            harvest.Claims.Count
+            + harvest.MentionsWithoutASeverityWord
+            + harvest.MentionsSeveredByABreaker
+            + harvest.MentionsOfCodesWithNoDeclaredSeverity);
+
+        Assert.Equal(
             ["TRULIC1001", "TRULIC2091", "TRULIC3006", "TRULIC3007", "TRULIC3008",
              "TRULIC3016", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
             harvest.CodesWithNoDeclaredSeverity);
@@ -235,9 +270,20 @@ public class ProseSeverityClaimTests
         Assert.True(
             harvest.MentionsWithoutASeverityWord >= 250,
             $"{harvest.MentionsWithoutASeverityWord} of {harvest.Mentions} code mentions in "
-            + "authored Markdown say nothing about severity, so this gate reads none of them. "
-            + "That is the accepted limit. If this floor has fired, the corpus changed shape "
-            + "enough to re-open it.");
+            + "authored Markdown carry no word from this gate's vocabulary, so it reads none of "
+            + "them. That is the accepted limit. If this floor has fired, the corpus changed "
+            + "shape enough to re-open it.");
+
+        Assert.True(
+            harvest.MentionsSeveredByABreaker > 0,
+            "no mention in this tree is severed by a breaker, so the exemption route is carrying "
+            + "no traffic and the three breakers are unreachable code.");
+
+        Assert.True(
+            UnreachableInfoSites() > 0,
+            "every `Info` raise site now names its code directly, so this gate's two-band "
+            + "vocabulary is a decision rather than a consequence of what the reader reaches. "
+            + "Re-open whether prose stating the `note` band should be read.");
 
         var unreadComments = CitationIntegrityTests.AuthoredCommentLines()
             .Sum(line => CodeMention.Count(line.Text));
@@ -245,23 +291,27 @@ public class ProseSeverityClaimTests
         Assert.True(
             unreadComments >= 800,
             $"{unreadComments} code mentions sit in C# comments and `.trulic` rationale, which "
-            + "this gate does not read at all: `error` and `reject` are Trulic KEYWORDS and "
-            + "`Refused` is a verification outcome, so the same extractor measured ten false "
-            + "claims there against zero in Markdown. Widening it needs that solved first.");
+            + "this gate does not read at all: `error` and `reject` are Trulic KEYWORDS, "
+            + "`Refused` is a verification outcome, and a sentence about a `trulic.json` override "
+            + "states a CONFIGURED severity rather than a declared one. Widening it needs those "
+            + "three told apart first.");
 
-        var datedRecords = DatedRecordLines().Sum(CodeMention.Count);
+        var datedRecords = CitationIntegrityTests.DatedRecordMarkdownLines()
+            .Sum(line => CodeMention.Count(line.Text));
 
         Assert.True(
-            datedRecords >= 30,
-            $"{datedRecords} code mentions sit in `docs/adr/` and the CHANGELOG, which say what "
+            datedRecords >= 90,
+            $"{datedRecords} code mentions sit in `docs/adr/` and the CHANGELOGs, which say what "
             + "was true on one day and are out of scope here for the same reason "
             + $"{nameof(CitationIntegrityTests)} leaves them out.");
     }
 
     /// <summary>
-    /// The resolver's own pin. Two severities have to survive it: a resolver that
-    /// collapsed to <c>Error</c> would still pass the gate for the 57 error
-    /// claims, and the nine warning claims are the only thing that notices.
+    /// The resolver's own pin. Both bands the vocabulary states have to survive
+    /// it: a resolver collapsed to <c>Error</c> would still pass the gate for
+    /// every error claim, and the warning claims are the only thing that
+    /// notices. Deliberately <c>Contains</c> and not an exact set — a third band
+    /// reaching this map is a widening this file wants, not a regression.
     /// </summary>
     [Fact]
     public void TheDeclaredSeverities_ComeFromTheRaiseSitesAndKeepBothBands()
@@ -273,9 +323,8 @@ public class ProseSeverityClaimTests
             $"only {declared.Count} codes have a severity read off a raise site. The reader "
             + "stopped matching, and every claim it cannot resolve is skipped silently.");
 
-        Assert.Equal(
-            [DiagnosticSeverity.Error, DiagnosticSeverity.Warning],
-            declared.Values.Distinct().OrderBy(s => s));
+        Assert.Contains(DiagnosticSeverity.Error, declared.Values);
+        Assert.Contains(DiagnosticSeverity.Warning, declared.Values);
     }
 
     // -------------------------------------------------------------------------
@@ -283,11 +332,16 @@ public class ProseSeverityClaimTests
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// Every severity claim this tree's authored Markdown makes about a code.
-    /// One claim is one code mention paired with the NEAREST severity word in its
-    /// sentence that no breaker severs it from. Nearest, because a sentence that
-    /// contrasts two codes states a severity for each and the further word
-    /// belongs to the other one.
+    /// Every severity claim this tree's authored Markdown makes about a code,
+    /// read a PARAGRAPH at a time. One claim is one code mention paired with the
+    /// NEAREST severity word in its sentence that no breaker severs it from.
+    ///
+    /// <para>Nearest is positional, not grammatical: it measures characters, so
+    /// a severity word in an adjacent clause joined by "and" pairs with the code
+    /// on the other side of the conjunction. Three of the pinned claims are that
+    /// shape. The exposure is a false FAILURE — the gate invents a claim the
+    /// sentence does not make — never a false pass, so the direction is the safe
+    /// one.</para>
     /// </summary>
     private static Harvest HarvestProse(
         IReadOnlyCollection<string> breakers,
@@ -301,41 +355,153 @@ public class ProseSeverityClaimTests
         var claims = new List<ProseClaim>();
         var mentions = 0;
         var withoutWord = 0;
+        var severed = 0;
+        var unresolvedMentions = 0;
         var unresolved = new SortedSet<string>(StringComparer.Ordinal);
 
-        foreach (var (path, line, text) in CitationIntegrityTests.AuthoredMarkdownLines())
+        foreach (var paragraph in AuthoredParagraphs())
         {
-            if (!text.Contains("TRULIC", StringComparison.Ordinal))
+            var offset = 0;
+            foreach (var sentence in SentenceBoundary.Split(paragraph.Text))
             {
-                continue;
-            }
+                var at = paragraph.Text.IndexOf(sentence, offset, StringComparison.Ordinal);
+                offset = at < 0 ? offset : at + sentence.Length;
 
-            foreach (var sentence in SentenceBoundary.Split(text))
-            {
                 foreach (Match mention in CodeMention.Matches(sentence))
                 {
                     mentions++;
+                    var line = paragraph.LineAt(at < 0 ? 0 : at + mention.Index);
                     var nearest = NearestSeverityWord(sentence, mention, severityWord, breaker);
+
                     if (nearest is null)
                     {
-                        withoutWord++;
+                        if (severityWord.IsMatch(sentence))
+                        {
+                            severed++;
+                        }
+                        else
+                        {
+                            withoutWord++;
+                        }
+
                         continue;
                     }
 
                     if (!declared.ContainsKey(mention.Value))
                     {
+                        unresolvedMentions++;
                         unresolved.Add(mention.Value);
                         continue;
                     }
 
                     claims.Add(new ProseClaim(
-                        path, line, mention.Value, SeverityStatedBy(nearest, words),
+                        paragraph.Path, line, mention.Value, SeverityStatedBy(nearest, words),
                         nearest.Value, sentence.Trim()));
                 }
             }
         }
 
-        return new Harvest(claims, mentions, withoutWord, [.. unresolved]);
+        return new Harvest(
+            claims, mentions, withoutWord, severed, unresolvedMentions, [.. unresolved]);
+    }
+
+    private readonly record struct MarkdownParagraph(
+        string Path, string Text, IReadOnlyList<(int Offset, int Line)> Starts)
+    {
+        internal int LineAt(int index)
+        {
+            var line = Starts[0].Line;
+            foreach (var (offset, at) in Starts)
+            {
+                if (offset <= index)
+                {
+                    line = at;
+                }
+            }
+
+            return line;
+        }
+    }
+
+    /// <summary>
+    /// The authored Markdown as paragraphs, each carrying the source line every
+    /// piece of it came from. Reading a physical line instead would let where a
+    /// line WRAPPED decide what the gate can see: nine claims and four codes in
+    /// this tree sit across a wrap, and a re-flow of one document would have
+    /// moved the population with nothing reporting it.
+    ///
+    /// <para>A fenced block never joins — a code sample is not prose, and its
+    /// lines are unrelated sentences.</para>
+    /// </summary>
+    private static IEnumerable<MarkdownParagraph> AuthoredParagraphs()
+    {
+        foreach (var path in CitationIntegrityTests.AuthoredMarkdown())
+        {
+            var text = new StringBuilder();
+            var starts = new List<(int Offset, int Line)>();
+            var fenced = false;
+
+            MarkdownParagraph? Flush()
+            {
+                if (starts.Count == 0)
+                {
+                    return null;
+                }
+
+                var paragraph = new MarkdownParagraph(path, text.ToString(), [.. starts]);
+                text.Clear();
+                starts.Clear();
+                return paragraph;
+            }
+
+            var lines = File.ReadAllText(path).Replace("\r\n", "\n").Split('\n');
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var trimmed = lines[i].Trim();
+                var isFence = trimmed.StartsWith("```", StringComparison.Ordinal)
+                    || trimmed.StartsWith("~~~", StringComparison.Ordinal);
+                var opensABlock =
+                    trimmed.Length == 0 || fenced || isFence || BlockStart.IsMatch(trimmed);
+
+                if (opensABlock)
+                {
+                    if (Flush() is { } finished)
+                    {
+                        yield return finished;
+                    }
+
+                    if (isFence)
+                    {
+                        fenced = !fenced;
+                    }
+
+                    if (trimmed.Length == 0)
+                    {
+                        continue;
+                    }
+                }
+                else if (text.Length > 0)
+                {
+                    text.Append(' ');
+                }
+
+                starts.Add((text.Length, i + 1));
+                text.Append(trimmed);
+
+                if (opensABlock && (fenced || isFence))
+                {
+                    if (Flush() is { } standalone)
+                    {
+                        yield return standalone;
+                    }
+                }
+            }
+
+            if (Flush() is { } last)
+            {
+                yield return last;
+            }
+        }
     }
 
     private static Match? NearestSeverityWord(
@@ -394,17 +560,6 @@ public class ProseSeverityClaimTests
             ? new Regex("(?!)", RegexOptions.None)
             : new Regex(@"\b(?:" + string.Join('|', breakers) + @")\b", RegexOptions.IgnoreCase);
 
-    private static IEnumerable<string> DatedRecordLines()
-    {
-        var root = GoldenFile.RepoRoot();
-        var paths = Directory
-            .EnumerateFiles(Path.Combine(root, "docs", "adr"), "*.md", SearchOption.AllDirectories)
-            .Concat(Directory.EnumerateFiles(root, "CHANGELOG.md", SearchOption.AllDirectories)
-                .Where(p => !p.Replace('\\', '/').Contains("/node_modules/", StringComparison.Ordinal)));
-
-        return paths.SelectMany(File.ReadLines);
-    }
-
     // -------------------------------------------------------------------------
     // The declared side: the raise sites
     // -------------------------------------------------------------------------
@@ -415,11 +570,15 @@ public class ProseSeverityClaimTests
     ///
     /// <para>A site counts when one <c>new Diagnostic(...)</c> names exactly one
     /// <c>DiagnosticCodes</c> member and exactly one <c>DiagnosticSeverity</c>
-    /// member. A code raised through a helper that takes the code as a parameter
-    /// names no constant at its own severity, so it is absent here rather than
-    /// guessed at, and
-    /// <see cref="WhatThisGateDoesNotRead_IsRecordedAsANumber"/> lists the ones
-    /// prose asks about.</para>
+    /// member. A code that reaches its site some other way is absent here rather
+    /// than guessed at, and
+    /// <see cref="WhatThisGateDoesNotRead_IsRecordedAsANumber"/> pins the ones
+    /// prose asks about. Those ten arrive by three different routes, and only
+    /// two of the routes are a widening away: a helper that takes the code as a
+    /// parameter, a severity computed by the dogfooded verification policy — and
+    /// <c>TRULIC5006</c>/<c>TRULIC5007</c>, which are <c>RenameRefusal</c>
+    /// records carrying no severity at all, so no reader of
+    /// <c>new Diagnostic(...)</c> can ever reach them.</para>
     ///
     /// <para>A code whose sites disagree is dropped: the prose would then be
     /// right about one site and wrong about another, and this gate has no way to
@@ -432,12 +591,44 @@ public class ProseSeverityClaimTests
     /// </summary>
     private static Dictionary<string, DiagnosticSeverity> DeclaredSeverities()
     {
+        var found = new Dictionary<string, HashSet<DiagnosticSeverity>>(StringComparer.Ordinal);
+
+        foreach (var (code, severity) in RaiseSites())
+        {
+            if (code is null)
+            {
+                continue;
+            }
+
+            if (!found.TryGetValue(code, out var carried))
+            {
+                found[code] = carried = [];
+            }
+
+            carried.Add(severity);
+        }
+
+        return found
+            .Where(entry => entry.Value.Count == 1)
+            .ToDictionary(entry => entry.Key, entry => entry.Value.Single(), StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// <c>Info</c> raise sites this reader cannot attribute to a code. The
+    /// compiler has three severity bands and this gate's vocabulary states two;
+    /// that holds because every <c>Info</c> site hands its code in as a variable,
+    /// not because the band is unused. A number keeps the difference between
+    /// those two statements from going quiet.
+    /// </summary>
+    private static int UnreachableInfoSites() =>
+        RaiseSites().Count(site => site.Code is null && site.Severity == DiagnosticSeverity.Info);
+
+    private static IEnumerable<(string? Code, DiagnosticSeverity Severity)> RaiseSites()
+    {
         var codeOf = typeof(DiagnosticCodes)
             .GetFields()
             .Where(f => f.IsLiteral && f.FieldType == typeof(string))
             .ToDictionary(f => f.Name, f => (string)f.GetRawConstantValue()!, StringComparer.Ordinal);
-
-        var found = new Dictionary<string, HashSet<DiagnosticSeverity>>(StringComparer.Ordinal);
 
         foreach (var path in ShippingSources())
         {
@@ -469,42 +660,29 @@ public class ProseSeverityClaimTests
                     .Distinct()
                     .ToList();
 
-                if (codes.Count != 1 || severities.Count != 1)
+                if (severities.Count != 1)
                 {
                     continue;
                 }
 
-                if (!found.TryGetValue(codeOf[codes[0]], out var carried))
-                {
-                    found[codeOf[codes[0]]] = carried = [];
-                }
-
-                carried.Add(severities[0]);
+                yield return (codes.Count == 1 ? codeOf[codes[0]] : null, severities[0]);
             }
         }
-
-        return found
-            .Where(entry => entry.Value.Count == 1)
-            .ToDictionary(entry => entry.Key, entry => entry.Value.Single(), StringComparer.Ordinal);
     }
 
     /// <summary>
     /// Every C# file that SHIPS. A test project builds fabricated diagnostics as
     /// fixtures — a <c>Warning</c> stood up to prove an override moves it — and
     /// those are not declarations of anything. The split is each project's own
-    /// <c>IsTestProject</c>, so a new test project is excluded without an edit
-    /// here, and a fixture project nested inside one is excluded with it.
+    /// <c>IsTestProject</c>, read once by
+    /// <see cref="CitationIntegrityTests.TestProjectTrees"/>, so a new test
+    /// project is excluded without an edit here and a fixture project nested
+    /// inside one is excluded with it.
     /// </summary>
     private static IEnumerable<string> ShippingSources()
     {
         var src = Path.Combine(GoldenFile.RepoRoot(), "src");
-
-        var testTrees = Directory
-            .EnumerateFiles(src, "*.csproj", SearchOption.AllDirectories)
-            .Where(p => File.ReadAllText(p)
-                .Contains("<IsTestProject>true</IsTestProject>", StringComparison.OrdinalIgnoreCase))
-            .Select(p => Path.GetDirectoryName(p)! + Path.DirectorySeparatorChar)
-            .ToList();
+        var testTrees = CitationIntegrityTests.TestProjectTrees();
 
         Assert.NotEmpty(testTrees);
 

@@ -26,8 +26,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// the corpus actually runs. Those two sets are narrower than the files it
 /// reads, deliberately: see <see cref="CompiledFiles"/>.</para>
 ///
-/// <para><b>The limit.</b> No gate here finds an uncited paraphrase. See
-/// <see cref="Citation_LimitIsRecordedNotHidden"/> for the evidence.</para>
+/// <para><b>The limit.</b> Every gate here resolves a POINTER. No gate here
+/// finds an uncited paraphrase; see <see cref="Citation_LimitIsRecordedNotHidden"/>
+/// for the evidence. <see cref="ProseSeverityClaimTests"/> reads a claim
+/// instead, over one token class, and shares this file's corpus so the two
+/// cannot disagree about which prose is ours.</para>
 /// </summary>
 public class CitationIntegrityTests
 {
@@ -649,37 +652,54 @@ public class CitationIntegrityTests
         CommentsInSource().Concat(LinesInMarkdown());
 
     /// <summary>
-    /// Every line of the Markdown this repository AUTHORS, with its path and
-    /// 1-based line number. Exposed because a second prose gate reads the same
-    /// corpus (<see cref="ProseSeverityClaimTests"/>): re-deriving the scope
-    /// there would give two answers to "which prose is ours", and the narrower
-    /// one would go quiet without saying so. <see cref="InScope"/> is the one
-    /// answer.
+    /// Every Markdown file this repository AUTHORS. Exposed because a second
+    /// prose gate reads the same corpus (<see cref="ProseSeverityClaimTests"/>):
+    /// re-deriving the scope there would give two answers to "which prose is
+    /// ours", and the narrower one would go quiet without saying so.
+    /// <see cref="InScope"/> is the one answer.
     /// </summary>
-    internal static IEnumerable<(string Path, int Line, string Text)> AuthoredMarkdownLines() =>
-        LinesInMarkdown();
+    internal static IEnumerable<string> AuthoredMarkdown() =>
+        Directory
+            .EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories)
+            .Where(InScope);
+
+    /// <summary>
+    /// The other half: the Markdown this repository keeps as a DATED RECORD.
+    /// Derived from the same two predicates <see cref="InScope"/> is built from,
+    /// so the two halves partition the tree's Markdown by construction — a
+    /// second hand-written rule for "which prose is dated" drifted from this one
+    /// and left five files in neither half.
+    /// </summary>
+    internal static IEnumerable<(string Path, int Line, string Text)> DatedRecordMarkdownLines() =>
+        Directory
+            .EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories)
+            .Where(path => !IsDerivedOrVendored(path) && IsDatedRecord(path))
+            .SelectMany(NumberedLines);
 
     /// <summary>
     /// Every comment line in the non-Markdown surfaces — C# comment trivia, and
     /// every line of a <c>.trulic</c> module or project file. Exposed for the
-    /// same reason as <see cref="AuthoredMarkdownLines"/>.
+    /// same reason as <see cref="AuthoredMarkdown"/>.
     /// </summary>
     internal static IEnumerable<(string Path, int Line, string Text)> AuthoredCommentLines() =>
         CommentsInSource();
 
+    private static IEnumerable<(string Path, int Line, string Text)> NumberedLines(string path)
+    {
+        var lines = File.ReadAllText(path).Replace("\r\n", "\n").Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            yield return (path, i + 1, lines[i]);
+        }
+    }
+
     private static IEnumerable<(string Path, int Line, string Text)> LinesInMarkdown()
     {
-        var root = GoldenFile.RepoRoot();
-        var paths = Directory
-            .EnumerateFiles(root, "*.md", SearchOption.AllDirectories)
-            .Where(InScope);
-
-        foreach (var path in paths)
+        foreach (var path in AuthoredMarkdown())
         {
-            var lines = File.ReadAllText(path).Replace("\r\n", "\n").Split('\n');
-            for (var i = 0; i < lines.Length; i++)
+            foreach (var line in NumberedLines(path))
             {
-                yield return (path, i + 1, lines[i]);
+                yield return line;
             }
         }
     }
@@ -689,14 +709,25 @@ public class CitationIntegrityTests
     /// listed set silently omits the next Markdown file someone adds, and
     /// <c>probes/README.md</c> was already outside one.
     ///
-    /// <para>Two kinds drop out, for two different reasons. Derived or
-    /// vendored trees are not ours to repair: build output, an installed
-    /// package, and machine-rendered docs. A dated record is not wrong to name
-    /// a thing that has gone: CHANGELOG.md and an ADR both say what was true on
-    /// one day, so "we deleted X" stays correct after X goes. A live design
-    /// surface gets neither excuse.</para>
+    /// <para>Three kinds drop out, for three different reasons. Derived or
+    /// vendored trees are not ours to repair. A dated record is not wrong to
+    /// name a thing that has gone, so it gets the same excuse. And a Markdown
+    /// file inside a test project is a FIXTURE — the two here are emitter
+    /// goldens regenerated under <c>UPDATE_GOLDENS</c>, which is the same
+    /// machine-rendered category as <c>/docs/generated/</c>. That last one is
+    /// Markdown-only: a test project's C# comments are authored prose and stay
+    /// in the citation corpus.</para>
     /// </summary>
-    private static bool InScope(string path)
+    private static bool InScope(string path) =>
+        !IsDerivedOrVendored(path)
+        && !IsDatedRecord(path)
+        && !(Path.GetExtension(path) == ".md" && InsideATestProject(path));
+
+    /// <summary>
+    /// Build output, an installed package, machine-rendered docs. Not ours to
+    /// repair, so not ours to check.
+    /// </summary>
+    private static bool IsDerivedOrVendored(string path)
     {
         var normalized = path.Replace('\\', '/');
 
@@ -705,14 +736,45 @@ public class CitationIntegrityTests
             "/bin/", "/obj/", "/node_modules/", "/docs/generated/", "/.git/",
         ];
 
-        if (derivedOrVendored.Any(normalized.Contains))
-        {
-            return false;
-        }
-
-        return !normalized.Contains("/docs/adr/", StringComparison.Ordinal)
-            && !normalized.EndsWith("/CHANGELOG.md", StringComparison.Ordinal);
+        return derivedOrVendored.Any(normalized.Contains);
     }
+
+    /// <summary>
+    /// A record of what was true on one day: an ADR, and any CHANGELOG. "We
+    /// deleted X" stays correct after X goes, so a dated record gets an excuse a
+    /// live design surface does not. Matching the SUFFIX rather than the whole
+    /// filename is load-bearing — this repository keeps five per-schema records
+    /// named <c>&lt;schema&gt;.CHANGELOG.md</c>, and an exact-name rule left them
+    /// being read as live prose.
+    /// </summary>
+    private static bool IsDatedRecord(string path)
+    {
+        var normalized = path.Replace('\\', '/');
+
+        return normalized.Contains("/docs/adr/", StringComparison.Ordinal)
+            || Path.GetFileName(normalized).EndsWith("CHANGELOG.md", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The directories a project marks <c>IsTestProject</c>. Read from each
+    /// project file rather than from a name pattern, so a new test project — and
+    /// a fixture project nested inside one — is covered with no edit here.
+    /// Exposed because <see cref="ProseSeverityClaimTests"/> asks the same
+    /// question of the C# side.
+    /// </summary>
+    internal static IReadOnlyList<string> TestProjectTrees() =>
+        _testProjectTrees ??= Directory
+            .EnumerateFiles(Path.Combine(GoldenFile.RepoRoot(), "src"), "*.csproj",
+                SearchOption.AllDirectories)
+            .Where(project => File.ReadAllText(project)
+                .Contains("<IsTestProject>true</IsTestProject>", StringComparison.OrdinalIgnoreCase))
+            .Select(project => Path.GetDirectoryName(project)! + Path.DirectorySeparatorChar)
+            .ToList();
+
+    private static IReadOnlyList<string>? _testProjectTrees;
+
+    private static bool InsideATestProject(string path) =>
+        TestProjectTrees().Any(tree => path.StartsWith(tree, StringComparison.Ordinal));
 
     /// <summary>
     /// Every type name a compiled file declares, read from the syntax tree
