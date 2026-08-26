@@ -91,8 +91,10 @@ out-of-range `Instant + Duration` does (ADR-0009). Making it a rejection would
 classify one overflow as a business outcome while every sibling stays a defect.
 
 **Months apply before days**, and the order is stated because it is
-observable: 31 January plus one month less one day is 27 or 28 February under
-this order and 30 or 31 December of the wrong year under any other.
+observable: 31 January plus one month less one day is 27 February in a common
+year under this order and 28 February under days-first, which moves to 30
+January first and so leaves the month shift a day to spare. One day, on the
+boundary a notice period is defined by.
 
 **The shift applies to both ZONELESS labels.** A `Date` and a `DateTime` each
 carry a calendar, and a span carries no time of day, so the compound label's

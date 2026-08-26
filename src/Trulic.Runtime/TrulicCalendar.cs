@@ -6,11 +6,12 @@ namespace Trulic.Runtime;
 /// Shifting and measuring calendar labels by a <see cref="CalendarDuration"/>
 /// (#798, ADR-0029). The single owner of the calendar policy.
 /// <para>
-/// MONTHS FIRST, THEN DAYS. The order is not a detail: 31 January plus one
-/// month less one day is 27 or 28 February under this order, and 30 or 31
-/// December of the wrong year under any other. A day is not a fraction of a
-/// month, so the two counts cannot be merged into one and the order has to be
-/// stated.
+/// MONTHS FIRST, THEN DAYS. The order is observable, and one day apart:
+/// 31 January plus one month less one day is 27 February in a common year under
+/// this order and 28 February under days-first, which moves to 30 January
+/// before the month shift and so has a day to spare. A day is not a fraction of
+/// a month, so the two counts cannot be merged into one and the order has to be
+/// stated. <c>CalendarShiftLawTests.MonthsApplyBeforeDays</c> computes both.
 /// </para>
 /// <para>
 /// The month shift is where a label can go missing, and it has two answers.

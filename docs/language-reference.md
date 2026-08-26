@@ -1067,9 +1067,11 @@ before the same day next month". `.text` renders a span in ISO 8601 —
 `CalendarDuration.` spelling exactly as the `Zone.` one is: those three
 constructors plus `.text`, and every other member there is `TRULIC2110`.
 
-**MONTHS FIRST, THEN DAYS.** The order is not a detail. 31 January plus one
-month less one day is 27 or 28 February under this order, and 30 or 31 December
-of the wrong year under any other.
+**MONTHS FIRST, THEN DAYS.** The order is observable, so it is stated. 31
+January plus one month less one day is 27 February in a common year under this
+order and 28 February under the other one, because days-first moves to 30
+January and the month shift then has a day to spare. One day apart on a
+boundary a notice period or a billing cycle is defined by.
 
 **"31 January plus one month" is a POLICY, so the language offers two members
 and no operator.** `+` has room for one answer, and this question has more than

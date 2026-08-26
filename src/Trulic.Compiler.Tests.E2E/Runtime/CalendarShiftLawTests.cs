@@ -260,19 +260,45 @@ public class CalendarShiftLawTests
     }
 
     /// <summary>
-    /// The order the two counts apply in, measured on the pair that separates
-    /// them. Days first would give 30 or 31 December of the wrong month.
+    /// The order the two counts apply in, with BOTH orders computed — the
+    /// counterfactual is what makes the order observable, so pinning only the
+    /// answer taken would assert nothing about the choice.
+    /// <para>
+    /// The two orders land ONE DAY apart, in the same month of the same year:
+    /// days-first moves 31 January to 30 January, and the month shift then has
+    /// a day to spare where months-first had to clamp. December is not
+    /// reachable by either order.
+    /// </para>
     /// </summary>
-    [Fact]
-    public void MonthsApplyBeforeDays()
+    [Theory]
+    [InlineData(2026, "2026-02-27", "2026-02-28")]
+    [InlineData(2024, "2024-02-28", "2024-02-29")]
+    public void MonthsApplyBeforeDays(int year, string monthsFirst, string daysFirst)
     {
-        Assert.Equal(
-            new DateTime(2026, 2, 27),
-            TrulicCalendar.Clamp(new DateTime(2026, 1, 31), CalendarDuration.Of(0, 1, -1)));
+        var label = new DateTime(year, 1, 31);
+        var span = CalendarDuration.Of(0, 1, -1);
 
-        Assert.Equal(
-            new DateTime(2024, 2, 28),
-            TrulicCalendar.Clamp(new DateTime(2024, 1, 31), CalendarDuration.Of(0, 1, -1)));
+        Assert.Equal(DateTime.Parse(monthsFirst, Culture), TrulicCalendar.Clamp(label, span));
+        Assert.Equal(DateTime.Parse(daysFirst, Culture), DaysBeforeMonths(label, span));
+        Assert.NotEqual(monthsFirst, daysFirst);
+    }
+
+    private static readonly System.Globalization.CultureInfo Culture =
+        System.Globalization.CultureInfo.InvariantCulture;
+
+    /// <summary>
+    /// The order <see cref="TrulicCalendar.Clamp"/> does NOT take, written here
+    /// so the claim about the order is a difference between two computed
+    /// answers rather than a sentence beside one of them.
+    /// </summary>
+    private static DateTime DaysBeforeMonths(DateTime label, CalendarDuration span)
+    {
+        var moved = label.AddDays(span.Days);
+        var total = (moved.Year * 12L) + (moved.Month - 1) + span.Months;
+        var year = (int)(total / 12);
+        var month = (int)(total - (year * 12L) + 1);
+        return new DateTime(year, month, Math.Min(moved.Day, DateTime.DaysInMonth(year, month)))
+            .AddTicks(moved.Ticks % TimeSpan.TicksPerDay);
     }
 
     /// <summary>

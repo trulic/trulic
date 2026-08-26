@@ -38,9 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Rolling over to 1 March is not offered**, and §3.1 says why: no measured
   rule wants it, and a third answer makes every caller choose between two they
   do not already understand.
-  **Months apply before days.** 31 January plus one month less one day is 27 or
-  28 February under that order and 30 or 31 December of the wrong year under any
-  other.
+  **Months apply before days.** The order is observable: 31 January plus one
+  month less one day is 27 February in a common year under that order and 28
+  February under days-first, which moves to 30 January before the month shift
+  and so has a day to spare. `CalendarShiftLawTests.MonthsApplyBeforeDays`
+  computes both orders rather than pinning one.
   **Both zoneless labels take the shift.** `Date` and `DateTime` each carry a
   calendar, and a span carries no time of day, so a `DateTime`'s time rides
   along untouched. An `Instant` takes no calendar span at all: project it down
