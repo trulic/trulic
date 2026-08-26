@@ -49,11 +49,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/> names what they
 /// accept. What remains host-typed is the <c>branch-merge</c> position, whose
 /// common-type rule <see cref="HostSlotAccepts"/> and
-/// <see cref="MergeAlsoAccepts"/> describe, and the <c>row-operator</c>
-/// position's residual verify-row cast failures (Bytes / bare literals). The
-/// <c>invariant-violation</c> families of
+/// <see cref="MergeAlsoAccepts"/> describe. Verify-row equality
+/// (<c>row-operator</c>) is analysis-owned TRULIC2116 for mismatched governed
+/// scalars (#789). The <c>invariant-violation</c> families of
 /// <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/> are what is left of
-/// the 8,511 cells that reached the host before this rule existed.
+/// the 8,511 cells that reached the host before the slot rule existed.
 /// </para>
 /// </summary>
 public class OperandTypeGridTests
@@ -99,8 +99,9 @@ public class OperandTypeGridTests
         "3.1",
         "a scalar slot takes its own type or a wider number, and the language refuses every other pair");
 
-    private static readonly Reason GenericEqualitySite = new Defect(
-        789, "verify-row equality still casts through one generic helper for Bytes and bare literals");
+    private static readonly Reason MismatchedRowEquality = new Defect(
+        789,
+        "verify-row EqualityValue is analysis-owned: identical declared bases only at ==/!=");
 
     private static readonly Reason LiteralTextRule = new Spec(
         "3.1",
@@ -213,10 +214,9 @@ public class OperandTypeGridTests
     /// rather than as a bare <c>clean</c>.
     /// <para>
     /// The annotation covers the positions where the pair meets a declared slot
-    /// or a branch merge. At <c>row-operator</c> the same pair answers through
-    /// verify-row cast equality and at <c>where-clause</c> nothing here
-    /// compiles it, so neither is annotated — those are different claims, not
-    /// this one.
+    /// or a branch merge. At <c>row-operator</c> mismatched scalars refuse
+    /// TRULIC2116 (#789) and at <c>where-clause</c> nothing here compiles it,
+    /// so neither is annotated — those are different claims, not this one.
     /// </para>
     /// </summary>
     private static readonly HashSet<string> ZoneInventingPairs = new(StringComparer.Ordinal)
@@ -252,36 +252,38 @@ public class OperandTypeGridTests
     };
 
     /// <summary>
-    /// The row's <c>==</c> refuses only when the declared RESULT is
-    /// <c>Bytes</c> and the expectation is some other type.
-    /// <c>ManifestEmitter.EmitEqualityCheck</c> branches on the result's
-    /// <c>successType</c>, not on the expectation, and the row fixture declares
-    /// <c>right</c> as the result — so the table is keyed <c>{n}|Bytes</c>,
-    /// with <c>Bytes</c> on the RIGHT. Every other pair passes, because the row
-    /// lowers through one generic equality — the equality site the plan tracks
-    /// as #789's remaining verify-row emit quirks (Bytes result / bare-literal
-    /// cast). Body-level mismatched scalar equality is TRULIC2116. Two <c>Bytes</c>
-    /// answer through the element-wise rule (§3.7.5) and stay clean.
+    /// Verify-row <c>==</c> is analysis-owned (#789): identical declared bases
+    /// only. A Bytes result against another scalar used to reach Roslyn as
+    /// CS1503; it now refuses TRULIC2116 with every other mismatched pair.
+    /// Two <c>Bytes</c> stay clean through the element-wise rule (§3.7.5).
     /// </summary>
-    private static readonly HashSet<string> EqualityRefusesABytesResult = new(
-        OperandTypeGrid.Names
-            .Where(n => !string.Equals(n, "Bytes", StringComparison.Ordinal))
-            .Select(n => $"{n}|Bytes"),
-        StringComparer.Ordinal);
-
-    /// <summary>
-    /// The pairs the row's <c>==</c> accepts when the expectation is a BARE
-    /// literal, which target-types to the declared result. Everything else with
-    /// a bare-literal expectation is a host cast failure.
-    /// </summary>
-    private static readonly HashSet<string> EqualityAcceptsLiteral = new(StringComparer.Ordinal)
+    private static Prediction RowOperator(string feed, string left, string right)
     {
-        "Boolean|Boolean", "Decimal|Decimal", "Decimal|Int32", "Decimal|Int64", "Decimal|Integer",
-        "Int32|Decimal", "Int32|Int32", "Int32|Int64", "Int32|Integer",
-        "Int64|Decimal", "Int64|Int32", "Int64|Int64", "Int64|Integer",
-        "Integer|Decimal", "Integer|Int32", "Integer|Int64", "Integer|Integer",
-        "String|Date", "String|String", "String|Time", "String|Uuid",
-    };
+        var pair = $"{left}|{right}";
+        var literal = feed == "literal" && BareLiteralNames.Contains(left);
+
+        // A bare literal may target-type to the declared RESULT (`right`).
+        if (literal && OperandTypeGrid.ConstantTargetTypes(left, right))
+        {
+            if (LiteralAtASlot.TryGetValue(pair, out var refusal) && refusal != "clean")
+                return Breaks(refusal, LiteralTextFamily(refusal), LiteralTextRule);
+            return TargetTyped(pair);
+        }
+
+        // Same declared base (grid uses bare built-in names — no alias peel).
+        if (ScalarSlotFit.EqualityAccepts(left, right))
+            return Clean("accepted", Because.HostAccepted);
+
+        if (ScalarSlotFit.Governs(left, right))
+        {
+            return Breaks(
+                "rejected " + DiagnosticCodes.MismatchedScalarEquality,
+                "mismatched-scalar-equality",
+                MismatchedRowEquality);
+        }
+
+        return Clean("accepted", Because.HostAccepted);
+    }
 
     /// <summary>The one place a target-typed literal is classified.</summary>
     private static Prediction TargetTyped(string pair) =>
@@ -371,19 +373,18 @@ public class OperandTypeGridTests
 
     /// <summary>
     /// What the cell must be. Four rules, in order: the proof filter is not
-    /// compiled here; the row's <c>==</c> answers through verify-row cast
-    /// equality; a branch merge is typed by the host's common-type rule; and a
+    /// compiled here; the row's <c>==</c> is analysis-owned TRULIC2116 (#789);
+    /// a branch merge is typed by the host's common-type rule; and a
     /// declared slot accepts <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/>
     /// and refuses everything else.
     /// <para>
     /// A table's FALLTHROUGH DIRECTION follows WHO OWNS THE QUESTION, and both
     /// directions are present here. Where Trulic itself refuses, <c>clean</c>
     /// is the fallthrough and the table names the refusals:
-    /// <see cref="EqualityRefusesABytesResult"/>, <see cref="LiteralAtASlot"/>
+    /// <see cref="RowOperator"/>, <see cref="LiteralAtASlot"/>
     /// and the <c>where-clause</c> branch. Where the HOST refuses and Trulic
     /// asks nothing, the table names what the host ACCEPTS and the fallthrough
-    /// is broken: <see cref="HostSlotAccepts"/>, <see cref="MergeAlsoAccepts"/> and
-    /// <see cref="EqualityAcceptsLiteral"/>.
+    /// is broken: <see cref="HostSlotAccepts"/> and <see cref="MergeAlsoAccepts"/>.
     /// </para>
     /// <para>
     /// The second form is not the first written backwards. Where Trulic asks
@@ -412,25 +413,7 @@ public class OperandTypeGridTests
             return Clean("not-classified-here", Because.NotClassifiedHere);
 
         if (position == "row-operator")
-        {
-            if (EqualityRefusesABytesResult.Contains(pair))
-            {
-                // A String expectation adds a generic-inference failure of its
-                // own, which is a second thing the cell says.
-                return left == "String"
-                    ? Breaks("invariant-violation CS0411 CS1503",
-                        "equality-bytes-result-string-expectation", GenericEqualitySite)
-                    : Breaks("invariant-violation CS1503",
-                        "equality-bytes-result", GenericEqualitySite);
-            }
-            if (!literal)
-                return Clean("accepted", Because.HostAccepted);
-            if (LiteralAtASlot.TryGetValue(pair, out var refusal) && refusal != "clean")
-                return Breaks(refusal, LiteralTextFamily(refusal), LiteralTextRule);
-            return EqualityAcceptsLiteral.Contains(pair)
-                ? TargetTyped(pair)
-                : Breaks("invariant-violation CS0030", "equality-literal-cast", GenericEqualitySite);
-        }
+            return RowOperator(feed, left, right);
 
         if (position == "branch-merge")
         {
@@ -673,8 +656,8 @@ public class OperandTypeGridTests
     /// <see cref="Cell_MatchesItsExpectedClassification"/> — the population
     /// moved and nothing else can see it.
     /// <para>
-    /// Two rules answer <c>CS1503</c>, so the tally is by RULE rather than by
-    /// rendered code. The PR body carries the same table.
+    /// The tally is by RULE rather than by rendered code. The PR body carries
+    /// the same table.
     /// </para>
     /// </summary>
     [Fact]
@@ -682,15 +665,14 @@ public class OperandTypeGridTests
     {
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
-            ["accepted"] = 1870,
+            ["accepted"] = 1054,
             ["accepted-inventing-a-zone"] = 12,
-            ["literal-target-typed"] = 32,
+            ["literal-target-typed"] = 29,
             ["not-classified-here"] = 1280,
             ["slot-type-mismatch"] = 8332,
             ["merge-common-type"] = 1356,
-            ["equality-bytes-result"] = 56,
-            ["equality-bytes-result-string-expectation"] = 4,
-            ["equality-literal-cast"] = 66,
+            // row-operator mismatched governed scalars (#789 P4).
+            ["mismatched-scalar-equality"] = 945,
             ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 8,
             ["literal-text-" + DiagnosticCodes.ZonedDateTimeLiteral] = 8,
             ["literal-text-" + DiagnosticCodes.DurationLiteralNotADuration] = 8,
@@ -1439,7 +1421,7 @@ public class OperandTypeGridTests
 
         var orphans = HostSlotAccepts
             .Concat(HostExplicitOnly).Concat(MergeAlsoAccepts).Concat(ZoneInventingPairs)
-            .Concat(LiteralAtASlot.Keys).Concat(EqualityAcceptsLiteral)
+            .Concat(LiteralAtASlot.Keys)
             .Concat(BareLiteralNames.Select(n => $"{n}|{n}"))
             .Where(k => !generated.Contains(k))
             .Distinct(StringComparer.Ordinal)
