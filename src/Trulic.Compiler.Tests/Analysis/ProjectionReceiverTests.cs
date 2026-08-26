@@ -69,8 +69,20 @@ public class ProjectionReceiverTests
     private static TemporalMembers.Member MemberNamed(string name) =>
         CallSpelled().First(m => m.Name == name);
 
-    /// <summary>The receivers the table gives this member name, which is the
-    /// clean set the refusal must leave alone.</summary>
+    /// <summary>
+    /// The receivers the table gives this member name, which is the clean set
+    /// the refusal must leave alone.
+    /// <para>
+    /// BOTH SIDES OF THE CELLS BELOW NOW READ THE TABLE, so a receiver dropped
+    /// from it would shrink the expected set and the actual set together. The
+    /// compensating control is
+    /// <c>TemporalMemberTableTests.TheExpectations_CoverTheTableExactly</c>,
+    /// which holds the table's population from outside; without it this file
+    /// asserts a tautology. Plain text rather than a <c>cref</c>, because that
+    /// gate lives in the E2E assembly and this project cannot reference it —
+    /// <c>CitationIntegrityTests</c> is what keeps the name resolvable.
+    /// </para>
+    /// </summary>
     private static string[] Carriers(string name) =>
         TemporalMembers.ReceiversCarrying(name)
             .OrderBy(n => n, StringComparer.Ordinal)

@@ -55,8 +55,25 @@ public readonly struct CalendarDuration : IEquatable<CalendarDuration>, IFormatt
     /// stated.
     /// </para>
     /// </summary>
-    public static CalendarDuration Of(long years, long months, long days) =>
-        new(checked((years * 12) + months), days);
+    public static CalendarDuration Of(long years, long months, long days)
+    {
+        try
+        {
+            return new CalendarDuration(checked((years * 12) + months), days);
+        }
+        catch (OverflowException)
+        {
+            // The host's message is "Arithmetic operation resulted in an
+            // overflow", which names neither the count that overflowed nor the
+            // type it belongs to.
+            throw new OverflowException(string.Format(
+                CultureInfo.InvariantCulture,
+                "A span of {0} years and {1} months carries more whole months than a "
+                + "`CalendarDuration` can hold.",
+                years,
+                months));
+        }
+    }
 
     /// <summary>A span of whole months. Written <c>CalendarDuration.Months</c>
     /// in a rule.</summary>

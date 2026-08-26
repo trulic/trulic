@@ -452,13 +452,64 @@ public class CalendarShiftLawTests
     /// A shift past the host's range is a DEFECT, not a rejection kind, and it
     /// throws where the host's own arithmetic would (ADR-0009). Stated so the
     /// choice is a measurement rather than an omission.
+    /// <para>
+    /// Every overflow path says so in this language's words. The MONTH path
+    /// reports the year it left the range at, never the month count: a count
+    /// of 1 rendered as the "actual value" reads as the offending number and
+    /// is not. The DAY path and the CONSTRUCTION path each had the host's own
+    /// text, which names neither a Trulic type nor a Trulic member.
+    /// </para>
     /// </summary>
     [Fact]
-    public void AShiftOutsideTheHostRange_Throws()
+    public void AShiftOutsideTheHostRange_ThrowsInThisLanguagesWords()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(
+        var months = Assert.Throws<ArgumentOutOfRangeException>(
             () => TrulicCalendar.Clamp(new DateTime(9999, 12, 31), CalendarDuration.OfMonths(1)));
+        Assert.Contains("calendar label", months.Message, StringComparison.Ordinal);
+        // The year it left the range at, not the count of months it shifted by.
+        Assert.Equal(10000L, months.ActualValue);
+
         Assert.Throws<ArgumentOutOfRangeException>(
             () => TrulicCalendar.Clamp(new DateTime(1, 1, 1), CalendarDuration.OfMonths(-1)));
+
+        var days = Assert.Throws<ArgumentOutOfRangeException>(
+            () => TrulicCalendar.Clamp(new DateTime(9999, 12, 31), CalendarDuration.OfDays(1)));
+        Assert.Contains("calendar label", days.Message, StringComparison.Ordinal);
+        Assert.Equal(1L, days.ActualValue);
+
+        var construction = Assert.Throws<OverflowException>(
+            () => CalendarDuration.Of(long.MaxValue, 1, 0));
+        Assert.Contains("`CalendarDuration`", construction.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A month count so large that the total month number overflows is caught
+    /// rather than wrapped. Unchecked, the wrap lands on an ordinary year and
+    /// the shift ANSWERS — a wrong label out of a total member.
+    /// </summary>
+    [Fact]
+    public void AMonthCountThatOverflowsTheTotal_Throws()
+    {
+        Assert.Throws<OverflowException>(
+            () => TrulicCalendar.Clamp(
+                new DateTime(2026, 1, 15), CalendarDuration.OfMonths(long.MaxValue)));
+    }
+
+    /// <summary>
+    /// The month shift's division rounds toward zero, and the years 1 to 9999
+    /// are why that is enough: a total month number below zero names a year of
+    /// zero or less under either rounding, and the range check refuses both.
+    /// So no input distinguishes them.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 1, 1, -1)]
+    [InlineData(1, 1, 1, -12)]
+    [InlineData(1, 6, 1, -6)]
+    [InlineData(1, 1, 1, -13)]
+    public void AShiftBackPastYearOne_Throws(int year, int month, int day, int months)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => TrulicCalendar.Clamp(
+                new DateTime(year, month, day), CalendarDuration.OfMonths(months)));
     }
 }

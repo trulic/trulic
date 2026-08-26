@@ -43,11 +43,11 @@ public static class TrulicCalendar
     /// </summary>
     public static Result<DateTime, CalendarShiftFault> Plus(DateTime label, CalendarDuration span)
     {
-        var (year, month) = ShiftedMonth(label, span.Months);
+        var (year, month) = ShiftedMonth(label, span);
         return label.Day > DateTime.DaysInMonth(year, month)
             ? Result.Error<DateTime, CalendarShiftFault>(CalendarShiftFault.NoSuchDayInMonth)
             : Result.Ok<DateTime, CalendarShiftFault>(
-                AddDays(Rebuild(label, year, month, label.Day), span.Days));
+                AddDays(Rebuild(label, year, month, label.Day), span));
     }
 
     /// <summary>
@@ -57,9 +57,9 @@ public static class TrulicCalendar
     /// </summary>
     public static DateTime Clamp(DateTime label, CalendarDuration span)
     {
-        var (year, month) = ShiftedMonth(label, span.Months);
+        var (year, month) = ShiftedMonth(label, span);
         var day = Math.Min(label.Day, DateTime.DaysInMonth(year, month));
-        return AddDays(Rebuild(label, year, month, day), span.Days);
+        return AddDays(Rebuild(label, year, month, day), span);
     }
 
     /// <summary>
@@ -101,36 +101,64 @@ public static class TrulicCalendar
         new DateTime(year, month, day).AddTicks(label.Ticks % TimeSpan.TicksPerDay);
 
     /// <summary>
-    /// The year and month <paramref name="months"/> away from
+    /// The year and month <paramref name="span"/>'s month count is away from
     /// <paramref name="label"/>'s own, refusing a year the host cannot
     /// represent before it reaches a constructor that would name the month
     /// instead.
     /// </summary>
-    private static (int Year, int Month) ShiftedMonth(DateTime label, long months)
+    private static (int Year, int Month) ShiftedMonth(DateTime label, CalendarDuration span)
     {
-        var total = (label.Year * 12L) + (label.Month - 1) + months;
-        var year = FloorDiv(total, 12);
+        // Plain division, because a negative total never reaches the return: it
+        // yields a year of zero or less, and the range below is what a calendar
+        // label can hold rather than what this arithmetic can express. Rounding
+        // toward negative infinity here would only change which unreachable
+        // year the throw reports.
+        var total = checked((label.Year * 12L) + (label.Month - 1) + span.Months);
+        var year = total / 12;
         var month = total - (year * 12) + 1;
         if (year < 1 || year > 9999)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(months),
-                months,
-                "The shifted label falls outside the years 1 to 9999, which is the whole range a "
-                + "calendar label can hold.");
+                nameof(span),
+                year,
+                "Shifting this calendar label by that many months leaves the years 1 to 9999, "
+                + "which is the whole range a calendar label can hold.");
         }
         return ((int)year, (int)month);
     }
 
-    /// <summary>Division that rounds toward negative infinity, so a month
-    /// count that reaches back past year zero still names a month rather than
-    /// a remainder with the wrong sign.</summary>
-    private static long FloorDiv(long value, long divisor)
+    private static DateTime AddDays(DateTime label, CalendarDuration span)
     {
-        var quotient = value / divisor;
-        return value % divisor < 0 ? quotient - 1 : quotient;
+        long ticks;
+        try
+        {
+            ticks = checked(span.Days * TimeSpan.TicksPerDay);
+        }
+        catch (OverflowException)
+        {
+            throw OutsideTheRange(span);
+        }
+
+        try
+        {
+            return label.AddTicks(ticks);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw OutsideTheRange(span);
+        }
     }
 
-    private static DateTime AddDays(DateTime label, long days) =>
-        label.AddTicks(checked(days * TimeSpan.TicksPerDay));
+    /// <summary>
+    /// The day shift's own message. The host's is "The added or subtracted
+    /// value results in an un-representable DateTime", which names no Trulic
+    /// type and no Trulic member, so an author reading it has nothing to search
+    /// for.
+    /// </summary>
+    private static ArgumentOutOfRangeException OutsideTheRange(CalendarDuration span) =>
+        new(
+            nameof(span),
+            span.Days,
+            "Shifting this calendar label by that many days leaves the years 1 to 9999, which is "
+            + "the whole range a calendar label can hold.");
 }
