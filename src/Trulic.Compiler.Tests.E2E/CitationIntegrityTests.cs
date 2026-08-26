@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
@@ -664,13 +665,84 @@ public class CitationIntegrityTests
             .Where(InScope);
 
     /// <summary>
-    /// EVERY Markdown file in the tree, filtered by nothing. The population a
-    /// prose gate has to account for: a file this returns and
-    /// <see cref="AuthoredMarkdown"/> does not is a decline, and a decline
-    /// nothing counts is the defect these gates exist to catch.
+    /// Every Markdown file the working directory holds, filtered by nothing.
+    /// What a prose gate WALKS.
+    ///
+    /// <para>This side is editable, and that is the point: a narrowing added
+    /// here has to be visible to something, and the something is
+    /// <see cref="TrackedMarkdown"/>. The two are compared by
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>,
+    /// so a <c>.Where</c> in this method reddens that sum rather than moving
+    /// both of its sides at once.</para>
     /// </summary>
     internal static IEnumerable<string> AllMarkdown() =>
         Directory.EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories);
+
+    /// <summary>
+    /// Every Markdown file the REPOSITORY TRACKS, asked of git rather than of
+    /// this assembly. What a prose gate must ACCOUNT FOR.
+    ///
+    /// <para>Defined outside the gate on purpose. A population the gate itself
+    /// chooses cannot bound the gate: each round of #865 moved that boundary up
+    /// one layer and found the same defect waiting, because the denominator and
+    /// the numerator kept sharing a walk. Nothing in this assembly can move this
+    /// list — an edit to <see cref="AllMarkdown"/>, to <see cref="InScope"/> or
+    /// to <see cref="ScopeOf"/> leaves it exactly where it was.</para>
+    ///
+    /// <para>It is independent of BUILD STATE too, which a filesystem walk is
+    /// not: <c>bin/</c> carries copies of fixture Markdown, so the same prose
+    /// counted twice on a built tree and once on a clean one. A copy is
+    /// untracked, so it is
+    /// <see cref="ProseSeverityClaimTests.Decline.Untracked"/> and never part of
+    /// this count.</para>
+    ///
+    /// <para>Without git this fails rather than falling back to a walk. A
+    /// fallback would be the gate choosing its own denominator again.</para>
+    /// </summary>
+    internal static IReadOnlySet<string> TrackedMarkdown()
+    {
+        if (_trackedMarkdown is not null)
+        {
+            return _trackedMarkdown;
+        }
+
+        using var git = Process.Start(new ProcessStartInfo
+        {
+            FileName = "git",
+            ArgumentList = { "-C", GoldenFile.RepoRoot(), "ls-files", "-z", "--", "*.md" },
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        })!;
+
+        var listing = git.StandardOutput.ReadToEnd();
+        git.WaitForExit();
+
+        Assert.True(
+            git.ExitCode == 0,
+            $"`git ls-files` exited {git.ExitCode}. The prose gates take their population from "
+            + "what the repository tracks, so that no edit inside them can move it. Without git "
+            + "there is no such population and they cannot say what they cover.");
+
+        var tracked = listing
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(relative => Path.GetFullPath(Path.Combine(GoldenFile.RepoRoot(), relative)))
+            .Where(File.Exists)
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.NotEmpty(tracked);
+        return _trackedMarkdown = tracked;
+    }
+
+    private static IReadOnlySet<string>? _trackedMarkdown;
+
+    /// <summary>
+    /// Every comment line in the non-Markdown surfaces — C# comment trivia, and
+    /// every line of a <c>.trulic</c> module or project file. Exposed because
+    /// <see cref="ProseSeverityClaimTests"/> records the size of that corpus as
+    /// the largest thing it does not read.
+    /// </summary>
+    internal static IEnumerable<(string Path, int Line, string Text)> AuthoredCommentLines() =>
+        CommentsInSource();
 
     /// <summary>
     /// Which kind one Markdown file is. Ordered, and the order is the
@@ -691,26 +763,6 @@ public class CitationIntegrityTests
         : IsDatedRecord(path) ? MarkdownScope.DatedRecord
         : InsideATestProject(path) ? MarkdownScope.Fixture
         : MarkdownScope.Authored;
-
-    /// <summary>
-    /// The two derivations of "which prose is ours" agree. That every file gets
-    /// exactly one scope is structural — <see cref="ScopeOf"/> returns a value
-    /// for every path — so asserting it here would assert the type system.
-    /// What can drift is this: <see cref="InScope"/> answering differently from
-    /// the classifier both are supposed to share.
-    ///
-    /// <para>Whether every code MENTION is accounted for is a different
-    /// altitude, and the one where the leaks were. It is asked by
-    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>.</para>
-    /// </summary>
-    [Fact]
-    public void AuthoredMarkdown_IsExactlyTheAuthoredScope()
-    {
-        Assert.Equal(
-            AllMarkdown().Where(path => ScopeOf(path) == MarkdownScope.Authored)
-                .OrderBy(path => path, StringComparer.Ordinal),
-            AuthoredMarkdown().OrderBy(path => path, StringComparer.Ordinal));
-    }
 
     /// <summary>
     /// No scope has quietly emptied. A kind nothing lands in is a rule that has
