@@ -92,7 +92,7 @@ Where Trulic diverges from C#, it does so because the domain demands it:
   rather than reporting a weaker check as green.
 - Verified means the claim holds and no defect is reachable.
 - The verifications are themselves checked. `compile mutate` rewrites the logic
-  and reports every edit the verifications fail to catch.
+  and reports every edit it derives that the verifications fail to catch.
 - The documentation is rendered from the same model as the code.
 - Nothing documented as shipped is missing, and nothing shipped contradicts the
   spec.
@@ -107,8 +107,11 @@ Both omissions are deliberate. They keep the language small, honest, and
 suitable for long-lived domain cores.
 
 0.x does not meet all of this yet. The mutation badges above are the current
-honest number. A gap between this list and the shipped behavior is a bug, not a
-scope decision.
+honest number for what they measure, which is narrower than this list — the
+sentence beside them says what, and
+[the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md) says what
+neither mutation mechanism can reach. A gap between this list and the shipped
+behavior is a bug, not a scope decision.
 
 ---
 
