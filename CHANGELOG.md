@@ -9,6 +9,89 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **BREAKING: `CalendarDuration`, and the two answers to "31 January plus one
+  month"** (#798, ADR-0029). The last tier of the time model. A `Duration` is an
+  exact count of ticks, so "90 minutes" means the same thing wherever it is
+  added. "1 month" does not: it means something only against a calendar, and
+  what it means depends on the day it is added to. The host hangs the second off
+  `DateTime.AddMonths`, which clamps without being asked and records nothing
+  about the choice. So the two are different types.
+  **`CalendarDuration` carries years, months and days**, with a year folded into
+  the month count at twelve months each, because nothing about the calendar
+  makes a year anything else. Three constructors build one, and each takes
+  ordinary expressions rather than literals: `CalendarDuration.Of(years, months,
+  days)`, `CalendarDuration.Years(n)`, `CalendarDuration.Months(n)` and
+  `CalendarDuration.Days(n)`. `Years(n)` is `Months(12n)` rather than a fourth
+  count, and it is there because every slot of `Of` is an `Integer`, so a year
+  count written in the month position is a program no diagnostic can refuse.
+  The three arguments of `Of` need not agree in sign — `Of(0, 1, -1)` is "the
+  day before the same day next month". `.text` renders a span as `P1Y2M3D` with
+  each component carrying its own sign, and `P0D` for a span of nothing — which
+  is ISO 8601 only where the components agree in sign, because ISO puts one
+  sign before the `P` and `Of(0, 1, -1)` renders `P1M-1D`. There is no literal
+  spelling. The `CalendarDuration.` surface is closed exactly as the `Zone.` one
+  is: those four constructors plus `.text`, and every other member there is
+  **`TRULIC2110`**, whose name is now `InvalidBuiltInConstructor` because the
+  rule governs two built-ins rather than one.
+  **"31 January plus one month" is a POLICY, so it is a member and not an
+  operator.** `a.plus(span)` REJECTS `CalendarShiftFault` — a built-in error
+  union closed at one kind, `NoSuchDayInMonth`, available everywhere without an
+  import as `DaylightSavingFault` is. `a.plusClamping(span)` is the separately
+  named total member, and it answers with the last day the shifted month does
+  have: 29 February in a leap year and 28 in a common one. That is the same
+  split #797 took for `.at(zone)` against `.atEarlier` / `.atLater`.
+  **Rolling over to 1 March is not offered**, and §3.1 says why: no measured
+  rule wants it, and a third answer makes every caller choose between two they
+  do not already understand.
+  **Months apply before days.** The order is observable: 31 January plus one
+  month less one day is 27 February in a common year under that order and 28
+  February under days-first, which moves to 30 January before the month shift
+  and so has a day to spare. `CalendarShiftLawTests.MonthsApplyBeforeDays`
+  computes both orders rather than pinning one.
+  **Both zoneless labels take the shift.** `Date` and `DateTime` each carry a
+  calendar, and a span carries no time of day, so a `DateTime`'s time rides
+  along untouched. An `Instant` takes no calendar span at all: project it down
+  with `.in(zone)`, shift the label, and convert back up.
+  **`a.calendarDurationUntil(b)` measures a span** — whole months first, then
+  the days left over, both counts carrying one sign. Over a `Date` it is the
+  inverse of `plusClamping`; over a `DateTime` the round trip lands on `b`'s
+  DATE wearing `a`'s clock, because a calendar span carries no time of day. The
+  sweep crosses every date with three times of day rather than measuring at
+  midnight only, which is the one dimension that separates the two receivers
+  (`CalendarShiftLawTests.EverySpanBetweenTwoLabels_TakesTheFirstToTheSecondsDay`).
+  It is NOT the inverse of `plus` on either receiver: the span from 31 January
+  to 28 February is one month, and one month from 31 January names no date.
+  **`plusClamping` is neither additive nor invertible, and
+  `calendarDurationUntil` is not antisymmetric.** Clamping loses the day, so a
+  schedule built one period at a time drifts from one measured from its anchor,
+  and the span back is not the span out negated. §3.1 states all three beside
+  the law that does hold, and `CalendarShiftLawTests` sweeps them — an unstated
+  non-law reads as an assurance next to a stated one.
+  **The end-of-period span composes into a trap.** `plus` tests the missing day
+  BEFORE the day component is applied, so 31 January plus `Of(0, 1, -1)`
+  refuses even though 27 February is what the span asks for and it exists.
+  Write that span with `plusClamping`.
+  **A span whose months are zero is still a span**, and there is no day-only
+  shortcut. `a.daysUntil(b)` counts days, is total and exact, and the proof tier
+  discharges it (#796).
+  **The pair IS the provability split, and that is why there are two duration
+  types.** A `proof` over `plus`, `plusClamping` or `calendarDurationUntil`
+  reports `Refused`, naming `CalendarDuration` rather than a solver sort, while
+  the same shape of claim over `daysUntil` or over `Instant - Instant`
+  discharges. Equality over two spans still discharges: the name carries an
+  uninterpreted sort, and `=` over two elements of one such sort says exactly
+  what the emitted comparison does.
+  **A date the host cannot represent throws**, as an out-of-range
+  `Instant + Duration` does. It is a defect (ADR-0009), not a rejection kind.
+  **`TRULIC2107`'s remedies name spellings that compile.** Three of them told
+  authors to write a `CalendarDuration` and then said the language did not have
+  one. Every one of those now names `a.plus(span)` or `a.plusClamping(span)`,
+  and each named form is emit-compiled by a test rather than read.
+  **`Date + CalendarDuration` is `TRULIC2107`** in either operand order, and so
+  are `CalendarDuration + CalendarDuration`, `CalendarDuration * Integer` and a
+  comparison of two spans: one month and thirty days agree on no date, so no
+  comparison of two spans holds for every label they shift.
+
 - **A civil label converts up to the timeline, and says when it cannot** (#797,
   ADR-0029). `local.at(zone)` takes a `DateTime` and gives the `Instant` it
   names in that zone. It is the mirror of `.in(zone)` and, unlike it, not

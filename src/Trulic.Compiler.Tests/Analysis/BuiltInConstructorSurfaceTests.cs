@@ -10,9 +10,11 @@ using Trulic.Compiler.CodeGen;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// Ties the two tables the <c>Zone</c> surface rests on (#795, ADR-0029).
+/// Ties the two tables every built-in constructor surface rests on (#795,
+/// #798, ADR-0029).
 /// <para>
-/// <c>ZoneConstructors</c> decides what <c>ZoneConstructorAnalyzer</c> ACCEPTS.
+/// <c>BuiltInConstructors</c> decides what
+/// <c>BuiltInConstructorAnalyzer</c> ACCEPTS.
 /// <c>ExpressionEmitter.IntrinsicConstructors</c> decides what actually LOWERS.
 /// A constructor in the first and not the second passes analysis. It then emits
 /// a call to a host member that may not exist. A constructor in the second and
@@ -24,30 +26,64 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// for the literal spellings. The equivalent gap there was a shipped soundness
 /// defect.
 /// </para>
+/// <para>
+/// The OWNER is an axis, read from the table rather than listed, so a third
+/// built-in scalar with constructors crosses every question here on the day it
+/// is added.
+/// </para>
 /// </summary>
-public class ZoneConstructorSurfaceTests
+public class BuiltInConstructorSurfaceTests
 {
-    private const string Owner = "Zone";
+    public static TheoryData<string> OwnerNames()
+    {
+        var data = new TheoryData<string>();
+        foreach (var owner in BuiltInConstructors.Owners) data.Add(owner);
+        return data;
+    }
 
-    private static string[] EmitterLowered() =>
+    private static string[] EmitterLowered(string owner) =>
         ExpressionEmitter.IntrinsicConstructorNames
-            .Where(pair => pair.Head == Owner)
+            .Where(pair => pair.Head == owner)
             .Select(pair => pair.Member)
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
 
-    private static string[] AnalyzerAccepted() =>
-        ZoneConstructors.CallNames.OrderBy(name => name, StringComparer.Ordinal).ToArray();
+    private static string[] AnalyzerAccepted(string owner) =>
+        BuiltInConstructors.CallNames
+            .Where(pair => pair.Owner == owner)
+            .Select(pair => pair.Member)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
 
-    [Fact]
-    public void EveryConstructorTheAnalyzerAccepts_IsOneTheEmitterLowers()
+    [Theory]
+    [MemberData(nameof(OwnerNames))]
+    public void EveryConstructorTheAnalyzerAccepts_IsOneTheEmitterLowers(string owner)
     {
-        var accepted = AnalyzerAccepted();
+        var accepted = AnalyzerAccepted(owner);
 
         // A derivation that returned nothing would make the sweep vacuous.
         Assert.NotEmpty(accepted);
 
-        Assert.Equal(EmitterLowered(), accepted);
+        Assert.Equal(EmitterLowered(owner), accepted);
+    }
+
+    /// <summary>
+    /// The emitter's table carries no pair whose head is not an owner here. A
+    /// lowering with no analyzer row is a spelling nothing closes.
+    /// </summary>
+    [Fact]
+    public void EveryLoweringTheEmitterCarries_HasAnOwnerInTheSurfaceTable()
+    {
+        var strays = ExpressionEmitter.IntrinsicConstructorNames
+            .Where(pair => BuiltInConstructors.Named(pair.Head, pair.Member) is null)
+            .Select(pair => $"{pair.Head}.{pair.Member}")
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        // `List.Repeat` and the two `Bytes` forms are lowered without a
+        // constructor surface, because neither name is a built-in SCALAR whose
+        // members would otherwise reach the emitter unwatched.
+        Assert.Equal(["Bytes.FromHex", "Bytes.FromString", "List.Repeat"], strays);
     }
 
     /// <summary>
@@ -58,10 +94,12 @@ public class ZoneConstructorSurfaceTests
     [Fact]
     public void TheValueSpelling_IsNotACompileTimeConstructor()
     {
-        var values = ZoneConstructors.All.Where(c => c.IsValue).Select(c => c.Name).ToArray();
+        var values = BuiltInConstructors.All
+            .SelectMany(o => o.Constructors.Where(c => c.IsValue).Select(c => $"{o.Name}.{c.Name}"))
+            .ToArray();
 
-        Assert.Equal(["Utc"], values);
-        Assert.DoesNotContain("Utc", EmitterLowered());
+        Assert.Equal(["Zone.Utc"], values);
+        Assert.DoesNotContain("Utc", EmitterLowered("Zone"));
     }
 
     /// <summary>
@@ -76,10 +114,11 @@ public class ZoneConstructorSurfaceTests
     /// over, so the filter names all three.
     /// </para>
     /// </summary>
-    public static TheoryData<string> PublicRuntimeMembers()
+    public static TheoryData<string, string> PublicRuntimeMembers()
     {
-        var data = new TheoryData<string>();
-        foreach (var name in typeof(Trulic.Runtime.Zone)
+        var data = new TheoryData<string, string>();
+        foreach (var owner in BuiltInConstructors.Owners)
+        foreach (var name in RuntimeTypeOf(owner)
             .GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static
                 | BindingFlags.DeclaredOnly)
             .Where(m => m.MemberType is MemberTypes.Method or MemberTypes.Property
@@ -91,9 +130,27 @@ public class ZoneConstructorSurfaceTests
                 && n is not ("Equals" or "GetHashCode" or "ToString"))
             .Distinct(StringComparer.Ordinal))
         {
-            data.Add(name);
+            data.Add(owner, name);
         }
         return data;
+    }
+
+    /// <summary>
+    /// The runtime type an owner's ABI lands on, read from the scalar ABI table
+    /// rather than written down beside it, so an owner whose host type moves
+    /// fails here rather than being swept against a stale one.
+    /// <para>
+    /// The POLICY, not <c>CommonEmitter.MapType</c>: that wrapper answers from
+    /// the module being emitted, and its declaration set is thread-static, so
+    /// the answer here would depend on what ran before.
+    /// </para>
+    /// </summary>
+    private static Type RuntimeTypeOf(string owner)
+    {
+        var csType = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(owner);
+        var found = typeof(Trulic.Runtime.Zone).Assembly.GetType(csType);
+        Assert.True(found is not null, $"`{owner}` maps to `{csType}`, which the runtime has no type for");
+        return found!;
     }
 
     /// <summary>
@@ -104,19 +161,19 @@ public class ZoneConstructorSurfaceTests
     /// </summary>
     [Theory]
     [MemberData(nameof(PublicRuntimeMembers))]
-    public void APublicRuntimeMember_IsEitherNamedBySurface_OrRefused(string member)
+    public void APublicRuntimeMember_IsEitherNamedBySurface_OrRefused(string owner, string member)
     {
-        var refusals = Refusals($"Zone.{member}");
+        var refusals = Refusals($"{owner}.{member}");
 
-        if (ZoneConstructors.Named(member) is not null)
+        if (BuiltInConstructors.Named(owner, member) is not null)
         {
             // A constructor written in its own form is silent; the wrong form
-            // has its own rows in ZoneConstructorAnalyzerTests.
+            // has its own rows in BuiltInConstructorAnalyzerTests.
             return;
         }
 
         var refusal = Assert.Single(refusals);
-        Assert.Equal(DiagnosticCodes.InvalidZoneConstructor, refusal.Code);
+        Assert.Equal(DiagnosticCodes.InvalidBuiltInConstructor, refusal.Code);
         Assert.Contains(member, refusal.Message, StringComparison.Ordinal);
     }
 
@@ -129,12 +186,14 @@ public class ZoneConstructorSurfaceTests
     [InlineData("Zone.Utc.Id")]
     [InlineData("Zone.Utc.Whatever")]
     [InlineData("Zone.Of(\"UTC\").Id")]
-    public void APathThroughAZone_IsRefused(string expression)
+    [InlineData("CalendarDuration.Months(1).Months")]
+    [InlineData("CalendarDuration.Of(1, 2, 3).Whatever")]
+    public void APathThroughABuiltInValue_IsRefused(string expression)
     {
         var refusal = Assert.Single(
             Refusals(expression), d => d.Message.Contains("carries none", StringComparison.Ordinal));
 
-        Assert.Equal(DiagnosticCodes.InvalidZoneConstructor, refusal.Code);
+        Assert.Equal(DiagnosticCodes.InvalidBuiltInConstructor, refusal.Code);
     }
 
     /// <summary>
@@ -179,24 +238,27 @@ public class ZoneConstructorSurfaceTests
     /// <see cref="TheDeclarationAxis_ReadsTheSwitchThatBindsATypeName"/> fails
     /// until a new kind has a row here.
     /// </summary>
-    public static TheoryData<string> Declarations()
+    public static TheoryData<string, string> Declarations()
     {
-        var data = new TheoryData<string>();
-        foreach (var declaration in BindsTheName) data.Add(declaration);
-        data.Add("pure Zone(t: String): String { return t; }");
-        data.Add("extern Zone(t: String): String");
+        var data = new TheoryData<string, string>();
+        foreach (var owner in BuiltInConstructors.Owners)
+        {
+            foreach (var declaration in BindsTheName(owner)) data.Add(owner, declaration);
+            data.Add(owner, $"pure {owner}(t: String): String {{ return t; }}");
+            data.Add(owner, $"extern {owner}(t: String): String");
+        }
         return data;
     }
 
-    private static readonly string[] BindsTheName =
+    private static string[] BindsTheName(string owner) =>
     [
-        "shape Zone {\n  Label: String\n}",
-        "entity Zone {\n  Id: Uuid\n  Label: String\n}",
-        "union Zone {\n  Utc\n  Local\n}",
-        "error Zone {\n  Bad\n}",
-        "trait Zone {\n  Label: String\n}",
-        "type Zone: String",
-        "tag Zone",
+        $"shape {owner} {{\n  Label: String\n}}",
+        $"entity {owner} {{\n  Id: Uuid\n  Label: String\n}}",
+        $"union {owner} {{\n  One\n  Two\n}}",
+        $"error {owner} {{\n  Bad\n}}",
+        $"trait {owner} {{\n  Label: String\n}}",
+        $"type {owner}: String",
+        $"tag {owner}",
     ];
 
     /// <summary>
@@ -212,7 +274,7 @@ public class ZoneConstructorSurfaceTests
         // A derivation that returned nothing would make the sweep vacuous.
         Assert.NotEmpty(recognized);
 
-        var covered = BindsTheName
+        var covered = BindsTheName("Zone")
             .SelectMany(d => TrulicParser.Parse("module Test.Axis\n" + d).Declarations)
             .Select(d => d.GetType().Name);
 
@@ -231,13 +293,13 @@ public class ZoneConstructorSurfaceTests
     public void TheCollisionMessage_NamesEveryKindThatTakesTheName()
     {
         var message = Assert.Single(
-            ZoneConstructorAnalyzer.Analyze(
+            BuiltInConstructorAnalyzer.Analyze(
                 TrulicParser.Parse(
                     "module Test.Collision\n"
                     + "pure Rule(Zone: String): Boolean { return Zone.Anything == 1; }"),
                 [])).Message;
 
-        var byKeyword = BindsTheName
+        var byKeyword = BindsTheName("Zone")
             .Select(declaration => (
                 Keyword: declaration.Split(' ')[0],
                 Declared: TrulicParser.Parse("module Test.Axis\n" + declaration)
@@ -289,14 +351,18 @@ public class ZoneConstructorSurfaceTests
     /// </summary>
     [Theory]
     [MemberData(nameof(Declarations))]
-    public void TheTwoHalves_AgreeOnWhoOwnsTheName(string declaration)
+    public void TheTwoHalves_AgreeOnWhoOwnsTheName(string owner, string declaration)
     {
         var module = TrulicParser.Parse(
-            $"module Test.OwnZone\n{declaration}\npure F(): Boolean {{ return Zone.Anything == 1; }}");
+            $"module Test.OwnBuiltIn\n{declaration}\n"
+            + $"pure F(): Boolean {{ return {owner}.Anything == 1; }}");
 
         var emitted = EmittedFiles(module);
         var head = EmittedHead(emitted);
-        var analyzerDeclined = ZoneConstructorAnalyzer.Analyze(module, [module]).Count == 0;
+        // The analyzer answers for every owner at once, so the verdict for THIS
+        // owner is the refusals whose message names its path.
+        var analyzerDeclined = BuiltInConstructorAnalyzer.Analyze(module, [module])
+            .All(d => !d.Message.Contains($"{owner}.Anything", StringComparison.Ordinal));
         var emitterOwns = TypesDeclaredIn(emitted).Contains(head);
 
         Assert.True(
@@ -304,7 +370,7 @@ public class ZoneConstructorSurfaceTests
             $"The analyzer {(analyzerDeclined ? "declined" : "refused")} and the emitted head is "
             + $"`{head}`, which this module {(emitterOwns ? "declares" : "does not declare")}. "
             + "Analyzer silence over an emitted head the module never declares leaves every "
-            + "`Zone` path bound to the built-in with nothing watching it.");
+            + $"`{owner}` path bound to the built-in with nothing watching it.");
     }
 
     private static List<string> EmittedFiles(Ast.ModuleDecl module)
@@ -345,7 +411,7 @@ public class ZoneConstructorSurfaceTests
             + $"  return TrulicText.Of({expression}) == \"x\";\n"
             + "}");
 
-        return ZoneConstructorAnalyzer.Analyze(module, [module]).ToList();
+        return BuiltInConstructorAnalyzer.Analyze(module, [module]).ToList();
     }
 
     /// <summary>
@@ -358,12 +424,18 @@ public class ZoneConstructorSurfaceTests
     {
         var members = PublicRuntimeMembers()
             .Cast<object[]>()
-            .Select(row => (string)row[0])
+            .Select(row => $"{(string)row[0]}.{(string)row[1]}")
             .ToArray();
 
-        Assert.Contains("Named", members);
-        Assert.Contains("Id", members);
-        Assert.Contains("Project", members);
-        Assert.Contains("OffsetAt", members);
+        Assert.Contains("Zone.Named", members);
+        Assert.Contains("Zone.Id", members);
+        Assert.Contains("Zone.Project", members);
+        Assert.Contains("Zone.OffsetAt", members);
+        // The two the span reads its counts back through, and the two spellings
+        // the host gives the shorthand constructors.
+        Assert.Contains("CalendarDuration.Months", members);
+        Assert.Contains("CalendarDuration.Days", members);
+        Assert.Contains("CalendarDuration.OfMonths", members);
+        Assert.Contains("CalendarDuration.OfDays", members);
     }
 }

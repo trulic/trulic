@@ -29,6 +29,10 @@ This guide walks through Trulic's features in the order you will typically use t
 - [16. Authoring & Refactoring](#16-authoring--refactoring)
 - [17. Migrations](#17-migrations)
   - [17.1 The time types: `DateTime` becomes `Instant`](#171-the-time-types-datetime-becomes-instant)
+  - [17.2 Zones: the host stops pre-computing the calendar](#172-zones-the-host-stops-pre-computing-the-calendar)
+  - [17.3 Time proofs: a window can now be proved](#173-time-proofs-a-window-can-now-be-proved)
+  - [17.4 Going up: a label plus a zone is not always an instant](#174-going-up-a-label-plus-a-zone-is-not-always-an-instant)
+  - [17.5 Month arithmetic: the host stops choosing for you](#175-month-arithmetic-the-host-stops-choosing-for-you)
 
 ---
 
@@ -806,6 +810,24 @@ verify "Active trial expires after 30 days" {
 
 A predicate that conflates "is it time?" with "do the side-effects" would be untestable without a fake clock and a fake state machine.
 
+#### "Thirty days" and "one month" are different types
+
+`30.days` above is a `Duration`: an exact count of ticks, so it means the same
+thing wherever it is added, and a `proof` over it discharges. "One month" is not
+that. It means something only against a calendar, and what it means depends on
+the day it is added to — so it is a `CalendarDuration`, it shifts a `Date` or a
+`DateTime` through `a.plus(span)` or `a.plusClamping(span)` rather than through
+`+`, and a `proof` over any of those reports `Refused`. Keep the `verify` rows:
+they execute.
+
+Write "thirty days" when the rule means thirty days. Write
+`CalendarDuration.Months(1)` when it means the same day next month — and then
+choose between the two members, because 31 January has no same-day next month
+and that is the whole reason there are two. [Language reference
+§3.1](language-reference.md) states the split, the two answers, and the laws
+that do and do not hold. §17.5 is the porting path for a host that was already
+making the choice for you.
+
 #### Related
 
 - `Recurrence` as a first-class value type — distinct concern (what schedules look like as data); see backlog.
@@ -1110,7 +1132,7 @@ states the question, and it states the zone with it.
 | `pure InWindow(isSunday: Boolean, hour: Integer): Boolean` | `pure InWindow(at: Instant, zone: Zone): Boolean` | The host pre-computed the day and the hour. The rule now reads them, and the document names the zone. |
 | a host `TimeZoneInfo` lookup | `Zone.Of("Europe/Stockholm")` | The identifier is checked against the bundled release at compile time. |
 | a host offset constant | `Zone.FixedOffset(2, 0)` | Total, and it reads no bundled data. |
-| `nextMonth.AddMonths(1).AddDays(-1)` in the host | `d.endOfMonth` | Neither `endOfMonth` nor `daysInMonth` needs a `CalendarDuration`. |
+| `nextMonth.AddMonths(1).AddDays(-1)` in the host | `d.endOfMonth` | Neither `endOfMonth` nor `daysInMonth` needs a `CalendarDuration`. §17.5 covers the shifts that do. |
 
 **State the zone once for each rule.**
 
@@ -1297,6 +1319,89 @@ state a policy with `.atEarlier` / `.atLater`.
 **A `DateTime` still does not fit an `Instant` slot** (`TRULIC2115`). That is
 deliberate and it does not change here: the conversion is a spelling an author
 writes, never one the compiler supplies.
+
+### 17.5 Month arithmetic: the host stops choosing for you
+
+ADR-0029 added `CalendarDuration`. Before it, a rule that had to shift a date by
+months could not say so, so the host did it — and the host chose an answer for
+"31 January plus one month" without being asked. `DateTime.AddMonths` clamps.
+Nothing at the seam records that the choice was made, and nothing distinguishes
+a rule that wanted the clamp from one that would rather have refused.
+
+| Before | After | Why |
+| :--- | :--- | :--- |
+| `start.AddMonths(n)` in the host | `start.plusClamping(CalendarDuration.Months(n))` | The clamp is now the member's NAME, so the document says which answer the rule took. |
+| `start.AddMonths(n)` where a short month is a business error | `start.plus(CalendarDuration.Months(n))`, with `rejects CalendarShiftFault` | The refusal is a value the caller handles, and a `verify` row has to produce it. |
+| `start.AddYears(n)` | `start.plusClamping(CalendarDuration.Of(n, 0, 0))` | A year is twelve months, so one span spells both. |
+| `new DateTime(y, m, 1)` and `DateTime.DaysInMonth(y, m)` in the host | `d.startOfMonth`, `d.endOfMonth`, `d.daysInMonth` | These arrived at #795 and need no span. |
+| a host month difference | `a.calendarDurationUntil(b)` | Whole months first, then the days left over, both counts one sign. |
+| `date + span` | `TRULIC2107` | An operator has room for one answer, and this question has two. |
+
+**The two members are the decision, and the names are the record.**
+
+```trulic ignore
+/// A notice period that must land on a real date, or say it cannot.
+pure NoticeExpiry(served: Date, months: Integer): Date
+  rejects CalendarShiftFault
+  verify "a short month has no 31st" {
+    (Date("2026-01-31"), 1) rejects CalendarShiftFault.NoSuchDayInMonth
+    (Date("2026-01-15"), 1) == Date("2026-02-15")
+  }
+{
+  return served.plus(CalendarDuration.Months(months));
+}
+```
+
+Rolling over to 1 March is not on offer, and that is deliberate — see
+[language-reference §3.1](language-reference.md). If your host code rolled
+over, the port is a real decision rather than a rename: pick the clamp or the
+refusal, and write which one down.
+
+**Do this, in order.**
+
+1. Find every host `AddMonths` and `AddYears` on a value that reaches the
+   domain. Each one is a rule the host was holding, and each one already made
+   a choice.
+2. For each, ask what the domain wants when the shifted month is short. There
+   are two answers, and both have a name.
+3. Write `plusClamping` where the last day of the short month is right — a
+   subscription renewal, a monthly report boundary.
+4. Write `plus` where a missing day is a business error, declare
+   `rejects CalendarShiftFault`, and add the `verify` row that produces the
+   kind. Picking the date for that row is usually where the question gets
+   answered for the first time.
+5. Replace a host month difference with `a.calendarDurationUntil(b)`. Over a
+   `Date` it is the inverse of `plusClamping`, so a round trip through the two
+   lands back on `b`. Over a `DateTime` it lands on `b`'s DATE wearing the
+   receiver's clock — a span carries no time of day, so the clock is never
+   restored by the round trip.
+6. Do NOT reach for `CalendarDuration.Days(n)` where you want a day count.
+   `a.daysUntil(b)` counts days, is total and exact, and the proof tier
+   discharges it. A span is for shifting, not for counting.
+7. Expect a `proof` over any of the three members to report `Refused`. A month
+   is not a fixed number of days, so no linear term gives the shifted label.
+   Keep the `verify` rows: they execute.
+
+**`match served.plus(span) { NoSuchDayInMonth => … }` is not the third option**,
+for the same reason it is not one for `.at(zone)` (§17.4). The match subject
+types to the SUCCESS type, so the arm names nothing and the emitted C# does not
+compile — `probes/798-match-handles-a-calendar-shift` reproduces it, over an
+ordinary rejecting call too, and #860 owns the fix. Propagate the kind to a
+boundary that can answer it, or take `plusClamping` and state the policy. For
+the same reason, bind a shift with a `let` before reading a member off it or
+passing it on: `probes/798-a-rejecting-shift-chained-and-passed` records what
+chaining and argument position do instead.
+
+**Rolling over IS reachable, and you write it yourself.** `plusClamping` then
+`clamped.Day < served.Day` tells you the shift clamped, because a clamp is the
+only way the day can shrink. From there the roll-over is
+`clamped.plus(CalendarDuration.Days(1))`. The language does not offer it as a
+third member, and this is why it does not have to.
+
+**A span never touches an `Instant`.** An instant is a point on the timeline and
+carries no calendar. Project it down with `.in(zone)` first, shift the label,
+and convert back up with `.at(zone)` — which states the zone the calendar
+question needed all along.
 
 ## Next Steps
 

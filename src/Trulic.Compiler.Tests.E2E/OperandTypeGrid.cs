@@ -67,7 +67,8 @@ internal static class OperandTypeGrid
     public static readonly IReadOnlySet<string> SlotAcceptsByTheLanguage =
         new HashSet<string>(StringComparer.Ordinal)
         {
-            "Boolean|Boolean", "Bytes|Bytes", "Date|Date", "DateTime|DateTime",
+            "Boolean|Boolean", "Bytes|Bytes", "CalendarDuration|CalendarDuration",
+            "Date|Date", "DateTime|DateTime",
             "DayOfWeek|DayOfWeek", "Decimal|Decimal", "Duration|Duration", "Instant|Instant",
             "Int32|Decimal", "Int32|Int32", "Int32|Int64", "Int32|Integer",
             "Int64|Decimal", "Int64|Int64", "Int64|Integer",
@@ -199,6 +200,7 @@ internal static class OperandTypeGrid
         "Bytes" => "Bytes.FromHex(\"00ff\")",
         "DayOfWeek" => "DayOfWeek.Sunday",
         "Zone" => "Zone.Utc",
+        "CalendarDuration" => "CalendarDuration.Months(1)",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No sample value"),
     };
 

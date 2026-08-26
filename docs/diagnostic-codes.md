@@ -132,7 +132,7 @@
 | TRULIC2107 | UndefinedTemporalArithmetic |
 | TRULIC2108 | DurationLiteralNotADuration |
 | TRULIC2109 | ZonedDateTimeLiteral |
-| TRULIC2110 | InvalidZoneConstructor |
+| TRULIC2110 | InvalidBuiltInConstructor |
 | TRULIC2111 | TemporalMemberReceiver |
 | TRULIC2112 | TemporalMemberArity |
 | TRULIC2113 | TemporalMemberArgument |

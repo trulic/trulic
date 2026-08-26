@@ -63,7 +63,22 @@ public class TemporalMemberTableTests
         ["DateTime.at"] = "2026-02-11T23:30:17.0000000+00:00",
         ["DateTime.atEarlier"] = "2026-02-11T23:30:17.0000000+00:00",
         ["DateTime.atLater"] = "2026-02-11T23:30:17.0000000+00:00",
+        // A calendar shift by `Span` — fourteen months and three days — from
+        // 2026-02-12. Neither receiver's day is one a shifted month can miss,
+        // so `plus` and `plusClamping` agree here and the day they DISAGREE on
+        // is pinned by `probes/798-a-day-the-shifted-month-does-not-have/`.
+        ["Date.plus"] = "2027-04-15",
+        ["Date.plusClamping"] = "2027-04-15",
+        ["Date.calendarDurationUntil"] = "P3D",
+        ["DateTime.plus"] = "2027-04-15T00:30:17",
+        ["DateTime.plusClamping"] = "2027-04-15T00:30:17",
+        ["DateTime.calendarDurationUntil"] = "P3D",
     };
+
+    /// <summary>The span every calendar-shift row takes: fourteen months and
+    /// three days, so a row that dropped either count answers differently from
+    /// one that kept both.</summary>
+    private const string Span = "CalendarDuration.Of(1, 2, 3)";
 
     /// <summary>The Trulic expression that reaches one row, from the projection
     /// outward. Derived from the row's RECEIVER, so nothing is hand-listed
@@ -105,6 +120,8 @@ public class TemporalMemberTableTests
         // Three days after the instant above. The count is then neither zero
         // nor a value another row already answers with.
         "Date" => $"Instant(\"{Later}\").in(zone).Date",
+        "DateTime" => $"Instant(\"{Later}\").in(zone)",
+        "CalendarDuration" => Span,
         _ => throw new ArgumentOutOfRangeException(
             nameof(member), member.Argument, "no argument shape for this type"),
     };
@@ -192,24 +209,29 @@ public class TemporalMemberTableTests
 
     /// <summary>
     /// A REJECTING row takes the second shape: the rule declares the channel
-    /// and its <c>verify</c> block demonstrates both kinds, because Contract
-    /// Rejection Obligations will not let it ship otherwise (#797). It takes
-    /// the label directly, since no instant projects onto a gap label — that
-    /// is what a gap means — so a round trip could never reach one.
+    /// and its <c>verify</c> block demonstrates every kind, because Contract
+    /// Rejection Obligations will not let it ship otherwise (#797). The
+    /// receiver, the argument and the channel come from the ROW; only the
+    /// values that reach each kind are written here, because which input
+    /// refuses is a fact about the domain rather than about the table.
+    /// <para>
+    /// The civil conversion takes its label directly rather than through a
+    /// round trip, since no instant projects onto a gap label — that is what a
+    /// gap means.
+    /// </para>
     /// </summary>
     private static string RejectingAnswer(TemporalMembers.Member member, string expected)
     {
-        var expression = $"local.{member.Name}({ArgumentFor(member)})";
+        var expression = $"subject.{member.Name}({ArgumentFor(member)})";
+        var (second, happy, refusing, arguments) = RejectingInputs(member);
+
         var outcome = Run(
             "module Test.Components\n"
-            + "pure Read(local: DateTime, zone: Zone): String\n"
+            + $"pure Read(subject: {member.Receiver}, {second}): String\n"
             + $"  rejects {member.Rejects}\n"
             + "  verify \"the conversion reads as stated\" {\n"
-            + $"    (DateTime(\"{Label}\"), Zone.Of(\"Europe/Stockholm\")) == \"{expected}\"\n"
-            + $"    (DateTime(\"{GapLabel}\"), Zone.Of(\"Europe/Stockholm\"))\n"
-            + $"      rejects {member.Rejects}.SkippedByDaylightSaving\n"
-            + $"    (DateTime(\"{OverlapLabel}\"), Zone.Of(\"Europe/Stockholm\"))\n"
-            + $"      rejects {member.Rejects}.AmbiguousByDaylightSaving\n"
+            + $"    ({happy}) == \"{expected}\"\n"
+            + refusing
             + "  }\n"
             + "{\n"
             // The conversion is BOUND rather than rendered in place: a
@@ -219,14 +241,65 @@ public class TemporalMemberTableTests
             + "  return up.text;\n"
             + "}",
             expression,
+            arguments);
+
+        // Read through the `Result` shape rather than a named channel, so one
+        // harness serves every error union the table rejects with.
+        var shape = outcome.GetType();
+        Assert.True(
+            (bool)shape.GetProperty("IsOk")!.GetValue(outcome)!,
+            $"'{expression}' refused an input the row says it answers");
+        return (string)shape.GetProperty("Value")!.GetValue(outcome)!;
+    }
+
+    /// <summary>
+    /// The second parameter, the row inputs that answer, the rows that refuse
+    /// and the host arguments, for one rejecting channel.
+    /// </summary>
+    private static (string Second, string Happy, string Refusing, object[] Arguments)
+        RejectingInputs(TemporalMembers.Member member) => member.Rejects switch
+    {
+        "DaylightSavingFault" => (
+            "zone: Zone",
+            $"DateTime(\"{Label}\"), Zone.Of(\"Europe/Stockholm\")",
+            $"    (DateTime(\"{GapLabel}\"), Zone.Of(\"Europe/Stockholm\"))\n"
+                + "      rejects DaylightSavingFault.SkippedByDaylightSaving\n"
+                + $"    (DateTime(\"{OverlapLabel}\"), Zone.Of(\"Europe/Stockholm\"))\n"
+                + "      rejects DaylightSavingFault.AmbiguousByDaylightSaving\n",
             [DateTime.ParseExact(
                  Label, "yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
-             Trulic.Runtime.Zone.Of("Europe/Stockholm")!]);
+             Trulic.Runtime.Zone.Of("Europe/Stockholm")!]),
 
-        var result = (Trulic.Runtime.Result<string, Trulic.Runtime.DaylightSavingFault>)outcome;
-        Assert.True(result.IsOk, $"'{expression}' refused a label that names one instant");
-        return result.Value;
-    }
+        // 31 January shifted by one month names 31 February, and the day that
+        // month does not have is the whole of this channel.
+        "CalendarShiftFault" when member.Receiver == "Date" => (
+            "span: CalendarDuration",
+            $"Date(\"{LabelDate}\"), {Span}",
+            $"    (Date(\"{ShortMonthDate}\"), CalendarDuration.Months(1))\n"
+                + "      rejects CalendarShiftFault.NoSuchDayInMonth\n",
+            [DateOnly.ParseExact(
+                 LabelDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+             Trulic.Runtime.CalendarDuration.Of(1, 2, 3)]),
+
+        "CalendarShiftFault" => (
+            "span: CalendarDuration",
+            $"DateTime(\"{Label}\"), {Span}",
+            $"    (DateTime(\"{ShortMonthDate}T00:30:17\"), CalendarDuration.Months(1))\n"
+                + "      rejects CalendarShiftFault.NoSuchDayInMonth\n",
+            [DateTime.ParseExact(
+                 Label, "yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
+             Trulic.Runtime.CalendarDuration.Of(1, 2, 3)]),
+
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(member), member.Rejects, "no rejecting fixture for this channel"),
+    };
+
+    /// <summary>The calendar day <see cref="Label"/> falls on.</summary>
+    private const string LabelDate = "2026-02-12";
+
+    /// <summary>A day no shorter month has, so shifting it by one month names
+    /// no date.</summary>
+    private const string ShortMonthDate = "2026-01-31";
 
     private static object Run(string source, string expression, object[] arguments)
     {

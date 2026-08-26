@@ -74,7 +74,7 @@ Trulic code lives in three tiers with distinct stability and import rules. Keepi
 
 | Tier | What it is | Where | Importable from user code | Stability |
 |---|---|---|---|---|
-| **Compiler intrinsics** | Primitives that need parser/typechecker support — `Integer`, `String`, `Decimal`, `Bytes`, `Option`, `Result`, `List`, `Map`, `Uuid`, `Boolean`, `Date`, `Time`, `Instant`, `DateTime`, `Duration`, `Byte`. | In the compiler; cannot be written in user syntax. | Always available; no `import`. | Hard-coded; changes go through the language reference and a compiler version bump. |
+| **Compiler intrinsics** | Primitives that need parser/typechecker support — `Integer`, `String`, `Decimal`, `Bytes`, `Option`, `Result`, `List`, `Map`, `Uuid`, `Boolean`, `Date`, `Time`, `Instant`, `DateTime`, `Duration`, `CalendarDuration`, `Byte`. | In the compiler; cannot be written in user syntax. | Always available; no `import`. | Hard-coded; changes go through the language reference and a compiler version bump. |
 | **Stdlib modules** | Extern modules shipped with the compiler under `Standard.*` — `Security`, `Encoding`. The stdlib contains only what an adopter cannot author: host-implemented, purity-gated primitives (ADR-0015). | `stdlib/`. | Yes, via `import Standard.…`. | Public-surface snapshot discipline (below). |
 | **Pattern templates** | Copy-ready pure-Trulic domain modules — `money.trulic` first. Copied into the adopter's domain and owned from that moment; the verification travels with the source. | `patterns/`. | Not imported — copied. | None once copied; the template itself compiles and verifies in CI. |
 | **Examples** | Teaching artifacts under `Examples.*`. | `examples/`. | **No** — a non-`Examples.*` module importing `Examples.*` is rejected (`TRULIC2051`). | None; examples track best practice and may change freely. |
@@ -83,10 +83,13 @@ Trulic code lives in three tiers with distinct stability and import rules. Keepi
 from a release `Trulic.Runtime` embeds rather than from the host
 ([ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)). The
 release is vendored with `src/Trulic.Runtime/Tzdb/pack-tzdb.py`, and the
-emitted verification manifest names the version. `DayOfWeek` and
-`DaylightSavingFault` are intrinsics for the same reason: each is a closed
-union with no declaration to import, and the second is the channel a conversion
-from a civil label up to the timeline rejects on.
+emitted verification manifest names the version. `DayOfWeek`,
+`DaylightSavingFault` and `CalendarShiftFault` are intrinsics for the same
+reason: each is a closed union with no declaration to import, and the last two
+are the channels a conversion up to the timeline and a calendar shift reject
+on. `CalendarDuration` is an intrinsic scalar beside `Zone`: its arithmetic is
+the calendar's, which no adopter should re-derive, and the emitter needs its
+host mapping.
 
 **Where does X go?**
 

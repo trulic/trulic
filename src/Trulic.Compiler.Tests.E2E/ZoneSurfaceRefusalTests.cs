@@ -38,14 +38,14 @@ public class ZoneSurfaceRefusalTests
     // A zoneless receiver carries no zone to project.
     [InlineData("at.in(zone).Date.in(zone)", DiagnosticCodes.TemporalMemberReceiver)]
     // `Zone` offers three constructors, and nothing else.
-    [InlineData("Zone.Foo(1)", DiagnosticCodes.InvalidZoneConstructor)]
+    [InlineData("Zone.Foo(1)", DiagnosticCodes.InvalidBuiltInConstructor)]
     // `Named` is the runtime entry point emitted code calls. It is not part of
     // the language, and it EXISTS on the host type. Without a refusal this one
     // compiles and quietly widens the surface.
-    [InlineData("Zone.Named(\"UTC\")", DiagnosticCodes.InvalidZoneConstructor)]
-    [InlineData("Zone.Utc()", DiagnosticCodes.InvalidZoneConstructor)]
-    [InlineData("Zone.FixedOffset(1)", DiagnosticCodes.InvalidZoneConstructor)]
-    [InlineData("Zone.Of(\"Europe/Nowhere\")", DiagnosticCodes.InvalidZoneConstructor)]
+    [InlineData("Zone.Named(\"UTC\")", DiagnosticCodes.InvalidBuiltInConstructor)]
+    [InlineData("Zone.Utc()", DiagnosticCodes.InvalidBuiltInConstructor)]
+    [InlineData("Zone.FixedOffset(1)", DiagnosticCodes.InvalidBuiltInConstructor)]
+    [InlineData("Zone.Of(\"Europe/Nowhere\")", DiagnosticCodes.InvalidBuiltInConstructor)]
     public void AWrongSpelling_IsRefusedInTrulicVocabulary(string expression, string expected)
     {
         var module = TrulicParser.Parse(
@@ -197,7 +197,7 @@ public class ZoneSurfaceRefusalTests
             + "}");
 
         var refusal = Assert.Single(
-            Errors(module), d => d.Code == DiagnosticCodes.InvalidZoneConstructor);
+            Errors(module), d => d.Code == DiagnosticCodes.InvalidBuiltInConstructor);
         Assert.Contains("Zone.Utc.text.length", refusal.Message, StringComparison.Ordinal);
 
         Assert.False(
@@ -239,7 +239,7 @@ public class ZoneSurfaceRefusalTests
             + "}");
 
         var refusals = Errors(module)
-            .Where(d => d.Code == DiagnosticCodes.InvalidZoneConstructor)
+            .Where(d => d.Code == DiagnosticCodes.InvalidBuiltInConstructor)
             .ToList();
 
         if (universal)
@@ -309,7 +309,7 @@ public class ZoneSurfaceRefusalTests
             + "}");
 
         var refusal = Assert.Single(
-            Errors(module), d => d.Code == DiagnosticCodes.InvalidZoneConstructor);
+            Errors(module), d => d.Code == DiagnosticCodes.InvalidBuiltInConstructor);
         Assert.True(refusal.Location.Line > 0, "the line is not populated");
 
         // The refusal is the only gate. The emitter binds the head to the
@@ -345,7 +345,7 @@ public class ZoneSurfaceRefusalTests
             + "}");
 
         var refusal = Assert.Single(
-            Errors(module), d => d.Code == DiagnosticCodes.InvalidZoneConstructor);
+            Errors(module), d => d.Code == DiagnosticCodes.InvalidBuiltInConstructor);
         Assert.Contains("built-in type name", refusal.Message, StringComparison.Ordinal);
 
         // Both halves are stated, because they fail differently. One is caught
@@ -796,7 +796,7 @@ public class ZoneSurfaceRefusalTests
     /// The claim is over the DECLARATION CONTEXT as well as the member. A
     /// function of the name silences the gate while the emitter still binds the
     /// runtime type. An <c>extern</c> is covered by
-    /// <c>ZoneConstructorSurfaceTests.TheTwoHalves_AgreeOnWhoOwnsTheName</c>
+    /// <c>BuiltInConstructorSurfaceTests.TheTwoHalves_AgreeOnWhoOwnsTheName</c>
     /// instead. Its emitted C# needs a bound implementation, so step 3 below
     /// cannot separate the refusal from that.
     /// </para>
@@ -825,7 +825,7 @@ public class ZoneSurfaceRefusalTests
             + "}");
 
         var refusal = Assert.Single(
-            Errors(module), d => d.Code == DiagnosticCodes.InvalidZoneConstructor);
+            Errors(module), d => d.Code == DiagnosticCodes.InvalidBuiltInConstructor);
         Assert.Contains("Zone.Named", refusal.Message, StringComparison.Ordinal);
 
         // 3. And the refusal is the ONLY thing stopping it. Without it the
@@ -853,7 +853,7 @@ public class ZoneSurfaceRefusalTests
             + "}");
 
         var refusal = Assert.Single(
-            Errors(module), d => d.Code == DiagnosticCodes.InvalidZoneConstructor);
+            Errors(module), d => d.Code == DiagnosticCodes.InvalidBuiltInConstructor);
         Assert.Contains("built-in type name", refusal.Message, StringComparison.Ordinal);
 
         Assert.True(

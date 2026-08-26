@@ -454,6 +454,18 @@ public static class ProofRefusalPredicate
 
         private Refusal? WalkCallTarget(CallExpr call)
         {
+            // A built-in scalar's constructor is a VALUE SPELLING, not a call
+            // to a function this module could show a body for. Reading it as
+            // one refused the proof naming `Months` — a name that says neither
+            // which type nor which member, and hides the encoder's own reason
+            // for the member the span is handed to (#798).
+            if (call.Target is QualifiedIdentifierExpr { Parts.Count: 2 } spelling
+                && BuiltInConstructors.Named(spelling.Parts[0], spelling.Parts[1])
+                    is { IsValue: false })
+            {
+                return null;
+            }
+
             var (qualifier, name) = ResolveCalleeRef(call.Target);
             if (name is null) return null;
 

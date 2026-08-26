@@ -652,6 +652,7 @@ Example C# mapping:
 | `Instant`   | `DateTimeOffset` (UTC) | One point on the universal timeline. A host value must carry its own offset — see the acceptance rule below. |
 | `DateTime`  | `System.DateTime`, `Kind.Unspecified` | A `Date` and a `Time`. It names no zone, so it is a label rather than a point on the timeline. |
 | `Duration`  | `TimeSpan`             | A fixed number of ticks — a window, never a calendar span. Two literal spellings, and the arithmetic below. |
+| `CalendarDuration` | `Trulic.Runtime.CalendarDuration` | Years, months and days — a calendar span, never a window. It means something only against a calendar, so it shifts a `Date` and a `DateTime` and never an `Instant`. No literal spelling; three constructors, below. |
 | `Uuid`      | `Guid`                 | Canonical RFC 4122.                                |
 | `Zone`      | `Trulic.Runtime.Zone`  | Zone rules, from the bundled release. A scalar, not a union — nothing closes the zone set, so no `match` is written over one. Three constructors, below. |
 | `DayOfWeek` | `Trulic.Runtime.DayOfWeek` | The day a `Date` falls on. A built-in closed union of seven variants, matched by variant name. |
@@ -679,9 +680,9 @@ component, because a `Date` and a `Time` carry a calendar label already.
 
 | Receiver | Members |
 | :--- | :--- |
-| `Date` | `.Year` `.Month` `.Day` `.DayOfWeek` `.DayOfYear` `.startOfMonth` `.endOfMonth` `.daysInMonth` `.daysUntil(Date)` |
+| `Date` | `.Year` `.Month` `.Day` `.DayOfWeek` `.DayOfYear` `.startOfMonth` `.endOfMonth` `.daysInMonth` `.daysUntil(Date)` `.plus(CalendarDuration)` `.plusClamping(CalendarDuration)` `.calendarDurationUntil(Date)` |
 | `Time` | `.Hour` `.Minute` `.Second` |
-| `DateTime` | `.Date` `.Time` `.startOfDay` `.at(Zone)` `.atEarlier(Zone)` `.atLater(Zone)` |
+| `DateTime` | `.Date` `.Time` `.startOfDay` `.at(Zone)` `.atEarlier(Zone)` `.atLater(Zone)` `.plus(CalendarDuration)` `.plusClamping(CalendarDuration)` `.calendarDurationUntil(DateTime)` |
 
 `today.daysUntil(due)` counts the calendar days from the receiver to the
 argument. It is total and exact, and it is negative when the argument is the
@@ -1041,9 +1042,188 @@ write down. A boundary value is accepted as a host `System.TimeSpan` or as text
 in either spelling; anything else is the parse code `InvalidFormat`
 ([`docs/parse-codes.md`](parse-codes.md)).
 
+**A `CalendarDuration` is a calendar span, not a window.** It carries years,
+months and days. "90 minutes" is a fixed tick count and a `Duration` says it.
+"1 month" is not a fixed anything: it means something only against a calendar,
+and what it means depends on the day it is added to. So the two are different
+types, and the split is the point rather than an inconvenience.
+
+**A year is twelve months, exactly, so the two are one count.** A day is not a
+fraction of a month, so days are held apart. Three constructors build a span,
+and each takes ordinary expressions rather than literals — a span is usually
+computed.
+
+| Constructor | Means |
+| :--- | :--- |
+| `CalendarDuration.Of(years, months, days)` | all three, with the years folded into the month count |
+| `CalendarDuration.Years(n)` | `n` whole years, which is `12n` whole months |
+| `CalendarDuration.Months(n)` | `n` whole months |
+| `CalendarDuration.Days(n)` | `n` whole days |
+
+`Years(n)` is `Months(12n)` rather than a fourth count, and it exists because
+`Of(n, 0, 0)` is the construction a reader guesses wrong. Every slot is an
+`Integer`, so a year count written in the month position is a program no
+diagnostic can refuse.
+
+The three arguments of `Of` need not agree in sign, and mixing them is how an
+end-of-period boundary is stated: `CalendarDuration.Of(0, 1, -1)` is "the day
+before the same day next month". **Write that span with `plusClamping`.** The
+rejecting member tests the missing day BEFORE the day component is applied, so
+31 January plus `Of(0, 1, -1)` refuses: the month shift names 31 February, and
+the day the author asked for — 27 February — is never reached. Each statement
+is true on its own and the composition is the trap. `.text` renders a span as `P1Y2M3D`, with
+each component carrying ITS OWN SIGN — `Of(0, 1, -1)` renders `P1M-1D` — and
+`P0D` for a span of nothing.
+
+**That is not ISO 8601 where the components disagree in sign.** ISO 8601 puts
+one sign before the `P`; per-component signs are `java.time.Period`'s
+extension. A span whose components agree renders the same text under both
+readings, so `P1Y2M3D` is portable and `P1M-1D` is not: an XML Schema or JSON
+Schema `duration`, or a Postgres `interval`, refuses it — and the mixed-sign
+span is the one this section holds up as the end-of-period idiom. Build the
+text you hand such a consumer from the components instead.
+
+The surface is closed on the `CalendarDuration.` spelling exactly as the
+`Zone.` one is: those four constructors plus `.text`, and every other member
+there is `TRULIC2110`.
+
+**A measured span cannot be taken apart on the supported surface, and that
+matters more here than for a `Zone`.** `.text` and `==` are the whole of what a
+span-typed value offers, so a rule that measured a span and wants to branch on
+its size has nowhere to go. The component read that would answer —
+`span.Months`, `span.Days` on a `CalendarDuration`-typed VALUE receiver — is
+the same open route a `Zone` value receiver takes: it passes analysis, passes
+the host compiler, and returns the count, because the gate reads the head of the
+path and never sees that spelling. That route is #739, untyped member access,
+which reaches `String`, `Decimal` and `Uuid` the same way, and
+`probes/798-a-measured-span-read-through-its-value-receiver` records it. Two
+things to know before relying on it: `Of(1, 2, 3).Months` is **14**, because
+years are folded into the month count, while `.text` splits them back out as
+`P1Y2M3D`; and a component read on the `CalendarDuration.` PATH spelling —
+`CalendarDuration.Of(1, 2, 3).Months` — is `TRULIC2110`, not the same route.
+
+**MONTHS FIRST, THEN DAYS.** The order is observable, so it is stated. 31
+January plus one month less one day is 27 February in a common year under this
+order and 28 February under the other one, because days-first moves to 30
+January and the month shift then has a day to spare. One day apart on a
+boundary a notice period or a billing cycle is defined by.
+
+**"31 January plus one month" is a POLICY, so the language offers two members
+and no operator.** `+` has room for one answer, and this question has more than
+one.
+
+| Member | 31 January 2026 shifted by one month | Total |
+| :--- | :--- | :--- |
+| `a.plus(span)` | `NoSuchDayInMonth` | no — it declares the channel |
+| `a.plusClamping(span)` | 28 February 2026 | yes |
+
+`plus` REJECTS `CalendarShiftFault`, a built-in error union closed at one kind,
+available everywhere without an import as `DaylightSavingFault` is. A rule that
+uses it declares the channel and owes a `verify` row producing the kind
+(§6.6.1). `plusClamping` is the separately named total member, and it answers
+with the last day the shifted month does have — 29 February in a leap year and
+28 in a common one.
+
+**Rolling over to 1 March is NOT offered, and that is a decision.** No measured
+rule in the domain this language is for wants it: an anniversary, a notice
+period and a billing date all want the last day of the short month or an
+outright refusal. Elsewhere the answer differs — legal age attained on 29
+February rolls to 1 March in England and Wales, in Hong Kong and in several US
+states — so the claim is about the billing-and-contract cases the two members
+were chosen for, not about every rule anyone writes. Adding a third member
+would make every caller of the other two choose between answers they do not
+already understand, on a question they reached by accident; a rule that wants
+the roll-over writes it, and the paragraph after next says how.
+
+**Rolling over is reachable from `plusClamping`.** A clamp is the only way the
+day can shrink, so `clamped.Day < start.Day` says the shift clamped, and the
+roll-over is `clamped.plus(CalendarDuration.Days(1))` from there. That is why
+the third member does not have to exist.
+
+**A NEGATIVE span shifts backwards, and there is no `minus` member.**
+`a.plus(CalendarDuration.Months(-1))` is the month before, through the same
+member and the same policy — the sign is the span's, not the operation's. So
+`a.calendarDurationUntil(b)` is negative in both counts when `b` is earlier than
+`a`, the same convention `a.daysUntil(b)` follows.
+
+**A span whose months are zero is still a span.** `CalendarDuration.Days(1)`
+takes the same members as any other, and there is no day-only shortcut. Counting
+days between two dates is a different question, and `a.daysUntil(b)` answers it
+on the provable side.
+
+`a.calendarDurationUntil(b)` measures a span: whole months first, then the days
+left over, both counts carrying one sign. It is the inverse of `plusClamping`
+over a `Date`, and that law is swept rather than stated —
+`a.plusClamping(a.calendarDurationUntil(b))` is `b`.
+
+**Over a `DateTime` the round trip lands on `b`'s DATE wearing `a`'s clock.** A
+calendar span carries no time of day, so the measurement reads the two dates and
+the shift keeps the receiver's time. The two halves compose to the identity only
+where there is no clock to keep, which is the `Date` receiver. Where the time of
+day matters, take it from the value you meant.
+
+It is not the inverse of `plus` on either receiver: the span from 31 January to
+28 February is one month, and one month from 31 January names no date.
+
+**Two more laws do not hold, and the silence above is not a promise that they
+do.** `plusClamping` is neither ADDITIVE nor INVERTIBLE: 29 January shifted a
+month at a time lands on 28 March, while one shift of two months lands on 29
+March, and a month forward then a month back lands on 28 January. So a schedule
+built one period at a time drifts from one measured from its anchor — 31 January
+chained monthly gives 28 February then 28 March, where shifting from the anchor
+gives 31 March. And `a.calendarDurationUntil(b)` is not ANTISYMMETRIC: the span
+back is not the span out negated, because each is measured from its own start.
+All three are swept in `CalendarShiftLawTests`. Clamping is what makes them
+fail, and it is the price of a total member.
+
+```trulic emit
+module Billing.Anniversary
+
+/// The next anniversary of a start date, taking a missing day back to the
+/// last day the month has.
+pure NextAnniversary(start: Date, years: Integer): Date
+  verify "a leap day falls back to 28 February in a common year" {
+    (Date("2024-02-29"), 1) == Date("2025-02-28")
+    (Date("2024-02-29"), 4) == Date("2028-02-29")
+  }
+{
+  return start.plusClamping(CalendarDuration.Of(years, 0, 0));
+}
+
+/// The same shift, refusing rather than choosing.
+pure ExactAnniversary(start: Date, years: Integer): Date
+  rejects CalendarShiftFault
+  verify "a leap day has no anniversary in a common year" {
+    (Date("2024-02-29"), 1) rejects CalendarShiftFault.NoSuchDayInMonth
+    (Date("2024-02-29"), 4) == Date("2028-02-29")
+  }
+{
+  return start.plus(CalendarDuration.Of(years, 0, 0));
+}
+```
+
+**The pair IS the provability split, and that is why there are two duration
+types.** A `Duration` is an exact count of ticks, so timeline arithmetic over
+one is linear integer arithmetic and a `proof` discharges. A `CalendarDuration`
+carries months, and a month is not a fixed number of days, so no linear term
+over the day count a label encodes as gives the shifted label — a `proof` over
+`plus`, `plusClamping` or `calendarDurationUntil` reports `Refused`, naming the
+type rather than a solver sort. Equality over two spans still discharges: the
+name carries an uninterpreted sort, and `=` over two elements of one such sort
+says exactly what the emitted comparison does. §6.9.2 reads the same split from
+the proof tier's side.
+
+**A shift outside the representable range is a DEFECT, not a rejection kind.**
+It throws, exactly as an out-of-range `Instant + Duration` does
+([ADR-0009](adr/0009-defects-throw-verified-means-defect-free.md)). A date the host cannot represent is
+not a business outcome a caller states a policy for.
+
 **Temporal arithmetic.** Ten combinations are defined, and every other operator
 over a temporal operand is `TRULIC2107`. The temporal operands are `Instant`,
-`Duration`, `Date`, `Time` and `DateTime`.
+`Duration`, `Date`, `Time`, `DateTime` and `CalendarDuration`. The last of
+those defines NOTHING here, ordering included: a calendar span shifts a label
+through a member, and one month and thirty days agree on no date, so no
+comparison of two spans holds for every label they shift.
 
 | Expression | Result |
 | :--------- | :----- |
@@ -1076,9 +1256,13 @@ of ONE of those names. Everything else over them is `TRULIC2107`:
 - `Date - Date` is refused. Write `a.daysUntil(b)`, which counts calendar days
   and is total and exact.
 - `Date + Integer` is refused. A day count is not a calendar offset, and
-  "31 January plus one month" has no tick count. Month and day arithmetic needs
-  a `CalendarDuration` ([ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md)),
-  which #798 delivers.
+  "31 January plus one month" has no tick count. Month and day arithmetic is
+  `a.plus(span)` or `a.plusClamping(span)` over a `CalendarDuration`, above.
+- `Date + CalendarDuration` is refused, in either operand order, and so is
+  `DateTime + CalendarDuration`. The span shifts the label through a member
+  because the answer is a policy. `CalendarDuration + CalendarDuration`,
+  `CalendarDuration * Integer` and a comparison of two spans are refused for
+  the reasons stated above.
 - `Date + Duration`, `Time + Duration` and `DateTime + Duration` are refused, in
   either operand order. A calendar label is not on the timeline, so an exact
   window does not shift it. Add the `Duration` to an `Instant` instead. A
@@ -2423,6 +2607,7 @@ that spelling. A `Zone`-typed value receiver is #739's open route instead.
 | `at` | DateTime | The instant a civil label names in an explicit `Zone` → `Instant`; REJECTS `SkippedByDaylightSaving` and `AmbiguousByDaylightSaving`, because a gap label never happened and an overlap label happened twice (ADR-0029) |
 | `atEarlier` | DateTime | The EARLIER instant a civil label could name in an explicit `Zone` → `Instant`; total, and equal to `atLater` wherever the label is neither skipped nor ambiguous (ADR-0029) |
 | `atLater` | DateTime | The LATER instant a civil label could name in an explicit `Zone` → `Instant`; total, and the mirror of `atEarlier` (ADR-0029) |
+| `calendarDurationUntil` | Date / DateTime | The span of whole months and left-over days from the receiver to the argument → `CalendarDuration`; the span `plusClamping` takes the receiver to the argument's DATE by — a span carries no time of day, so a `DateTime` round trip keeps the receiver's clock (ADR-0029) |
 | `contains` | List / String | Membership test (List) / ordinal substring test (String, §3.1.2) → `Boolean` |
 | `containsKey` | Map | Key-presence test → `Boolean` |
 | `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |
@@ -2439,6 +2624,8 @@ that spelling. A `Zone`-typed value receiver is #739's open route instead.
 | `keys` | Map | The keys, in ascending key order → `List<K>`; string keys ordinal (§3.1.2) |
 | `length` | String / List / Map | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) → `Integer`; written `x.length` or `x.length()` |
 | `map` | List | Transform each element → `List` |
+| `plus` | Date / DateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
+| `plusClamping` | Date / DateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
 | `reduce` | List | Left fold without a seed → scalar |
 | `reverse` | List | Elements in the opposite order → `List`; composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
@@ -4385,6 +4572,8 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 - **A timeline FIELD carries the range too.** A field read is an uninterpreted projection rather than a quantified input, so its bound is asserted as a domain axiom beside the one that makes `.length` non-negative.
 
 `at.in(zone)` refuses: a `Zone` carries a table of transition dates, and no term over an instant's ticks gives the civil label.
+
+`a.plus(span)`, `a.plusClamping(span)` and `a.calendarDurationUntil(b)` refuse for the sibling reason: a `CalendarDuration` carries months, and a month is not a fixed number of days, so no linear term over the day count a label encodes as gives the shifted label. That refusal is the whole reason the model carries two duration types — the `Duration` row above reaches `Int` and discharges, and this one does not. `CalendarDuration` still compares by value: the name carries an uninterpreted sort, and `=` over two elements of one such sort says exactly what the emitted comparison does.
 
 `==` encodes as the operand type's declared equality (§3.7.5): a shape field-wise, an entity by its identity projection `eq(a, b) ⇔ id(a) = id(b)`. A position with no expandable declared equality — a collection, envelope, union, trait, bare type parameter, a type this module cannot see, or a name two visible modules declare differently — is refused rather than compared as an opaque sort element.
 

@@ -237,14 +237,15 @@ describe("grammar coverage (drift regression)", () => {
 
   // ADR-0029: `Instant` names the timeline point, and `DateTime` names a
   // zoneless `Date` and `Time`. `Zone` names the rules a projection is taken
-  // under, and `DayOfWeek` the day a `Date` falls on. All are primitives, so
-  // all highlight.
+  // under, `DayOfWeek` the day a `Date` falls on, and `CalendarDuration` a
+  // span of years, months and days. All are primitives, so all highlight.
   it.each([
     "Instant",
     "DateTime",
     "Date",
     "Time",
     "Duration",
+    "CalendarDuration",
     "Zone",
     "DayOfWeek",
   ])(

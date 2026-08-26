@@ -256,6 +256,8 @@ public class ValueMatchExhaustivenessE2ETests
         "Uuid" => (Guid.Parse("11111111-1111-1111-1111-111111111111"), Guid.Empty),
         "Bytes" => (new byte[1], new byte[3]),
         "Duration" => (TimeSpan.FromDays(1), TimeSpan.FromDays(2)),
+        "CalendarDuration" => (Trulic.Runtime.CalendarDuration.OfMonths(1),
+                               Trulic.Runtime.CalendarDuration.OfMonths(2)),
         _ => throw new ArgumentOutOfRangeException(nameof(subjectType), subjectType, null),
     };
 
@@ -305,6 +307,7 @@ public class ValueMatchExhaustivenessE2ETests
     [InlineData("Instant", "Year")]
     [InlineData("DateTime", "Year")]
     [InlineData("Duration", "Days")]
+    [InlineData("CalendarDuration", "Months")]
     [InlineData("Uuid", "Variant")]
     [InlineData("Bytes", "Length")]
     public void OpaqueSubject_ReachesTheSynthesisedThrow(string subjectType, string member)

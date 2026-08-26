@@ -10,15 +10,15 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// Every refusal branch of <c>TRULIC2110</c>, and the silence around them
-/// (#795, ADR-0029).
+/// (#795, #798, ADR-0029).
 /// <para>
-/// <c>Zone</c> is a built-in type name, so no other diagnostic reports a member
-/// of it. Each branch below is therefore the only thing between a wrong
-/// spelling and the emitter, and a band-2 error cannot be suppressed — so an
-/// over-fire costs a legal program outright.
+/// <c>Zone</c> and <c>CalendarDuration</c> are built-in type names, so no other
+/// diagnostic reports a member of either. Each branch below is therefore the
+/// only thing between a wrong spelling and the emitter, and a band-2 error
+/// cannot be suppressed — so an over-fire costs a legal program outright.
 /// </para>
 /// </summary>
-public class ZoneConstructorAnalyzerTests
+public class BuiltInConstructorAnalyzerTests
 {
     // -------------------------------------------------------------------------
     // The refusal branches, each asserting the code, the offending symbol, and
@@ -48,7 +48,7 @@ public class ZoneConstructorAnalyzerTests
     {
         var refusal = Assert.Single(Refusals(expression));
 
-        Assert.Equal(DiagnosticCodes.InvalidZoneConstructor, refusal.Code);
+        Assert.Equal(DiagnosticCodes.InvalidBuiltInConstructor, refusal.Code);
         Assert.Equal(DiagnosticSeverity.Error, refusal.Severity);
         Assert.Contains(fragment, refusal.Message, StringComparison.Ordinal);
         // The subject sits on line 4 of the fixture below, after the `{`.
@@ -66,7 +66,7 @@ public class ZoneConstructorAnalyzerTests
     {
         var message = Assert.Single(Refusals("Zone.Named(\"UTC\")")).Message;
 
-        foreach (var constructor in ZoneConstructors.All)
+        foreach (var constructor in BuiltInConstructors.Of("Zone")!.Value.Constructors)
             Assert.Contains($"'Zone.{constructor.Name}'", message, StringComparison.Ordinal);
     }
 
@@ -127,7 +127,7 @@ public class ZoneConstructorAnalyzerTests
     [Fact]
     public void EveryLegalSpelling_IsSilent()
     {
-        var legal = ZoneConstructors.All
+        var legal = BuiltInConstructors.Of("Zone")!.Value.Constructors
             .Select(c => c.IsValue
                 ? $"Zone.{c.Name}"
                 : c.Name == "Of"
@@ -135,7 +135,7 @@ public class ZoneConstructorAnalyzerTests
                     : $"Zone.{c.Name}({string.Join(", ", Enumerable.Repeat("1", c.Arity))})")
             .ToArray();
 
-        Assert.Equal(ZoneConstructors.All.Count, legal.Length);
+        Assert.Equal(BuiltInConstructors.Of("Zone")!.Value.Constructors.Count, legal.Length);
         foreach (var expression in legal)
             Assert.Empty(Refusals(expression));
     }
@@ -155,7 +155,7 @@ public class ZoneConstructorAnalyzerTests
         var module = TrulicParser.Parse(
             $"module Test.OwnZone\n{declaration}\npure F(): Boolean {{ return Zone.Anything == 1; }}");
 
-        Assert.Empty(ZoneConstructorAnalyzer.Analyze(module, [module]));
+        Assert.Empty(BuiltInConstructorAnalyzer.Analyze(module, [module]));
     }
 
     /// <summary>
@@ -176,9 +176,9 @@ public class ZoneConstructorAnalyzerTests
         var module = TrulicParser.Parse(
             $"module Test.FnZone\n{declaration}\npure F(): Boolean {{ return Zone.Anything == 1; }}");
 
-        var refusal = Assert.Single(ZoneConstructorAnalyzer.Analyze(module, [module]));
+        var refusal = Assert.Single(BuiltInConstructorAnalyzer.Analyze(module, [module]));
 
-        Assert.Equal(DiagnosticCodes.InvalidZoneConstructor, refusal.Code);
+        Assert.Equal(DiagnosticCodes.InvalidBuiltInConstructor, refusal.Code);
         Assert.Contains("Zone.Anything", refusal.Message, StringComparison.Ordinal);
     }
 
@@ -199,9 +199,9 @@ public class ZoneConstructorAnalyzerTests
         var module = TrulicParser.Parse(
             $"module Test.BoundZone\nerror HolderError {{\n  Bad\n}}\n{declaration}");
 
-        var refusal = Assert.Single(ZoneConstructorAnalyzer.Analyze(module, [module]));
+        var refusal = Assert.Single(BuiltInConstructorAnalyzer.Analyze(module, [module]));
 
-        Assert.Equal(DiagnosticCodes.InvalidZoneConstructor, refusal.Code);
+        Assert.Equal(DiagnosticCodes.InvalidBuiltInConstructor, refusal.Code);
         Assert.Contains("built-in type name", refusal.Message, StringComparison.Ordinal);
         // The zone-surface remedy would send the author to the wrong place.
         Assert.DoesNotContain("carries none", refusal.Message, StringComparison.Ordinal);
@@ -254,7 +254,7 @@ public class ZoneConstructorAnalyzerTests
 
     /// <summary>
     /// The shapes above are hand-written, so a fourth constructor would miss
-    /// the grid without failing anything. <c>ZoneConstructors.All</c> owns the
+    /// the grid without failing anything. <c>BuiltInConstructors.Of("Zone")!.Value.Constructors</c> owns the
     /// spellings, and this crosses the list against it. The VALUE receiver has
     /// no owner and stays listed, so the count carries one more.
     /// </summary>
@@ -266,10 +266,10 @@ public class ZoneConstructorAnalyzerTests
             .ToList();
 
         Assert.All(
-            ZoneConstructors.All,
+            BuiltInConstructors.Of("Zone")!.Value.Constructors,
             constructor => Assert.Contains($"Zone.{constructor.Name}", heads));
 
-        Assert.Equal(ZoneConstructors.All.Count + 1, ReceiverShapes.Length);
+        Assert.Equal(BuiltInConstructors.Of("Zone")!.Value.Constructors.Count + 1, ReceiverShapes.Length);
     }
 
     private static readonly string[] MemberTails = [".Id", ".Id.text", ".text.length"];
@@ -326,8 +326,8 @@ public class ZoneConstructorAnalyzerTests
     {
         var module = Scoped(body);
 
-        var refusal = Assert.Single(ZoneConstructorAnalyzer.Analyze(module, [module]));
-        Assert.Equal(DiagnosticCodes.InvalidZoneConstructor, refusal.Code);
+        var refusal = Assert.Single(BuiltInConstructorAnalyzer.Analyze(module, [module]));
+        Assert.Equal(DiagnosticCodes.InvalidBuiltInConstructor, refusal.Code);
     }
 
     /// <summary>
@@ -355,7 +355,7 @@ public class ZoneConstructorAnalyzerTests
     [InlineData("return [1].map(Zone => Zone + 1).length == 1 && Zone.Utc.text == \"UTC\";")]
     public void ABinderOutOfScope_DoesNotRefuseThePath(string body)
     {
-        Assert.Empty(ZoneConstructorAnalyzer.Analyze(Scoped(body), [Scoped(body)]));
+        Assert.Empty(BuiltInConstructorAnalyzer.Analyze(Scoped(body), [Scoped(body)]));
     }
 
     /// <summary>
@@ -376,7 +376,7 @@ public class ZoneConstructorAnalyzerTests
     {
         var module = Scoped(body);
 
-        var refusal = Assert.Single(ZoneConstructorAnalyzer.Analyze(module, [module]));
+        var refusal = Assert.Single(BuiltInConstructorAnalyzer.Analyze(module, [module]));
         Assert.Contains("built-in type name", refusal.Message, StringComparison.Ordinal);
     }
 
@@ -411,6 +411,6 @@ public class ZoneConstructorAnalyzerTests
             + $"  return TrulicText.Of({expression}) == \"x\";\n"
             + "}");
 
-        return ZoneConstructorAnalyzer.Analyze(module, [module]).ToList();
+        return BuiltInConstructorAnalyzer.Analyze(module, [module]).ToList();
     }
 }

@@ -74,6 +74,15 @@ public class InvariantSweepTests
     /// Footnotes the regenerated header carries. They record why a row is red
     /// for a reason the issue's own evidence does not state.
     /// </summary>
+    /// <summary>
+    /// The prose header of the committed baseline, and the ONLY source of it.
+    /// <see cref="RenderBaseline"/> writes every <c>#</c> line from here, and
+    /// <c>UPDATE_GOLDENS=1</c> rewrites the file whole — so a note added to the
+    /// file by hand is not read back and does not survive the next
+    /// regeneration. A fact about the rows belongs in this array.
+    /// <see cref="TheBaselineHeader_IsRenderedFromTheseNotes"/> is what makes
+    /// that checkable instead of a convention.
+    /// </summary>
     private static readonly string[] BaselineNotes =
     [
         "The 6 member/{take,drop}/* rows are red because this grid writes every member",
@@ -83,6 +92,15 @@ public class InvariantSweepTests
         "TRULIC2111 refuses the call spelling on a String receiver. So only the",
         "parenless spelling reaches the emitter. #834 tracks that spelling, and it",
         "covers the take and drop rows above.",
+        "",
+        "The 9 member/{at,atEarlier,atLater}/* rows are the same case one tier on",
+        "(#797). Each takes a `Zone`, so TRULIC2111 refuses the call spelling on a",
+        "String receiver and only the parenless one reaches the emitter.",
+        "",
+        "The 9 member/{plus,plusClamping,calendarDurationUntil}/* rows are the same",
+        "case one tier on (#798). Each takes an argument, so TRULIC2111 refuses the",
+        "call spelling on a String receiver and only the parenless one reaches the",
+        "emitter.",
     ];
 
     private static string SweepDir => Path.Combine(
@@ -201,6 +219,43 @@ public class InvariantSweepTests
         }
 
         Assert.True(report.Length == 0, $"The invariant sweep drifted from its committed baseline:\n{report}");
+    }
+
+    /// <summary>
+    /// The committed header is what <see cref="BaselineNotes"/> renders.
+    /// <para>
+    /// Nothing else reads it. The drift test above parses ROWS and skips every
+    /// <c>#</c> line, so a note written into the file by hand is invisible to
+    /// the gate and is silently dropped the next time
+    /// <c>UPDATE_GOLDENS=1</c> runs — which is how a note explaining nine rows
+    /// left while the rows stayed. This asserts the header, so the file and the
+    /// array cannot disagree in either direction.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheBaselineHeader_IsRenderedFromTheseNotes()
+    {
+        var committed = File.ReadAllLines(BaselinePath)
+            .TakeWhile(l => l.StartsWith('#'))
+            .ToList();
+
+        var actualKeys = SweepCells.All().OrderBy(c => c.Id, StringComparer.Ordinal)
+            .Where(c => !ParserRefuses(c.Source))
+            .Where(c => Classify(c).Status == "invariant-violation")
+            .Select(c => $"{c.Id} | {Classify(c).Render()}")
+            .ToList();
+        var rendered = RenderBaseline(actualKeys, LoadBaseline())
+            .Split('\n')
+            .Select(l => l.TrimEnd('\r'))
+            .TakeWhile(l => l.StartsWith('#'))
+            .ToList();
+
+        Assert.True(committed.SequenceEqual(rendered, StringComparer.Ordinal),
+            "The committed baseline's header is not what BaselineNotes renders. A note written "
+            + "into sweep-baseline.txt by hand is dropped the next time UPDATE_GOLDENS=1 runs, "
+            + "because nothing reads it back — put it in BaselineNotes instead.\n  committed:\n    "
+            + string.Join("\n    ", committed)
+            + "\n  rendered:\n    " + string.Join("\n    ", rendered));
     }
 
     /// <summary>

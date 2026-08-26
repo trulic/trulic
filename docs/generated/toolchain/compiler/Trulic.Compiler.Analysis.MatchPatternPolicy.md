@@ -18,7 +18,8 @@
 
 The scalar class a literal pattern or a subject type belongs to.
 Opaque is the built-in scalar family with a known lowering and no
-CONSTANT-PATTERN spelling: Date, Time, Instant, DateTime, Duration, Uuid
+CONSTANT-PATTERN spelling: Date, Time, Instant, DateTime, Duration,
+CalendarDuration, Uuid
 and Bytes. They are open domains a match must still close, and domains no
 literal pattern can ever hit. Unclassified is the decline: outside the closed
 vocabulary this table reasons over — a union, a shape, an entity, a
@@ -76,9 +77,11 @@ apart and a different class.
 The DECLINES are decisions. Money, Quantity, Sku, Email, Weight,
 Length and Volume have no CsType row. They emit as an undeclared C#
 name (#675), and nothing determines whether a literal could match
-one. ExternFault is an error record, not a scalar. Duration left
-this block when it gained its row. It emits TimeSpan, which has no
-constant-pattern spelling, so it is Opaque with Date and Time.
+one. ExternFault is an error record, not a scalar, and
+CalendarShiftFault is a closed error union of rejection kinds.
+Duration left this block when it gained its row. It emits TimeSpan,
+which has no constant-pattern spelling, so it is Opaque with Date and
+Time, and CalendarDuration joins them for the same reason.
 
 The test for the remaining seven is the WILDCARD-ONLY match. A Money
 subject is CS0246 with `match m { _ => 0 }` alone, before any literal.
@@ -107,6 +110,7 @@ through unnoticed.
   - `"Uuid"` == ScalarClass.Opaque
   - `"Bytes"` == ScalarClass.Opaque
   - `"Duration"` == ScalarClass.Opaque
+  - `"CalendarDuration"` == ScalarClass.Opaque
   - `"Void"` == ScalarClass.Unclassified
   - `"Option"` == ScalarClass.Unclassified
   - `"List"` == ScalarClass.Unclassified
@@ -121,6 +125,7 @@ through unnoticed.
   - `"Volume"` == ScalarClass.Unclassified
   - `"ExternFault"` == ScalarClass.Unclassified
   - `"DaylightSavingFault"` == ScalarClass.Unclassified
+  - `"CalendarShiftFault"` == ScalarClass.Unclassified
 
 ### `pure ClassOfLiteral(kind: String): ScalarClass`
 

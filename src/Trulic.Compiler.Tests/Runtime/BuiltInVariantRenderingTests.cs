@@ -55,7 +55,7 @@ public class BuiltInVariantRenderingTests
     public void TheMarker_ReachesEveryBuiltInUnion()
     {
         Assert.Equal(
-            ["DayOfWeek", "DaylightSavingFault", "InvalidStateError", "Locale"],
+            ["CalendarShiftFault", "DayOfWeek", "DaylightSavingFault", "InvalidStateError", "Locale"],
             BuiltInUnions().Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray());
     }
 

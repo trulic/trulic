@@ -1402,7 +1402,7 @@
         },
         {
           "name": "support.type.primitive.trulic",
-          "match": "\\b(Integer|Int64|Int32|Decimal|Bytes|Byte|Date|Time|Instant|DateTime|Uuid|Duration|Boolean|String|Weight|Length|Volume|Money|Quantity|Sku|Email|Locale|Zone|DayOfWeek)\\b"
+          "match": "\\b(Integer|Int64|Int32|Decimal|Bytes|Byte|Date|Time|Instant|DateTime|Uuid|Duration|CalendarDuration|Boolean|String|Weight|Length|Volume|Money|Quantity|Sku|Email|Locale|Zone|DayOfWeek)\\b"
         },
         {
           "name": "support.type.generic.trulic",

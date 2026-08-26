@@ -75,6 +75,10 @@ public class DeclaredEqualityGateTests : IDisposable
         // exists for: a `Zone` is a reference type, and reference identity
         // would answer false (#795, ADR-0029).
         ["Zone"] = "Zone.Of(\"Europe/Stockholm\")",
+        // A struct with value equality over its two counts (#798, ADR-0029),
+        // and a span with no literal spelling — so its sample is the
+        // constructor, built twice like the zone above.
+        ["CalendarDuration"] = "CalendarDuration.Of(1, 2, 3)",
     };
 
     /// <summary>
@@ -101,6 +105,7 @@ public class DeclaredEqualityGateTests : IDisposable
         // expressible in the shape this gate uses.
         ["ExternFault"] = "an error type, not a value type a parameter can take",
         ["DaylightSavingFault"] = "an error type, not a value type a parameter can take",
+        ["CalendarShiftFault"] = "an error type, not a value type a parameter can take",
         // Covered as instantiations over Bytes below, which is the only
         // instantiation that can hide a reference comparison.
         ["List"] = "covered over Bytes by AGenericContainerOverBytes_ComparesByContent",

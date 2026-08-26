@@ -93,12 +93,15 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, BytesConstructorAnalyzer.Analyze(module));
 
-        // Phase 0.1b: validate the Zone constructors (TRULIC2110, ADR-0029).
-        // `Zone.Of` takes a string literal, and the bundled release answers
-        // whether that text names a zone — so a misspelt zone fails the build
-        // rather than throwing from a rule that passed every gate.
+        // Phase 0.1b: close the built-in constructor surfaces (TRULIC2110,
+        // ADR-0029). A built-in type name is one nothing else reports a member
+        // of, so `Zone.Named` and `CalendarDuration.OfMonths` would otherwise
+        // reach the emitter. `Zone.Of` also takes a string literal, and the
+        // bundled release answers whether that text names a zone — so a
+        // misspelt zone fails the build rather than throwing from a rule that
+        // passed every gate.
         foreach (var module in modules)
-            AddModuleDiagnostics(module.Name, ZoneConstructorAnalyzer.Analyze(module, modules));
+            AddModuleDiagnostics(module.Name, BuiltInConstructorAnalyzer.Analyze(module, modules));
 
         // Phase 0.2: reserve the variant name 'Variants' (TRULIC2058). Codegen
         // nests each variant's backing record in a 'Variants' holder, so a

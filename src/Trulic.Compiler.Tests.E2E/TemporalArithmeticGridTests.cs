@@ -73,6 +73,12 @@ public class TemporalArithmeticGridTests
     /// The temporal operands. A cell is this grid's business exactly when one
     /// of its two types is here.
     /// <para>
+    /// <c>CalendarDuration</c> joined them in #798. It carries no defined row at
+    /// all — not even ordering — so every cell over one is refused; it is here
+    /// so the table is ASKED, because a pair this table declines is a pair the
+    /// host decides.
+    /// </para>
+    /// <para>
     /// The three CIVIL names joined the two timeline ones in #793. They were on
     /// <c>OperandTypeGridTests</c>' civil axis until then, which could say only
     /// what the HOST did with each pair; here each cell states what the
@@ -82,7 +88,41 @@ public class TemporalArithmeticGridTests
     /// </para>
     /// </summary>
     private static readonly string[] Temporal =
-        ["Instant", "Duration", "Date", "Time", "DateTime"];
+        ["Instant", "Duration", "Date", "Time", "DateTime", "CalendarDuration"];
+
+    /// <summary>
+    /// How an operand REACHES the operator, crossed on EACH operand
+    /// independently. <c>CalendarDuration</c> has no literal, so
+    /// <c>CalendarDuration.Months(n)</c> is the only spelling an author can
+    /// write for one — and every refusal below was measured against a
+    /// PARAMETER, which is the one route that spelling never takes. The pair
+    /// <c>(parameter, value)</c> is the shape a rule actually contains
+    /// (#798 round 2).
+    /// <para>
+    /// The <c>value</c> feed's spelling for each type is
+    /// <see cref="OperandTypeGrid.Sample"/>, so the two grids write one
+    /// operand value down in one place.
+    /// </para>
+    /// <para>
+    /// THE SUB-CUBE, named rather than truncated silently (AGENTS.md). The
+    /// sibling grid's feed axis carries four more routes — <c>let</c>,
+    /// <c>call</c>, <c>qualified-call</c> and <c>member</c>. Every one of them
+    /// reaches the operator through a type that is WRITTEN somewhere: a
+    /// <c>let</c>'s annotation, a callee's declared return, a field's declared
+    /// type. <c>parameter</c> is that route's representative here, and
+    /// <see cref="TheFeedAxis_CoversEveryRouteTheSiblingGridCrosses"/> holds
+    /// the split so a feed added there lands on a decision instead of being
+    /// absorbed.
+    /// </para>
+    /// </summary>
+    private static readonly string[] Feeds = ["parameter", "value"];
+
+    /// <summary>
+    /// The sibling grid's feeds that reach an operand through a type written
+    /// somewhere in the source, which <c>parameter</c> stands for here.
+    /// </summary>
+    private static readonly string[] DeclaredTypeRoutes =
+        ["let", "call", "qualified-call", "member"];
 
     /// <summary>
     /// The operations §3.1 documents, written down rather than read back from
@@ -115,7 +155,8 @@ public class TemporalArithmeticGridTests
     /// the theory and by <see cref="TheGrid_HasExactlyTheseFamilyCounts"/>, so
     /// the counted population and the asserted one cannot differ.
     /// </summary>
-    private static IEnumerable<(string Left, string Op, string Right)> EveryCell()
+    private static IEnumerable<(string Left, string Op, string Right, string LeftFeed,
+        string RightFeed)> EveryCell()
     {
         foreach (var left in Types)
         foreach (var right in Types)
@@ -126,32 +167,35 @@ public class TemporalArithmeticGridTests
                 continue;
             }
             foreach (var op in Operators)
-                yield return (left, op, right);
+            foreach (var leftFeed in Feeds)
+            foreach (var rightFeed in Feeds)
+                yield return (left, op, right, leftFeed, rightFeed);
         }
     }
 
-    public static TheoryData<string, string, string> Cells()
+    public static TheoryData<string, string, string, string, string> Cells()
     {
-        var data = new TheoryData<string, string, string>();
-        foreach (var (left, op, right) in EveryCell())
-            data.Add(left, op, right);
+        var data = new TheoryData<string, string, string, string, string>();
+        foreach (var (left, op, right, leftFeed, rightFeed) in EveryCell())
+            data.Add(left, op, right, leftFeed, rightFeed);
         return data;
     }
 
     [Theory]
     [MemberData(nameof(Cells))]
     public void Cell_IsEitherDocumentedAndClean_OrRefusedInTrulicVocabulary(
-        string left, string op, string right)
+        string left, string op, string right, string leftFeed, string rightFeed)
     {
         var id = $"{left}|{op}|{right}";
-        var expected = Predict(id, left, op, right).Expectation;
+        var expected = Predict(id, left, op, right, leftFeed, rightFeed).Expectation;
 
         var outcome = InvariantClassifier.ClassifySources(
-            [("Cell.trulic", Fixture(left, op, right))]);
+            [("Cell.trulic", Fixture(left, op, right, leftFeed, rightFeed))]);
 
         var parts = expected.Split(' ');
         Assert.True(outcome.Status == parts[0],
-            $"Cell '{id}' is '{outcome.Render()}' but expected '{expected}'.\n"
+            $"Cell '{id}' fed ({leftFeed}, {rightFeed}) is '{outcome.Render()}' but expected "
+            + $"'{expected}'.\n"
             + "A documented combination must analyse cleanly AND emit C# Roslyn accepts; "
             + "every other combination with a temporal operand must be refused in Trulic "
             + "vocabulary, never left as a CS error.\n" + outcome.Detail);
@@ -159,8 +203,8 @@ public class TemporalArithmeticGridTests
         var expectedCodes = parts.Skip(1).OrderBy(c => c, StringComparer.Ordinal).ToList();
         var actualCodes = outcome.DiagnosticCodes.OrderBy(c => c, StringComparer.Ordinal).ToList();
         Assert.True(expectedCodes.SequenceEqual(actualCodes, StringComparer.Ordinal),
-            $"Cell '{id}' produced [{string.Join(", ", actualCodes)}] but expected "
-            + $"[{string.Join(", ", expectedCodes)}].\n{outcome.Detail}");
+            $"Cell '{id}' fed ({leftFeed}, {rightFeed}) produced [{string.Join(", ", actualCodes)}] "
+            + $"but expected [{string.Join(", ", expectedCodes)}].\n{outcome.Detail}");
     }
 
     /// <summary>
@@ -186,22 +230,68 @@ public class TemporalArithmeticGridTests
     /// the cells that never were.
     /// </para>
     /// </summary>
-    private static Prediction Predict(string id, string left, string op, string right)
+    private static Prediction Predict(
+        string id, string left, string op, string right, string leftFeed, string rightFeed)
     {
         if (Documented.Contains(id))
             return new Prediction("clean", "documented-clean");
+        // A string literal written IN PLACE target-types against its other
+        // operand at a COMPARISON and only there (#794), so the pair the table
+        // is asked about is two of the other operand's type — and what is left
+        // to refuse is the literal's TEXT, not the operation.
+        // `OperandTypeGridTests.LiteralTextRefusalFor` is the same table the
+        // slot grid reads, so neither grid can drift on what `"abc"` means at
+        // a `Date`.
+        if (Comparisons.Contains(op, StringComparer.Ordinal)
+            && TargetTypedText(left, leftFeed, right, rightFeed) is { } text)
+        {
+            return new Prediction(text, OperandTypeGridTests.LiteralTextFamily(text));
+        }
         // ONE cause for one fault. `String + Duration` renders the Duration
         // under the ambient culture. That is TRULIC2106's claim, not this
         // rule's, so the temporal rule declines and the cell keeps one code.
         var (code, family) = op == "+" && (left == "String" || right == "String")
             ? (DiagnosticCodes.ImplicitRendering, "rendering-not-time")
             : (DiagnosticCodes.UndefinedTemporalArithmetic, "undefined-temporal");
-        return op == "/"
-            ? new Prediction(
+        if (op != "/")
+            return new Prediction($"rejected {code}", family);
+        // The divisor rule reads the DIVISOR's spelling, so the feed axis
+        // splits this family rather than moving it: a value written in place
+        // is one TRULIC2053 can see is non-zero, and a value that arrives
+        // named is not. Two families, so a cell that stopped being asked the
+        // divisor question is not absorbed by the cells that never were.
+        return rightFeed == "value" && IsNumericConstant(right)
+            ? new Prediction($"rejected {code}", family + "-divisor-written-in-place")
+            : new Prediction(
                 $"rejected {DiagnosticCodes.DivisionByZeroNotGuarded} {code}",
-                family + "-unguarded-division")
-            : new Prediction($"rejected {code}", family);
+                family + "-unguarded-division");
     }
+
+    /// <summary>The operators a string literal target-types at.</summary>
+    private static readonly string[] Comparisons = ["<", "<=", ">", ">="];
+
+    /// <summary>
+    /// The refusal a bare string literal written in place draws against its
+    /// other operand, or null when neither operand is one.
+    /// </summary>
+    private static string? TargetTypedText(
+        string left, string leftFeed, string right, string rightFeed)
+    {
+        if (left == "String" && leftFeed == "value")
+            return OperandTypeGridTests.LiteralTextRefusalFor("String", right);
+        if (right == "String" && rightFeed == "value")
+            return OperandTypeGridTests.LiteralTextRefusalFor("String", left);
+        return null;
+    }
+
+    /// <summary>
+    /// Whether a value of <paramref name="type"/> written in place is a NUMERIC
+    /// constant, which is the one divisor the guard rule can read as non-zero.
+    /// Derived from the sibling grid's constant rule rather than listed: a
+    /// number is exactly what target-types into a <c>Decimal</c> slot.
+    /// </summary>
+    private static bool IsNumericConstant(string type) =>
+        OperandTypeGrid.ConstantTargetTypes(type, "Decimal");
 
     /// <summary>
     /// The exact size of every family, and of the grid. The oracle above is a
@@ -222,16 +312,22 @@ public class TemporalArithmeticGridTests
     {
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
-            ["documented-clean"] = 31,
-            ["rendering-not-time"] = 10,
-            ["undefined-temporal"] = 834,
-            ["undefined-temporal-unguarded-division"] = 125,
+            ["documented-clean"] = 124,
+            ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 16,
+            ["literal-text-" + DiagnosticCodes.DurationLiteralNotADuration] = 16,
+            ["literal-text-" + DiagnosticCodes.ZonedDateTimeLiteral] = 16,
+            ["literal-text-" + DiagnosticCodes.ScalarLiteralNamesNoValue] = 32,
+            ["rendering-not-time"] = 48,
+            ["undefined-temporal"] = 4116,
+            ["undefined-temporal-divisor-written-in-place"] = 48,
+            ["undefined-temporal-unguarded-division"] = 576,
         };
 
         var actual = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        foreach (var (left, op, right) in EveryCell())
+        foreach (var (left, op, right, leftFeed, rightFeed) in EveryCell())
         {
-            var family = Predict($"{left}|{op}|{right}", left, op, right).Family;
+            var family =
+                Predict($"{left}|{op}|{right}", left, op, right, leftFeed, rightFeed).Family;
             actual[family] = actual.TryGetValue(family, out var n) ? n + 1 : 1;
         }
 
@@ -259,7 +355,7 @@ public class TemporalArithmeticGridTests
             + "move this figure with the reason.\n" + OperandTypeGridTests.NewTotalsWithheld);
     }
 
-    private const int ExpectedTotalCells = 1000;
+    private const int ExpectedTotalCells = 4992;
 
     /// <summary>
     /// Why the cells a drift names are not the cells that moved. The baseline
@@ -278,12 +374,13 @@ public class TemporalArithmeticGridTests
     private static IEnumerable<string> SampleOf(string family) =>
         EveryCell()
             .Where(c => string.Equals(
-                Predict($"{c.Left}|{c.Op}|{c.Right}", c.Left, c.Op, c.Right).Family,
+                Predict($"{c.Left}|{c.Op}|{c.Right}", c.Left, c.Op, c.Right, c.LeftFeed, c.RightFeed)
+                    .Family,
                 family,
                 StringComparison.Ordinal))
             .GroupBy(c => c.Op, StringComparer.Ordinal)
             .Select(g => g.First())
-            .Select(c => $"{c.Left}|{c.Op}|{c.Right}");
+            .Select(c => $"{c.Left}|{c.Op}|{c.Right} fed ({c.LeftFeed}, {c.RightFeed})");
 
     /// <summary>
     /// One expression, bound to a <c>let</c> and then used, so no cell can pass
@@ -299,18 +396,40 @@ public class TemporalArithmeticGridTests
     /// whatever the operator denotes, so no sample can move the answer.
     /// </para>
     /// </summary>
-    private static string Fixture(string left, string op, string right) => $$"""
-        module Test.TemporalGrid
-
-        pure Op(a: {{left}}, b: {{right}}): Boolean
-          verify "the shape of the signature, not its values" {
-            ({{Sample(left)}}, {{Sample(right)}}) == true
-          }
+    private static string Fixture(
+        string left, string op, string right, string leftFeed, string rightFeed)
+    {
+        var parameters = new List<string>();
+        var inputs = new List<string>();
+        var operands = new List<string>();
+        foreach (var (type, feed, name) in
+            new[] { (left, leftFeed, "a"), (right, rightFeed, "b") })
         {
-          let r = a {{op}} b;
-          return r == r;
+            if (feed == "parameter")
+            {
+                parameters.Add($"{name}: {type}");
+                inputs.Add(Sample(type));
+                operands.Add(name);
+            }
+            else
+            {
+                operands.Add(OperandTypeGrid.Sample(type));
+            }
         }
-        """;
+
+        return $$"""
+            module Test.TemporalGrid
+
+            pure Op({{string.Join(", ", parameters)}}): Boolean
+              verify "the shape of the signature, not its values" {
+                ({{string.Join(", ", inputs)}}) == true
+              }
+            {
+              let r = {{operands[0]}} {{op}} {{operands[1]}};
+              return r == r;
+            }
+            """;
+    }
 
     /// <summary>
     /// A value of each operand type, in the spelling a <c>verify</c> input
@@ -332,6 +451,7 @@ public class TemporalArithmeticGridTests
         "Bytes" => "Bytes.FromHex(\"00ff\")",
         "DayOfWeek" => "DayOfWeek.Sunday",
         "Zone" => "Zone.Utc",
+        "CalendarDuration" => "CalendarDuration.Months(1)",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No sample value"),
     };
 
@@ -384,6 +504,51 @@ public class TemporalArithmeticGridTests
     }
 
     /// <summary>
+    /// The feed axis is closed against the sibling grid's, which is the owner
+    /// of "how does a value reach a position". Every feed there is either
+    /// crossed here or named as a route <c>parameter</c> stands for, so a feed
+    /// added there fails HERE and asks for a decision rather than being
+    /// absorbed by a sub-cube nobody re-reads.
+    /// </summary>
+    [Fact]
+    public void TheFeedAxis_CoversEveryRouteTheSiblingGridCrosses()
+    {
+        // The sibling calls this grid's `value` feed `literal`: both write the
+        // operand in place and both read its spelling from
+        // `OperandTypeGrid.Sample`. One route, two words.
+        var accounted = Feeds.Concat(DeclaredTypeRoutes).Append("literal")
+            .ToHashSet(StringComparer.Ordinal);
+        var unaccounted = OperandTypeGrid.Feeds
+            .Where(f => !accounted.Contains(f))
+            .OrderBy(f => f, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(unaccounted.Count == 0,
+            "The sibling grid crosses feed(s) this grid neither crosses nor names as a route "
+            + "`parameter` stands for: " + string.Join(", ", unaccounted)
+            + ".\nCross it here, or add it to DeclaredTypeRoutes with the reason.");
+
+        Assert.Contains("literal", OperandTypeGrid.Feeds);
+        Assert.Contains("parameter", OperandTypeGrid.Feeds);
+    }
+
+    /// <summary>
+    /// The <c>value</c> feed writes the operand in place, which for
+    /// <c>CalendarDuration</c> is the ONLY spelling: it has no literal, so
+    /// every refusal this grid states reaches an author through
+    /// <c>CalendarDuration.Months(n)</c> or not at all.
+    /// </summary>
+    [Fact]
+    public void TheValueFeed_SpellsACalendarSpanAsItsConstructor()
+    {
+        Assert.Equal("CalendarDuration.Months(1)", OperandTypeGrid.Sample("CalendarDuration"));
+        Assert.Contains(
+            "CalendarDuration.Months(1)",
+            Fixture("Date", "+", "CalendarDuration", "parameter", "value"),
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Every documented combination names a cell the grid generates. A renamed
     /// operator or type would otherwise turn a pinned-clean cell into an
     /// unwatched one. That is the failure mode a baseline exists to prevent.
@@ -391,8 +556,8 @@ public class TemporalArithmeticGridTests
     [Fact]
     public void EveryDocumentedCombination_NamesACellTheGridGenerates()
     {
-        var ids = Cells()
-            .Select(row => string.Join("|", row.Select(v => (string)v!)))
+        var ids = EveryCell()
+            .Select(c => $"{c.Left}|{c.Op}|{c.Right}")
             .ToHashSet(StringComparer.Ordinal);
 
         var orphans = Documented.Where(k => !ids.Contains(k))
@@ -474,7 +639,7 @@ public class TemporalArithmeticGridTests
         string remedyLeft, string remedyOp, string remedyRight)
     {
         var refused = InvariantClassifier.ClassifySources(
-            [("Cell.trulic", Fixture(left, op, right))]);
+            [("Cell.trulic", Fixture(left, op, right, "parameter", "parameter"))]);
         Assert.Equal("rejected", refused.Status);
         // A `/` cell also reports the unguarded-divisor rule, which asks a
         // different question about the same expression. Everything else the
@@ -486,7 +651,7 @@ public class TemporalArithmeticGridTests
                 .ToList());
 
         var remedy = InvariantClassifier.ClassifySources(
-            [("Remedy.trulic", Fixture(remedyLeft, remedyOp, remedyRight))]);
+            [("Remedy.trulic", Fixture(remedyLeft, remedyOp, remedyRight, "parameter", "parameter"))]);
         Assert.True(remedy.Status == "clean",
             $"The remedy `{remedyLeft} {remedyOp} {remedyRight}` is '{remedy.Render()}', so the "
             + $"refusal of `{left} {op} {right}` advises a program that does not work.\n"

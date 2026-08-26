@@ -100,6 +100,7 @@ encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
   - `"Date"` == SmtSort.IntSort
   - `"Time"` == SmtSort.IntSort
 - **Calendar, zone and datetime work is not linear, so it refuses** _[verified]_
+  - `"CalendarShiftFault"` == SmtSort.Uninterpreted
   - `"CalendarDuration"` == SmtSort.Uninterpreted
   - `"Zone"` == SmtSort.Uninterpreted
   - `"DayOfWeek"` == SmtSort.Uninterpreted
@@ -151,6 +152,7 @@ else falls to its sort family.
   - `"Length"` == EqualityEncoding.ByValue
   - `"Volume"` == EqualityEncoding.ByValue
   - `"Zone"` == EqualityEncoding.ByValue
+  - `"CalendarDuration"` == EqualityEncoding.ByValue
 - **Numeric and boolean names reach a primitive sort** _[verified]_
   - `"Integer"` == EqualityEncoding.ByValue
   - `"Decimal"` == EqualityEncoding.ByValue
@@ -163,6 +165,7 @@ else falls to its sort family.
   - `"Result"` == EqualityEncoding.Inexpressible
   - `"OrderStatus"` == EqualityEncoding.Inexpressible
   - `"DayOfWeek"` == EqualityEncoding.Inexpressible
+  - `"CalendarShiftFault"` == EqualityEncoding.Inexpressible
   - `"T"` == EqualityEncoding.Inexpressible
 
 ### `pure PrimitiveEquality(sort: SmtSort): EqualityEncoding`
