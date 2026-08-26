@@ -81,8 +81,9 @@ public class DocSnippetGateTests
         // #859: TRULIC3002 used to sit in the allowed set beside the rest of
         // the obligation family, which is how a snippet declaring a rejection
         // kind and demonstrating none passed the docs gate while four
-        // documents said such a program does not build. A build gate is not a
-        // completeness nicety, so the snippet gate holds docs to it too.
+        // documents said such a program does not build. Unlike its siblings it
+        // cannot fire on a fragment — the snippet has to have declared the
+        // contract first — so carrying it is a claim, not an omission.
         const string owed = """
             module M
 

@@ -18,11 +18,16 @@ namespace Trulic.Compiler.Tests.E2E;
 /// check (snippets are hand-laid-out for the page, not `compile format` output).
 /// <para>
 /// <see cref="DiagnosticCodes.MissingRejectionVerification"/> is NOT among
-/// them, though it is one of that family: since #859 it fails the build, and a
-/// snippet the toolchain would refuse is untrue however incomplete the example
-/// is allowed to be. Its allowance is what let a documented rule declare a
+/// them, though it is one of that family. The line is not severity — TRULIC3001
+/// and TRULIC3005 are errors too, and a snippet may still carry them. It is
+/// what the snippet had to SAY to trip it. Those two fire on verification a
+/// snippet simply does not show, which is what being a fragment means. This one
+/// fires only on a snippet that declared a rejection contract and then did not
+/// honour it — and that rule is the SUBJECT of the sections these snippets
+/// illustrate, so a block violating it makes the prose around it false rather
+/// than abbreviated. Its allowance is what let a documented rule declare a
 /// rejection kind, demonstrate none, and ship under four documents saying such
-/// a program does not build.
+/// a program does not build (#859).
 /// </para>
 /// </summary>
 public static class DocSnippetChecker
@@ -30,7 +35,9 @@ public static class DocSnippetChecker
     /// <summary>
     /// Diagnostics a documentation snippet may carry without being "untrue".
     /// These are contract-completeness obligations, not statements about whether
-    /// a construct exists — and none of them fails a build.
+    /// a construct exists. Two of them (TRULIC3001, TRULIC3005) are errors that
+    /// do fail a build; they are forgiven here because a snippet is a fragment,
+    /// not because they are mild.
     /// </summary>
     public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
     {

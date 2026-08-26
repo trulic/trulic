@@ -416,8 +416,12 @@ public class TrulicProjectConfigLoaderTests
 
         var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
 
-        Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.ConfigNonOverridableDiagnosticCode, diags[0].Code);
+        var refusal = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigNonOverridableDiagnosticCode, refusal.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, refusal.Severity);
+        // The refusal names the code it refused, so a project that wrote the
+        // override learns WHICH line was ignored rather than that something was.
+        Assert.Contains("TRULIC3002", refusal.Message, StringComparison.Ordinal);
         Assert.Empty(config.Diagnostics);
     }
 
