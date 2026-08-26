@@ -56,6 +56,15 @@ Status: OrderStatus.Draft
 Total: 120.00
 ```
 
+**Example `Submitted`**
+
+```trulic
+Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+Status: OrderStatus.Submitted
+Total: 120.00
+```
+
 ### `CustomerDashboard`
 
 | Field | Type | Tags | Description |
@@ -94,6 +103,8 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 - **Submit emits OrderSubmitted** _[verified]_
   - `(Order.Draft, moment: "2026-01-20T12:00:00Z")` == Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }]
+- **Submitting an order that is not a draft is refused** _[verified]_
+  - `(Order.Submitted, moment: "2026-01-20T12:00:00Z")` rejects OrderError.InvalidStateTransition
 
 ## Projections
 

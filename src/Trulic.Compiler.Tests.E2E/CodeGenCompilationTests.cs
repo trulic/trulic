@@ -203,7 +203,10 @@ public class CodeGenCompilationTests
             error MathError { DivideByZero }
             pure Pages(items: Int32, perPage: Int32): Int32
               rejects MathError check perPage != 0 rejects MathError.DivideByZero
-              verify "page count" { (105, 10) == 11 }
+              verify "page count" {
+                (105, 10) == 11
+                (105, 0) rejects MathError.DivideByZero
+              }
             { return items / perPage rounded Ceiling to 0; }
             """);
     }
@@ -248,35 +251,59 @@ public class CodeGenCompilationTests
             error MathError { DivideByZero }
             pure RHalfUp(x: Integer, y: Integer): Decimal
               rejects MathError check y != 0 rejects MathError.DivideByZero
-              verify "rounds" { (10, 3) == 3.33 }
+              verify "rounds" {
+                (10, 3) == 3.33
+                (10, 0) rejects MathError.DivideByZero
+              }
             { return x / y rounded HalfUp to 2; }
             pure RHalfEven(x: Integer, y: Integer): Decimal
               rejects MathError check y != 0 rejects MathError.DivideByZero
-              verify "rounds" { (10, 3) == 3.33 }
+              verify "rounds" {
+                (10, 3) == 3.33
+                (10, 0) rejects MathError.DivideByZero
+              }
             { return x / y rounded HalfEven to 2; }
             pure RHalfDown(x: Integer, y: Integer): Decimal
               rejects MathError check y != 0 rejects MathError.DivideByZero
-              verify "rounds" { (10, 3) == 3.33 }
+              verify "rounds" {
+                (10, 3) == 3.33
+                (10, 0) rejects MathError.DivideByZero
+              }
             { return x / y rounded HalfDown to 2; }
             pure RTruncate(x: Integer, y: Integer): Decimal
               rejects MathError check y != 0 rejects MathError.DivideByZero
-              verify "truncates" { (10, 3) == 3.33 }
+              verify "truncates" {
+                (10, 3) == 3.33
+                (10, 0) rejects MathError.DivideByZero
+              }
             { return x / y rounded Truncate to 2; }
             pure RFloor(x: Integer, y: Integer): Decimal
               rejects MathError check y != 0 rejects MathError.DivideByZero
-              verify "floors" { (10, 3) == 3.33 }
+              verify "floors" {
+                (10, 3) == 3.33
+                (10, 0) rejects MathError.DivideByZero
+              }
             { return x / y rounded Floor to 2; }
             pure RCeiling(x: Integer, y: Integer): Decimal
               rejects MathError check y != 0 rejects MathError.DivideByZero
-              verify "ceils up" { (10, 3) == 3.34 }
+              verify "ceils up" {
+                (10, 3) == 3.34
+                (10, 0) rejects MathError.DivideByZero
+              }
             { return x / y rounded Ceiling to 2; }
             pure RAway(x: Integer, y: Integer): Decimal
               rejects MathError check y != 0 rejects MathError.DivideByZero
-              verify "away from zero" { (10, 3) == 3.34 }
+              verify "away from zero" {
+                (10, 3) == 3.34
+                (10, 0) rejects MathError.DivideByZero
+              }
             { return x / y rounded Away to 2; }
             pure PageCount(x: Integer, y: Integer): Integer
               rejects MathError check y != 0 rejects MathError.DivideByZero
-              verify "page count" { (105, 10) == 11 }
+              verify "page count" {
+                (105, 10) == 11
+                (105, 0) rejects MathError.DivideByZero
+              }
             { return x / y rounded Ceiling to 0; }
             pure NearestNickel(price: Decimal): Decimal
               verify "snaps to 0.05 grid" {
@@ -592,6 +619,7 @@ public class CodeGenCompilationTests
               check count > 0 rejects OrderError.TooLow
               verify "positive count processes" {
                 ("x", 1) == true
+                ("x", 0) rejects OrderError.TooLow
               }
             {
               return true;
@@ -614,11 +642,13 @@ public class CodeGenCompilationTests
 
             pure SafeCalc(x: Integer): Integer
               rejects CalcError
-              verify "computes a value" {
+              check x > 0 rejects CalcError.Overflow
+              verify "computes a value, and refuses a non-positive one" {
                 (1) == 1
+                (0) rejects CalcError.Overflow
               }
             {
-              reject CalcError.Overflow;
+              return x;
             }
             """;
 
@@ -641,11 +671,15 @@ public class CodeGenCompilationTests
 
             pure SafeCalc(x: Integer): Integer
               rejects CalcError
-              verify "computes a value" {
+              verify "computes a value, and refuses a non-positive one" {
                 (1) == 1
+                (0) rejects CalcError.Overflow
               }
             {
-              reject CalcError.Overflow;
+              if (x <= 0) {
+                reject CalcError.Overflow;
+              }
+              return x;
             }
             """);
     }
@@ -923,6 +957,7 @@ public class CodeGenCompilationTests
               rejects OrderError
               verify "accepts a non-empty order id" {
                 ("ORD-1") == "ORD-1"
+                ("") rejects OrderError.EmptyOrder
               }
             {
               if (orderId == "") {
@@ -957,6 +992,7 @@ public class CodeGenCompilationTests
               rejects CalcError
               verify "returns a positive input" {
                 (5) == 5
+                (0) rejects CalcError.Overflow
               }
             {
               if (x <= 0) {

@@ -114,7 +114,10 @@ public class ProofSurfaceNarrowingE2ETests
             error E { Bad(Amount: Decimal) }
             pure Positive(x: Decimal): Decimal
               rejects E
-              verify "accepts a positive" { (4.0) == 4.0 }
+              verify "accepts a positive, refuses the rest" {
+                (4.0) == 4.0
+                (0.0) rejects E.Bad
+              }
               check x > 0.0 rejects E.Bad(x / 2)
             { return x; }
             """
