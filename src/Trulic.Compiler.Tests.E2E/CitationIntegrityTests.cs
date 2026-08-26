@@ -693,23 +693,34 @@ public class CitationIntegrityTests
         : MarkdownScope.Authored;
 
     /// <summary>
-    /// <see cref="AuthoredMarkdown"/> is exactly the <c>Authored</c> kind, and
-    /// every kind has files in it. The totality of <see cref="ScopeOf"/> is
-    /// structural — it returns a value for every path — so what is worth
-    /// asserting is that the two derivations agree and that no kind has quietly
-    /// emptied. Whether every code MENTION is accounted for is a different
-    /// altitude, and
-    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
-    /// is where it is asked.
+    /// The two derivations of "which prose is ours" agree. That every file gets
+    /// exactly one scope is structural — <see cref="ScopeOf"/> returns a value
+    /// for every path — so asserting it here would assert the type system.
+    /// What can drift is this: <see cref="InScope"/> answering differently from
+    /// the classifier both are supposed to share.
+    ///
+    /// <para>Whether every code MENTION is accounted for is a different
+    /// altitude, and the one where the leaks were. It is asked by
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>.</para>
     /// </summary>
     [Fact]
-    public void EveryMarkdownFile_HasExactlyOneScope()
+    public void AuthoredMarkdown_IsExactlyTheAuthoredScope()
+    {
+        Assert.Equal(
+            AllMarkdown().Where(path => ScopeOf(path) == MarkdownScope.Authored)
+                .OrderBy(path => path, StringComparer.Ordinal),
+            AuthoredMarkdown().OrderBy(path => path, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// No scope has quietly emptied. A kind nothing lands in is a rule that has
+    /// stopped firing, and its population then moves with nothing reporting it.
+    /// Derived from the enum, so a new kind is checked without an edit here.
+    /// </summary>
+    [Fact]
+    public void EveryMarkdownScope_HasFilesInIt()
     {
         var byScope = AllMarkdown().ToLookup(ScopeOf);
-
-        Assert.Equal(
-            byScope[MarkdownScope.Authored].OrderBy(p => p, StringComparer.Ordinal),
-            AuthoredMarkdown().OrderBy(p => p, StringComparer.Ordinal));
 
         foreach (var scope in Enum.GetValues<MarkdownScope>())
         {
