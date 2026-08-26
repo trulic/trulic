@@ -252,12 +252,4 @@ public class ScalarEqualityAnalyzerTests
 
     private static IReadOnlyList<Diagnostic> Diagnostics(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
-
-    private static string[] Codes(string source) =>
-        Diagnostics(source)
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .Select(d => d.Code)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(c => c, StringComparer.Ordinal)
-            .ToArray();
 }

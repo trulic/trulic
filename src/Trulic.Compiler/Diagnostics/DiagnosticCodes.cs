@@ -1461,19 +1461,9 @@ public static class DiagnosticCodes
     public const string ScalarSlotTypeMismatch = "TRULIC2115";
 
     /// <summary>
-    /// <c>==</c> / <c>!=</c> over two DIFFERENT governed scalars (#789). The
-    /// emitter lowers every equality through
-    /// <c>TrulicEquality.AreEqual&lt;T&gt;</c>; mismatched operand types leave
-    /// <c>T</c> with no inference and reach the author as CS0411 naming a C#
-    /// helper nothing in the source spells. The legal-pair table is
-    /// <c>ScalarSlotFit.EqualityAccepts</c>: identical declared bases only
-    /// (after alias chains). §3.1 numeric widenings apply to slots, not
-    /// equality — <c>Integer</c>↔<c>Int64</c> and <c>Integer</c>↔<c>Decimal</c>
-    /// are refused. Positive determination on BOTH operands; an untyped or
-    /// non-governed side declines.
-    /// <para>
-    /// Hard error, band-2 non-overridable.
-    /// </para>
+    /// <c>==</c> / <c>!=</c> over two DIFFERENT governed scalars (#789).
+    /// Policy: <see cref="Analysis.ScalarSlotFit.EqualityAccepts"/> (identical
+    /// bases only). Hard error, band-2 non-overridable.
     /// </summary>
     public const string MismatchedScalarEquality = "TRULIC2116";
 

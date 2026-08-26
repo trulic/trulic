@@ -560,13 +560,8 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 TemporalArithmeticAnalyzer.Analyze(module, rewrittenModules));
 
-        // Phase 26: mismatched scalar equality (#789, TRULIC2116). `==` / `!=`
-        // over two DIFFERENT governed scalars leaves
-        // `TrulicEquality.AreEqual<T>` with no inference (CS0411). The
-        // legal-pair table is `ScalarSlotFit.EqualityAccepts` — identical
-        // declared bases only; slot widenings do not apply. Runs after
-        // phase 22 (alias mixing) and phase 19 (trait equality), so those
-        // keep their own cause on the sites they own.
+        // Phase 26: mismatched scalar equality (#789, TRULIC2116).
+        // See ScalarEqualityAnalyzer / ScalarSlotFit.EqualityAccepts.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 ScalarEqualityAnalyzer.Analyze(module, rewrittenModules));
