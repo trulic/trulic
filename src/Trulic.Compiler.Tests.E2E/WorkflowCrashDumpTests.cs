@@ -1710,4 +1710,178 @@ public class WorkflowCrashDumpTests
         Assert.NotEqual(CompleteJob, yaml);
         Assert.Contains("job:snapshot", WorkflowCrashDumps.KeysOnGatedJobs([("ci.yml", yaml)]));
     }
+
+    // ---- The vendored schema: a key GitHub adds is noticed -------------------
+
+    /// <summary>
+    /// The copy on disk is the one that was reviewed. A hand edit to it fails
+    /// here, which is what keeps it from becoming a kept list.
+    /// </summary>
+    /// <remarks>
+    /// A refresh changes this digest deliberately, and the arrival pin below is
+    /// then what names each key the refresh brought in.
+    /// </remarks>
+    [Fact]
+    public void TheVendoredSchema_IsTheCopyThatWasReviewed()
+    {
+        Assert.Equal(WorkflowSchema.Digest, WorkflowSchema.DigestOnDisk());
+    }
+
+    /// <summary>
+    /// Every key the vendored schema defines, at the five surfaces it is read
+    /// at. A refresh that brings in a key GitHub has added fails here and names
+    /// it, which is the whole point of holding a copy.
+    /// </summary>
+    /// <remarks>
+    /// The left side is a pin and the right side is read out of the copy, so
+    /// this cannot pass by both sides moving together. It says nothing about a
+    /// key upstream added after the copy was taken; the age bound below is what
+    /// bounds that.
+    /// </remarks>
+    [Fact]
+    public void TheVendoredSchema_DefinesTheseKeys()
+    {
+        string[] expected =
+        [
+            "container:credentials", "container:env", "container:image",
+            "container:options", "container:ports", "container:volumes",
+            "job:concurrency", "job:container", "job:continue-on-error",
+            "job:defaults", "job:env", "job:environment", "job:if", "job:name",
+            "job:needs", "job:outputs", "job:permissions", "job:runs-on",
+            "job:services", "job:snapshot", "job:steps", "job:strategy",
+            "job:timeout-minutes", "reusable-job:concurrency", "reusable-job:if",
+            "reusable-job:name", "reusable-job:needs", "reusable-job:permissions",
+            "reusable-job:secrets", "reusable-job:strategy", "reusable-job:uses",
+            "reusable-job:with", "step:background", "step:cancel",
+            "step:continue-on-error", "step:env", "step:id", "step:if", "step:name",
+            "step:parallel", "step:run", "step:shell", "step:timeout-minutes",
+            "step:uses", "step:wait", "step:wait-all", "step:with",
+            "step:working-directory", "workflow:concurrency", "workflow:defaults",
+            "workflow:env", "workflow:jobs", "workflow:name", "workflow:on",
+            "workflow:permissions", "workflow:run-name",
+        ];
+
+        var actual = WorkflowSchema.DeclaredKeys();
+
+        Assert.NotEmpty(actual);
+        Assert.True(
+            expected.SequenceEqual(actual, StringComparer.Ordinal),
+            "The vendored schema defines a different key set than this test pins. Every "
+                + "difference is a key GitHub added, removed or renamed. Say what the gate "
+                + "does about each new one, then name it here.\n"
+                + "added: " + string.Join(", ", actual.Except(expected, StringComparer.Ordinal)) + "\n"
+                + "gone: " + string.Join(", ", expected.Except(actual, StringComparer.Ordinal)));
+    }
+
+    /// <summary>
+    /// Each surface closes its key list, so the pin above is the whole set at
+    /// that surface rather than a sample of it.
+    /// </summary>
+    /// <remarks>
+    /// A surface that starts accepting any other key makes the arrival check
+    /// weaker without changing a key. That change is silent, so it is asserted.
+    /// </remarks>
+    [Fact]
+    public void EverySurfaceTheSchemaIsReadAt_ClosesItsKeyList()
+    {
+        var open = WorkflowSchema.SurfacesThatAcceptAnyOtherKey();
+
+        Assert.True(
+            open.Count == 0,
+            "These surfaces no longer set additionalProperties to false: "
+                + string.Join(", ", open)
+                + ". The key pin is a sample there, not the whole set, and the arrival "
+                + "check promises less than it reads. Say so, or read the surface another way.");
+    }
+
+    /// <summary>
+    /// The copy has an age, and it must be able to fail. Nothing here fetches
+    /// the live schema, so this is the only thing that can notice the copy has
+    /// stopped being current.
+    /// </summary>
+    /// <remarks>
+    /// It fires on the clock rather than on a change, which is the honest bound
+    /// on an offline copy: it cannot say the copy is right, only that it is not
+    /// old. The remedy is in the message, and it is two commands.
+    /// </remarks>
+    [Fact]
+    public void TheVendoredSchema_HasNotGoneStale()
+    {
+        var age = WorkflowSchema.AgeInDays();
+
+        Assert.True(
+            age <= WorkflowSchema.StaleAfterDays,
+            "The vendored workflow schema was fetched " + age + " days ago, and it may "
+                + "no longer be what GitHub publishes. Refresh it:\n"
+                + "  curl -sSL " + WorkflowSchema.SourceUrl
+                + " -o src/Trulic.Compiler.Tests.E2E/WorkflowSchema/github-workflow.json\n"
+                + "  sha256sum src/Trulic.Compiler.Tests.E2E/WorkflowSchema/github-workflow.json\n"
+                + "Then set WorkflowSchema.FetchedOn and WorkflowSchema.Digest, and answer "
+                + "whatever TheVendoredSchema_DefinesTheseKeys names.");
+    }
+
+    /// <summary>
+    /// The keys the schema defines on a job and on a step. The axis comes from
+    /// the external contract, not from the reader, so it carries keys the
+    /// reader has never mentioned.
+    /// </summary>
+    public static TheoryData<string> SchemaKeysOnAJobOrStep()
+    {
+        var data = new TheoryData<string>();
+        foreach (var key in WorkflowSchema.DeclaredKeys()
+            .Where(key => key.StartsWith("job:", StringComparison.Ordinal)
+                || key.StartsWith("step:", StringComparison.Ordinal)))
+        {
+            data.Add(key);
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// Every key GitHub defines on a job or a step is classified, or the gate
+    /// refuses a job that declares it. Neither answer requires knowing what the
+    /// key means.
+    /// </summary>
+    /// <remarks>
+    /// This is #846's acceptance read literally: the cases come from the
+    /// external specification rather than from the code under test, so a key
+    /// the reader has never mentioned still gets asked about.
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(SchemaKeysOnAJobOrStep))]
+    public void EveryKeyTheSchemaDefinesOnAJobOrStep_IsClassifiedOrRefusedOnSight(string key)
+    {
+        if (WorkflowCrashDumps.RecognizedKeys.TryGetValue(key, out var answer))
+        {
+            Assert.False(
+                string.IsNullOrWhiteSpace(answer),
+                key + " is in the proven set and says nothing about what the gate does.");
+            return;
+        }
+
+        var surface = key.Split(':', 2);
+        var yaml = surface[0] == "job"
+            ? WithJobBlock("    " + surface[1] + ": 'x'\n")
+            : WithTestStepLine(surface[1] + ": 'x'");
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(Unclassified(key), Report(yaml));
+    }
+
+    /// <summary>
+    /// The axis above reaches the refusal. A schema whose every key happened to
+    /// be classified would run the theory and assert nothing about refusing.
+    /// </summary>
+    [Fact]
+    public void TheSchemaAxis_ReachesBothAnswers()
+    {
+        var keys = WorkflowSchema.DeclaredKeys()
+            .Where(key => key.StartsWith("job:", StringComparison.Ordinal)
+                || key.StartsWith("step:", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Contains(keys, WorkflowCrashDumps.RecognizedKeys.ContainsKey);
+        Assert.Contains(keys, key => !WorkflowCrashDumps.RecognizedKeys.ContainsKey(key));
+    }
 }
