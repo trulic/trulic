@@ -8,8 +8,8 @@ using System.Text.Json;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// The vendored copy of GitHub's workflow schema, and every key it defines at
-/// the surfaces the crash-dump gate reads. Backs the arrival check in
+/// The vendored copy of SchemaStore's workflow schema, and every key it defines
+/// at the surfaces the crash-dump gate reads. Backs the arrival check in
 /// <see cref="WorkflowCrashDumpTests"/>.
 /// </summary>
 /// <remarks>
@@ -27,13 +27,26 @@ namespace Trulic.Compiler.Tests.E2E;
 /// bytes, and the keys are pinned by name in the test class.
 /// </para>
 /// <para>
+/// <b>The copy is not GitHub's, and no refresh makes it so.</b> SchemaStore is
+/// a community project that transcribes GitHub's documented workflow syntax;
+/// the file's own <c>$id</c> says so. A key GitHub ships that SchemaStore has
+/// not transcribed yet produces no key here, so the arrival check stays green
+/// and says nothing. That gap is not time, and refreshing daily would not close
+/// it: the copy is a different document, not an old one.
+/// </para>
+/// <para>
 /// <b>What the copy cannot promise.</b> Drift from the live schema is not
 /// visible without fetching it, and nothing here fetches during a test run. So
 /// the copy promises that it is the reviewed one, that its keys are the pinned
-/// ones, and that it is no older than <see cref="StaleAfterDays"/> days. It
-/// promises nothing about what upstream says today. The age bound is the proxy,
-/// and it is set against a measured arrival rate rather than a guess: six
-/// key-set changes in the first eight months of 2026 (#846).
+/// ones, and that the recorded fetch date is no older than
+/// <see cref="StaleAfterDays"/> days. It promises nothing about what upstream
+/// says today, and nothing about what GitHub says at all.
+/// </para>
+/// <para>
+/// <b>The date is a report, not a measurement.</b> A refresh that returns
+/// identical bytes and a bare edit of <see cref="FetchedOn"/> leave the same
+/// two constants behind, so nothing offline can tell them apart. The age bound
+/// is worth having anyway, and it is worth saying that this is what it checks.
 /// </para>
 /// </remarks>
 internal static class WorkflowSchema
@@ -48,10 +61,11 @@ internal static class WorkflowSchema
     public const string Digest = "df76df76d282228d7139d282af094391413133c1aa0336ab5c05b4e2d67f495c";
 
     /// <summary>
-    /// How long the copy may stand before it must be re-fetched. A key-set
-    /// change arrived about every forty days through 2026, so a copy this old
-    /// is a few arrivals behind at worst, and the arrival pin names each one
-    /// the moment it is refreshed.
+    /// How long the recorded fetch date may stand before the copy must be
+    /// re-fetched. It is set against a measured rate rather than a guess: six
+    /// key-set changes in the first eight months of 2026 (#846), about one
+    /// every forty days, so a copy this old is around three arrivals behind on
+    /// that rate. Arrivals burst, so it is a rate and not a bound.
     /// </summary>
     public const int StaleAfterDays = 120;
 
@@ -61,6 +75,10 @@ internal static class WorkflowSchema
     /// the gate reads no workflow key by name, and a job that calls a reusable
     /// workflow carries no steps, so it is never gated. They are here to be
     /// noticed, not to be refused.
+    /// <para>
+    /// The two job forms are named here and derived by <see cref="JobForms"/>,
+    /// so a third form the schema grows fails rather than going unvisited.
+    /// </para>
     /// </remarks>
     private static readonly (string Surface, string[] Path)[] Surfaces =
     [
@@ -71,14 +89,55 @@ internal static class WorkflowSchema
         ("container", ["definitions", "jobContainer"]),
     ];
 
-    public static string Path() =>
-        System.IO.Path.Combine(
+    /// <summary>The vendored copy on disk.</summary>
+    public static string CopyOnDisk() =>
+        Path.Combine(
             GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "WorkflowSchema",
             "github-workflow.json");
 
+    /// <summary>
+    /// The job forms the schema allows under <c>jobs</c>, by definition name.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Surfaces"/> names two of them. A form the schema adds carries
+    /// keys nobody here has seen, and enumerating the forms would leave the new
+    /// one unvisited while every other check stayed green.
+    /// </remarks>
+    public static IReadOnlyList<string> JobForms()
+    {
+        using var document = JsonDocument.Parse(File.ReadAllBytes(CopyOnDisk()));
+
+        if (Node(document.RootElement, ["properties", "jobs", "patternProperties"])
+            is not { ValueKind: JsonValueKind.Object } patterns)
+        {
+            return [];
+        }
+
+        return patterns.EnumerateObject()
+            .SelectMany(pattern => Alternatives(pattern.Value))
+            .Select(DefinitionName)
+            .Where(name => name is not null)
+            .Select(name => name!)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static List<JsonElement> Alternatives(JsonElement node) =>
+        node.TryGetProperty("oneOf", out var oneOf) && oneOf.ValueKind == JsonValueKind.Array
+            ? oneOf.EnumerateArray().ToList()
+            : [node];
+
+    private static string? DefinitionName(JsonElement node) =>
+        node.TryGetProperty("$ref", out var reference)
+        && reference.GetString() is { } target
+        && target.StartsWith("#/definitions/", StringComparison.Ordinal)
+            ? target["#/definitions/".Length..]
+            : null;
+
     /// <summary>SHA-256 of the copy on disk, lowercase hex.</summary>
     public static string DigestOnDisk() =>
-        Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path())));
+        Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(CopyOnDisk())));
 
     /// <summary>Days between the day the copy was fetched and today, UTC.</summary>
     public static int AgeInDays() =>
@@ -91,7 +150,7 @@ internal static class WorkflowSchema
     /// </summary>
     public static IReadOnlyList<string> DeclaredKeys()
     {
-        using var document = JsonDocument.Parse(File.ReadAllBytes(Path()));
+        using var document = JsonDocument.Parse(File.ReadAllBytes(CopyOnDisk()));
 
         return Surfaces
             .SelectMany(surface => Properties(document.RootElement, surface.Path)
@@ -108,7 +167,7 @@ internal static class WorkflowSchema
     /// </summary>
     public static IReadOnlyList<string> SurfacesThatAcceptAnyOtherKey()
     {
-        using var document = JsonDocument.Parse(File.ReadAllBytes(Path()));
+        using var document = JsonDocument.Parse(File.ReadAllBytes(CopyOnDisk()));
 
         return Surfaces
             .Where(surface => Node(document.RootElement, surface.Path) is not { } node

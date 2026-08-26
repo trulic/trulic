@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -38,10 +39,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </para>
 /// <para>
 /// <b>A job is credited only on keys the gate has classified.</b> Any other key
-/// on the job, on one of its steps, or on its container refuses the job. The
-/// set is <see cref="RecognizedKeys"/>, and it is narrower than GitHub's
-/// workflow schema rather than a copy of it, so a key nobody has read about
-/// stops the gate instead of falling through it.
+/// on the job, on one of its steps, or on its container refuses the job, and
+/// the refusal names every one of them. The set is
+/// <see cref="RecognizedKeys"/>, and it is narrower than the workflow schema
+/// rather than a copy of it, so a key nobody has read about stops the gate
+/// instead of falling through it.
 /// </para>
 /// <para>
 /// That reaches keys, and only keys. What a value says is the separate question
@@ -133,15 +135,34 @@ internal static class WorkflowCrashDumps
     /// </remarks>
     public static IReadOnlyList<string> KeysOnGatedJobs(
         IEnumerable<(string Workflow, string Yaml)> workflows) =>
-        workflows
-            .Select(entry => Workflow.Parse(entry.Yaml))
-            .SelectMany(workflow => workflow.Jobs.Where(job => job.FirstTestStep >= 0))
-            .SelectMany(job => job.Keys
-                .Select(key => "job:" + key)
-                .Concat(job.ContainerKeys.Select(key => "container:" + key))
-                .Concat(job.Steps.SelectMany(step => step.Keys.Select(key => "step:" + key))))
+        KeysByGatedJob(workflows)
+            .SelectMany(entry => entry.Keys)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(key => key, StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>
+    /// The same keys, kept per job rather than merged. A caller asking whether
+    /// the reader still reads a job must ask it of that job: a union over
+    /// several is non-empty while one of them is dark.
+    /// </summary>
+    public static IReadOnlyList<(string Job, IReadOnlyList<string> Keys)> KeysByGatedJob(
+        IEnumerable<(string Workflow, string Yaml)> workflows) =>
+        workflows
+            .SelectMany(entry => Workflow.Parse(entry.Yaml).Jobs
+                .Where(job => job.FirstTestStep >= 0)
+                .Select(job => (Name(entry.Workflow, job), (IReadOnlyList<string>)SurfaceKeys(job))))
+            .ToList();
+
+    /// <summary>
+    /// Every key one job declares, tagged by the surface that declares it: the
+    /// job, its container, and each of its steps.
+    /// </summary>
+    private static List<string> SurfaceKeys(Job job) =>
+        job.Keys
+            .Select(key => "job:" + key)
+            .Concat(job.ContainerKeys.Select(key => "container:" + key))
+            .Concat(job.Steps.SelectMany(step => step.Keys.Select(key => "step:" + key)))
             .ToList();
 
     /// <summary>
@@ -202,7 +223,9 @@ internal static class WorkflowCrashDumps
         if (unclassified.Count > 0)
         {
             faults.Add("it declares " + string.Join(", ", unclassified)
-                + ", which the gate has never classified, so the job cannot be credited");
+                + ", which the gate has never classified, so the job cannot be credited. "
+                + "Read each one in WorkflowCrashDumps.RecognizedKeys, or say there why it "
+                + "cannot move the dump");
             return faults;
         }
 
@@ -263,12 +286,6 @@ internal static class WorkflowCrashDumps
         {
             faults.Add("a default working directory is set, so the create cannot be read");
         }
-        // A container setting can move the working directory the same way.
-        else if (job.ContainerHazard is not null)
-        {
-            faults.Add("the container declares " + job.ContainerHazard
-                + ", which can move the working directory, so the create cannot be read");
-        }
         else
         {
             faults.AddRange(directories
@@ -317,58 +334,74 @@ internal static class WorkflowCrashDumps
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A key outside this set refuses the job. The gate holds no copy of
-    /// GitHub's workflow schema and needs none, because it does not have to
-    /// know what an unclassified key means. It has to know it never classified
-    /// it.
+    /// A key outside this set refuses the job. The gate holds no copy of the
+    /// workflow schema and needs none, because it does not have to know what an
+    /// unclassified key means. It has to know it never classified it.
     /// </para>
     /// <para>
     /// A key enters by being read here, or by reaching a committed gated job
     /// and being dismissed with the reason it cannot move the dump. Nothing
-    /// enters by being remembered. The set is therefore narrower than GitHub's
-    /// schema, and a key GitHub adds later stops the gate rather than passing
-    /// through it.
+    /// enters by being remembered. The set is therefore narrower than the
+    /// workflow schema, and a key added there later stops the gate rather than
+    /// passing through it.
     /// </para>
     /// </remarks>
-    public static readonly IReadOnlyDictionary<string, string> RecognizedKeys =
-        new Dictionary<string, string>(StringComparer.Ordinal)
+    public static readonly FrozenDictionary<string, Disposition> RecognizedKeys =
+        new Dictionary<string, Disposition>(StringComparer.Ordinal)
         {
-            ["job:container"] = "read: a container key that can move the workspace is refused",
-            ["job:defaults"] = "read: a default working directory is refused",
-            ["job:env"] = "read: the switch and the dump name at job scope",
-            ["job:if"] = "skips the whole job (a draft pull request, or an event the job "
-                + "does not run on); a job that does not run writes no dump, so this "
-                + "cannot move one",
-            ["job:permissions"] = "grants token scopes, and moves no file",
-            ["job:runs-on"] = "picks the runner; the create is read as literal text, never run (#833)",
-            ["job:steps"] = "read: the steps are the gate's subject",
-            ["job:strategy"] = "expands the matrix; each cell runs these same steps",
-            ["step:continue-on-error"] = "read: a step that continues on error keeps the job green",
-            ["step:env"] = "read: the dump name and the switch are read at this scope",
-            ["step:id"] = "names the step for a later reference",
-            ["step:if"] = "read: the upload condition, and the create must carry none",
-            ["step:name"] = "display only",
-            ["step:run"] = "read: the create command, and the `dotnet test` match",
-            ["step:timeout-minutes"] = "marks the step failed on timeout, which `failure()` covers",
-            ["step:uses"] = "read: the upload action",
-            ["step:with"] = "read: the upload path",
-            ["step:working-directory"] = "read: refused, because the create cannot be followed",
-            ["container:credentials"] = "authenticates the image pull, and mounts nothing",
-            ["container:env"] = "sets env inside the container, and the three scopes above override it",
-            ["container:image"] = "names the image, and mounts nothing",
-        };
+            ["job:container"] = Read("a container key that can move the workspace is refused"),
+            ["job:defaults"] = Read("a default working directory is refused"),
+            ["job:env"] = Read("the switch and the dump name at job scope"),
+            ["job:if"] = Dismissed("skips the whole job (a draft pull request, or an event "
+                + "the job does not run on); a job that does not run writes no dump, so "
+                + "this cannot move one"),
+            ["job:permissions"] = Dismissed("grants token scopes, and moves no file"),
+            ["job:runs-on"] = Dismissed(
+                "picks the runner; the create is read as literal text, never run (#833)"),
+            ["job:steps"] = Read("the steps are the gate's subject"),
+            ["job:strategy"] = Dismissed("expands the matrix; each cell runs these same steps"),
+            ["step:continue-on-error"] = Read("a step that continues on error keeps the job green"),
+            ["step:env"] = Read("the dump name and the switch are read at this scope"),
+            ["step:id"] = Dismissed("names the step for a later reference"),
+            ["step:if"] = Read("the upload condition, and the create must carry none"),
+            ["step:name"] = Dismissed("display only"),
+            ["step:run"] = Read("the create command, and the `dotnet test` match"),
+            ["step:timeout-minutes"] = Dismissed(
+                "marks the step failed on timeout, which `failure()` covers"),
+            ["step:uses"] = Read("the upload action"),
+            ["step:with"] = Read("the upload path"),
+            ["step:working-directory"] = Read("refused, because the create cannot be followed"),
+            ["container:credentials"] = Dismissed("authenticates the image pull, and mounts nothing"),
+            ["container:env"] = Dismissed(
+                "sets env inside the container, and the three scopes above override it"),
+            ["container:image"] = Dismissed("names the image, and mounts nothing"),
+        }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>
-    /// The keys a gated job and its steps declare that the gate has never
-    /// classified, tagged by the scope that declares them.
+    /// What the gate does about one key. <c>Read</c> says this reader reads it.
+    /// Otherwise the reason says why the key cannot move the dump.
     /// </summary>
     /// <remarks>
-    /// The container surface is refused by <c>Job.ContainerHazard</c> instead,
-    /// which names what such a key can do to the create.
+    /// The two are separate fields because they are separate facts. Carrying
+    /// the category inside the reason would make a reworded sentence
+    /// reclassify the key.
+    /// </remarks>
+    public sealed record Disposition(bool ReadByTheGate, string Reason);
+
+    private static Disposition Read(string reason) => new(true, reason);
+
+    private static Disposition Dismissed(string reason) => new(false, reason);
+
+    /// <summary>
+    /// Every key a gated job declares that the gate has never classified, at
+    /// all three surfaces, tagged by the one that declares it.
+    /// </summary>
+    /// <remarks>
+    /// All of them, not the first: a report that named one key at a time would
+    /// send whoever reads it back for another round.
     /// </remarks>
     private static List<string> Unclassified(Job job) =>
-        job.Keys.Select(key => "job:" + key)
-            .Concat(job.Steps.SelectMany(step => step.Keys.Select(key => "step:" + key)))
+        SurfaceKeys(job)
             .Where(key => !RecognizedKeys.ContainsKey(key))
             .Distinct(StringComparer.Ordinal)
             .OrderBy(key => key, StringComparer.Ordinal)
@@ -511,22 +544,6 @@ internal static class WorkflowCrashDumps
         public int FirstTestStep { get; } = Steps.FindIndex(step => RunsDotnetTest(step.Run));
 
         public int LastTestStep { get; } = Steps.FindLastIndex(step => RunsDotnetTest(step.Run));
-
-        /// <summary>
-        /// The first container key outside <see cref="RecognizedKeys"/>. Such a
-        /// key can move the workspace mount, so the create cannot be followed.
-        /// </summary>
-        /// <remarks>
-        /// Presence is the whole test. Reading a docker option to find
-        /// <c>--workdir</c>, or a volume to find the workspace, would be
-        /// resolution, and this gate does not resolve. A container declaring
-        /// only classified keys keeps the workspace GitHub mounts, so it stays
-        /// inside the gate.
-        /// </remarks>
-        public string? ContainerHazard { get; } = ContainerKeys
-            .Where(key => !RecognizedKeys.ContainsKey("container:" + key))
-            .OrderBy(key => key, StringComparer.Ordinal)
-            .FirstOrDefault();
     }
 
     private sealed record Workflow(
@@ -643,6 +660,12 @@ internal static class WorkflowCrashDumps
         }
 
         /// <summary>Every key the job's <c>container</c> declares, in file order.</summary>
+        /// <remarks>
+        /// A container key outside the proven set can move the workspace mount,
+        /// so the job is refused. Presence is the whole test: reading a docker
+        /// option to find <c>--workdir</c>, or a volume to find the workspace,
+        /// would be resolution, and this gate does not resolve.
+        /// </remarks>
         private static List<string> ContainerKeysOf(YamlMappingNode node) =>
             Entries(Map(node, "container")).Select(entry => entry.Key).ToList();
 
