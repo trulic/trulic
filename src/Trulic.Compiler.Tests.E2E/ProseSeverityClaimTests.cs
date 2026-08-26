@@ -23,17 +23,18 @@ namespace Trulic.Compiler.Tests.E2E;
 /// syntax tree. Neither side can move the other, which is what
 /// <c>AGENTS.md</c>'s derive-one-side rule asks for.</para>
 ///
-/// <para><b>What it does not hold.</b> Five populations, each counted rather
-/// than described by <see cref="WhatThisGateDoesNotRead_IsRecordedAsANumber"/>.
-/// A mention whose sentence carries no word from
+/// <para><b>What it does not hold.</b> Every population it declines is counted
+/// rather than described, by
+/// <see cref="WhatThisGateDoesNotRead_IsRecordedAsANumber"/>. A mention whose
+/// sentence carries no word from
 /// <see cref="SeverityWords">this gate's vocabulary</see> asserts nothing here.
 /// A mention a <see cref="Breakers">breaker</see> severs from its severity word
 /// is declined. A code whose severity no <c>new Diagnostic(...)</c> site states
 /// is skipped. The compiler's THIRD severity band — <c>Info</c>, which
 /// <c>DiagnosticRenderer</c> spells <c>note</c> — is not in the vocabulary, so a
-/// sentence stating that band is read as stating none. And prose in a C#
-/// comment, in a <c>.trulic</c> rationale, in an ADR or in a CHANGELOG is not
-/// read at all.</para>
+/// sentence stating that band is read as stating none. A fenced code sample is
+/// not read. And prose in a C# comment, in a <c>.trulic</c> rationale, in an
+/// ADR, in a CHANGELOG or in a Markdown fixture is not read at all.</para>
 ///
 /// <para><b>Why there is no suppression list.</b> A mention is exempt only when
 /// its own sentence puts a breaker word between the code and the severity word,
@@ -66,7 +67,10 @@ public class ProseSeverityClaimTests
     [
         (@"errors?", DiagnosticSeverity.Error),
         (@"refus\w*", DiagnosticSeverity.Error),
-        (@"reject\w*", DiagnosticSeverity.Error),
+        // The verb forms only. `rejection` is Trulic vocabulary — a declared
+        // rejection kind, a rejection row — so "a function that declares no
+        // rejection" states a contract, not a severity.
+        (@"reject(?:s|ed|ing)?", DiagnosticSeverity.Error),
         (@"fails the build|build fails", DiagnosticSeverity.Error),
         (@"warn\w*", DiagnosticSeverity.Warning),
     ];
@@ -103,7 +107,7 @@ public class ProseSeverityClaimTests
     /// where a line broke stops deciding what this gate can see.
     /// </summary>
     private static readonly Regex BlockStart =
-        new(@"^(?:#|>|\||```|~~~|[-*+]\s|\d+[.)]\s|-{3,}|\*{3,})", RegexOptions.Compiled);
+        new(@"^(?:#|>|\||[-*+]\s|\d+[.)]\s|-{3,}|\*{3,})", RegexOptions.Compiled);
 
     private readonly record struct ProseClaim(
         string Path, int Line, string Code, DiagnosticSeverity Claimed, string Word, string Sentence);
@@ -166,7 +170,7 @@ public class ProseSeverityClaimTests
             "TRULIC2077", "TRULIC2079", "TRULIC2082", "TRULIC2085", "TRULIC2086", "TRULIC2087",
             "TRULIC2089", "TRULIC2090", "TRULIC2092", "TRULIC2093", "TRULIC2095", "TRULIC2097",
             "TRULIC2098", "TRULIC2099", "TRULIC2100", "TRULIC2101", "TRULIC2102", "TRULIC2103",
-            "TRULIC2105", "TRULIC2106", "TRULIC2114", "TRULIC3002", "TRULIC3004", "TRULIC3014",
+            "TRULIC2105", "TRULIC2106", "TRULIC3002", "TRULIC3004", "TRULIC3014",
             "TRULIC3017",
         ];
 
@@ -176,7 +180,7 @@ public class ProseSeverityClaimTests
             claimedCodes,
             harvest.Claims.Select(c => c.Code).Distinct(StringComparer.Ordinal)
                 .OrderBy(c => c, StringComparer.Ordinal));
-        Assert.Equal(74, harvest.Claims.Count);
+        Assert.Equal(67, harvest.Claims.Count);
         Assert.Equal(9, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
@@ -263,7 +267,7 @@ public class ProseSeverityClaimTests
             + harvest.MentionsOfCodesWithNoDeclaredSeverity);
 
         Assert.Equal(
-            ["TRULIC1001", "TRULIC2091", "TRULIC3006", "TRULIC3007", "TRULIC3008",
+            ["TRULIC2091", "TRULIC3006", "TRULIC3007", "TRULIC3008",
              "TRULIC3016", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
             harvest.CodesWithNoDeclaredSeverity);
 
@@ -276,12 +280,14 @@ public class ProseSeverityClaimTests
 
         Assert.True(
             harvest.MentionsSeveredByABreaker > 0,
-            "no mention in this tree is severed by a breaker, so the exemption route is carrying "
-            + "no traffic and the three breakers are unreachable code.");
+            $"{harvest.MentionsSeveredByABreaker} mentions are severed from a severity word by a "
+            + "breaker, which is the exemption route. A zero means it carries no traffic and the "
+            + "breakers are unreachable code.");
 
         Assert.True(
             UnreachableInfoSites() > 0,
-            "every `Info` raise site now names its code directly, so this gate's two-band "
+            $"{UnreachableInfoSites()} `Info` raise sites cannot be attributed to a code. At zero, "
+            + "every `Info` raise site names its code directly, so this gate's two-band "
             + "vocabulary is a decision rather than a consequence of what the reader reaches. "
             + "Re-open whether prose stating the `note` band should be read.");
 
@@ -295,6 +301,16 @@ public class ProseSeverityClaimTests
             + "`Refused` is a verification outcome, and a sentence about a `trulic.json` override "
             + "states a CONFIGURED severity rather than a declared one. Widening it needs those "
             + "three told apart first.");
+
+        var fixtures = CitationIntegrityTests.FixtureMarkdownLines()
+            .Sum(line => CodeMention.Count(line.Text));
+
+        Assert.True(
+            fixtures > 0,
+            $"{fixtures} code mentions sit in Markdown fixtures inside a test project — emitter "
+            + "goldens regenerated under `UPDATE_GOLDENS`, which is the machine-rendered category "
+            + "this gate does not read. A zero here means the split is empty and the exclusion is "
+            + "buying nothing.");
 
         var datedRecords = CitationIntegrityTests.DatedRecordMarkdownLines()
             .Sum(line => CodeMention.Count(line.Text));
@@ -338,10 +354,13 @@ public class ProseSeverityClaimTests
     ///
     /// <para>Nearest is positional, not grammatical: it measures characters, so
     /// a severity word in an adjacent clause joined by "and" pairs with the code
-    /// on the other side of the conjunction. Three of the pinned claims are that
-    /// shape. The exposure is a false FAILURE — the gate invents a claim the
-    /// sentence does not make — never a false pass, so the direction is the safe
-    /// one.</para>
+    /// on the other side of the conjunction. The exposure is a false FAILURE —
+    /// the gate invents a claim the sentence does not make — never a false pass,
+    /// so the direction is the safe one. How many claims turn on that is a
+    /// measurement, and the way to take it is the one
+    /// <see cref="EveryBreaker_IsEarnedByAMentionThatWouldOtherwiseBeMisread"/>
+    /// uses: add the conjunction to <see cref="Breakers"/> and diff the
+    /// population.</para>
     /// </summary>
     private static Harvest HarvestProse(
         IReadOnlyCollection<string> breakers,
@@ -425,13 +444,15 @@ public class ProseSeverityClaimTests
 
     /// <summary>
     /// The authored Markdown as paragraphs, each carrying the source line every
-    /// piece of it came from. Reading a physical line instead would let where a
-    /// line WRAPPED decide what the gate can see: nine claims and four codes in
-    /// this tree sit across a wrap, and a re-flow of one document would have
-    /// moved the population with nothing reporting it.
+    /// piece of it came from. Reading a physical LINE instead lets where a line
+    /// wrapped decide what the gate can see, and a re-flow of one document then
+    /// moves the population with nothing reporting it.
     ///
-    /// <para>A fenced block never joins — a code sample is not prose, and its
-    /// lines are unrelated sentences.</para>
+    /// <para>A fenced block is skipped entirely. A code sample is not prose
+    /// making a claim: <c>// Compile error (TRULIC2076)</c> inside an example is
+    /// a label on the sample, and AGENTS.md asks that examples not be read for
+    /// absolute correctness. Reading them manufactures claims rather than
+    /// finding them.</para>
     /// </summary>
     private static IEnumerable<MarkdownParagraph> AuthoredParagraphs()
     {
@@ -458,21 +479,29 @@ public class ProseSeverityClaimTests
             for (var i = 0; i < lines.Length; i++)
             {
                 var trimmed = lines[i].Trim();
-                var isFence = trimmed.StartsWith("```", StringComparison.Ordinal)
-                    || trimmed.StartsWith("~~~", StringComparison.Ordinal);
-                var opensABlock =
-                    trimmed.Length == 0 || fenced || isFence || BlockStart.IsMatch(trimmed);
 
-                if (opensABlock)
+                if (trimmed.StartsWith("```", StringComparison.Ordinal)
+                    || trimmed.StartsWith("~~~", StringComparison.Ordinal))
+                {
+                    if (Flush() is { } beforeTheFence)
+                    {
+                        yield return beforeTheFence;
+                    }
+
+                    fenced = !fenced;
+                    continue;
+                }
+
+                if (fenced)
+                {
+                    continue;
+                }
+
+                if (trimmed.Length == 0 || BlockStart.IsMatch(trimmed))
                 {
                     if (Flush() is { } finished)
                     {
                         yield return finished;
-                    }
-
-                    if (isFence)
-                    {
-                        fenced = !fenced;
                     }
 
                     if (trimmed.Length == 0)
@@ -487,14 +516,6 @@ public class ProseSeverityClaimTests
 
                 starts.Add((text.Length, i + 1));
                 text.Append(trimmed);
-
-                if (opensABlock && (fenced || isFence))
-                {
-                    if (Flush() is { } standalone)
-                    {
-                        yield return standalone;
-                    }
-                }
             }
 
             if (Flush() is { } last)
@@ -591,6 +612,11 @@ public class ProseSeverityClaimTests
     /// </summary>
     private static Dictionary<string, DiagnosticSeverity> DeclaredSeverities()
     {
+        if (_declaredSeverities is not null)
+        {
+            return _declaredSeverities;
+        }
+
         var found = new Dictionary<string, HashSet<DiagnosticSeverity>>(StringComparer.Ordinal);
 
         foreach (var (code, severity) in RaiseSites())
@@ -608,10 +634,17 @@ public class ProseSeverityClaimTests
             carried.Add(severity);
         }
 
-        return found
+        return _declaredSeverities = found
             .Where(entry => entry.Value.Count == 1)
             .ToDictionary(entry => entry.Key, entry => entry.Value.Single(), StringComparer.Ordinal);
     }
+
+    /// <summary>
+    /// Read once per test process. Every fact in this class needs the map, and
+    /// building it parses every shipping <c>.cs</c> file; the tree does not
+    /// change under a run.
+    /// </summary>
+    private static Dictionary<string, DiagnosticSeverity>? _declaredSeverities;
 
     /// <summary>
     /// <c>Info</c> raise sites this reader cannot attribute to a code. The

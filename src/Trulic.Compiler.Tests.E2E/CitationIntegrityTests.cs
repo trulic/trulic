@@ -664,17 +664,80 @@ public class CitationIntegrityTests
             .Where(InScope);
 
     /// <summary>
-    /// The other half: the Markdown this repository keeps as a DATED RECORD.
-    /// Derived from the same two predicates <see cref="InScope"/> is built from,
-    /// so the two halves partition the tree's Markdown by construction — a
-    /// second hand-written rule for "which prose is dated" drifted from this one
-    /// and left five files in neither half.
+    /// The Markdown this repository keeps as a DATED RECORD, and the Markdown it
+    /// keeps as a FIXTURE. Together with <see cref="AuthoredMarkdown"/> these are
+    /// every Markdown file the tree owns: one predicate decides each split, in
+    /// one order, so a file lands in exactly one.
+    /// <see cref="EveryMarkdownFile_IsInExactlyOneHalfOfTheScope"/> asserts that
+    /// rather than asking a reader to believe it — a hand-written second rule
+    /// for "which prose is dated" had already drifted from the first, and a
+    /// third kind arriving is how it drifts again.
     /// </summary>
     internal static IEnumerable<(string Path, int Line, string Text)> DatedRecordMarkdownLines() =>
+        MarkdownIn(MarkdownScope.DatedRecord);
+
+    internal static IEnumerable<(string Path, int Line, string Text)> FixtureMarkdownLines() =>
+        MarkdownIn(MarkdownScope.Fixture);
+
+    /// <summary>
+    /// Which of the three kinds one Markdown file is. Ordered, and the order is
+    /// the definition: a dated record inside a test project is a dated record.
+    /// </summary>
+    private enum MarkdownScope
+    {
+        Derived,
+        DatedRecord,
+        Fixture,
+        Authored,
+    }
+
+    private static MarkdownScope ScopeOf(string path) =>
+        IsDerivedOrVendored(path) ? MarkdownScope.Derived
+        : IsDatedRecord(path) ? MarkdownScope.DatedRecord
+        : InsideATestProject(path) ? MarkdownScope.Fixture
+        : MarkdownScope.Authored;
+
+    private static IEnumerable<(string Path, int Line, string Text)> MarkdownIn(MarkdownScope scope) =>
         Directory
             .EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories)
-            .Where(path => !IsDerivedOrVendored(path) && IsDatedRecord(path))
+            .Where(path => ScopeOf(path) == scope)
             .SelectMany(NumberedLines);
+
+    /// <summary>
+    /// The scope splits are exhaustive and disjoint. Both halves matter: a file
+    /// in neither is prose no gate reads and no inventory counts, and a file in
+    /// both would be double-counted by the numbers
+    /// <see cref="ProseSeverityClaimTests"/> records.
+    /// </summary>
+    [Fact]
+    public void EveryMarkdownFile_IsInExactlyOneHalfOfTheScope()
+    {
+        var all = Directory
+            .EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories)
+            .ToList();
+
+        var byScope = all.ToLookup(ScopeOf);
+
+        Assert.Equal(
+            all.Count,
+            byScope[MarkdownScope.Derived].Count()
+            + byScope[MarkdownScope.DatedRecord].Count()
+            + byScope[MarkdownScope.Fixture].Count()
+            + byScope[MarkdownScope.Authored].Count());
+
+        Assert.Equal(
+            byScope[MarkdownScope.Authored].OrderBy(p => p, StringComparer.Ordinal),
+            AuthoredMarkdown().OrderBy(p => p, StringComparer.Ordinal));
+
+        foreach (var scope in new[]
+                 { MarkdownScope.DatedRecord, MarkdownScope.Fixture, MarkdownScope.Authored })
+        {
+            Assert.True(
+                byScope[scope].Any(),
+                $"no Markdown file is classified {scope}, so that split reads nothing and the "
+                + "population it names has silently emptied.");
+        }
+    }
 
     /// <summary>
     /// Every comment line in the non-Markdown surfaces — C# comment trivia, and
@@ -719,9 +782,9 @@ public class CitationIntegrityTests
     /// in the citation corpus.</para>
     /// </summary>
     private static bool InScope(string path) =>
-        !IsDerivedOrVendored(path)
-        && !IsDatedRecord(path)
-        && !(Path.GetExtension(path) == ".md" && InsideATestProject(path));
+        Path.GetExtension(path) == ".md"
+            ? ScopeOf(path) == MarkdownScope.Authored
+            : !IsDerivedOrVendored(path) && !IsDatedRecord(path);
 
     /// <summary>
     /// Build output, an installed package, machine-rendered docs. Not ours to
@@ -736,7 +799,8 @@ public class CitationIntegrityTests
             "/bin/", "/obj/", "/node_modules/", "/docs/generated/", "/.git/",
         ];
 
-        return derivedOrVendored.Any(normalized.Contains);
+        return derivedOrVendored.Any(
+            marker => normalized.Contains(marker, StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -744,8 +808,8 @@ public class CitationIntegrityTests
     /// deleted X" stays correct after X goes, so a dated record gets an excuse a
     /// live design surface does not. Matching the SUFFIX rather than the whole
     /// filename is load-bearing — this repository keeps five per-schema records
-    /// named <c>&lt;schema&gt;.CHANGELOG.md</c>, and an exact-name rule left them
-    /// being read as live prose.
+    /// named <c>&lt;schema&gt;.CHANGELOG.md</c>, which an exact-name rule does not
+    /// reach.
     /// </summary>
     private static bool IsDatedRecord(string path)
     {
