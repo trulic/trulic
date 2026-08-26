@@ -1088,6 +1088,21 @@ The surface is closed on the `CalendarDuration.` spelling exactly as the
 `Zone.` one is: those four constructors plus `.text`, and every other member
 there is `TRULIC2110`.
 
+**A measured span cannot be taken apart on the supported surface, and that
+matters more here than for a `Zone`.** `.text` and `==` are the whole of what a
+span-typed value offers, so a rule that measured a span and wants to branch on
+its size has nowhere to go. The component read that would answer —
+`span.Months`, `span.Days` on a `CalendarDuration`-typed VALUE receiver — is
+the same open route a `Zone` value receiver takes: it passes analysis, passes
+the host compiler, and returns the count, because the gate reads the head of the
+path and never sees that spelling. That route is #739, untyped member access,
+which reaches `String`, `Decimal` and `Uuid` the same way, and
+`probes/798-a-measured-span-read-through-its-value-receiver` records it. Two
+things to know before relying on it: `Of(1, 2, 3).Months` is **14**, because
+years are folded into the month count, while `.text` splits them back out as
+`P1Y2M3D`; and a component read on the `CalendarDuration.` PATH spelling —
+`CalendarDuration.Of(1, 2, 3).Months` — is `TRULIC2110`, not the same route.
+
 **MONTHS FIRST, THEN DAYS.** The order is observable, so it is stated. 31
 January plus one month less one day is 27 February in a common year under this
 order and 28 February under the other one, because days-first moves to 30
@@ -1111,12 +1126,26 @@ with the last day the shifted month does have — 29 February in a leap year and
 28 in a common one.
 
 **Rolling over to 1 March is NOT offered, and that is a decision.** No measured
-rule wants it: an anniversary, a notice period and a billing date all want the
-last day of the short month or an outright refusal. A third answer would not
-add a case anybody asked for — it would make every caller choose between two
-answers they do not already understand, on a question they reached by accident.
-The two members above are already the whole decision, and each one's name says
-which it is.
+rule in the domain this language is for wants it: an anniversary, a notice
+period and a billing date all want the last day of the short month or an
+outright refusal. Elsewhere the answer differs — legal age attained on 29
+February rolls to 1 March in England and Wales, in Hong Kong and in several US
+states — so the claim is about the billing-and-contract cases the two members
+were chosen for, not about every rule anyone writes. Adding a third member
+would make every caller of the other two choose between answers they do not
+already understand, on a question they reached by accident; a rule that wants
+the roll-over writes it, and the paragraph after next says how.
+
+**Rolling over is reachable from `plusClamping`.** A clamp is the only way the
+day can shrink, so `clamped.Day < start.Day` says the shift clamped, and the
+roll-over is `clamped.plus(CalendarDuration.Days(1))` from there. That is why
+the third member does not have to exist.
+
+**A NEGATIVE span shifts backwards, and there is no `minus` member.**
+`a.plus(CalendarDuration.Months(-1))` is the month before, through the same
+member and the same policy — the sign is the span's, not the operation's. So
+`a.calendarDurationUntil(b)` is negative in both counts when `b` is earlier than
+`a`, the same convention `a.daysUntil(b)` follows.
 
 **A span whose months are zero is still a span.** `CalendarDuration.Days(1)`
 takes the same members as any other, and there is no day-only shortcut. Counting

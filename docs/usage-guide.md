@@ -29,6 +29,9 @@ This guide walks through Trulic's features in the order you will typically use t
 - [16. Authoring & Refactoring](#16-authoring--refactoring)
 - [17. Migrations](#17-migrations)
   - [17.1 The time types: `DateTime` becomes `Instant`](#171-the-time-types-datetime-becomes-instant)
+  - [17.2 Zones: the host stops pre-computing the calendar](#172-zones-the-host-stops-pre-computing-the-calendar)
+  - [17.3 Time proofs: a window can now be proved](#173-time-proofs-a-window-can-now-be-proved)
+  - [17.4 Going up: a label plus a zone is not always an instant](#174-going-up-a-label-plus-a-zone-is-not-always-an-instant)
   - [17.5 Month arithmetic: the host stops choosing for you](#175-month-arithmetic-the-host-stops-choosing-for-you)
 
 ---
@@ -807,6 +810,24 @@ verify "Active trial expires after 30 days" {
 
 A predicate that conflates "is it time?" with "do the side-effects" would be untestable without a fake clock and a fake state machine.
 
+#### "Thirty days" and "one month" are different types
+
+`30.days` above is a `Duration`: an exact count of ticks, so it means the same
+thing wherever it is added, and a `proof` over it discharges. "One month" is not
+that. It means something only against a calendar, and what it means depends on
+the day it is added to — so it is a `CalendarDuration`, it shifts a `Date` or a
+`DateTime` through `a.plus(span)` or `a.plusClamping(span)` rather than through
+`+`, and a `proof` over any of those reports `Refused`. Keep the `verify` rows:
+they execute.
+
+Write "thirty days" when the rule means thirty days. Write
+`CalendarDuration.Months(1)` when it means the same day next month — and then
+choose between the two members, because 31 January has no same-day next month
+and that is the whole reason there are two. [Language reference
+§3.1](language-reference.md) states the split, the two answers, and the laws
+that do and do not hold. §17.5 is the porting path for a host that was already
+making the choice for you.
+
 #### Related
 
 - `Recurrence` as a first-class value type — distinct concern (what schedules look like as data); see backlog.
@@ -1360,6 +1381,22 @@ refusal, and write which one down.
 7. Expect a `proof` over any of the three members to report `Refused`. A month
    is not a fixed number of days, so no linear term gives the shifted label.
    Keep the `verify` rows: they execute.
+
+**`match served.plus(span) { NoSuchDayInMonth => … }` is not the third option**,
+for the same reason it is not one for `.at(zone)` (§17.4). The match subject
+types to the SUCCESS type, so the arm names nothing and the emitted C# does not
+compile — `probes/798-match-handles-a-calendar-shift` reproduces it, over an
+ordinary rejecting call too, and #860 owns the fix. Propagate the kind to a
+boundary that can answer it, or take `plusClamping` and state the policy. For
+the same reason, bind a shift with a `let` before reading a member off it or
+passing it on: `probes/798-a-rejecting-shift-chained-and-passed` records what
+chaining and argument position do instead.
+
+**Rolling over IS reachable, and you write it yourself.** `plusClamping` then
+`clamped.Day < served.Day` tells you the shift clamped, because a clamp is the
+only way the day can shrink. From there the roll-over is
+`clamped.plus(CalendarDuration.Days(1))`. The language does not offer it as a
+third member, and this is why it does not have to.
 
 **A span never touches an `Instant`.** An instant is a point on the timeline and
 carries no calendar. Project it down with `.in(zone)` first, shift the label,
