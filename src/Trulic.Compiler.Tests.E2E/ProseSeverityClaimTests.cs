@@ -27,12 +27,19 @@ namespace Trulic.Compiler.Tests.E2E;
 /// decline is a member of <see cref="Decline"/>, and every <c>TRULICNNNN</c>
 /// occurrence in the Markdown this repository TRACKS gets exactly one member.
 /// <see cref="EveryCodeMentionInTheTree_IsClassified"/> compares those members
-/// against a count GIT takes, so a narrowing at any altitude — which files this
-/// assembly walks, which of them it declines, fence handling, sentence pairing —
-/// fails that comparison until it is a member with a name. The counts are
-/// recomputed into that assertion's message, so no figure here is hand-taken.
-/// The bound is one edit: a person who narrows the C# walk AND the git pathspec
-/// to match still hides, and nothing here claims otherwise.</para>
+/// against a count GIT takes. Four altitudes are covered by that comparison:
+/// which files this assembly walks, which of them it declines, fence handling,
+/// and sentence pairing. A narrowing at any of them fails the comparison until
+/// it is a member with a name. The counts are recomputed into that assertion's
+/// message, so no figure here is hand-taken.</para>
+///
+/// <para>Where it stops. The two sides are two git questions, and the census
+/// sees a narrowing of either — but a person who narrows BOTH to match hides
+/// from it, and so does anyone who edits the classifier and the git pathspec
+/// together. What holds those apart is that the two questions share no code
+/// carrying an argument, which is a property of how they are written rather
+/// than something the suite checks. Read it as a convention with a cost, not as
+/// a guarantee.</para>
 ///
 /// <para>The corpus boundary is Markdown, and it is a boundary rather than a
 /// decline. A C# comment, a <c>.trulic</c> rationale and a workflow carry code
@@ -56,7 +63,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class ProseSeverityClaimTests
 {
-    private static readonly Regex CodeMention = new(@"TRULIC\d{4}", RegexOptions.Compiled);
+    private static readonly Regex CodeMention = new(@"TRULIC[0-9]{4}", RegexOptions.Compiled);
 
     /// <summary>
     /// The severity words this tree's prose actually uses about a diagnostic
@@ -315,15 +322,21 @@ public class ProseSeverityClaimTests
     /// <see cref="CitationIntegrityTests.TrackedMarkdown"/> asks git for paths
     /// and feeds no number to the census. So a narrowing applied to the walk
     /// leaves the count alone and this sum reddens, and a narrowing applied to
-    /// the count's pathspec leaves the walk alone and this sum reddens. Hiding
-    /// one means writing it twice, in two languages, in two places that do not
-    /// look alike.</para>
+    /// the count's pathspec leaves the walk alone and this sum reddens.</para>
     ///
-    /// <para>What it is not: a proof that no narrowing exists. Both git
-    /// questions live in this repository and a person editing both can still
-    /// move both. The claim is bounded — no SINGLE edit inside this assembly's
-    /// walks, and no single git pathspec, moves numerator and denominator
-    /// together.</para>
+    /// <para>What holds that apart is that the two accessors build their own
+    /// <c>ProcessStartInfo</c> and share no code an argument can enter. That is
+    /// a convention, not a guarantee: a single statement in a helper both called
+    /// once narrowed both at once, and nothing but this arrangement stops it
+    /// being reintroduced. Both invocations also clear <c>GIT_INDEX_FILE</c>,
+    /// <c>GIT_DIR</c> and <c>GIT_WORK_TREE</c>, because an inherited one moves a
+    /// side with no source edit at all.</para>
+    ///
+    /// <para>What it is not: a proof that no narrowing exists. Both questions
+    /// live in this repository, and someone editing both — or editing the C#
+    /// walk and the git pathspec to match — moves numerator and denominator
+    /// together. The census sees a narrowing of one side, and says nothing about
+    /// a narrowing of both.</para>
     ///
     /// <para><see cref="Decline.Untracked"/> is subtracted rather than compared:
     /// a file git does not track is not prose the repository has.
@@ -332,9 +345,9 @@ public class ProseSeverityClaimTests
     /// gate reading an incomplete tree cannot say what it covered.</para>
     ///
     /// <para>Derived, not enumerated (AGENTS.md:82): the rows come from
-    /// <see cref="Decline"/>, so a narrowing at any altitude fails this sum
-    /// until it is a member with a name, and <see cref="Floor"/> gives that
-    /// member a size.</para>
+    /// <see cref="Decline"/>, so a narrowing at one of the four altitudes above
+    /// fails this sum until it is a member with a name, and <see cref="Floor"/>
+    /// gives that member a size.</para>
     /// </summary>
     [Fact]
     public void EveryCodeMentionInTheTree_IsClassified()
@@ -365,8 +378,10 @@ public class ProseSeverityClaimTests
         Assert.True(
             classified == counted,
             $"git counts {counted} code mentions in the Markdown it tracks, and the classifier "
-            + $"accounted for {classified}. A mention no member of `Decline` claims is prose this "
-            + $"gate silently drops.\n{table}");
+            + $"accounted for {classified}.\n\nMost likely: an UNCOMMITTED Markdown edit that "
+            + "adds or removes a code mention. git counts the INDEX, so commit or stash and run "
+            + "again.\n\nOtherwise: a mention no member of `Decline` claims is prose this gate "
+            + $"silently drops.\n{table}");
 
         foreach (var kind in Enum.GetValues<Decline>())
         {

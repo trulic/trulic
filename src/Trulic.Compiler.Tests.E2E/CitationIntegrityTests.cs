@@ -670,7 +670,7 @@ public class CitationIntegrityTests
     ///
     /// <para>This side is editable, and that is the point: a narrowing added
     /// here has to be visible to something, and the something is
-    /// <see cref="TrackedMarkdown"/>. The two are compared by
+    /// <see cref="TrackedCodeMentions"/>. The two are compared by
     /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>,
     /// so a <c>.Where</c> in this method reddens that sum rather than moving
     /// both of its sides at once.</para>
@@ -706,11 +706,52 @@ public class CitationIntegrityTests
     /// <para>Without git this fails rather than falling back to a walk. A
     /// fallback would be the gate choosing its own denominator again.</para>
     /// </summary>
-    internal static IReadOnlySet<string> TrackedMarkdown() =>
-        _trackedMarkdown ??= Git("ls-files", "-z", "--", "*.md")
+    internal static IReadOnlySet<string> TrackedMarkdown()
+    {
+        if (_trackedMarkdown is not null)
+        {
+            return _trackedMarkdown;
+        }
+
+        // Built here rather than in a helper the other question also calls. One
+        // shared invoker is one place to add an argument that reaches both, and
+        // the census's value is that narrowing one question leaves the other
+        // standing. The duplication below is the property.
+        var invocation = new ProcessStartInfo
+        {
+            FileName = "git",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+
+        invocation.ArgumentList.Add("-C");
+        invocation.ArgumentList.Add(GoldenFile.RepoRoot());
+        invocation.ArgumentList.Add("ls-files");
+        invocation.ArgumentList.Add("-z");
+        invocation.ArgumentList.Add("--");
+        invocation.ArgumentList.Add("*.md");
+        PinRepository(invocation.Environment);
+
+        Process started;
+        try
+        {
+            started = Process.Start(invocation)
+                ?? throw new InvalidOperationException("no process was started");
+        }
+        catch (Exception failure) when (failure is System.ComponentModel.Win32Exception
+                                            or InvalidOperationException
+                                            or PlatformNotSupportedException)
+        {
+            throw new Xunit.Sdk.XunitException(
+                NoGit("ls-files", $"could not be run: {failure.Message}"));
+        }
+
+        return _trackedMarkdown = Drain(started, "ls-files")
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Select(relative => Path.GetFullPath(Path.Combine(GoldenFile.RepoRoot(), relative)))
             .ToHashSet(StringComparer.Ordinal);
+    }
 
     private static IReadOnlySet<string>? _trackedMarkdown;
 
@@ -722,20 +763,21 @@ public class CitationIntegrityTests
     /// denominator handed to the classifier as a list is a denominator the
     /// classifier can narrow: both sides then move together and the census
     /// cannot see it. This method yields no paths — those come from
-    /// <see cref="TrackedMarkdown"/>, a different question — so a narrowing has
-    /// to be written twice, once as a git pathspec and once as a C# filter,
-    /// before it hides.</para>
+    /// <see cref="TrackedMarkdown"/> — and the two questions share no code that
+    /// can carry an argument, so no single edit reaches both.</para>
     ///
     /// <para><c>--cached</c> reads the INDEX, so a tracked file deleted from the
-    /// working tree still counts and the classifier's inability to read it
-    /// surfaces as <see cref="ProseSeverityClaimTests.Decline.Missing"/>. The
-    /// cost is real and stated: an UNCOMMITTED Markdown edit that adds or
-    /// removes a code mention makes the index and the working tree disagree, and
-    /// the census reddens until it is committed or stashed. The census measures
-    /// the repository, not the desk.</para>
+    /// working tree still counts and the census reports the shortfall. The cost
+    /// is real: an UNCOMMITTED Markdown edit that adds or removes a code mention
+    /// makes the index and the working tree disagree, and the census reddens
+    /// until it is committed or stashed. That is the likeliest way this gate
+    /// fails, so
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
+    /// names it first. The census measures the repository, not the desk.</para>
     ///
     /// <para><c>-o</c> prints one line per OCCURRENCE rather than per matching
-    /// line, so a sentence naming two codes contributes two.</para>
+    /// line, so a sentence naming two codes contributes two. It is load-bearing:
+    /// without it git counts matching lines and undercounts this tree.</para>
     /// </summary>
     internal static IReadOnlyDictionary<string, int> TrackedCodeMentions()
     {
@@ -744,20 +786,66 @@ public class CitationIntegrityTests
             return _trackedCodeMentions;
         }
 
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        // Built here, not in a shared helper. See TrackedMarkdown.
+        var invocation = new ProcessStartInfo
+        {
+            FileName = "git",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
 
-        foreach (var line in Git("grep", "--cached", "-o", "-e", @"TRULIC[0-9]\{4\}", "--", "*.md")
+        invocation.ArgumentList.Add("-C");
+        invocation.ArgumentList.Add(GoldenFile.RepoRoot());
+        invocation.ArgumentList.Add("grep");
+        invocation.ArgumentList.Add("--cached");
+        invocation.ArgumentList.Add("-o");
+        invocation.ArgumentList.Add("-e");
+        invocation.ArgumentList.Add(@"TRULIC[0-9]\{4\}");
+        invocation.ArgumentList.Add("--");
+        invocation.ArgumentList.Add("*.md");
+        PinRepository(invocation.Environment);
+
+        Process started;
+        try
+        {
+            started = Process.Start(invocation)
+                ?? throw new InvalidOperationException("no process was started");
+        }
+        catch (Exception failure) when (failure is System.ComponentModel.Win32Exception
+                                            or InvalidOperationException
+                                            or PlatformNotSupportedException)
+        {
+            throw new Xunit.Sdk.XunitException(
+                NoGit("grep", $"could not be run: {failure.Message}"));
+        }
+
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var unattributed = new List<string>();
+
+        foreach (var line in Drain(started, "grep")
                      .Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             var separator = line.LastIndexOf(':');
             if (separator <= 0)
             {
+                unattributed.Add(line);
                 continue;
             }
 
             var path = Path.GetFullPath(Path.Combine(GoldenFile.RepoRoot(), line[..separator]));
             counts[path] = counts.TryGetValue(path, out var seen) ? seen + 1 : 1;
         }
+
+        // A line this parse cannot attribute is a mention absent from the
+        // denominator, and a silent drop in the reading of git's own output is
+        // the defect these gates exist to name. `Binary file … matches` is the
+        // shape that reaches here.
+        Assert.True(
+            unattributed.Count == 0,
+            $"`git grep` returned {unattributed.Count} line(s) this parse cannot attribute to a "
+            + "path, so their mentions are missing from the census denominator:\n  "
+            + string.Join("\n  ", unattributed));
 
         Assert.NotEmpty(counts);
         return _trackedCodeMentions = counts;
@@ -766,62 +854,55 @@ public class CitationIntegrityTests
     private static IReadOnlyDictionary<string, int>? _trackedCodeMentions;
 
     /// <summary>
-    /// One git question, passed through verbatim.
+    /// The repository these questions are about, fixed against the environment
+    /// they inherit. <c>GIT_INDEX_FILE</c>, <c>GIT_DIR</c> and
+    /// <c>GIT_WORK_TREE</c> each point git at a different index or repository,
+    /// and an inherited one moves a census side with no source edit at all.
     ///
-    /// <para>The PATHSPEC belongs to the caller, not to this helper. A pathspec
-    /// applied here would reach both questions at once, and the census's whole
-    /// value is that narrowing one of them leaves the other standing.</para>
-    ///
-    /// <para>A git that cannot answer is a decline, and it is delivered as one
-    /// however it fails: an absent executable throws before there is a process
-    /// to have an exit code, so both routes end at the same sentence.</para>
+    /// <para>It takes the ENVIRONMENT, not the invocation. A helper both
+    /// questions call and that can reach <c>ArgumentList</c> is a helper one
+    /// statement can narrow both from — which is how the pathspec escaped once
+    /// already. This one cannot see the arguments.</para>
     /// </summary>
-    private static string Git(params string[] arguments)
+    private static void PinRepository(IDictionary<string, string?> environment)
     {
-        var invocation = new ProcessStartInfo
-        {
-            FileName = "git",
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-        };
-
-        invocation.ArgumentList.Add("-C");
-        invocation.ArgumentList.Add(GoldenFile.RepoRoot());
-        foreach (var argument in arguments)
-        {
-            invocation.ArgumentList.Add(argument);
-        }
-
-        invocation.RedirectStandardError = true;
-
-        string output;
-        string diagnostics;
-        int exit;
-
-        try
-        {
-            using var git = Process.Start(invocation)
-                ?? throw new InvalidOperationException("no process was started");
-            output = git.StandardOutput.ReadToEnd();
-            diagnostics = git.StandardError.ReadToEnd();
-            git.WaitForExit();
-            exit = git.ExitCode;
-        }
-        catch (Exception failure) when (failure is System.ComponentModel.Win32Exception
-                                            or InvalidOperationException
-                                            or PlatformNotSupportedException)
-        {
-            throw new Xunit.Sdk.XunitException(NoGit(arguments, $"could not be run: {failure.Message}"));
-        }
-
-        Assert.True(exit == 0, NoGit(arguments, $"exited {exit}: {diagnostics.Trim()}"));
-        return output;
+        environment.Remove("GIT_INDEX_FILE");
+        environment.Remove("GIT_DIR");
+        environment.Remove("GIT_WORK_TREE");
+        environment.Remove("GIT_COMMON_DIR");
+        environment.Remove("GIT_OBJECT_DIRECTORY");
     }
 
-    private static string NoGit(string[] arguments, string outcome) =>
-        $"`git {string.Join(' ', arguments)}` {outcome}. The prose gates take their population "
-        + "from what the repository tracks, so that no edit inside their own walks can move it. "
-        + "Without git there is no such population and they cannot say what they cover.";
+    /// <summary>
+    /// Read one git process that is ALREADY RUNNING. By the time this is called
+    /// the question has been asked, so this is not a place an argument can
+    /// enter — it decides only how the answer and a failure are read.
+    /// </summary>
+    private static string Drain(Process git, string question)
+    {
+        using (git)
+        {
+            // Both pipes are read concurrently: draining one to the end while
+            // the other fills its buffer deadlocks.
+            var stdout = git.StandardOutput.ReadToEndAsync();
+            var stderr = git.StandardError.ReadToEndAsync();
+            git.WaitForExit();
+
+            var output = stdout.GetAwaiter().GetResult();
+            var diagnostics = stderr.GetAwaiter().GetResult();
+
+            Assert.True(
+                git.ExitCode == 0,
+                NoGit(question, $"exited {git.ExitCode}: {diagnostics.Trim()}"));
+
+            return output;
+        }
+    }
+
+    private static string NoGit(string question, string outcome) =>
+        $"`git {question}` {outcome}. The prose gates take their population from what the "
+        + "repository tracks, so that no edit inside their own walks can move it. Without git "
+        + "there is no such population and they cannot say what they cover.";
 
     /// <summary>
     /// Every comment line in the non-Markdown surfaces — C# comment trivia, and
@@ -950,15 +1031,6 @@ public class CitationIntegrityTests
     /// Exposed because <see cref="ProseSeverityClaimTests"/> asks the same
     /// question of the C# side.
     /// </summary>
-    /// <summary>
-    /// How a project declares itself a test project. Whitespace-tolerant: MSBuild
-    /// reads <c><IsTestProject> true </IsTestProject></c> the same way it reads the tight
-    /// form, and a raw substring match would quietly stop excluding a project
-    /// that was formatted differently.
-    /// </summary>
-    private static readonly Regex TestProjectMarker = new(
-        @"<IsTestProject>\s*true\s*</IsTestProject>", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
     internal static IReadOnlyList<string> TestProjectTrees() =>
         _testProjectTrees ??= Directory
             .EnumerateFiles(Path.Combine(GoldenFile.RepoRoot(), "src"), "*.csproj",
@@ -968,6 +1040,29 @@ public class CitationIntegrityTests
             .ToList();
 
     private static IReadOnlyList<string>? _testProjectTrees;
+
+    /// <summary>
+    /// How a project declares itself a test project, read WIDER than MSBuild
+    /// reads it and deliberately so.
+    ///
+    /// <para>MSBuild does not trim a property value: measured,
+    /// <c>&lt;IsTestProject&gt; true &lt;/IsTestProject&gt;</c> yields
+    /// <c>[ true ]</c> and <c>'$(IsTestProject)' == 'true'</c> is FALSE. So a
+    /// spaced element is not a test project to MSBuild, and this pattern still
+    /// treats it as one.</para>
+    ///
+    /// <para>That direction is the safe one here. Matching wider means a project
+    /// leaves the shipping-source walk, so at worst a real raise site goes
+    /// unread and a prose claim about it lands in
+    /// <see cref="ProseSeverityClaimTests.Decline.NoDeclaredSeverity"/>, which
+    /// is counted. Matching narrower would admit a test project's fabricated
+    /// diagnostics into the severity map — one side of the gate — and nothing
+    /// would report it. A tolerance that fails toward the counted population is
+    /// worth more than one that mirrors MSBuild exactly.</para>
+    /// </summary>
+    private static readonly Regex TestProjectMarker = new(
+        @"<IsTestProject>\s*true\s*</IsTestProject>",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static bool InsideATestProject(string path) =>
         TestProjectTrees().Any(tree => path.StartsWith(tree, StringComparison.Ordinal));
