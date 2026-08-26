@@ -10,7 +10,7 @@ native `compile mutate` over `.trulic` logic.
 |---|---|---|
 | Mutates | C# source of `Trulic.Compiler` | dogfooded `.trulic` modules |
 | Runs | `mutation.yml`, on the triggers derived below | a step in `dotnet-tests.yml`, on the triggers derived below |
-| Can fail the build | not on the score (`thresholds.break` below); the weekly run refuses to publish, and fails, under the fault modes derived below | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
+| Can fail the build | not on the score (`thresholds.break` below); the weekly run refuses to publish under the fault modes derived below | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
 | Catalog | Stryker's, at `"mutation-level": "Standard"` | `MutationOp`, a closed union (ADR-0019) |
 | Published as | the README badge and per-shard table | per-declaration diagnostics; no badge |
 
@@ -246,7 +246,9 @@ ADR-0019 by name. The publish rule above is split between the two: its fault
 modes are the derived block, and what the run then DOES about them — fail the
 aggregate job, annotate each mode, leave the badge alone — is held by
 `MutationWorkflowHonestyTests`, which runs the aggregate's own script over
-synthetic shard reports rather than reading it.
+synthetic shard reports rather than reading it. That class also states the three
+GitHub-owned facts no offline test can take, the cancellation leg among them, so
+the bound on the rule is enumerated there and cited here rather than restated.
 
 **Neither, and knowingly so.** Three gaps are worth naming, because each one
 looks covered:

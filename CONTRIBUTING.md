@@ -199,8 +199,8 @@ gating anything. Run a changed-files sweep locally instead
 An aggregation job runs **weekly** (and on `workflow_dispatch`): the full project
 against the unit suite, but **sharded by source subtree** (a matrix), because a
 single full-project job does not fit GitHub's hard 6h job limit. It sums the
-per-shard reports into one project-wide baseline score and, with a `[skip ci]`
-commit when anything changes, refreshes the README mutation badge and the
+per-shard reports into one project-wide baseline score and, when the run
+qualifies (below), refreshes with a `[skip ci]` commit the README badge and the
 per-shard table there (between the `<!-- mutation-score -->` / `<!-- mutation-shards -->`
 markers).
 

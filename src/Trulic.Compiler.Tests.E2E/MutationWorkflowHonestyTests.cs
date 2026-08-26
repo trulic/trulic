@@ -212,9 +212,9 @@ public class MutationWorkflowHonestyTests
 
         /// <summary>
         /// One shard's report loads and scores nothing — every mutant came back
-        /// <c>CompileError</c>, or Stryker wrote an empty <c>files</c> map. The
-        /// artifact exists, so counting loadable reports still reaches the matrix
-        /// length while that shard's subtree went unmeasured.
+        /// <c>CompileError</c>, or Stryker wrote an empty <c>files</c> map. A
+        /// report that loads is not a measured subtree, so an artifact alone must
+        /// not fill a slot in the expected count.
         /// </summary>
         OneShardScoredNothing,
 
@@ -266,7 +266,7 @@ public class MutationWorkflowHonestyTests
         var shards = ShardNames();
         Assert.True(
             shards.Count > 3,
-            "Two cells drop three shards to leave a partial run, which is only partial while the "
+            "The ThreeShardsMissing cells leave a partial run, which is only partial while the "
                 + "matrix has more than three shards.");
 
         var run = RunAggregate(matrixResult, reports, shards);
