@@ -50,10 +50,6 @@ public class WorkflowCrashDumpTests
         "ci.yml job 'suites' runs `dotnet test`, but a default working directory is set, "
         + "so the create cannot be read";
 
-    private static string MovedByContainer(string key) =>
-        "ci.yml job 'suites' runs `dotnet test`, but the container declares " + key
-        + ", which can move the working directory, so the create cannot be read";
-
     private const string WritesGithubEnv =
         "ci.yml job 'suites' runs `dotnet test`, but a step writes to GITHUB_ENV before "
         + "the tests, so the crash-dump setting cannot be read";
@@ -91,6 +87,26 @@ public class WorkflowCrashDumpTests
             "      - name: Unit Tests\n        env:\n          " + line + "\n        run: dotnet test",
             StringComparison.Ordinal);
 
+    /// <summary>Puts a block on the job, under <c>runs-on</c>.</summary>
+    private static string WithJobBlock(string block) =>
+        CompleteJob.Replace(
+            "    runs-on: ubuntu-latest\n",
+            "    runs-on: ubuntu-latest\n" + block,
+            StringComparison.Ordinal);
+
+    /// <summary>Puts a line on the one step that runs the tests.</summary>
+    private static string WithTestStepLine(string line) =>
+        CompleteJob.Replace(
+            "      - name: Unit Tests\n",
+            "      - name: Unit Tests\n        " + line + "\n",
+            StringComparison.Ordinal);
+
+    private static string Unclassified(string keys) =>
+        "ci.yml job 'suites' runs `dotnet test`, but it declares " + keys
+        + ", which the gate has never classified, so the job cannot be credited. "
+        + "Read each one in WorkflowCrashDumps.RecognizedKeys, or say there why it "
+        + "cannot move the dump";
+
     private static string Report(string yaml) =>
         WorkflowCrashDumps.UncoveredJobReport([("ci.yml", yaml)]);
 
@@ -107,8 +123,8 @@ public class WorkflowCrashDumpTests
     /// </remarks>
     private static readonly Dictionary<string, string[]> PinnedRows = new(StringComparer.Ordinal)
     {
-        ["Job.ContainerHazard"] =
-            ["AContainerVolumeThatCanMoveTheCreate_IsReported", "AContainerWithNoOptions_StaysInsideTheGate"],
+        ["Job.ContainerKeys"] =
+            ["AContainerKeyOnAGatedJob_IsSeenByTheKeyReader", "AContainerVolumeThatCanMoveTheCreate_IsReported"],
         ["Job.Env"] =
             ["AJobThatDisablesCrashDumps_IsReported", "AJobEnvThatAgreesWithTheWorkflow_IsAccepted"],
         ["Job.Keys"] =
@@ -155,10 +171,8 @@ public class WorkflowCrashDumpTests
             ["AContinueOnErrorTestStep_WithAnUnconditionalUpload_IsAccepted", "AContinueOnErrorTestStep_WithAFailureUpload_IsReported"],
         ["ConditionsThatSurviveAFailure"] =
             ["AnUploadThatRunsAfterAFailedStep_IsAccepted", "AnUploadThatSkipsFailedRuns_IsReported"],
-        ["ContainerHazard"] =
-            ["AContainerWithNoOptions_StaysInsideTheGate", "AContainerVolumeThatCanMoveTheCreate_IsReported"],
-        ["ContainerKeysThatKeepTheWorkspace"] =
-            ["AContainerWithNoOptions_StaysInsideTheGate", "AContainerOptionThatCanMoveTheCreate_IsReported"],
+        ["ContainerKeysOf"] =
+            ["AContainerKeyOnAGatedJob_IsSeenByTheKeyReader", "AContainerWithNoOptions_StaysInsideTheGate"],
         ["DefaultWorkingDirectory"] =
             ["AWorkingDirectoryOnTheWorkflow_IsReported", "AWorkingDirectoryOnTheJob_IsReported"],
         ["ContinuesOnError"] =
@@ -195,8 +209,24 @@ public class WorkflowCrashDumpTests
             ["ABackslashContinuationDoesNotHideTheCommand"],
         ["KeysOf"] =
             ["EveryKeyOnAGatedJob_IsReadOrDismissed", "CommittedWorkflow_ParsesEveryJobItDeclares"],
+        ["KeysByGatedJob"] =
+            ["EveryGatedJob_GivesTheReaderAtLeastOneKey", "EveryKeyOnAGatedJob_IsReadOrDismissed"],
+        ["SurfaceKeys"] =
+            ["AContainerKeyOnAGatedJob_IsSeenByTheKeyReader", "EveryKeyTheGateHasNeverClassified_IsNamed"],
+        ["Disposition.ReadByTheGate"] =
+            ["EveryDismissalIsKeptByACommittedGatedJob", "TheProvenSet_IsExactly"],
+        ["Disposition.Reason"] =
+            ["EveryEntryInTheProvenSet_NamesASurfaceAndAnswers", "EveryKeyOnAGatedJob_IsReadOrDismissed"],
+        ["Read"] =
+            ["EveryDismissalIsKeptByACommittedGatedJob", "EveryEntryInTheProvenSet_NamesASurfaceAndAnswers"],
+        ["Dismissed"] =
+            ["EveryDismissalIsKeptByACommittedGatedJob", "EveryEntryInTheProvenSet_NamesASurfaceAndAnswers"],
         ["KeysOnGatedJobs"] =
-            ["EveryKeyOnAGatedJob_IsReadOrDismissed", "CommittedWorkflows_GiveTheGateAtLeastOneJobToCheck"],
+            ["EveryKeyOnAGatedJob_IsReadOrDismissed", "AJobThatEnablesCrashDumpsItself_StillContributesItsKeys"],
+        ["RecognizedKeys"] =
+            ["AJobKeyTheGateHasNeverClassified_IsRefused", "TheProvenSet_IsExactly"],
+        ["Unclassified"] =
+            ["AStepKeyTheGateHasNeverClassified_IsRefused", "EveryKeyTheGateHasNeverClassified_IsNamed"],
         ["LastTestStep"] =
             ["UploadBeforeTheTestStep_IsReported", "CompleteJob_IsNotReported"],
         ["Lines"] =
@@ -255,41 +285,53 @@ public class WorkflowCrashDumpTests
 
 
     /// <summary>
-    /// Every key the committed gated jobs and their steps declare, and what
-    /// the gate does about it. The left side is read from the workflow files.
+    /// Each member of the schema reader, and the tests that pin it. The reader
+    /// that answers what the schema says is under the same discipline as the
+    /// reader that answers what a workflow says.
     /// </summary>
-    /// <remarks>
-    /// The member table asks the reader about itself, so it cannot see a key
-    /// the reader never mentions. This table takes its keys from the files
-    /// instead. A key nobody has read about still has to be answered.
-    /// <para>
-    /// It sees the keys this repo uses, and no others. That is narrower than
-    /// GitHub's schema, and it is a real source rather than a remembered one.
-    /// </para>
-    /// </remarks>
-    private static readonly Dictionary<string, string> KeysOnGatedJobs = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, string[]> PinnedSchemaRows = new(StringComparer.Ordinal)
     {
-        ["job:if"] = "skips the whole job (a draft pull request, or an event "
-            + "the job does not run on); a job that does not run writes no "
-            + "dump, so this cannot move one",
-        ["job:permissions"] = "grants token scopes, and moves no file",
-        ["job:runs-on"] = "picks the runner; the create is read as literal text, never run (#833)",
-        ["job:steps"] = "read: the steps are the gate's subject",
-        ["job:strategy"] = "expands the matrix; each cell runs these same steps",
-        ["step:env"] = "read: the dump name and the switch are read at this scope",
-        ["step:id"] = "names the step for a later reference",
-        ["step:if"] = "read: the upload condition, and the create must carry none",
-        ["step:name"] = "display only",
-        ["step:run"] = "read: the create command, and the `dotnet test` match",
-        ["step:timeout-minutes"] = "marks the step failed on timeout, which `failure()` covers",
-        ["step:uses"] = "read: the upload action",
-        ["step:with"] = "read: the upload path",
-        ["step:working-directory"] = "read: refused, because the create cannot be followed",
+        ["SourceUrl"] =
+            ["TheVendoredSchema_HasNotGoneStale"],
+        ["FetchedOn"] =
+            ["TheVendoredSchema_HasNotGoneStale"],
+        ["Digest"] =
+            ["TheVendoredSchema_IsTheCopyThatWasReviewed"],
+        ["StaleAfterDays"] =
+            ["TheVendoredSchema_HasNotGoneStale"],
+        ["Surfaces"] =
+            ["TheVendoredSchema_DefinesTheseKeys", "EverySurfaceTheSchemaIsReadAt_ClosesItsKeyList"],
+        ["CopyOnDisk"] =
+            ["TheVendoredSchema_IsTheCopyThatWasReviewed", "TheVendoredSchema_DefinesTheseKeys"],
+        ["DigestOnDisk"] =
+            ["TheVendoredSchema_IsTheCopyThatWasReviewed"],
+        ["AgeInDays"] =
+            ["TheVendoredSchema_HasNotGoneStale"],
+        ["DeclaredKeys"] =
+            ["TheVendoredSchema_DefinesTheseKeys", "TheSchemaAxis_ReachesBothAnswers"],
+        ["SurfacesThatAcceptAnyOtherKey"] =
+            ["EverySurfaceTheSchemaIsReadAt_ClosesItsKeyList"],
+        ["JobForms"] =
+            ["TheSchemaAllowsTheseJobForms"],
+        ["UnnamedForm"] =
+            ["TheSchemaAllowsTheseJobForms"],
+        ["Alternatives"] =
+            ["TheSchemaAllowsTheseJobForms"],
+        ["DefinitionName"] =
+            ["TheSchemaAllowsTheseJobForms"],
+        ["Properties"] =
+            ["TheVendoredSchema_DefinesTheseKeys"],
+        ["Node"] =
+            ["TheVendoredSchema_DefinesTheseKeys", "EverySurfaceTheSchemaIsReadAt_ClosesItsKeyList"],
     };
 
     private static string ReaderSource() =>
         File.ReadAllText(Path.Combine(
             GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "WorkflowCrashDumps.cs"));
+
+    private static string SchemaReaderSource() =>
+        File.ReadAllText(Path.Combine(
+            GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "WorkflowSchema.cs"));
 
     // ---- The committed workflows ---------------------------------------------
 
@@ -412,6 +454,35 @@ public class WorkflowCrashDumpTests
     }
 
     /// <summary>
+    /// Every member the schema reader declares carries a row.
+    /// </summary>
+    /// <remarks>
+    /// Same default as the reader beside it: a member is in the table on the
+    /// day it is written, and it leaves only by being deleted. A reader with no
+    /// such gate can grow a member that decides something and is pinned by
+    /// nothing.
+    /// </remarks>
+    [Fact]
+    public void EveryMemberOfTheSchemaReaderIsPinned()
+    {
+        var declared = WorkflowReaderSurface.DeclaredMembers(SchemaReaderSource());
+
+        var loose = declared.Where(name => !PinnedSchemaRows.ContainsKey(name)).ToList();
+        Assert.True(
+            loose.Count == 0,
+            "The schema reader declares these members, and nothing pins them: "
+                + string.Join(", ", loose)
+                + ". Add a row to PinnedSchemaRows naming the tests that pin each one.");
+
+        var stale = PinnedSchemaRows.Keys.Where(name => !declared.Contains(name))
+            .OrderBy(name => name, StringComparer.Ordinal).ToList();
+        Assert.True(
+            stale.Count == 0,
+            "These rows name a member the schema reader no longer has: "
+                + string.Join(", ", stale) + ". Remove it, or restore the member.");
+    }
+
+    /// <summary>
     /// A row that names a test which does not exist pins nothing.
     /// </summary>
     [Fact]
@@ -422,7 +493,7 @@ public class WorkflowCrashDumpTests
             .Select(method => method.Name)
             .ToHashSet(StringComparer.Ordinal);
 
-        var missing = PinnedRows
+        var missing = PinnedRows.Concat(PinnedSchemaRows)
             .SelectMany(row => row.Value.Select(test => (row.Key, test)))
             .Where(entry => !declared.Contains(entry.test))
             .Select(entry => entry.Key + " -> " + entry.test)
@@ -434,12 +505,14 @@ public class WorkflowCrashDumpTests
     }
 
     /// <summary>
-    /// Every key the committed gated jobs declare has an answer in the table.
+    /// Every key the committed gated jobs declare is in the proven set.
     /// </summary>
     /// <remarks>
     /// This fails when a gated job grows a key nobody has classified. The
     /// answer is one line, and it forces the question that matters. Can this
-    /// key move the dump, or stop it being written?
+    /// key move the dump, or stop it being written? The left side is read from
+    /// the workflow files, and the right side is the reader's own set, so a
+    /// key nobody has read about still has to be answered.
     /// </remarks>
     [Fact]
     public void EveryKeyOnAGatedJob_IsReadOrDismissed()
@@ -449,20 +522,161 @@ public class WorkflowCrashDumpTests
 
         Assert.NotEmpty(declared);
 
-        var unanswered = declared.Where(key => !KeysOnGatedJobs.ContainsKey(key)).ToList();
+        var unanswered = declared.Where(key => !WorkflowCrashDumps.RecognizedKeys.ContainsKey(key)).ToList();
         Assert.True(
             unanswered.Count == 0,
-            "A gated job or step declares these keys, and the table does not answer them: "
-                + string.Join(", ", unanswered)
-                + ". Say what the gate does about each: read it, or say why it cannot "
-                + "move the dump.");
+            "A gated job or step declares these keys, and the proven set does not answer "
+                + "them: " + string.Join(", ", unanswered)
+                + ". Say what the gate does about each in WorkflowCrashDumps.RecognizedKeys: "
+                + "read it, or say why it cannot move the dump.");
+    }
 
-        var gone = KeysOnGatedJobs.Keys.Where(key => !declared.Contains(key))
-            .OrderBy(key => key, StringComparer.Ordinal).ToList();
+    /// <summary>
+    /// Every gated job gives the key reader at least one key.
+    /// </summary>
+    /// <remarks>
+    /// The thing this guards is one job: a job is where the reader can stop
+    /// reading. A count over a file, or over the corpus, stays non-empty while
+    /// one of its jobs is dark.
+    /// <para>
+    /// The two selections must also agree. A job the report judges and the key
+    /// reader skips is a job whose keys nobody classifies.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void EveryGatedJob_GivesTheReaderAtLeastOneKey()
+    {
+        var workflows = WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot());
+        var byJob = WorkflowCrashDumps.KeysByGatedJob(workflows);
+
+        Assert.NotEmpty(byJob);
+
+        foreach (var (job, keys) in byJob)
+        {
+            Assert.True(
+                keys.Count > 0,
+                job + " is gated, and the key reader takes no key off it. The key reader "
+                    + "stopped reading that job.");
+        }
+
         Assert.True(
-            gone.Count == 0,
-            "The table answers these keys, and no gated job declares them any more: "
-                + string.Join(", ", gone) + ". Remove the row.");
+            WorkflowCrashDumps.GatedJobs(workflows)
+                .SequenceEqual(byJob.Select(entry => entry.Job), StringComparer.Ordinal),
+            "The gate judges one set of jobs and the key reader reads another.\n"
+                + "judged: " + string.Join(", ", WorkflowCrashDumps.GatedJobs(workflows)) + "\n"
+                + "read: " + string.Join(", ", byJob.Select(entry => entry.Job)));
+    }
+
+    /// <summary>
+    /// A dismissal is kept by a committed workflow that needs it. One that no
+    /// gated job declares any more is stale, and stale is how the set grows
+    /// into the hand-kept list this gate exists not to be.
+    /// </summary>
+    /// <remarks>
+    /// The keys the reader reads are exempt: they are answered by the reader
+    /// rather than by a file. So is the container surface, because no committed
+    /// gated job declares a container, so no file can keep it.
+    /// </remarks>
+    [Fact]
+    public void EveryDismissalIsKeptByACommittedGatedJob()
+    {
+        var declared = WorkflowCrashDumps.KeysOnGatedJobs(
+            WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot()));
+
+        var stale = WorkflowCrashDumps.RecognizedKeys
+            .Where(entry => !entry.Value.ReadByTheGate)
+            .Where(entry => !entry.Key.StartsWith("container:", StringComparison.Ordinal))
+            .Select(entry => entry.Key)
+            .Where(key => !declared.Contains(key))
+            .OrderBy(key => key, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            stale.Count == 0,
+            "The proven set dismisses these keys, and no gated job declares them any "
+                + "more: " + string.Join(", ", stale) + ". Remove the entry.");
+    }
+
+    /// <summary>
+    /// The proven set is exactly this, and it is not empty. A set that grew
+    /// silently would refuse less each time it grew, and a refusal that refuses
+    /// nothing passes whatever it is handed.
+    /// </summary>
+    /// <remarks>
+    /// Adding a key here is the deliberate act the gate is asking for. The
+    /// reason lives beside the key in the reader, where it is reviewed.
+    /// <para>
+    /// Both halves are pinned. A key marked read is exempt from the guard that
+    /// keeps a dismissal honest, so which keys carry that mark is as much the
+    /// contract as which keys are in the set at all.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void TheProvenSet_IsExactly()
+    {
+        string[] expected =
+        [
+            "container:credentials", "container:env", "container:image",
+            "job:container", "job:defaults", "job:env", "job:if", "job:permissions",
+            "job:runs-on", "job:steps", "job:strategy",
+            "step:continue-on-error", "step:env", "step:id", "step:if", "step:name",
+            "step:run", "step:timeout-minutes", "step:uses", "step:with",
+            "step:working-directory",
+        ];
+
+        string[] expectedRead =
+        [
+            "job:container", "job:defaults", "job:env", "job:steps",
+            "step:continue-on-error", "step:env", "step:if", "step:run", "step:uses",
+            "step:with", "step:working-directory",
+        ];
+
+        var actual = WorkflowCrashDumps.RecognizedKeys.Keys
+            .OrderBy(key => key, StringComparer.Ordinal).ToList();
+
+        Assert.NotEmpty(actual);
+        Assert.True(
+            expected.SequenceEqual(actual, StringComparer.Ordinal),
+            "The proven set no longer holds exactly the keys this test pins. A key enters "
+                + "it by being read, or by reaching a committed gated job and being "
+                + "dismissed with a reason. Name it here when it does.\n"
+                + "pinned: " + string.Join(", ", expected) + "\n"
+                + "actual: " + string.Join(", ", actual));
+
+        var read = WorkflowCrashDumps.RecognizedKeys
+            .Where(entry => entry.Value.ReadByTheGate)
+            .Select(entry => entry.Key)
+            .OrderBy(key => key, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(read);
+        Assert.True(
+            expectedRead.SequenceEqual(read, StringComparer.Ordinal),
+            "The gate reads a different set of keys than this test pins. Marking a key read "
+                + "exempts it from EveryDismissalIsKeptByACommittedGatedJob, so say here "
+                + "which keys carry that mark.\n"
+                + "pinned: " + string.Join(", ", expectedRead) + "\n"
+                + "actual: " + string.Join(", ", read));
+    }
+
+    /// <summary>
+    /// Every entry names a surface the gate reads and says what it does. An
+    /// entry with no reason answers nothing.
+    /// </summary>
+    [Fact]
+    public void EveryEntryInTheProvenSet_NamesASurfaceAndAnswers()
+    {
+        foreach (var (key, answer) in WorkflowCrashDumps.RecognizedKeys)
+        {
+            Assert.True(
+                key.StartsWith("job:", StringComparison.Ordinal)
+                || key.StartsWith("step:", StringComparison.Ordinal)
+                || key.StartsWith("container:", StringComparison.Ordinal),
+                key + " names no surface the gate reads.");
+
+            Assert.False(
+                string.IsNullOrWhiteSpace(answer.Reason), key + " carries no reason.");
+        }
     }
 
     // ---- Rule 1: the workflow must enable crash dumps ------------------------
@@ -897,7 +1111,7 @@ public class WorkflowCrashDumpTests
             StringComparison.Ordinal);
 
         Assert.NotEqual(CompleteJob, yaml);
-        Assert.Equal(MovedByContainer("options"), Report(yaml));
+        Assert.Equal(Unclassified("container:options"), Report(yaml));
     }
 
     // ---- A scope the gate cannot read is refused -----------------------------
@@ -1021,7 +1235,7 @@ public class WorkflowCrashDumpTests
             StringComparison.Ordinal);
 
         Assert.NotEqual(CompleteJob, yaml);
-        Assert.Equal(MovedByContainer("volumes"), Report(yaml));
+        Assert.Equal(Unclassified("container:volumes"), Report(yaml));
     }
 
     /// <summary>
@@ -1533,5 +1747,329 @@ public class WorkflowCrashDumpTests
             """;
 
         Assert.StartsWith("ci.yml cannot be read as YAML:", Report(yaml), StringComparison.Ordinal);
+    }
+
+    // ---- A key outside the proven set is refused -----------------------------
+
+    /// <summary>
+    /// A job key the gate has never classified refuses the job. The gate reads
+    /// a small set of keys; everything else could move the dump for all it
+    /// knows, so it cannot credit a job that declares one.
+    /// </summary>
+    /// <remarks>
+    /// These are real workflow keys this repo does not use. The refusal needs
+    /// no copy of the workflow schema, because it does not need to know what
+    /// they mean. It needs to know it has never classified them.
+    /// </remarks>
+    [Theory]
+    [InlineData("    needs: build\n", "job:needs")]
+    [InlineData("    outputs:\n      dump: dumps\n", "job:outputs")]
+    [InlineData("    concurrency: dumps\n", "job:concurrency")]
+    [InlineData("    environment: production\n", "job:environment")]
+    [InlineData("    services:\n      db:\n        image: postgres\n", "job:services")]
+    [InlineData("    snapshot:\n      name: dumps\n", "job:snapshot")]
+    [InlineData("    a-key-the-schema-does-not-define: 1\n", "job:a-key-the-schema-does-not-define")]
+    public void AJobKeyTheGateHasNeverClassified_IsRefused(string block, string key)
+    {
+        var yaml = WithJobBlock(block);
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(Unclassified(key), Report(yaml));
+    }
+
+    /// <summary>
+    /// A step key the gate has never classified refuses the job the same way.
+    /// </summary>
+    [Theory]
+    [InlineData("shell: bash", "step:shell")]
+    [InlineData("parallel: []", "step:parallel")]
+    [InlineData("a-key-the-schema-does-not-define: 1", "step:a-key-the-schema-does-not-define")]
+    public void AStepKeyTheGateHasNeverClassified_IsRefused(string line, string key)
+    {
+        var yaml = WithTestStepLine(line);
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(Unclassified(key), Report(yaml));
+    }
+
+    /// <summary>
+    /// Every unclassified key is named, not just the first. A report that
+    /// stopped at one would send whoever reads it back for another round.
+    /// </summary>
+    [Fact]
+    public void EveryKeyTheGateHasNeverClassified_IsNamed()
+    {
+        var yaml = WithTestStepLine("shell: bash").Replace(
+            "    runs-on: ubuntu-latest\n",
+            "    runs-on: ubuntu-latest\n    needs: build\n",
+            StringComparison.Ordinal);
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(Unclassified("job:needs, step:shell"), Report(yaml));
+    }
+
+    /// <summary>
+    /// A container key is reported by the key reader too, so the external side
+    /// sees the container surface rather than only the job and its steps.
+    /// </summary>
+    [Fact]
+    public void AContainerKeyOnAGatedJob_IsSeenByTheKeyReader()
+    {
+        var yaml = WithJobBlock(
+            "    container:\n"
+            + "      image: mcr.microsoft.com/dotnet/sdk:9.0\n"
+            + "      volumes:\n"
+            + "        - /tmp/elsewhere:/__w/trulic/trulic\n");
+
+        var keys = WorkflowCrashDumps.KeysOnGatedJobs([("ci.yml", yaml)]);
+
+        Assert.Contains("container:image", keys);
+        Assert.Contains("container:volumes", keys);
+    }
+
+    /// <summary>
+    /// A job that enables crash dumps itself still contributes its keys. It is
+    /// judged by the same rules, so reading keys at workflow scope alone would
+    /// hide every key it declares.
+    /// </summary>
+    [Fact]
+    public void AJobThatEnablesCrashDumpsItself_StillContributesItsKeys()
+    {
+        var yaml = CompleteJob
+            .Replace("  DOTNET_DbgEnableMiniDump: '1'\n", "", StringComparison.Ordinal)
+            .Replace(
+                "    runs-on: ubuntu-latest\n",
+                "    runs-on: ubuntu-latest\n    env:\n"
+                    + "      DOTNET_DbgEnableMiniDump: '1'\n    snapshot:\n      name: dumps\n",
+                StringComparison.Ordinal);
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Contains("job:snapshot", WorkflowCrashDumps.KeysOnGatedJobs([("ci.yml", yaml)]));
+    }
+
+    // ---- The vendored schema: a key the schema grows is noticed --------------
+
+    /// <summary>
+    /// The copy on disk is the one that was reviewed. A hand edit to it fails
+    /// here, which is what keeps it from becoming a kept list.
+    /// </summary>
+    /// <remarks>
+    /// A refresh changes this digest deliberately, and the arrival pin below is
+    /// then what names each key the refresh brought in.
+    /// </remarks>
+    [Fact]
+    public void TheVendoredSchema_IsTheCopyThatWasReviewed()
+    {
+        Assert.Equal(WorkflowSchema.Digest, WorkflowSchema.DigestOnDisk());
+    }
+
+    /// <summary>
+    /// Every key the vendored schema defines, at the five surfaces it is read
+    /// at. A refresh that brings a key in fails here and names it, which is the
+    /// whole point of holding a copy.
+    /// </summary>
+    /// <remarks>
+    /// The left side is a pin and the right side is read out of the copy, so
+    /// this cannot pass by both sides moving together. It says nothing about a
+    /// key the schema added after the copy was taken; the age bound below is
+    /// what bounds that. It says nothing at all about a key GitHub ships that
+    /// SchemaStore has not transcribed.
+    /// </remarks>
+    [Fact]
+    public void TheVendoredSchema_DefinesTheseKeys()
+    {
+        string[] expected =
+        [
+            "container:credentials", "container:env", "container:image",
+            "container:options", "container:ports", "container:volumes",
+            "job:concurrency", "job:container", "job:continue-on-error",
+            "job:defaults", "job:env", "job:environment", "job:if", "job:name",
+            "job:needs", "job:outputs", "job:permissions", "job:runs-on",
+            "job:services", "job:snapshot", "job:steps", "job:strategy",
+            "job:timeout-minutes", "reusable-job:concurrency", "reusable-job:if",
+            "reusable-job:name", "reusable-job:needs", "reusable-job:permissions",
+            "reusable-job:secrets", "reusable-job:strategy", "reusable-job:uses",
+            "reusable-job:with", "step:background", "step:cancel",
+            "step:continue-on-error", "step:env", "step:id", "step:if", "step:name",
+            "step:parallel", "step:run", "step:shell", "step:timeout-minutes",
+            "step:uses", "step:wait", "step:wait-all", "step:with",
+            "step:working-directory", "workflow:concurrency", "workflow:defaults",
+            "workflow:env", "workflow:jobs", "workflow:name", "workflow:on",
+            "workflow:permissions", "workflow:run-name",
+        ];
+
+        var actual = WorkflowSchema.DeclaredKeys();
+
+        Assert.NotEmpty(actual);
+        Assert.True(
+            expected.SequenceEqual(actual, StringComparer.Ordinal),
+            "The vendored schema defines a different key set than this test pins. Each "
+                + "difference is a key the schema added, removed or renamed, which is not "
+                + "always a key GitHub moved. Say what the gate does about each new one, "
+                + "then name it here.\n"
+                + "added: " + string.Join(", ", actual.Except(expected, StringComparer.Ordinal)) + "\n"
+                + "gone: " + string.Join(", ", expected.Except(actual, StringComparer.Ordinal)));
+    }
+
+    /// <summary>
+    /// The job forms the schema allows, and the two the key reader visits.
+    /// </summary>
+    /// <remarks>
+    /// A third form carries keys nobody here has classified, and it would reach
+    /// none of the checks above: its definition is not one of the paths the
+    /// reader walks, so every key pin stays green while the form is unvisited.
+    /// </remarks>
+    [Fact]
+    public void TheSchemaAllowsTheseJobForms()
+    {
+        string[] expected = ["normalJob", "reusableWorkflowCallJob"];
+
+        var actual = WorkflowSchema.JobForms();
+
+        Assert.True(
+            expected.SequenceEqual(actual, StringComparer.Ordinal),
+            "The schema allows a different set of job forms than this test pins. A new form "
+                + "is a surface nothing here reads. Add it to WorkflowSchema.Surfaces and "
+                + "name it here.\n"
+                + "pinned: " + string.Join(", ", expected) + "\n"
+                + "allowed: " + string.Join(", ", actual));
+    }
+
+    /// <summary>
+    /// Each surface closes its key list, so the pin above is the whole set at
+    /// that surface rather than a sample of it.
+    /// </summary>
+    /// <remarks>
+    /// A surface that starts accepting any other key makes the arrival check
+    /// weaker without changing a key. That change is silent, so it is asserted.
+    /// Closing means both halves: <c>additionalProperties: false</c>, and no
+    /// family of keys matched by pattern, which names nothing to read.
+    /// </remarks>
+    [Fact]
+    public void EverySurfaceTheSchemaIsReadAt_ClosesItsKeyList()
+    {
+        var open = WorkflowSchema.SurfacesThatAcceptAnyOtherKey();
+
+        Assert.True(
+            open.Count == 0,
+            "These surfaces no longer close their key list: " + string.Join(", ", open)
+                + ". Either additionalProperties stopped being false, or the surface now "
+                + "matches a family of keys by pattern, and a pattern names no key to read. "
+                + "The key pin is a sample there, not the whole set, and the arrival check "
+                + "promises less than it reads. Say so, or read the surface another way.");
+    }
+
+    /// <summary>
+    /// The copy has an age, and it must be able to fail. Nothing here fetches
+    /// the live schema, so this is the only thing that can notice the copy has
+    /// stopped being current.
+    /// </summary>
+    /// <remarks>
+    /// It fires on the clock rather than on a change, which is the honest bound
+    /// on an offline copy: it cannot say the copy is right, only that it is not
+    /// old. The remedy is in the message, and it is two commands.
+    /// </remarks>
+    [Fact]
+    public void TheVendoredSchema_HasNotGoneStale()
+    {
+        var age = WorkflowSchema.AgeInDays();
+
+        // A future date makes the copy young forever, so the one offline check
+        // on staleness would answer nothing until that date arrived.
+        Assert.True(
+            age >= 0,
+            "The vendored workflow schema records a fetch date " + -age + " days in the "
+                + "future. Set WorkflowSchema.FetchedOn to the day it was fetched.");
+
+        Assert.True(
+            age <= WorkflowSchema.StaleAfterDays,
+            "The vendored workflow schema was fetched " + age + " days ago, and it may "
+                + "no longer be what SchemaStore publishes. Refresh it:\n"
+                + "  curl -sSL " + WorkflowSchema.SourceUrl
+                + " -o src/Trulic.Compiler.Tests.E2E/WorkflowSchema/github-workflow.json\n"
+                + "  sha256sum src/Trulic.Compiler.Tests.E2E/WorkflowSchema/github-workflow.json\n"
+                + "Then set WorkflowSchema.FetchedOn and WorkflowSchema.Digest, and answer "
+                + "whatever TheVendoredSchema_DefinesTheseKeys names.");
+    }
+
+    /// <summary>
+    /// The keys the schema defines at the three surfaces the gate refuses on.
+    /// The axis comes from the schema, not from the reader, so it carries keys
+    /// the reader has never mentioned.
+    /// </summary>
+    /// <remarks>
+    /// The workflow and reusable-job surfaces are left out because the gate
+    /// refuses on neither: it reads no workflow key by name, and a job calling
+    /// a reusable workflow carries no steps, so it is never gated.
+    /// </remarks>
+    public static TheoryData<string> SchemaKeysOnARefusingSurface()
+    {
+        var data = new TheoryData<string>();
+        foreach (var key in WorkflowSchema.DeclaredKeys().Where(RefusingSurface))
+        {
+            data.Add(key);
+        }
+
+        return data;
+    }
+
+    private static bool RefusingSurface(string key) =>
+        key.StartsWith("job:", StringComparison.Ordinal)
+        || key.StartsWith("step:", StringComparison.Ordinal)
+        || key.StartsWith("container:", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Every key the schema defines at a refusing surface is classified, or the
+    /// gate refuses a job that declares it. Neither answer requires knowing
+    /// what the key means.
+    /// </summary>
+    /// <remarks>
+    /// This is #846's acceptance read literally: the cases come from a
+    /// specification outside this repo rather than from the code under test, so
+    /// a key the reader has never mentioned still gets asked about.
+    /// <para>
+    /// Each case plants the key on the gated job and asks what the gate does
+    /// with that key. It does not build the step form the schema would require
+    /// for the key: <c>parallel</c>, <c>wait</c> and <c>cancel</c> are step
+    /// kinds of their own, and a job whose tests run inside one is not gated at
+    /// all (#847).
+    /// </para>
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(SchemaKeysOnARefusingSurface))]
+    public void EveryKeyTheSchemaDefinesOnARefusingSurface_IsClassifiedOrRefusedOnSight(string key)
+    {
+        if (WorkflowCrashDumps.RecognizedKeys.TryGetValue(key, out var answer))
+        {
+            Assert.False(
+                string.IsNullOrWhiteSpace(answer.Reason),
+                key + " is in the proven set and says nothing about what the gate does.");
+            return;
+        }
+
+        var surface = key.Split(':', 2);
+        var yaml = surface[0] switch
+        {
+            "job" => WithJobBlock("    " + surface[1] + ": 'x'\n"),
+            "step" => WithTestStepLine(surface[1] + ": 'x'"),
+            _ => WithJobBlock("    container:\n      image: sdk\n      "
+                + surface[1] + ": 'x'\n"),
+        };
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(Unclassified(key), Report(yaml));
+    }
+
+    /// <summary>
+    /// The axis above reaches the refusal. A schema whose every key happened to
+    /// be classified would run the theory and assert nothing about refusing.
+    /// </summary>
+    [Fact]
+    public void TheSchemaAxis_ReachesBothAnswers()
+    {
+        var keys = WorkflowSchema.DeclaredKeys().Where(RefusingSurface).ToList();
+
+        Assert.Contains(keys, WorkflowCrashDumps.RecognizedKeys.ContainsKey);
+        Assert.Contains(keys, key => !WorkflowCrashDumps.RecognizedKeys.ContainsKey(key));
     }
 }
