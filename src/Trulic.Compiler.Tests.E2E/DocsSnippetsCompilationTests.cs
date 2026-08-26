@@ -24,6 +24,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>compile check</c> and still fail to build — which is how #586 shipped a
 /// language-reference guard example whose generated pattern Roslyn rejected.
 /// </para>
+/// <para>
+/// A block that SHOWS a refused program inverts the gate with a
+/// <c>fails &lt;CODE&gt;</c> flag: it must raise that code, and a block that
+/// analyses clean fails here. That is how a doc demonstrates a rule the build
+/// enforces instead of asserting it in prose nothing re-reads (#859).
+/// </para>
 /// </summary>
 public class DocsSnippetsCompilationTests
 {
@@ -49,6 +55,24 @@ public class DocsSnippetsCompilationTests
                 }
 
                 checkedCount++;
+                if (snippet.DemonstratedFailure is { } demonstrated)
+                {
+                    var raised = DocSnippetChecker.Diagnose(snippet.Code)
+                        .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+                        .ToList();
+                    if (raised.Exists(d => d.Code == demonstrated))
+                        continue;
+
+                    failures.AppendLine(
+                        $"{snippet.RelativePath}: block #{snippet.BlockIndex} (opens at line {snippet.StartLine}) "
+                        + $"claims to demonstrate {demonstrated} and does not raise it.");
+                    foreach (var d in raised)
+                        failures.AppendLine($"    {d.Code} @ {d.Location.Line}:{d.Location.Column}: {d.Message}");
+                    if (raised.Count == 0)
+                        failures.AppendLine("    (the snippet analyses clean)");
+                    continue;
+                }
+
                 var fatal = DocSnippetChecker.Check(snippet.Code);
                 if (fatal.Count == 0)
                     continue;
@@ -109,6 +133,68 @@ public class DocsSnippetsCompilationTests
     {
         var (module, _) = TrulicParser.TryParse(DocSnippetChecker.Prepare(snippet.Code));
         return $"{snippet.RelativePath}#{module?.Name ?? "<unparseable>"}";
+    }
+
+    /// <summary>
+    /// The doc locations that carry a <c>fails &lt;CODE&gt;</c> flag, pinned
+    /// exactly, for the same reason as the emit-gated set: the gate is opt-in
+    /// per block, so a flag lost to an edit turns a demonstration back into an
+    /// unread assertion without failing anything.
+    /// </summary>
+    private static readonly string[] ExpectedFailureDemonstrations =
+    [
+        "docs/language-reference.md#Docs.UndemonstratedRefusal",
+    ];
+
+    [Fact]
+    public void FailureDemonstratingBlocks_AreExactlyTheExpectedSet()
+    {
+        var actual = AllSnippets(GoldenFile.RepoRoot())
+            .Where(s => s.DemonstratedFailure is not null)
+            .Select(Identity)
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(ExpectedFailureDemonstrations.OrderBy(s => s, StringComparer.Ordinal), actual);
+    }
+
+    [Fact]
+    public void EveryDemonstratedFailure_NamesADeclaredDiagnosticCode()
+    {
+        // A misspelled code would never be raised, so the block's gate could
+        // only ever fail — but a code the compiler has RETIRED reads the same
+        // way, and the difference matters to whoever has to fix it. Naming it
+        // here separates "the flag is wrong" from "the refusal stopped".
+        var declared = typeof(DiagnosticCodes)
+            .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(f => f.IsLiteral && f.FieldType == typeof(string))
+            .Select(f => (string)f.GetRawConstantValue()!)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Contains(DiagnosticCodes.MissingRejectionVerification, declared);
+
+        var unknown = AllSnippets(GoldenFile.RepoRoot())
+            .Where(s => s.DemonstratedFailure is not null && !declared.Contains(s.DemonstratedFailure))
+            .Select(s => $"{s.RelativePath}#{s.BlockIndex}: {s.DemonstratedFailure}")
+            .ToList();
+
+        Assert.True(unknown.Count == 0,
+            "Blocks naming a code no DiagnosticCodes field declares: " + string.Join(", ", unknown));
+    }
+
+    [Fact]
+    public void NoBlock_IsBothIgnoredAndFailureDemonstrating()
+    {
+        // `ignore` says "nothing compiles this"; `fails` says "compile this and
+        // insist it is refused". A block carrying both would resolve in favour
+        // of `ignore` and demonstrate nothing — which is the exact shape the
+        // `fails` flag exists to replace.
+        var conflicting = AllSnippets(GoldenFile.RepoRoot())
+            .Where(s => s.IsIgnored && s.DemonstratedFailure is not null)
+            .Select(s => $"{s.RelativePath}#{s.BlockIndex} (line {s.StartLine})")
+            .ToList();
+
+        Assert.True(conflicting.Count == 0,
+            "Blocks marked both `ignore` and `fails`: " + string.Join(", ", conflicting));
     }
 
     [Fact]

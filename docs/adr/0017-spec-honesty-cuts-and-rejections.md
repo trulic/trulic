@@ -20,6 +20,13 @@ policy for futures.
   string: its emitted C# must also compile. `compile check`
   alone cannot see a codegen defect, so a documented example can pass analysis
   and still not build (#586).
+- **A rule the build enforces is DEMONSTRATED, not asserted.** A block showing
+  the refused program carries a `fails <CODE>` flag, and the gate insists that
+  code is still raised on it. Prose asserting a refusal is re-read by nobody
+  and an `ignore`d counter-example is compiled by nobody, so both go on
+  describing a rule the toolchain may have stopped applying — which is how the
+  Contract Rejection Obligation claim stood in four documents for four
+  releases while `TRULIC3002` shipped as a warning (#859).
 - Futures live in exactly one place: a **"Planned constructs" appendix**
   (name, one-paragraph intent, reserved keywords noted). Everything else in
   the reference is present tense and true.
