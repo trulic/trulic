@@ -65,6 +65,15 @@ public class MutationBlindSpotMapTests
     /// </summary>
     private static readonly Regex MutateGlob = new(@"--mutate\s+""([^""]+)""", RegexOptions.Compiled);
 
+    /// <summary>
+    /// One fault the aggregate raises, keyed by the mode its annotation names,
+    /// and the line guarding it. Both are read from the aggregate's own script,
+    /// which YAML hands over as one opaque scalar.
+    /// </summary>
+    private static readonly Regex FaultMode = new(@"^faults\[""(?<mode>[^""]+)""\] = ", RegexOptions.Compiled);
+
+    private static readonly Regex FaultGuard = new(@"^if (?<condition>.+):$", RegexOptions.Compiled);
+
     /// <summary>A <c>compile mutate</c> invocation, with the mode it runs in.</summary>
     private static readonly Regex MutateGate = new(
         @"compile mutate --input src/(?<project>[\w.]+).*?(?<mode>--fail-on-new|--fail-on indistinguishable)",
@@ -96,6 +105,10 @@ public class MutationBlindSpotMapTests
     [Fact]
     public void MapsStrykerTriggers_AreExactlyTheWorkflowsOwn() =>
         AssertBlockMatches("derived:stryker-triggers", TriggerKeys(MutationWorkflowPath));
+
+    [Fact]
+    public void MapsStrykerFailModes_AreExactlyTheAggregatesOwn() =>
+        AssertBlockMatches("derived:stryker-fail-modes", StrykerFailModes());
 
     [Fact]
     public void MapsGateTriggers_AreExactlyTheTestWorkflowsOwn() =>
@@ -295,6 +308,55 @@ public class MutationBlindSpotMapTests
 
         Assert.NotEmpty(triggers);
         return new SortedDictionary<string, List<string>>(StringComparer.Ordinal) { ["on"] = triggers };
+    }
+
+    /// <summary>
+    /// Every way the weekly run can refuse to publish: the mode the aggregate
+    /// keys its fault under, and the condition that raises it.
+    ///
+    /// <para>The other half of the map's "Can fail the build" row — the
+    /// <c>compile mutate</c> half — has been derived from <c>dotnet-tests.yml</c>
+    /// since this class existed, while the Stryker half was written prose. The
+    /// written half is the one that went silently false when the run's failure
+    /// policy moved (#864), which is this file's own subject arriving in its own
+    /// table. Reading the guard rather than the message is deliberate: a message
+    /// carries interpolated run values and would compare a different string every
+    /// week, and it is the CONDITION that says when the run refuses.</para>
+    /// </summary>
+    private static SortedDictionary<string, List<string>> StrykerFailModes()
+    {
+        var lines = string.Join("\n", RunScripts(MutationWorkflowPath))
+            .Split('\n')
+            .Select(line => line.Trim())
+            .ToList();
+
+        var modes = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+        for (var index = 0; index < lines.Count; index++)
+        {
+            var fault = FaultMode.Match(lines[index]);
+            if (!fault.Success)
+            {
+                continue;
+            }
+
+            var guard = FaultGuard.Match(index > 0 ? lines[index - 1] : "");
+            Assert.True(
+                guard.Success,
+                "The aggregate raises '" + fault.Groups["mode"].Value + "' on a line whose predecessor is '"
+                + (index > 0 ? lines[index - 1] : "<nothing>")
+                + "', not a single `if <condition>:`. This gate reads the guard directly above each "
+                + "fault; a mode raised any other way would be published with nothing stating it.");
+
+            Assert.False(
+                modes.ContainsKey(fault.Groups["mode"].Value),
+                "The aggregate raises '" + fault.Groups["mode"].Value
+                + "' from two places, so one condition cannot describe it.");
+
+            modes[fault.Groups["mode"].Value] = [guard.Groups["condition"].Value];
+        }
+
+        Assert.NotEmpty(modes);
+        return modes;
     }
 
     /// <summary>

@@ -22,12 +22,15 @@ name: Mutation Testing
 # Run it locally/overnight on a many-core machine (see CONTRIBUTING).
 #
 # The SCORE gates nothing — `thresholds.break` stays 0 and no shard fails on a
-# low number. The RUN is gated instead: a shard that fails, errors or is
-# cancelled fails the run, and the aggregate publishes the badge only from a run
-# where every shard reported. A partial run leaves the badge at its previous
-# value rather than rewriting main with a number covering part of the tree
-# (#864). `MutationWorkflowHonestyTests` runs the aggregate's own script to hold
-# that, and reads this file for the conditions it depends on.
+# low number. The RUN is gated instead: a shard that fails or errors fails the
+# job and the run with it, and the aggregate publishes the badge only from a run
+# whose matrix succeeded and whose every shard scored something. Anything else —
+# a failed shard, a cancelled run, a report that measured nothing — fails the
+# aggregate job with an annotation and leaves the badge at its previous value
+# rather than rewriting main with a number covering part of the tree (#864).
+# A cancelled run's own conclusion stays GitHub's: `cancelled`, with the
+# aggregate red inside it. `MutationWorkflowHonestyTests` runs the aggregate's
+# own script to hold that, and reads this file for the conditions it depends on.
 
 on:
   schedule:
@@ -182,8 +185,12 @@ jobs:
                       totals[s] = totals.get(s, 0) + 1
                       st[s] = st.get(s, 0) + 1
 
-          # Distinct shards that produced a loadable report.
-          shard_count = len(shard_totals)
+          # Shards that produced a SCORED report. A loadable report is not a
+          # measured subtree: a shard whose mutants all came back CompileError,
+          # or that wrote an empty files map, contributes nothing to either side
+          # of the ratio while still occupying a slot in the expected count.
+          shard_count = sum(
+              1 for t in shard_totals.values() if any(k in scored_states for k in t))
 
           def score_of(t):
               det = sum(v for k, v in t.items() if k in detected_states)
@@ -199,15 +206,23 @@ jobs:
           # a false claim rather than a smaller one. Every reason is collected
           # before failing: one run can lose the matrix AND its reports, and
           # reporting the first would hide the second.
-          faults = []
+          #
+          # Each mode's key and the condition guarding it are read out of this
+          # file by MutationBlindSpotMapTests and compared against the map's
+          # derived:stryker-fail-modes block, so a mode added here fails until
+          # the map states it.
+          faults = {}
           baseline = os.environ.get("BASELINE_RESULT", "")
           if baseline != "success":
-              faults.append(f"the shard matrix finished as '{baseline or 'unknown'}', not success")
+              faults["matrix-result"] = (
+                  f"the shard matrix finished as '{baseline or 'unknown'}', not success")
           if shard_count < EXPECTED_SHARDS:
-              faults.append(f"only {shard_count}/{EXPECTED_SHARDS} shards produced a scored report")
+              faults["shard-reports"] = (
+                  f"only {shard_count}/{EXPECTED_SHARDS} shards produced a scored report")
           if score is None:
-              faults.append("no shard produced a scored mutant at all "
-                            "(e.g. an Actions billing/runner outage)")
+              faults["scored-mutants"] = (
+                  "no shard produced a scored mutant at all "
+                  "(e.g. an Actions billing/runner outage)")
 
           lines = ["# Mutation baseline (aggregated, unit suite)", ""]
           if score is not None:
@@ -218,7 +233,7 @@ jobs:
               lines.append("**No scored mutants found** across shards — every shard "
                            "failed or produced no report (e.g. an Actions billing/runner outage).")
           if faults:
-              lines += ["", "**Incomplete run — not published:** " + "; ".join(faults) + "."]
+              lines += ["", "**Incomplete run — not published:** " + "; ".join(faults.values()) + "."]
           lines += ["", "| Status | Count |", "|---|---|"]
           lines += [f"| {k} | {totals[k]} |" for k in sorted(totals)]
           summary = "\n".join(lines) + "\n"
@@ -287,17 +302,19 @@ jobs:
               with open("README.md", "w", encoding="utf-8") as fh:
                   fh.write(readme)
 
-          for fault in faults:
-              print(f"::error::Weekly mutation baseline is incomplete: {fault}. The README badge "
-                    "still shows the last complete run's score. Check runner/billing status and "
-                    "the shard logs.")
+          for mode, detail in faults.items():
+              print(f"::error::Weekly mutation baseline is incomplete [{mode}]: {detail}. The README "
+                    "badge still shows the last complete run's score. Check runner/billing status "
+                    "and the shard logs.")
           if faults:
               sys.exit(1)
           PY
 
       - name: Commit refreshed badge and table to main
-        # Only reached when the aggregate step succeeded (score computed). Commits
-        # solely if the badge/table actually changed. `[skip ci]` keeps the other
+        # Only reached when the aggregate step succeeded, which means it found no
+        # fault — a faulting run leaves README.md untouched as well, so this step
+        # cannot publish one either way. Commits solely if the badge/table
+        # actually changed. `[skip ci]` keeps the other
         # push-to-main workflows (tests, docs-drift, extension) from firing on it.
         run: |
           if git diff --quiet -- README.md; then

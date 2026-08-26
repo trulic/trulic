@@ -204,10 +204,13 @@ commit when anything changes, refreshes the README mutation badge and the
 per-shard table there (between the `<!-- mutation-score -->` / `<!-- mutation-shards -->`
 markers).
 
-The score gates nothing; the **run** does. A shard that fails or is cancelled,
-or a run where fewer shards report than the matrix declares, fails the
-aggregation job and leaves the badge at its previous value — a number taken over
-a subset is not the badge's claim (`MutationWorkflowHonestyTests`).
+The score gates nothing; the **run** does — a total outage (an Actions billing
+block once made every shard fail in seconds while the run still showed green) is
+red now, and so is any lesser loss. What a run must do before its number reaches
+the badge, and what the badge does and does not claim once it is there, is stated
+once in [the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md),
+whose fault modes are derived from the workflow and whose publish rule is held by
+`MutationWorkflowHonestyTests`.
 
 In that table, **targets are aspirational** — the `break` gate is still `0`, so
 they are not enforced; they mark where each subtree should land (the semantic
@@ -222,10 +225,6 @@ many-core machine.
 The `thresholds.break` gate is `0` (report-only) until the surviving-mutant
 backlog is triaged, then it flips to the held baseline. The full unit-suite
 sweep scores **~64%** as of June 2026 (the documented baseline to beat).
-
-The aggregation job is the one **blocking** signal here: it fails the run when
-*no* shard produced a scored report, so a total outage (e.g. an Actions billing
-block) surfaces as a red run instead of a silently green one.
 
 ## Doc-Emitter Golden Tests
 
