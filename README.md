@@ -107,8 +107,8 @@ Both omissions are deliberate. They keep the language small, honest, and
 suitable for long-lived domain cores.
 
 0.x does not meet all of this yet. The mutation badges above are the current
-honest number for what they measure, which is narrower than this list — the
-sentence beside them says what, and
+honest number for what they measure, which is one input to this list rather
+than a slice of it — the sentence beside them says what, and
 [the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md) says what
 neither mutation mechanism can reach. A gap between this list and the shipped
 behavior is a bug, not a scope decision.

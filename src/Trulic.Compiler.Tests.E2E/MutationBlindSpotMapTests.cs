@@ -15,11 +15,18 @@ namespace Trulic.Compiler.Tests.E2E;
 /// rather than from the map: the operator catalog from <see cref="MutationOp"/>
 /// by reflection, Stryker's scope and exclusion globs from
 /// <c>stryker-config.json</c>, its triggers and shard matrix from
-/// <c>mutation.yml</c>, and the per-PR gate modes and the projects in neither
-/// catalog from <c>dotnet-tests.yml</c> crossed with the source tree. Every
-/// comparison is exact set or sequence equality, never containment: a block
-/// that lists nothing must fail, and a block that lists something the owner
-/// dropped must fail too.</para>
+/// <c>mutation.yml</c>, and its triggers, the per-PR gate modes and the
+/// projects in neither catalog from <c>dotnet-tests.yml</c> crossed with the
+/// source tree. Every comparison is exact set or sequence equality, never
+/// containment: a block that lists nothing must fail, a block that lists
+/// something the owner dropped must fail too, and a block naming one key twice
+/// must fail rather than letting the last row win.</para>
+///
+/// <para><b>The glob matcher decodes a subset and refuses the rest.</b>
+/// <see cref="GlobToRegex"/> reads the three wildcard forms the owners write
+/// today and throws on anything else, because a mis-read glob fails OPEN —
+/// an exclusion that matches nothing here, but matches under Stryker, hands
+/// the shard sweep coverage it never measured.</para>
 ///
 /// <para><b>Why this sits in the E2E project.</b> Most of the owners are repo
 /// files and the subject is another, so the gate is file I/O throughout;
@@ -56,6 +63,10 @@ public class MutationBlindSpotMapTests
         @"compile mutate --input src/(?<project>[\w.]+).*?(?<mode>--fail-on-new|--fail-on indistinguishable)",
         RegexOptions.Compiled);
 
+    /// <summary>A Markdown link whose target is a path in this repository.</summary>
+    private static readonly Regex RelativeMarkdownLink = new(
+        @"\]\((?!https?:|mailto:)([^)#]+)(?:#[^)]*)?\)", RegexOptions.Compiled);
+
     private static readonly Regex TestProjectFlag = new(
         @"<IsTestProject>\s*true\s*</IsTestProject>", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
@@ -79,7 +90,11 @@ public class MutationBlindSpotMapTests
 
     [Fact]
     public void MapsStrykerTriggers_AreExactlyTheWorkflowsOwn() =>
-        AssertBlockMatches("derived:stryker-triggers", StrykerTriggers());
+        AssertBlockMatches("derived:stryker-triggers", TriggerKeys(MutationWorkflowPath));
+
+    [Fact]
+    public void MapsGateTriggers_AreExactlyTheTestWorkflowsOwn() =>
+        AssertBlockMatches("derived:gate-triggers", TriggerKeys(TestWorkflowPath));
 
     [Fact]
     public void MapsGateModes_AreExactlyThePerPullRequestGates() =>
@@ -96,19 +111,29 @@ public class MutationBlindSpotMapTests
     /// narrowed within a subtree it already names (<c>**/Analysis/**/*.cs</c>
     /// to <c>**/Analysis/Binding/**/*.cs</c>) leaves the subtree list
     /// unchanged, so only file identity can see it.</para>
+    ///
+    /// <para>The shards must PARTITION the mutable set, not merely cover it.
+    /// The aggregate sums every shard's report, so a file two shards both
+    /// mutate has its mutants counted twice in the published score — and a
+    /// dropped exclusion is exactly how that arises.</para>
     /// </summary>
     [Fact]
-    public void ShardMatrix_ReachesEveryMutableSourceFile()
+    public void ShardMatrix_PartitionsEveryMutableSourceFile()
     {
         var mutable = MutableSourceFiles(MutatedProjectDirectory());
-        var reached = ShardEntries()
-            .SelectMany(shard => mutable.Where(shard.Reaches))
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(path => path, StringComparer.Ordinal)
-            .ToList();
+        var shards = ShardEntries();
+        var shardsPerFile = mutable.ToDictionary(
+            path => path,
+            path => shards.Where(shard => shard.Reaches(path)).Select(shard => shard.Name).ToList(),
+            StringComparer.Ordinal);
 
         Assert.NotEmpty(mutable);
-        Assert.Equal(mutable, reached);
+        Assert.Empty(shardsPerFile
+            .Where(entry => entry.Value.Count == 0)
+            .Select(entry => entry.Key + " is inside the mutated project and outside every shard"));
+        Assert.Empty(shardsPerFile
+            .Where(entry => entry.Value.Count > 1)
+            .Select(entry => entry.Key + " is mutated by " + string.Join(" and ", entry.Value)));
     }
 
     [Fact]
@@ -174,6 +199,59 @@ public class MutationBlindSpotMapTests
         Assert.Contains(MapPath, outsideMarkers, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Every relative Markdown link in the README resolves. The map is named
+    /// from two places in that file — the sentence beside the badge and the
+    /// closing caveat — and the assertion above is satisfied by either alone,
+    /// so renaming the map while updating one copy would leave the other
+    /// pointing at nothing.
+    /// </summary>
+    [Fact]
+    public void Readme_LinksToFilesThatExist()
+    {
+        var root = GoldenFile.RepoRoot();
+        var targets = RelativeMarkdownLink
+            .Matches(File.ReadAllText(Path.Combine(root, "README.md")))
+            .Select(match => match.Groups[1].Value)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(targets);
+        Assert.Empty(targets
+            .Where(target => !File.Exists(Path.Combine(root, target.Replace('/', Path.DirectorySeparatorChar))))
+            .Select(target => "README.md links to " + target + ", which does not exist"));
+    }
+
+    [Theory]
+    // `**/` matches zero directories as well as many, so a subtree glob reaches
+    // a file sitting directly in that subtree.
+    [InlineData("**/CodeGen/**/*.cs", "CodeGen/Emitter.cs", true)]
+    [InlineData("**/CodeGen/**/*.cs", "CodeGen/Nested/Emitter.cs", true)]
+    [InlineData("**/CodeGen/**/*.cs", "Analysis/Emitter.cs", false)]
+    // `*` stops at a separator; `**` does not.
+    [InlineData("**/CodeGen/Documentation*.cs", "CodeGen/DocumentationJsonEmitter.cs", true)]
+    [InlineData("**/CodeGen/Documentation*.cs", "CodeGen/Nested/DocumentationJsonEmitter.cs", false)]
+    [InlineData("**/*.g.cs", "Generated/ConfigSeverity.g.cs", true)]
+    [InlineData("**/*.g.cs", "Generated/ConfigSeverity.cs", false)]
+    [InlineData("**/obj/**/*.cs", "obj/Release/AssemblyInfo.cs", true)]
+    [InlineData("**/obj/**/*.cs", "obj/AssemblyInfo.cs", true)]
+    [InlineData("?.cs", "A.cs", true)]
+    [InlineData("?.cs", "AB.cs", false)]
+    public void GlobMatcher_DecodesTheFormsItClaims(string glob, string path, bool matches) =>
+        Assert.Equal(matches, GlobToRegex(glob).IsMatch(path));
+
+    /// <summary>
+    /// The forms it does not decode must throw, never quietly become literals.
+    /// A silently-narrowed exclusion is the one failure mode that makes the
+    /// shard sweep report coverage it has not measured.
+    /// </summary>
+    [Theory]
+    [InlineData("**/CodeGen/[D]ocumentation*.cs")]
+    [InlineData("**/[a-z]*.cs")]
+    [InlineData("**/[!D]ocumentation*.cs")]
+    public void GlobMatcher_RefusesTheFormsItDoesNot(string glob) =>
+        Assert.Throws<NotSupportedException>(() => GlobToRegex(glob));
+
     // ---- the owners ----------------------------------------------------------
 
     private static string MutatedProjectDirectory() => Path.Combine(
@@ -196,12 +274,16 @@ public class MutationBlindSpotMapTests
         };
     }
 
-    /// <summary>The keys of the mutation workflow's <c>on:</c> mapping.</summary>
-    private static SortedDictionary<string, List<string>> StrykerTriggers()
+    /// <summary>
+    /// The keys of a workflow's <c>on:</c> mapping. Trigger KEYS only — a
+    /// branch filter or a job-level draft guard lives elsewhere in the file and
+    /// is cited in the map rather than derived here.
+    /// </summary>
+    private static SortedDictionary<string, List<string>> TriggerKeys(string workflowPath)
     {
-        var workflow = File.ReadAllText(RepoFile(MutationWorkflowPath));
+        var workflow = File.ReadAllText(RepoFile(workflowPath));
         var block = Regex.Match(workflow, @"(?m)^on:\r?\n((?:[ \t]+.*\r?\n|\r?\n)+)");
-        Assert.True(block.Success, MutationWorkflowPath + " has no top-level 'on:' block to read triggers from.");
+        Assert.True(block.Success, workflowPath + " has no top-level 'on:' block to read triggers from.");
 
         var triggers = Regex.Matches(block.Groups[1].Value, @"(?m)^  (\w+):")
             .Select(match => match.Groups[1].Value)
@@ -348,17 +430,42 @@ public class MutationBlindSpotMapTests
             .OrderBy(name => name, StringComparer.Ordinal)];
 
     /// <summary>
-    /// The glob dialect both owners write: <c>**</c> crosses directory
+    /// The three wildcard forms this class decodes: <c>**</c> crosses directory
     /// separators, <c>*</c> and <c>?</c> do not, and a <c>**/</c> segment
     /// matches zero directories, so <c>**/CodeGen/**/*.cs</c> reaches
     /// <c>CodeGen/Emitter.cs</c>. Paths are matched project-relative with
     /// forward slashes.
+    ///
+    /// <para><b>It is a strict subset of Stryker's dialect, and says so out
+    /// loud.</b> Stryker matches with DotNet.Glob, which also has bracket
+    /// expressions — <c>[abc]</c>, <c>[a-z]</c>, <c>[!abc]</c>, <c>[!a-z]</c>.
+    /// Escaping those to literals would make an exclusion match nothing here
+    /// while Stryker applied it normally, which fails OPEN: the shard sweep
+    /// would credit a shard with files Stryker excludes from it. Writing
+    /// <c>!**/CodeGen/[D]ocumentation*.cs</c> — the same glob, spelled with a
+    /// one-character list — is enough to turn the sweep green on a project half
+    /// of which nothing mutates. So an undecodable glob throws rather than
+    /// silently meaning something narrower, and the sweep's guarantee holds for
+    /// every glob it accepts.</para>
     /// </summary>
+    /// <exception cref="NotSupportedException">
+    /// The glob uses a form this class does not decode.
+    /// </exception>
     private static Regex GlobToRegex(string glob)
     {
         var pattern = new StringBuilder("^");
         for (var i = 0; i < glob.Length; i++)
         {
+            if (glob[i] is '[' or ']')
+            {
+                throw new NotSupportedException(
+                    $"The glob '{glob}' uses a bracket expression. This gate decodes '*', '**' and '?' only, "
+                    + "and Stryker's matcher (DotNet.Glob) also accepts [abc], [a-z] and [!abc]. Treating one as "
+                    + "a literal would make the sweep read the glob as narrower than Stryker does and report "
+                    + "coverage that is not there, so it refuses instead. Teach GlobToRegex the form, or spell "
+                    + "the glob without it.");
+            }
+
             if (glob[i] == '*' && i + 1 < glob.Length && glob[i + 1] == '*')
             {
                 var segment = i + 2 < glob.Length && glob[i + 2] == '/';
@@ -412,6 +519,14 @@ public class MutationBlindSpotMapTests
             Assert.True(
                 tokens.Count >= 2,
                 "Every line of the " + marker + " block names a key and at least one value in backticks. Offending line: " + line);
+
+            // Assigning by index would let a stale row survive above a current
+            // one: the block would then carry two contradictory claims and only
+            // the last would ever be compared.
+            Assert.False(
+                entries.ContainsKey(tokens[0]),
+                "The " + marker + " block names '" + tokens[0]
+                + "' twice. A key states one claim, so a repeat is a stale row rather than an addition.");
             entries[tokens[0]] = [.. tokens.Skip(1)];
         }
 

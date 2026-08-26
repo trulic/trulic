@@ -9,7 +9,7 @@ native `compile mutate` over `.trulic` logic.
 | | Stryker.NET | `compile mutate` |
 |---|---|---|
 | Mutates | C# source of `Trulic.Compiler` | dogfooded `.trulic` modules |
-| Runs | `mutation.yml`, on the triggers derived below | a step in `dotnet-tests.yml`, which runs on every push and pull request |
+| Runs | `mutation.yml`, on the triggers derived below | a step in `dotnet-tests.yml`, on the triggers derived below |
 | Can fail the build | not on the score (`thresholds.break` below); the aggregate job fails only when *no* shard produced a scored report at all | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
 | Catalog | Stryker's, at `"mutation-level": "Standard"` | `MutationOp`, a closed union (ADR-0019) |
 | Published as | the README badge and per-shard table | per-declaration diagnostics; no badge |
@@ -44,6 +44,13 @@ recover from the number:
   all-suites sweep, where a mutant must survive every suite, does not fit a
   hosted runner's six-hour limit and is a local overnight run (CONTRIBUTING,
   § Mutation Testing).
+- A shard that fails contributes nothing to either side of the ratio, and the
+  run still publishes: the aggregate warns on a partial set and fails only on a
+  total outage. So the number can cover fewer shards than the matrix has, and it
+  is a floor on the shards that reported rather than on the whole project. The
+  per-shard table beside the badge is what says which reported; a shard missing
+  from it is the signal. Whether a partial run should publish at all is
+  `mutation.yml`'s policy, not this file's.
 
 ## Stryker: the measured set
 
@@ -134,6 +141,21 @@ The gate that consumes it runs per pull request, in two modes:
 - `--fail-on indistinguishable` → `Trulic.Cli` `Trulic.Lsp`
 <!-- derived:mutate-gate end -->
 
+Its workflow answers to these triggers:
+
+<!-- derived:gate-triggers begin -->
+- `on` → `pull_request` `push` `workflow_dispatch`
+<!-- derived:gate-triggers end -->
+
+Trigger keys are not the whole story, and the two qualifications are worth
+knowing before reading "per pull request" as universal: both `push` and
+`pull_request` are branch-filtered to `main` in `dotnet-tests.yml`, so a push to
+a feature branch runs nothing and the pull request from it is what gates; and
+the `suites` job that carries the step is guarded `if:
+github.event.pull_request.draft == false`, so a draft pull request runs no
+mutation gate either. Neither qualification is derived here — the trigger keys
+are, and the rest is in `dotnet-tests.yml`.
+
 ## `compile mutate`: what it cannot derive
 
 Judgement again. #755 holds the run behind every entry below: across one
@@ -155,11 +177,16 @@ digit count, and #755 records ten rounding sites mode-mutated with none
 digit-mutated. Precision is at least as error-prone as mode and its errors are
 less visible: on money, one digit is öre versus krona.
 
-**Union-variant substitution in a value position.** `RejectionKindSwap` covers
-rejection kinds within a declared closed set; a closed union returned as a
-*value* gets no variant derived, so returning the wrong decision — the archetypal
-copy-paste error in a wide union — is an edit nothing produces. #755 measures a
-ten-variant union returned from about twelve sites with zero variants derived.
+**Union-variant substitution outside a rejection or a table cell.** Two
+operators already substitute variants, and between them they cover two
+positions: `RejectionKindSwap` at a rejection, within the declared closed set,
+and `TableCellFlip` in a decision-table output cell, stepping to the next
+declared zero-payload variant. Everywhere else a closed union is produced as a
+value — returned from a function body, or assigned into a constructed record's
+field — no variant is derived, so returning the wrong decision, the archetypal
+copy-paste error in a wide union, is an edit nothing produces. #755 measures a
+ten-variant union built into a record field at about twelve sites, none of them
+a table, with zero variants derived.
 
 **Numeric literals and guard deletion.** No literal is edited anywhere, so a
 domain constant embedded in an expression is unperturbed; and no guard is
@@ -175,14 +202,18 @@ The distinction is the point of the file, so it is stated rather than implied.
 `MutationBlindSpotMapTests` and compared as an exact set: the operator list
 against `MutationOp` by reflection; `project`, `test-projects`,
 `mutation-level`, `thresholds.break` and `mutate` against `stryker-config.json`;
-the trigger set and the subtree list against `mutation.yml`; the two gate modes
-and their projects against `dotnet-tests.yml`; the unmeasured-project list
-against the source-carrying, non-test projects under `src/` less what each gate
-names; and the badge sentence against the copy in `README.md`. Separately, the
-shard globs are swept against every `.cs` file of the mutated project that the
-`mutate` exclusions leave in place, so a file inside `project` and outside every
-shard fails rather than going quietly unmutated. Widening either catalog without
-touching this file fails that class.
+the trigger set and the subtree list against `mutation.yml`; the gate's own
+triggers, its two modes and their projects against `dotnet-tests.yml`; the
+unmeasured-project list against the source-carrying, non-test projects under
+`src/` less what each gate names; and the badge sentence against the copy in
+`README.md`, whose links are checked to resolve. Separately, the shard globs are
+swept against every `.cs` file of the mutated project that the `mutate`
+exclusions leave in place: each such file must be reached by exactly one shard,
+so a file outside every shard goes unmutated silently and a file inside two is
+counted twice in the published score, and both fail. That sweep decodes three
+wildcard forms and REFUSES any glob using another, because a glob it read as
+narrower than Stryker does would report coverage nobody measured. Widening
+either catalog without touching this file fails that class.
 
 **Cited, not gated.** The reasons — the six-hour limit, why the baseline is
 sharded, what each operator edits — point at `mutation.yml`, `MutationOp` and
@@ -196,6 +227,14 @@ covered:
   and this file's rounding entry would be quietly false. `MutationOp`'s own doc
   comment holds that line by convention — a new edit kind is a new member — and
   a new member does fail the comparison.
+- *The `README.md` claims this map moved.* The `compile mutate` guarantee and the
+  closing caveat were both corrected against this file, and neither correction
+  is gated: a claim that exists only as prose has no executable counterpart to
+  edit, which is this file's own "no mutant of a paragraph" entry pointed at the
+  README, and a substring pin on prose is the vacuous shape argued against
+  throughout. What *is* held is the pointer: the README's links are checked to
+  resolve and its copy of the badge sentence is compared against this file, so a
+  reference here cannot rot in silence even while the claims around it can.
 - *Every "what it cannot reach" entry.* Each is judgement, tied to the case that
   established it and to nothing that re-runs. That is deliberate: those claims
   are the smaller, stabler half, and the alternative — a hand-kept list of fault
