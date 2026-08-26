@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 
@@ -53,10 +54,10 @@ public class TemporalArithmeticGridTests
         CommonEmitter.HostMappedScalarNames.OrderBy(n => n, StringComparer.Ordinal).ToArray();
 
     /// <summary>
-    /// The arithmetic and ordering operators the language HAS.
+    /// The arithmetic, ordering, and equality operators the language HAS.
     /// <para>
-    /// Equality is out. It lowers through <c>TrulicEquality.AreEqual</c>, one
-    /// mechanism for every type, so a temporal operand raises no question there.
+    /// Equality lowers through <c>TrulicEquality.AreEqual</c>. Same-base
+    /// pairs stay clean; mismatched governed scalars are TRULIC2116 (#789).
     /// </para>
     /// <para>
     /// <c>%</c> is out because the lexer has no such token, which
@@ -67,7 +68,7 @@ public class TemporalArithmeticGridTests
     /// </para>
     /// </summary>
     private static readonly string[] Operators =
-        ["+", "-", "*", "/", "<", "<=", ">", ">="];
+        ["+", "-", "*", "/", "<", "<=", ">", ">=", "==", "!="];
 
     /// <summary>
     /// The temporal operands. A cell is this grid's business exactly when one
@@ -147,6 +148,14 @@ public class TemporalArithmeticGridTests
         "Date|<|Date", "Date|<=|Date", "Date|>|Date", "Date|>=|Date",
         "Time|<|Time", "Time|<=|Time", "Time|>|Time", "Time|>=|Time",
         "DateTime|<|DateTime", "DateTime|<=|DateTime", "DateTime|>|DateTime", "DateTime|>=|DateTime",
+        // Same-base equality over every temporal name (#789). Mismatched
+        // scalars are TRULIC2116, not this arithmetic table.
+        "Instant|==|Instant", "Instant|!=|Instant",
+        "Duration|==|Duration", "Duration|!=|Duration",
+        "Date|==|Date", "Date|!=|Date",
+        "Time|==|Time", "Time|!=|Time",
+        "DateTime|==|DateTime", "DateTime|!=|DateTime",
+        "CalendarDuration|==|CalendarDuration", "CalendarDuration|!=|CalendarDuration",
     };
 
     /// <summary>
@@ -216,18 +225,17 @@ public class TemporalArithmeticGridTests
     private readonly record struct Prediction(string Expectation, string Family);
 
     /// <summary>
-    /// What the cell must be. Three rules apply, in order. A documented
+    /// What the cell must be. Four rules apply, in order. A documented
     /// combination is clean. <c>String + T</c> belongs to TRULIC2106, whose
-    /// refusal is about rendering rather than about time. Everything else with
+    /// refusal is about rendering rather than about time. Equality over two
+    /// DIFFERENT governed scalars is TRULIC2116 (#789). Everything else with
     /// a temporal operand is TRULIC2107.
     /// <para>
-    /// A <c>/</c> cell carries TRULIC2053 as well, and that is not this rule's
-    /// doing. Every division needs a zero guard, whatever it divides. It is
-    /// pinned rather than filtered, so a cell that stopped drawing it is a
-    /// visible change. It is a family of its own for the same reason: the
-    /// divisor rule is a second question asked of the same expression, and a
-    /// cell that stopped being asked it must not be absorbed by the count of
-    /// the cells that never were.
+    /// A <c>/</c> cell may also carry TRULIC2053 when the divisor is one
+    /// <see cref="DivisionGuardStillAsks"/> still answers for — a numeric
+    /// parameter, or a non-constant value. DivisionGuard declines a known
+    /// non-numeric parameter (#789 one cause), and a numeric constant written
+    /// in place already proves non-zero, so those cells keep TRULIC2107 alone.
     /// </para>
     /// </summary>
     private static Prediction Predict(
@@ -247,6 +255,15 @@ public class TemporalArithmeticGridTests
         {
             return new Prediction(text, OperandTypeGridTests.LiteralTextFamily(text));
         }
+        // Equality is TRULIC2116's question (#789), not temporal arithmetic's.
+        // Same-base pairs are already documented above; everything else with a
+        // temporal operand at `==` / `!=` is a mismatched scalar pair.
+        if (op is "==" or "!=")
+        {
+            return new Prediction(
+                $"rejected {DiagnosticCodes.MismatchedScalarEquality}",
+                "mismatched-scalar-equality");
+        }
         // ONE cause for one fault. `String + Duration` renders the Duration
         // under the ambient culture. That is TRULIC2106's claim, not this
         // rule's, so the temporal rule declines and the cell keeps one code.
@@ -255,20 +272,38 @@ public class TemporalArithmeticGridTests
             : (DiagnosticCodes.UndefinedTemporalArithmetic, "undefined-temporal");
         if (op != "/")
             return new Prediction($"rejected {code}", family);
-        // The divisor rule reads the DIVISOR's spelling, so the feed axis
-        // splits this family rather than moving it: a value written in place
-        // is one TRULIC2053 can see is non-zero, and a value that arrives
-        // named is not. Two families, so a cell that stopped being asked the
-        // divisor question is not absorbed by the cells that never were.
-        return rightFeed == "value" && IsNumericConstant(right)
-            ? new Prediction($"rejected {code}", family + "-divisor-written-in-place")
-            : new Prediction(
-                $"rejected {DiagnosticCodes.DivisionByZeroNotGuarded} {code}",
-                family + "-unguarded-division");
+
+        // Align with DivisionGuardAnalyzer: a numeric constant in place proves
+        // non-zero; a governed non-numeric parameter is declined there so this
+        // grid keeps ONE cause. Everything else still draws TRULIC2053.
+        if (rightFeed == "value" && IsNumericConstant(right))
+            return new Prediction($"rejected {code}", family + "-divisor-written-in-place");
+        if (!DivisionGuardStillAsks(right, rightFeed))
+            return new Prediction($"rejected {code}", family);
+        return new Prediction(
+            $"rejected {DiagnosticCodes.DivisionByZeroNotGuarded} {code}",
+            family + "-unguarded-division");
+    }
+
+    /// <summary>
+    /// Whether <c>DivisionGuardAnalyzer</c> still reports TRULIC2053 for this
+    /// divisor. It declines a parameter whose declared type is a governed
+    /// non-numeric scalar; a numeric constant written in place is handled
+    /// above. Value-fed constructors (e.g. <c>Duration("…")</c>) stay asked.
+    /// </summary>
+    private static bool DivisionGuardStillAsks(string rightType, string rightFeed)
+    {
+        if (rightFeed == "parameter"
+            && ScalarSlotFit.Governs(rightType, rightType)
+            && !ScalarSlotFit.IsNumeric(rightType))
+        {
+            return false;
+        }
+        return true;
     }
 
     /// <summary>The operators a string literal target-types at.</summary>
-    private static readonly string[] Comparisons = ["<", "<=", ">", ">="];
+    private static readonly string[] Comparisons = ["<", "<=", ">", ">=", "==", "!="];
 
     /// <summary>
     /// The refusal a bare string literal written in place draws against its
@@ -312,15 +347,19 @@ public class TemporalArithmeticGridTests
     {
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
-            ["documented-clean"] = 124,
-            ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 16,
-            ["literal-text-" + DiagnosticCodes.DurationLiteralNotADuration] = 16,
-            ["literal-text-" + DiagnosticCodes.ZonedDateTimeLiteral] = 16,
-            ["literal-text-" + DiagnosticCodes.ScalarLiteralNamesNoValue] = 32,
+            ["documented-clean"] = 172,
+            ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 24,
+            ["literal-text-" + DiagnosticCodes.DurationLiteralNotADuration] = 24,
+            ["literal-text-" + DiagnosticCodes.ZonedDateTimeLiteral] = 24,
+            ["literal-text-" + DiagnosticCodes.ScalarLiteralNamesNoValue] = 48,
+            ["mismatched-scalar-equality"] = 1160,
             ["rendering-not-time"] = 48,
-            ["undefined-temporal"] = 4116,
+            // `/` over a governed non-numeric parameter keeps TRULIC2107 alone
+            // (DivisionGuard declines); those cells moved here from
+            // unguarded-division (+264).
+            ["undefined-temporal"] = 4380,
             ["undefined-temporal-divisor-written-in-place"] = 48,
-            ["undefined-temporal-unguarded-division"] = 576,
+            ["undefined-temporal-unguarded-division"] = 312,
         };
 
         var actual = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -355,7 +394,7 @@ public class TemporalArithmeticGridTests
             + "move this figure with the reason.\n" + OperandTypeGridTests.NewTotalsWithheld);
     }
 
-    private const int ExpectedTotalCells = 4992;
+    private const int ExpectedTotalCells = 6240;
 
     /// <summary>
     /// Why the cells a drift names are not the cells that moved. The baseline
@@ -641,14 +680,11 @@ public class TemporalArithmeticGridTests
         var refused = InvariantClassifier.ClassifySources(
             [("Cell.trulic", Fixture(left, op, right, "parameter", "parameter"))]);
         Assert.Equal("rejected", refused.Status);
-        // A `/` cell also reports the unguarded-divisor rule, which asks a
-        // different question about the same expression. Everything else the
-        // author sees must be the temporal refusal alone.
+        // Duration / Duration with parameters: DivisionGuard declines the
+        // non-numeric divisor, so the temporal refusal is the only code.
         Assert.Equal(
             [DiagnosticCodes.UndefinedTemporalArithmetic],
-            refused.DiagnosticCodes
-                .Where(c => c != DiagnosticCodes.DivisionByZeroNotGuarded)
-                .ToList());
+            refused.DiagnosticCodes.ToList());
 
         var remedy = InvariantClassifier.ClassifySources(
             [("Remedy.trulic", Fixture(remedyLeft, remedyOp, remedyRight, "parameter", "parameter"))]);

@@ -560,6 +560,12 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 TemporalArithmeticAnalyzer.Analyze(module, rewrittenModules));
 
+        // Phase 26: mismatched scalar equality (#789, TRULIC2116).
+        // See ScalarEqualityAnalyzer / ScalarSlotFit.EqualityAccepts.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                ScalarEqualityAnalyzer.Analyze(module, rewrittenModules));
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no

@@ -910,6 +910,19 @@ answers `Integer` for a `Boolean` field). A wrong answer is worse than none for
 an error nothing can suppress, so the rule declines until the resolver is fixed.
 `ScalarSlotFitTests.AnAliasTypedSlot_IsNotCheckedAndSaysSo` fails the day it is.
 
+**`==` / `!=` take identical declared bases only.** Two operands at an equality
+site must resolve to the same built-in scalar through alias chains. A
+mismatched pair is `TRULIC2116`. §3.1 numeric widenings apply to **slots**, not
+equality: `Integer` and `Int64` stay nominally distinct (§3.1 ABI table) and
+`Integer == Int64`, `Integer == Decimal`, and `Int32 == Integer` are refused —
+widen into one typed slot or annotated `let` first, then compare. `Duration ==
+Integer` and `Integer == String` are refused the same way; they used to reach
+the author as CS0411 from `TrulicEquality.AreEqual<T>`.
+
+The rule answers only where both sides ARE a governed built-in scalar. An
+untyped operand, a shape, a union, a generic envelope, or a name with no ABI
+row declines — over-fire is expensive for an error nothing can suppress.
+
 **A literal names a value of the type it is written for.** A text that names no
 such value is refused wherever it is written — as a spelling, as a bare literal
 at a stated position, or as a comparison operand. Which code depends on how the
