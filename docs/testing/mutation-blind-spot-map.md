@@ -18,19 +18,23 @@ The published number gates nothing. The gate publishes no number.
 
 Both halves of that row are derived. These are the conditions under which the
 weekly run refuses to publish, keyed by the mode its annotation names, read out
-of the aggregate's own script:
+of the aggregate's own script — as far as that reading reaches, which
+`MutationBlindSpotMapTests.StrykerFailModes` states:
 
 <!-- derived:stryker-fail-modes begin -->
 - `matrix-result` → `baseline != "success"`
 - `shard-reports` → `shard_count < EXPECTED_SHARDS`
 - `scored-mutants` → `score is None`
+- `readme-markers` → `absent_markers`
 <!-- derived:stryker-fail-modes end -->
 
 A run raising any of them fails the aggregate job, annotates each mode it raised,
 and leaves the README badge at its previous value. `shard-reports` counts the
 shards that SCORED, not the shards that uploaded: a report whose mutants all
 came back `CompileError` fills a slot in the expected count while its subtree
-went unmeasured.
+went unmeasured. `readme-markers` is the surface rather than the measurement —
+a run with nowhere to write to publishes nothing, and used to say so in a
+warning nobody reads.
 
 What they do share is the shape of their limits. Both derive edits from source
 that exists, so neither can mutate an absent arm or a paragraph, and the section

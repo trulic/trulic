@@ -211,9 +211,18 @@ jobs:
           #
           # Each mode's key and the condition guarding it are read out of this
           # file by MutationBlindSpotMapTests and compared against the map's
-          # derived:stryker-fail-modes block, which states what that comparison
-          # does and does not reach.
+          # derived:stryker-fail-modes block; what that comparison does and does
+          # not reach is stated on StrykerFailModes.
           faults = {}
+
+          # The surface this run publishes to, read before the decision rather
+          # than inside it. A badge with nowhere to go is a run that publishes
+          # nothing and says nothing, which is the state this job exists to end.
+          MARKERS = ("mutation-score", "mutation-shards")
+          with open("README.md", encoding="utf-8") as fh:
+              readme = fh.read()
+          absent_markers = [m for m in MARKERS if f"<!-- {m}:start -->" not in readme]
+
           baseline = os.environ.get("BASELINE_RESULT", "")
           if baseline != "success":
               faults["matrix-result"] = (
@@ -225,6 +234,10 @@ jobs:
               faults["scored-mutants"] = (
                   "no shard produced a scored mutant at all "
                   "(e.g. an Actions billing/runner outage)")
+          if absent_markers:
+              faults["readme-markers"] = (
+                  "the README carries no " + ", ".join(absent_markers)
+                  + " markers, so this run has nowhere to publish to")
 
           lines = ["# Mutation baseline (aggregated, unit suite)", ""]
           if score is not None:
@@ -291,12 +304,9 @@ jobs:
 
               # Both blocks live in the README; rewrite each in one pass. A function
               # replacement keeps the payload literal (no backreference escaping).
-              with open("README.md", encoding="utf-8") as fh:
-                  readme = fh.read()
+              # Every marker is present here: a missing one is a fault above, not
+              # a warning to carry on past.
               for marker, payload in (("mutation-score", badge), ("mutation-shards", table)):
-                  if f"<!-- {marker}:start -->" not in readme:
-                      print(f"::warning::README {marker} markers not found; not updated.")
-                      continue
                   readme = re.sub(
                       rf"(<!-- {marker}:start -->).*?(<!-- {marker}:end -->)",
                       lambda m, p=payload: f"{m.group(1)}\n{p}\n{m.group(2)}",

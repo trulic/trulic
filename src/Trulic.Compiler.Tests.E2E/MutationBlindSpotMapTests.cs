@@ -71,13 +71,10 @@ public class MutationBlindSpotMapTests
     /// must match one of the permitted forms below or the line is refused.
     /// </summary>
     /// <remarks>
-    /// An enumeration of forbidden write shapes cannot be total: its
-    /// fallthrough is PASS, so the next shape nobody listed is invisible rather
-    /// than refused, and there is always a next shape — a one-line <c>if</c>, a
-    /// bracket continuation, <c>__setitem__</c>, an alias. The fallthrough is
-    /// inverted here for the reason AGENTS.md § Testing gives for deriving a
-    /// gate's axis: what is permitted is a handful of forms and can be listed,
-    /// what is forbidden is the rest of Python and cannot.
+    /// The fallthrough is refusal, for the reason AGENTS.md § Testing gives for
+    /// deriving a gate's axis rather than enumerating it: what is permitted
+    /// here is a handful of forms and can be listed, what is forbidden is the
+    /// rest of Python and cannot.
     /// </remarks>
     private static readonly Regex FaultToken = new(@"\bfaults\b", RegexOptions.Compiled);
 
@@ -97,20 +94,32 @@ public class MutationBlindSpotMapTests
     private static readonly Regex FaultInit = new(@"^faults = \{\}$", RegexOptions.Compiled);
 
     /// <summary>
-    /// The permitted READS, as suffixes of the token itself rather than whole
-    /// lines: the summary line carries prose around its join, and prose is free
-    /// to move. Every other neighbourhood — a subscript, an assignment, a
-    /// method, a bare mention handed to something else — is refused.
+    /// The permitted READS. The accessor forms are suffixes of the token, since
+    /// the summary line carries prose around its join and prose is free to move;
+    /// the two truth tests are whole statements, because <c>faults:</c> is also
+    /// how Python spells an annotated assignment and a walrus, and a read that
+    /// admits a write is not a read.
     /// </summary>
     private static readonly Regex FaultRead = new(
-        @"\bfaults(\.values\(\)|\.items\(\)|\.keys\(\)|:)", RegexOptions.Compiled);
+        @"\bfaults(\.values\(\)|\.items\(\)|\.keys\(\))|^if (not )?faults:$", RegexOptions.Compiled);
 
     /// <summary>
-    /// The script's one exit. A refusal path that never touches the fault set
-    /// would be a way the run declines to publish with no mode to state, so the
-    /// exit is held to the faults it reports.
+    /// Any binding of the name past its single creation — a plain rebind, an
+    /// augmented assignment, an annotated assignment, a walrus. Each replaces
+    /// the set wholesale, so whatever it installs is a mode the map never sees,
+    /// and the helper that computed it need never name the set at all.
     /// </summary>
-    private static readonly Regex ScriptExit = new(@"\bsys\.exit\b", RegexOptions.Compiled);
+    private static readonly Regex FaultRebind = new(
+        @"\bfaults\s*(:\s*[^=]*)?[-+*/|&^%@]?(?<![=!<>])=(?!=)", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Any way a step of the publishing job can stop early. A refusal reached
+    /// without the fault set declines publication with no mode to state, so the
+    /// job gets one exit and it is held to the faults it reports — in the shell
+    /// steps as much as in the Python, since both run before the commit.
+    /// </summary>
+    private static readonly Regex ScriptExit = new(
+        @"\b(sys\.exit|os\._exit|SystemExit|exit)\b", RegexOptions.Compiled);
 
     /// <summary>A <c>compile mutate</c> invocation, with the mode it runs in.</summary>
     private static readonly Regex MutateGate = new(
@@ -356,26 +365,24 @@ public class MutationBlindSpotMapTests
     /// carries interpolated run values and would compare a different string
     /// every week, and it is the CONDITION that says when the run refuses.</para>
     ///
-    /// <para><b>The population is every line naming the set.</b> An exact set
-    /// derived from one assignment shape is exact only over lines wearing that
-    /// shape, and the shapes nobody listed — a one-line <c>if</c>, a bracket
-    /// continuation, <c>__setitem__</c>, an alias, a helper handed the dict —
-    /// were then invisible rather than refused. Each line naming the set must
-    /// now match a permitted form, so an unrecognised one fails by name.</para>
+    /// <para><b>The population is every line of the publishing job's scripts
+    /// that names the set.</b> Each must match a permitted form — the one
+    /// creation, a whole-statement raise under a top-level <c>if</c>, or one of
+    /// the reads — and an unrecognised one fails by name. A binding of the name
+    /// past its creation is refused before that, on its own message, because
+    /// every way of installing modes the map cannot see ends in one.</para>
     ///
-    /// <para><b>What it still cannot reach</b>, both measured rather than
-    /// reasoned about. A write through a name never spelled literally —
-    /// <c>globals()["fau" + "lts"]</c> — is outside the population, because the
-    /// population is lines that name the set. And a refusal that names neither
-    /// the set nor <c>sys.exit</c> while printing its own annotation could
-    /// decline publication with no mode to state; the same refusal WITHOUT an
-    /// annotation is caught, though by the grid in
-    /// <see cref="MutationWorkflowHonestyTests"/> rather than here, because
-    /// that grid requires every non-publishing run to annotate.</para>
+    /// <para><b>What it cannot reach.</b> A write through a name never spelled
+    /// literally, <c>globals()["fau" + "lts"]</c>, is outside the population,
+    /// which is lines that name the set. And this reads the job's <c>run</c>
+    /// scripts: a step that is an action rather than a script is not read at
+    /// all. Inside the population, every shape probed refuses — the probes are
+    /// listed in the pull request, since a list of shapes here could not fail
+    /// when the forms move.</para>
     /// </summary>
     private static SortedDictionary<string, List<string>> StrykerFailModes()
     {
-        var lines = string.Join("\n", RunScripts(MutationWorkflowPath)).Split('\n');
+        var lines = string.Join("\n", PublishingJobScripts()).Split('\n');
         var modes = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
         var created = 0;
         var exits = 0;
@@ -396,11 +403,11 @@ public class MutationBlindSpotMapTests
                 exits++;
                 Assert.True(
                     line == "sys.exit(1)" && (index > 0 ? lines[index - 1].Trim() : "") == "if faults:",
-                    "The aggregate exits at '" + line + "', under '"
+                    "A step of the publishing job stops at '" + line + "', under '"
                     + (index > 0 ? lines[index - 1].Trim() : "<nothing>")
-                    + "'. Its one exit is `sys.exit(1)` under `if faults:`, because a refusal reached "
-                    + "any other way is a way the run declines to publish with no mode for the map to "
-                    + "state.");
+                    + "'. The job gets one exit, `sys.exit(1)` under `if faults:`, because a refusal "
+                    + "reached any other way — a shell `exit`, a raised SystemExit — declines "
+                    + "publication with no mode for the map to state.");
             }
 
             if (!FaultToken.IsMatch(line))
@@ -415,6 +422,16 @@ public class MutationBlindSpotMapTests
             }
 
             var fault = FaultMode.Match(line);
+            if (!fault.Success)
+            {
+                Assert.False(
+                    FaultRebind.IsMatch(line),
+                    "The aggregate binds the fault set again at '" + line
+                    + "'. It is created once and added to under a guard; a rebind replaces it with "
+                    + "whatever an expression produced, so the modes the run can annotate stop being "
+                    + "the modes this gate derives — and the expression need not name the set.");
+            }
+
             if (fault.Success)
             {
                 var mode = fault.Groups["mode"].Value;
@@ -469,8 +486,8 @@ public class MutationBlindSpotMapTests
         // raise, and the exact-set comparison fails on it.
         Assert.True(
             created == 1 && exits == 1 && modes.Count > 0,
-            "The aggregate creates its fault set " + created + " times, exits " + exits
-            + " times and raises " + modes.Count + " modes. It creates the set once, exits once, and "
+            "The publishing job creates its fault set " + created + " times, stops early " + exits
+            + " times and raises " + modes.Count + " modes. It creates the set once, stops once, and "
             + "a run with no way to refuse publication would leave the map's derived block with "
             + "nothing to compare.");
 
@@ -478,6 +495,26 @@ public class MutationBlindSpotMapTests
     }
 
     private static int IndentOf(string line) => line.Length - line.TrimStart().Length;
+
+    /// <summary>
+    /// Every <c>run:</c> script of the job that writes to <c>main</c>. Scoped to
+    /// that job because it is the one whose early exit costs a publication;
+    /// a shard stopping early is what the matrix verdict already reports.
+    /// </summary>
+    private static List<string> PublishingJobScripts()
+    {
+        var job = Child(Child(WorkflowRoot(MutationWorkflowPath), "jobs"), "mutation-aggregate");
+        Assert.True(job is not null, MutationWorkflowPath + " has no mutation-aggregate job to read.");
+
+        var scripts = (Child(job, "steps") as YamlSequenceNode)?.Children
+            .OfType<YamlMappingNode>()
+            .Select(step => Scalar(step, "run"))
+            .OfType<string>()
+            .ToList() ?? [];
+
+        Assert.NotEmpty(scripts);
+        return scripts;
+    }
 
     /// <summary>
     /// Which projects the per-PR <c>compile mutate</c> gate runs in which mode.

@@ -232,14 +232,31 @@ public class MutationWorkflowHonestyTests
     /// </summary>
     private static readonly string[] MatrixVerdicts = ["success", "failure", "cancelled", "skipped", ""];
 
-    public static TheoryData<string, ShardReports> EveryRun()
+    /// <summary>
+    /// Whether the README still carries the marker blocks the run rewrites. The
+    /// surface is an axis of its own: a run can measure the whole tree perfectly
+    /// and have nowhere to write the result.
+    /// </summary>
+    public enum ReadmeMarkers
     {
-        var cross = new TheoryData<string, ShardReports>();
+        /// <summary>Both marker pairs are where the aggregate expects them.</summary>
+        Present,
+
+        /// <summary>The blocks are gone — renamed, or edited away by hand.</summary>
+        Absent,
+    }
+
+    public static TheoryData<string, ShardReports, ReadmeMarkers> EveryRun()
+    {
+        var cross = new TheoryData<string, ShardReports, ReadmeMarkers>();
         foreach (var verdict in MatrixVerdicts)
         {
             foreach (var reports in Enum.GetValues<ShardReports>())
             {
-                cross.Add(verdict, reports);
+                foreach (var markers in Enum.GetValues<ReadmeMarkers>())
+                {
+                    cross.Add(verdict, reports, markers);
+                }
             }
         }
 
@@ -260,27 +277,31 @@ public class MutationWorkflowHonestyTests
     /// </remarks>
     [Theory]
     [MemberData(nameof(EveryRun))]
-    public void ARun_PublishesOnlyWhenEveryShardMeasured(string matrixResult, ShardReports reports)
+    public void ARun_PublishesOnlyWhenEveryShardMeasured(
+        string matrixResult, ShardReports reports, ReadmeMarkers markers)
     {
-        var publishes = matrixResult == "success" && reports == ShardReports.EveryShardScored;
+        var publishes = matrixResult == "success"
+            && reports == ShardReports.EveryShardScored
+            && markers == ReadmeMarkers.Present;
         var shards = ShardNames();
         Assert.True(
             shards.Count > 3,
             "The ThreeShardsMissing cells leave a partial run, which is only partial while the "
                 + "matrix has more than three shards.");
 
-        var run = RunAggregate(matrixResult, reports, shards);
+        var fixture = ReadmeWith(markers);
+        var run = RunAggregate(matrixResult, reports, shards, fixture);
 
         Assert.True(
             publishes == (run.ExitCode == 0),
             "The aggregate exited " + run.ExitCode + " for a '" + matrixResult + "' matrix with "
-                + reports + ".\n" + run.Output);
+                + reports + " and markers " + markers + ".\n" + run.Output);
 
         Assert.True(
-            publishes == (run.Readme != ReadmeFixture),
+            publishes == (run.Readme != fixture),
             "The README "
-                + (run.Readme == ReadmeFixture ? "was left alone" : "was rewritten")
-                + " by a '" + matrixResult + "' matrix with " + reports
+                + (run.Readme == fixture ? "was left alone" : "was rewritten")
+                + " by a '" + matrixResult + "' matrix with " + reports + " and markers " + markers
                 + ". A rewritten README is pushed to main by the commit step, whatever this "
                 + "step's exit code was.\n" + run.Output);
 
@@ -312,13 +333,14 @@ public class MutationWorkflowHonestyTests
     /// README it rewrites and the shard reports it sums. The script arrives on
     /// standard input, which is how the workflow's heredoc delivers it.
     /// </summary>
-    private static AggregateRun RunAggregate(string matrixResult, ShardReports reports, List<string> shards)
+    private static AggregateRun RunAggregate(
+        string matrixResult, ShardReports reports, List<string> shards, string fixture)
     {
         var work = Directory.CreateTempSubdirectory("trulic-mutation-aggregate");
         try
         {
             var readme = Path.Combine(work.FullName, "README.md");
-            File.WriteAllText(readme, ReadmeFixture);
+            File.WriteAllText(readme, fixture);
             foreach (var (shard, scored) in Uploads(reports, shards))
             {
                 WriteShardReport(work.FullName, shard, scored);
@@ -365,6 +387,17 @@ public class MutationWorkflowHonestyTests
             work.Delete(recursive: true);
         }
     }
+
+    /// <summary>
+    /// The README the run finds. Removing the markers is what a rename or a
+    /// hand-edit of that section leaves behind, and it is the state the run
+    /// cannot publish into however well it measured.
+    /// </summary>
+    private static string ReadmeWith(ReadmeMarkers markers) =>
+        markers == ReadmeMarkers.Present
+            ? ReadmeFixture
+            : ReadmeFixture.Replace("mutation-score", "was-mutation-score", StringComparison.Ordinal)
+                .Replace("mutation-shards", "was-mutation-shards", StringComparison.Ordinal);
 
     /// <summary>Which shards upload a report, and whether it scores anything.</summary>
     private static List<(string Shard, bool Scored)> Uploads(ShardReports reports, List<string> shards) =>
