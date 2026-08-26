@@ -108,9 +108,11 @@ public static class ConfigSeverityPolicyFunctions
     /// reachability warning strict teams may escalate, and TRULIC2102
     /// (value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030
     /// and carries the same advisory shape: the catch-all it asks for may be
-    /// dead code under a narrowing the language cannot express. TRULIC3011
-    /// (the ADR-0005 purity gate) is a soundness floor inside the
-    /// otherwise-overridable band 3.
+    /// dead code under a narrowing the language cannot express. Two band-3
+    /// codes are locked: TRULIC3011 (the ADR-0005 purity gate) is a soundness
+    /// floor, and TRULIC3002 (Contract Rejection Obligations, #859) is a build
+    /// gate the language reference states unconditionally — an obligation a
+    /// project config can switch off is a report, not a gate.
     /// </summary>
     /// <remarks>
     /// <para><strong>Verified behavior:</strong></para>
@@ -126,7 +128,9 @@ public static class ConfigSeverityPolicyFunctions
     ///   <item><description>Override bands: (2, &quot;TRULIC2108&quot;) == false</description></item>
     ///   <item><description>Override bands: (2, &quot;TRULIC2114&quot;) == false</description></item>
     ///   <item><description>Override bands: (2, &quot;TRULIC2115&quot;) == false</description></item>
+    ///   <item><description>Override bands: (3, &quot;TRULIC3002&quot;) == false</description></item>
     ///   <item><description>Override bands: (3, &quot;TRULIC3011&quot;) == false</description></item>
+    ///   <item><description>Override bands: (3, &quot;TRULIC3001&quot;) == true</description></item>
     ///   <item><description>Override bands: (3, &quot;TRULIC3005&quot;) == true</description></item>
     ///   <item><description>Override bands: (9, &quot;TRULIC9001&quot;) == true</description></item>
     /// </list>
@@ -138,7 +142,7 @@ public static class ConfigSeverityPolicyFunctions
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "band", band);
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "code", code);
-        #line 127 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+        #line 131 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         return (band, code) switch
         {
             (1, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(16, 0, false),
@@ -147,8 +151,9 @@ public static class ConfigSeverityPolicyFunctions
             (2, "TRULIC2086") => Trulic.Runtime.Verification.VerificationContext.WithBranch(16, 3, true),
             (2, "TRULIC2102") => Trulic.Runtime.Verification.VerificationContext.WithBranch(16, 4, true),
             (2, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(16, 5, false),
-            (_, "TRULIC3011") => Trulic.Runtime.Verification.VerificationContext.WithBranch(16, 6, false),
-            (_, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(16, 7, true),
+            (_, "TRULIC3002") => Trulic.Runtime.Verification.VerificationContext.WithBranch(16, 6, false),
+            (_, "TRULIC3011") => Trulic.Runtime.Verification.VerificationContext.WithBranch(16, 7, false),
+            (_, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(16, 8, true),
         };
         #line default
     }

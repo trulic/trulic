@@ -100,9 +100,11 @@ TRULIC2086 (redundant duplicate-variant match arm, #377) is a
 reachability warning strict teams may escalate, and TRULIC2102
 (value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030
 and carries the same advisory shape: the catch-all it asks for may be
-dead code under a narrowing the language cannot express. TRULIC3011
-(the ADR-0005 purity gate) is a soundness floor inside the
-otherwise-overridable band 3.
+dead code under a narrowing the language cannot express. Two band-3
+codes are locked: TRULIC3011 (the ADR-0005 purity gate) is a soundness
+floor, and TRULIC3002 (Contract Rejection Obligations, #859) is a build
+gate the language reference states unconditionally — an obligation a
+project config can switch off is a report, not a gate.
 
 **Verified behaviors:**
 
@@ -118,7 +120,9 @@ otherwise-overridable band 3.
   - `(2, "TRULIC2108")` == false
   - `(2, "TRULIC2114")` == false
   - `(2, "TRULIC2115")` == false
+  - `(3, "TRULIC3002")` == false
   - `(3, "TRULIC3011")` == false
+  - `(3, "TRULIC3001")` == true
   - `(3, "TRULIC3005")` == true
   - `(9, "TRULIC9001")` == true
 
