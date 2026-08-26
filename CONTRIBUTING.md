@@ -200,8 +200,8 @@ An aggregation job runs **weekly** (and on `workflow_dispatch`): the full projec
 against the unit suite, but **sharded by source subtree** (a matrix), because a
 single full-project job does not fit GitHub's hard 6h job limit. It sums the
 per-shard reports into one project-wide baseline score and, when the run
-qualifies (below), refreshes with a `[skip ci]` commit the README badge and the
-per-shard table there (between the `<!-- mutation-score -->` / `<!-- mutation-shards -->`
+qualifies (below), refreshes the README badge and the per-shard table there with
+a `[skip ci]` commit (between the `<!-- mutation-score -->` / `<!-- mutation-shards -->`
 markers).
 
 The score gates nothing; the **run** does — a total outage (an Actions billing

@@ -66,9 +66,27 @@ public class MutationBlindSpotMapTests
     private static readonly Regex MutateGlob = new(@"--mutate\s+""([^""]+)""", RegexOptions.Compiled);
 
     /// <summary>
-    /// One fault the aggregate raises, keyed by the mode its annotation names.
-    /// Read from the aggregate's own script, which YAML hands over as one
-    /// opaque scalar.
+    /// Every mention of the fault set, anywhere on a line. This is the
+    /// POPULATION the derived fault modes are taken over, and each occurrence
+    /// must match one of the permitted forms below or the line is refused.
+    /// </summary>
+    /// <remarks>
+    /// An enumeration of forbidden write shapes cannot be total: its
+    /// fallthrough is PASS, so the next shape nobody listed is invisible rather
+    /// than refused, and there is always a next shape — a one-line <c>if</c>, a
+    /// bracket continuation, <c>__setitem__</c>, an alias. The fallthrough is
+    /// inverted here for the reason AGENTS.md § Testing gives for deriving a
+    /// gate's axis: what is permitted is a handful of forms and can be listed,
+    /// what is forbidden is the rest of Python and cannot.
+    /// </remarks>
+    private static readonly Regex FaultToken = new(@"\bfaults\b", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The canonical raise: a whole statement, keyed by the mode its annotation
+    /// names. Anchored deliberately — a raise sharing its line with anything
+    /// else is not this form, so <c>if cond: faults["mode"] = …</c> is refused
+    /// rather than read, and the guard this gate states stays the guard the
+    /// script enforces.
     /// </summary>
     private static readonly Regex FaultMode = new(@"^faults\[""(?<mode>[^""]+)""\] = ", RegexOptions.Compiled);
 
@@ -79,16 +97,20 @@ public class MutationBlindSpotMapTests
     private static readonly Regex FaultInit = new(@"^faults = \{\}$", RegexOptions.Compiled);
 
     /// <summary>
-    /// Any line that WRITES to the fault set. A set derived from one assignment
-    /// form is an exact set only over the lines wearing that form, so the
-    /// derivation refuses every other way of writing rather than passing over
-    /// it: <c>faults.update(…)</c>, <c>faults |= …</c>, a computed key. This is
-    /// the population the modes are derived over, and leaving it unbounded is
-    /// the same defect as leaving the axis underived.
+    /// The permitted READS, as suffixes of the token itself rather than whole
+    /// lines: the summary line carries prose around its join, and prose is free
+    /// to move. Every other neighbourhood — a subscript, an assignment, a
+    /// method, a bare mention handed to something else — is refused.
     /// </summary>
-    private static readonly Regex FaultWrite = new(
-        @"^faults\s*(\[.*\])?\s*(=[^=]|\+=|\|=|&=)|\bfaults\.(update|setdefault|pop|popitem|clear)\b",
-        RegexOptions.Compiled);
+    private static readonly Regex FaultRead = new(
+        @"\bfaults(\.values\(\)|\.items\(\)|\.keys\(\)|:)", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The script's one exit. A refusal path that never touches the fault set
+    /// would be a way the run declines to publish with no mode to state, so the
+    /// exit is held to the faults it reports.
+    /// </summary>
+    private static readonly Regex ScriptExit = new(@"\bsys\.exit\b", RegexOptions.Compiled);
 
     /// <summary>A <c>compile mutate</c> invocation, with the mode it runs in.</summary>
     private static readonly Regex MutateGate = new(
@@ -334,29 +356,54 @@ public class MutationBlindSpotMapTests
     /// carries interpolated run values and would compare a different string
     /// every week, and it is the CONDITION that says when the run refuses.</para>
     ///
-    /// <para><b>It is total over writes, not over one form.</b> Deriving the
-    /// modes from one assignment shape makes the comparison exact only over
-    /// lines wearing that shape, and a mode raised any other way is then
-    /// invisible rather than refused — an exact set over a population nothing
-    /// bounds. So every write to the fault set is classified: the one creation,
-    /// a guarded raise, or a refusal naming the line.</para>
+    /// <para><b>The population is every line naming the set.</b> An exact set
+    /// derived from one assignment shape is exact only over lines wearing that
+    /// shape, and the shapes nobody listed — a one-line <c>if</c>, a bracket
+    /// continuation, <c>__setitem__</c>, an alias, a helper handed the dict —
+    /// were then invisible rather than refused. Each line naming the set must
+    /// now match a permitted form, so an unrecognised one fails by name.</para>
     ///
-    /// <para><b>What that still cannot see.</b> A write reached through another
-    /// name — an alias, or a helper handed the dict — is not on a line matching
-    /// any of these, and no line scan finds it. The bound is the script's own
-    /// scale: the aggregate is one flat function whose faults are raised where
-    /// they are decided.</para>
+    /// <para><b>What it still cannot reach</b>, both measured rather than
+    /// reasoned about. A write through a name never spelled literally —
+    /// <c>globals()["fau" + "lts"]</c> — is outside the population, because the
+    /// population is lines that name the set. And a refusal that names neither
+    /// the set nor <c>sys.exit</c> while printing its own annotation could
+    /// decline publication with no mode to state; the same refusal WITHOUT an
+    /// annotation is caught, though by the grid in
+    /// <see cref="MutationWorkflowHonestyTests"/> rather than here, because
+    /// that grid requires every non-publishing run to annotate.</para>
     /// </summary>
     private static SortedDictionary<string, List<string>> StrykerFailModes()
     {
         var lines = string.Join("\n", RunScripts(MutationWorkflowPath)).Split('\n');
         var modes = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
         var created = 0;
+        var exits = 0;
 
         for (var index = 0; index < lines.Length; index++)
         {
             var line = lines[index].Trim();
-            if (!line.Contains("faults", StringComparison.Ordinal))
+
+            // A comment cannot write, and prose about the fault set is allowed
+            // to name it.
+            if (line.StartsWith('#'))
+            {
+                continue;
+            }
+
+            if (ScriptExit.IsMatch(line))
+            {
+                exits++;
+                Assert.True(
+                    line == "sys.exit(1)" && (index > 0 ? lines[index - 1].Trim() : "") == "if faults:",
+                    "The aggregate exits at '" + line + "', under '"
+                    + (index > 0 ? lines[index - 1].Trim() : "<nothing>")
+                    + "'. Its one exit is `sys.exit(1)` under `if faults:`, because a refusal reached "
+                    + "any other way is a way the run declines to publish with no mode for the map to "
+                    + "state.");
+            }
+
+            if (!FaultToken.IsMatch(line))
             {
                 continue;
             }
@@ -368,42 +415,52 @@ public class MutationBlindSpotMapTests
             }
 
             var fault = FaultMode.Match(line);
-            if (!fault.Success)
+            if (fault.Success)
             {
-                // Reads (`if faults:`, `faults.values()`, `faults.items()`) fall
-                // through; anything that writes and is not a raise cannot.
+                var mode = fault.Groups["mode"].Value;
                 Assert.False(
-                    FaultWrite.IsMatch(line),
-                    "The aggregate writes to `faults` at '" + line
-                    + "', which is neither its creation nor a `faults[\"<mode>\"] = ` raise. This gate "
-                    + "derives the map's fault modes from raises, so a mode written that way would be "
-                    + "annotated by a failing run with nothing in the map stating it.");
+                    FaultToken.IsMatch(line[fault.Length..]),
+                    "The aggregate raises '" + mode + "' on a line that names the fault set again: '"
+                    + line + "'. A raise is a whole statement here, so this gate reads no further.");
+
+                var guard = FaultGuard.Match(index > 0 ? lines[index - 1].Trim() : "");
+                Assert.True(
+                    guard.Success,
+                    "The aggregate raises '" + mode + "' on a line whose predecessor is '"
+                    + (index > 0 ? lines[index - 1].Trim() : "<nothing>")
+                    + "', not a single `if <condition>:`. This gate reads the guard directly above "
+                    + "each raise, and states that guard in the map.");
+
+                Assert.True(
+                    IndentOf(lines[index - 1]) == 0,
+                    "The aggregate raises '" + mode + "' under a guard nested at column "
+                    + IndentOf(lines[index - 1])
+                    + ". The map would then state the inner condition alone, which is strictly weaker "
+                    + "than what the script enforces, so this gate refuses rather than deriving half a "
+                    + "guard. Raise the mode at the script's top level, or teach this to compose the "
+                    + "enclosing conditions.");
+
+                Assert.False(
+                    modes.ContainsKey(mode),
+                    "The aggregate raises '" + mode + "' from two places, so one condition cannot describe it.");
+
+                modes[mode] = [guard.Groups["condition"].Value];
                 continue;
             }
 
-            var mode = fault.Groups["mode"].Value;
-            var guard = FaultGuard.Match(index > 0 ? lines[index - 1].Trim() : "");
+            // Every remaining mention must be one of the permitted reads. This
+            // is the inverted fallthrough: an unrecognised neighbourhood is
+            // refused, not passed over, so a mode raised in a shape nobody
+            // predicted fails here instead of going unstated in the map.
             Assert.True(
-                guard.Success,
-                "The aggregate raises '" + mode + "' on a line whose predecessor is '"
-                + (index > 0 ? lines[index - 1].Trim() : "<nothing>")
-                + "', not a single `if <condition>:`. This gate reads the guard directly above "
-                + "each raise, and states that guard in the map.");
-
-            Assert.True(
-                IndentOf(lines[index - 1]) == 0,
-                "The aggregate raises '" + mode + "' under a guard nested at column "
-                + IndentOf(lines[index - 1])
-                + ". The map would then state the inner condition alone, which is strictly weaker "
-                + "than what the script enforces, so this gate refuses rather than deriving half a "
-                + "guard. Raise the mode at the script's top level, or teach this to compose the "
-                + "enclosing conditions.");
-
-            Assert.False(
-                modes.ContainsKey(mode),
-                "The aggregate raises '" + mode + "' from two places, so one condition cannot describe it.");
-
-            modes[mode] = [guard.Groups["condition"].Value];
+                FaultRead.Count(line) == FaultToken.Count(line),
+                "The aggregate mentions the fault set at '" + line
+                + "' in a form this gate does not recognise. The permitted forms are its one "
+                + "creation, a whole-statement `faults[\"<mode>\"] = ` raise under a top-level `if`, "
+                + "and the reads `faults:`, `faults.values()`, `faults.items()`, `faults.keys()`. "
+                + "Anything else could raise a mode the map would not state, so it is refused rather "
+                + "than read: add the raise in the canonical form, or teach this gate the new form "
+                + "and say in the map what it means.");
         }
 
         // A second creation would silently discard every mode raised before it.
@@ -411,10 +468,11 @@ public class MutationBlindSpotMapTests
         // dropped from the script leaves the block stating one the script cannot
         // raise, and the exact-set comparison fails on it.
         Assert.True(
-            created == 1 && modes.Count > 0,
-            "The aggregate creates its fault set " + created + " times and raises " + modes.Count
-            + " modes. It creates it exactly once, and a run with no way to refuse publication would "
-            + "leave the map's derived block with nothing to compare.");
+            created == 1 && exits == 1 && modes.Count > 0,
+            "The aggregate creates its fault set " + created + " times, exits " + exits
+            + " times and raises " + modes.Count + " modes. It creates the set once, exits once, and "
+            + "a run with no way to refuse publication would leave the map's derived block with "
+            + "nothing to compare.");
 
         return modes;
     }
