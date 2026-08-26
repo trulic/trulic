@@ -282,31 +282,29 @@ public class DocsSnippetsCompilationTests
     }
 
     /// <summary>
-    /// The doc locations whose <c>verify</c> rows are EXECUTED, pinned exactly
-    /// for the same reason as <see cref="ExpectedEmitGatedBlocks"/>: the
-    /// population is derived from per-block flags, so a block leaving it — a
-    /// dropped <c>emit</c>, a <c>no-verify</c> added, a <c>verify</c> block
-    /// deleted — must fail here rather than quietly stop being checked.
+    /// The doc locations whose rows are EXECUTED, with the number of rows each
+    /// carries. Pinned exactly for the same reason as
+    /// <see cref="ExpectedEmitGatedBlocks"/>: the population is derived from
+    /// per-block flags, so a block leaving it — a dropped <c>emit</c>, a
+    /// <c>no-verify</c> added, a deleted row — must fail here rather than
+    /// quietly stop being checked.
+    /// <para>
+    /// The count is PER BLOCK rather than a corpus total, because a total
+    /// cannot see a row moved from one executed block to another: every
+    /// remaining row still verifies and the sum is unchanged, while a
+    /// documented behaviour has lost its assertion.
+    /// </para>
     /// </summary>
-    private static readonly string[] ExpectedVerifyExecutedBlocks =
+    private static readonly (string Identity, int Rows)[] ExpectedVerifyExecutedBlocks =
     [
-        "docs/design-philosophy.md#Billing.Refusal",
-        "docs/getting-started.md#Commerce.Orders",
-        "docs/language-reference.md#Billing.Anniversary",
-        "docs/language-reference.md#Billing.Windows",
-        "docs/language-reference.md#Docs.Booking",
-        "docs/language-reference.md#Docs.BookingNow",
-        "docs/language-reference.md#Docs.ContextualVerification",
+        ("docs/design-philosophy.md#Billing.Refusal", 3),
+        ("docs/getting-started.md#Commerce.Orders", 2),
+        ("docs/language-reference.md#Billing.Anniversary", 4),
+        ("docs/language-reference.md#Billing.Windows", 3),
+        ("docs/language-reference.md#Docs.Booking", 3),
+        ("docs/language-reference.md#Docs.BookingNow", 3),
+        ("docs/language-reference.md#Docs.ContextualVerification", 3),
     ];
-
-    /// <summary>
-    /// The doc locations carrying <c>no-verify</c>: none. The flag is the way
-    /// an executed block states that its rows cannot run (ADR-0017), and no
-    /// block in the corpus has that reason — every <c>emit</c> block's rows
-    /// execute. An empty set is the honest value, and this pin is what makes a
-    /// future entry a stated decision rather than a quiet one.
-    /// </summary>
-    private static readonly string[] ExpectedVerifyExecutionOptOuts = [];
 
     [Fact]
     public void VerifyExecutedBlocks_AreExactlyTheExpectedSet()
@@ -316,8 +314,19 @@ public class DocsSnippetsCompilationTests
             .OrderBy(s => s, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(ExpectedVerifyExecutedBlocks.OrderBy(s => s, StringComparer.Ordinal), actual);
+        Assert.Equal(
+            ExpectedVerifyExecutedBlocks.Select(b => b.Identity).OrderBy(s => s, StringComparer.Ordinal),
+            actual);
     }
+
+    /// <summary>
+    /// The doc locations carrying <c>no-verify</c>: none. The flag is the way
+    /// an executed block states that its rows cannot run (ADR-0017), and no
+    /// block in the corpus has that reason. An empty ENUMERATED set still
+    /// gates — exact equality reddens the moment anyone takes the flag — which
+    /// is what makes a future entry a stated decision rather than a quiet one.
+    /// </summary>
+    private static readonly string[] ExpectedVerifyExecutionOptOuts = [];
 
     [Fact]
     public void VerifyExecutionOptOuts_AreExactlyTheExpectedSet()
@@ -332,21 +341,24 @@ public class DocsSnippetsCompilationTests
     }
 
     [Fact]
-    public void EveryVerifyExecutionOptOut_IsEmitGated()
+    public void EveryVerifyExecutionOptOut_IsEmitGatedAndCarriesRows()
     {
-        // `no-verify` subtracts from the executed set, and only `emit` blocks
-        // are in it. On any other block the flag subtracts nothing while
-        // reading like a granted exemption — an opt-out that opts out of
-        // nothing is the silent skip wearing the explicit flag's clothes. This
-        // also refuses `ignore` + `no-verify`, since NoBlock_IsBothIgnoredAndEmitGated
-        // already refuses the `ignore` + `emit` half.
+        // Two conditions, and the flag means nothing without both. Only `emit`
+        // blocks are in the executed set, so anywhere else the flag subtracts
+        // nothing while reading like a granted exemption — which also refuses
+        // `ignore` + `no-verify`, since NoBlock_IsBothIgnoredAndEmitGated
+        // refuses the `ignore` + `emit` half. And ADR-0017 admits the flag only
+        // for rows that CANNOT run, so a block that carries none has nothing to
+        // exempt: deleting the rows and taking the flag would be the silent
+        // skip with a flag on it, which is the thing this gate removes.
         var misplaced = AllSnippets(GoldenFile.RepoRoot())
-            .Where(s => s.SkipsVerifyExecution && !s.RequiresEmit)
+            .Where(s => !OptOutIsWellFormed(s))
             .Select(s => $"{s.RelativePath}#{s.BlockIndex} (line {s.StartLine})")
             .ToList();
 
         Assert.True(misplaced.Count == 0,
-            "Blocks marked `no-verify` without `emit`: " + string.Join(", ", misplaced));
+            "Blocks marked `no-verify` without `emit`, or with no rows to exempt: "
+            + string.Join(", ", misplaced));
     }
 
     [Fact]
@@ -355,7 +367,8 @@ public class DocsSnippetsCompilationTests
         // Compilation cannot reach a row's verdict, because a row asserts a
         // value (ADR-0017 — a `verify` row in a doc is executed, not compiled).
         var failures = new StringBuilder();
-        var authoredRows = 0;
+        var expectedRows = ExpectedVerifyExecutedBlocks.ToDictionary(b => b.Identity, b => b.Rows);
+        var visited = new List<string>();
 
         foreach (var (snippet, run) in ExecutedRuns.Value)
         {
@@ -386,7 +399,15 @@ public class DocsSnippetsCompilationTests
                 continue;
             }
 
-            authoredRows += rows.Count;
+            // Per block, so a row moved between two executed blocks fails here
+            // rather than leaving a corpus total unchanged.
+            var identity = Identity(snippet);
+            visited.Add(identity);
+            if (expectedRows.TryGetValue(identity, out var expected) && expected != rows.Count)
+                failures.AppendLine(
+                    $"{where} — ran {rows.Count} rows, expected {expected}. The block gained or "
+                    + "lost rows: update ExpectedVerifyExecutedBlocks, and check it still "
+                    + "demonstrates what the prose beside it claims.");
             foreach (var row in rows.Where(r => r.State != VerificationState.Verified))
             {
                 failures.AppendLine(
@@ -404,21 +425,20 @@ public class DocsSnippetsCompilationTests
             + "The prose beside a failing row is describing behaviour the toolchain no "
             + $"longer has.\n\n{failures}");
 
-        // The loop above passes vacuously on an empty executed set, and the set
-        // pin counts BLOCKS. A row deleted from a block that still has others
-        // is invisible to both. This is the row-level count.
-        Assert.True(authoredRows == 21,
-            $"{authoredRows} rows executed, expected 21. A documented example "
-            + "gained or lost rows: update the number, and check the block still "
-            + "demonstrates what the prose beside it claims.");
+        // The loop above passes vacuously on an empty executed set, and skips
+        // its count check for any block the table does not name.
+        Assert.Equal(
+            expectedRows.Keys.OrderBy(k => k, StringComparer.Ordinal),
+            visited.OrderBy(k => k, StringComparer.Ordinal));
     }
 
     /// <summary>
-    /// The whole-module claims the executed set produces that are NOT rows, by
+    /// The whole-module claims the executed set produces that REFUSE, by
     /// identity. A refusal that stops and a new one that starts in the same
     /// change leave every tally where it was, so a count alone is blind to a
     /// swap — the same reason the sibling pins name blocks rather than counting
-    /// them.
+    /// them. Only the refusals are named: a <c>Verified</c> claim is pinned by
+    /// count, since one turning into another is not a verdict anyone loses.
     /// </summary>
     private static readonly string[] ExpectedRefusedClaims =
     [
@@ -465,12 +485,10 @@ public class DocsSnippetsCompilationTests
     [Fact]
     public void RowsOutsideTheExecutedSet_AreCountedNotHidden()
     {
-        // The executed set is the `emit`-gated blocks, and most documented rows
-        // are not in it: they sit in `ignore`d fragments and in
-        // checked-but-not-emit-gated blocks, where nothing evaluates them. That
-        // is this issue's own defect, and shipping it unmeasured inside its fix
-        // is how it would be rediscovered a sixth time (#864). The number is
-        // the record. Precedent: CitationIntegrityTests.Citation_LimitIsRecordedNotHidden.
+        // The gate reaches `emit` blocks only (ADR-0017), so most documented
+        // rows are outside it — and a gate that does not measure its own reach
+        // is the shape #864 names. This is that measurement. Same form as
+        // CitationIntegrityTests.Citation_LimitIsRecordedNotHidden.
         var all = AllSnippets(GoldenFile.RepoRoot()).ToList();
         var executed = ExecutedSnippets(all).ToHashSet();
         var unexecuted = all.Where(s => s.DeclaresRows && !executed.Contains(s)).ToList();
@@ -492,23 +510,56 @@ public class DocsSnippetsCompilationTests
         Assert.Equal(40, unexecuted.Count);
     }
 
+    /// <summary>
+    /// Whether a block's opt-out is one ADR-0017 admits: only an <c>emit</c>
+    /// block is in the executed set, and only rows that exist can be exempted.
+    /// Shared so the corpus sweep and the synthetic fixtures below read the
+    /// same rule — the corpus carries no instance, so it cannot exercise it.
+    /// </summary>
+    private static bool OptOutIsWellFormed(DocSnippet snippet) =>
+        !snippet.SkipsVerifyExecution || (snippet.RequiresEmit && snippet.DeclaresRows);
+
     [Fact]
     public void AnOptedOutBlock_LeavesTheExecutedSet()
     {
         // No block in the corpus carries `no-verify`, so every corpus-wide
         // assertion about it passes with the flag removed from the extractor
-        // entirely — the flag is enforced and untested at once, which is the
-        // shape this PR exists to remove. A synthetic block is what can fail:
-        // it holds `emit` fixed and varies only the opt-out.
+        // entirely. A synthetic block is what can fail: it holds `emit` and the
+        // rows fixed, and varies only the opt-out.
         const string markdown =
-            "```trulic emit\nmodule Docs.Runs\n```\n\n"
-            + "```trulic emit no-verify\nmodule Docs.OptedOut\n```\n";
+            "```trulic emit\nmodule Docs.Runs\n\npure F(): Boolean\n  verify \"holds\" { () == true }\n{ return true; }\n```\n\n"
+            + "```trulic emit no-verify\nmodule Docs.OptedOut\n\npure F(): Boolean\n  verify \"holds\" { () == true }\n{ return true; }\n```\n";
 
         var snippets = DocSnippetExtractor.Extract("docs/synthetic.md", markdown);
         Assert.Equal(2, snippets.Count);
         Assert.All(snippets, s => Assert.True(s.RequiresEmit));
+        Assert.All(snippets, s => Assert.True(s.DeclaresRows));
+        Assert.All(snippets, s => Assert.True(OptOutIsWellFormed(s)));
 
-        Assert.Equal(["module Docs.Runs\n"], ExecutedSnippets(snippets).Select(s => s.Code));
+        var executed = ExecutedSnippets(snippets).ToList();
+        Assert.Single(executed);
+        Assert.False(executed[0].SkipsVerifyExecution);
+    }
+
+    [Fact]
+    public void ARowlessBlock_CannotBuyTheOptOut()
+    {
+        // ADR-0017 admits `no-verify` only for rows that CANNOT run, so a block
+        // carrying none has nothing to exempt: deleting the rows and taking the
+        // flag is the silent skip with a flag on it. The corpus cannot show
+        // this either way, since no block carries the flag at all.
+        const string markdown =
+            "```trulic emit no-verify\nmodule Docs.NoRows\n```\n\n"
+            + "```trulic no-verify\nmodule Docs.NotEmitted\n\npure F(): Boolean\n  verify \"holds\" { () == true }\n{ return true; }\n```\n";
+
+        var snippets = DocSnippetExtractor.Extract("docs/synthetic.md", markdown);
+        Assert.Equal(2, snippets.Count);
+        Assert.All(snippets, s => Assert.True(s.SkipsVerifyExecution));
+
+        // The first has `emit` and no rows; the second has rows and no `emit`.
+        Assert.False(snippets[0].DeclaresRows);
+        Assert.False(snippets[1].RequiresEmit);
+        Assert.All(snippets, s => Assert.False(OptOutIsWellFormed(s)));
     }
 
     private static string Where(DocSnippet snippet) =>

@@ -54,21 +54,24 @@ public sealed record DocSnippet(
     /// shows no rows because nobody wrote any, so accepting that lets any block
     /// leave the executed set by deleting its rows. The reason has to be that
     /// the rows CANNOT run — external state, or a deliberately-broken teaching
-    /// example. No block in the corpus carries it today, asserted by
-    /// <c>DocsSnippetsCompilationTests.VerifyExecutionOptOuts_AreExactlyTheExpectedSet</c>;
-    /// that the flag still subtracts is asserted on a synthetic block by
-    /// <c>DocsSnippetsCompilationTests.AnOptedOutBlock_LeavesTheExecutedSet</c>,
-    /// since a corpus with no instance cannot show it.
+    /// example. Which blocks carry it is measured by
+    /// <see cref="DocsSnippetsCompilationTests.VerifyExecutionOptOuts_AreExactlyTheExpectedSet"/>,
+    /// that a block taking it must still declare rows by
+    /// <see cref="DocsSnippetsCompilationTests.EveryVerifyExecutionOptOut_IsEmitGatedAndCarriesRows"/>,
+    /// and that the flag subtracts at all by
+    /// <see cref="DocsSnippetsCompilationTests.AnOptedOutBlock_LeavesTheExecutedSet"/> —
+    /// on a synthetic block, because a corpus with no instance cannot show it.
     /// </para>
     /// </summary>
     public bool SkipsVerifyExecution => HasFlag("no-verify");
 
     /// <summary>
-    /// Whether the block declares any row — <c>verify</c>, <c>proof</c> or
-    /// <c>conjecture</c>, the three kinds
-    /// <c>Trulic.Verification.Tests.RowInputTextGateTests</c> enumerates. This
-    /// is the population the execution gate is measured against, so it must
-    /// span exactly the kinds the gate covers.
+    /// Whether the block declares any row. The kinds come from
+    /// <see cref="RowBearingBlocks"/>, which derives them off
+    /// <see cref="Trulic.Compiler.Ast.FunctionDecl"/> — the same axis
+    /// <see cref="RowInputTextGateTests"/> gates its own rule on. This
+    /// population is what the execution gate is MEASURED against, so a kind it
+    /// spans and this does not would leave that kind reported by neither.
     /// <para>
     /// Read off the LEXER rather than the parser or the text. An
     /// <c>ignore</c>d block need not parse, so the parser is unavailable to
@@ -80,8 +83,7 @@ public sealed record DocSnippet(
     /// </para>
     /// </summary>
     public bool DeclaresRows =>
-        Lexer.Tokenize(Code).Tokens.Any(t =>
-            t.Kind is TokenKind.Verify or TokenKind.Proof or TokenKind.Conjecture);
+        Lexer.Tokenize(Code).Tokens.Any(t => RowBearingBlocks.TokenKinds.Contains(t.Kind));
 
     /// <summary>
     /// The diagnostic code a block DEMONSTRATES, from a <c>fails &lt;CODE&gt;</c>
