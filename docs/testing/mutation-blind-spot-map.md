@@ -31,7 +31,7 @@ floor on assertion quality rather than a measure of how much of the repo is pinn
 
 That sentence is quoted verbatim beside the badge in `README.md`, and
 `MutationBlindSpotMapTests` compares the two copies so they cannot drift apart.
-The error runs in the understating direction. Three consequences a reader cannot
+The error runs in the understating direction. The consequences a reader cannot
 recover from the number:
 
 - A mutant that only the E2E, verification, LSP, CLI or testing-harness suites
@@ -73,18 +73,22 @@ Nothing schedules it per change:
 `project` alone overstates what runs. `mutation.yml` records a single
 full-project job killed at exactly the runner's six-hour limit with no report
 written, so the baseline is sharded by source subtree instead — and those shard
-globs are a hand-written list, not a partition of the project. These are the
-subtrees of `Trulic.Compiler` they reach:
+globs are a hand-written list, which nothing about the project's shape keeps in
+step with it. These are the subtrees of `Trulic.Compiler` they reach:
 
 <!-- derived:stryker-subtrees begin -->
 `Analysis` · `Ast` · `CodeGen` · `Config` · `Diagnostics` · `Formatting` · `Syntax`
 <!-- derived:stryker-subtrees end -->
 
-Today the shards between them reach every `.cs` file of the project that the
-`mutate` exclusions above leave in place — including the bootstrap snapshot
-under `Generated/`, which those exclusions remove by name rather than the matrix
-forgetting it. A file added to the project, though, would be inside `project`
-and outside every shard until someone edits the matrix.
+Today the shards divide between them every `.cs` file of the project that the
+`mutate` exclusions above leave in place: each such file belongs to exactly one
+shard. The bootstrap snapshot under `Generated/` is absent because those
+exclusions remove it by name, not because the matrix forgot it. Both ways out of
+that arrangement cost something. A file added to the project falls inside
+`project` and outside every shard until someone edits the matrix, and goes
+unmutated while the badge still reads `Trulic.Compiler`. A file that two shards
+both claim — one dropped exclusion is enough — has its mutants counted twice,
+because the aggregate sums every shard's report.
 
 Neither gate names these projects at all:
 
@@ -187,8 +191,10 @@ copy-paste error in a wide union, is an edit nothing produces. #755 measures a
 ten-variant union built into a record field at about twelve sites, none of them
 a table, with zero variants derived.
 
-**Numeric literals and guard deletion.** No literal is edited anywhere, so a
-domain constant embedded in an expression is unperturbed; and no guard is
+**Numeric literals, and guard deletion.** One literal position is covered:
+`TableCellFlip` flips a Boolean output cell of a decision table. No numeric
+literal is edited anywhere, and no literal of any kind outside a table cell, so
+a domain constant embedded in an expression is unperturbed. Nor is a guard ever
 removed, which matters here specifically because TRULIC2053 refuses an unguarded
 divisor — a guard may exist only to satisfy the compiler, with no row proving it
 does anything.

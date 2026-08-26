@@ -552,17 +552,26 @@ public class MutationBlindSpotMapTests
     private static List<string> TokensIn(string marker) =>
         [.. BlockLines(marker).SelectMany(line => BacktickToken.Matches(line).Select(m => m.Groups[1].Value))];
 
+    /// <summary>
+    /// The lines of the one block a marker delimits. Exactly one, because a
+    /// first match would be compared while a second — left behind by a copy or
+    /// a move — published a contradictory claim nothing looked at.
+    /// </summary>
     private static List<string> BlockLines(string marker)
     {
         var map = File.ReadAllText(RepoFile(MapPath));
-        var block = Regex.Match(
+        var blocks = Regex.Matches(
             map,
             $"<!-- {Regex.Escape(marker)} begin -->(.*?)<!-- {Regex.Escape(marker)} end -->",
             RegexOptions.Singleline);
 
-        Assert.True(block.Success, MapPath + " carries no '" + marker + "' block; the gate has nothing to hold.");
+        Assert.True(blocks.Count > 0, MapPath + " carries no '" + marker + "' block; the gate has nothing to hold.");
+        Assert.True(
+            blocks.Count == 1,
+            MapPath + " carries " + blocks.Count + " '" + marker
+            + "' blocks. Only the first is ever compared, so the rest publish claims nothing re-takes.");
 
-        return [.. block.Groups[1].Value
+        return [.. blocks[0].Groups[1].Value
             .Split('\n')
             .Select(line => line.Trim())
             .Where(line => line.Length > 0)];
