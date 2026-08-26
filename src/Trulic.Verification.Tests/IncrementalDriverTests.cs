@@ -940,7 +940,18 @@ public class IncrementalDriverTests : IDisposable
     {
         // #311: module VCs are first-class descriptors — Kind = ModuleVc with a
         // Claim family — and every descriptor's identity (name / location /
-        // target / claim / tier) equals the row its discharge produces.
+        // target / claim) equals the row its discharge produces.
+        //
+        // Tier is the one field that is a SCHEDULE, not an identity: a
+        // rejection-completeness descriptor with a construction site is
+        // scheduled Fast because the outcome depends on the solver, and a
+        // passing verify row witnessing that variant closes it at Instant
+        // instead (ADR-0010, and RejectionCompletenessGenerator says so at the
+        // site). Since #859 every legal rejection contract carries such a row,
+        // so the upgrade is the normal case rather than the exception — both
+        // directions are asserted below with exact counts, so a descriptor that
+        // stopped predicting the schedule fails just as loudly as one whose
+        // witness stopped upgrading.
         var module = Parse("""
             module Test.MVc
 
@@ -951,7 +962,10 @@ public class IncrementalDriverTests : IDisposable
             pure Guard(n: Integer): Integer
               rejects E
               check n >= 0 rejects E.Missing
-              verify "ok" { (5) == 5 }
+              verify "ok" {
+                (5) == 5
+                (-1) rejects E.Missing
+              }
             {
               return n;
             }
@@ -965,6 +979,8 @@ public class IncrementalDriverTests : IDisposable
             e.Claim == ModuleVcClaim.RejectionCompleteness && e.TargetFunction == "Test.MVc.Guard");
 
         var run = driver.ExecuteEntries(vcEntries);
+        var witnessUpgrades = 0;
+        var tiersAgreed = 0;
         foreach (var entry in vcEntries)
         {
             var row = run.Results.Single(r =>
@@ -973,9 +989,24 @@ public class IncrementalDriverTests : IDisposable
             Assert.Equal(entry.Line, row.Line);
             Assert.Equal(entry.Column, row.Column);
             Assert.Equal(entry.Claim, row.Claim);
-            Assert.Equal(entry.Tier, row.Tier);
             Assert.NotEqual(0UL, entry.LogicHash);
+
+            if (entry.Tier == row.Tier)
+            {
+                tiersAgreed++;
+                continue;
+            }
+
+            Assert.Equal(ModuleVcClaim.RejectionCompleteness, entry.Claim);
+            Assert.Equal(VcTier.Fast, entry.Tier);
+            Assert.Equal(VcTier.Instant, row.Tier);
+            witnessUpgrades++;
         }
+
+        // `Guard` owes one variant and the verify block witnesses it; the alias
+        // check-satisfiability VC has no witness channel at all.
+        Assert.Equal(1, witnessUpgrades);
+        Assert.Equal(vcEntries.Count - 1, tiersAgreed);
     }
 
     [Fact]

@@ -31,6 +31,13 @@ shape Order : Billable {
     Status: OrderStatus.Draft
     Total: 120.00
   }
+
+  example Submitted {
+    Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+    Status: OrderStatus.Submitted
+    Total: 120.00
+  }
 }
 
 /// Cross-module trait polymorphism: Order satisfies Billable (declared in
@@ -74,6 +81,9 @@ contextual SubmitOrder(order: Order): Order
         At: "2026-01-20T12:00:00Z",
       },
     ]
+  }
+  verify "Submitting an order that is not a draft is refused" {
+    (Order.Submitted, moment: "2026-01-20T12:00:00Z") rejects OrderError.InvalidStateTransition
   }
 {
   match order.Status {

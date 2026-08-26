@@ -124,7 +124,7 @@ public sealed class ContractValidator
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.MissingRejectionVerification,
                         $"Rejection '{variant}' is declared on transition '{declName}.{entry.Name}' but has no verification",
-                        DiagnosticSeverity.Warning,
+                        DiagnosticSeverity.Error,
                         rejectsLocation));
                 }
             }
@@ -263,7 +263,7 @@ public sealed class ContractValidator
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.MissingRejectionVerification,
                     $"Rejection '{used}' is used in projection '{projection.Name}' but has no verification",
-                    DiagnosticSeverity.Warning,
+                    DiagnosticSeverity.Error,
                     projection.Location));
             }
         }
@@ -538,7 +538,7 @@ public sealed class ContractValidator
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.MissingRejectionVerification,
                     $"Rejection '{used}' is used in function '{func.Name}' but has no verification",
-                    DiagnosticSeverity.Warning,
+                    DiagnosticSeverity.Error,
                     func.Location));
             }
         }

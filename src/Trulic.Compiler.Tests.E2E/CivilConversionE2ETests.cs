@@ -89,15 +89,22 @@ public class CivilConversionE2ETests
           return back.Hour * 60 + back.Minute;
         }
 
-        /// A conversion in a zone that needs no bundled data.
-        pure InUtc(local: DateTime): Instant
+        /// The same conversion, reached with a zone the caller names — so a
+        /// zone that needs no bundled data is one call rather than one rule.
+        pure ConvertIn(local: DateTime, zone: Zone): Instant
           rejects DaylightSavingFault
-          verify "UTC has no gap and no overlap" {
-            (DateTime("2026-03-29T02:30:00")) == Instant("2026-03-29T02:30:00Z")
-            (DateTime("2026-10-25T02:30:00")) == Instant("2026-10-25T02:30:00Z")
+          verify "UTC has no gap and no overlap; a zone with both still does" {
+            (DateTime("2026-03-29T02:30:00"), Zone.Utc)
+              == Instant("2026-03-29T02:30:00Z")
+            (DateTime("2026-10-25T02:30:00"), Zone.Utc)
+              == Instant("2026-10-25T02:30:00Z")
+            (DateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
+              rejects DaylightSavingFault.SkippedByDaylightSaving
+            (DateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
+              rejects DaylightSavingFault.AmbiguousByDaylightSaving
           }
         {
-          return local.at(Zone.Utc);
+          return local.at(zone);
         }
         """;
 
@@ -212,13 +219,18 @@ public class CivilConversionE2ETests
     [Fact]
     public void UtcNeedsNoBundledData()
     {
+        // The zone is an ARGUMENT, not a literal in the rule. A rule that
+        // spells `Zone.Utc` at the conversion site still owes both rejection
+        // rows it can never produce — the obligation reads the site, not the
+        // zone's value — and since #859 that rule no longer compiles. The
+        // probe `860-a-conversion-in-a-zone-with-no-transitions` holds it.
         foreach (var (local, expected) in new[]
         {
             ("2026-03-29T02:30:00", "2026-03-29T02:30:00Z"),
             ("2026-10-25T02:30:00", "2026-10-25T02:30:00Z"),
         })
         {
-            var at = Convert("InUtc", Label(local));
+            var at = Convert("ConvertIn", Label(local), Zone.Utc);
             Assert.True(at.IsOk);
             Assert.Equal(Instant(expected), at.Value);
         }

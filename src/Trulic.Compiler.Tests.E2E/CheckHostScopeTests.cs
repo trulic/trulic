@@ -194,10 +194,15 @@ public class CheckHostScopeTests
                 Status: DoorState.Open
                 Level: Tier.Basic
               }
+              example Negative {
+                Status: DoorState.Open
+                Level: Tier.Gold(-1)
+              }
 
               transitions on Status {
                 verify "close" {
                   Close(Door.Opened, 1) is { Status: DoorState.Shut }
+                  Close(Door.Negative, 1) rejects DoorError.Blocked
                 }
 
                 Close(limit: Integer) {
@@ -327,6 +332,8 @@ public class CheckHostScopeTests
                 verify "close" {
                   Close(Door { Payload: 1, Level: Tier.Basic, Status: DoorState.Open }, 1)
                     is { Status: DoorState.Shut }
+                  Close(Door { Payload: 1, Level: Tier.Gold(-1), Status: DoorState.Open }, 1)
+                    rejects DoorError.Blocked
                 }
 
                 Close(limit: Integer) {
@@ -388,6 +395,13 @@ public class CheckHostScopeTests
         };
         var idField = host == "entity" ? "\n              Id: String" : "";
         var idArg = host == "entity" ? "Id: \"c1\", " : "";
+        // The guard-bearing cells owe the declared rejection a row that
+        // produces it (#859): the same call with the guarded parameter
+        // negative. The `typed` cell declares no guard and owes nothing.
+        var rejectRow = touch == "typed"
+            ? ""
+            : $"\n                  Close(Door {{ {idArg}Payload: 1, Bag: [], Status: DoorState.Open }}, "
+                + $"{"-1" + args[1..]})\n                    rejects DoorError.Blocked";
 
         return $$"""
             module Test.HostGenericTransitionParams
@@ -406,7 +420,7 @@ public class CheckHostScopeTests
               transitions on Status {
                 verify "close" {
                   Close(Door { {{idArg}}Payload: 1, Bag: [], Status: DoorState.Open }, {{args}})
-                    is { Status: DoorState.Shut }
+                    is { Status: DoorState.Shut }{{rejectRow}}
                 }
 
                 Close({{declared}}) {
@@ -580,6 +594,7 @@ public class CheckHostScopeTests
                   transitions on Status {
                     verify "close" {
                       Close(Door.Opened, 1) is { Status: DoorState.Shut }
+                      Close(Door.Opened, -1) rejects Bad.Other
                     }
 
                     Close(n: Integer) {
@@ -727,6 +742,7 @@ public class CheckHostScopeTests
                   transitions on Status {
                     verify "pay" {
                       Pay(Order.Draft, 5) is { Status: Status.Paid }
+                      Pay(Order.Draft, -1) rejects OrderError.BadPay
                     }
 
                     Pay(OrderError: Integer) {
@@ -839,10 +855,17 @@ public class CheckHostScopeTests
                     Status: DoorState.Open
                   }
 
+                  example Negative {{{idValue}}
+                    Limit: -1
+                    Status: DoorState.Open
+                  }
+
                   transitions on Status {
                     verify "close" {
                       Close(Door.Opened, {{(captured == "state union" ? "DoorState.Open" : "Bad.Blocked")}})
                         is { Status: DoorState.Shut }
+                      Close(Door.Negative, {{(captured == "state union" ? "DoorState.Open" : "Bad.Blocked")}})
+                        rejects Bad.Blocked
                     }
 
                     Close({{param}}) {
@@ -887,9 +910,15 @@ public class CheckHostScopeTests
                     Status: DoorState.Open
                   }
 
+                  example Negative {
+                    Level: Tier.Gold(-1)
+                    Status: DoorState.Open
+                  }
+
                   transitions on Status {
                     verify "close" {
                       Close(Door.One) is { Status: DoorState.Shut }
+                      Close(Door.Negative) rejects Bad.Blocked
                     }
 
                     Close() {
@@ -937,6 +966,7 @@ public class CheckHostScopeTests
                   transitions on Status {
                     verify "close" {
                       Close(Door.Opened, 1) is { Status: DoorState.Shut }
+                      Close(Door.Opened, -1) rejects Nowhere.Boom
                     }
 
                     Close(n: Integer) {
@@ -1009,6 +1039,7 @@ public class CheckHostScopeTests
                   transitions on Status {
                     verify "close" {
                       Close(Door.Opened, 1) is { Status: DoorState.Shut }
+                      Close(Door.Opened, -1) rejects DoorError.Blocked
                     }
 
                     Close(limit: Integer) {
@@ -1051,6 +1082,8 @@ public class CheckHostScopeTests
                     verify "close" {
                       Close(Door { Payload: 1, Status: DoorState.Open }, 1)
                         is { Status: DoorState.Shut }
+                      Close(Door { Payload: 1, Status: DoorState.Open }, -1)
+                        rejects DoorError.Blocked
                     }
 
                     Close(limit: Integer) {

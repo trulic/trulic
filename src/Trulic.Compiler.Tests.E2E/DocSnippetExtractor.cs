@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using System.Text;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -41,9 +43,36 @@ public sealed record DocSnippet(
     /// </summary>
     public bool RequiresEmit => HasFlag("emit");
 
+    /// <summary>
+    /// The diagnostic code a block DEMONSTRATES, from a <c>fails &lt;CODE&gt;</c>
+    /// flag (<c>```trulic fails TRULIC3002</c>); <c>null</c> when the block is
+    /// an ordinary one that must analyse cleanly.
+    /// <para>
+    /// A doc that states a rule the build enforces has two ways to say so, and
+    /// only one of them is checkable. It can ASSERT the refusal in prose, which
+    /// nothing re-reads — that is how the Contract Rejection Obligation claim
+    /// stood in four documents for four releases while the toolchain shipped a
+    /// warning (#859). Or it can SHOW the refused program, and let the gate
+    /// insist the refusal is still real. An `ignore`d counter-example is the
+    /// first shape wearing the second's clothes: nothing compiles it, so it
+    /// goes on illustrating a refusal that has stopped happening.
+    /// </para>
+    /// </summary>
+    public string? DemonstratedFailure
+    {
+        get
+        {
+            var tokens = Tokens();
+            var at = Array.IndexOf(tokens, "fails");
+            return at >= 0 && at + 1 < tokens.Length ? tokens[at + 1] : null;
+        }
+    }
+
     private bool HasFlag(string flag) =>
-        InfoString.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-            .Any(t => string.Equals(t, flag, StringComparison.Ordinal));
+        Tokens().Any(t => string.Equals(t, flag, StringComparison.Ordinal));
+
+    private string[] Tokens() =>
+        InfoString.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 }
 
 /// <summary>

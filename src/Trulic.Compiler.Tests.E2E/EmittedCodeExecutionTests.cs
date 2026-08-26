@@ -742,6 +742,8 @@ public class EmittedCodeExecutionTests
                 verify "close" {
                   Close(Crate { Id: "c1", Key: 7, Val: "v", Status: DoorState.Open }, 1)
                     is { Status: DoorState.Shut }
+                  Close(Crate { Id: "c1", Key: 7, Val: "v", Status: DoorState.Open }, -1)
+                    rejects DoorError.Blocked
                 }
 
                 Close(limit: Integer) {
@@ -833,6 +835,8 @@ public class EmittedCodeExecutionTests
                 verify "close" {
                   Close(Crate { Id: "c1", Key: 7, Val: "v", Status: DoorState.Open }, 1, 9, "w")
                     is { Status: DoorState.Shut }
+                  Close(Crate { Id: "c1", Key: 7, Val: "v", Status: DoorState.Open }, -1, 9, "w")
+                    rejects DoorError.Blocked
                 }
 
                 Close(K: Integer, key: K, val: V) {

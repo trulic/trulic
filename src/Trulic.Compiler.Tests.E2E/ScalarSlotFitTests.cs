@@ -188,8 +188,39 @@ public class ScalarSlotFitTests
             + contract
             + "  verify \"the remedy's own spelling\" {\n"
             + $"    ({LiteralOf(m.Receiver)}, Zone.Utc) == {LiteralOf(m.Result)}\n"
+            + RejectionRowsFor(m.Rejects, m.Receiver)
             + "  }\n"
             + $"{{\n  return subject.{member}(zone);\n}}";
+    }
+
+    /// <summary>
+    /// The rows a rejecting remedy owes (#859). The happy row stays on
+    /// <c>Zone.Utc</c>, which no transition touches; a row that DEMONSTRATES a
+    /// daylight-saving kind cannot, so these two name a zone that has both and
+    /// the labels either side of its 2026 transitions.
+    /// <para>
+    /// Only <c>DaylightSavingFault</c> reaches here today. A member that starts
+    /// declaring some other union fails on the assertion rather than silently
+    /// emitting no row, which would put the cell back where #859 found it.
+    /// </para>
+    /// </summary>
+    private static string RejectionRowsFor(string? rejects, string receiver)
+    {
+        if (rejects is null)
+            return "";
+
+        Assert.True(rejects == "DaylightSavingFault",
+            $"a temporal member declares `rejects {rejects}`, and this fixture only knows how to "
+            + "demonstrate DaylightSavingFault. Give the new union its rows here.");
+        Assert.True(receiver == "DateTime",
+            $"a `{receiver}` receiver reaches a rejecting conversion, and only a civil label has "
+            + "a gap and an overlap to write rows over.");
+
+        const string zone = "Zone.Of(\"Europe/Stockholm\")";
+        return $"    (DateTime(\"2026-03-29T02:30\"), {zone})\n"
+            + "      rejects DaylightSavingFault.SkippedByDaylightSaving\n"
+            + $"    (DateTime(\"2026-10-25T02:30\"), {zone})\n"
+            + "      rejects DaylightSavingFault.AmbiguousByDaylightSaving\n";
     }
 
     /// <summary>One label and the instant it names in UTC, so every cell above

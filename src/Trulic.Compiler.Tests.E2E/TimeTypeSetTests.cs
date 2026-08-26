@@ -635,6 +635,9 @@ public class TimeTypeSetTests
                 pure {T}(t: String): String
                   rejects TextError
                   check t.length > 0 rejects TextError.Bad(t)
+                  verify "an empty text is refused" {
+                    ("") rejects TextError.Bad
+                  }
                 { return t; }
                 pure F(): String
                   rejects TextError
