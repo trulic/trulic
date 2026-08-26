@@ -359,22 +359,23 @@ internal static class ExpressionTypes
             or "CalendarDuration";
 
     /// <summary>
-    /// The string literal a comparison target-types against its OTHER operand,
-    /// with the scalar it reads as. Null when neither operand is such a literal
-    /// (#794).
+    /// The literal a comparison target-types against its OTHER operand, with
+    /// the scalar it reads as. Null when neither operand is such a literal
+    /// (#794, #789).
     /// <para>
-    /// A numeric literal target-types here: <c>x &gt;= 1</c> over a
-    /// <c>Decimal</c> reads <c>1</c> as a number. A string literal reads the
-    /// same way, so <c>d &gt;= "180.00:00:00"</c> over a <c>Duration</c> states
-    /// one window against another.
+    /// A numeric literal target-types here: <c>price == 0</c> over a
+    /// <c>Decimal</c> reads <c>0</c> as a <c>Decimal</c>, and <c>x &gt;= 1</c>
+    /// the same way. A string literal reads against a scalar it SPELLS
+    /// (<see cref="ScalarLiteralConstructors.Names"/>), so
+    /// <c>d &gt;= "180.00:00:00"</c> over a <c>Duration</c> states one window
+    /// against another.
     /// </para>
     /// <para>
-    /// POSITIVE determination on the other operand. The scalar must be one a
-    /// string literal SPELLS (<see cref="ScalarLiteralConstructors.Names"/>,
-    /// read from the emitter's own lowering table). It must not itself be a
-    /// literal, because two string literals name no type to read. So this never
-    /// touches <c>String == String</c>, and never invents a target the emitter
-    /// cannot lower.
+    /// POSITIVE determination on the other operand. Two literals name no type
+    /// to read, so this never invents a target the emitter cannot lower. A
+    /// whole-number constant spells any numeric base; a fractional one spells
+    /// only <c>Decimal</c> — the same spelling rule slots use for numeric
+    /// constants.
     /// </para>
     /// </summary>
     public static ScalarLiteralOperands.TargetTypedLiteral? TargetTypedLiteralOperand(
@@ -385,23 +386,81 @@ internal static class ExpressionTypes
         if (node is null) return null;
         if (!ScalarLiteralOperands.IsTargetTypingOperator(node.Operator)) return null;
 
-        var leftIsLiteral = node.Left is LiteralExpr { Kind: LiteralKind.String };
-        var rightIsLiteral = node.Right is LiteralExpr { Kind: LiteralKind.String };
-        if (leftIsLiteral == rightIsLiteral) return null;
+        if (AsStringLiteral(node.Left) is { } leftStr
+            && AsStringLiteral(node.Right) is null)
+        {
+            return TargetTypedString(leftStr, node.Right, scope, analysis);
+        }
+        if (AsStringLiteral(node.Right) is { } rightStr
+            && AsStringLiteral(node.Left) is null)
+        {
+            return TargetTypedString(rightStr, node.Left, scope, analysis);
+        }
 
-        var literal = (LiteralExpr)(leftIsLiteral ? node.Left : node.Right);
-        var other = leftIsLiteral ? node.Right : node.Left;
+        if (AsNumericLiteral(node.Left) is { } leftNum
+            && AsNumericLiteral(node.Right) is null)
+        {
+            return TargetTypedNumeric(leftNum, node.Right, scope, analysis);
+        }
+        if (AsNumericLiteral(node.Right) is { } rightNum
+            && AsNumericLiteral(node.Left) is null)
+        {
+            return TargetTypedNumeric(rightNum, node.Left, scope, analysis);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether a bare literal SPELLS <paramref name="slotBase"/> under the
+    /// comparison target-typing rules — string scalars via
+    /// <see cref="ScalarLiteralConstructors.Names"/>, numeric bases via
+    /// <see cref="ScalarSlotFit.IsNumeric"/>. Used by equality-site consumers
+    /// that are not a <see cref="BinaryExpr"/> (verify-row expectations).
+    /// </summary>
+    public static bool LiteralSpellsBase(LiteralExpr literal, string slotBase) =>
+        literal.Kind switch
+        {
+            LiteralKind.String => ScalarLiteralConstructors.Names.Contains(slotBase),
+            LiteralKind.Integer => ScalarSlotFit.IsNumeric(slotBase),
+            LiteralKind.Decimal =>
+                string.Equals(slotBase, "Decimal", System.StringComparison.Ordinal),
+            _ => false,
+        };
+
+    private static LiteralExpr? AsStringLiteral(AstNode node) =>
+        node is LiteralExpr { Kind: LiteralKind.String } lit ? lit : null;
+
+    private static LiteralExpr? AsNumericLiteral(AstNode node) =>
+        node is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } lit
+            ? lit
+            : null;
+
+    private static ScalarLiteralOperands.TargetTypedLiteral? TargetTypedString(
+        LiteralExpr literal, AstNode other,
+        IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
         var baseType = BaseTypeOf(other, scope, analysis);
         return baseType is not null && ScalarLiteralConstructors.Names.Contains(baseType)
             ? new ScalarLiteralOperands.TargetTypedLiteral(literal, baseType)
             : null;
     }
 
+    private static ScalarLiteralOperands.TargetTypedLiteral? TargetTypedNumeric(
+        LiteralExpr literal, AstNode other,
+        IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        var baseType = BaseTypeOf(other, scope, analysis);
+        return baseType is not null && LiteralSpellsBase(literal, baseType)
+            ? new ScalarLiteralOperands.TargetTypedLiteral(literal, baseType)
+            : null;
+    }
+
     /// <summary>
     /// The two operand base types a binary expression reasons over. A
-    /// target-typed string literal reads as the scalar it denotes. Every
-    /// consumer of an operand pair asks HERE, so the analyzer's refusal and the
-    /// binder's type cannot disagree.
+    /// target-typed literal reads as the scalar it denotes. Every consumer of
+    /// an operand pair asks HERE, so the analyzer's refusal and the binder's
+    /// type cannot disagree.
     /// </summary>
     public static (string? Left, string? Right) OperandBaseTypes(
         BinaryExpr node,

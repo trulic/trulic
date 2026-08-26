@@ -90,6 +90,62 @@ public class ScalarEqualityAnalyzerTests
         Assert.Contains("let", hit.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("Decimal", "price: Decimal", "price == 0", "0.00", "true")]
+    [InlineData("Int32", "n: Int32", "n != 0", "0", "false")]
+    [InlineData("Int64", "n: Int64", "n == 0", "0", "true")]
+    public void ANumericLiteral_TargetTypesAgainstTheOtherOperand(
+        string scalar, string param, string body, string input, string expected)
+    {
+        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", $$"""
+            module Test.NumericLiteralEquality
+
+            pure Op({{param}}): Boolean
+              verify "shape" {
+                ({{input}}) == {{expected}}
+              }
+            {
+              return {{body}};
+            }
+            """)]);
+
+        Assert.True(outcome.Render() == "clean",
+            $"Zero-guard `{body}` over `{scalar}` must stay legal after numeric "
+            + $"literal target-typing (#789).\n{outcome.Detail}");
+    }
+
+    [Fact]
+    public void AVerifyRowEquality_OverMismatchedScalars_IsRefused()
+    {
+        var hit = Assert.Single(
+            Diagnostics("""
+                module Test.RowEquality
+                pure Window(a: Duration): Duration
+                  verify "row equality over mismatched scalars" {
+                    ("180.00:00:00") == 42
+                  }
+                { return a; }
+                """),
+            d => d.Code == DiagnosticCodes.MismatchedScalarEquality);
+
+        Assert.Contains("Duration", hit.Message, StringComparison.Ordinal);
+        Assert.Contains("Integer", hit.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SiblingAliases_KeepOnlyDistinctAliasMixing()
+    {
+        var diags = Diagnostics("""
+            module Test.SiblingAliasEquality
+            type Meters: Decimal
+            type Seconds: Integer
+            pure Op(a: Meters, b: Seconds): Boolean { return a == b; }
+            """);
+
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.DistinctAliasMixing);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.MismatchedScalarEquality);
+    }
+
     [Fact]
     public void BothMismatchedSites_AreReported()
     {
@@ -117,6 +173,7 @@ public class ScalarEqualityAnalyzerTests
         var data = new TheoryData<string, string, string>();
         // Same-base pairs only. Cross-numeric pairs fire TRULIC2116.
         data.Add("same-integer", "a: Integer, b: Integer", "a == b");
+        data.Add("same-int32", "a: Int32, b: Int32", "a == b");
         data.Add("same-int64", "a: Int64, b: Int64", "a != b");
         data.Add("same-decimal", "a: Decimal, b: Decimal", "a == b");
         data.Add("same-duration", "a: Duration, b: Duration", "a != b");
@@ -124,6 +181,14 @@ public class ScalarEqualityAnalyzerTests
         data.Add("same-string", "a: String, b: String", "a == b");
         data.Add("same-bytes", "a: Bytes, b: Bytes", "a == b");
         data.Add("same-instant", "a: Instant, b: Instant", "a == b");
+        data.Add("same-uuid", "a: Uuid, b: Uuid", "a == b");
+        data.Add("same-zone", "a: Zone, b: Zone", "a == b");
+        data.Add("same-dayofweek", "a: DayOfWeek, b: DayOfWeek", "a == b");
+        data.Add("same-calendarduration", "a: CalendarDuration, b: CalendarDuration", "a == b");
+        // Numeric literal target-typing at ==/!= (#789 owner review).
+        data.Add("decimal-zero-literal", "a: Decimal", "a == 0");
+        data.Add("int32-zero-guard", "a: Int32", "a != 0");
+        data.Add("int64-zero-literal", "a: Int64", "a == 0");
         // Alias-chain same base: both operands resolve to Integer.
         data.Add("alias-same-base", "a: Qty, b: Qty", "a == b");
         data.Add("alias-chain-same-base", "a: Count, b: Count", "a != b");
@@ -245,6 +310,10 @@ public class ScalarEqualityAnalyzerTests
                 "Bytes" => "Bytes.FromHex(\"00ff\")",
                 "Duration" => "\"180.00:00:00\"",
                 "Instant" => "\"2026-01-20T12:00:00Z\"",
+                "Uuid" => "\"00000000-0000-0000-0000-000000000001\"",
+                "Zone" => "Zone.Utc",
+                "DayOfWeek" => "DayOfWeek.Sunday",
+                "CalendarDuration" => "CalendarDuration.Months(1)",
                 _ => throw new ArgumentOutOfRangeException(nameof(parameters), type, "no sample"),
             };
         }));

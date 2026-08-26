@@ -1615,13 +1615,12 @@ public class OperandTypeGridTests
         // `/` converts both operands to `decimal`, so a civil left operand fails
         // the CONVERSION rather than the operator lookup — which is the pair
         // typing answering, now that the guard has moved the zero rule out of
-        // the way. A divisor no guard can be written over adds the guard's own
-        // inference failure, a second thing the cell says.
+        // the way. A zero guard is written only over GuardableDivisors; a
+        // non-numeric divisor needs none (the zero rule declines there), so
+        // every `/` cell here says the same host conversion.
         if (op == "/")
         {
-            return (GuardableDivisors.Contains(right, StringComparer.Ordinal)
-                    ? "invariant-violation [CS0030]"
-                    : "invariant-violation [CS0030, CS0411]",
+            return ("invariant-violation [CS0030]",
                 new Defect(835,
                     "no Trulic rule types the pair, so the host's own conversion to `decimal` names it"));
         }
@@ -1644,7 +1643,8 @@ public class OperandTypeGridTests
         string left, string op, string right)
     {
         var outcome = InvariantClassifier.ClassifySources(
-            [("Cell.trulic", OperatorCell(left, op, right, guarded: op == "/"))]);
+            [("Cell.trulic", OperatorCell(left, op, right,
+                guarded: op == "/" && GuardableDivisors.Contains(right, StringComparer.Ordinal)))]);
 
         var (expected, reason) = ExpectedOperatorOutcome(left, op, right);
         Assert.True(string.Equals(expected, outcome.Render(), StringComparison.Ordinal),
@@ -1718,8 +1718,6 @@ public class OperandTypeGridTests
             return "temporal-refusal";
         if (render == $"rejected [{DiagnosticCodes.ImplicitRendering}]") return "implicit-rendering";
         if (render == "invariant-violation [CS0030]") return "division-left-not-numeric";
-        if (render == "invariant-violation [CS0030, CS0411]")
-            return "division-left-not-numeric-divisor-unguardable";
         if (render == "invariant-violation [CS0019]") return "host-refusal";
         return "UNCLASSIFIED";
     }
@@ -1761,8 +1759,10 @@ public class OperandTypeGridTests
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
             ["clean"] = 4,
-            ["division-left-not-numeric"] = 4,
-            ["division-left-not-numeric-divisor-unguardable"] = 6,
+            // Every `/` over Uuid: four guardable divisors plus the six
+            // non-numeric non-temporal names. The zero guard is written only
+            // over the guardable set; non-numeric divisors need none (#789).
+            ["division-left-not-numeric"] = 10,
             ["host-refusal"] = 65,
             ["implicit-rendering"] = 1,
             ["temporal-refusal"] = 48,
