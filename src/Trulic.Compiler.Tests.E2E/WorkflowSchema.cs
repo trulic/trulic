@@ -15,16 +15,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <remarks>
 /// <para>
 /// <c>WorkflowCrashDumps.RecognizedKeys</c> answers a key this repo USES. A key
-/// GitHub has added that nobody here has written yet reaches no committed
-/// workflow, so no file can raise it. That is the limit #815 stated of its own
-/// key reader, and this copy is the other half of it.
+/// that has arrived upstream and nobody here has written reaches no committed
+/// workflow, so no file can raise it. This copy is the other half.
 /// </para>
 /// <para>
 /// <b>The copy is verbatim, and nothing here curates it.</b> The key sets are
-/// read out of the file, so a key cannot be dropped by opinion. #815's
-/// objection to vendoring was a hand-kept list of which keys matter, and the
-/// answer is that this list is not kept by hand: <see cref="Digest"/> pins the
-/// bytes, and the keys are pinned by name in the test class.
+/// read out of the file, so no key is dropped by opinion:
+/// <see cref="Digest"/> pins the bytes, and the keys are pinned by name in the
+/// test class.
 /// </para>
 /// <para>
 /// <b>The copy is not GitHub's, and no refresh makes it so.</b> SchemaStore is
@@ -62,10 +60,10 @@ internal static class WorkflowSchema
 
     /// <summary>
     /// How long the recorded fetch date may stand before the copy must be
-    /// re-fetched. It is set against a measured rate rather than a guess: six
-    /// key-set changes in the first eight months of 2026 (#846), about one
-    /// every forty days, so a copy this old is around three arrivals behind on
-    /// that rate. Arrivals burst, so it is a rate and not a bound.
+    /// re-fetched. It is set against the arrival rate #846 measures rather than
+    /// a guess, at a few arrivals on that rate. Nothing here re-takes the
+    /// measurement, and arrivals burst, so it bounds the date and not the
+    /// distance from upstream.
     /// </summary>
     public const int StaleAfterDays = 120;
 
@@ -102,6 +100,12 @@ internal static class WorkflowSchema
     /// <see cref="Surfaces"/> names two of them. A form the schema adds carries
     /// keys nobody here has seen, and enumerating the forms would leave the new
     /// one unvisited while every other check stayed green.
+    /// <para>
+    /// A form written inline rather than as a named definition has no name to
+    /// return. It answers <see cref="UnnamedForm"/> rather than dropping out,
+    /// because a form this reader cannot name is the one it certainly does not
+    /// read.
+    /// </para>
     /// </remarks>
     public static IReadOnlyList<string> JobForms()
     {
@@ -116,8 +120,6 @@ internal static class WorkflowSchema
         return patterns.EnumerateObject()
             .SelectMany(pattern => Alternatives(pattern.Value))
             .Select(DefinitionName)
-            .Where(name => name is not null)
-            .Select(name => name!)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();
@@ -128,12 +130,16 @@ internal static class WorkflowSchema
             ? oneOf.EnumerateArray().ToList()
             : [node];
 
-    private static string? DefinitionName(JsonElement node) =>
+    /// <summary>What a job form is called, or <see cref="UnnamedForm"/>.</summary>
+    private static string DefinitionName(JsonElement node) =>
         node.TryGetProperty("$ref", out var reference)
         && reference.GetString() is { } target
         && target.StartsWith("#/definitions/", StringComparison.Ordinal)
             ? target["#/definitions/".Length..]
-            : null;
+            : UnnamedForm;
+
+    /// <summary>Stands for a job form written inline, with no definition to name.</summary>
+    public const string UnnamedForm = "(a job form written inline)";
 
     /// <summary>SHA-256 of the copy on disk, lowercase hex.</summary>
     public static string DigestOnDisk() =>
@@ -160,11 +166,17 @@ internal static class WorkflowSchema
     }
 
     /// <summary>
-    /// The surfaces whose key list the schema does NOT close, by declaring
-    /// <c>additionalProperties</c> anything but <c>false</c>. On such a surface
+    /// The surfaces whose key list the schema does NOT close. On such a surface
     /// the keys above are a sample rather than the whole set, and the arrival
     /// check promises less than it reads.
     /// </summary>
+    /// <remarks>
+    /// Two ways to be open, and <c>additionalProperties: false</c> only answers
+    /// the first. A <c>patternProperties</c> block accepts a whole family of
+    /// keys by shape, and those keys are named nowhere for this reader to take
+    /// them from, so a surface carrying one is open however its
+    /// <c>additionalProperties</c> reads.
+    /// </remarks>
     public static IReadOnlyList<string> SurfacesThatAcceptAnyOtherKey()
     {
         using var document = JsonDocument.Parse(File.ReadAllBytes(CopyOnDisk()));
@@ -172,7 +184,8 @@ internal static class WorkflowSchema
         return Surfaces
             .Where(surface => Node(document.RootElement, surface.Path) is not { } node
                 || !node.TryGetProperty("additionalProperties", out var extra)
-                || extra.ValueKind != JsonValueKind.False)
+                || extra.ValueKind != JsonValueKind.False
+                || node.TryGetProperty("patternProperties", out _))
             .Select(surface => surface.Surface)
             .ToList();
     }

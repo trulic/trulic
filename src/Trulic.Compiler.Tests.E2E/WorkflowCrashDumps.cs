@@ -340,8 +340,10 @@ internal static class WorkflowCrashDumps
     /// </para>
     /// <para>
     /// A key enters by being read here, or by reaching a committed gated job
-    /// and being dismissed with the reason it cannot move the dump. Nothing
-    /// enters by being remembered. The set is therefore narrower than the
+    /// and being dismissed with the reason it cannot move the dump. The
+    /// container surface is the exception, and the only one: no committed job
+    /// declares a container, so its three keys are dismissed on this reader's
+    /// own reasoning and no file keeps them. The set is narrower than the
     /// workflow schema, and a key added there later stops the gate rather than
     /// passing through it.
     /// </para>
