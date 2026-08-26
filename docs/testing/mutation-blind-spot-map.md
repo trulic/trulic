@@ -217,7 +217,9 @@ exclusions leave in place: each such file must be reached by exactly one shard,
 so a file outside every shard goes unmutated silently and a file inside two is
 counted twice in the published score, and both fail. Those globs are matched by
 DotNet.Glob, the library Stryker's own `FilePattern` parses with, so the sweep
-reads them the way the tool that runs them does. Widening either catalog without
+reads them the way the tool that runs them does — for the Stryker this tree
+pins, which is itself asserted: the two version pins are held as a pair, and
+moving one alone fails naming the other. Widening either catalog without
 touching this file fails that class.
 
 **Cited, not gated.** The reasons — the six-hour limit, why the baseline is
@@ -238,8 +240,8 @@ looks covered:
   edit, which is this file's own "no mutant of a paragraph" entry pointed at the
   README, and a substring pin on prose is the vacuous shape argued against
   throughout. Part of the pointer is held: the README's copy of the badge
-  sentence is compared against this file, and every relative link in it must
-  resolve — so a reference to a file that no longer exists fails. What is not
+  sentence is compared against this file, and every relative Markdown link in it
+  must resolve — so a reference to a file that no longer exists fails. What is not
   held is which file a link points AT: retargeted from this map to another
   document that does exist, it still resolves and nothing notices.
 - *Every "what it cannot reach" entry.* Each is judgement, tied to the case that

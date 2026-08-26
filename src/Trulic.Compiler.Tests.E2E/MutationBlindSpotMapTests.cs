@@ -341,7 +341,7 @@ public class MutationBlindSpotMapTests
 
         return [.. Directory
             .EnumerateDirectories(Path.Combine(GoldenFile.RepoRoot(), "src"))
-            .Select(dir => Directory.EnumerateFiles(dir, "*.csproj").SingleOrDefault())
+            .Select(SoleProjectIn)
             .OfType<string>()
             .Where(path => !IsTestProject(path))
             .Where(path => MutableSourceFiles(Path.GetDirectoryName(path)!).Count > 0)
@@ -349,6 +349,24 @@ public class MutationBlindSpotMapTests
             .Where(name => !string.Equals(name, strykerProject, StringComparison.Ordinal))
             .Where(name => !gated.Contains(name))
             .OrderBy(name => name, StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// The one project a <c>src/</c> subdirectory holds, or none. Two would
+    /// make "the project in this directory" ambiguous, and every claim built on
+    /// it — which project is named by a gate, and which files belong to it —
+    /// would silently follow whichever the enumeration happened to yield first.
+    /// </summary>
+    private static string? SoleProjectIn(string directory)
+    {
+        var projects = Directory.EnumerateFiles(directory, "*.csproj").ToList();
+        Assert.True(
+            projects.Count <= 1,
+            "src/" + Path.GetFileName(directory) + " holds " + projects.Count + " projects ("
+            + string.Join(", ", projects.Select(Path.GetFileName))
+            + "). This gate reads one project per directory to decide which gate names it.");
+
+        return projects.FirstOrDefault();
     }
 
     /// <summary>
@@ -436,9 +454,21 @@ public class MutationBlindSpotMapTests
         [.. ShardRows()
             .SelectMany(ShardGlobs)
             .Where(glob => !glob.StartsWith('!'))
-            .Select(glob => glob.Split('/').First(segment => segment != "**"))
+            .Select(SubtreeOf)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(name => name, StringComparer.Ordinal)];
+
+    private static string SubtreeOf(string glob)
+    {
+        var subtree = glob.Split('/').FirstOrDefault(segment => segment != "**");
+        Assert.True(
+            subtree is not null,
+            "The shard glob '" + glob + "' is recursive wildcards only, so it names no subtree. "
+            + "The subtree list this backs would have nothing to say about it; give the shard a glob that "
+            + "names one, or stop deriving the list from the globs.");
+
+        return subtree!;
+    }
 
     /// <summary>The rows of the baseline job's shard axis.</summary>
     private static List<YamlMappingNode> ShardRows()

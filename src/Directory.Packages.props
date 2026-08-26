@@ -46,7 +46,7 @@
          gate must not re-implement YAML; an approximation of it produced two
          rounds of defects from one cause (#806). -->
     <PackageVersion Include="YamlDotNet" Version="16.3.0" />
-    <!-- Matches `.trulic` and `.cs` paths against the globs in
+    <!-- Matches `.cs` paths against the globs in
          stryker-config.json and mutation.yml in MutationBlindSpotMapTests. It
          is the library Stryker's own FilePattern parses with, so this is the
          same rule as YamlDotNet above: a gate must not re-implement the
