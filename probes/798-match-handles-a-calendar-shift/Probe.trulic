@@ -1,0 +1,68 @@
+module Probe
+
+rationale {
+  A `match` over a rejecting calendar shift does not see the rejection kind.
+
+  The subject is the CALL, and a call's declared type is the SUCCESS type. So
+  the arm naming the kind binds nothing: the emitted switch reads it as a bare
+  identifier over a `Result`, and Roslyn reports CS0103. `compile check` is
+  clean, so this is the invariant class.
+
+  This is #860's hole reaching the channel #798 added.
+  `probes/860-match-handles-a-rejecting-call` records the same failure over
+  `MathError` and over `DaylightSavingFault`; `CalendarShiftFault` fails
+  identically, which is the fact worth pinning — the hole is the call graph's,
+  not any one error union's, and a third channel arriving without a new failure
+  mode is what says so.
+
+  The ordinary rejecting function is here for the same reason it is there: with
+  no time type in the program the failure is unchanged, so the pair is a
+  difference rather than a claim about this tier.
+
+  Neither wildcard arm can name the success value, because no arm binds it. The
+  rows below therefore state what a working `match` would give for each arm
+  that CAN be written.
+}
+
+error MathError {
+  DivideByZero
+}
+
+/// An ordinary rejecting function, with no time type in sight.
+pure Predecessor(n: Integer): Integer
+  rejects MathError
+  check n > 0 rejects MathError.DivideByZero
+  verify "counts down, and refuses to pass zero" {
+    (4) == 3
+    (0) rejects MathError.DivideByZero
+  }
+{
+  return n - 1;
+}
+
+/// The ordinary rejecting call, match-handled.
+pure PredecessorOr(n: Integer, fallback: Integer): Integer
+  verify "a refused count-down reaches its own arm" {
+    (0, -1) == -1
+  }
+  verify "anything else falls through" {
+    (4, -1) == 0
+  }
+{
+  return match Predecessor(n) {
+    DivideByZero => fallback
+    _ => 0
+  };
+}
+
+/// The same shape one tier on: the calendar shift, match-handled.
+pure ShiftedOr(day: Date, span: CalendarDuration, fallback: Date): Date
+  verify "a day the shifted month lacks reaches its own arm" {
+    (Date("2026-01-31"), CalendarDuration.Months(1), Date("2020-01-01")) == Date("2020-01-01")
+  }
+{
+  return match day.plus(span) {
+    NoSuchDayInMonth => fallback
+    _ => fallback
+  };
+}
