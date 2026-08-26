@@ -91,6 +91,24 @@ public class WorkflowCrashDumpTests
             "      - name: Unit Tests\n        env:\n          " + line + "\n        run: dotnet test",
             StringComparison.Ordinal);
 
+    /// <summary>Puts a block on the job, under <c>runs-on</c>.</summary>
+    private static string WithJobBlock(string block) =>
+        CompleteJob.Replace(
+            "    runs-on: ubuntu-latest\n",
+            "    runs-on: ubuntu-latest\n" + block,
+            StringComparison.Ordinal);
+
+    /// <summary>Puts a line on the one step that runs the tests.</summary>
+    private static string WithTestStepLine(string line) =>
+        CompleteJob.Replace(
+            "      - name: Unit Tests\n",
+            "      - name: Unit Tests\n        " + line + "\n",
+            StringComparison.Ordinal);
+
+    private static string Unclassified(string keys) =>
+        "ci.yml job 'suites' runs `dotnet test`, but it declares " + keys
+        + ", which the gate has never classified, so the job cannot be credited";
+
     private static string Report(string yaml) =>
         WorkflowCrashDumps.UncoveredJobReport([("ci.yml", yaml)]);
 
@@ -107,8 +125,8 @@ public class WorkflowCrashDumpTests
     /// </remarks>
     private static readonly Dictionary<string, string[]> PinnedRows = new(StringComparer.Ordinal)
     {
-        ["Job.ContainerHazard"] =
-            ["AContainerVolumeThatCanMoveTheCreate_IsReported", "AContainerWithNoOptions_StaysInsideTheGate"],
+        ["Job.ContainerKeys"] =
+            ["AContainerKeyOnAGatedJob_IsSeenByTheKeyReader", "AContainerVolumeThatCanMoveTheCreate_IsReported"],
         ["Job.Env"] =
             ["AJobThatDisablesCrashDumps_IsReported", "AJobEnvThatAgreesWithTheWorkflow_IsAccepted"],
         ["Job.Keys"] =
@@ -157,8 +175,8 @@ public class WorkflowCrashDumpTests
             ["AnUploadThatRunsAfterAFailedStep_IsAccepted", "AnUploadThatSkipsFailedRuns_IsReported"],
         ["ContainerHazard"] =
             ["AContainerWithNoOptions_StaysInsideTheGate", "AContainerVolumeThatCanMoveTheCreate_IsReported"],
-        ["ContainerKeysThatKeepTheWorkspace"] =
-            ["AContainerWithNoOptions_StaysInsideTheGate", "AContainerOptionThatCanMoveTheCreate_IsReported"],
+        ["ContainerKeysOf"] =
+            ["AContainerKeyOnAGatedJob_IsSeenByTheKeyReader", "AContainerWithNoOptions_StaysInsideTheGate"],
         ["DefaultWorkingDirectory"] =
             ["AWorkingDirectoryOnTheWorkflow_IsReported", "AWorkingDirectoryOnTheJob_IsReported"],
         ["ContinuesOnError"] =
@@ -196,7 +214,11 @@ public class WorkflowCrashDumpTests
         ["KeysOf"] =
             ["EveryKeyOnAGatedJob_IsReadOrDismissed", "CommittedWorkflow_ParsesEveryJobItDeclares"],
         ["KeysOnGatedJobs"] =
-            ["EveryKeyOnAGatedJob_IsReadOrDismissed", "CommittedWorkflows_GiveTheGateAtLeastOneJobToCheck"],
+            ["EveryKeyOnAGatedJob_IsReadOrDismissed", "AJobThatEnablesCrashDumpsItself_StillContributesItsKeys"],
+        ["RecognizedKeys"] =
+            ["AJobKeyTheGateHasNeverClassified_IsRefused", "TheProvenSet_IsExactly"],
+        ["Unclassified"] =
+            ["AStepKeyTheGateHasNeverClassified_IsRefused", "EveryKeyTheGateHasNeverClassified_IsNamed"],
         ["LastTestStep"] =
             ["UploadBeforeTheTestStep_IsReported", "CompleteJob_IsNotReported"],
         ["Lines"] =
@@ -253,39 +275,6 @@ public class WorkflowCrashDumpTests
                 """private static string Name(string workflow, Job job) => workflow + " job '" + job.Name + "'";"""),
         };
 
-
-    /// <summary>
-    /// Every key the committed gated jobs and their steps declare, and what
-    /// the gate does about it. The left side is read from the workflow files.
-    /// </summary>
-    /// <remarks>
-    /// The member table asks the reader about itself, so it cannot see a key
-    /// the reader never mentions. This table takes its keys from the files
-    /// instead. A key nobody has read about still has to be answered.
-    /// <para>
-    /// It sees the keys this repo uses, and no others. That is narrower than
-    /// GitHub's schema, and it is a real source rather than a remembered one.
-    /// </para>
-    /// </remarks>
-    private static readonly Dictionary<string, string> KeysOnGatedJobs = new(StringComparer.Ordinal)
-    {
-        ["job:if"] = "skips the whole job (a draft pull request, or an event "
-            + "the job does not run on); a job that does not run writes no "
-            + "dump, so this cannot move one",
-        ["job:permissions"] = "grants token scopes, and moves no file",
-        ["job:runs-on"] = "picks the runner; the create is read as literal text, never run (#833)",
-        ["job:steps"] = "read: the steps are the gate's subject",
-        ["job:strategy"] = "expands the matrix; each cell runs these same steps",
-        ["step:env"] = "read: the dump name and the switch are read at this scope",
-        ["step:id"] = "names the step for a later reference",
-        ["step:if"] = "read: the upload condition, and the create must carry none",
-        ["step:name"] = "display only",
-        ["step:run"] = "read: the create command, and the `dotnet test` match",
-        ["step:timeout-minutes"] = "marks the step failed on timeout, which `failure()` covers",
-        ["step:uses"] = "read: the upload action",
-        ["step:with"] = "read: the upload path",
-        ["step:working-directory"] = "read: refused, because the create cannot be followed",
-    };
 
     private static string ReaderSource() =>
         File.ReadAllText(Path.Combine(
@@ -434,35 +423,124 @@ public class WorkflowCrashDumpTests
     }
 
     /// <summary>
-    /// Every key the committed gated jobs declare has an answer in the table.
+    /// Every key the committed gated jobs declare is in the proven set.
     /// </summary>
     /// <remarks>
     /// This fails when a gated job grows a key nobody has classified. The
     /// answer is one line, and it forces the question that matters. Can this
-    /// key move the dump, or stop it being written?
+    /// key move the dump, or stop it being written? The left side is read from
+    /// the workflow files, and the right side is the reader's own set, so a
+    /// key nobody has read about still has to be answered.
     /// </remarks>
     [Fact]
     public void EveryKeyOnAGatedJob_IsReadOrDismissed()
     {
-        var declared = WorkflowCrashDumps.KeysOnGatedJobs(
-            WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot()));
+        var workflows = WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot());
+        var declared = WorkflowCrashDumps.KeysOnGatedJobs(workflows);
+
+        // A corpus-wide guard goes coarse as workflows are added: one file
+        // alone keeps it green. Each file that carries a gated job answers.
+        foreach (var entry in workflows.Where(entry => WorkflowCrashDumps.GatedJobs([entry]).Count > 0))
+        {
+            Assert.True(
+                WorkflowCrashDumps.KeysOnGatedJobs([entry]).Count > 0,
+                entry.Workflow + " carries a gated job, and the reader takes no key off it. "
+                    + "The key reader stopped reading that file.");
+        }
 
         Assert.NotEmpty(declared);
 
-        var unanswered = declared.Where(key => !KeysOnGatedJobs.ContainsKey(key)).ToList();
+        var unanswered = declared.Where(key => !WorkflowCrashDumps.RecognizedKeys.ContainsKey(key)).ToList();
         Assert.True(
             unanswered.Count == 0,
-            "A gated job or step declares these keys, and the table does not answer them: "
-                + string.Join(", ", unanswered)
-                + ". Say what the gate does about each: read it, or say why it cannot "
-                + "move the dump.");
+            "A gated job or step declares these keys, and the proven set does not answer "
+                + "them: " + string.Join(", ", unanswered)
+                + ". Say what the gate does about each in WorkflowCrashDumps.RecognizedKeys: "
+                + "read it, or say why it cannot move the dump.");
+    }
 
-        var gone = KeysOnGatedJobs.Keys.Where(key => !declared.Contains(key))
-            .OrderBy(key => key, StringComparer.Ordinal).ToList();
+    /// <summary>
+    /// A dismissal is kept by a committed workflow that needs it. One that no
+    /// gated job declares any more is stale, and stale is how the set grows
+    /// into the hand-kept list this gate exists not to be.
+    /// </summary>
+    /// <remarks>
+    /// The keys the reader reads are exempt: they are answered by the reader
+    /// rather than by a file. So is the container surface, because no committed
+    /// gated job declares a container, so no file can keep those three.
+    /// </remarks>
+    [Fact]
+    public void EveryDismissalIsKeptByACommittedGatedJob()
+    {
+        var declared = WorkflowCrashDumps.KeysOnGatedJobs(
+            WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot()));
+
+        var stale = WorkflowCrashDumps.RecognizedKeys
+            .Where(entry => !entry.Value.StartsWith("read:", StringComparison.Ordinal))
+            .Where(entry => !entry.Key.StartsWith("container:", StringComparison.Ordinal))
+            .Select(entry => entry.Key)
+            .Where(key => !declared.Contains(key))
+            .OrderBy(key => key, StringComparer.Ordinal)
+            .ToList();
+
         Assert.True(
-            gone.Count == 0,
-            "The table answers these keys, and no gated job declares them any more: "
-                + string.Join(", ", gone) + ". Remove the row.");
+            stale.Count == 0,
+            "The proven set dismisses these keys, and no gated job declares them any "
+                + "more: " + string.Join(", ", stale) + ". Remove the entry.");
+    }
+
+    /// <summary>
+    /// The proven set is exactly this, and it is not empty. A set that grew
+    /// silently would refuse less each time it grew, and a refusal that refuses
+    /// nothing passes whatever it is handed.
+    /// </summary>
+    /// <remarks>
+    /// Adding a key here is the deliberate act the gate is asking for. The
+    /// reason lives beside the key in the reader, where it is reviewed.
+    /// </remarks>
+    [Fact]
+    public void TheProvenSet_IsExactly()
+    {
+        string[] expected =
+        [
+            "container:credentials", "container:env", "container:image",
+            "job:container", "job:defaults", "job:env", "job:if", "job:permissions",
+            "job:runs-on", "job:steps", "job:strategy",
+            "step:continue-on-error", "step:env", "step:id", "step:if", "step:name",
+            "step:run", "step:timeout-minutes", "step:uses", "step:with",
+            "step:working-directory",
+        ];
+
+        var actual = WorkflowCrashDumps.RecognizedKeys.Keys
+            .OrderBy(key => key, StringComparer.Ordinal).ToList();
+
+        Assert.NotEmpty(actual);
+        Assert.True(
+            expected.SequenceEqual(actual, StringComparer.Ordinal),
+            "The proven set no longer holds exactly the keys this test pins. A key enters "
+                + "it by being read, or by reaching a committed gated job and being "
+                + "dismissed with a reason. Name it here when it does.\n"
+                + "pinned: " + string.Join(", ", expected) + "\n"
+                + "actual: " + string.Join(", ", actual));
+    }
+
+    /// <summary>
+    /// Every entry names a surface the gate reads and says what it does. An
+    /// entry with no reason answers nothing.
+    /// </summary>
+    [Fact]
+    public void EveryEntryInTheProvenSet_NamesASurfaceAndAnswers()
+    {
+        foreach (var (key, answer) in WorkflowCrashDumps.RecognizedKeys)
+        {
+            Assert.True(
+                key.StartsWith("job:", StringComparison.Ordinal)
+                || key.StartsWith("step:", StringComparison.Ordinal)
+                || key.StartsWith("container:", StringComparison.Ordinal),
+                key + " names no surface the gate reads.");
+
+            Assert.False(string.IsNullOrWhiteSpace(answer), key + " carries no answer.");
+        }
     }
 
     // ---- Rule 1: the workflow must enable crash dumps ------------------------
@@ -1533,5 +1611,103 @@ public class WorkflowCrashDumpTests
             """;
 
         Assert.StartsWith("ci.yml cannot be read as YAML:", Report(yaml), StringComparison.Ordinal);
+    }
+
+    // ---- A key outside the proven set is refused -----------------------------
+
+    /// <summary>
+    /// A job key the gate has never classified refuses the job. The gate reads
+    /// a small set of keys; everything else could move the dump for all it
+    /// knows, so it cannot credit a job that declares one.
+    /// </summary>
+    /// <remarks>
+    /// These are real workflow keys this repo does not use. The gate holds no
+    /// copy of GitHub's schema, so it does not need to know what they mean.
+    /// It only needs to know it has never classified them.
+    /// </remarks>
+    [Theory]
+    [InlineData("    needs: build\n", "job:needs")]
+    [InlineData("    outputs:\n      dump: dumps\n", "job:outputs")]
+    [InlineData("    concurrency: dumps\n", "job:concurrency")]
+    [InlineData("    environment: production\n", "job:environment")]
+    [InlineData("    services:\n      db:\n        image: postgres\n", "job:services")]
+    [InlineData("    snapshot:\n      name: dumps\n", "job:snapshot")]
+    [InlineData("    a-key-github-has-not-defined: 1\n", "job:a-key-github-has-not-defined")]
+    public void AJobKeyTheGateHasNeverClassified_IsRefused(string block, string key)
+    {
+        var yaml = WithJobBlock(block);
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(Unclassified(key), Report(yaml));
+    }
+
+    /// <summary>
+    /// A step key the gate has never classified refuses the job the same way.
+    /// </summary>
+    [Theory]
+    [InlineData("shell: bash", "step:shell")]
+    [InlineData("parallel: []", "step:parallel")]
+    [InlineData("a-key-github-has-not-defined: 1", "step:a-key-github-has-not-defined")]
+    public void AStepKeyTheGateHasNeverClassified_IsRefused(string line, string key)
+    {
+        var yaml = WithTestStepLine(line);
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(Unclassified(key), Report(yaml));
+    }
+
+    /// <summary>
+    /// Every unclassified key is named, not just the first. A report that
+    /// stopped at one would send whoever reads it back for another round.
+    /// </summary>
+    [Fact]
+    public void EveryKeyTheGateHasNeverClassified_IsNamed()
+    {
+        var yaml = WithTestStepLine("shell: bash").Replace(
+            "    runs-on: ubuntu-latest\n",
+            "    runs-on: ubuntu-latest\n    needs: build\n",
+            StringComparison.Ordinal);
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Equal(Unclassified("job:needs, step:shell"), Report(yaml));
+    }
+
+    /// <summary>
+    /// A container key is reported by the key reader too, so the external side
+    /// sees the container surface rather than only the job and its steps.
+    /// </summary>
+    [Fact]
+    public void AContainerKeyOnAGatedJob_IsSeenByTheKeyReader()
+    {
+        var yaml = WithJobBlock(
+            "    container:\n"
+            + "      image: mcr.microsoft.com/dotnet/sdk:9.0\n"
+            + "      volumes:\n"
+            + "        - /tmp/elsewhere:/__w/trulic/trulic\n");
+
+        var keys = WorkflowCrashDumps.KeysOnGatedJobs([("ci.yml", yaml)]);
+
+        Assert.Contains("container:image", keys);
+        Assert.Contains("container:volumes", keys);
+    }
+
+    /// <summary>
+    /// A job that enables crash dumps itself still contributes its keys. The
+    /// key reader filtered on the workflow scope alone, so a job-scope switch
+    /// hid every key that job declares from the classification gate.
+    /// </summary>
+    [Fact]
+    public void AJobThatEnablesCrashDumpsItself_StillContributesItsKeys()
+    {
+        var yaml = CompleteJob
+            .Replace("  DOTNET_DbgEnableMiniDump: '1'\n", "", StringComparison.Ordinal)
+            .Replace(
+                "    runs-on: ubuntu-latest\n",
+                "    runs-on: ubuntu-latest\n    env:\n"
+                    + "      DOTNET_DbgEnableMiniDump: '1'\n    snapshot:\n      name: dumps\n",
+                StringComparison.Ordinal);
+
+        Assert.NotEqual(CompleteJob, yaml);
+        Assert.Contains("job:snapshot", WorkflowCrashDumps.KeysOnGatedJobs([("ci.yml", yaml)]));
     }
 }
