@@ -49,8 +49,7 @@ recover from the number:
   total outage. So the number can cover fewer shards than the matrix has, and it
   is a floor on the shards that reported rather than on the whole project. The
   per-shard table beside the badge is what says which reported; a shard missing
-  from it is the signal. Whether a partial run should publish at all is
-  `mutation.yml`'s policy, not this file's.
+  from it is the signal.
 
 ## Stryker: the measured set
 
@@ -210,17 +209,17 @@ unmeasured-project list against the source-carrying, non-test projects under
 swept against every `.cs` file of the mutated project that the `mutate`
 exclusions leave in place: each such file must be reached by exactly one shard,
 so a file outside every shard goes unmutated silently and a file inside two is
-counted twice in the published score, and both fail. That sweep decodes three
-wildcard forms and REFUSES any glob using another, because a glob it read as
-narrower than Stryker does would report coverage nobody measured. Widening
-either catalog without touching this file fails that class.
+counted twice in the published score, and both fail. Those globs are matched by
+DotNet.Glob, the library Stryker's own `FilePattern` parses with, so the sweep
+reads them the way the tool that runs them does. Widening either catalog without
+touching this file fails that class.
 
 **Cited, not gated.** The reasons — the six-hour limit, why the baseline is
 sharded, what each operator edits — point at `mutation.yml`, `MutationOp` and
 ADR-0019 by name.
 
-**Neither, and knowingly so.** Two gaps are worth naming because both look
-covered:
+**Neither, and knowingly so.** Three gaps are worth naming, because each one
+looks covered:
 
 - *An operator widened in place.* The member set is what is compared, so if
   `RoundingModeFlip` learned to edit the digit count, nothing here would go red
@@ -232,9 +231,11 @@ covered:
   is gated: a claim that exists only as prose has no executable counterpart to
   edit, which is this file's own "no mutant of a paragraph" entry pointed at the
   README, and a substring pin on prose is the vacuous shape argued against
-  throughout. What *is* held is the pointer: the README's links are checked to
-  resolve and its copy of the badge sentence is compared against this file, so a
-  reference here cannot rot in silence even while the claims around it can.
+  throughout. Part of the pointer is held: the README's copy of the badge
+  sentence is compared against this file, and every relative link in it must
+  resolve — so a reference to a file that no longer exists fails. What is not
+  held is which file a link points AT: retargeted from this map to another
+  document that does exist, it still resolves and nothing notices.
 - *Every "what it cannot reach" entry.* Each is judgement, tied to the case that
   established it and to nothing that re-runs. That is deliberate: those claims
   are the smaller, stabler half, and the alternative — a hand-kept list of fault

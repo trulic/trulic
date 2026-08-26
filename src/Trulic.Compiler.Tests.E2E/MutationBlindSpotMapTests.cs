@@ -1,7 +1,9 @@
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using DotNet.Globbing;
 using Trulic.Compiler.Analysis.Mutation;
+using YamlDotNet.RepresentationModel;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -22,11 +24,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// something the owner dropped must fail too, and a block naming one key twice
 /// must fail rather than letting the last row win.</para>
 ///
-/// <para><b>The glob matcher decodes a subset and refuses the rest.</b>
-/// <see cref="GlobToRegex"/> reads the three wildcard forms the owners write
-/// today and throws on anything else, because a mis-read glob fails OPEN —
-/// an exclusion that matches nothing here, but matches under Stryker, hands
-/// the shard sweep coverage it never measured.</para>
+/// <para><b>It asks the libraries rather than deciding for them.</b> Globs go
+/// to DotNet.Glob, which is what Stryker's own <c>FilePattern</c> parses with,
+/// and the workflows are read as YAML by YamlDotNet. A gate must not
+/// re-implement the dialect it reads: a private matcher written from
+/// DotNet.Glob's documentation produced three rounds of defects from one cause
+/// here, and it is the same finding #815 recorded for a hand-rolled YAML
+/// reader. Both sides of a comparison must come from a real owner, and a
+/// re-implementation is one more copy of the author's model, not an owner.</para>
 ///
 /// <para><b>Why this sits in the E2E project.</b> Most of the owners are repo
 /// files and the subject is another, so the gate is file I/O throughout;
@@ -47,18 +52,20 @@ public class MutationBlindSpotMapTests
     private const string StrykerConfigPath = "stryker-config.json";
     private const string MutationWorkflowPath = ".github/workflows/mutation.yml";
     private const string TestWorkflowPath = ".github/workflows/dotnet-tests.yml";
+    private const string ToolManifestPath = ".config/dotnet-tools.json";
+    private const string PackageVersionsPath = "src/Directory.Packages.props";
 
     /// <summary>Every token the map wraps in backticks, in source order.</summary>
     private static readonly Regex BacktickToken = new(@"`([^`\n]+)`", RegexOptions.Compiled);
 
-    /// <summary>One <c>--mutate "&lt;glob&gt;"</c> argument of a shard's command line.</summary>
+    /// <summary>
+    /// One <c>--mutate "&lt;glob&gt;"</c> argument. This and the gate pattern
+    /// below read a SHELL command line, which YAML hands over as one opaque
+    /// scalar; the document structure around them is read by YamlDotNet.
+    /// </summary>
     private static readonly Regex MutateGlob = new(@"--mutate\s+""([^""]+)""", RegexOptions.Compiled);
 
-    /// <summary>One row of the shard matrix: its name and its whole command line.</summary>
-    private static readonly Regex ShardRow = new(
-        @"-\s+name:\s*(?<name>[\w-]+)\s*\r?\n\s*mutate:\s*(?<globs>.*)", RegexOptions.Compiled);
-
-    /// <summary>A <c>compile mutate</c> gate step, with the mode it runs in.</summary>
+    /// <summary>A <c>compile mutate</c> invocation, with the mode it runs in.</summary>
     private static readonly Regex MutateGate = new(
         @"compile mutate --input src/(?<project>[\w.]+).*?(?<mode>--fail-on-new|--fail-on indistinguishable)",
         RegexOptions.Compiled);
@@ -67,8 +74,6 @@ public class MutationBlindSpotMapTests
     private static readonly Regex RelativeMarkdownLink = new(
         @"\]\((?!https?:|mailto:)([^)#]+)(?:#[^)]*)?\)", RegexOptions.Compiled);
 
-    private static readonly Regex TestProjectFlag = new(
-        @"<IsTestProject>\s*true\s*</IsTestProject>", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     [Fact]
     public void MapsOperatorCatalog_IsExactlyTheMutationOpMembers()
@@ -222,35 +227,35 @@ public class MutationBlindSpotMapTests
             .Select(target => "README.md links to " + target + ", which does not exist"));
     }
 
-    [Theory]
-    // `**/` matches zero directories as well as many, so a subtree glob reaches
-    // a file sitting directly in that subtree.
-    [InlineData("**/CodeGen/**/*.cs", "CodeGen/Emitter.cs", true)]
-    [InlineData("**/CodeGen/**/*.cs", "CodeGen/Nested/Emitter.cs", true)]
-    [InlineData("**/CodeGen/**/*.cs", "Analysis/Emitter.cs", false)]
-    // `*` stops at a separator; `**` does not.
-    [InlineData("**/CodeGen/Documentation*.cs", "CodeGen/DocumentationJsonEmitter.cs", true)]
-    [InlineData("**/CodeGen/Documentation*.cs", "CodeGen/Nested/DocumentationJsonEmitter.cs", false)]
-    [InlineData("**/*.g.cs", "Generated/ConfigSeverity.g.cs", true)]
-    [InlineData("**/*.g.cs", "Generated/ConfigSeverity.cs", false)]
-    [InlineData("**/obj/**/*.cs", "obj/Release/AssemblyInfo.cs", true)]
-    [InlineData("**/obj/**/*.cs", "obj/AssemblyInfo.cs", true)]
-    [InlineData("?.cs", "A.cs", true)]
-    [InlineData("?.cs", "AB.cs", false)]
-    public void GlobMatcher_DecodesTheFormsItClaims(string glob, string path, bool matches) =>
-        Assert.Equal(matches, GlobToRegex(glob).IsMatch(path));
-
     /// <summary>
-    /// The forms it does not decode must throw, never quietly become literals.
-    /// A silently-narrowed exclusion is the one failure mode that makes the
-    /// shard sweep report coverage it has not measured.
+    /// The sweep matches globs with DotNet.Glob because that is what Stryker's
+    /// own <c>FilePattern</c> parses with — which is only true of the version
+    /// Stryker actually carries. Nothing in the build graph enforces that:
+    /// <c>dotnet-stryker</c> is a tool, so its dependencies never enter the
+    /// solution, and this package reference is resolved independently.
+    ///
+    /// <para>So the correspondence is recorded as a pair and asserted. Bumping
+    /// either pin alone fails here, naming the other; that is the moment to
+    /// re-check which DotNet.Glob the new Stryker resolves and move both.</para>
     /// </summary>
-    [Theory]
-    [InlineData("**/CodeGen/[D]ocumentation*.cs")]
-    [InlineData("**/[a-z]*.cs")]
-    [InlineData("**/[!D]ocumentation*.cs")]
-    public void GlobMatcher_RefusesTheFormsItDoesNot(string glob) =>
-        Assert.Throws<NotSupportedException>(() => GlobToRegex(glob));
+    [Fact]
+    public void GlobLibrary_IsPinnedAgainstTheStrykerItMirrors()
+    {
+        const string strykerVersion = "4.14.2";
+        const string globVersion = "3.1.3";
+
+        using var tools = JsonDocument.Parse(File.ReadAllText(RepoFile(ToolManifestPath)));
+        var pinnedStryker = tools.RootElement
+            .GetProperty("tools").GetProperty("dotnet-stryker").GetProperty("version").GetString();
+
+        var pinnedGlob = PackageVersionOf("DotNet.Glob");
+
+        Assert.True(
+            pinnedStryker == strykerVersion && pinnedGlob == globVersion,
+            $"This gate mirrors dotnet-stryker {strykerVersion}, which matches globs with DotNet.Glob "
+            + $"{globVersion}. The tree now pins stryker {pinnedStryker} and DotNet.Glob {pinnedGlob}. "
+            + "Check which DotNet.Glob the new Stryker resolves, move both pins and this pair together.");
+    }
 
     // ---- the owners ----------------------------------------------------------
 
@@ -281,15 +286,12 @@ public class MutationBlindSpotMapTests
     /// </summary>
     private static SortedDictionary<string, List<string>> TriggerKeys(string workflowPath)
     {
-        var workflow = File.ReadAllText(RepoFile(workflowPath));
-        var block = Regex.Match(workflow, @"(?m)^on:\r?\n((?:[ \t]+.*\r?\n|\r?\n)+)");
-        Assert.True(block.Success, workflowPath + " has no top-level 'on:' block to read triggers from.");
+        // Through the representation model rather than a deserializer: `on` is
+        // a YAML 1.1 boolean, and a typed load hands back True as the key.
+        var on = Child(WorkflowRoot(workflowPath), "on") as YamlMappingNode;
+        Assert.True(on is not null, workflowPath + " has no top-level 'on:' mapping to read triggers from.");
 
-        var triggers = Regex.Matches(block.Groups[1].Value, @"(?m)^  (\w+):")
-            .Select(match => match.Groups[1].Value)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToList();
+        var triggers = KeysOf(on!);
 
         Assert.NotEmpty(triggers);
         return new SortedDictionary<string, List<string>>(StringComparer.Ordinal) { ["on"] = triggers };
@@ -303,7 +305,7 @@ public class MutationBlindSpotMapTests
     private static SortedDictionary<string, List<string>> GateModes()
     {
         var modes = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (Match gate in MutateGate.Matches(File.ReadAllText(RepoFile(TestWorkflowPath))))
+        foreach (Match gate in MutateGate.Matches(string.Join("\n", RunScripts(TestWorkflowPath))))
         {
             var mode = gate.Groups["mode"].Value;
             if (!modes.TryGetValue(mode, out var projects))
@@ -341,7 +343,7 @@ public class MutationBlindSpotMapTests
             .EnumerateDirectories(Path.Combine(GoldenFile.RepoRoot(), "src"))
             .Select(dir => Directory.EnumerateFiles(dir, "*.csproj").SingleOrDefault())
             .OfType<string>()
-            .Where(path => !TestProjectFlag.IsMatch(File.ReadAllText(path)))
+            .Where(path => !IsTestProject(path))
             .Where(path => MutableSourceFiles(Path.GetDirectoryName(path)!).Count > 0)
             .Select(path => Path.GetFileNameWithoutExtension(path))
             .Where(name => !string.Equals(name, strykerProject, StringComparison.Ordinal))
@@ -375,7 +377,7 @@ public class MutationBlindSpotMapTests
     /// rather than "everything but these", and deriving exclusions alone would
     /// then overstate what Stryker mutates — so this refuses rather than guesses.
     /// </summary>
-    private static List<Regex> MutateExclusions()
+    private static List<Glob> MutateExclusions()
     {
         var globs = ConfiguredScope()["mutate"];
         Assert.NotEmpty(globs);
@@ -384,35 +386,45 @@ public class MutationBlindSpotMapTests
             "stryker-config.json 'mutate' carries the positive glob '" + glob
             + "'. This gate derives exclusions only; a positive entry changes what the list means."));
 
-        return [.. globs.Select(glob => GlobToRegex(glob[1..]))];
+        return [.. globs.Select(glob => Glob.Parse(glob[1..]))];
     }
 
     /// <summary>One row of the shard matrix, as the file sweep needs it.</summary>
-    private sealed record Shard(string Name, List<Regex> Included, List<Regex> Excluded)
+    private sealed record Shard(string Name, List<Glob> Included, List<Glob> Excluded)
     {
         public bool Reaches(string relativePath) =>
             Included.Exists(glob => glob.IsMatch(relativePath))
             && !Excluded.Exists(glob => glob.IsMatch(relativePath));
     }
 
+    /// <summary>
+    /// The shard matrix, read as YAML. Each row's <c>mutate</c> value is one
+    /// shell command line, and the globs come out of it by argument; the row
+    /// itself, its name, and the matrix it sits in come from the document.
+    /// </summary>
     private static List<Shard> ShardEntries()
     {
-        var workflow = File.ReadAllText(RepoFile(MutationWorkflowPath));
-        var shards = ShardRow.Matches(workflow).Select(row =>
+        var shards = ShardRows().Select(row =>
         {
-            var globs = MutateGlob.Matches(row.Groups["globs"].Value)
-                .Select(match => match.Groups[1].Value)
-                .ToList();
-
+            var globs = ShardGlobs(row);
             return new Shard(
-                row.Groups["name"].Value,
-                [.. globs.Where(glob => !glob.StartsWith('!')).Select(GlobToRegex)],
-                [.. globs.Where(glob => glob.StartsWith('!')).Select(glob => GlobToRegex(glob[1..]))]);
+                Scalar(row, "name")!,
+                [.. globs.Where(glob => !glob.StartsWith('!')).Select(Glob.Parse)],
+                [.. globs.Where(glob => glob.StartsWith('!')).Select(glob => Glob.Parse(glob[1..]))]);
         }).ToList();
 
         Assert.NotEmpty(shards);
+        Assert.All(shards, shard => Assert.NotNull(shard.Name));
         Assert.All(shards, shard => Assert.NotEmpty(shard.Included));
         return shards;
+    }
+
+    private static List<string> ShardGlobs(YamlMappingNode row)
+    {
+        var command = Scalar(row, "mutate");
+        Assert.True(command is not null, "A shard row carries no 'mutate' command line.");
+
+        return [.. MutateGlob.Matches(command!).Select(match => match.Groups[1].Value)];
     }
 
     /// <summary>
@@ -421,73 +433,77 @@ public class MutationBlindSpotMapTests
     /// already covers the subtree, so it names no subtree of its own.
     /// </summary>
     private static List<string> ShardedSubtrees() =>
-        [.. MutateGlob
-            .Matches(File.ReadAllText(RepoFile(MutationWorkflowPath)))
-            .Select(match => match.Groups[1].Value)
+        [.. ShardRows()
+            .SelectMany(ShardGlobs)
             .Where(glob => !glob.StartsWith('!'))
             .Select(glob => glob.Split('/').First(segment => segment != "**"))
             .Distinct(StringComparer.Ordinal)
             .OrderBy(name => name, StringComparer.Ordinal)];
 
-    /// <summary>
-    /// The three wildcard forms this class decodes: <c>**</c> crosses directory
-    /// separators, <c>*</c> and <c>?</c> do not, and a <c>**/</c> segment
-    /// matches zero directories, so <c>**/CodeGen/**/*.cs</c> reaches
-    /// <c>CodeGen/Emitter.cs</c>. Paths are matched project-relative with
-    /// forward slashes.
-    ///
-    /// <para><b>It is a strict subset of Stryker's dialect, and says so out
-    /// loud.</b> Stryker matches with DotNet.Glob, which also has bracket
-    /// expressions — <c>[abc]</c>, <c>[a-z]</c>, <c>[!abc]</c>, <c>[!a-z]</c>.
-    /// Escaping those to literals would make an exclusion match nothing here
-    /// while Stryker applied it normally, which fails OPEN: the shard sweep
-    /// would credit a shard with files Stryker excludes from it. Writing
-    /// <c>!**/CodeGen/[D]ocumentation*.cs</c> — the same glob, spelled with a
-    /// one-character list — is enough to turn the sweep green on a project half
-    /// of which nothing mutates. So an undecodable glob throws rather than
-    /// silently meaning something narrower, and the sweep's guarantee holds for
-    /// every glob it accepts.</para>
-    /// </summary>
-    /// <exception cref="NotSupportedException">
-    /// The glob uses a form this class does not decode.
-    /// </exception>
-    private static Regex GlobToRegex(string glob)
+    /// <summary>The rows of the baseline job's shard axis.</summary>
+    private static List<YamlMappingNode> ShardRows()
     {
-        var pattern = new StringBuilder("^");
-        for (var i = 0; i < glob.Length; i++)
-        {
-            if (glob[i] is '[' or ']')
-            {
-                throw new NotSupportedException(
-                    $"The glob '{glob}' uses a bracket expression. This gate decodes '*', '**' and '?' only, "
-                    + "and Stryker's matcher (DotNet.Glob) also accepts [abc], [a-z] and [!abc]. Treating one as "
-                    + "a literal would make the sweep read the glob as narrower than Stryker does and report "
-                    + "coverage that is not there, so it refuses instead. Teach GlobToRegex the form, or spell "
-                    + "the glob without it.");
-            }
+        var matrix = Child(
+            Child(Child(Child(WorkflowRoot(MutationWorkflowPath), "jobs"), "mutation-baseline"), "strategy"),
+            "matrix");
+        Assert.True(matrix is not null, MutationWorkflowPath + " has no jobs.mutation-baseline.strategy.matrix.");
 
-            if (glob[i] == '*' && i + 1 < glob.Length && glob[i + 1] == '*')
-            {
-                var segment = i + 2 < glob.Length && glob[i + 2] == '/';
-                pattern.Append(segment ? "(?:[^/]+/)*" : ".*");
-                i += segment ? 2 : 1;
-            }
-            else if (glob[i] == '*')
-            {
-                pattern.Append("[^/]*");
-            }
-            else if (glob[i] == '?')
-            {
-                pattern.Append("[^/]");
-            }
-            else
-            {
-                pattern.Append(Regex.Escape(glob[i].ToString()));
-            }
-        }
+        var rows = Child(matrix, "shard") as YamlSequenceNode;
+        Assert.True(rows is not null, MutationWorkflowPath + " has no shard axis in its baseline matrix.");
 
-        return new Regex(pattern.Append('$').ToString(), RegexOptions.Compiled);
+        return [.. rows!.Children.OfType<YamlMappingNode>()];
     }
+
+    /// <summary>Every step's <c>run:</c> script, across every job.</summary>
+    private static List<string> RunScripts(string workflowPath)
+    {
+        var jobs = Child(WorkflowRoot(workflowPath), "jobs") as YamlMappingNode;
+        Assert.True(jobs is not null, workflowPath + " has no jobs.");
+
+        var scripts = jobs!.Children.Values
+            .OfType<YamlMappingNode>()
+            .Select(job => Child(job, "steps"))
+            .OfType<YamlSequenceNode>()
+            .SelectMany(steps => steps.Children.OfType<YamlMappingNode>())
+            .Select(step => Scalar(step, "run"))
+            .OfType<string>()
+            .ToList();
+
+        Assert.NotEmpty(scripts);
+        return scripts;
+    }
+
+    /// <summary>
+    /// The document root. Workflows are read as YAML rather than by pattern:
+    /// a gate must not re-implement the format it reads, which is why this
+    /// project already carries YamlDotNet (see `src/Directory.Packages.props`).
+    /// </summary>
+    private static YamlMappingNode WorkflowRoot(string workflowPath)
+    {
+        var stream = new YamlStream();
+        using var reader = new StringReader(File.ReadAllText(RepoFile(workflowPath)));
+        stream.Load(reader);
+
+        var root = stream.Documents.Count > 0 ? stream.Documents[0].RootNode as YamlMappingNode : null;
+        Assert.True(root is not null, workflowPath + " is not a YAML mapping.");
+        return root!;
+    }
+
+    private static YamlNode? Child(YamlNode? node, string key) =>
+        node is YamlMappingNode mapping && mapping.Children.TryGetValue(new YamlScalarNode(key), out var child)
+            ? child
+            : null;
+
+    private static string? Scalar(YamlNode? node, string key) =>
+        Child(node, key) is YamlScalarNode scalar ? scalar.Value : null;
+
+    private static List<string> KeysOf(YamlMappingNode node) =>
+        [.. node.Children.Keys
+            .OfType<YamlScalarNode>()
+            .Select(key => key.Value)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(key => key, StringComparer.Ordinal)];
 
     // ---- the subject ---------------------------------------------------------
 
@@ -565,6 +581,25 @@ public class MutationBlindSpotMapTests
 
         return text;
     }
+
+    /// <summary>
+    /// The version central package management pins for a package. Read as XML
+    /// for the same reason the workflows are read as YAML: the format has an
+    /// owner, and a pattern over it is one more private model of a dialect.
+    /// </summary>
+    private static string? PackageVersionOf(string package) =>
+        XDocument.Load(RepoFile(PackageVersionsPath))
+            .Descendants()
+            .Where(element => element.Name.LocalName == "PackageVersion")
+            .Where(element => (string?)element.Attribute("Include") == package)
+            .Select(element => (string?)element.Attribute("Version"))
+            .FirstOrDefault();
+
+    private static bool IsTestProject(string projectPath) =>
+        XDocument.Load(projectPath)
+            .Descendants()
+            .Where(element => element.Name.LocalName == "IsTestProject")
+            .Any(element => bool.TryParse(element.Value.Trim(), out var flag) && flag);
 
     private static string RepoFile(string relative) =>
         Path.Combine(GoldenFile.RepoRoot(), relative.Replace('/', Path.DirectorySeparatorChar));
