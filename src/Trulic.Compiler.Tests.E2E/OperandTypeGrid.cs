@@ -28,11 +28,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// The other THREE are each their own question, and each carries its own
 /// branch in <c>OperandTypeGridTests.Predict</c>. A <c>branch-merge</c> is
 /// typed by the host's common-type rule rather than by a declared slot; a
-/// <c>row-operator</c> answers through one generic equality (#789); a
-/// <c>where-clause</c> reaches the documentation emitters and the SMT encoder,
-/// which this classifier does not compile. They are crossed here because those
-/// answers are worth pinning — crossing the merge's rule against every pair is
-/// the reason the axis keeps them — not because they restate the slot answer.
+/// <c>row-operator</c> answers through one generic equality for Bytes results
+/// and bare-literal casts (residual of #789); body-level mismatched scalars
+/// are TRULIC2116. A <c>where-clause</c> reaches the documentation emitters
+/// and the SMT encoder, which this classifier does not compile. They are
+/// crossed here because those answers are worth pinning — crossing the merge's
+/// rule against every pair is the reason the axis keeps them — not because they
+/// restate the slot answer.
 /// </para>
 /// </summary>
 internal static class OperandTypeGrid

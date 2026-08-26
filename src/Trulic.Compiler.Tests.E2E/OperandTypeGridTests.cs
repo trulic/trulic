@@ -50,7 +50,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// accept. What remains host-typed is the <c>branch-merge</c> position, whose
 /// common-type rule <see cref="HostSlotAccepts"/> and
 /// <see cref="MergeAlsoAccepts"/> describe, and the <c>row-operator</c>
-/// position's single generic equality (#789). The
+/// position's residual verify-row cast failures (Bytes / bare literals). The
 /// <c>invariant-violation</c> families of
 /// <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/> are what is left of
 /// the 8,511 cells that reached the host before this rule existed.
@@ -100,7 +100,7 @@ public class OperandTypeGridTests
         "a scalar slot takes its own type or a wider number, and the language refuses every other pair");
 
     private static readonly Reason GenericEqualitySite = new Defect(
-        789, "the row's `==` lowers through one generic equality");
+        789, "verify-row equality still casts through one generic helper for Bytes and bare literals");
 
     private static readonly Reason LiteralTextRule = new Spec(
         "3.1",
@@ -214,7 +214,7 @@ public class OperandTypeGridTests
     /// <para>
     /// The annotation covers the positions where the pair meets a declared slot
     /// or a branch merge. At <c>row-operator</c> the same pair answers through
-    /// the generic equality site (#789) and at <c>where-clause</c> nothing here
+    /// verify-row cast equality and at <c>where-clause</c> nothing here
     /// compiles it, so neither is annotated — those are different claims, not
     /// this one.
     /// </para>
@@ -259,7 +259,8 @@ public class OperandTypeGridTests
     /// <c>right</c> as the result — so the table is keyed <c>{n}|Bytes</c>,
     /// with <c>Bytes</c> on the RIGHT. Every other pair passes, because the row
     /// lowers through one generic equality — the equality site the plan tracks
-    /// as #789, post-launch and deliberately not fixed here. Two <c>Bytes</c>
+    /// as #789's remaining verify-row emit quirks (Bytes result / bare-literal
+    /// cast). Body-level mismatched scalar equality is TRULIC2116. Two <c>Bytes</c>
     /// answer through the element-wise rule (§3.7.5) and stay clean.
     /// </summary>
     private static readonly HashSet<string> EqualityRefusesABytesResult = new(
@@ -370,10 +371,10 @@ public class OperandTypeGridTests
 
     /// <summary>
     /// What the cell must be. Four rules, in order: the proof filter is not
-    /// compiled here; the row's <c>==</c> answers through one generic equality;
-    /// a branch merge is typed by the host's common-type rule; and a declared
-    /// slot accepts <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/> and
-    /// refuses everything else.
+    /// compiled here; the row's <c>==</c> answers through verify-row cast
+    /// equality; a branch merge is typed by the host's common-type rule; and a
+    /// declared slot accepts <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/>
+    /// and refuses everything else.
     /// <para>
     /// A table's FALLTHROUGH DIRECTION follows WHO OWNS THE QUESTION, and both
     /// directions are present here. Where Trulic itself refuses, <c>clean</c>
@@ -850,7 +851,7 @@ public class OperandTypeGridTests
     /// <para>
     /// The positions left out each diverge for a reason this file names:
     /// a branch merge is typed by the host rather than by a slot, the row's
-    /// <c>==</c> answers through one generic equality (#789), and a proof's
+    /// <c>==</c> answers through verify-row cast equality, and a proof's
     /// <c>where</c> filter is not compiled here.
     /// </para>
     /// </summary>

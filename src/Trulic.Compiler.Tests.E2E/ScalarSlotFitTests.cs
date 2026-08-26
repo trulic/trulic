@@ -34,7 +34,9 @@ public class ScalarSlotFitTests
     /// The positions that carry a DECLARED scalar slot. <c>branch-merge</c> is
     /// not one — an unannotated <c>let</c> over an if-expression is typed by
     /// the host's common-type rule, not by a declaration — and
-    /// <c>row-operator</c> answers through one generic equality (#789).
+    /// <c>row-operator</c> answers through one generic equality for Bytes
+    /// results and bare-literal casts (residual of #789). Body-level
+    /// mismatched scalars are TRULIC2116.
     /// <c>where-clause</c> reaches nothing this classifier compiles.
     /// </summary>
     private static readonly string[] SlotPositions =

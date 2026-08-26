@@ -53,10 +53,10 @@ public class TemporalArithmeticGridTests
         CommonEmitter.HostMappedScalarNames.OrderBy(n => n, StringComparer.Ordinal).ToArray();
 
     /// <summary>
-    /// The arithmetic and ordering operators the language HAS.
+    /// The arithmetic, ordering, and equality operators the language HAS.
     /// <para>
-    /// Equality is out. It lowers through <c>TrulicEquality.AreEqual</c>, one
-    /// mechanism for every type, so a temporal operand raises no question there.
+    /// Equality lowers through <c>TrulicEquality.AreEqual</c>. Same-base
+    /// pairs stay clean; mismatched governed scalars are TRULIC2116 (#789).
     /// </para>
     /// <para>
     /// <c>%</c> is out because the lexer has no such token, which
@@ -67,7 +67,7 @@ public class TemporalArithmeticGridTests
     /// </para>
     /// </summary>
     private static readonly string[] Operators =
-        ["+", "-", "*", "/", "<", "<=", ">", ">="];
+        ["+", "-", "*", "/", "<", "<=", ">", ">=", "==", "!="];
 
     /// <summary>
     /// The temporal operands. A cell is this grid's business exactly when one
@@ -147,6 +147,14 @@ public class TemporalArithmeticGridTests
         "Date|<|Date", "Date|<=|Date", "Date|>|Date", "Date|>=|Date",
         "Time|<|Time", "Time|<=|Time", "Time|>|Time", "Time|>=|Time",
         "DateTime|<|DateTime", "DateTime|<=|DateTime", "DateTime|>|DateTime", "DateTime|>=|DateTime",
+        // Same-base equality over every temporal name (#789). Mismatched
+        // scalars are TRULIC2116, not this arithmetic table.
+        "Instant|==|Instant", "Instant|!=|Instant",
+        "Duration|==|Duration", "Duration|!=|Duration",
+        "Date|==|Date", "Date|!=|Date",
+        "Time|==|Time", "Time|!=|Time",
+        "DateTime|==|DateTime", "DateTime|!=|DateTime",
+        "CalendarDuration|==|CalendarDuration", "CalendarDuration|!=|CalendarDuration",
     };
 
     /// <summary>
@@ -216,9 +224,10 @@ public class TemporalArithmeticGridTests
     private readonly record struct Prediction(string Expectation, string Family);
 
     /// <summary>
-    /// What the cell must be. Three rules apply, in order. A documented
+    /// What the cell must be. Four rules apply, in order. A documented
     /// combination is clean. <c>String + T</c> belongs to TRULIC2106, whose
-    /// refusal is about rendering rather than about time. Everything else with
+    /// refusal is about rendering rather than about time. Equality over two
+    /// DIFFERENT governed scalars is TRULIC2116 (#789). Everything else with
     /// a temporal operand is TRULIC2107.
     /// <para>
     /// A <c>/</c> cell carries TRULIC2053 as well, and that is not this rule's
@@ -247,6 +256,15 @@ public class TemporalArithmeticGridTests
         {
             return new Prediction(text, OperandTypeGridTests.LiteralTextFamily(text));
         }
+        // Equality is TRULIC2116's question (#789), not temporal arithmetic's.
+        // Same-base pairs are already documented above; everything else with a
+        // temporal operand at `==` / `!=` is a mismatched scalar pair.
+        if (op is "==" or "!=")
+        {
+            return new Prediction(
+                $"rejected {DiagnosticCodes.MismatchedScalarEquality}",
+                "mismatched-scalar-equality");
+        }
         // ONE cause for one fault. `String + Duration` renders the Duration
         // under the ambient culture. That is TRULIC2106's claim, not this
         // rule's, so the temporal rule declines and the cell keeps one code.
@@ -268,7 +286,7 @@ public class TemporalArithmeticGridTests
     }
 
     /// <summary>The operators a string literal target-types at.</summary>
-    private static readonly string[] Comparisons = ["<", "<=", ">", ">="];
+    private static readonly string[] Comparisons = ["<", "<=", ">", ">=", "==", "!="];
 
     /// <summary>
     /// The refusal a bare string literal written in place draws against its
@@ -312,11 +330,12 @@ public class TemporalArithmeticGridTests
     {
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
-            ["documented-clean"] = 124,
-            ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 16,
-            ["literal-text-" + DiagnosticCodes.DurationLiteralNotADuration] = 16,
-            ["literal-text-" + DiagnosticCodes.ZonedDateTimeLiteral] = 16,
-            ["literal-text-" + DiagnosticCodes.ScalarLiteralNamesNoValue] = 32,
+            ["documented-clean"] = 172,
+            ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 24,
+            ["literal-text-" + DiagnosticCodes.DurationLiteralNotADuration] = 24,
+            ["literal-text-" + DiagnosticCodes.ZonedDateTimeLiteral] = 24,
+            ["literal-text-" + DiagnosticCodes.ScalarLiteralNamesNoValue] = 48,
+            ["mismatched-scalar-equality"] = 1160,
             ["rendering-not-time"] = 48,
             ["undefined-temporal"] = 4116,
             ["undefined-temporal-divisor-written-in-place"] = 48,
@@ -355,7 +374,7 @@ public class TemporalArithmeticGridTests
             + "move this figure with the reason.\n" + OperandTypeGridTests.NewTotalsWithheld);
     }
 
-    private const int ExpectedTotalCells = 4992;
+    private const int ExpectedTotalCells = 6240;
 
     /// <summary>
     /// Why the cells a drift names are not the cells that moved. The baseline
