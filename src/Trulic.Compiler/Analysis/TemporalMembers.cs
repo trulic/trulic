@@ -174,6 +174,39 @@ public static class TemporalMembers
         return types.Count == 1 ? types[0] : null;
     }
 
+    /// <summary>
+    /// How a member is WRITTEN, argument type and all — <c>.plus(CalendarDuration)</c>,
+    /// <c>.at(Zone)</c>. Read off the row rather than composed at each site, so
+    /// a diagnostic cannot invent a spelling: the argument's own name is a type
+    /// the language has, and lower-casing it produced <c>calendarduration</c>,
+    /// which it does not.
+    /// </summary>
+    public static string Spelling(Member member) =>
+        member.Arity == 0 ? $".{member.Name}" : $".{member.Name}({member.Argument})";
+
+    /// <summary>
+    /// The TOTAL members an author reaches for instead of declaring the
+    /// channel: same receiver, same argument, same result, no rejection. So
+    /// <c>.plus(CalendarDuration)</c> offers <c>.plusClamping(CalendarDuration)</c>
+    /// and <c>.at(Zone)</c> offers <c>.atEarlier(Zone)</c> and
+    /// <c>.atLater(Zone)</c>.
+    /// <para>
+    /// DERIVED, so a total member added beside a rejecting one is offered with
+    /// no edit at the diagnostic. A rejecting member with no such sibling
+    /// yields an empty list and the diagnostic says nothing rather than naming
+    /// a member that does not exist.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<string> TotalSiblingsOf(Member member) =>
+        Table.Where(m =>
+                m.Rejects is null
+                && m.Receiver == member.Receiver
+                && m.Result == member.Result
+                && m.Argument == member.Argument
+                && m.Name != member.Name)
+            .Select(Spelling)
+            .ToList();
+
     /// <summary>The receiver type names that carry <paramref name="name"/>, in
     /// declared order.</summary>
     public static IReadOnlyList<string> ReceiversCarrying(string name) =>

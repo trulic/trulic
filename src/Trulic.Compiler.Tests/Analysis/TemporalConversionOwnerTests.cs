@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -124,6 +125,76 @@ public class TemporalConversionOwnerTests
     {
         var module = TrulicParser.Parse(source);
         return (module, ModuleAnalysis.Build(module, [module]));
+    }
+
+    /// <summary>
+    /// Every rejecting member's UNHANDLED diagnostic is written from the table:
+    /// it names the member as an author spells it, the receiver it hangs off,
+    /// the channel it rejects with, and every TOTAL sibling the table offers.
+    /// <para>
+    /// The wording used to be hard-coded from #797 — "converts a `Date` upward"
+    /// — which a calendar shift does not do, and it printed the argument type
+    /// in lower case, a spelling the language does not have. It also never
+    /// named the total sibling, which is offered nowhere else an author who
+    /// wrote the MEMBER would reach.
+    /// </para>
+    /// <para>
+    /// Derived on both axes: the population is the table's rejecting rows, and
+    /// each expected fragment is read off the row rather than written here. A
+    /// member added to the table crosses this without an edit.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RejectingMembers))]
+    public void TheUnhandledDiagnostic_NamesTheMemberAndItsTotalSibling(
+        string receiver, string name)
+    {
+        var member = TemporalMembers.Of(receiver, name)!.Value;
+        var source = "module Test.Owner\n"
+            + $"pure Op(subject: {member.Receiver}, arg: {member.Argument}): {member.Result}\n"
+            + "{\n" + $"  return subject.{member.Name}(arg);" + "\n}\n";
+
+        var reported = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Single(d => d.Code == DiagnosticCodes.UnhandledRejection);
+
+        Assert.Contains(
+            $"`{TemporalMembers.Spelling(member)}` on a `{member.Receiver}`",
+            reported.Message,
+            System.StringComparison.Ordinal);
+        Assert.Contains(member.Rejects!, reported.Message, System.StringComparison.Ordinal);
+        foreach (var sibling in TemporalMembers.TotalSiblingsOf(member))
+            Assert.Contains($"`{sibling}`", reported.Message, System.StringComparison.Ordinal);
+
+        // The argument's own name, never a case-folded one. `calendarduration`
+        // is not a type this language has, and a remedy that spells one is a
+        // remedy an author cannot follow.
+        Assert.DoesNotContain(
+            member.Argument!.ToLowerInvariant(), reported.Message, System.StringComparison.Ordinal);
+    }
+
+    /// <summary>Every rejecting member the table carries, so a new one is
+    /// crossed by the theory above with no edit.</summary>
+    public static TheoryData<string, string> RejectingMembers()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var m in Rejecting) data.Add(m.Receiver, m.Name);
+        return data;
+    }
+
+    /// <summary>Every rejecting member the table carries has at least one total
+    /// sibling, which is what makes the clause above load-bearing rather than
+    /// usually empty.</summary>
+    [Fact]
+    public void EveryRejectingMember_HasATotalSibling()
+    {
+        var bare = Rejecting
+            .Where(m => TemporalMembers.TotalSiblingsOf(m).Count == 0)
+            .Select(m => $"{m.Receiver}.{m.Name}")
+            .ToList();
+
+        Assert.True(bare.Count == 0,
+            "rejecting member(s) the table offers no total alternative for: "
+            + string.Join(", ", bare));
     }
 
     /// <summary>

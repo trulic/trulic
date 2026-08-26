@@ -907,14 +907,14 @@ public sealed partial class TypeChecker
                 if (handledSites.Contains(call))
                     continue;
 
-                var written = $".{member.Name}({member.Argument?.ToLowerInvariant()})";
+                var written = TemporalRejection.Describe(member);
                 if (func.Rejects is null)
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.UnhandledRejection,
-                        $"Function '{func.Name}' converts a `{member.Receiver}` upward with "
-                        + $"`{written}`, which rejects '{member.Rejects}', but '{func.Name}' does "
-                        + "not declare a rejects clause",
+                        $"Function '{func.Name}' calls {written}, which rejects "
+                        + $"'{member.Rejects}', but '{func.Name}' does not declare a rejects "
+                        + "clause" + TemporalRejection.OrWriteTheTotalOne(member),
                         DiagnosticSeverity.Error,
                         call.Location));
                 }
@@ -923,9 +923,9 @@ public sealed partial class TypeChecker
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IncompatibleRejection,
-                        $"Function '{func.Name}' rejects '{func.Rejects.Name}' but converts a "
-                        + $"`{member.Receiver}` upward with `{written}`, which rejects "
-                        + $"'{member.Rejects}'; use match to handle the rejection",
+                        $"Function '{func.Name}' rejects '{func.Rejects.Name}' but calls "
+                        + $"{written}, which rejects '{member.Rejects}'; use match to handle the "
+                        + "rejection" + TemporalRejection.OrWriteTheTotalOne(member),
                         DiagnosticSeverity.Error,
                         call.Location));
                 }
@@ -1161,20 +1161,21 @@ public sealed partial class TypeChecker
             if (handled.Contains(call))
                 continue;
 
-            var written = $"`.{member.Name}(…)` on a `{member.Receiver}`";
+            var written = TemporalRejection.Describe(member);
             if (contract is null)
             {
                 _diagnostics.Add(NoContract(projection, where,
-                    $"converts upward with {written}, which rejects '{member.Rejects}'",
+                    $"calls {written}, which rejects '{member.Rejects}'"
+                    + TemporalRejection.OrWriteTheTotalOne(member),
                     member.Rejects!, call.Location, site is null));
             }
             else if (!string.Equals(contract.Name, member.Rejects, StringComparison.Ordinal))
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.IncompatibleRejection,
-                    $"Projection '{projection.Name}' rejects '{contract.Name}' but {where} "
-                    + $"converts upward with {written}, which rejects '{member.Rejects}'; "
-                    + "use match to handle the rejection",
+                    $"Projection '{projection.Name}' rejects '{contract.Name}' but {where} calls "
+                    + $"{written}, which rejects '{member.Rejects}'; use match to handle the "
+                    + "rejection" + TemporalRejection.OrWriteTheTotalOne(member),
                     DiagnosticSeverity.Error,
                     call.Location));
             }
