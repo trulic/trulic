@@ -368,10 +368,59 @@ public class MutationWorkflowHonestyTests
                 run.Readme.Split("<!-- mutation-shards:start -->")[1],
                 StringComparison.Ordinal);
         }
-        else
+
+        // Every mode the run raised, against every mode this cell loses. "Some
+        // annotation appeared" would hold while a mode went missing under the
+        // cover of another: only the exact set can tell a run that reported both
+        // its losses from a run that reported one of them.
+        var expected = ModesLostBy(matrixResult, reports, markers);
+        var annotated = new SortedSet<string>(
+            AnnotatedMode.Matches(run.Output).Select(match => match.Groups["mode"].Value),
+            StringComparer.Ordinal);
+
+        Assert.True(
+            expected.SetEquals(annotated),
+            "A '" + matrixResult + "' matrix with " + reports + " and markers " + markers
+                + " must annotate [" + string.Join(", ", expected) + "] and annotated ["
+                + string.Join(", ", annotated) + "]. Every reason a run did not publish is "
+                + "reported, so a missing mode is a loss nobody is told about.\n" + run.Output);
+    }
+
+    /// <summary>One <c>::error::</c> line, and the mode it names.</summary>
+    private static readonly System.Text.RegularExpressions.Regex AnnotatedMode =
+        new(@"::error::[^\n]*\[(?<mode>[a-z-]+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// What a cell loses, as the workflow's own modes. Derived from the axes
+    /// rather than listed per cell, so a value added to an axis states its
+    /// consequence once — and read from the rule, never from the run, since a
+    /// set taken from the output would agree with the output by construction.
+    /// </summary>
+    private static SortedSet<string> ModesLostBy(
+        string matrixResult, ShardReports reports, ReadmeMarkers markers)
+    {
+        var lost = new SortedSet<string>(StringComparer.Ordinal);
+        if (matrixResult != "success")
         {
-            Assert.Contains("::error::", run.Output, StringComparison.Ordinal);
+            lost.Add("matrix-result");
         }
+
+        if (reports != ShardReports.EveryShardScored)
+        {
+            lost.Add("shard-reports");
+        }
+
+        if (reports == ShardReports.NoShardReported)
+        {
+            lost.Add("scored-mutants");
+        }
+
+        if (markers != ReadmeMarkers.Present)
+        {
+            lost.Add("readme-markers");
+        }
+
+        return lost;
     }
 
     // ---- Running the committed script ----------------------------------------
