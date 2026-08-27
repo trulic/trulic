@@ -151,7 +151,12 @@ public class UnfalsifiableSurfaceTaxonomyTests
             })
             .ToList();
 
-        var counted = Numerals[rows.Count];
+        // Spelled out where a numeral exists for it, and in digits otherwise —
+        // a lookup indexed by the table's own size would throw on the eleventh
+        // axis rather than report it.
+        var counted = rows.Count < Numerals.Length
+            ? Numerals[rows.Count]
+            : rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var stated = CountingSentences();
 
         // The surfaces are FOUND, not listed. A hand-kept sweep list is itself a

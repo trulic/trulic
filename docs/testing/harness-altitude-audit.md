@@ -149,8 +149,10 @@ table is the worklist for.
 **Neither, and knowingly so.** The `Risk` and `Note` columns are judgement. A
 row whose risk is wrong reads exactly like one whose risk is right, and nothing
 re-takes it. The three names the `Analysis` column reads are a
-judgement about which types run the analyzer over a fixture, not a derived set:
-a fourth driver would be outside the signal until someone adds it. And the
+judgement about which types run the analyzer over a fixture, not a derived set,
+and the fourth is not hypothetical: `MutationRunner` reaches `SemanticAnalyzer`
+and is named by six of the classes below, none of which the column credits for
+it. A class whose only route to the gate is that runner reads `none`. And the
 column reports what a class NAMES — `named` does not prove the fixtures under an
 assertion were analysed, and `none` proves only that this class does not name an
 entry point itself.

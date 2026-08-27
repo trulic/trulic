@@ -147,6 +147,24 @@ internal static class TestingDocuments
     }
 
     /// <summary>
+    /// Every type a C# file DECLARES, read from its syntax tree.
+    ///
+    /// <para>A pattern over the file's text does not answer this question, it
+    /// answers a question about spelling: <c>// … record its type</c> declares
+    /// a type called <c>its</c>, and <c>/// … class to avoid</c> one called
+    /// <c>to</c>. This tree carries hundreds of such words, and a gate keyed on
+    /// them admits whichever files happen to contain one — so whether it catches
+    /// a defect depends on a comment elsewhere in the file.</para>
+    /// </summary>
+    public static IEnumerable<string> DeclaredTypesIn(string path) =>
+        CSharpSyntaxTree
+            .ParseText(File.ReadAllText(path))
+            .GetRoot()
+            .DescendantNodes()
+            .OfType<BaseTypeDeclarationSyntax>()
+            .Select(type => type.Identifier.ValueText);
+
+    /// <summary>
     /// Every type a C# file REACHES: the receiver of a call it makes, and the
     /// type of anything it constructs. Read from the syntax tree, so a name in
     /// a comment, a string or an XML doc tag is trivia and never appears.

@@ -239,6 +239,13 @@ public class MutationThresholdWorkflowTests
             }
         }
 
+        // The residual, measured: this catches a command that MENTIONS the tool
+        // without running it in a recognised form, so REPLACING the invocation
+        // with a wrapper fails — the run line is gone and the step below reports
+        // no invocation at all. ADDING a second step that runs a wrapper does
+        // not: the original invocation still parses, and the wrapper's own
+        // arguments are outside what this reads. A workflow that shells out to
+        // a script is outside this gate, and the script is where to look.
         Assert.True(
             unclaimed.Count == 0,
             MutationWorkflowPath + " runs the mutation tool in a shape this reader does not recognise, so "

@@ -29,13 +29,17 @@ namespace Trulic.Compiler.Tests.E2E;
 /// producer added in an unforeseen place fail rather than disappear; a list of
 /// the places to look could never be complete.</para>
 ///
-/// <para><b>Both sides ask for a relation, so neither reads text.</b> "Named by
-/// a row" reads the Producer CELL, not the file — this class's own prose names
-/// <c>CSharpEmitter</c>, and a gate reading the whole document counted its own
-/// explanation as the coverage it requires. "Invoked by one that is" reads the
-/// named producer's SYNTAX TREE, so a type named only in a comment beside a
-/// listed producer is not reached by it. Comments and strings are trivia and
-/// never appear.</para>
+/// <para><b>Every side of this asks a parser, and none of them reads text.</b>
+/// "Named by a row" reads the Producer CELL rather than the document — this
+/// class's own prose names <c>CSharpEmitter</c>, and a gate reading the whole
+/// file counted its own explanation as the coverage it requires. Which types a
+/// producer's file DECLARES, and which it REACHES, both come from the syntax
+/// tree, so comments and strings are trivia in both directions. That second
+/// half was the last text read here and it mattered: a pattern over the source
+/// took <c>// … record its type</c> for a declaration of a type called
+/// <c>its</c>, which admitted the file holding that comment into the closure.
+/// Whether an uncovered producer was caught then depended on a sentence
+/// somewhere else in the same file.</para>
 ///
 /// <para><b>What it does not hold.</b> That a row's stated strategy is the
 /// strategy its test uses. A row reading "Golden snapshot" whose test asserts
@@ -71,10 +75,6 @@ public class OutputValidationInventoryTests
     /// </summary>
     private static readonly string[] ProducerSuffixes =
         ["Emitter", "Exporter", "Printer", "Renderer", "Writer", "Formatter", "Reporter", "Serializer"];
-
-    private static readonly Regex TypeDeclaration = new(
-        @"\b(?:class|record|struct)\s+([A-Za-z0-9_]+)\b",
-        RegexOptions.Compiled);
 
     /// <summary>
     /// Types the sweep reaches whose output is not a surface this inventory
@@ -140,18 +140,6 @@ public class OutputValidationInventoryTests
     }
 
     /// <summary>
-    /// A pin is a test, not a code span. A cell holding <c>`none`</c> or
-    /// <c>`TODO`</c> reads as a pin to any check counting backticks, and names
-    /// nothing that can fail — which is this inventory's own subject arriving in
-    /// its Pinned-by column.
-    ///
-    /// <para>So the cell must name a type whose name says it is a test, and
-    /// <see cref="CitationIntegrityTests.EveryCitedTestTypeExists"/> is what
-    /// then requires that type to exist. The two together are the resolution: a
-    /// row cannot name a pin that is not a test, and cannot name a test that is
-    /// not compiled.</para>
-    /// </summary>
-    /// <summary>
     /// The declined list is a place producers can go to stop being audited, so
     /// its size asserts rather than describes: growing it is an edit somebody
     /// has to make here, beside the reasons, rather than a quiet addition.
@@ -174,6 +162,18 @@ public class OutputValidationInventoryTests
         }
     }
 
+    /// <summary>
+    /// A pin is a test, not a code span. A cell holding <c>`none`</c> or
+    /// <c>`TODO`</c> reads as a pin to any check counting backticks, and names
+    /// nothing that can fail — which is this inventory's own subject arriving in
+    /// its Pinned-by column.
+    ///
+    /// <para>So the cell must name a type whose name says it is a test, and
+    /// <see cref="CitationIntegrityTests.EveryCitedTestTypeExists"/> is what
+    /// then requires that type to exist. The two together are the resolution: a
+    /// row cannot name a pin that is not a test, and cannot name a test that is
+    /// not compiled.</para>
+    /// </summary>
     [Fact]
     public void EveryRow_NamesAPinThatResolves()
     {
@@ -209,21 +209,23 @@ public class OutputValidationInventoryTests
     }
 
     /// <summary>
-    /// Every producer the shipped source declares, mapped to the file that
-    /// declares it — the file being what the one-hop closure above reads.
+    /// Every type a shipping project declares, mapped to the files declaring it.
+    /// Asked of the syntax tree: this set picks the closure's ROOTS, so a word
+    /// a comment happens to put after <c>record</c> admits the file that holds
+    /// it, and the gate then catches an uncovered producer or not depending on
+    /// prose elsewhere in the same file.
     /// </summary>
-    /// <summary>Every type a shipping project declares, mapped to its files.</summary>
     private static Dictionary<string, List<string>> DeclaredTypes()
     {
         var types = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 
         foreach (var path in TestingDocuments.ShippingSources())
         {
-            foreach (Match declaration in TypeDeclaration.Matches(File.ReadAllText(path)))
+            foreach (var declared in TestingDocuments.DeclaredTypesIn(path))
             {
-                if (!types.TryGetValue(declaration.Groups[1].Value, out var files))
+                if (!types.TryGetValue(declared, out var files))
                 {
-                    types[declaration.Groups[1].Value] = files = [];
+                    types[declared] = files = [];
                 }
 
                 files.Add(path);
