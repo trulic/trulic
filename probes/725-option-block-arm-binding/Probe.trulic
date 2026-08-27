@@ -24,8 +24,7 @@ pure UserBlock(w: Wrapper): Decimal
 /// `v` until `Some(x)`'s payload binder became visible to the readers of an
 /// arm's binders (#874) — `Some(x)` parses to its own node, and they switched
 /// on call shapes alone. The single-expression arm spelling resolves `v` by
-/// another route, which is why only this one ever refused; it fails Roslyn
-/// instead (probes/637-option-subject-match).
+/// another route, which is why only this one ever refused.
 pure OptionBlock(x: Option<Decimal>): Decimal
   verify "option, block arm" {
     (Some(3.0)) == 3.0

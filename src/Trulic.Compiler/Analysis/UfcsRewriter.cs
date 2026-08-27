@@ -2536,6 +2536,14 @@ internal static class UfcsRewriter
                         BindNested(nested.Value);
                 }
                 break;
+            // `Some(x)` is its own node, not a call over `Some`, and this is the
+            // third switch over what an arm binds. Its payload type is the
+            // subject's type argument, which `MatchArmSubsumption.VariantName`
+            // does not answer for the kind, so the binding takes the sentinel —
+            // the same honest refusal a nested binder takes.
+            case SomeExpr some:
+                BindNested(some.Value);
+                break;
         }
         return armScope;
     }

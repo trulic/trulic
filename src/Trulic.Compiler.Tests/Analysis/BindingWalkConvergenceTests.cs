@@ -234,7 +234,9 @@ public class BindingWalkConvergenceTests
     private static readonly Dictionary<string, string> NonBindingPatternKinds =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["BinaryExpr"] = "relational pattern (`> 100`) — constrains, never binds",
+            // The corpus driver is arithmetic — `Ready(4 / 2)`, the shape the
+            // zero rule reaches through reflection and the binder walk does not.
+            ["BinaryExpr"] = "arithmetic or relational pattern (`4 / 2`, `> 100`) — computes, never binds",
             ["UnaryExpr"] = "negative literal pattern (`-1`) — constrains, never binds",
             ["FieldAssignment"] = "named-destructuring carrier; ConstructExpr's case reads its Value",
         };
@@ -277,8 +279,9 @@ public class BindingWalkConvergenceTests
     /// The axis is DERIVED from parsed programs, never from either reader's
     /// dispatch set — which is what lets it catch a kind missing from BOTH,
     /// the property containment cannot have. Rolled back to before the
-    /// <c>SomeExpr</c> cases, this reports
-    /// <c>SomeExpr dispatched=False egFrom=725-option-block-arm-binding</c>.
+    /// <c>SomeExpr</c> cases, this fails naming <c>SomeExpr</c> and a corpus
+    /// file that spells it. Which file is enumeration order, so it is not
+    /// written down here.
     /// </para>
     /// <para>
     /// Nested destructuring and decision-table rows ride along:
@@ -390,11 +393,11 @@ public class BindingWalkConvergenceTests
     /// reflection over <c>AstNode</c> properties), so they agree by
     /// maintenance; this is what re-checks it.
     /// <para>
-    /// The <c>self</c> seeding mirrors the analyzer's, and is the point: with
-    /// an empty scope <c>Collect</c> normalizes a genuine <c>self</c>
-    /// parameter's accesses and hands back a reconstructed tree, so every
-    /// division misses at once. Dropping that line here reports the corpus
-    /// modules that declare one.
+    /// The scope comes from <see cref="DivisionGuardAnalyzer.WalkScopeFor"/>,
+    /// the analyzer's own — not a copy of it. A copy is what this gate held
+    /// first, and it could not fail when the rule it names changed: deleting
+    /// the <c>self</c> seeding from the analyzer left this green and all 6374
+    /// unit tests with it.
     /// </para>
     /// <para>
     /// EVALUATED divisions only. <c>BoundSites.Visit</c> reads an arm's
@@ -429,15 +432,8 @@ public class BindingWalkConvergenceTests
             {
                 if (func.Body is not { } body) continue;
 
-                var scope = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (var param in func.Params)
-                {
-                    if (string.Equals(param.Name, "self", StringComparison.Ordinal))
-                        scope["self"] = param.Type.Name;
-                }
-
                 var collected = BoundSites
-                    .Collect(body, scope, analysis, [], IsDivision)
+                    .Collect(body, DivisionGuardAnalyzer.WalkScopeFor(func), analysis, [], IsDivision)
                     .Select(site => site.Node)
                     .ToHashSet(ReferenceEqualityComparer.Instance);
 

@@ -485,6 +485,34 @@ public class DivisionGuardAnalyzerTests
             """));
     }
 
+    /// <summary>
+    /// A division written inside a match ARM PATTERN. `BoundSites.Visit` reads
+    /// a pattern for its binders and guards but never descends into it as an
+    /// expression, while this analyzer's reflection walk does — so the site is
+    /// not in the per-site map and the whole-function binder set answers
+    /// instead. Answering from the parameter list alone demanded a guard over
+    /// a `DateTime`, which `check b != 0` cannot express: a non-overridable
+    /// error with no legal repair, on a program that was clean before.
+    /// </summary>
+    [Fact]
+    public void ADivisionInsideAnArmPattern_KeepsItsParameterType()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            union Signal {
+              Ready(Amount: Decimal)
+              Idle
+            }
+            pure Classify(s: Signal, a: Decimal, b: DateTime): Integer
+            {
+              return match s {
+                Ready(a / b) => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
     [Fact]
     public void ANonNumericParameterDivisor_NeedsNoGuard()
     {

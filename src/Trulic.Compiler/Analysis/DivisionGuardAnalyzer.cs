@@ -198,7 +198,8 @@ public static class DivisionGuardAnalyzer
     /// </summary>
     private readonly record struct DivisorTypes(
         IReadOnlyDictionary<string, string> Parameters,
-        IReadOnlyDictionary<AstNode, ISet<string>> ReboundAt)
+        IReadOnlyDictionary<AstNode, ISet<string>> ReboundAt,
+        ISet<string> ReboundAnywhere)
     {
         public static DivisorTypes Of(FunctionDecl func, Block body, ModuleAnalysis analysis)
         {
@@ -215,23 +216,21 @@ public static class DivisionGuardAnalyzer
             // the `Location` every `AstNode` carries, so value equality would
             // not coalesce them either, and this cannot begin to.
             var rebound = new Dictionary<AstNode, ISet<string>>(ByIdentity.Instance);
-            // Empty EXCEPT a declared `self`. `Collect` normalizes `self.<field>`
-            // whenever the base scope lacks the key, and `SelfFieldNormalizer`
-            // requires its callers to gate on `self` not being a real binding —
-            // a genuine `self: Order` parameter keeps its accesses. Violating
-            // that hands every consumer on this path a rewritten tree: the
-            // sites come back off a reconstruction, every identity key misses,
-            // and a `self`-using function drew a false TRULIC2053.
-            var walkScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
-            foreach (var param in func.Params)
-            {
-                if (string.Equals(param.Name, "self", System.StringComparison.Ordinal))
-                    walkScope["self"] = param.Type.Name;
-            }
+            var walkScope = WalkScopeFor(func);
             foreach (var site in BoundSites.Collect(body, walkScope, analysis, [], IsDivision))
                 rebound[site.Node] = site.Binders;
 
-            return new DivisorTypes(parameters, rebound);
+            // A division the walk did not return — one written inside a match
+            // ARM PATTERN, which `BoundSites.Visit` reads for binders and
+            // guards but never descends into as an expression, while this
+            // analyzer's reflection walk does. Falling back to the parameter
+            // list alone answered from a declaration the pattern may have
+            // rebound; falling back to the whole-function binder set keeps the
+            // conservative half of that and drops the wrong half.
+            // `ADivisionInsideAnArmPattern_KeepsItsParameterType` is the pin.
+            var reboundAnywhere = BoundSites.BindersUnder(body, walkScope, analysis);
+
+            return new DivisorTypes(parameters, rebound, reboundAnywhere);
         }
 
         /// <summary>Reference identity. netstandard2.0 has no
@@ -256,13 +255,44 @@ public static class DivisionGuardAnalyzer
         public bool IsKnownNonNumeric(AstNode division, AstNode divisor)
         {
             if (divisor is not IdentifierExpr id) return false;
-            if (!ReboundAt.TryGetValue(division, out var rebound)) return false;
+
+            // The site's own binders where the walk returned it; the whole
+            // function's where it did not. Both answer "is this name the
+            // parameter here", one precisely and one conservatively.
+            var rebound = ReboundAt.TryGetValue(division, out var atSite)
+                ? atSite
+                : ReboundAnywhere;
             if (rebound.Contains(id.Name)) return false;
 
             return Parameters.TryGetValue(id.Name, out var name)
                 && ScalarSlotFit.Governs(name, name)
                 && !ScalarSlotFit.IsNumeric(name);
         }
+    }
+
+    /// <summary>
+    /// The base scope the divisor walk runs under: empty EXCEPT a declared
+    /// <c>self</c>. <c>Collect</c> normalizes <c>self.&lt;field&gt;</c> whenever
+    /// the base scope lacks the key, and <c>SelfFieldNormalizer</c> requires its
+    /// callers to gate on <c>self</c> not being a real binding — a genuine
+    /// <c>self: Order</c> parameter keeps its accesses. Violating that hands
+    /// every consumer on this path a rewritten tree.
+    /// <para>
+    /// Internal because the convergence gate crosses the walks under THIS
+    /// scope. A gate holding its own copy of the rule cannot fail when the
+    /// rule here changes, which is what a copy of it did.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string> WalkScopeFor(FunctionDecl func)
+    {
+        var scope = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        if (func is null) return scope;
+        foreach (var param in func.Params)
+        {
+            if (string.Equals(param.Name, "self", System.StringComparison.Ordinal))
+                scope["self"] = param.Type.Name;
+        }
+        return scope;
     }
 
     // -------------------------------------------------------------------------
