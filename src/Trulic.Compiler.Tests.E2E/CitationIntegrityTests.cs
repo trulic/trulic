@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
@@ -26,18 +27,22 @@ namespace Trulic.Compiler.Tests.E2E;
 /// the corpus actually runs. Those two sets are narrower than the files it
 /// reads, deliberately: see <see cref="CompiledFiles"/>.</para>
 ///
-/// <para><b>The limit.</b> No gate here finds an uncited paraphrase. See
-/// <see cref="Citation_LimitIsRecordedNotHidden"/> for the evidence.</para>
+/// <para><b>The limit.</b> Every gate here resolves a POINTER. No gate here
+/// finds an uncited paraphrase; see <see cref="Citation_LimitIsRecordedNotHidden"/>
+/// for the evidence. <see cref="ProseSeverityClaimTests"/> reads a claim
+/// instead, over one token class, and shares this file's corpus so the two
+/// cannot disagree about which prose is ours.</para>
 /// </summary>
 public class CitationIntegrityTests
 {
     private static readonly Regex TestTypeCitation = new(@"\b([A-Z]\w*Tests)\b", RegexOptions.Compiled);
     private static readonly Regex DefaultItemExcludes = new(
         @"<DefaultItemExcludes>([^<]*)</DefaultItemExcludes>",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex CompileRemove = new(
-        @"<Compile\s+Remove=""([^""]+)""", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        @"<Compile\s+Remove=""([^""]+)""",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex ProbeCitation = new(@"\bprobes/([A-Za-z0-9][\w.-]*)", RegexOptions.Compiled);
 
@@ -339,7 +344,7 @@ public class CitationIntegrityTests
         return stem.Length < ShortestDocumentName
             ? NeverMatches
             : new Regex(Regex.Escape(stem).Replace("-", "[- ]", StringComparison.Ordinal),
-                RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
     }
 
     private const int ShortestDocumentName = 8;
@@ -596,7 +601,8 @@ public class CitationIntegrityTests
                 .Replace(@"\*\*", ".*")
                 .Replace(@"\*", "[^/]*")
                 .Replace(@"\?", "[^/]") + "$";
-            patterns.Add(new Regex(expression, RegexOptions.IgnoreCase));
+            patterns.Add(new Regex(
+                expression, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
         }
 
         return patterns;
@@ -648,19 +654,351 @@ public class CitationIntegrityTests
     private static IEnumerable<(string Path, int Line, string Text)> Comments() =>
         CommentsInSource().Concat(LinesInMarkdown());
 
-    private static IEnumerable<(string Path, int Line, string Text)> LinesInMarkdown()
-    {
-        var root = GoldenFile.RepoRoot();
-        var paths = Directory
-            .EnumerateFiles(root, "*.md", SearchOption.AllDirectories)
+    /// <summary>
+    /// Every Markdown file this repository AUTHORS. Exposed because a second
+    /// prose gate reads the same corpus (<see cref="ProseSeverityClaimTests"/>):
+    /// re-deriving the scope there would give two answers to "which prose is
+    /// ours", and the narrower one would go quiet without saying so.
+    /// <see cref="InScope"/> is the one answer.
+    /// </summary>
+    internal static IEnumerable<string> AuthoredMarkdown() =>
+        Directory
+            .EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories)
             .Where(InScope);
 
-        foreach (var path in paths)
+    /// <summary>
+    /// Every Markdown file the working directory holds, filtered by nothing.
+    /// What a prose gate WALKS.
+    ///
+    /// <para>This side is editable, and that is the point: a narrowing added
+    /// here has to be visible to something, and the something is
+    /// <see cref="TrackedCodeMentions"/>. The two are compared by
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>,
+    /// so a <c>.Where</c> in this method reddens that sum rather than moving
+    /// both of its sides at once.</para>
+    /// </summary>
+    internal static IEnumerable<string> AllMarkdown() =>
+        Directory.EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories);
+
+    /// <summary>
+    /// Every Markdown path the repository TRACKS, asked of git. What decides
+    /// whether a file the walk found is prose the repository has.
+    ///
+    /// <para>This is one of TWO git questions, and they are deliberately not the
+    /// same question. This one yields PATHS and feeds only the classifier;
+    /// <see cref="TrackedCodeMentions"/> yields a COUNT and feeds only the
+    /// census denominator. Narrowing ONE of them moves one side of that sum and
+    /// reddens it, which is what handing the two sides different questions
+    /// buys. Three things are still common to both, and
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
+    /// states what each reaches.</para>
+    ///
+    /// <para>What this settles and what it does not. It puts the population
+    /// outside this assembly's own walks: an edit to <see cref="AllMarkdown"/>,
+    /// to <see cref="InScope"/> or to <see cref="ScopeOf"/> cannot reach it. It
+    /// does not put the population outside this METHOD — a pathspec added here
+    /// narrows what the classifier treats as tracked, and the census is what
+    /// catches that, not this sentence.</para>
+    ///
+    /// <para>It is independent of build state, which a filesystem walk is not:
+    /// <c>bin/</c> carries copies of fixture Markdown. A copy is untracked, so
+    /// it is <see cref="ProseSeverityClaimTests.Decline.Untracked"/> and never
+    /// part of the census. The same rule makes a stray file anywhere in this
+    /// tree somebody's measurement error rather than a silent shift in what
+    /// these gates cover.</para>
+    ///
+    /// <para>Without git this fails rather than falling back to a walk. A
+    /// fallback would be the gate choosing its own denominator again.</para>
+    /// </summary>
+    internal static IReadOnlySet<string> TrackedMarkdown()
+    {
+        if (_trackedMarkdown is not null)
         {
-            var lines = File.ReadAllText(path).Replace("\r\n", "\n").Split('\n');
-            for (var i = 0; i < lines.Length; i++)
+            return _trackedMarkdown;
+        }
+
+        // Built here rather than in a helper the other question also calls. One
+        // shared invoker is one place to add an argument that reaches both, and
+        // the census's value is that narrowing one question leaves the other
+        // standing. The duplication below is the property.
+        var invocation = new ProcessStartInfo
+        {
+            FileName = "git",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+
+        invocation.ArgumentList.Add("-C");
+        invocation.ArgumentList.Add(GoldenFile.RepoRoot());
+        invocation.ArgumentList.Add("ls-files");
+        invocation.ArgumentList.Add("-z");
+        invocation.ArgumentList.Add("--");
+        invocation.ArgumentList.Add("*.md");
+        PinRepository(invocation.Environment);
+
+        Process started;
+        try
+        {
+            started = Process.Start(invocation)
+                ?? throw new InvalidOperationException("no process was started");
+        }
+        catch (Exception failure) when (failure is System.ComponentModel.Win32Exception
+                                            or InvalidOperationException
+                                            or PlatformNotSupportedException)
+        {
+            throw new Xunit.Sdk.XunitException(
+                NoGit("ls-files", $"could not be run: {failure.Message}"));
+        }
+
+        return _trackedMarkdown = Drain(started, "ls-files")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(relative => Path.GetFullPath(Path.Combine(GoldenFile.RepoRoot(), relative)))
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    private static IReadOnlySet<string>? _trackedMarkdown;
+
+    /// <summary>
+    /// How many <c>TRULICNNNN</c> occurrences the tracked Markdown holds, per
+    /// path, COUNTED BY GIT over its own index.
+    ///
+    /// <para>The census denominator, and a count rather than a file list. A
+    /// denominator handed to the classifier as a list is a denominator the
+    /// classifier can narrow: both sides then move together and the census
+    /// cannot see it. This method yields no paths — those come from
+    /// <see cref="TrackedMarkdown"/>.</para>
+    ///
+    /// <para>What that separation buys. Each accessor owns its own
+    /// <c>ProcessStartInfo</c>, its own subcommand and its own pathspec, so a
+    /// pathspec written at one does not reach the other. Three things are still
+    /// common to both — <c>GoldenFile.RepoRoot()</c>, which supplies the
+    /// <c>-C</c> argument; <see cref="PinRepository"/>; and
+    /// <see cref="Drain"/> — and
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
+    /// states what each of them reaches, with the figures.</para>
+    ///
+    /// <para><c>--cached</c> reads the INDEX, so a tracked file deleted from the
+    /// working tree still counts and the census reports the shortfall. The cost
+    /// is real: an UNCOMMITTED Markdown edit that adds or removes a code mention
+    /// makes the index and the working tree disagree, and the census reddens
+    /// until it is committed or stashed. That is the likeliest way this gate
+    /// fails, so
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
+    /// names it first. The census measures the repository, not the desk.</para>
+    ///
+    /// <para><c>-o</c> prints one line per OCCURRENCE rather than per matching
+    /// line, so a sentence naming two codes contributes two. It is load-bearing:
+    /// without it git counts matching lines and undercounts this tree.</para>
+    /// </summary>
+    internal static IReadOnlyDictionary<string, int> TrackedCodeMentions()
+    {
+        if (_trackedCodeMentions is not null)
+        {
+            return _trackedCodeMentions;
+        }
+
+        // Built here, not in a shared helper. See TrackedMarkdown.
+        var invocation = new ProcessStartInfo
+        {
+            FileName = "git",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+
+        invocation.ArgumentList.Add("-C");
+        invocation.ArgumentList.Add(GoldenFile.RepoRoot());
+        invocation.ArgumentList.Add("grep");
+        invocation.ArgumentList.Add("--cached");
+        invocation.ArgumentList.Add("-o");
+        // Without --text git prints `Binary file … matches` for a path it judges
+        // binary — one line, no path separator, and every occurrence in that file
+        // absent from the count. --text makes it count them; the assertion below
+        // is the backstop if some other line shape ever reaches the parse.
+        invocation.ArgumentList.Add("--text");
+        invocation.ArgumentList.Add("-e");
+        invocation.ArgumentList.Add(@"TRULIC[0-9]\{4\}");
+        invocation.ArgumentList.Add("--");
+        invocation.ArgumentList.Add("*.md");
+        PinRepository(invocation.Environment);
+
+        Process started;
+        try
+        {
+            started = Process.Start(invocation)
+                ?? throw new InvalidOperationException("no process was started");
+        }
+        catch (Exception failure) when (failure is System.ComponentModel.Win32Exception
+                                            or InvalidOperationException
+                                            or PlatformNotSupportedException)
+        {
+            throw new Xunit.Sdk.XunitException(
+                NoGit("grep", $"could not be run: {failure.Message}"));
+        }
+
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var unattributed = new List<string>();
+
+        foreach (var line in Drain(started, "grep")
+                     .Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var separator = line.LastIndexOf(':');
+            if (separator <= 0)
             {
-                yield return (path, i + 1, lines[i]);
+                unattributed.Add(line);
+                continue;
+            }
+
+            var path = Path.GetFullPath(Path.Combine(GoldenFile.RepoRoot(), line[..separator]));
+            counts[path] = counts.TryGetValue(path, out var seen) ? seen + 1 : 1;
+        }
+
+        // A line this parse cannot attribute is a mention absent from the
+        // denominator, and a silent drop in the reading of git's own output is
+        // the defect these gates exist to name. `Binary file … matches` is the
+        // shape that reaches here.
+        Assert.True(
+            unattributed.Count == 0,
+            $"`git grep` returned {unattributed.Count} line(s) this parse cannot attribute to a "
+            + "path, so their mentions are missing from the census denominator:\n  "
+            + string.Join("\n  ", unattributed));
+
+        Assert.NotEmpty(counts);
+        return _trackedCodeMentions = counts;
+    }
+
+    private static IReadOnlyDictionary<string, int>? _trackedCodeMentions;
+
+    /// <summary>
+    /// The repository these questions are about, fixed against the environment
+    /// they inherit. The five variables do not behave alike, and only the first
+    /// two are the reason this method exists: each is annotated with what an
+    /// inherited — or assigned — value does.
+    ///
+    /// <para>Removing them is not a guarantee about this method. Both questions
+    /// call it, so a statement here that SETS one of the silent two reaches
+    /// both, exactly as an inherited one would. It cannot reach the arguments,
+    /// because it never sees an invocation — a claim about this helper only.
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
+    /// states what the three shared things reach and what bounds them.</para>
+    /// </summary>
+    private static void PinRepository(IDictionary<string, string?> environment)
+    {
+        // Silent: git answers from another index, both sides move together, and
+        // the census re-balances at the smaller population.
+        environment.Remove("GIT_INDEX_FILE");
+        environment.Remove("GIT_DIR");
+
+        // Not silent, and removed for uniformity rather than for safety. This
+        // one moves neither side; the two below make git exit non-zero, which
+        // the census reports as a decline rather than absorbing.
+        environment.Remove("GIT_WORK_TREE");
+        environment.Remove("GIT_COMMON_DIR");
+        environment.Remove("GIT_OBJECT_DIRECTORY");
+    }
+
+    /// <summary>
+    /// Read one git process that is ALREADY RUNNING.
+    ///
+    /// <para>An argument added to <paramref name="git"/>'s start info here
+    /// compiles and does nothing: the question has been asked, so the mutation
+    /// never reaches git and the census is unmoved. The ANSWER is the reach that
+    /// is real — a statement filtering the output before returning it narrows
+    /// both questions, and does so silently.
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
+    /// states that alongside the other two shared things.</para>
+    /// </summary>
+    private static string Drain(Process git, string question)
+    {
+        using (git)
+        {
+            // Both pipes are read concurrently: draining one to the end while
+            // the other fills its buffer deadlocks.
+            var stdout = git.StandardOutput.ReadToEndAsync();
+            var stderr = git.StandardError.ReadToEndAsync();
+            git.WaitForExit();
+
+            var output = stdout.GetAwaiter().GetResult();
+            var diagnostics = stderr.GetAwaiter().GetResult();
+
+            Assert.True(
+                git.ExitCode == 0,
+                NoGit(question, $"exited {git.ExitCode}: {diagnostics.Trim()}"));
+
+            return output;
+        }
+    }
+
+    private static string NoGit(string question, string outcome) =>
+        $"`git {question}` {outcome}. The prose gates take their population from what the "
+        + "repository tracks, so that no edit inside their own walks can move it. Without git "
+        + "there is no such population and they cannot say what they cover.";
+
+    /// <summary>
+    /// Every comment line in the non-Markdown surfaces — C# comment trivia, and
+    /// every line of a <c>.trulic</c> module or project file. Exposed because
+    /// <see cref="ProseSeverityClaimTests"/> records the size of that corpus as
+    /// the largest thing it does not read.
+    /// </summary>
+    internal static IEnumerable<(string Path, int Line, string Text)> AuthoredCommentLines() =>
+        CommentsInSource();
+
+    /// <summary>
+    /// Which kind one Markdown file is. Ordered, and the order is the
+    /// definition: a dated record inside a test project is a dated record.
+    /// Total by construction — every file gets a value, so a new kind is a new
+    /// enum member and never a silent omission.
+    /// </summary>
+    internal enum MarkdownScope
+    {
+        Derived,
+        DatedRecord,
+        Fixture,
+        Authored,
+    }
+
+    internal static MarkdownScope ScopeOf(string path) =>
+        IsDerivedOrVendored(path) ? MarkdownScope.Derived
+        : IsDatedRecord(path) ? MarkdownScope.DatedRecord
+        : InsideATestProject(path) ? MarkdownScope.Fixture
+        : MarkdownScope.Authored;
+
+    /// <summary>
+    /// No scope has quietly emptied. A kind nothing lands in is a rule that has
+    /// stopped firing, and its population then moves with nothing reporting it.
+    /// Derived from the enum, so a new kind is checked without an edit here.
+    /// </summary>
+    [Fact]
+    public void EveryMarkdownScope_HasFilesInIt()
+    {
+        var byScope = AllMarkdown().ToLookup(ScopeOf);
+
+        foreach (var scope in Enum.GetValues<MarkdownScope>())
+        {
+            Assert.True(
+                byScope[scope].Any(),
+                $"no Markdown file is classified {scope}, so that kind reads nothing and the "
+                + "population it names has silently emptied.");
+        }
+    }
+
+    private static IEnumerable<(string Path, int Line, string Text)> NumberedLines(string path)
+    {
+        var lines = File.ReadAllText(path).Replace("\r\n", "\n").Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            yield return (path, i + 1, lines[i]);
+        }
+    }
+
+    private static IEnumerable<(string Path, int Line, string Text)> LinesInMarkdown()
+    {
+        foreach (var path in AuthoredMarkdown())
+        {
+            foreach (var line in NumberedLines(path))
+            {
+                yield return line;
             }
         }
     }
@@ -670,14 +1008,25 @@ public class CitationIntegrityTests
     /// listed set silently omits the next Markdown file someone adds, and
     /// <c>probes/README.md</c> was already outside one.
     ///
-    /// <para>Two kinds drop out, for two different reasons. Derived or
-    /// vendored trees are not ours to repair: build output, an installed
-    /// package, and machine-rendered docs. A dated record is not wrong to name
-    /// a thing that has gone: CHANGELOG.md and an ADR both say what was true on
-    /// one day, so "we deleted X" stays correct after X goes. A live design
-    /// surface gets neither excuse.</para>
+    /// <para>Three kinds drop out, for three different reasons. Derived or
+    /// vendored trees are not ours to repair. A dated record is not wrong to
+    /// name a thing that has gone, so it gets the same excuse. And a Markdown
+    /// file inside a test project is a FIXTURE — the two here are emitter
+    /// goldens regenerated under <c>UPDATE_GOLDENS</c>, which is the same
+    /// machine-rendered category as <c>/docs/generated/</c>. That last one is
+    /// Markdown-only: a test project's C# comments are authored prose and stay
+    /// in the citation corpus.</para>
     /// </summary>
-    private static bool InScope(string path)
+    private static bool InScope(string path) =>
+        Path.GetExtension(path) == ".md"
+            ? ScopeOf(path) == MarkdownScope.Authored
+            : !IsDerivedOrVendored(path) && !IsDatedRecord(path);
+
+    /// <summary>
+    /// Build output, an installed package, machine-rendered docs. Not ours to
+    /// repair, so not ours to check.
+    /// </summary>
+    private static bool IsDerivedOrVendored(string path)
     {
         var normalized = path.Replace('\\', '/');
 
@@ -686,14 +1035,77 @@ public class CitationIntegrityTests
             "/bin/", "/obj/", "/node_modules/", "/docs/generated/", "/.git/",
         ];
 
-        if (derivedOrVendored.Any(normalized.Contains))
-        {
-            return false;
-        }
-
-        return !normalized.Contains("/docs/adr/", StringComparison.Ordinal)
-            && !normalized.EndsWith("/CHANGELOG.md", StringComparison.Ordinal);
+        return derivedOrVendored.Any(
+            marker => normalized.Contains(marker, StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// A record of what was true on one day: an ADR, and any CHANGELOG. "We
+    /// deleted X" stays correct after X goes, so a dated record gets an excuse a
+    /// live design surface does not. Matching the SUFFIX rather than the whole
+    /// filename is load-bearing — this repository keeps five per-schema records
+    /// named <c>&lt;schema&gt;.CHANGELOG.md</c>, which an exact-name rule does not
+    /// reach.
+    /// </summary>
+    private static bool IsDatedRecord(string path)
+    {
+        var normalized = path.Replace('\\', '/');
+
+        return normalized.Contains("/docs/adr/", StringComparison.Ordinal)
+            || Path.GetFileName(normalized).EndsWith("CHANGELOG.md", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The directories a project marks <c>IsTestProject</c>. Read from each
+    /// project file rather than from a name pattern, so a new test project — and
+    /// a fixture project nested inside one — is covered with no edit here.
+    /// Exposed because <see cref="ProseSeverityClaimTests"/> asks the same
+    /// question of the C# side.
+    /// </summary>
+    internal static IReadOnlyList<string> TestProjectTrees() =>
+        _testProjectTrees ??= Directory
+            .EnumerateFiles(Path.Combine(GoldenFile.RepoRoot(), "src"), "*.csproj",
+                SearchOption.AllDirectories)
+            .Where(project => TestProjectMarker.IsMatch(File.ReadAllText(project)))
+            .Select(project => Path.GetDirectoryName(project)! + Path.DirectorySeparatorChar)
+            .ToList();
+
+    private static IReadOnlyList<string>? _testProjectTrees;
+
+    /// <summary>
+    /// How a project declares itself a test project, read WIDER than MSBuild
+    /// reads it and deliberately so.
+    ///
+    /// <para>MSBuild does not trim a property value, so a spaced element is not
+    /// <c>true</c> to a condition comparing against it, and this pattern still
+    /// treats it as one. No test here re-takes MSBuild's behaviour, so read that
+    /// as the reason for the tolerance rather than as a fact this suite holds;
+    /// what IS re-taken is the consequence, by the two populations named
+    /// below.</para>
+    ///
+    /// <para>That direction is the safe one here, on both sides it touches.
+    /// On the DECLARED side, matching wider means a project leaves the
+    /// shipping-source walk, so at worst a real raise site goes unread and a
+    /// prose claim about it lands in
+    /// <see cref="ProseSeverityClaimTests.Decline.NoDeclaredSeverity"/>, which
+    /// is counted and pinned as a set. On the CLAIM side it also decides which
+    /// Markdown is a <see cref="ProseSeverityClaimTests.Decline.Fixture"/>:
+    /// matching wider moves a file out of the read corpus, which is a migration
+    /// between two members rather than a drop — so the census total is unchanged
+    /// and <see cref="ProseSeverityClaimTests.Floor"/> is what notices, with
+    /// <see cref="EveryMarkdownScope_HasFilesInIt"/> noticing a scope emptying
+    /// altogether. Matching narrower
+    /// would admit a test project's fabricated diagnostics into the severity
+    /// map — one side of the gate — and nothing would report it. A tolerance
+    /// that fails toward the counted populations is worth more than one that
+    /// mirrors MSBuild exactly.</para>
+    /// </summary>
+    private static readonly Regex TestProjectMarker = new(
+        @"<IsTestProject>\s*true\s*</IsTestProject>",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static bool InsideATestProject(string path) =>
+        TestProjectTrees().Any(tree => path.StartsWith(tree, StringComparison.Ordinal));
 
     /// <summary>
     /// Every type name a compiled file declares, read from the syntax tree
