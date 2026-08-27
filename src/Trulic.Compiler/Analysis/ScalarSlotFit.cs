@@ -120,16 +120,27 @@ public static class ScalarSlotFit
             + "Write `.in(zone)` with a `Zone` the caller supplies",
         ("Instant" or "Date" or "Time" or "DateTime" or "Duration", _)
             or (_, "Instant" or "Date" or "Time" or "DateTime" or "Duration") =>
-            $"a `{valueBase}` and a `{slotBase}` denote different things, and this language "
+            $"{A(valueBase)} `{valueBase}` and {A(slotBase)} `{slotBase}` denote different "
+            + "things, and this language "
             + "defines no conversion between them",
         _ when WidthRank(valueBase) is not null && WidthRank(slotBase) is not null =>
-            $"a `{valueBase}` holds values a `{slotBase}` cannot. Narrowing is never implicit "
-            + $"here — declare the value a `{slotBase}` (a `let` takes an annotation), or widen "
+            $"{A(valueBase)} `{valueBase}` holds values {A(slotBase)} `{slotBase}` cannot. "
+            + "Narrowing is never implicit "
+            + $"here — declare the value {A(slotBase)} `{slotBase}` (a `let` takes an annotation), or widen "
             + "the slot",
         _ =>
-            $"a `{valueBase}` is not a `{slotBase}`, and this language defines no conversion "
+            $"{A(valueBase)} `{valueBase}` is not {A(slotBase)} `{slotBase}`, and this "
+            + "language defines no conversion "
             + "between them",
     };
+
+    /// <summary>
+    /// The indefinite article a governed name takes. Vowel-initial except
+    /// <c>U</c>, which every name here starts a consonant SOUND with —
+    /// <c>Uuid</c> is read letter by letter, so "a Uuid".
+    /// </summary>
+    private static string A(string name) =>
+        name.Length > 0 && "AEIO".IndexOf(name[0]) >= 0 ? "an" : "a";
 
     /// <summary>
     /// Every accepted pair over the governed names, for a gate that needs the
@@ -141,4 +152,15 @@ public static class ScalarSlotFit
         from slot in Governed
         where Accepts(value, slot)
         select (value, slot);
+
+    /// <summary>
+    /// Every pair <see cref="EqualityAccepts"/> admits, the equality-site
+    /// counterpart of <see cref="AcceptedPairs"/>. Derived from the rule, so a
+    /// rule change moves this with it.
+    /// </summary>
+    public static IEnumerable<(string Left, string Right)> EqualityAcceptedPairs() =>
+        from left in Governed
+        from right in Governed
+        where EqualityAccepts(left, right)
+        select (left, right);
 }
