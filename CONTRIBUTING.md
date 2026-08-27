@@ -213,8 +213,9 @@ fault modes are derived from the workflow and whose publish rule is held by
 `MutationWorkflowHonestyTests`.
 
 In that table, **targets are aspirational** — the `break` gate is `0` and the
-decision below is that it stays there, so they are not enforced; they mark where each subtree should land (the semantic
-core held to a higher bar than output-shape emitters). 🟢 means a shard is at or
+decision below is that it stays there, so they are not enforced; they mark where
+each subtree should land (the semantic core held to a higher bar than
+output-shape emitters). 🟢 means a shard is at or
 above its target, 🔴 below.
 
 The **deep, all-suites sweep** (every suite exercising `Trulic.Compiler`, so a

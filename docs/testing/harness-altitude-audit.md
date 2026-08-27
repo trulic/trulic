@@ -49,7 +49,10 @@ value is read through a helper — the census reads each class's own nodes — s
 that no type reaching an entry point be anything but a class that declares
 tests, and names the offender the day one does. Whether a type declares tests is
 asked of its members' attributes, not of its name, so a helper called
-`...Tests` is still a helper here. `named` remains weaker than it looks: a class naming
+`...Tests` is still a helper here — but a TEST class that reaches an entry point
+through a `using` alias is outside both the signal and the bound, which the
+§ "What holds this file" states as a measured residual. `named` remains weaker
+than it looks: a class naming
 `VerifyRunner` in one method and hand-building fixtures in another reads `named`
 too, so the Note carries what the entry point gates. **Risk** is the judgement
 the derivation cannot take: `high` means the class asserts on VC or discharge
@@ -150,8 +153,18 @@ judgement about which types run the analyzer over a fixture, not a derived set:
 a fourth driver would be outside the signal until someone adds it. And the
 column reports what a class NAMES — `named` does not prove the fixtures under an
 assertion were analysed, and `none` proves only that this class does not name an
-entry point itself — it is the helper bound above, not
-the column, that makes `none` mean the class does not reach the gate. The audit
+entry point itself.
+
+**`none` does not mean "does not reach the gate", and the gap is measured.** The
+parse census resolves an aliased receiver; the analysis signal does not. A class
+that reaches `SemanticAnalyzer` through `using Gate = …` names no entry point of
+its own, reads `none`, and the helper bound does not look at it, because that
+bound asks whether a type declares tests and this one does. So the column's
+load-bearing value is a floor: `none` proves the class does not name an entry
+point, and nothing more. Closing it is the same alias resolution the parse side
+already carries.
+
+The audit
 stops at this one project; the two excluded above are excluded by judgement.
 
 Refs #864, #615, #608, #593, #729.

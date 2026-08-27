@@ -31,6 +31,13 @@ public class MutationThresholdWorkflowTests
 
     private const string TestWorkflowPath = ".github/workflows/dotnet-tests.yml";
 
+    private const string ToolManifestPath = ".config/dotnet-tools.json";
+
+    private const string ToolPackage = "dotnet-stryker";
+
+    /// <summary>What the dotnet driver calls the tool: its package name less the driver prefix.</summary>
+    private static readonly string ToolSuffix = ToolPackage["dotnet-".Length..];
+
     /// <summary>
     /// The Stryker arguments the weekly run is allowed to pass. An allowlist,
     /// not a list of forbidden flags: a threshold spelled in a way nobody
@@ -72,6 +79,16 @@ public class MutationThresholdWorkflowTests
             + "called.");
 
         var fullName = typeof(MutationThresholdWorkflowTests).FullName!;
+
+        // "Selected by" has two halves: the filter, and the ASSEMBLY the job
+        // runs it against. A job repointed at another project matches the same
+        // filter and runs none of these tests.
+        var project = Path.GetFileNameWithoutExtension(
+            typeof(MutationThresholdWorkflowTests).Assembly.Location);
+
+        Assert.Contains(
+            JobsThatRunOnADraft().SelectMany(job => TestedProjects(job.Value)),
+            tested => tested.Contains(project, StringComparison.Ordinal));
 
         Assert.True(
             selecting.Any(term => fullName.Contains(term, StringComparison.Ordinal)),
@@ -187,51 +204,159 @@ public class MutationThresholdWorkflowTests
     private static List<string> StrykerArguments()
     {
         var yaml = Read(MutationWorkflowPath);
+        var names = ToolCommandNames();
         var arguments = new List<string>();
         var invocations = 0;
+        var unclaimed = new List<string>();
 
-        // The RUN SCRIPTS, asked of YamlDotNet — not the file's text. A text
-        // scan reads the tool's name out of a comment as readily as out of a
-        // command: widening this from `run:` lines to any line immediately
-        // picked up `dotnet stryker --since:origin/main` from a comment and
-        // failed on it. A block scalar is one node here, so nothing is missed
-        // by asking the parser instead.
         foreach (var script in RunScripts(yaml))
         {
-            foreach (Match invocation in Regex.Matches(script, @"dotnet stryker(?<rest>[^\n]*)"))
+            foreach (var command in Commands(script))
             {
-                invocations++;
-                foreach (var token in Tokens(invocation.Groups["rest"].Value))
+                var tokens = Tokens(command).ToList();
+                var at = tokens.FindIndex(token => names.Contains(token, StringComparer.Ordinal));
+
+                if (at < 0)
                 {
-                    var reference = MatrixReference.Match(token);
-                    if (!reference.Success)
+                    // Nothing here runs the tool. But a command that MENTIONS it
+                    // in a shape this reader cannot parse is the escape, not a
+                    // pass: it is a member of the population in an unrecognised
+                    // form, and it fails by name below.
+                    if (command.Contains(ToolPackage, StringComparison.OrdinalIgnoreCase)
+                        || Tokens(command).Any(token => token.Equals(ToolSuffix, StringComparison.OrdinalIgnoreCase)))
                     {
-                        arguments.Add(token);
-                        continue;
+                        unclaimed.Add("  " + command.Trim());
                     }
 
-                    var expanded = MatrixValues(yaml, reference.Groups["key"].Value)
-                        .SelectMany(Tokens)
-                        .ToList();
+                    continue;
+                }
 
-                    Assert.True(
-                        expanded.Count > 0,
-                        $"The run line hands Stryker '{token}', and the matrix supplies no '"
-                        + reference.Groups["key"].Value + "' value. Every argument of the weekly run "
-                        + "lives behind that reference, so an unexpanded one leaves this gate reading "
-                        + "an empty command line and passing.");
-
-                    arguments.AddRange(expanded);
+                invocations++;
+                foreach (var token in tokens.Skip(at + 1))
+                {
+                    arguments.AddRange(Resolve(token, yaml));
                 }
             }
         }
 
         Assert.True(
+            unclaimed.Count == 0,
+            MutationWorkflowPath + " runs the mutation tool in a shape this reader does not recognise, so "
+            + "its arguments are outside the decision below:\n" + string.Join('\n', unclaimed)
+            + "\nThe command names come from .config/dotnet-tools.json; teach the reader this form.");
+
+        Assert.True(
             invocations > 0,
-            MutationWorkflowPath + " runs Stryker in no step this reader can see. The decision below "
-            + "would then be asserted over nothing.");
+            MutationWorkflowPath + " runs the mutation tool in no step this reader can see. The decision "
+            + "below would then be asserted over nothing.");
 
         return arguments;
+    }
+
+    /// <summary>
+    /// One argument, with any <c>${{ }}</c> expression resolved.
+    ///
+    /// <para>An expression this reader cannot resolve FAILS. Passing it through
+    /// as an opaque word is what let <c>${{ env.STRYKER_EXTRA }}</c> carry a
+    /// threshold past an allowlist that only ever examines words beginning with
+    /// a dash — the same reason an unresolvable matrix key is refused rather
+    /// than skipped.</para>
+    /// </summary>
+    private static List<string> Resolve(string token, YamlStream yaml)
+    {
+        if (!token.StartsWith("${{", StringComparison.Ordinal))
+        {
+            return [token];
+        }
+
+        var reference = MatrixReference.Match(token);
+        Assert.True(
+            reference.Success,
+            $"The mutation run hands the tool '{token}', which this reader cannot resolve, so the "
+            + "arguments behind it are never examined. Resolve the expression here, or move it out of "
+            + "the command line: an argument the decision cannot read is an argument it does not hold.");
+
+        var expanded = MatrixValues(yaml, reference.Groups["key"].Value).SelectMany(Tokens).ToList();
+
+        Assert.True(
+            expanded.Count > 0,
+            $"The run line hands the tool '{token}', and the matrix supplies no '"
+            + reference.Groups["key"].Value + "' value. Every argument of the weekly run lives behind "
+            + "that reference, so an unexpanded one leaves this gate reading an empty command line.");
+
+        return expanded;
+    }
+
+    /// <summary>
+    /// The names that invoke the mutation tool, from the manifest that installs
+    /// it. A local tool is run either by its own command name or through the
+    /// dotnet driver with the <c>dotnet-</c> prefix dropped, so both forms come
+    /// from the manifest rather than from a spelling here.
+    /// </summary>
+    private static HashSet<string> ToolCommandNames()
+    {
+        using var manifest = JsonDocument.Parse(File.ReadAllText(TestingDocuments.PathOf(ToolManifestPath)));
+        var tool = manifest.RootElement.GetProperty("tools").GetProperty(ToolPackage);
+
+        var names = tool.GetProperty("commands")
+            .EnumerateArray()
+            .Select(command => command.GetString()!)
+            .ToHashSet(StringComparer.Ordinal);
+
+        names.Add(ToolSuffix);
+
+        Assert.NotEmpty(names);
+        return names;
+    }
+
+    /// <summary>
+    /// The commands a run script holds. Shell continuations are joined first,
+    /// because a reader bounded to one physical line lets an argument on the
+    /// next one through; then the script is cut at the separators that end a
+    /// command.
+    /// </summary>
+    private static IEnumerable<string> Commands(string script) =>
+        string.Join('\n', script.Split('\n').Select(WithoutComment))
+            .Replace("\\\n", " ", StringComparison.Ordinal)
+            .Split(['\n', ';', '|', '&'], StringSplitOptions.RemoveEmptyEntries)
+            .Where(command => command.Trim().Length > 0);
+
+    /// <summary>
+    /// A shell line without its comment. Stripped before anything reads the
+    /// line, because a script's own prose names the tool as readily as a command
+    /// does — the same distinction the workflow reader draws by asking
+    /// YamlDotNet for run scalars instead of scanning the file's text, one level
+    /// further in.
+    /// </summary>
+    private static string WithoutComment(string line)
+    {
+        var quote = '\0';
+
+        for (var index = 0; index < line.Length; index++)
+        {
+            var current = line[index];
+
+            if (quote != '\0')
+            {
+                if (current == quote)
+                {
+                    quote = '\0';
+                }
+
+                continue;
+            }
+
+            if (current is '"' or '\'')
+            {
+                quote = current;
+            }
+            else if (current == '#' && (index == 0 || char.IsWhiteSpace(line[index - 1])))
+            {
+                return line[..index];
+            }
+        }
+
+        return line;
     }
 
     /// <summary>Every <c>run:</c> script the workflow's steps carry.</summary>
@@ -313,15 +438,16 @@ public class MutationThresholdWorkflowTests
     /// from inside the job, because the first filter in the FILE belongs to
     /// whichever job happens to be written first.
     /// </summary>
+    private static IEnumerable<YamlNode> Steps(YamlNode job) =>
+        job is YamlMappingNode mapping
+        && mapping.Children.TryGetValue(new YamlScalarNode("steps"), out var node)
+        && node is YamlSequenceNode sequence
+            ? sequence.Children
+            : [];
+
     private static IEnumerable<string> TestFilterTerms(YamlNode job)
     {
-        IEnumerable<YamlNode> steps = job is YamlMappingNode mapping
-            && mapping.Children.TryGetValue(new YamlScalarNode("steps"), out var node)
-            && node is YamlSequenceNode sequence
-                ? sequence.Children
-                : [];
-
-        foreach (var step in steps)
+        foreach (var step in Steps(job))
         {
             var run = Scalar(step, "run");
             if (run is null)
@@ -342,4 +468,22 @@ public class MutationThresholdWorkflowTests
         && value is YamlScalarNode scalar
             ? scalar.Value
             : null;
+
+    /// <summary>The test projects a job's own steps run.</summary>
+    private static IEnumerable<string> TestedProjects(YamlNode job)
+    {
+        foreach (var step in Steps(job))
+        {
+            var run = Scalar(step, "run");
+            if (run is null)
+            {
+                continue;
+            }
+
+            foreach (Match project in Regex.Matches(run, @"dotnet test\s+(?<project>\S+\.csproj)"))
+            {
+                yield return project.Groups["project"].Value;
+            }
+        }
+    }
 }

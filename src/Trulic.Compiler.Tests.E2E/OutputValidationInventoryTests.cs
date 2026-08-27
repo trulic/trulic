@@ -13,12 +13,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// declares must be named by a row, or REACHED from the syntax tree of a
 /// producer a row names.</para>
 ///
-/// <para>Reached, not invoked, and the word is chosen. A producer wired in as a
-/// field, a parameter or a generic argument is genuinely reached by the type
-/// that holds it — the collective row over "<c>CSharpEmitter</c> and member
-/// emitters" covers exactly such wiring. What is excluded is a mention: a
-/// comment, a string, and a <c>nameof</c> argument, which names a member
-/// without reaching it.</para>
+/// <para>Reached means a CALL EDGE or a construction, and the measurement is
+/// what settled it. Every producer relying on this arm is a
+/// <c>public static class</c> — C# forbids holding one as a field, a parameter
+/// or a generic argument — and every one is reached at a call in
+/// <c>CSharpEmitter</c>. So restricting the arm to edges costs no rows, and it
+/// closes what a name match let through: a <c>typeof</c> operand, a
+/// <c>nameof</c> argument, a mention in a doc tag.</para>
 ///
 /// <para>The second arm is not an exemption written into this class. It is
 /// derived one hop from the inventory's own rows, because a row legitimately
@@ -55,19 +56,48 @@ public class OutputValidationInventoryTests
     private const int ProducerColumn = 1;
 
     /// <summary>
-    /// The producer families a name settles. Both are suffixes the shipped
-    /// source uses for "this type writes text somebody reads".
+    /// The suffixes a shipped type's NAME uses to say it writes something
+    /// somebody reads. Judgement, and the only judgement left in this sweep: no
+    /// owner anywhere answers "which types produce output", so the list cannot
+    /// be derived and a longer one would still be a guess.
+    ///
+    /// <para>What the judgement is not allowed to do is hide a member. Every
+    /// type matching any of these is swept, and each must be named by a row,
+    /// reached from one that is, or carried in <see cref="NotOutputSurfaces"/>
+    /// with the reason — so a producer added under any of these names fails by
+    /// name rather than disappearing. Two suffixes with no such bound is what
+    /// let <c>WitnessPrettyPrinter</c> and <c>ExecutionTraceRenderer</c> ship
+    /// with no row at all.</para>
     /// </summary>
-    private static readonly Regex ProducerDeclaration = new(
-        @"\b(?:class|record|struct)\s+([A-Za-z0-9_]+(?:Emitter|Exporter))\b",
+    private static readonly string[] ProducerSuffixes =
+        ["Emitter", "Exporter", "Printer", "Renderer", "Writer", "Formatter", "Reporter", "Serializer"];
+
+    private static readonly Regex TypeDeclaration = new(
+        @"\b(?:class|record|struct)\s+([A-Za-z0-9_]+)\b",
         RegexOptions.Compiled);
 
+    /// <summary>
+    /// Types the sweep reaches whose output is not a surface this inventory
+    /// governs. Each carries its reason, and the list is asserted at its exact
+    /// size — a count that describes would let this grow into the place
+    /// inconvenient producers go.
+    /// </summary>
+    private static readonly (string Type, string Why)[] NotOutputSurfaces =
+    [
+        ("DocPrinter", "the formatter's layout primitive; its output is DocBuilder's, which the formatter rows govern"),
+        ("TrulicExpressionFormatter", "renders a Trulic expression back into a doc comment inside emitted C#, pinned with the emitted text by the codegen snapshots"),
+        ("VerifyExpectationFormatter", "same, for a verify row's expectation"),
+        ("RenameManifestWriter", "an LSP workspace edit, not text a reader sees; Trulic.Lsp.Tests owns it"),
+    ];
+
     private const int LeastProducers = 15;
+
+    private const int DeclinedSurfaces = 4;
 
     private const int LeastRows = 30;
 
     [Fact]
-    public void EveryProducer_IsNamedByARowOrInvokedByOneThatIs()
+    public void EveryProducer_IsNamedByARowOrReachedByOneThatIs()
     {
         var producers = Producers();
 
@@ -76,29 +106,37 @@ public class OutputValidationInventoryTests
         // this class's own explanation is neither.
         var declared = string.Join('\n', Rows().Select(cells => cells[ProducerColumn]));
 
-        var named = producers.Keys
-            .Where(producer => Mentions(declared, producer))
+        // Every type the inventory names as a producer that the shipped source
+        // declares — not only the suffix-matched ones, because a row may name a
+        // producer whose name says nothing (`DocBuilder`), and that row is what
+        // makes its collaborators covered.
+        var shipped = DeclaredTypes();
+        var named = shipped.Keys
+            .Where(type => Mentions(declared, type))
             .ToHashSet(StringComparer.Ordinal);
 
         Assert.NotEmpty(named);
 
         var reached = named
-            .SelectMany(producer => producers[producer])
+            .SelectMany(producer => shipped[producer])
             .Distinct(StringComparer.Ordinal)
-            .SelectMany(TestingDocuments.IdentifiersIn)
-            .Where(producers.ContainsKey)
+            .SelectMany(TestingDocuments.ReachedTypesIn)
             .ToHashSet(StringComparer.Ordinal);
 
+        var declined = NotOutputSurfaces.Select(row => row.Type).ToHashSet(StringComparer.Ordinal);
+
         var uncovered = producers.Keys
-            .Where(producer => !named.Contains(producer) && !reached.Contains(producer))
+            .Where(producer => !named.Contains(producer)
+                && !reached.Contains(producer)
+                && !declined.Contains(producer))
             .OrderBy(producer => producer, StringComparer.Ordinal)
             .ToList();
 
         Assert.True(
             uncovered.Count == 0,
             "These producers ship without a row in " + TestingDocuments.OutputInventory
-            + ", and no producer a row names reaches them, so nothing records how their output is "
-            + "pinned:\n  " + string.Join("\n  ", uncovered));
+            + ", no producer a row names reaches them, and no row of NotOutputSurfaces declines them, "
+            + "so nothing records how their output is pinned:\n  " + string.Join("\n  ", uncovered));
     }
 
     /// <summary>
@@ -113,6 +151,29 @@ public class OutputValidationInventoryTests
     /// row cannot name a pin that is not a test, and cannot name a test that is
     /// not compiled.</para>
     /// </summary>
+    /// <summary>
+    /// The declined list is a place producers can go to stop being audited, so
+    /// its size asserts rather than describes: growing it is an edit somebody
+    /// has to make here, beside the reasons, rather than a quiet addition.
+    /// </summary>
+    [Fact]
+    public void EveryDeclinedSurface_ShipsAndCarriesItsReason()
+    {
+        Assert.Equal(DeclinedSurfaces, NotOutputSurfaces.Length);
+
+        var shipped = DeclaredTypes();
+
+        foreach (var (type, why) in NotOutputSurfaces)
+        {
+            Assert.True(
+                shipped.ContainsKey(type),
+                $"'{type}' is declined as not an output surface, and no shipping project declares it. "
+                + "A decline for a type that does not exist hides nothing and reads as coverage.");
+
+            Assert.True(why.Length > 0, $"'{type}' is declined with no reason.");
+        }
+    }
+
     [Fact]
     public void EveryRow_NamesAPinThatResolves()
     {
@@ -151,23 +212,36 @@ public class OutputValidationInventoryTests
     /// Every producer the shipped source declares, mapped to the file that
     /// declares it — the file being what the one-hop closure above reads.
     /// </summary>
+    /// <summary>Every type a shipping project declares, mapped to its files.</summary>
+    private static Dictionary<string, List<string>> DeclaredTypes()
+    {
+        var types = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+        foreach (var path in TestingDocuments.ShippingSources())
+        {
+            foreach (Match declaration in TypeDeclaration.Matches(File.ReadAllText(path)))
+            {
+                if (!types.TryGetValue(declaration.Groups[1].Value, out var files))
+                {
+                    types[declaration.Groups[1].Value] = files = [];
+                }
+
+                files.Add(path);
+            }
+        }
+
+        return types;
+    }
+
     private static Dictionary<string, List<string>> Producers()
     {
         var producers = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 
-        foreach (var path in TestingDocuments.ShippingSources())
+        foreach (var (type, files) in DeclaredTypes())
         {
-            foreach (Match declaration in ProducerDeclaration.Matches(File.ReadAllText(path)))
+            if (ProducerSuffixes.Any(suffix => type.EndsWith(suffix, StringComparison.Ordinal)))
             {
-                // Every declaring file, because a partial producer whose other
-                // half reaches the members would otherwise be read from the one
-                // half that does not, and the closure would drop them.
-                if (!producers.TryGetValue(declaration.Groups[1].Value, out var paths))
-                {
-                    producers[declaration.Groups[1].Value] = paths = [];
-                }
-
-                paths.Add(path);
+                producers[type] = files;
             }
         }
 

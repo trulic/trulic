@@ -147,30 +147,42 @@ internal static class TestingDocuments
     }
 
     /// <summary>
-    /// Every type or member name a C# file REFERENCES, read from its syntax
-    /// tree rather than its text.
+    /// Every type a C# file REACHES: the receiver of a call it makes, and the
+    /// type of anything it constructs. Read from the syntax tree, so a name in
+    /// a comment, a string or an XML doc tag is trivia and never appears.
     ///
-    /// <para>A name in a comment, a string or an XML doc tag is trivia and does
-    /// not appear here. That is the whole point: a gate asking whether one type
-    /// reaches another is asking about a relation, and a token match answers a
-    /// question about spelling instead — the reason
-    /// <see cref="ProseSeverityClaimTests"/> walks syntax for its raise
-    /// sites.</para>
-    ///
-    /// <para>A <c>nameof</c> argument is excluded too. It survives the parse as
-    /// a real name, but it MENTIONS its target rather than reaching it, which
-    /// puts it on the comment's side of the line this method draws.</para>
+    /// <para>Calls and constructions, not every name. A <c>nameof</c> argument
+    /// and a <c>typeof</c> operand name a type without reaching it, and so does
+    /// a bare mention in a doc tag — all three are on the same side of the line
+    /// this method draws. The producers that rely on being reached are measured:
+    /// every one is a <c>public static class</c>, which C# forbids holding as a
+    /// field, a parameter or a generic argument, and every one is reached at a
+    /// call. So nothing is lost by asking for the edge rather than the name.</para>
     /// </summary>
-    public static HashSet<string> IdentifiersIn(string path) =>
-        CSharpSyntaxTree
-            .ParseText(File.ReadAllText(path))
-            .GetRoot()
-            .DescendantNodes()
-            .OfType<SimpleNameSyntax>()
-            .Where(name => !name.Ancestors().OfType<InvocationExpressionSyntax>().Any(call =>
-                call.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" }))
-            .Select(name => name.Identifier.ValueText)
-            .ToHashSet(StringComparer.Ordinal);
+    public static HashSet<string> ReachedTypesIn(string path)
+    {
+        var root = CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetRoot();
+        var reached = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            if (call.Expression is MemberAccessExpressionSyntax access
+                && access.Expression is SimpleNameSyntax receiver)
+            {
+                reached.Add(receiver.Identifier.ValueText);
+            }
+        }
+
+        foreach (var construction in root.DescendantNodes().OfType<ObjectCreationExpressionSyntax>())
+        {
+            if (construction.Type is SimpleNameSyntax created)
+            {
+                reached.Add(created.Identifier.ValueText);
+            }
+        }
+
+        return reached;
+    }
 
     private static bool IsTestProject(string projectPath) =>
         XDocument.Load(projectPath)

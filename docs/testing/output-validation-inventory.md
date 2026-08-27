@@ -43,12 +43,14 @@ beyond the one fragment named — treat it as unpinned.
 | Mermaid diagrams | `MermaidEmitter` | Golden snapshot | `MermaidEmitterTests` |
 | Token stream | `Lexer` | Structural dump | `TokenStreamGoldenTests` (`Syntax/Snapshots/<fixture>.tokens`) |
 | AST (declarations + expressions) | `TrulicParser` | Structural dump | `AstDumpGoldenTests` (`Syntax/Snapshots/<fixture>.ast`) |
-| Formatter output | `DocBuilder` family | Golden snapshot + idempotence + AST preservation (the output re-parses to the same tree, under every indent style at a wide AND a narrow width) | `FormatterSnapshotTests`, `FormatterIdempotenceTests`, `FormatterCorpusRoundTripTests` |
+| Formatter output | `Formatter` over the `DocBuilder` family | Golden snapshot + idempotence + AST preservation (the output re-parses to the same tree, under every indent style at a wide AND a narrow width) | `FormatterSnapshotTests`, `FormatterIdempotenceTests`, `FormatterCorpusRoundTripTests` |
 | The completeness of that corpus — every AST kind the formatter prints | `DocBuilder` family + the snapshot corpus | **Derived** convergence gate. Every concrete `AstNode` subtype must be built by a corpus fixture. A subtype no parse produces carries a staleness-checked reason. No fixture may print the unsupported-node marker at any layout | `FormatterNodeKindCoverageTests` |
 | Formatter parenthesis decisions (every site, not only `DocBuilder.Prec`) | `DocBuilder.Expressions`, `DocBuilder.Functions` | Three **derived** per-cell properties and no stored text: the render re-parses to the same tree, so a needed parenthesis cannot be DROPPED; every parenthesis pair the render holds is REQUIRED, tested by removing it and re-parsing, which is the only side that sees a parenthesis the printer ADDS; and the render writes no two spaces in a row, which is the token spacing a tree comparison cannot see. The redundant pairs the printer writes today are recorded by IDENTITY — the cell each one lives in, named in the grid's own shape-and-position coordinates — and not by total. A total cannot see a SWAP: one branch stops writing a known pair, another starts writing one elsewhere, and the total is unchanged while two cells print differently. They are recorded, not fixed: removing one changes what users see. Three **derived** axes: the binary operators the lexer and parser agree on; every AST kind the expression printer has an arm for; one leaf spelling of each token kind, which carries the LEXEME. Each crosses every position, and each shape nests inside itself. The positions come from the AST edges of every kind ANY of the formatter's printers renders, and a second gate makes each printer name the position that reaches it — printer-level, not branch-level | `FormatterPrecedenceGridTests` |
 | Formatter output for a comparison the parser gave a left operand (`match` / `table` pattern, colon-bound `is { … }` entry, nested structural block) | `ComparisonPatterns` + `DocBuilder.Expressions`, `DocBuilder.Functions` | Per-cell re-parse to the same tree, plus **derived** layout rules over the same cells, so no text is stored. No rule asks the printer — a rule that re-renders takes both sides from the subject. The rules: no line past the width where the TEXT shows a break; indent depth EQUAL to the nesting the delimiters carry; no trailing whitespace; exactly one trailing newline; blank lines as separators only; the trailing comma a break adds, which the tree comparison drops with the source flag; idempotence at one width. The rules say whether a layout is legal, never WHERE the printer breaks — the snapshot fixture is the only pin on break placement for this construct. Each cell renders wide AND narrow, because the nested block prints on one line at the default width. The axes are derived: positions by BACKWARD reachability through the parser's own call graph, which climbs past an excused method so a production routed through one cannot hide; operators and chain connectors probed at each position; and the tail's root against the block path crossed two-sided. A small snapshot fixture keeps a human-readable rendering of the representative shapes | `FormatterComparisonInverseGridTests`, `FormatterLayoutInvariantsTests`, `Snapshots/precedence-parens/comparison-inverse.*` |
-| Rendered diagnostics | diagnostic renderer | Golden snapshot | `MessageSnapshotTests` (`MessageSnapshots/*.snap`), `samples/bad/expected/` |
+| Rendered diagnostics | `DiagnosticRenderer` | Golden snapshot | `MessageSnapshotTests` (`MessageSnapshots/*.snap`), `samples/bad/expected/` |
 | Diagnostic-code registry | `DiagnosticCodes` | Golden snapshot + contract | `DiagnosticCodeContractTests`, `DiagnosticCodes.Snapshot.txt` |
+| Rendered witness values (`compile verify` counterexamples) | `WitnessPrettyPrinter` | Whole-string assertion per witness kind (primitive, shape, list, map, union), including the multi-line block's exact layout | `WitnessPrettyPrinterTests` |
+| Rendered execution trace (`compile verify --trace`) | `ExecutionTraceRenderer` | **Substring** — the tests select a line and assert what it contains or starts with. By this inventory's own rule that is unpinned: every other character of every line is free to move. The renderer's output reaches a user through `CompileVerifyCommand`, so this is a surface with an audience and no whole-output pin | `ExecutionTraceRendererTests` |
 | TRX / JUnit export | `TrxExporter`, `JUnitExporter` | Semantic (full state → outcome mapping; counters ↔ per-test outcomes) | `ResultExportersTests` (`Trx_Summary_Counters_Match_Per_Test_Outcomes`) |
 | Cobertura coverage report | `CoberturaExporter` + `TrulicCoverage` | Golden (inline whole-document) + round-trip (exact per-line/per-outcome hits from executed verifies) | `TrulicCoverageTests` (`CoberturaReport_PinsTheWholeDocument`, alignment tests), `VerificationPolicyCorpusTests` (100% gate) |
 | Bootstrap stage-0 snapshot (`src/Trulic.Compiler/Generated/`) | `CodeGenPipeline.EmitProject` over compiler-internal `.trulic` modules | Golden snapshot + stale-file detection (ADR-0018) | `BootstrapSnapshotTests` |
@@ -133,18 +135,24 @@ The operand-type grid classifies its cells at the STATIC tier — analysis, then
 
 ## What holds this file, and what does not
 
-**Gated.** `OutputValidationInventoryTests` bounds the producer population it
-can bound: every `*Emitter` and `*Exporter` type declared in a shipping project
-under `src/` is either named in the **Producer** cell of a row here, or reached
-from the syntax tree of a producer that is — which is how one row covers
-"`CSharpEmitter` and member emitters" collectively without thirteen rows that
-say nothing. Both sides ask for a relation and neither reads text: a producer
-named in another row's prose is discussed rather than inventoried, and one named
-only in a comment beside a listed producer is not reached by it. A new producer
-that neither condition reaches fails by name, and the rule is an allowlist over
-a scan rather than a list of forbidden shapes, so one added in an unforeseen
-place is caught by the same sweep. Every row also has to name at least one pin,
-so a surface cannot be listed as validated by nothing. Every test type named anywhere in this file
+**Gated.** `OutputValidationInventoryTests` sweeps every type a shipping project
+under `src/` declares whose name ends in `Emitter`, `Exporter`, `Printer`,
+`Renderer`, `Writer`, `Formatter`, `Reporter` or `Serializer`. Each must be
+named in the **Producer** cell of a row here, reached from the syntax tree of a
+producer that is, or declined in the test's own list with the reason — and that
+list's size asserts, so it cannot become the place inconvenient producers go.
+
+Both sides ask for a relation and neither reads text. Named means named as a
+row's producer, not mentioned in another row's prose. Reached means a call edge
+or a construction, which is how one row covers "`CSharpEmitter` and member
+emitters" collectively without eight rows that say nothing — every producer
+relying on that arm is a `public static class`, so C# forbids holding one, and
+every one is reached at a call. A `typeof` operand, a `nameof` argument and a
+mention in a comment are none of those things.
+
+Every row has to name at least one pin, so a surface cannot be listed as
+validated by nothing, and no row may be shorter than the header, because every
+cell here is read by position. Every test type named anywhere in this file
 resolves to a type the projects compile
 (`CitationIntegrityTests.EveryCitedTestTypeExists`), so a row citing a renamed
 or deleted test fails.
@@ -160,9 +168,13 @@ AGENTS.md § Testing guidelines, which owns them.
   would read exactly like a correct row. Deriving it would mean classifying an
   assertion's strength from its source, which is the paraphrase problem in a
   second dialect.
-- *"Output surface" as a population.* The producer sweep above reaches types
-  whose NAME says what they are. The lexer's token stream, the parser's AST,
-  the formatter's layout, the diagnostic renderer, the rendered CLI help and
-  the derived grids are all rows here and none of them is an `Emitter` or an
-  `Exporter`. There is no owner to ask for that set, so a surface of a new kind
-  can arrive with no row and nothing notices.
+- *"Output surface" as a population.* The eight suffixes above are the one
+  judgement left in the sweep. Nothing anywhere owns the question "which types
+  produce output", so the list cannot be derived and a longer one would still be
+  a guess — the lexer's token stream, the parser's AST and the rendered CLI help
+  are all rows here and none of their producers is named for what it does. What
+  the judgement is not allowed to do is hide a member: every type matching any
+  of the eight must be named, reached or declined with a reason, so a producer
+  added under one of those names fails rather than disappearing. Two suffixes
+  and no such requirement is what let `WitnessPrettyPrinter` and
+  `ExecutionTraceRenderer` ship with no row at all.

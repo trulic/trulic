@@ -11,13 +11,14 @@ namespace Trulic.Compiler.Tests.E2E;
 ///
 /// <para>An audit whose membership is hand-kept is the defect it records, so
 /// the population is derived: every class in <c>Trulic.Verification.Tests</c>
-/// that reaches one of the parser facade's MODULE entry points. Both halves of
+/// that references one of the parser facade's MODULE entry points. Both halves of
 /// that sentence are read from an owner. The entry points come from
 /// <see cref="TrulicParser"/> by reflection — the methods that answer with a
 /// <see cref="ModuleDecl"/> — rather than from a name spelled here, because a
 /// facade with two module entry points and a gate that knows one is a gate
-/// whose silence means nothing. The reaching comes from INVOCATIONS in the
-/// syntax tree, attributed to the type that encloses them.</para>
+/// whose silence means nothing. The reaching comes from REFERENCES in the
+/// syntax tree — a call, or the method group handed to something else —
+/// attributed to the type that encloses them.</para>
 ///
 /// <para><b>Why not a regex over the source.</b> A token match cannot tell an
 /// invocation from a mention: an entry point named in an XML doc comment reads
@@ -186,7 +187,7 @@ public class HarnessAltitudeAuditTests
 
             Assert.True(
                 entryPoint == Analyzer
-                    || TestingDocuments.IdentifiersIn(declaring[entryPoint]).Contains(Analyzer),
+                    || TestingDocuments.ReachedTypesIn(declaring[entryPoint]).Contains(Analyzer),
                 $"'{entryPoint}' stands in this audit for reaching the analysis gate, and its own source "
                 + $"no longer reaches {Analyzer}. The signal would then read 'named' for fixtures nothing "
                 + "analyses.");

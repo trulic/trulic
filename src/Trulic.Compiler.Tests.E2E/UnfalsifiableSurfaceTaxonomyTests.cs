@@ -39,12 +39,30 @@ public class UnfalsifiableSurfaceTaxonomyTests
     private static readonly string[] Decisions = ["mechanism", "audit table", "accepted limit"];
 
     /// <summary>
-    /// How many axes there are. Three surfaces say "five" in prose — this file
-    /// and the taxonomy's opening and closing paragraphs — and a count that only
-    /// describes goes stale in silence. Asserted, so a sixth axis fails here and
-    /// the three sentences move with it.
+    /// A sentence stating how many axes there are: the number, written out or
+    /// in digits, immediately before the plural word. The singular is excluded —
+    /// "one axis of the taxonomy" names a member, it does not count the set.
     /// </summary>
-    private const int AxisCount = 5;
+    private static readonly Regex StatedAxisCount = new(
+        @"\b(?<count>one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+axes\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// The two surfaces that state the general rule, and so the two that can
+    /// count its axes: this taxonomy, and the AGENTS.md bullet that owns the
+    /// rule and names this file by path. Each is a constant whose wrongness is
+    /// loud — a path that does not resolve throws rather than sweeping nothing.
+    ///
+    /// <para>What is derived is the part that went wrong twice: WHICH SENTENCES
+    /// in them carry a count. A hand-kept list of those is itself a describing
+    /// count, and it came up short the second time by omitting a sentence added
+    /// in the same commit, inside the paragraph explaining why counts must
+    /// assert.</para>
+    /// </summary>
+    private static readonly string[] CountingSurfaces = [TestingDocuments.Taxonomy, "AGENTS.md"];
+
+    private static readonly string[] Numerals =
+        ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
     [Fact]
     public void EveryTestingDocument_IsTheHomeOfExactlyOneAxis()
@@ -133,12 +151,55 @@ public class UnfalsifiableSurfaceTaxonomyTests
             })
             .ToList();
 
+        var counted = Numerals[rows.Count];
+        var stated = CountingSentences();
+
+        // The surfaces are FOUND, not listed. A hand-kept sweep list is itself a
+        // describing count, and this one came up short twice — the second time
+        // omitting a sentence added in the same commit, inside the paragraph
+        // explaining why the count has to assert.
         Assert.True(
-            rows.Count == AxisCount,
-            $"Read {rows.Count} axes where {AxisCount} are stated. Either the table reader has stopped "
-            + "matching, or an axis arrived and the three sentences that say \"five\" — here, and the "
-            + "taxonomy's opening and closing paragraphs — are now false.");
+            stated.Count > 0,
+            "No sentence in the tracked prose states how many axes there are, so the number this gate "
+            + "holds is written down nowhere a reader meets it.");
+
+        var wrong = stated
+            .Where(sentence => !string.Equals(sentence.Count, counted, StringComparison.OrdinalIgnoreCase))
+            .Select(sentence => $"  {sentence.Where}: \"{sentence.Count} axes\"")
+            .ToList();
+
+        Assert.True(
+            wrong.Count == 0,
+            $"The axis table holds {rows.Count} rows, and these sentences say otherwise:\n"
+            + string.Join('\n', wrong)
+            + "\nAn axis arriving or leaving moves every sentence that counts them.");
 
         return rows;
+    }
+
+    /// <summary>
+    /// Every sentence on those surfaces that states a number of axes, with
+    /// where it says so — read out of the prose rather than kept as a list of
+    /// the sentences that carry the claim.
+    /// </summary>
+    private static List<(string Where, string Count)> CountingSentences()
+    {
+        var stated = new List<(string Where, string Count)>();
+
+        foreach (var relative in CountingSurfaces)
+        {
+            var path = TestingDocuments.PathOf(relative);
+            var line = 0;
+            foreach (var text in File.ReadLines(path))
+            {
+                line++;
+                foreach (Match match in StatedAxisCount.Matches(text))
+                {
+                    stated.Add((relative + ":" + line, match.Groups["count"].Value));
+                }
+            }
+        }
+
+        return stated;
     }
 }
