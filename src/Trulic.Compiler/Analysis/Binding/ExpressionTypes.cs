@@ -793,6 +793,22 @@ internal static class ExpressionTypes
                     }
                 }
                 break;
+            case SomeExpr some:
+                // `Some(x)` parses to its own node, not a call over `Some`, so
+                // a switch over call shapes alone never sees its binder. Every
+                // other binder-reading owner carries a case for it; this one
+                // did not, and the payload binder was invisible to all of them
+                // (#872 review round 1).
+                if (some.Value is IdentifierExpr someId)
+                {
+                    yield return new ArmBindingPosition(someId.Name, 0, null);
+                }
+                else
+                {
+                    foreach (var nested in ArmBoundNames(some.Value))
+                        yield return new ArmBindingPosition(nested, -1, null);
+                }
+                break;
             case ConstructExpr ctor:
                 // Named destructuring: `Bumped { Amount: a }` — bind by field
                 // name against the VARIANT's own payload, not the aggregate
@@ -907,6 +923,11 @@ internal static class ExpressionTypes
     {
         switch (pattern)
         {
+            case SomeExpr some:
+                // `Some(x)` parses to its own node, not a call over `Some`.
+                foreach (var n in BinderNames(some.Value))
+                    yield return n;
+                break;
             case CallExpr call:
                 foreach (var arg in call.Arguments)
                     foreach (var n in BinderNames(arg))
