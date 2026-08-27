@@ -13,8 +13,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para><b>The run is gated, not the score.</b> Nothing here reads the
 /// percentage and no threshold enters this class; <c>thresholds.break</c> stays
 /// where <c>stryker-config.json</c> puts it. What is held is that a run which
-/// lost a shard — to a failed job, to a cancellation, or to a report that
-/// scored nothing — fails and leaves the badge at its previous value.</para>
+/// lost something the badge's claim rests on — a shard, to a failed job or a
+/// cancellation; a subtree, to a report that scored nothing; or the surface it
+/// writes to — fails and leaves the badge at its previous value. The grid's
+/// axes are what "something" ranges over.</para>
 ///
 /// <para><b>It runs the decision rather than reading it.</b> The aggregate's
 /// pass/fail logic is a Python heredoc inside the workflow, so the grid below
@@ -233,17 +235,26 @@ public class MutationWorkflowHonestyTests
     private static readonly string[] MatrixVerdicts = ["success", "failure", "cancelled", "skipped", ""];
 
     /// <summary>
-    /// Whether the README still carries the marker blocks the run rewrites. The
-    /// surface is an axis of its own: a run can measure the whole tree perfectly
-    /// and have nowhere to write the result.
+    /// Which halves of the README's marker pairs survive. The surface is an axis
+    /// of its own — a run can measure the whole tree perfectly and have nowhere
+    /// to write the result — and it is an axis of four, because a marker is a
+    /// PAIR and each half can go on its own. A rewrite spans start to end, so a
+    /// pair missing either half accepts nothing, which the aggregate must treat
+    /// as no surface rather than as a surface it wrote to.
     /// </summary>
     public enum ReadmeMarkers
     {
-        /// <summary>Both marker pairs are where the aggregate expects them.</summary>
+        /// <summary>Both halves of both pairs are where the aggregate expects them.</summary>
         Present,
 
-        /// <summary>The blocks are gone — renamed, or edited away by hand.</summary>
-        Absent,
+        /// <summary>The opening halves survive; the closing halves are gone.</summary>
+        StartOnly,
+
+        /// <summary>The closing halves survive; the opening halves are gone.</summary>
+        EndOnly,
+
+        /// <summary>Neither half survives — the blocks were edited away entirely.</summary>
+        Neither,
     }
 
     public static TheoryData<string, ShardReports, ReadmeMarkers> EveryRun()
@@ -264,11 +275,12 @@ public class MutationWorkflowHonestyTests
     }
 
     /// <summary>
-    /// The published badge is a claim about the whole mutable tree, so it is
-    /// published only by a run that measured the whole mutable tree. The cross is
-    /// derived from its two axes and the expectation is one rule over them, so a
-    /// value added to either axis crosses everything already there with nothing
-    /// to list here.
+    /// The published badge is a claim about the whole mutable tree, made on a
+    /// surface that has to exist, so it is published only by a run that measured
+    /// the whole mutable tree AND has somewhere to write the result. The cross is
+    /// derived from its three axes and the expectation is one rule over them, so
+    /// a value added to any axis crosses everything already there with nothing to
+    /// list here.
     /// </summary>
     /// <remarks>
     /// Both the failure and the badge are asserted per cell: a script that failed
@@ -394,10 +406,22 @@ public class MutationWorkflowHonestyTests
     /// cannot publish into however well it measured.
     /// </summary>
     private static string ReadmeWith(ReadmeMarkers markers) =>
-        markers == ReadmeMarkers.Present
-            ? ReadmeFixture
-            : ReadmeFixture.Replace("mutation-score", "was-mutation-score", StringComparison.Ordinal)
-                .Replace("mutation-shards", "was-mutation-shards", StringComparison.Ordinal);
+        markers switch
+        {
+            ReadmeMarkers.Present => ReadmeFixture,
+            ReadmeMarkers.StartOnly => Renamed(ReadmeFixture, ":end"),
+            ReadmeMarkers.EndOnly => Renamed(ReadmeFixture, ":start"),
+            ReadmeMarkers.Neither => Renamed(Renamed(ReadmeFixture, ":start"), ":end"),
+            _ => throw new ArgumentOutOfRangeException(nameof(markers)),
+        };
+
+    /// <summary>
+    /// One half of every marker pair, renamed rather than deleted: a rename is
+    /// what leaves a half behind, and deleting the line would take the payload
+    /// between the two with it.
+    /// </summary>
+    private static string Renamed(string readme, string half) =>
+        readme.Replace(half + " -->", ":was" + half + " -->", StringComparison.Ordinal);
 
     /// <summary>Which shards upload a report, and whether it scores anything.</summary>
     private static List<(string Shard, bool Scored)> Uploads(ShardReports reports, List<string> shards) =>

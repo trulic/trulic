@@ -104,22 +104,35 @@ public class MutationBlindSpotMapTests
         @"\bfaults(\.values\(\)|\.items\(\)|\.keys\(\))|^if (not )?faults:$", RegexOptions.Compiled);
 
     /// <summary>
-    /// Any binding of the name past its single creation — a plain rebind, an
-    /// augmented assignment, an annotated assignment, a walrus. Each replaces
-    /// the set wholesale, so whatever it installs is a mode the map never sees,
-    /// and the helper that computed it need never name the set at all.
+    /// A binding of the name past its single creation — plain, augmented,
+    /// annotated, walrus. The read allowlist below refuses every one of these on
+    /// its own, so this adds NO refusal power: it exists for the message, since
+    /// "not a permitted read" is a poor description of a rebind that replaces the
+    /// set with whatever an expression produced. Deleting it changes no verdict.
     /// </summary>
     private static readonly Regex FaultRebind = new(
         @"\bfaults\s*(:\s*[^=]*)?[-+*/|&^%@]?(?<![=!<>])=(?!=)", RegexOptions.Compiled);
 
     /// <summary>
-    /// Any way a step of the publishing job can stop early. A refusal reached
-    /// without the fault set declines publication with no mode to state, so the
-    /// job gets one exit and it is held to the faults it reports — in the shell
-    /// steps as much as in the Python, since both run before the commit.
+    /// The spellings of stopping early that the publishing job's scripts use.
+    /// A refusal reached without the fault set declines publication with no mode
+    /// to state, so the job gets one exit and it is held to the faults it
+    /// reports — in the shell steps as much as in the Python, since both run
+    /// before the commit.
     /// </summary>
+    /// <remarks>
+    /// <b>This is an enumeration and cannot be total.</b> A language offers
+    /// unbounded ways to stop — a call, an uncaught raise, a failing builtin —
+    /// so no pattern over the text closes the set, and a new spelling passes.
+    /// The property itself is held behaviourally instead, by the grid in
+    /// <see cref="MutationWorkflowHonestyTests"/>: every run that does not
+    /// publish must annotate and fail, whatever it stopped with. This scan earns
+    /// its place by firing at the edit rather than at the weekly run, and it is
+    /// worth extending when a new spelling appears — but it is a helper, and the
+    /// grid is the gate.
+    /// </remarks>
     private static readonly Regex ScriptExit = new(
-        @"\b(sys\.exit|os\._exit|SystemExit|exit)\b", RegexOptions.Compiled);
+        @"\b(sys\.exit|os\._exit|SystemExit|exit|quit)\b", RegexOptions.Compiled);
 
     /// <summary>A <c>compile mutate</c> invocation, with the mode it runs in.</summary>
     private static readonly Regex MutateGate = new(
@@ -368,17 +381,18 @@ public class MutationBlindSpotMapTests
     /// <para><b>The population is every line of the publishing job's scripts
     /// that names the set.</b> Each must match a permitted form — the one
     /// creation, a whole-statement raise under a top-level <c>if</c>, or one of
-    /// the reads — and an unrecognised one fails by name. A binding of the name
-    /// past its creation is refused before that, on its own message, because
-    /// every way of installing modes the map cannot see ends in one.</para>
+    /// the reads — and an unrecognised one fails by name. A rebind is refused
+    /// before that only to name what it is; the reads would refuse it anyway.</para>
     ///
-    /// <para><b>What it cannot reach.</b> A write through a name never spelled
-    /// literally, <c>globals()["fau" + "lts"]</c>, is outside the population,
-    /// which is lines that name the set. And this reads the job's <c>run</c>
-    /// scripts: a step that is an action rather than a script is not read at
-    /// all. Inside the population, every shape probed refuses — the probes are
-    /// listed in the pull request, since a list of shapes here could not fail
-    /// when the forms move.</para>
+    /// <para><b>What it cannot reach</b>, and none of it is inside that
+    /// population. A write through a name never spelled literally,
+    /// <c>globals()["fau" + "lts"]</c>. A step that is an action rather than a
+    /// <c>run</c> script, which is not read. A step's own <c>if:</c>, which can
+    /// skip the commit with every line here intact. And the exit spellings
+    /// above, which are an enumeration rather than a closed set. Inside the
+    /// population every shape probed refuses; the probes are listed in the pull
+    /// request, since a list of shapes here could not fail when the forms
+    /// move.</para>
     /// </summary>
     private static SortedDictionary<string, List<string>> StrykerFailModes()
     {

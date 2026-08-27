@@ -32,9 +32,10 @@ A run raising any of them fails the aggregate job, annotates each mode it raised
 and leaves the README badge at its previous value. `shard-reports` counts the
 shards that SCORED, not the shards that uploaded: a report whose mutants all
 came back `CompileError` fills a slot in the expected count while its subtree
-went unmeasured. `readme-markers` is the surface rather than the measurement —
-a run with nowhere to write to publishes nothing, and used to say so in a
-warning nobody reads.
+went unmeasured. `readme-markers` is the surface rather than the measurement:
+a marker is a PAIR, a rewrite spans start to end, and a pair missing either half
+accepts nothing — so a run can measure the whole tree and have nowhere to put
+the answer.
 
 What they do share is the shape of their limits. Both derive edits from source
 that exists, so neither can mutate an absent arm or a paragraph, and the section

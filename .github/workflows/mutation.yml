@@ -24,10 +24,11 @@ name: Mutation Testing
 # The SCORE gates nothing — `thresholds.break` stays 0 and no shard fails on a
 # low number. The RUN is gated instead: a shard that fails or errors fails the
 # job and the run with it, and the aggregate publishes the badge only from a run
-# whose matrix succeeded and whose every shard scored something. Anything else —
-# a failed shard, a cancelled run, a report that measured nothing — fails the
-# aggregate job with an annotation and leaves the badge at its previous value
-# rather than rewriting main with a number covering part of the tree (#864).
+# that raised none of the fault modes it collects below. A run that raised one
+# fails the aggregate job with an annotation naming the mode, and leaves the
+# badge at its previous value rather than rewriting main with a number covering
+# part of the tree (#864). The modes are derived into
+# docs/testing/mutation-blind-spot-map.md, which lists them.
 # A cancelled run's own conclusion stays GitHub's: `cancelled`, with the
 # aggregate red inside it. `MutationWorkflowHonestyTests` runs the aggregate's
 # own script to hold that, and reads this file for the conditions it depends on.
@@ -106,11 +107,10 @@ jobs:
 
   # Sum the per-shard JSON reports into one project-wide score, and decide
   # whether the run measured enough of the tree to publish it. The badge is a
-  # claim about the whole mutated project, so it is refreshed only by a run
-  # where the matrix succeeded AND every shard produced a report that scored at
-  # least one mutant; anything else fails here with an annotation and leaves the
-  # badge alone. A report that loads is not a measured subtree (see the count
-  # below), which is why "produced a report" is not the condition.
+  # claim about the whole mutated project, so it is refreshed only by a run that
+  # raised no fault mode; a run that raised one fails here with an annotation
+  # and leaves the badge alone. The modes and the conditions that raise them are
+  # below, each beside the check that decides it.
   #
   # `always()`, not the default `success()`: a failed, errored or cancelled
   # matrix would otherwise SKIP the one job that reports the run, which is how
@@ -218,10 +218,15 @@ jobs:
           # The surface this run publishes to, read before the decision rather
           # than inside it. A badge with nowhere to go is a run that publishes
           # nothing and says nothing, which is the state this job exists to end.
+          # BOTH halves of a pair, because the rewrite below spans start to end:
+          # with one half gone the substitution matches nothing and writes
+          # nothing, which is indistinguishable from having no markers at all.
           MARKERS = ("mutation-score", "mutation-shards")
           with open("README.md", encoding="utf-8") as fh:
               readme = fh.read()
-          absent_markers = [m for m in MARKERS if f"<!-- {m}:start -->" not in readme]
+          absent_markers = [
+              m for m in MARKERS
+              if f"<!-- {m}:start -->" not in readme or f"<!-- {m}:end -->" not in readme]
 
           baseline = os.environ.get("BASELINE_RESULT", "")
           if baseline != "success":
@@ -236,7 +241,8 @@ jobs:
                   "(e.g. an Actions billing/runner outage)")
           if absent_markers:
               faults["readme-markers"] = (
-                  "the README carries no " + ", ".join(absent_markers)
+                  "the README does not carry both halves of the "
+                  + ", ".join(absent_markers)
                   + " markers, so this run has nowhere to publish to")
 
           lines = ["# Mutation baseline (aggregated, unit suite)", ""]
@@ -304,8 +310,9 @@ jobs:
 
               # Both blocks live in the README; rewrite each in one pass. A function
               # replacement keeps the payload literal (no backreference escaping).
-              # Every marker is present here: a missing one is a fault above, not
-              # a warning to carry on past.
+              # Both halves of both pairs are present on this path: a pair with a
+              # half missing is a fault above, so no substitution here can match
+              # nothing.
               for marker, payload in (("mutation-score", badge), ("mutation-shards", table)):
                   readme = re.sub(
                       rf"(<!-- {marker}:start -->).*?(<!-- {marker}:end -->)",
