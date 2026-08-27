@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -10,6 +11,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Testing;
 using Xunit;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -226,6 +228,115 @@ public class BindingWalkConvergenceTests
     }
 
     /// <summary>
+    /// Pattern-position node kinds that BIND nothing, so no reader needs a
+    /// case. Each is a claim about the form, not a waiver.
+    /// </summary>
+    private static readonly Dictionary<string, string> NonBindingPatternKinds =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["BinaryExpr"] = "relational pattern (`> 100`) — constrains, never binds",
+            ["UnaryExpr"] = "negative literal pattern (`-1`) — constrains, never binds",
+            ["FieldAssignment"] = "named-destructuring carrier; ConstructExpr's case reads its Value",
+        };
+
+    private static IEnumerable<AstNode> Descend(AstNode node)
+    {
+        yield return node;
+        foreach (var child in AstWalk.Children(node))
+            foreach (var deeper in Descend(child))
+                yield return deeper;
+    }
+
+    /// <summary>
+    /// Every pattern position under <paramref name="root"/>.
+    /// <c>AstWalk.Children</c> does not yield the <c>MatchArm</c> /
+    /// <c>TableRow</c> wrappers, so the pattern edges are reached through their
+    /// owners.
+    /// </summary>
+    private static IEnumerable<AstNode> PatternRoots(AstNode root)
+    {
+        foreach (var node in Descend(root))
+        {
+            if (node is MatchExpr match)
+            {
+                foreach (var arm in match.Arms) yield return arm.Pattern;
+            }
+            else if (node is TableExpr table)
+            {
+                foreach (var row in table.Rows)
+                    foreach (var pattern in row.Patterns)
+                        yield return pattern;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every node kind that REACHES a pattern position in the corpus is one the
+    /// arm-binder readers dispatch, or is named as binding nothing.
+    /// <para>
+    /// The axis is DERIVED from parsed programs, never from either reader's
+    /// dispatch set — which is what lets it catch a kind missing from BOTH,
+    /// the property containment cannot have. Rolled back to before the
+    /// <c>SomeExpr</c> cases, this reports
+    /// <c>SomeExpr dispatched=False egFrom=725-option-block-arm-binding</c>.
+    /// </para>
+    /// <para>
+    /// Nested destructuring and decision-table rows ride along:
+    /// <see cref="Descend"/> walks the whole pattern subtree, so
+    /// <c>Holds(One(r))</c> contributes the inner <c>CallExpr</c> and a row's
+    /// patterns are in the same walk. This proves the KIND is read; that the
+    /// recursion works is <c>ArmBoundNamesTests</c>' nested rows, and the two
+    /// are complementary.
+    /// </para>
+    /// <para>
+    /// The limit, stated rather than left to be found: a corpus-derived axis
+    /// is blind to a pattern form no corpus file uses. That is the corpus every
+    /// other gate here trusts, and a new form already owes a probe.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void EveryPatternPositionKind_IsReadByTheArmBinderReaders()
+    {
+        var files = new[] { "examples", "stdlib", "probes", "samples" }
+            .Select(d => Path.Combine(GoldenFile.RepoRoot(), d))
+            .Where(Directory.Exists)
+            .SelectMany(d => Directory.GetFiles(d, "*.trulic", SearchOption.AllDirectories))
+            .ToList();
+        Assert.True(files.Count > 300, $"the corpus walk found {files.Count} files");
+
+        var axis = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            ModuleDecl module;
+            try { module = TrulicParser.Parse(File.ReadAllText(file)); }
+            catch { continue; }
+
+            foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+                foreach (var pattern in PatternRoots(root.Node))
+                    foreach (var node in Descend(pattern))
+                        if (HasAstNodeChild(node.GetType()))
+                            axis.TryAdd(node.GetType().Name, Path.GetFileName(file));
+        }
+        Assert.Contains("CallExpr", axis.Keys);
+
+        var dispatched =
+            DispatchedTypes(IteratorMoveNext(typeof(ExpressionTypes), "ArmBoundNames"))
+                .Select(t => t.Name)
+                .ToHashSet(StringComparer.Ordinal);
+
+        var unread = axis
+            .Where(kv => !dispatched.Contains(kv.Key) && !NonBindingPatternKinds.ContainsKey(kv.Key))
+            .Select(kv => $"{kv.Key} (e.g. {kv.Value})")
+            .ToList();
+
+        Assert.True(unread.Count == 0,
+            "Node kind(s) reach a pattern position in the corpus but `ArmBoundNames` has no "
+            + "case for them, so any name they bind is invisible to every consumer that asks "
+            + "what an arm binds: " + string.Join(", ", unread)
+            + ".\nAdd a case, or an entry to NonBindingPatternKinds saying what the form binds.");
+    }
+
+    /// <summary>
     /// Every pattern kind that BINDS a name is also one that can TYPE it.
     /// <c>ArmBoundNames</c> and <c>ArmBindingPositions</c> are two switches
     /// over one question, and a kind in the first but not the second binds a
@@ -249,11 +360,12 @@ public class BindingWalkConvergenceTests
             DispatchedTypes(IteratorMoveNext(typeof(ExpressionTypes), "ArmBindingPositions"));
 
         // Not vacuous: if IL reflection stops seeing either switch, both sets
-        // collapse and a containment check would pass on nothing. `SomeExpr`
-        // is named because it is the kind that was missing, and because
-        // containment alone cannot notice a kind absent from BOTH readers.
+        // collapse and a containment check would pass on nothing. A kind absent
+        // from BOTH readers is
+        // `EveryPatternPositionKind_IsReadByTheArmBinderReaders`' question, not
+        // this one.
         Assert.Contains(typeof(CallExpr), names);
-        Assert.Contains(typeof(SomeExpr), names);
+        Assert.NotEmpty(positions);
 
         var binds = names.Select(t => t.Name).OrderBy(x => x, StringComparer.Ordinal).ToList();
         var types = positions.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
@@ -265,6 +377,99 @@ public class BindingWalkConvergenceTests
             + "and nothing types it: " + string.Join(", ", unTypeable)
             + $".\nArmBoundNames=[{string.Join(",", binds)}] "
             + $"ArmBindingPositions=[{string.Join(",", types.OrderBy(x => x, StringComparer.Ordinal))}]");
+    }
+
+    /// <summary>
+    /// Every division the reflection walk reaches is one
+    /// <c>BoundSites.Collect</c> collects. <c>DivisionGuardAnalyzer</c> reads
+    /// the binders at a division out of a map keyed by the nodes
+    /// <c>Collect</c> returns, and a division missing from that map falls
+    /// through to the parameter list — which is the direction that demands a
+    /// guard the author cannot write. The two walks are built differently
+    /// (<c>Visit</c> is a closed switch, the analyzer's <c>ChildNodes</c> is
+    /// reflection over <c>AstNode</c> properties), so they agree by
+    /// maintenance; this is what re-checks it.
+    /// <para>
+    /// The <c>self</c> seeding mirrors the analyzer's, and is the point: with
+    /// an empty scope <c>Collect</c> normalizes a genuine <c>self</c>
+    /// parameter's accesses and hands back a reconstructed tree, so every
+    /// division misses at once. Dropping that line here reports the corpus
+    /// modules that declare one.
+    /// </para>
+    /// <para>
+    /// EVALUATED divisions only. <c>BoundSites.Visit</c> reads an arm's
+    /// pattern for its binders and guards but never descends into it as an
+    /// expression, so a division written INSIDE a pattern — <c>Ready(4 / 2)</c>,
+    /// which the corpus has three of — is reached by reflection and not
+    /// collected, by design. The analyzer's own reflection walk still checks
+    /// those divisors; that divergence predates this gate and is reported
+    /// rather than fixed here.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void EveryDivision_TheReflectionWalkReaches_IsCollectedByTheBinderWalk()
+    {
+        var files = new[] { "examples", "stdlib", "probes", "samples" }
+            .Select(d => Path.Combine(GoldenFile.RepoRoot(), d))
+            .Where(Directory.Exists)
+            .SelectMany(d => Directory.GetFiles(d, "*.trulic", SearchOption.AllDirectories))
+            .ToList();
+        Assert.True(files.Count > 300, $"the corpus walk found {files.Count} files");
+
+        var divisions = 0;
+        var missed = new List<string>();
+        foreach (var file in files)
+        {
+            ModuleDecl module;
+            try { module = TrulicParser.Parse(File.ReadAllText(file)); }
+            catch { continue; }
+
+            var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, [module]);
+            foreach (var func in module.Declarations.OfType<FunctionDecl>())
+            {
+                if (func.Body is not { } body) continue;
+
+                var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var param in func.Params)
+                {
+                    if (string.Equals(param.Name, "self", StringComparison.Ordinal))
+                        scope["self"] = param.Type.Name;
+                }
+
+                var collected = BoundSites
+                    .Collect(body, scope, analysis, [], IsDivision)
+                    .Select(site => site.Node)
+                    .ToHashSet(ReferenceEqualityComparer.Instance);
+
+                foreach (var node in DescendEvaluated(body).Where(IsDivision))
+                {
+                    divisions++;
+                    if (!collected.Contains(node))
+                        missed.Add($"{Path.GetFileName(file)}:{func.Name} @ {node.Location}");
+                }
+            }
+        }
+
+        Assert.True(divisions > 0, "the sweep found no division to compare");
+        Assert.True(missed.Count == 0,
+            "Division(s) the reflection walk reaches that `BoundSites.Collect` does not return, "
+            + "so `DivisionGuardAnalyzer` reads no binders there and falls through to the "
+            + "parameter list: " + string.Join(", ", missed));
+    }
+
+    private static bool IsDivision(AstNode node) =>
+        node is BinaryExpr { Operator: "/" } or RoundedDivisionExpr;
+
+    /// <summary>
+    /// <see cref="Descend"/> minus the pattern edges — the walk that answers
+    /// "what code RUNS", which is the question the zero rule asks.
+    /// </summary>
+    private static IEnumerable<AstNode> DescendEvaluated(AstNode node)
+    {
+        yield return node;
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+            foreach (var deeper in DescendEvaluated(child))
+                yield return deeper;
     }
 
     // ---- Specification-block roots -------------------------------------------

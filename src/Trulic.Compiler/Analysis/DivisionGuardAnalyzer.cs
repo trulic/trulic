@@ -212,8 +212,20 @@ public static class DivisionGuardAnalyzer
             // the last write wins. They happen to share a scope today,
             // which is why nothing failed.
             var rebound = new Dictionary<AstNode, ISet<string>>(ByIdentity.Instance);
-            var noParameters = new Dictionary<string, string>(System.StringComparer.Ordinal);
-            foreach (var site in BoundSites.Collect(body, noParameters, analysis, [], IsDivision))
+            // Empty EXCEPT a declared `self`. `Collect` normalizes `self.<field>`
+            // whenever the base scope lacks the key, and `SelfFieldNormalizer`
+            // requires its callers to gate on `self` not being a real binding —
+            // a genuine `self: Order` parameter keeps its accesses. Violating
+            // that hands every consumer on this path a rewritten tree: the
+            // sites come back off a reconstruction, every identity key misses,
+            // and a `self`-using function drew a false TRULIC2053.
+            var walkScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
+            foreach (var param in func.Params)
+            {
+                if (string.Equals(param.Name, "self", System.StringComparison.Ordinal))
+                    walkScope["self"] = param.Type.Name;
+            }
+            foreach (var site in BoundSites.Collect(body, walkScope, analysis, [], IsDivision))
                 rebound[site.Node] = site.Binders;
 
             return new DivisorTypes(parameters, rebound);

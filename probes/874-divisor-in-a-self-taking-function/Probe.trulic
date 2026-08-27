@@ -1,0 +1,26 @@
+module Probe.DivisorInASelfTakingFunction
+
+// #874 review. The zero rule reads the binders at a division out of
+// `BoundSites.Collect`, and walked with an EMPTY base scope. `Collect`
+// normalizes `self.<field>` whenever the scope lacks the key, so a function
+// declaring a genuine `self` parameter got a reconstructed tree back: every
+// site came off a different graph, no division matched, and the rule fell
+// through to the parameter list and demanded a guard over a `Uuid` — one
+// `check b != 0` cannot express, since that comparison is TRULIC2116.
+//
+// The division itself is not legal — no rule refuses `Decimal / Uuid`, so it
+// reaches Roslyn — and that is why the status is an invariant violation rather
+// than clean. What the probe pins is WHICH answer the author gets: before the
+// fix, a TRULIC2053 naming a guard with no legal spelling; after it, the host
+// error the pair has always earned.
+shape Sh {
+  Amount: Decimal
+}
+
+pure UsesSelf(self: Sh, b: Uuid): Decimal
+  verify "a self-taking function divides" {
+    (Sh { Amount: 10.0 }, "11111111-1111-1111-1111-111111111111") == 10.0
+  }
+{
+  return self.Amount / b;
+}
