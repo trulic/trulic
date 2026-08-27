@@ -278,9 +278,9 @@ public class MutationWorkflowHonestyTests
     /// The published badge is a claim about the whole mutable tree, made on a
     /// surface that has to exist, so it is published only by a run that measured
     /// the whole mutable tree AND has somewhere to write the result. The cross is
-    /// derived from its three axes and the expectation is one rule over them, so
-    /// a value added to any axis crosses everything already there with nothing to
-    /// list here.
+    /// derived from its axes and the expectation is one rule over them, so a
+    /// value added to any of them crosses everything already there with nothing
+    /// to list here.
     /// </summary>
     /// <remarks>
     /// Both the failure and the badge are asserted per cell: a script that failed
@@ -289,7 +289,7 @@ public class MutationWorkflowHonestyTests
     /// </remarks>
     [Theory]
     [MemberData(nameof(EveryRun))]
-    public void ARun_PublishesOnlyWhenEveryShardMeasured(
+    public void ARun_PublishesOnlyWhenItLostNothing(
         string matrixResult, ShardReports reports, ReadmeMarkers markers)
     {
         var publishes = matrixResult == "success"
