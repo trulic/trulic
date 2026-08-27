@@ -20,9 +20,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </para>
 /// <para>
 /// The type axis is DERIVED from the scalar ABI. A scalar that gains an ABI row
-/// crosses every operator here automatically. The EXPECTED side is written down
-/// below, in this file, so the two sides come from different places. Reading the
-/// same policy on both would assert a tautology.
+/// crosses every operator here automatically. The EXPECTED side is written
+/// down in the TEST layer — <see cref="Documented"/> and <see cref="Sample"/>
+/// here, the guardable divisors in
+/// <see cref="OperandTypeGrid.GuardableDivisorsByTheLanguage"/> so the sibling
+/// grid reads the same one name — so the two sides come from different places.
+/// Reading the production policy on both would assert a tautology.
 /// </para>
 /// <para>
 /// The expected side is a RULE rather than an enumeration, so the cells a new

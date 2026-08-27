@@ -1,3 +1,4 @@
+using System;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -411,25 +412,69 @@ public class DivisionGuardAnalyzerTests
 
     /// <summary>
     /// A governed non-numeric parameter needs no zero guard (#789), and the
-    /// decline reads the divisor's declared type. A <c>let</c> that rebinds the
-    /// parameter's NAME makes that declaration the wrong answer, so the binder
-    /// drops the name and the guard stays required.
+    /// decline reads the divisor's declared type. The BINDER KIND that rebinds
+    /// the parameter's name is the axis: each value makes that declaration the
+    /// wrong answer at the division, and the guard must stay required.
+    /// <para>
+    /// The arm row is the one that was reachable end-to-end — clean analysis,
+    /// compiling C# and a green verify row over an unguarded division
+    /// (<c>probes/789-divisor-shadowed-by-an-arm-binder</c>). The <c>let</c>
+    /// row is masked by a separate emit defect, so it pins the rule and not
+    /// the bug.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("let", """
+        module Test.Div
+        pure Ratio(a: Decimal, b: DateTime, n: Integer): Decimal
+        {
+          let b = n;
+          return a / b;
+        }
+        """)]
+    [InlineData("match-arm", """
+        module Test.Div
+        union Payload {
+          Ready(Amount: Decimal)
+          Missing
+        }
+        pure Ratio(a: Decimal, b: DateTime, p: Payload): Decimal
+        {
+          return match p {
+            Ready(b) => a / b
+            Missing => 0.0
+          };
+        }
+        """)]
+    public void ADivisorRebound_ByAnyBinderKind_StillNeedsAGuard(string kind, string source)
+    {
+        var d = Assert.Single(Analyze(source));
+
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code);
+        Assert.True(d.Message.Contains("`b`", StringComparison.Ordinal),
+            $"The {kind} binder rebinds `b` at the division, so the guard is required there.");
+    }
+
+    /// <summary>
+    /// The decline is asked per SITE. A binder that rebinds the name somewhere
+    /// the division cannot see leaves the parameter's type standing — reading
+    /// it function-wide demanded a guard no author can write here, because
+    /// <c>b != 0</c> over a <c>DateTime</c> is TRULIC2116.
     /// </summary>
     [Fact]
-    public void ADivisorShadowingANonNumericParameter_StillNeedsAGuard()
+    public void ADivisorReboundInASiblingScope_KeepsItsParameterType()
     {
-        var diags = Analyze("""
+        Assert.Empty(Analyze("""
             module Test.Div
             pure Ratio(a: Decimal, b: DateTime, n: Integer): Decimal
             {
-              let b = n;
+              if (n > 0) {
+                let b = n;
+                let unused = b;
+              }
               return a / b;
             }
-            """);
-
-        var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code);
-        Assert.Contains("`b`", d.Message);
+            """));
     }
 
     [Fact]

@@ -156,8 +156,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `OperandTypeGridTests` the `accepted` family moves 1870 → 1054: 816
   verify-row equality cells that used to analyse cleanly AND emit-compile now
   refuse, and 126 cells that used to reach the host as CS1503 / CS0030 / CS0411
-  are refused in Trulic vocabulary instead. Sibling aliases keep `TRULIC2093`,
-  which says the sharper thing about them.
+  are refused in Trulic vocabulary instead. The last 3 of the 945 leave
+  `literal-target-typed` (32 → 29): a bare `Decimal` literal against an
+  `Int32`, `Int64` or `Integer` result, which a fractional literal does not
+  spell. Sibling aliases keep `TRULIC2093`, which says the sharper thing about
+  them.
 
   **The zero rule moved with it.** A `check b != 0` guard over a governed
   non-numeric divisor is itself a mismatched equality, so `TRULIC2053` now

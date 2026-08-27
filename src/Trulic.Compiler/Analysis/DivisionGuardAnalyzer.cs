@@ -44,7 +44,10 @@ public static class DivisionGuardAnalyzer
         if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
 
         var diagnostics = new List<Diagnostic>();
-        var analysis = ModuleAnalysis.Build(module, allModules);
+        // The binder tier is all this reads: `BindersUnder` walks scope and
+        // binders and never asks a call for its return type. The full build
+        // indexes those on every module for nothing.
+        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
             if (func.Body is not { } body)
@@ -125,13 +128,13 @@ public static class DivisionGuardAnalyzer
             case BinaryExpr { Operator: "/" } div:
                 WalkExpr(div.Left, facts, diagnostics, divisors);
                 WalkExpr(div.Right, facts, diagnostics, divisors);
-                CheckDivisor(div.Right, facts, diagnostics, divisors);
+                CheckDivisor(div, div.Right, facts, diagnostics, divisors);
                 break;
             case RoundedDivisionExpr rd:
                 WalkExpr(rd.Left, facts, diagnostics, divisors);
                 WalkExpr(rd.Right, facts, diagnostics, divisors);
                 if (rd.Increment is { } inc) WalkExpr(inc, facts, diagnostics, divisors);
-                CheckDivisor(rd.Right, facts, diagnostics, divisors);
+                CheckDivisor(rd, rd.Right, facts, diagnostics, divisors);
                 break;
             case IfExpr ife:
                 WalkExpr(ife.Condition, facts, diagnostics, divisors);
@@ -146,12 +149,13 @@ public static class DivisionGuardAnalyzer
     }
 
     private static void CheckDivisor(
-        AstNode divisor, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, DivisorTypes divisors)
+        AstNode division, AstNode divisor, IReadOnlyList<AstNode> facts,
+        List<Diagnostic> diagnostics, DivisorTypes divisors)
     {
         // The zero rule is for NUMERIC division. A governed non-numeric divisor
         // cannot be "zero" in that sense — temporal / scalar-equality rules own
         // those sites, and requiring `b != 0` would stack a second cause (#789).
-        if (divisors.IsKnownNonNumeric(divisor))
+        if (divisors.IsKnownNonNumeric(division, divisor))
             return;
 
         if (ProvesNonZero(divisor, facts))
@@ -171,38 +175,64 @@ public static class DivisionGuardAnalyzer
     }
 
     /// <summary>
-    /// The parameters whose declared type answers for a bare divisor name. The
-    /// decline below asserts a positive claim — this divisor needs no guard —
-    /// so a name the binder rebinds under the body is dropped rather than
-    /// answered from the parameter's declaration, which is the wrong type at
-    /// the division.
-    /// `DivisionGuardAnalyzerTests.ADivisorShadowingANonNumericParameter_StillNeedsAGuard`
-    /// is the measurement.
+    /// Which names the binder rebinds AT each division, so a bare divisor name
+    /// is read where it is written. The decline below asserts a positive claim
+    /// — this divisor needs no guard — and neither direction of a wrong answer
+    /// is safe: a missed shadow drops the guard on a divisor that can be zero,
+    /// and a shadow read where there is none demands a guard the author cannot
+    /// write, since `b != 0` over a governed non-numeric is TRULIC2116. So the
+    /// question is asked per SITE and never once per function.
+    /// <para>
+    /// The walk carries an EMPTY base scope, which is what makes
+    /// <see cref="BoundSite.Binders"/> answer it: that set holds the root's own
+    /// scope as well as the enclosing binders, so seeding it with the
+    /// parameters would put every parameter into every answer. Emptied, it is
+    /// exactly the `let`, lambda, match-arm and table-row names enclosing the
+    /// division. It is also SYNTACTIC, where
+    /// <see cref="BoundSite.Scope"/> drops an arm binding whose payload type
+    /// will not resolve and reports the parameter's type in its place — the
+    /// wrong answer, with nothing to distinguish it from a right one.
+    /// `DivisionGuardAnalyzerTests` crosses the binder kinds and
+    /// `probes/789-divisor-shadowed-by-an-arm-binder` pins the reachable one.
+    /// </para>
     /// </summary>
-    private readonly record struct DivisorTypes(IReadOnlyDictionary<string, string> ByName)
+    private readonly record struct DivisorTypes(
+        IReadOnlyDictionary<string, string> Parameters,
+        IReadOnlyDictionary<SourceLocation, ISet<string>> ReboundAt)
     {
         public static DivisorTypes Of(FunctionDecl func, Block body, ModuleAnalysis analysis)
         {
-            var declared = new Dictionary<string, string>(System.StringComparer.Ordinal);
+            var parameters = new Dictionary<string, string>(System.StringComparer.Ordinal);
             foreach (var param in func.Params)
-                declared[param.Name] = param.Type.Name;
+                parameters[param.Name] = param.Type.Name;
 
-            foreach (var rebound in BoundSites.BindersUnder(body, declared, analysis))
-                declared.Remove(rebound);
+            var rebound = new Dictionary<SourceLocation, ISet<string>>();
+            var noParameters = new Dictionary<string, string>(System.StringComparer.Ordinal);
+            foreach (var site in BoundSites.Collect(body, noParameters, analysis, [], IsDivision))
+                rebound[site.Node.Location] = site.Binders;
 
-            return new DivisorTypes(declared);
+            return new DivisorTypes(parameters, rebound);
         }
 
+        private static bool IsDivision(AstNode node) =>
+            node is BinaryExpr { Operator: "/" } or RoundedDivisionExpr;
+
         /// <summary>
-        /// A divisor whose declared type is a governed non-numeric scalar — the
-        /// civil / temporal grid's `b: DateTime` and friends. Aliases and
-        /// untyped expressions decline (keep requiring a guard).
+        /// A divisor whose declared type at THIS division is a governed
+        /// non-numeric scalar — the civil / temporal grid's `b: DateTime` and
+        /// friends. Aliases and untyped expressions decline (keep requiring a
+        /// guard), as does any name the binder rebinds here.
         /// </summary>
-        public bool IsKnownNonNumeric(AstNode divisor) =>
-            divisor is IdentifierExpr id
-            && ByName.TryGetValue(id.Name, out var name)
-            && ScalarSlotFit.Governs(name, name)
-            && !ScalarSlotFit.IsNumeric(name);
+        public bool IsKnownNonNumeric(AstNode division, AstNode divisor)
+        {
+            if (divisor is not IdentifierExpr id) return false;
+            if (!ReboundAt.TryGetValue(division.Location, out var rebound)) return false;
+            if (rebound.Contains(id.Name)) return false;
+
+            return Parameters.TryGetValue(id.Name, out var name)
+                && ScalarSlotFit.Governs(name, name)
+                && !ScalarSlotFit.IsNumeric(name);
+        }
     }
 
     // -------------------------------------------------------------------------

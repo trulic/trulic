@@ -750,13 +750,46 @@ public class ScalarSlotFitTests
     /// which is what lets <c>OperandTypeGridTests.RowOperator</c> read a pair
     /// the written table omits as a refusal rather than a decline. A name that
     /// reached the axis without an ABI row would make that reading wrong.
+    /// <para>
+    /// The expected side is WRITTEN DOWN. <c>ScalarSlotFit.GovernedNames</c>
+    /// and <c>OperandTypeGrid.Names</c> are both
+    /// <c>CommonEmitter.HostMappedScalarNames</c>, so asserting one against the
+    /// other compares a set with itself and cannot fail on the drift this test
+    /// names.
+    /// </para>
     /// </summary>
     [Fact]
     public void TheEqualityAxis_IsExactlyTheGovernedVocabulary()
     {
+        string[] governed =
+        [
+            "Boolean", "Bytes", "CalendarDuration", "Date", "DateTime", "DayOfWeek",
+            "Decimal", "Duration", "Instant", "Int32", "Int64", "Integer",
+            "String", "Time", "Uuid", "Zone",
+        ];
+
         Assert.Equal(
-            OperandTypeGrid.Names.OrderBy(n => n, StringComparer.Ordinal).ToList(),
-            ScalarSlotFit.GovernedNames.OrderBy(n => n, StringComparer.Ordinal).ToList());
+            governed,
+            ScalarSlotFit.GovernedNames.OrderBy(n => n, StringComparer.Ordinal).ToArray());
+        Assert.Equal(
+            governed,
+            OperandTypeGrid.Names.OrderBy(n => n, StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>
+    /// The remedy takes the article its type name's first sound wants. Without
+    /// this the wording is unpinned: replacing the rule with a constant "a"
+    /// leaves every other assertion in the suite green.
+    /// </summary>
+    [Theory]
+    [InlineData("Integer", "Decimal", "an `Integer`")]
+    [InlineData("Instant", "Duration", "an `Instant`")]
+    [InlineData("Decimal", "Int32", "a `Decimal`")]
+    [InlineData("Uuid", "String", "a `Uuid`")]
+    public void TheRemedy_TakesTheArticleItsNameWants(
+        string value, string slot, string expected)
+    {
+        Assert.Contains(expected, ScalarSlotFit.Remedy(value, slot), StringComparison.Ordinal);
     }
 
     /// <summary>
