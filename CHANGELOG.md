@@ -137,6 +137,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed (breaking)
 
+- **`==` / `!=` take identical declared bases** (#789, `TRULIC2116`). The
+  emitter lowers every equality through `TrulicEquality.AreEqual<T>`, and two
+  operand types left `T` with no inference — so a mismatched pair analysed
+  cleanly and reached the author as CS0411, naming a C# helper nothing in the
+  source spells. Equality now admits identical declared bases only, after alias
+  peel. §3.1's numeric widenings are a SLOT rule and do not apply here, so
+  `Integer == Int64`, `Integer == Decimal` and `Int32 == Integer` are refused:
+  widen into one typed slot or an annotated `let`, then compare.
+
+  **A bare literal is not one of the two operands the rule reads.** It
+  target-types against the other side exactly as it does at a slot, so
+  `price == 0` over a `Decimal` and the `check n != 0` guard over an `Int32`
+  divisor stay legal. A whole number spells any numeric base and a fractional
+  one spells only `Decimal`.
+
+  **What the break costs, measured rather than estimated.** In
+  `OperandTypeGridTests` the `accepted` family moves 1870 → 1054: 816
+  verify-row equality cells that used to analyse cleanly AND emit-compile now
+  refuse, and 126 cells that used to reach the host as CS1503 / CS0030 / CS0411
+  are refused in Trulic vocabulary instead. Sibling aliases keep `TRULIC2093`,
+  which says the sharper thing about them.
+
+  **The zero rule moved with it.** A `check b != 0` guard over a governed
+  non-numeric divisor is itself a mismatched equality, so `TRULIC2053` now
+  declines such a divisor rather than demanding a guard no author can write —
+  4,116 → 4,380 cells in `TemporalArithmeticGridTests`' `undefined-temporal`
+  family, with the same 264 leaving `undefined-temporal-unguarded-division`.
+  Every one of those divisions is refused by the operand-pair rule anyway, so
+  the change removes a second code rather than a check.
+
 - **Contract Rejection Obligations fail the build** (#859, closes #797's
   acceptance criterion). `TRULIC3002` — a rejection kind a rule can produce with
   no `verify` row producing it — was a warning at all three sites that raise it:
