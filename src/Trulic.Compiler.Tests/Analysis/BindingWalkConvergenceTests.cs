@@ -8,6 +8,8 @@ using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 using Xunit;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -138,6 +140,124 @@ public class BindingWalkConvergenceTests
             + "and are not allow-listed (a node nested in them would be a SILENT PASS for every "
             + "consumer of the binder). Add a case to the walker, or an entry to AllowedWithoutCase "
             + "with a reason: " + string.Join(", ", unaccounted));
+    }
+
+    // ---- Arm-pattern binder readers ------------------------------------------
+
+    /// <summary>
+    /// Every SPELLING an arm pattern has, and the name each one binds. The
+    /// axis is pattern FORM rather than AST node type, because the defect this
+    /// gate exists for was a node kind no reader knew about: a gate keyed on
+    /// the types a reader already dispatches cannot see the one it is missing.
+    /// <para>
+    /// <c>Some(v)</c> parses to its own <c>SomeExpr</c> node rather than a call
+    /// over <c>Some</c>, and <c>ExpressionTypes.ArmBoundNames</c> and
+    /// <c>ArmBindingPositions</c> — two switches over one question — knew only
+    /// call shapes. The binder was invisible to every consumer that asks what
+    /// an arm binds, while <c>BoundSites</c>, <c>SelfFieldNormalizer</c> and
+    /// <c>MatchBindingShadowRenamer</c> each carried a case for it. It cost a
+    /// false TRULIC2002 on legal code (#725) and a divisor that escaped the
+    /// zero rule (#874 review).
+    /// </para>
+    /// <para>
+    /// Behavioural on purpose: the arm body REFERENCES the bound name, so a
+    /// reader that cannot see the binder fails with an undefined reference
+    /// rather than by disagreeing with another accessor. This axis reaches
+    /// <c>ArmBoundNames</c>; <c>TheTwoArmBinderReaders_DispatchOnTheSameNodeKinds</c>
+    /// is what reaches <c>ArmBindingPositions</c>, whose <c>SomeExpr</c> case
+    /// no program can exercise yet — <c>MatchArmSubsumption.VariantName</c>
+    /// has no case for the kind, so it returns before the positions are read.
+    /// </para>
+    /// </summary>
+    public static TheoryData<string, string, string> ArmPatternSpellings()
+    {
+        var data = new TheoryData<string, string, string>();
+        // form id, the subject's declared type, the arm pattern
+        data.Add("positional-variant", "Wrapper", "Wrapped(v)");
+        data.Add("named-variant", "Wrapper", "Wrapped { V: v }");
+        data.Add("qualified-variant", "Wrapper", "Wrapper.Wrapped(v)");
+        data.Add("option-some", "Option<Decimal>", "Some(v)");
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ArmPatternSpellings))]
+    public void EveryArmPatternSpelling_BindsItsPayloadWhereBindersAreRead(
+        string form, string subject, string pattern)
+    {
+        var other = string.Equals(subject, "Wrapper", StringComparison.Ordinal)
+            ? "Empty"
+            : "None";
+        var module = TrulicParser.Parse($$"""
+            module Test.ArmBinders
+
+            union Wrapper {
+              Wrapped(V: Decimal)
+              Empty
+            }
+
+            pure Read(w: {{subject}}): Decimal
+            {
+              return match w {
+                {{pattern}} => v
+                {{other}} => 0.0
+              };
+            }
+            """);
+
+        var undefined = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UndefinedSymbol)
+            .ToList();
+
+        Assert.True(undefined.Count == 0,
+            $"The `{form}` arm pattern `{pattern}` binds `v`, but a reader of "
+            + "arm binders cannot see it — `v` is reported undefined in the arm body. "
+            + "Both `ExpressionTypes.ArmBoundNames` and `ArmBindingPositions` need a case "
+            + "for this pattern's node kind; they are two switches over one question and a "
+            + "kind missing from either is invisible to every consumer.\n"
+            + string.Join("\n", undefined.Select(d => $"{d.Code}: {d.Message}")));
+    }
+
+    /// <summary>
+    /// Every pattern kind that BINDS a name is also one that can TYPE it.
+    /// <c>ArmBoundNames</c> and <c>ArmBindingPositions</c> are two switches
+    /// over one question, and a kind in the first but not the second binds a
+    /// name nothing resolves a payload for — the quieter half of the defect
+    /// above. Read out of the IL of each method separately, so the two sides
+    /// come from different places.
+    /// <para>
+    /// Containment, not equality: <c>ArmBindingPositions</c> also dispatches
+    /// <c>IdentifierExpr</c> inline, where <c>ArmBoundNames</c> reaches the
+    /// same case through the shared <c>BinderNames</c> helper. That asymmetry
+    /// is structural and says nothing about which patterns either understands.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheTwoArmBinderReaders_DispatchOnTheSameNodeKinds()
+    {
+        // Both are iterators: the switch lives in the compiler-generated state
+        // machine's MoveNext, not the stub method body.
+        var names = DispatchedTypes(IteratorMoveNext(typeof(ExpressionTypes), "ArmBoundNames"));
+        var positions =
+            DispatchedTypes(IteratorMoveNext(typeof(ExpressionTypes), "ArmBindingPositions"));
+
+        // Not vacuous: if IL reflection stops seeing either switch, both sets
+        // collapse and a containment check would pass on nothing. `SomeExpr`
+        // is named because it is the kind that was missing, and because
+        // containment alone cannot notice a kind absent from BOTH readers.
+        Assert.Contains(typeof(CallExpr), names);
+        Assert.Contains(typeof(SomeExpr), names);
+
+        var binds = names.Select(t => t.Name).OrderBy(x => x, StringComparer.Ordinal).ToList();
+        var types = positions.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+        var unTypeable = binds.Where(x => !types.Contains(x)).ToList();
+
+        Assert.True(unTypeable.Count == 0,
+            "Pattern kind(s) `ArmBoundNames` binds a name for, which "
+            + "`ArmBindingPositions` cannot resolve a payload position for — the name binds "
+            + "and nothing types it: " + string.Join(", ", unTypeable)
+            + $".\nArmBoundNames=[{string.Join(",", binds)}] "
+            + $"ArmBindingPositions=[{string.Join(",", types.OrderBy(x => x, StringComparer.Ordinal))}]");
     }
 
     // ---- Specification-block roots -------------------------------------------
