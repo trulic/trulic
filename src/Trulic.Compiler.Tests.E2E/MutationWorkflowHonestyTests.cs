@@ -73,6 +73,21 @@ public class MutationWorkflowHonestyTests
         <!-- mutation-shards:end -->
         """;
 
+    /// <summary>
+    /// The same two pairs, threaded through one another. Every marker is present
+    /// and every pair is well ordered; only their spans overlap.
+    /// </summary>
+    private const string InterleavedFixture = """
+        # Fixture
+
+        <!-- mutation-score:start -->
+        (no badge yet)
+        <!-- mutation-shards:start -->
+        (no table yet)
+        <!-- mutation-score:end -->
+        <!-- mutation-shards:end -->
+        """;
+
     // ---- The workflow hands the script the truth -----------------------------
 
     /// <summary>
@@ -235,12 +250,13 @@ public class MutationWorkflowHonestyTests
     private static readonly string[] MatrixVerdicts = ["success", "failure", "cancelled", "skipped", ""];
 
     /// <summary>
-    /// Which halves of the README's marker pairs survive. The surface is an axis
-    /// of its own — a run can measure the whole tree perfectly and have nowhere
-    /// to write the result — and it is an axis of four, because a marker is a
-    /// PAIR and each half can go on its own. A rewrite spans start to end, so a
-    /// pair missing either half accepts nothing, which the aggregate must treat
-    /// as no surface rather than as a surface it wrote to.
+    /// What became of the README's marker pairs. The surface is an axis of its
+    /// own — a run can measure the whole tree perfectly and have nowhere to
+    /// write the result — and its values are the ways a pair stops being
+    /// writable: a rewrite spans one pair's start to its end, so a half can go,
+    /// an order can reverse, and two pairs can run through each other. Each
+    /// leaves markers in the file that accept no substitution, which the
+    /// aggregate must treat as no surface rather than as one it wrote to.
     /// </summary>
     public enum ReadmeMarkers
     {
@@ -264,11 +280,21 @@ public class MutationWorkflowHonestyTests
         BothPairsReversed,
 
         /// <summary>
-        /// One pair is reversed and the other is not, which is the worst of
-        /// these: the run rewrites the surviving block, exits 0, and the commit
-        /// step pushes a refreshed shard table beside a stale badge.
+        /// One pair is reversed and the other is not: the run rewrites the
+        /// surviving block, exits 0, and the commit step pushes a refreshed
+        /// shard table beside a stale badge.
         /// </summary>
         OnePairReversed,
+
+        /// <summary>
+        /// Both pairs are well ordered and run through each other. Each matches
+        /// on its own, so a per-pair check passes — but the writes run in
+        /// sequence over one text, so rewriting the outer pair swallows the
+        /// inner pair's markers and the second substitution then matches
+        /// nothing. Same published-half-a-badge outcome, reached by a shape no
+        /// per-pair question can see.
+        /// </summary>
+        PairsInterleaved,
     }
 
     public static TheoryData<string, ShardReports, ReadmeMarkers> EveryRun()
@@ -302,7 +328,7 @@ public class MutationWorkflowHonestyTests
     [Fact]
     public void TheCross_CoversEveryCombinationOfItsAxes()
     {
-        const int Cells = 120;
+        const int Cells = 140;
 
         Assert.True(
             EveryRun().Count == Cells,
@@ -502,6 +528,7 @@ public class MutationWorkflowHonestyTests
             ReadmeMarkers.BothPairsReversed =>
                 Reversed(Reversed(ReadmeFixture, "mutation-score"), "mutation-shards"),
             ReadmeMarkers.OnePairReversed => Reversed(ReadmeFixture, "mutation-score"),
+            ReadmeMarkers.PairsInterleaved => InterleavedFixture,
             _ => throw new ArgumentOutOfRangeException(nameof(markers)),
         };
 

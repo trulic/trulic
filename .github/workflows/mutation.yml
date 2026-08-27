@@ -218,20 +218,31 @@ jobs:
           # The surface this run publishes to, read before the decision rather
           # than inside it. A badge with nowhere to go is a run that publishes
           # nothing and says nothing, which is the state this job exists to end.
-          # Asked as the rewrite below asks it: does this pair accept a
-          # substitution? Presence of both halves is not the question — a pair
-          # whose halves are reversed is present and matches nothing, and a
-          # rewrite that matches nothing writes nothing while looking like a
-          # publication. One predicate, used by the check and by the write.
+          # Asked as the rewrite below asks it, over the text the rewrite reads.
+          # Presence of both halves is not the question: a pair whose halves are
+          # reversed is present and matches nothing. Neither is matching alone —
+          # the writes below run in SEQUENCE, so the second sees what the first
+          # returned, and two spans that overlap cannot both survive. Rewriting
+          # one would swallow the other's markers and publish half a badge.
           MARKERS = ("mutation-score", "mutation-shards")
 
           def marker_pair(marker):
               return rf"(<!-- {marker}:start -->).*?(<!-- {marker}:end -->)"
 
+          def overlaps(a, b):
+              return a[0] < b[1] and b[0] < a[1]
+
           with open("README.md", encoding="utf-8") as fh:
               readme = fh.read()
+          spans = {}
+          for m in MARKERS:
+              found = re.search(marker_pair(m), readme, flags=re.S)
+              if found:
+                  spans[m] = found.span()
           absent_markers = [
-              m for m in MARKERS if not re.search(marker_pair(m), readme, flags=re.S)]
+              m for m in MARKERS
+              if m not in spans
+              or any(o != m and overlaps(spans[m], spans[o]) for o in spans)]
 
           baseline = os.environ.get("BASELINE_RESULT", "")
           if baseline != "success":
@@ -246,9 +257,9 @@ jobs:
                   "(e.g. an Actions billing/runner outage)")
           if absent_markers:
               faults["readme-markers"] = (
-                  "the README carries no block the "
-                  + ", ".join(absent_markers)
-                  + " markers open and close, so this run has nowhere to publish to")
+                  "this run cannot write through the " + ", ".join(absent_markers)
+                  + " markers — each opens no block of its own, or its block runs "
+                  "through another's, so there is nowhere to publish to")
 
           lines = ["# Mutation baseline (aggregated, unit suite)", ""]
           if score is not None:
@@ -314,8 +325,10 @@ jobs:
 
               # Both blocks live in the README; rewrite each in one pass. A function
               # replacement keeps the payload literal (no backreference escaping).
-              # Every substitution here matches: the check above ran this exact
-              # pattern over this exact text and refused the run if it did not.
+              # Each substitution here matches the block the check above measured:
+              # it ran this pattern over this text and refused the run unless both
+              # spans matched and lay clear of each other, so neither pass moves
+              # the text the other is about to read.
               for marker, payload in (("mutation-score", badge), ("mutation-shards", table)):
                   readme = re.sub(
                       marker_pair(marker),
