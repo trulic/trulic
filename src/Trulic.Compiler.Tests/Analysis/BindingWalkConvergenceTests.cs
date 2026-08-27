@@ -162,7 +162,12 @@ public class BindingWalkConvergenceTests
     /// <para>
     /// Behavioural on purpose: the arm body REFERENCES the bound name, so a
     /// reader that cannot see the binder fails with an undefined reference
-    /// rather than by disagreeing with another accessor. This axis reaches
+    /// rather than by disagreeing with another accessor. The arm is
+    /// BLOCK-BODIED, and that is the whole gate: a single-expression arm
+    /// resolves the name by another route and stays green with the binder
+    /// reader blind, which is what `probes/725-option-block-arm-binding`
+    /// separates. Written with `=> v` this theory passed with the defect
+    /// present. This axis reaches
     /// <c>ArmBoundNames</c>; <c>TheTwoArmBinderReaders_DispatchOnTheSameNodeKinds</c>
     /// is what reaches <c>ArmBindingPositions</c>, whose <c>SomeExpr</c> case
     /// no program can exercise yet — <c>MatchArmSubsumption.VariantName</c>
@@ -198,9 +203,11 @@ public class BindingWalkConvergenceTests
 
             pure Read(w: {{subject}}): Decimal
             {
-              return match w {
-                {{pattern}} => v
-                {{other}} => 0.0
+              match w {
+                {{pattern}} => {
+                  return v;
+                }
+                {{other}} => return 0.0
               };
             }
             """);
