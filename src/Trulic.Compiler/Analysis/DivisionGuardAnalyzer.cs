@@ -198,7 +198,7 @@ public static class DivisionGuardAnalyzer
     /// </summary>
     private readonly record struct DivisorTypes(
         IReadOnlyDictionary<string, string> Parameters,
-        IReadOnlyDictionary<SourceLocation, ISet<string>> ReboundAt)
+        IReadOnlyDictionary<AstNode, ISet<string>> ReboundAt)
     {
         public static DivisorTypes Of(FunctionDecl func, Block body, ModuleAnalysis analysis)
         {
@@ -206,12 +206,27 @@ public static class DivisionGuardAnalyzer
             foreach (var param in func.Params)
                 parameters[param.Name] = param.Type.Name;
 
-            var rebound = new Dictionary<SourceLocation, ISet<string>>();
+            // Keyed by node IDENTITY. `SourceLocation` is a line/column
+            // record and `AstNode` a record too, so both compare by value:
+            // every chained `a / b / c` puts two divisions on one key and
+            // the last write wins. They happen to share a scope today,
+            // which is why nothing failed.
+            var rebound = new Dictionary<AstNode, ISet<string>>(ByIdentity.Instance);
             var noParameters = new Dictionary<string, string>(System.StringComparer.Ordinal);
             foreach (var site in BoundSites.Collect(body, noParameters, analysis, [], IsDivision))
-                rebound[site.Node.Location] = site.Binders;
+                rebound[site.Node] = site.Binders;
 
             return new DivisorTypes(parameters, rebound);
+        }
+
+        /// <summary>Reference identity. netstandard2.0 has no
+        /// <c>ReferenceEqualityComparer</c>.</summary>
+        private sealed class ByIdentity : IEqualityComparer<AstNode>
+        {
+            public static readonly ByIdentity Instance = new();
+            public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+            public int GetHashCode(AstNode obj) =>
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
         }
 
         private static bool IsDivision(AstNode node) =>
@@ -226,7 +241,7 @@ public static class DivisionGuardAnalyzer
         public bool IsKnownNonNumeric(AstNode division, AstNode divisor)
         {
             if (divisor is not IdentifierExpr id) return false;
-            if (!ReboundAt.TryGetValue(division.Location, out var rebound)) return false;
+            if (!ReboundAt.TryGetValue(division, out var rebound)) return false;
             if (rebound.Contains(id.Name)) return false;
 
             return Parameters.TryGetValue(id.Name, out var name)

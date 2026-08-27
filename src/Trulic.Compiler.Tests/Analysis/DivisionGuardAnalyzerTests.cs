@@ -416,11 +416,12 @@ public class DivisionGuardAnalyzerTests
     /// the parameter's name is the axis: each value makes that declaration the
     /// wrong answer at the division, and the guard must stay required.
     /// <para>
-    /// The arm row is the one that was reachable end-to-end — clean analysis,
-    /// compiling C# and a green verify row over an unguarded division
-    /// (<c>probes/789-divisor-shadowed-by-an-arm-binder</c>). The <c>let</c>
-    /// row is masked by a separate emit defect, so it pins the rule and not
-    /// the bug.
+    /// The arm and lambda rows were both reachable end-to-end — clean
+    /// analysis, compiling C# and a green verify row over an unguarded
+    /// division (<c>probes/789-divisor-shadowed-by-an-arm-binder</c> pins the
+    /// arm). The <c>let</c> row is masked by a separate emit defect, so it
+    /// pins the rule and not the bug. A table row is masked by a false
+    /// TRULIC2107 and is not crossed; that is the sub-cube this drops.
     /// </para>
     /// </summary>
     [Theory]
@@ -444,6 +445,13 @@ public class DivisionGuardAnalyzerTests
             Ready(b) => a / b
             Missing => 0.0
           };
+        }
+        """)]
+    [InlineData("lambda", """
+        module Test.Div
+        pure Ratios(a: Decimal, b: DateTime, xs: List<Decimal>): List<Decimal>
+        {
+          return xs.map(b => a / b);
         }
         """)]
     public void ADivisorRebound_ByAnyBinderKind_StillNeedsAGuard(string kind, string source)
