@@ -609,8 +609,17 @@ jobs:
   # This job carries NO draft guard, deliberately, and MUST be a required status
   # check. GitHub counts a skipped job as satisfying a required check, so every
   # guarded job above is green on a draft having run nothing; this is the only
-  # pre-merge check that reports a real result on every push. The name-prefix
-  # filter picks up a new Workflow*Tests class without an edit here.
+  # pre-merge check that reports a real result on every push.
+  #
+  # The filter below is a SUBSTRING over the fully-qualified name, not a name
+  # prefix. A class is selected when its own name carries Workflow, and so is a
+  # single method whose name does, without its siblings — which is why two
+  # methods of MutationBlindSpotMapTests run here and its others do not.
+  # Selection by method name is the fragile half: it lapses in silence on a
+  # rename, taking a claim out of this job while every suite stays green. A
+  # class that must stay selected therefore pins its own membership against this
+  # filter rather than trusting its name; MutationThresholdWorkflowTests is the
+  # shape.
   workflow-gates:
     runs-on: ubuntu-latest
 

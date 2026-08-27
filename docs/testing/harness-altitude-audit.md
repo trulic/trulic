@@ -9,46 +9,98 @@ conveniently at function-parameter level. Two soundness defects (a false
 `Verified` and a spurious `Failed`) were invisible to it and surfaced the
 moment a pipeline-level fixture (`MatchExhaustivenessPipelineTests`) existed.
 
-**Why altitude matters here specifically** (corrected in review — the original
-draft claimed an analyzed-AST shape gap that does not exist): production runs
+This is the **wrong altitude** axis of
+[the unfalsifiable-surface taxonomy](unfalsifiable-surface-taxonomy.md). Ask its
+question of every row below; AGENTS.md § Testing guidelines states it.
+
+**Why altitude matters here specifically.** Production runs
 `SemanticAnalyzer.Analyze` and **aborts on analysis errors before any
 verification phase runs** (the post-analysis error gate at the top of
 `VerifyRunner`'s pipeline). `AnalysisResult.Modules` returns the *original*
 module ASTs — the UFCS-rewritten set is internal to `SemanticAnalyzer.Analyze`
 and never escapes it — and `ModuleVcGenerator` performs its own
-`UfcsRewriter.RewriteModule` at the start of its run, so parse-only
-fixtures do *not* differ from production in AST shape. What they skip is the
-**gate**: a parse-only fixture can be a program analysis would refuse, which
-the shipped pipeline would never verify — so a component's behaviour on it is
+`UfcsRewriter.RewriteModule` at the start of its run, so parse-only fixtures do
+*not* differ from production in AST shape. What they skip is the **gate**: a
+parse-only fixture can be a program analysis would refuse, which the shipped
+pipeline would never verify — so a component's behaviour on it is
 untestable-in-production territory, and an assertion about it pins nothing a
 user can reach. And they skip everything downstream of VC generation (emit,
-Roslyn, execution), which is where #608's two soundness defects became
-visible.
+Roslyn, execution), which is where #608's two soundness defects became visible.
 
 ## Audit: Trulic.Verification.Tests classes that parse source
 
-Method: grep census of `TrulicParser.Parse` vs `SemanticAnalyzer`/`Analyze(`
-per class (2026-07, this PR's branch). Counts are approximate (textual), and
-"parse-only" is not automatically a defect — a class unit-testing a pure
-component on hand-built inputs is fine *if* nothing it asserts depends on
-analyzed-module shape. The **Risk** column is that judgement call; `high`
-means the class asserts on VC/discharge outcomes that production computes from
-analyzed modules.
+The population is every class in `Trulic.Verification.Tests` that references one
+of the parser facade's **module** entry points, and `HarnessAltitudeAuditTests`
+derives both halves from an owner rather than from this table. The entry points
+come from `TrulicParser` by reflection — the methods that answer with a module,
+which is more than one — and the references come from the syntax tree, so a
+mention in a comment is not a fixture and a method group handed to `Select` is.
+A class that references one and has no row fails, a row naming a class that does
+not fails, and both derived columns are the re-taken census. Parse-only is not
+automatically a defect: a class unit-testing a pure component on hand-built
+inputs is fine *if* nothing it asserts depends on the fixture being a program
+production would admit.
 
-| Class | Parses | Analyzes | Risk | Note |
+**Parse sites** counts references to a module entry point. **Analysis** is
+`none` when the class's own nodes name none of `SemanticAnalyzer`,
+`VerifyRunner` or `IncrementalDriver`, and `named` when they name one. Neither
+value is read through a helper — the census reads each class's own nodes — so
+`HarnessAltitudeAuditTests.NoHelperStandsBetweenAClassAndAnEntryPoint` requires
+that no type reaching an entry point be anything but a class that declares
+tests, and names the offender the day one does. Whether a type declares tests is
+asked of its members' attributes, not of its name, so a helper called
+`...Tests` is still a helper here — but a TEST class that reaches an entry point
+through a `using` alias is outside both the signal and the bound, which the
+§ "What holds this file" states as a measured residual. `named` remains weaker
+than it looks: a class naming
+`VerifyRunner` in one method and hand-building fixtures in another reads `named`
+too, so the Note carries what the entry point gates. **Risk** is the judgement
+the derivation cannot take: `high` means the class asserts on VC or discharge
+outcomes that production computes from analyzed modules.
+
+`MatchExhaustivenessPipelineTests` is the altitude-correct pattern this table is
+measured against — parse → analyze → emit → Roslyn → execute from source on disk
+— and it is not a row, because it reaches no entry point of its own. The
+remediation guidance below is where it is named.
+
+| Class | Parse sites | Analysis | Risk | Note |
 |---|---|---|---|---|
-| `ModuleVcGeneratorTests` | 8 | no | high | The proven case (#608); pipeline complement exists (`MatchExhaustivenessPipelineTests`) but the unit corpus still feeds raw ASTs |
-| `DecisionTableGeneratorTests` | 3 | no | high | `ResolveColumn` classification is asserted on fixtures never gated as analysis-clean — a refused program's columns are ones production never classifies |
-| `RefinedAliasConstraintTests` | 11 | no | high | Alias-chain fixtures are easy to write in shapes analysis would refuse (broken chains, conflicting checks), and none of the eleven is gated |
-| `RejectionProducibilityTests` / `RejectionWitnessIndexTests` | 4 / 5 | no | high | Rejection contracts are easy to declare in analysis-refused shapes; the effective sets (injected `InvalidState`, extern faults) come from the generator's own helper, so the exposure is the gate, not a different AST |
-| `ModuleVcEnumerationConsistencyTests` | 6 | no | medium | Enumeration-count invariants asserted on ungated fixtures; a count proven on a program analysis refuses pins nothing reachable |
-| `EntityIdentityProjectionTests` | 6 | no | medium | Identity projection over raw entity decls |
-| `FunctionCheckAssumptionTests` | 4 | no | medium | Check clauses are code roots the analyzer touches |
-| `CrossModuleAliasDischargeTests` / `ExternTaintDischargeTests` | 1 / 1 | no | medium | Cross-module resolution is analysis work |
-| `ProjectionDomainAxiomTests` / `RecursiveEnvelopeDetectorTests` / `SmtDefectFreedomTests` / `ProofDischargeEngineTests` / `ProofStatusTests` / `DocClaimStatusMapTests` | 1–3 | no | low | Mostly pure-component contracts over the parsed shape |
-| `SmtEncoderTests` / `ConjectureSamplerTests` / `Z3ContextGateConcurrencyTests` / `TableSiteCoverageConvergenceTests` / `ModuleAnalysisTests` | 1–59 | no | low | Unit-test the component itself (`ModuleAnalysis` *is* the resolution layer; the encoder takes built VCs) |
-| `ProofRefusalPredicateTests` | 3 | partial | low | The one class already reaching for analysis |
-| `MatchExhaustivenessPipelineTests` | 1 | full pipeline | — | The altitude-correct pattern: parse → analyze → emit → Roslyn → execute from source on disk |
+| `ModuleVcGeneratorTests` | 8 | none | high | The proven case (#608); the pipeline complement exists (`MatchExhaustivenessPipelineTests`) but the unit corpus still feeds raw ASTs |
+| `DecisionTableGeneratorTests` | 3 | none | high | `ResolveColumn` classification is asserted on fixtures never gated as analysis-clean — a refused program's columns are ones production never classifies |
+| `RefinedAliasConstraintTests` | 11 | none | high | Alias-chain fixtures are easy to write in shapes analysis would refuse (broken chains, conflicting checks), and none of the eleven is gated |
+| `RejectionProducibilityTests` | 4 | none | high | Rejection contracts are easy to declare in analysis-refused shapes; the effective sets come from the generator's own helper, so the exposure is the gate, not a different AST |
+| `RejectionWitnessIndexTests` | 5 | none | high | Same exposure as the row above, over the witness index |
+| `ListSequenceSortTests` | 1 | none | high | Asserts `Verified` against `Refused` per encoder member (#729, ADR-0028) on ungated fixtures — the outcome pair production computes from analyzed modules |
+| `ClaimScopeTierAgreementTests` | 2 | none | medium | Runs each discharge tier and asserts which names resolved, on fixtures no gate admits |
+| `ModuleVcEnumerationConsistencyTests` | 6 | none | medium | Enumeration-count invariants asserted on ungated fixtures; a count proven on a program analysis refuses pins nothing reachable |
+| `EntityIdentityProjectionTests` | 6 | none | medium | Identity projection over raw entity decls |
+| `FunctionCheckAssumptionTests` | 4 | none | medium | Check clauses are code roots the analyzer touches |
+| `CrossModuleAliasDischargeTests` | 1 | none | medium | Cross-module resolution is analysis work |
+| `ExternTaintDischargeTests` | 1 | none | medium | Same, over extern taint |
+| `MutationRunnerTests` | 1 | none | medium | Asserts distinguishability outcomes and the analysis-rejection gate's counter over baselines built from an ungated fixture |
+| `ProofConjectureDispatcherCancellationTests` | 1 | none | medium | Asserts that a non-cancelled run discharges every claim, on a fixture gated for parse errors only |
+| `ProjectionDomainAxiomTests` | 2 | none | low | Pure-component contracts over the parsed shape |
+| `RecursiveEnvelopeDetectorTests` | 1 | none | low | Same |
+| `SmtDefectFreedomTests` | 1 | none | low | Same |
+| `ProofDischargeEngineTests` | 1 | none | low | Same |
+| `DocClaimStatusMapTests` | 3 | none | low | Same |
+| `ProofRefusalPredicateTests` | 3 | none | low | Reaches `ExternTaintAnalyzer.Analyze`, which is not the semantic gate; its fixtures are ungated like the rows above |
+| `SmtEncoderTests` | 3 | none | low | Unit-tests the component itself — the encoder takes built VCs |
+| `ConjectureSamplerTests` | 3 | none | low | Same |
+| `Z3ContextGateConcurrencyTests` | 1 | none | low | Same |
+| `TableSiteCoverageConvergenceTests` | 4 | none | low | Same |
+| `ExecutionStageTests` | 1 | named | low | Drives the stages through `VerifyRunner` and gates its fixture with `SemanticAnalyzer.Analyze` |
+| `IncrementalDriverTests` | 1 | named | low | Exercises `IncrementalDriver`, which analyses before it verifies |
+| `MutationRatchetTests` | 1 | named | low | Gates its fixture with `SemanticAnalyzer.Analyze` before building a baseline |
+| `ModuleAnalysisTests` | 59 | none | low | `ModuleAnalysis` *is* the resolution layer, so the parsed shape is its subject |
+| `ClaimEntryNamingOwnershipTests` | 1 | named | low | Gates its fixtures with `SemanticAnalyzer.Analyze` before the assertion |
+| `SlotObligationTests` | 1 | named | low | Same, naming the abort in `VerifyRunner` as the reason |
+| `TraceCoverageClosureTests` | 8 | named | low | Same, with the un-gated call sites saying so where they are |
+| `ProofRowTypeTests` | 1 | named | low | Gates its fixtures, and runs `VerifyRunner.Run` over a directory for the pipeline tier |
+| `EncoderTypeContextTests` | 1 | named | low | Same |
+| `ForallBindingTypeTests` | 1 | named | low | Same |
+| `ImportQualifierSpecificationBlockTests` | 2 | named | low | Same, and the verification-outcome differential is what sees the mis-strip (#593) |
+| `ProofStatusTests` | 1 | named | low | Runs `VerifyRunner.RunFiles` over files on disk |
 
 Not audited class-by-class: `Trulic.Compiler.Tests` (its analyzers are the
 stage under test, so parse-only is usually the right altitude there) and
@@ -70,3 +122,51 @@ Extend this table if a defect ever lands in their gap.
    `MatchExhaustivenessPipelineTests` style (source on disk through
    `IncrementalDriver`/`VerifyRunner`), because analyzed-module unit fixtures
    still skip codegen and execution.
+
+## What holds this file, and what does not
+
+**Gated.** `HarnessAltitudeAuditTests` derives the population from the test
+project and compares it against this table as a set, both directions, re-taking
+the parse-site count and the analysis signal per row. The entry points are read
+off the facade, so one added there joins the sweep with no edit here. The three
+analysis entry-point names are held against the source that declares them, and
+against the relation they stand for — each must be, or must reach,
+`SemanticAnalyzer` — so a rename or a rewiring fails here rather than turning
+every row `none`. Only a type declaring tests may reach an entry point, so the
+helper the remediation guidance asks for cannot arrive unseen. The references
+themselves are read through the facade's own name and through any file-local
+`using` alias of it, so an aliased receiver is not an escape. Each extractor
+asserts a floor, because a walk that quietly stops matching would turn this gate
+green over an empty population. Every test type named anywhere in this file
+resolves to a type the projects compile
+(`CitationIntegrityTests.EveryCitedTestTypeExists`).
+
+**Cited, not gated.** The failure mode, the analysis-gate reasoning and the
+remediation guidance point at `VerifyRunner`, `SemanticAnalyzer` and
+`ModuleVcGenerator` by name. AGENTS.md § Testing guidelines states the rule this
+table is the worklist for.
+
+**Neither, and knowingly so.** The `Risk` and `Note` columns are judgement. A
+row whose risk is wrong reads exactly like one whose risk is right, and nothing
+re-takes it. The three names the `Analysis` column reads are a
+judgement about which types run the analyzer over a fixture, not a derived set,
+and the fourth is not hypothetical: `MutationRunner` reaches `SemanticAnalyzer`
+and is named by six of the classes below, none of which the column credits for
+it. A class whose only route to the gate is that runner reads `none`. And the
+column reports what a class NAMES — `named` does not prove the fixtures under an
+assertion were analysed, and `none` proves only that this class does not name an
+entry point itself.
+
+**`none` does not mean "does not reach the gate", and the gap is measured.** The
+parse census resolves an aliased receiver; the analysis signal does not. A class
+that reaches `SemanticAnalyzer` through `using Gate = …` names no entry point of
+its own, reads `none`, and the helper bound does not look at it, because that
+bound asks whether a type declares tests and this one does. So the column's
+load-bearing value is a floor: `none` proves the class does not name an entry
+point, and nothing more. Closing it is the same alias resolution the parse side
+already carries.
+
+The audit
+stops at this one project; the two excluded above are excluded by judgement.
+
+Refs #864, #615, #608, #593, #729.
