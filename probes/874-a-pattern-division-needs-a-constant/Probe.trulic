@@ -1,0 +1,29 @@
+module Probe.APatternDivisionNeedsAConstant
+
+// #874 review. The zero rule answers a division written inside a match-arm or
+// table-row PATTERN from the divisor's FORM, consulting no binder — and the
+// whole of that rests on the host requiring a CONSTANT pattern. This module is
+// that premise, committed: a guarded, otherwise-legal division whose divisor
+// arrives at run time, which analysis accepts and the host refuses.
+//
+// Without it the premise is a sentence in a comment. The rule's own tests pin
+// the DECLINE, so if arms ever stopped lowering to C# patterns the rule would
+// go quiet with every one of them still green.
+error MathError { DivideByZero }
+
+union Signal {
+  Ready(Amount: Decimal)
+  Idle
+}
+
+pure Classify(s: Signal, a: Decimal, n: Decimal): Integer
+  rejects MathError
+  check n != 0.00 rejects MathError.DivideByZero
+  verify "ready" { (Signal.Ready(2.0), 4.0, 2.0) == 1 }
+  verify "guarded" { (Signal.Ready(2.0), 4.0, 0.00) rejects MathError.DivideByZero }
+{
+  return match s {
+    Ready(a / n) => 1
+    _ => 0
+  };
+}

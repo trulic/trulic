@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
@@ -251,14 +250,13 @@ public static class DivisionGuardAnalyzer
             foreach (var param in func.Params)
                 parameters[param.Name] = param.Type.Name;
 
-            // Keyed by the NODE, because a `SourceLocation` is a line/column
-            // pair and a chained `a / b / c` starts both its divisions at the
-            // same token: measured, every chain put two sites on one key and
-            // the last write won. They shared a scope, which is why nothing
-            // failed. Reference identity rather than the record's value
-            // equality is belt-and-braces — two distinct divisions differ by
-            // the `Location` every `AstNode` carries, so value equality would
-            // not coalesce them either, and this cannot begin to.
+            // Keyed by the NODE. A `SourceLocation` cannot key this: a chained
+            // `a / b / c` starts both its divisions at the same token, so the
+            // two carry the SAME line/column and the second write won. They
+            // shared a scope, which is why nothing failed. Reference identity
+            // rather than the record's value equality is belt-and-braces —
+            // distinct divisions differ by their operands, so value equality
+            // would not coalesce them either.
             var rebound = new Dictionary<AstNode, ISet<string>>(ByIdentity.Instance);
             var walkScope = WalkScopeFor(func);
             foreach (var site in BoundSites.Collect(body, walkScope, analysis, [], IsDivision))
@@ -502,36 +500,5 @@ public static class DivisionGuardAnalyzer
         return list;
     }
 
-    private static readonly Dictionary<System.Type, PropertyInfo[]> ChildProps = new();
 
-    private static IEnumerable<AstNode> ChildNodes(AstNode node)
-    {
-        PropertyInfo[] props;
-        lock (ChildProps)
-        {
-            if (!ChildProps.TryGetValue(node.GetType(), out props!))
-            {
-                props = node.GetType()
-                    .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                    .Where(p => typeof(AstNode).IsAssignableFrom(p.PropertyType) ||
-                                typeof(IEnumerable<AstNode>).IsAssignableFrom(p.PropertyType))
-                    .ToArray();
-                ChildProps[node.GetType()] = props;
-            }
-        }
-
-        foreach (var p in props)
-        {
-            var value = p.GetValue(node);
-            if (value is AstNode child)
-            {
-                yield return child;
-            }
-            else if (value is IEnumerable<AstNode> children)
-            {
-                foreach (var c in children)
-                    yield return c;
-            }
-        }
-    }
 }

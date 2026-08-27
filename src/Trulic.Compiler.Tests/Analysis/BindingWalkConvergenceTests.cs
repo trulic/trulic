@@ -383,12 +383,12 @@ public class BindingWalkConvergenceTests
     }
 
     /// <summary>
-    /// Every division the reflection walk reaches is one
+    /// Every division the EVALUATED walk reaches is one
     /// <c>BoundSites.Collect</c> collects. <c>DivisionGuardAnalyzer</c> reads
     /// the binders at a division out of a map keyed by the nodes
-    /// <c>Collect</c> returns, and a division missing from that map falls
-    /// through to the parameter list — which is the direction that demands a
-    /// guard the author cannot write. The two walks are built differently
+    /// <c>Collect</c> returns, and a division missing from that map has no
+    /// binders to read — there is no fallback for it to take, by design, so a
+    /// miss would silently decline where the rule should answer.
     /// The analyzer now rides <c>AstWalk.EvaluatedChildren</c> rather than
     /// reflecting over <c>AstNode</c> properties, so the two are the same
     /// owner's answer and agreement is structural rather than maintained.
@@ -447,9 +447,9 @@ public class BindingWalkConvergenceTests
 
         Assert.True(divisions > 0, "the sweep found no division to compare");
         Assert.True(missed.Count == 0,
-            "Division(s) the reflection walk reaches that `BoundSites.Collect` does not return, "
-            + "so `DivisionGuardAnalyzer` reads no binders there and falls through to the "
-            + "parameter list: " + string.Join(", ", missed));
+            "Division(s) the evaluated walk reaches that `BoundSites.Collect` does not return, "
+            + "so `DivisionGuardAnalyzer` has no binders to read there and declines a division "
+            + "it should answer for: " + string.Join(", ", missed));
     }
 
     private static bool IsDivision(AstNode node) =>
@@ -465,6 +465,76 @@ public class BindingWalkConvergenceTests
         foreach (var child in AstWalk.EvaluatedChildren(node))
             foreach (var deeper in DescendEvaluated(child))
                 yield return deeper;
+    }
+
+    /// <summary>
+    /// <c>EvaluatedChildren</c> and <c>PatternChildren</c> PARTITION
+    /// <c>Children</c>: every child is in exactly one, by reference.
+    /// <para>
+    /// This is what makes "answer evaluated positions from the binder, pattern
+    /// positions from the divisor's form" a total rule rather than two rules
+    /// with a gap between them. A child in neither walk is a position nothing
+    /// answers for; a child in both is a position answered twice.
+    /// </para>
+    /// <para>
+    /// It also subsumes the walk-parity check below.
+    /// <c>EveryPatternEdge_IsExcludedFromTheEvaluatedWalk</c> derives which AST
+    /// kinds CARRY a pattern edge and never reaches
+    /// <c>PatternChildren</c> — deleting that method's <c>TableExpr</c> case
+    /// left every test in this project green while a constant-zero divisor in
+    /// a table row still reported at head.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheEvaluatedAndPatternWalks_PartitionTheChildWalk()
+    {
+        var files = new[] { "examples", "stdlib", "probes", "samples" }
+            .Select(d => Path.Combine(GoldenFile.RepoRoot(), d))
+            .Where(Directory.Exists)
+            .SelectMany(d => Directory.GetFiles(d, "*.trulic", SearchOption.AllDirectories))
+            .ToList();
+        Assert.True(files.Count > 300, $"the corpus walk found {files.Count} files");
+
+        var nodes = 0;
+        var unanswered = new List<string>();
+        var answeredTwice = new List<string>();
+        foreach (var file in files)
+        {
+            ModuleDecl module;
+            try { module = TrulicParser.Parse(File.ReadAllText(file)); }
+            catch { continue; }
+
+            foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+            foreach (var node in Descend(root.Node))
+            {
+                var children = AstWalk.Children(node).ToList();
+                if (children.Count == 0) continue;
+                nodes++;
+
+                var evaluated = AstWalk.EvaluatedChildren(node)
+                    .ToHashSet(ReferenceEqualityComparer.Instance);
+                var patterns = AstWalk.PatternChildren(node)
+                    .ToHashSet(ReferenceEqualityComparer.Instance);
+
+                foreach (var child in children)
+                {
+                    var inEvaluated = evaluated.Contains(child);
+                    var inPattern = patterns.Contains(child);
+                    var where = $"{Path.GetFileName(file)}: {node.GetType().Name} -> "
+                        + $"{child.GetType().Name} @ {child.Location}";
+                    if (!inEvaluated && !inPattern) unanswered.Add(where);
+                    else if (inEvaluated && inPattern) answeredTwice.Add(where);
+                }
+            }
+        }
+
+        Assert.True(nodes > 0, "the sweep found no child-bearing node to compare");
+        Assert.True(unanswered.Count == 0,
+            "Child edge(s) in NEITHER walk — a position no rule keyed on the split answers "
+            + "for: " + string.Join(", ", unanswered.Take(8)));
+        Assert.True(answeredTwice.Count == 0,
+            "Child edge(s) in BOTH walks — a position two rules answer for: "
+            + string.Join(", ", answeredTwice.Take(8)));
     }
 
     // ---- Specification-block roots -------------------------------------------

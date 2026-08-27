@@ -33,6 +33,28 @@ internal static class AstWalk
     /// <c>BindingWalkConvergenceTests.EveryPatternEdge_IsExcludedFromTheEvaluatedWalk</c>.
     /// </para>
     /// </summary>
+    public static IEnumerable<AstNode> EvaluatedChildren(AstNode node)
+    {
+        switch (node)
+        {
+            case MatchExpr match:
+                yield return match.Subject;
+                foreach (var arm in match.Arms)
+                {
+                    if (arm.Guard is not null) yield return arm.Guard;
+                    yield return arm.Body;
+                }
+                break;
+            case TableExpr table:
+                foreach (var v in table.InputVars) yield return v;
+                foreach (var row in table.Rows) yield return row.Result;
+                break;
+            default:
+                foreach (var child in Children(node)) yield return child;
+                break;
+        }
+    }
+
     /// <summary>
     /// The complement of <see cref="EvaluatedChildren"/>: the PATTERN edges,
     /// and nothing else. Together the two partition <see cref="Children"/>.
@@ -53,28 +75,6 @@ internal static class AstWalk
                 foreach (var row in table.Rows)
                     foreach (var pattern in row.Patterns)
                         yield return pattern;
-                break;
-        }
-    }
-
-    public static IEnumerable<AstNode> EvaluatedChildren(AstNode node)
-    {
-        switch (node)
-        {
-            case MatchExpr match:
-                yield return match.Subject;
-                foreach (var arm in match.Arms)
-                {
-                    if (arm.Guard is not null) yield return arm.Guard;
-                    yield return arm.Body;
-                }
-                break;
-            case TableExpr table:
-                foreach (var v in table.InputVars) yield return v;
-                foreach (var row in table.Rows) yield return row.Result;
-                break;
-            default:
-                foreach (var child in Children(node)) yield return child;
                 break;
         }
     }

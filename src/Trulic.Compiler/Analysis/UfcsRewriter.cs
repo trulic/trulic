@@ -2539,10 +2539,16 @@ internal static class UfcsRewriter
             // `Some(x)` is its own node, not a call over `Some`, and this is the
             // third switch over what an arm binds. Its payload type is the
             // subject's type argument, which `MatchArmSubsumption.VariantName`
-            // does not answer for the kind, so the binding takes the sentinel —
-            // the same honest refusal a nested binder takes.
+            // does not answer for the kind, so the binding takes the sentinel.
+            // The top-level binder is spelled out rather than left to
+            // `BindNested`: that routes through `ArmBoundNames`, which reads a
+            // bare `IdentifierExpr` as a pattern that binds nothing, so
+            // `Some(x)` would bind NOTHING — and an absent name resolves in the
+            // enclosing scope, which is the silent under-typing this reader
+            // exists to avoid.
             case SomeExpr some:
-                BindNested(some.Value);
+                if (some.Value is IdentifierExpr bound) Bind(bound.Name, null);
+                else BindNested(some.Value);
                 break;
         }
         return armScope;

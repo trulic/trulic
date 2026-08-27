@@ -213,4 +213,5 @@
 860-a-match-handled-conversion-under-another-channel
 860-a-rejecting-call-rendered-in-place
 860-match-handles-a-rejecting-call
+874-a-pattern-division-needs-a-constant
 874-divisor-in-a-self-taking-function
