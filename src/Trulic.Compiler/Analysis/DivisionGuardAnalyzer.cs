@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
@@ -33,11 +34,17 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public static class DivisionGuardAnalyzer
 {
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
+    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module) =>
+        Analyze(module, new[] { module });
+
+    public static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
+        if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
 
         var diagnostics = new List<Diagnostic>();
+        var analysis = ModuleAnalysis.Build(module, allModules);
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
             if (func.Body is not { } body)
@@ -49,7 +56,7 @@ public static class DivisionGuardAnalyzer
                 .SelectMany(c => FactsOf(c.Condition))
                 .ToList();
 
-            WalkBlock(body, entryFacts, diagnostics, func);
+            WalkBlock(body, entryFacts, diagnostics, DivisorTypes.Of(func, body, analysis));
         }
         return diagnostics;
     }
@@ -59,13 +66,13 @@ public static class DivisionGuardAnalyzer
     // -------------------------------------------------------------------------
 
     private static void WalkBlock(
-        Block block, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, FunctionDecl func)
+        Block block, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, DivisorTypes divisors)
     {
-        // `facts` accumulates as diverging guards narrowing the remaining statements.
+        // `facts` accumulates as diverging guards narrow the remaining statements.
         var current = new List<AstNode>(facts);
         foreach (var stmt in block.Statements)
         {
-            WalkStatement(stmt, current, diagnostics, func);
+            WalkStatement(stmt, current, diagnostics, divisors);
 
             // An early-return guard establishes its negation for everything after
             // it: once `if d == 0 { reject }` has run, the rest of the block only
@@ -75,34 +82,34 @@ public static class DivisionGuardAnalyzer
         }
 
         if (block.TrailingExpr is not null)
-            WalkExpr(block.TrailingExpr, current, diagnostics, func);
+            WalkExpr(block.TrailingExpr, current, diagnostics, divisors);
     }
 
     private static void WalkStatement(
-        AstNode stmt, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, FunctionDecl func)
+        AstNode stmt, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, DivisorTypes divisors)
     {
         switch (stmt)
         {
             case LetStatement let:
-                WalkExpr(let.Value, facts, diagnostics, func);
+                WalkExpr(let.Value, facts, diagnostics, divisors);
                 break;
             case ReturnStatement ret:
-                WalkExpr(ret.Value, facts, diagnostics, func);
+                WalkExpr(ret.Value, facts, diagnostics, divisors);
                 break;
             case RejectStatement rej:
-                WalkExpr(rej.Error, facts, diagnostics, func);
+                WalkExpr(rej.Error, facts, diagnostics, divisors);
                 break;
             case EmitStatement emit:
-                WalkExpr(emit.Event, facts, diagnostics, func);
+                WalkExpr(emit.Event, facts, diagnostics, divisors);
                 break;
             case ExprStatement es:
-                WalkExpr(es.Expression, facts, diagnostics, func);
+                WalkExpr(es.Expression, facts, diagnostics, divisors);
                 break;
             case IfStatement ifs:
-                WalkExpr(ifs.Condition, facts, diagnostics, func);
-                WalkBlock(ifs.ThenBlock, Concat(facts, FactsOf(ifs.Condition)), diagnostics, func);
+                WalkExpr(ifs.Condition, facts, diagnostics, divisors);
+                WalkBlock(ifs.ThenBlock, Concat(facts, FactsOf(ifs.Condition)), diagnostics, divisors);
                 if (ifs.ElseBlock is { } elseBlock)
-                    WalkBlock(elseBlock, Concat(facts, FactsOfNegated(ifs.Condition)), diagnostics, func);
+                    WalkBlock(elseBlock, Concat(facts, FactsOfNegated(ifs.Condition)), diagnostics, divisors);
                 break;
             // The statement set is closed; every form is handled above. A future
             // statement kind carrying an expression must be added here so its
@@ -111,40 +118,40 @@ public static class DivisionGuardAnalyzer
     }
 
     private static void WalkExpr(
-        AstNode node, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, FunctionDecl func)
+        AstNode node, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, DivisorTypes divisors)
     {
         switch (node)
         {
             case BinaryExpr { Operator: "/" } div:
-                WalkExpr(div.Left, facts, diagnostics, func);
-                WalkExpr(div.Right, facts, diagnostics, func);
-                CheckDivisor(div.Right, facts, diagnostics, func);
+                WalkExpr(div.Left, facts, diagnostics, divisors);
+                WalkExpr(div.Right, facts, diagnostics, divisors);
+                CheckDivisor(div.Right, facts, diagnostics, divisors);
                 break;
             case RoundedDivisionExpr rd:
-                WalkExpr(rd.Left, facts, diagnostics, func);
-                WalkExpr(rd.Right, facts, diagnostics, func);
-                if (rd.Increment is { } inc) WalkExpr(inc, facts, diagnostics, func);
-                CheckDivisor(rd.Right, facts, diagnostics, func);
+                WalkExpr(rd.Left, facts, diagnostics, divisors);
+                WalkExpr(rd.Right, facts, diagnostics, divisors);
+                if (rd.Increment is { } inc) WalkExpr(inc, facts, diagnostics, divisors);
+                CheckDivisor(rd.Right, facts, diagnostics, divisors);
                 break;
             case IfExpr ife:
-                WalkExpr(ife.Condition, facts, diagnostics, func);
-                WalkExpr(ife.ThenBranch, Concat(facts, FactsOf(ife.Condition)), diagnostics, func);
-                WalkExpr(ife.ElseBranch, Concat(facts, FactsOfNegated(ife.Condition)), diagnostics, func);
+                WalkExpr(ife.Condition, facts, diagnostics, divisors);
+                WalkExpr(ife.ThenBranch, Concat(facts, FactsOf(ife.Condition)), diagnostics, divisors);
+                WalkExpr(ife.ElseBranch, Concat(facts, FactsOfNegated(ife.Condition)), diagnostics, divisors);
                 break;
             default:
                 foreach (var child in ChildNodes(node))
-                    WalkExpr(child, facts, diagnostics, func);
+                    WalkExpr(child, facts, diagnostics, divisors);
                 break;
         }
     }
 
     private static void CheckDivisor(
-        AstNode divisor, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, FunctionDecl func)
+        AstNode divisor, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, DivisorTypes divisors)
     {
         // The zero rule is for NUMERIC division. A governed non-numeric divisor
         // cannot be "zero" in that sense — temporal / scalar-equality rules own
         // those sites, and requiring `b != 0` would stack a second cause (#789).
-        if (DivisorIsKnownNonNumeric(divisor, func))
+        if (divisors.IsKnownNonNumeric(divisor))
             return;
 
         if (ProvesNonZero(divisor, facts))
@@ -164,18 +171,38 @@ public static class DivisionGuardAnalyzer
     }
 
     /// <summary>
-    /// A parameter whose declared type is a governed non-numeric scalar — the
-    /// civil / temporal grid's `b: DateTime` and friends. Aliases and untyped
-    /// expressions decline (keep requiring a guard).
+    /// The parameters whose declared type answers for a bare divisor name. The
+    /// decline below asserts a positive claim — this divisor needs no guard —
+    /// so a name the binder rebinds under the body is dropped rather than
+    /// answered from the parameter's declaration, which is the wrong type at
+    /// the division.
+    /// `DivisionGuardAnalyzerTests.ADivisorShadowingANonNumericParameter_StillNeedsAGuard`
+    /// is the measurement.
     /// </summary>
-    private static bool DivisorIsKnownNonNumeric(AstNode divisor, FunctionDecl func)
+    private readonly record struct DivisorTypes(IReadOnlyDictionary<string, string> ByName)
     {
-        if (divisor is not IdentifierExpr id) return false;
-        var param = func.Params.FirstOrDefault(p =>
-            string.Equals(p.Name, id.Name, System.StringComparison.Ordinal));
-        if (param is null) return false;
-        var name = param.Type.Name;
-        return ScalarSlotFit.Governs(name, name) && !ScalarSlotFit.IsNumeric(name);
+        public static DivisorTypes Of(FunctionDecl func, Block body, ModuleAnalysis analysis)
+        {
+            var declared = new Dictionary<string, string>(System.StringComparer.Ordinal);
+            foreach (var param in func.Params)
+                declared[param.Name] = param.Type.Name;
+
+            foreach (var rebound in BoundSites.BindersUnder(body, declared, analysis))
+                declared.Remove(rebound);
+
+            return new DivisorTypes(declared);
+        }
+
+        /// <summary>
+        /// A divisor whose declared type is a governed non-numeric scalar — the
+        /// civil / temporal grid's `b: DateTime` and friends. Aliases and
+        /// untyped expressions decline (keep requiring a guard).
+        /// </summary>
+        public bool IsKnownNonNumeric(AstNode divisor) =>
+            divisor is IdentifierExpr id
+            && ByName.TryGetValue(id.Name, out var name)
+            && ScalarSlotFit.Governs(name, name)
+            && !ScalarSlotFit.IsNumeric(name);
     }
 
     // -------------------------------------------------------------------------

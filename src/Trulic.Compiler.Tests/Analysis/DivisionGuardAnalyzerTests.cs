@@ -409,6 +409,39 @@ public class DivisionGuardAnalyzerTests
         Assert.All(diags, d => Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code));
     }
 
+    /// <summary>
+    /// A governed non-numeric parameter needs no zero guard (#789), and the
+    /// decline reads the divisor's declared type. A <c>let</c> that rebinds the
+    /// parameter's NAME makes that declaration the wrong answer, so the binder
+    /// drops the name and the guard stays required.
+    /// </summary>
+    [Fact]
+    public void ADivisorShadowingANonNumericParameter_StillNeedsAGuard()
+    {
+        var diags = Analyze("""
+            module Test.Div
+            pure Ratio(a: Decimal, b: DateTime, n: Integer): Decimal
+            {
+              let b = n;
+              return a / b;
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code);
+        Assert.Contains("`b`", d.Message);
+    }
+
+    [Fact]
+    public void ANonNumericParameterDivisor_NeedsNoGuard()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Ratio(a: Decimal, b: DateTime): Decimal
+            { return a / b; }
+            """));
+    }
+
     [Fact]
     public void PartiallyDivergingGuard_DoesNotEstablishNonZero()
     {

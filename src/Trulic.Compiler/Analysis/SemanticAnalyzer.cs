@@ -451,7 +451,8 @@ public sealed class SemanticAnalyzer
         // and the rejection carries their chosen error. Runs on the rewritten
         // AST that codegen sees, so guard conditions match the emitted divisions.
         foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, DivisionGuardAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name,
+                DivisionGuardAnalyzer.Analyze(module, rewrittenModules));
 
         // Phase 16: integer-literal range in check clauses (#372). The
         // verification tiers reason over unbounded ℤ, but codegen lowers to
