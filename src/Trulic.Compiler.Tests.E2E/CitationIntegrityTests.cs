@@ -763,8 +763,19 @@ public class CitationIntegrityTests
     /// denominator handed to the classifier as a list is a denominator the
     /// classifier can narrow: both sides then move together and the census
     /// cannot see it. This method yields no paths — those come from
-    /// <see cref="TrackedMarkdown"/> — and the two questions share no code that
-    /// can carry an argument, so no single edit reaches both.</para>
+    /// <see cref="TrackedMarkdown"/>.</para>
+    ///
+    /// <para>What that separation buys, exactly. No ARGUMENT can reach both
+    /// questions: each accessor owns its own <c>ProcessStartInfo</c>, its own
+    /// <c>-C</c>, its own subcommand and its own pathspec, and a statement
+    /// adding one from a shared place does not compile. What both questions do
+    /// still call is <see cref="PinRepository"/> and <see cref="Drain"/>, and a
+    /// statement in either reaches both — the first can SET the variables it
+    /// removes, the second can filter the answer before it is parsed. Neither is
+    /// prevented by the arrangement; both are bounded by
+    /// <see cref="ProseSeverityClaimTests.Floor"/> and the exact pins, and
+    /// <see cref="ProseSeverityClaimTests.Decline.Untracked"/> is where whatever
+    /// gets past them lands.</para>
     ///
     /// <para><c>--cached</c> reads the INDEX, so a tracked file deleted from the
     /// working tree still counts and the census reports the shortfall. The cost
@@ -860,14 +871,17 @@ public class CitationIntegrityTests
 
     /// <summary>
     /// The repository these questions are about, fixed against the environment
-    /// they inherit. <c>GIT_INDEX_FILE</c>, <c>GIT_DIR</c> and
-    /// <c>GIT_WORK_TREE</c> each point git at a different index or repository,
-    /// and an inherited one moves a census side with no source edit at all.
+    /// they inherit. Each variable removed below points git at a different
+    /// index, repository or object store, and an inherited one moves BOTH sides
+    /// of the census at once — the count and the path list are then taken from
+    /// the same wrong repository, so they agree and the comparison says nothing.
     ///
-    /// <para>It takes the ENVIRONMENT, not the invocation. A helper both
-    /// questions call and that can reach <c>ArgumentList</c> is a helper one
-    /// statement can narrow both from — which is how the pathspec escaped once
-    /// already. This one cannot see the arguments.</para>
+    /// <para>Removing them is not a guarantee about this method. Both questions
+    /// call it, so a statement here that SETS one of these variables reaches
+    /// both, exactly as an inherited one would. It cannot reach the arguments —
+    /// it never sees them — but that is a smaller claim than it looks, and the
+    /// bound on the rest is <see cref="ProseSeverityClaimTests.Floor"/> and the
+    /// exact pins rather than anything here.</para>
     /// </summary>
     private static void PinRepository(IDictionary<string, string?> environment)
     {
@@ -879,9 +893,15 @@ public class CitationIntegrityTests
     }
 
     /// <summary>
-    /// Read one git process that is ALREADY RUNNING. By the time this is called
-    /// the question has been asked, so this is not a place an argument can
-    /// enter — it decides only how the answer and a failure are read.
+    /// Read one git process that is ALREADY RUNNING. The question has been asked
+    /// by the time this is called, so no argument can enter here.
+    ///
+    /// <para>The ANSWER can. Both questions call this, and a statement that
+    /// filtered <paramref name="git"/>'s output before returning it would narrow
+    /// both — which is the same reach <see cref="PinRepository"/> has, by a
+    /// different route. What bounds it is
+    /// <see cref="ProseSeverityClaimTests.Floor"/> and the exact pins, not this
+    /// method's shape.</para>
     /// </summary>
     private static string Drain(Process git, string question)
     {
@@ -1056,14 +1076,20 @@ public class CitationIntegrityTests
     /// spaced element is not a test project to MSBuild, and this pattern still
     /// treats it as one.</para>
     ///
-    /// <para>That direction is the safe one here. Matching wider means a project
-    /// leaves the shipping-source walk, so at worst a real raise site goes
-    /// unread and a prose claim about it lands in
+    /// <para>That direction is the safe one here, on both sides it touches.
+    /// On the DECLARED side, matching wider means a project leaves the
+    /// shipping-source walk, so at worst a real raise site goes unread and a
+    /// prose claim about it lands in
     /// <see cref="ProseSeverityClaimTests.Decline.NoDeclaredSeverity"/>, which
-    /// is counted. Matching narrower would admit a test project's fabricated
-    /// diagnostics into the severity map — one side of the gate — and nothing
-    /// would report it. A tolerance that fails toward the counted population is
-    /// worth more than one that mirrors MSBuild exactly.</para>
+    /// is counted and pinned as a set. On the CLAIM side it also decides which
+    /// Markdown is a <see cref="ProseSeverityClaimTests.Decline.Fixture"/>:
+    /// matching wider moves a file out of the read corpus, which the census
+    /// notices as a member count moving and <see cref="ScopeOf"/>'s own
+    /// emptiness check would notice as a scope emptying. Matching narrower
+    /// would admit a test project's fabricated diagnostics into the severity
+    /// map — one side of the gate — and nothing would report it. A tolerance
+    /// that fails toward the counted populations is worth more than one that
+    /// mirrors MSBuild exactly.</para>
     /// </summary>
     private static readonly Regex TestProjectMarker = new(
         @"<IsTestProject>\s*true\s*</IsTestProject>",

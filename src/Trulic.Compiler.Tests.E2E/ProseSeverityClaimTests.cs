@@ -30,16 +30,27 @@ namespace Trulic.Compiler.Tests.E2E;
 /// against a count GIT takes. Four altitudes are covered by that comparison:
 /// which files this assembly walks, which of them it declines, fence handling,
 /// and sentence pairing. A narrowing at any of them fails the comparison until
-/// it is a member with a name. The counts are recomputed into that assertion's
-/// message, so no figure here is hand-taken.</para>
+/// it is a member with a name. A fifth — whether a code's severity is
+/// resolvable at all — is covered by the exact pins instead, not by the
+/// comparison. The counts are recomputed into that assertion's message, so no
+/// figure here is hand-taken.</para>
 ///
 /// <para>Where it stops. The two sides are two git questions, and the census
-/// sees a narrowing of either — but a person who narrows BOTH to match hides
-/// from it, and so does anyone who edits the classifier and the git pathspec
-/// together. What holds those apart is that the two questions share no code
-/// carrying an argument, which is a property of how they are written rather
-/// than something the suite checks. Read it as a convention with a cost, not as
-/// a guarantee.</para>
+/// sees a narrowing of either. What it does not see: a person who narrows BOTH
+/// to match; anyone who edits the classifier and the git pathspec together; and
+/// a statement in either of the two helpers both questions still call —
+/// <see cref="CitationIntegrityTests.PinRepository"/>, which can set the
+/// variables it removes, and <see cref="CitationIntegrityTests.Drain"/>, which
+/// can filter the answer. Arguments cannot reach both; those two can. Read it as
+/// a convention with a cost, not as a guarantee.</para>
+///
+/// <para>What bounds the part the census cannot see is <see cref="Floor"/> and
+/// the exact pins. Worth knowing where an escape lands:
+/// <see cref="Decline.Untracked"/> is the sink — a file the classifier stops
+/// seeing is filed there and subtracted — and it is floored at zero, because it
+/// grows with whatever has been built. So a narrowing large enough to matter is
+/// caught by a neighbouring member's floor or by the claim pins, not by
+/// <see cref="Decline.Untracked"/>'s own size.</para>
 ///
 /// <para>The corpus boundary is Markdown, and it is a boundary rather than a
 /// decline. A C# comment, a <c>.trulic</c> rationale and a workflow carry code
@@ -324,19 +335,23 @@ public class ProseSeverityClaimTests
     /// leaves the count alone and this sum reddens, and a narrowing applied to
     /// the count's pathspec leaves the walk alone and this sum reddens.</para>
     ///
-    /// <para>What holds that apart is that the two accessors build their own
-    /// <c>ProcessStartInfo</c> and share no code an argument can enter. That is
-    /// a convention, not a guarantee: a single statement in a helper both called
-    /// once narrowed both at once, and nothing but this arrangement stops it
-    /// being reintroduced. Both invocations also clear <c>GIT_INDEX_FILE</c>,
-    /// <c>GIT_DIR</c> and <c>GIT_WORK_TREE</c>, because an inherited one moves a
-    /// side with no source edit at all.</para>
+    /// <para>What holds the ARGUMENTS apart is that the two accessors build
+    /// their own <c>ProcessStartInfo</c>: no pathspec, no subcommand and no
+    /// <c>-C</c> can reach both, and a statement adding one from a shared place
+    /// does not compile. Both invocations also call
+    /// <see cref="CitationIntegrityTests.PinRepository"/>, which removes the
+    /// environment variables that would point git at another repository.</para>
     ///
-    /// <para>What it is not: a proof that no narrowing exists. Both questions
-    /// live in this repository, and someone editing both — or editing the C#
-    /// walk and the git pathspec to match — moves numerator and denominator
-    /// together. The census sees a narrowing of one side, and says nothing about
-    /// a narrowing of both.</para>
+    /// <para>What it is not: a proof that no narrowing exists. Two helpers are
+    /// still common to both questions —
+    /// <see cref="CitationIntegrityTests.PinRepository"/> can SET the variables
+    /// it removes, and <see cref="CitationIntegrityTests.Drain"/> can filter the
+    /// answer — and one statement in either moves both sides, so the census
+    /// re-balances at a smaller population and says nothing. Someone editing
+    /// both questions, or the C# walk and the git pathspec together, does the
+    /// same. The census sees a narrowing of ONE side; <see cref="Floor"/> and
+    /// the exact pins are what bound the rest, and
+    /// <see cref="Decline.Untracked"/> is the member an escape lands in.</para>
     ///
     /// <para><see cref="Decline.Untracked"/> is subtracted rather than compared:
     /// a file git does not track is not prose the repository has.
