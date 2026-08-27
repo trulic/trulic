@@ -486,16 +486,47 @@ public class DivisionGuardAnalyzerTests
     }
 
     /// <summary>
-    /// A division written inside a match ARM PATTERN. `BoundSites.Visit` reads
-    /// a pattern for its binders and guards but never descends into it as an
-    /// expression, while this analyzer's reflection walk does — so the site is
-    /// not in the per-site map and the whole-function binder set answers
-    /// instead. Answering from the parameter list alone demanded a guard over
-    /// a `DateTime`, which `check b != 0` cannot express: a non-overridable
-    /// error with no legal repair, on a program that was clean before.
+    /// A division inside a match ARM PATTERN, with a NON-CONSTANT divisor.
+    /// C# requires a constant pattern, so this program cannot emit whatever
+    /// this rule answers — measured, the host says "A constant value of type
+    /// `decimal` is expected". Demanding a guard therefore names a remedy that
+    /// does not help, and over a governed non-numeric it names one that cannot
+    /// be written at all: `check b != 0` is TRULIC2116.
+    /// <para>
+    /// Three rounds of this PR each answered it from a different reconciliation
+    /// of the binder walk against a reflection walk, and each was wrong for a
+    /// different pattern shape. The divisor's FORM decides it instead.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("a / b", "b: DateTime")]
+    [InlineData("a / n", "n: Decimal")]
+    public void ANonConstantDivisorInAnArmPattern_NeedsNoGuard(string division, string extra)
+    {
+        Assert.Empty(Analyze($$"""
+            module Test.Div
+            union Signal {
+              Ready(Amount: Decimal)
+              Idle
+            }
+            pure Classify(s: Signal, a: Decimal, {{extra}}): Integer
+            {
+              return match s {
+                Ready({{division}}) => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    /// <summary>
+    /// The same position, with a name the binder rebinds in a SIBLING scope.
+    /// The whole-function fallback this replaced read that rebinding as
+    /// shadowing and drew the unrepairable guard again, one round after the
+    /// per-site map read the parameter list and did the same.
     /// </summary>
     [Fact]
-    public void ADivisionInsideAnArmPattern_KeepsItsParameterType()
+    public void ANonConstantDivisorInAnArmPattern_IsUnaffectedByASiblingBinder()
     {
         Assert.Empty(Analyze("""
             module Test.Div
@@ -503,14 +534,44 @@ public class DivisionGuardAnalyzerTests
               Ready(Amount: Decimal)
               Idle
             }
-            pure Classify(s: Signal, a: Decimal, b: DateTime): Integer
+            pure Classify(s: Signal, a: Decimal, b: DateTime, n: Integer): Integer
             {
+              if (n > 0) {
+                let b = n;
+                let unused = b;
+              }
               return match s {
                 Ready(a / b) => 1
                 _ => 0
               };
             }
             """));
+    }
+
+    /// <summary>
+    /// A CONSTANT zero divisor in a pattern still reports. It is the one such
+    /// division the host would otherwise refuse itself, on a program
+    /// `compile check` had passed — the invariant this language keeps.
+    /// </summary>
+    [Fact]
+    public void AConstantZeroDivisorInAnArmPattern_IsStillReported()
+    {
+        var d = Assert.Single(Analyze("""
+            module Test.Div
+            union Signal {
+              Ready(Amount: Decimal)
+              Idle
+            }
+            pure Classify(s: Signal): Integer
+            {
+              return match s {
+                Ready(4 / 0) => 1
+                _ => 0
+              };
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code);
     }
 
     [Fact]

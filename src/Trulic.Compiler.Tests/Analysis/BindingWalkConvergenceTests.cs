@@ -389,9 +389,10 @@ public class BindingWalkConvergenceTests
     /// <c>Collect</c> returns, and a division missing from that map falls
     /// through to the parameter list — which is the direction that demands a
     /// guard the author cannot write. The two walks are built differently
-    /// (<c>Visit</c> is a closed switch, the analyzer's <c>ChildNodes</c> is
-    /// reflection over <c>AstNode</c> properties), so they agree by
-    /// maintenance; this is what re-checks it.
+    /// The analyzer now rides <c>AstWalk.EvaluatedChildren</c> rather than
+    /// reflecting over <c>AstNode</c> properties, so the two are the same
+    /// owner's answer and agreement is structural rather than maintained.
+    /// This holds that.
     /// <para>
     /// The scope comes from <see cref="DivisionGuardAnalyzer.WalkScopeFor"/>,
     /// the analyzer's own — not a copy of it. A copy is what this gate held
@@ -400,13 +401,11 @@ public class BindingWalkConvergenceTests
     /// unit tests with it.
     /// </para>
     /// <para>
-    /// EVALUATED divisions only. <c>BoundSites.Visit</c> reads an arm's
-    /// pattern for its binders and guards but never descends into it as an
-    /// expression, so a division written INSIDE a pattern — <c>Ready(4 / 2)</c>,
-    /// which the corpus has three of — is reached by reflection and not
-    /// collected, by design. The analyzer's own reflection walk still checks
-    /// those divisors; that divergence predates this gate and is reported
-    /// rather than fixed here.
+    /// EVALUATED divisions, which is now the whole of what this rule asks the
+    /// binder about. A division inside a pattern is answered from the divisor's
+    /// FORM instead — the only emittable one has a constant divisor — so it
+    /// consults no binder and belongs to no reconciliation. The restriction
+    /// was a narrowing when it was added and is the property itself now.
     /// </para>
     /// </summary>
     [Fact]

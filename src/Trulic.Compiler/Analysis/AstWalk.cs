@@ -33,6 +33,30 @@ internal static class AstWalk
     /// <c>BindingWalkConvergenceTests.EveryPatternEdge_IsExcludedFromTheEvaluatedWalk</c>.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// The complement of <see cref="EvaluatedChildren"/>: the PATTERN edges,
+    /// and nothing else. Together the two partition <see cref="Children"/>.
+    /// <para>
+    /// A consumer that must answer for a pattern position asks here rather
+    /// than re-deriving which node kinds carry one — the same two, gated by
+    /// <c>BindingWalkConvergenceTests.EveryPatternEdge_IsExcludedFromTheEvaluatedWalk</c>.
+    /// </para>
+    /// </summary>
+    public static IEnumerable<AstNode> PatternChildren(AstNode node)
+    {
+        switch (node)
+        {
+            case MatchExpr match:
+                foreach (var arm in match.Arms) yield return arm.Pattern;
+                break;
+            case TableExpr table:
+                foreach (var row in table.Rows)
+                    foreach (var pattern in row.Patterns)
+                        yield return pattern;
+                break;
+        }
+    }
+
     public static IEnumerable<AstNode> EvaluatedChildren(AstNode node)
     {
         switch (node)

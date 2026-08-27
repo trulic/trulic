@@ -142,10 +142,50 @@ public static class DivisionGuardAnalyzer
                 WalkExpr(ife.ElseBranch, Concat(facts, FactsOfNegated(ife.Condition)), diagnostics, divisors);
                 break;
             default:
-                foreach (var child in ChildNodes(node))
+                foreach (var child in AstWalk.EvaluatedChildren(node))
                     WalkExpr(child, facts, diagnostics, divisors);
+                foreach (var pattern in AstWalk.PatternChildren(node))
+                    WalkPattern(pattern, diagnostics);
                 break;
         }
+    }
+
+    /// <summary>
+    /// A division written inside a match-arm or table-row PATTERN. C# requires
+    /// a constant pattern, so the ONLY such division that can emit has a
+    /// constant divisor — measured: a runtime one is refused with "A constant
+    /// value of type 'decimal' is expected" however this rule answers. So the
+    /// question here is the divisor's FORM, and no binder is consulted: a
+    /// constant needs none, and for a non-constant a guard names a remedy that
+    /// does not help.
+    /// <para>
+    /// A constant ZERO still reports, because it is the language's job to
+    /// refuse it — the host's own answer would be a raw CS error on a program
+    /// `compile check` had passed.
+    /// </para>
+    /// </summary>
+    private static void WalkPattern(AstNode pattern, List<Diagnostic> diagnostics)
+    {
+        foreach (var node in PatternDescend(pattern))
+        {
+            var divisor = node switch
+            {
+                BinaryExpr { Operator: "/" } div => div.Right,
+                RoundedDivisionExpr rounded => rounded.Right,
+                _ => null,
+            };
+            if (divisor is null) continue;
+            if (AsNumericLiteral(divisor) is not { } literal || literal != 0) continue;
+            Report(divisor, diagnostics);
+        }
+    }
+
+    private static IEnumerable<AstNode> PatternDescend(AstNode node)
+    {
+        yield return node;
+        foreach (var child in AstWalk.Children(node))
+            foreach (var deeper in PatternDescend(child))
+                yield return deeper;
     }
 
     private static void CheckDivisor(
@@ -161,6 +201,11 @@ public static class DivisionGuardAnalyzer
         if (ProvesNonZero(divisor, facts))
             return;
 
+        Report(divisor, diagnostics);
+    }
+
+    private static void Report(AstNode divisor, List<Diagnostic> diagnostics)
+    {
         var rendered = Formatter.FormatExpression(divisor);
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.DivisionByZeroNotGuarded,
@@ -198,8 +243,7 @@ public static class DivisionGuardAnalyzer
     /// </summary>
     private readonly record struct DivisorTypes(
         IReadOnlyDictionary<string, string> Parameters,
-        IReadOnlyDictionary<AstNode, ISet<string>> ReboundAt,
-        ISet<string> ReboundAnywhere)
+        IReadOnlyDictionary<AstNode, ISet<string>> ReboundAt)
     {
         public static DivisorTypes Of(FunctionDecl func, Block body, ModuleAnalysis analysis)
         {
@@ -220,17 +264,7 @@ public static class DivisionGuardAnalyzer
             foreach (var site in BoundSites.Collect(body, walkScope, analysis, [], IsDivision))
                 rebound[site.Node] = site.Binders;
 
-            // A division the walk did not return — one written inside a match
-            // ARM PATTERN, which `BoundSites.Visit` reads for binders and
-            // guards but never descends into as an expression, while this
-            // analyzer's reflection walk does. Falling back to the parameter
-            // list alone answered from a declaration the pattern may have
-            // rebound; falling back to the whole-function binder set keeps the
-            // conservative half of that and drops the wrong half.
-            // `ADivisionInsideAnArmPattern_KeepsItsParameterType` is the pin.
-            var reboundAnywhere = BoundSites.BindersUnder(body, walkScope, analysis);
-
-            return new DivisorTypes(parameters, rebound, reboundAnywhere);
+            return new DivisorTypes(parameters, rebound);
         }
 
         /// <summary>Reference identity. netstandard2.0 has no
@@ -256,12 +290,12 @@ public static class DivisionGuardAnalyzer
         {
             if (divisor is not IdentifierExpr id) return false;
 
-            // The site's own binders where the walk returned it; the whole
-            // function's where it did not. Both answer "is this name the
-            // parameter here", one precisely and one conservatively.
-            var rebound = ReboundAt.TryGetValue(division, out var atSite)
-                ? atSite
-                : ReboundAnywhere;
+            // Every division that reaches here is in an EVALUATED position,
+            // and `BoundSites.Collect` returns all of those — which
+            // `EveryDivision_TheReflectionWalkReaches_IsCollectedByTheBinderWalk`
+            // holds over the corpus. A miss would be that gate broken, so it
+            // declines rather than guessing.
+            if (!ReboundAt.TryGetValue(division, out var rebound)) return false;
             if (rebound.Contains(id.Name)) return false;
 
             return Parameters.TryGetValue(id.Name, out var name)
