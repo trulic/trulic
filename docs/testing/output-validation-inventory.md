@@ -10,6 +10,11 @@ The audit was prompted by mutation baseline run #32 (64.17%), where String and
 Statement mutations — output text that no assertion pinned — were ~67% of all
 surviving mutants.
 
+This is the **pins nothing** axis of
+[the unfalsifiable-surface taxonomy](unfalsifiable-surface-taxonomy.md), and
+the taxonomy's question is the one to ask of a row below: *if the producer
+emitted the wrong text in this specific way, would the named test go red?*
+
 ## Pinning strategies
 
 | Strategy | What it pins | Mutation classes it kills |
@@ -126,3 +131,36 @@ a comparison pattern's operand lost its parentheses. The corpus held no such
 pattern.
 
 The operand-type grid classifies its cells at the STATIC tier — analysis, then Roslyn. The proof tier is not crossed. A `where` filter IS lowered — `DocumentationMarkdownEmitter`, `DocumentationJsonEmitter` and `SmtEncoder` all consume `proof.Where` — but to consumers this classifier never compiles, so every one of its cells is clean here and that word means "not classified", not "accepted"; the grid records which of the three things each clean cell means rather than leaving them one token. What a mismatched pair does under SMT discharge or under the conjecture sampler is unmeasured. `OperandTypeGridTests.EveryClaimSurfaceTheSlotOwnerNames_IsCoveredOrStated` holds that statement against the owner's own surface list, including the half of `Surface.Proof` — a proof assertion row — that no position crosses; that half belongs to #853, which crosses the same route axis at the encoder tier, and neither tier covers the other. The runtime tier is unmeasured for the same reason: a verdict per cell needs an assembly per cell, and `OperandTypeGridTests.TheGrid_HasExactlyThesePerFamilyCounts` holds how many there are.
+
+## What holds this file, and what does not
+
+**Gated.** `OutputValidationInventoryTests` bounds the producer population it
+can bound: every `*Emitter` and `*Exporter` type declared in a shipping project
+under `src/` is either named by a row here, or invoked by `CSharpEmitter`,
+whose row covers "`CSharpEmitter` and member emitters" collectively. A new
+emitter that neither condition reaches fails by name rather than shipping
+unlisted, and the rule is an allowlist over a scan rather than a list of
+forbidden shapes, so a producer added in an unforeseen place is caught by the
+same sweep. Every row also has to name at least one pin, so a surface cannot be
+listed as validated by nothing. Every test type named anywhere in this file
+resolves to a type the projects compile
+(`CitationIntegrityTests.EveryCitedTestTypeExists`), so a row citing a renamed
+or deleted test fails.
+
+**Cited, not gated.** The strategies table and the golden-size rule point at
+AGENTS.md § Testing guidelines, which owns them.
+
+**Neither, and knowingly so.** Two limits, and the first is the larger.
+
+- *A row's stated strategy.* Nothing re-takes that the named test pins what the
+  Strategy column says it pins. A row reading **Golden snapshot** whose test in
+  fact asserts `Contains` is this file's own opening sentence, inverted, and it
+  would read exactly like a correct row. Deriving it would mean classifying an
+  assertion's strength from its source, which is the paraphrase problem in a
+  second dialect.
+- *"Output surface" as a population.* The producer sweep above reaches types
+  whose NAME says what they are. The lexer's token stream, the parser's AST,
+  the formatter's layout, the diagnostic renderer, the rendered CLI help and
+  the derived grids are all rows here and none of them is an `Emitter` or an
+  `Exporter`. There is no owner to ask for that set, so a surface of a new kind
+  can arrive with no row and nothing notices.

@@ -6,6 +6,11 @@ reading the claim. ADR-0019 fixes the convention: *"mutation baseline" without
 qualification refers to #337* — Stryker.NET over the compiler's C# — *not* to
 native `compile mutate` over `.trulic` logic.
 
+This is the **cannot generate the input** axis of
+[the unfalsifiable-surface taxonomy](unfalsifiable-surface-taxonomy.md), and
+the taxonomy's question is the one to ask of an entry below: *if the logic were
+wrong in this specific way, would either catalog derive an edit that says so?*
+
 | | Stryker.NET | `compile mutate` |
 |---|---|---|
 | Mutates | C# source of `Trulic.Compiler` | dogfooded `.trulic` modules |
@@ -279,6 +284,8 @@ looks covered:
   are the smaller, stabler half, and the alternative — a hand-kept list of fault
   classes maintained beside a catalog that moves — is the failure #846 warns
   about. It sits beside `output-validation-inventory.md` and
-  `harness-altitude-audit.md` for the same reason.
+  `harness-altitude-audit.md` for the same reason, and
+  [the taxonomy](unfalsifiable-surface-taxonomy.md) records that decision per
+  axis rather than leaving each file to argue it alone.
 
 Refs #864, #755, #846, #865, #793, ADR-0019, ADR-0013.
