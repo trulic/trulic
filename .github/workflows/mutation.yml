@@ -155,7 +155,7 @@ jobs:
           BASELINE_RESULT: ${{ needs.mutation-baseline.result }}
         run: |
           python3 <<'PY'
-          import glob, json, os, sys
+          import glob, json, os, re, sys
 
           EXPECTED_SHARDS = 6
 
@@ -218,15 +218,20 @@ jobs:
           # The surface this run publishes to, read before the decision rather
           # than inside it. A badge with nowhere to go is a run that publishes
           # nothing and says nothing, which is the state this job exists to end.
-          # BOTH halves of a pair, because the rewrite below spans start to end:
-          # with one half gone the substitution matches nothing and writes
-          # nothing, which is indistinguishable from having no markers at all.
+          # Asked as the rewrite below asks it: does this pair accept a
+          # substitution? Presence of both halves is not the question — a pair
+          # whose halves are reversed is present and matches nothing, and a
+          # rewrite that matches nothing writes nothing while looking like a
+          # publication. One predicate, used by the check and by the write.
           MARKERS = ("mutation-score", "mutation-shards")
+
+          def marker_pair(marker):
+              return rf"(<!-- {marker}:start -->).*?(<!-- {marker}:end -->)"
+
           with open("README.md", encoding="utf-8") as fh:
               readme = fh.read()
           absent_markers = [
-              m for m in MARKERS
-              if f"<!-- {m}:start -->" not in readme or f"<!-- {m}:end -->" not in readme]
+              m for m in MARKERS if not re.search(marker_pair(m), readme, flags=re.S)]
 
           baseline = os.environ.get("BASELINE_RESULT", "")
           if baseline != "success":
@@ -241,9 +246,9 @@ jobs:
                   "(e.g. an Actions billing/runner outage)")
           if absent_markers:
               faults["readme-markers"] = (
-                  "the README does not carry both halves of the "
+                  "the README carries no block the "
                   + ", ".join(absent_markers)
-                  + " markers, so this run has nowhere to publish to")
+                  + " markers open and close, so this run has nowhere to publish to")
 
           lines = ["# Mutation baseline (aggregated, unit suite)", ""]
           if score is not None:
@@ -275,7 +280,6 @@ jobs:
           # the URL, so it renders without Shields reading this private repo (an
           # `endpoint` badge on a private raw URL would not).
           if not faults:
-              import re
               pct = f"{round(score, 1):g}"
               color = ("red" if score < 50 else "orange" if score < 60
                        else "yellow" if score < 70 else "yellowgreen" if score < 80
@@ -310,12 +314,11 @@ jobs:
 
               # Both blocks live in the README; rewrite each in one pass. A function
               # replacement keeps the payload literal (no backreference escaping).
-              # Both halves of both pairs are present on this path: a pair with a
-              # half missing is a fault above, so no substitution here can match
-              # nothing.
+              # Every substitution here matches: the check above ran this exact
+              # pattern over this exact text and refused the run if it did not.
               for marker, payload in (("mutation-score", badge), ("mutation-shards", table)):
                   readme = re.sub(
-                      rf"(<!-- {marker}:start -->).*?(<!-- {marker}:end -->)",
+                      marker_pair(marker),
                       lambda m, p=payload: f"{m.group(1)}\n{p}\n{m.group(2)}",
                       readme, count=1, flags=re.S)
               with open("README.md", "w", encoding="utf-8") as fh:

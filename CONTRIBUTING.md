@@ -204,12 +204,12 @@ qualifies (below), refreshes the README badge and the per-shard table there with
 a `[skip ci]` commit (between the `<!-- mutation-score -->` / `<!-- mutation-shards -->`
 markers).
 
-The score gates nothing; the **run** does — a total outage (an Actions billing
-block once made every shard fail in seconds while the run still showed green) is
-red now, and so is any lesser loss. What a run must do before its number reaches
-the badge, and what the badge does and does not claim once it is there, is stated
-once in [the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md),
-whose fault modes are derived from the workflow and whose publish rule is held by
+The score gates nothing; the **run** does — a total outage, such as an Actions
+billing block that fails every shard in seconds, is a red run. What a run must do
+before its number reaches the badge, and what the badge does and does not claim
+once it is there, is stated once in
+[the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md), whose
+fault modes are derived from the workflow and whose publish rule is held by
 `MutationWorkflowHonestyTests`.
 
 In that table, **targets are aspirational** — the `break` gate is still `0`, so

@@ -124,12 +124,14 @@ public class MutationBlindSpotMapTests
     /// <b>This is an enumeration and cannot be total.</b> A language offers
     /// unbounded ways to stop — a call, an uncaught raise, a failing builtin —
     /// so no pattern over the text closes the set, and a new spelling passes.
-    /// The property itself is held behaviourally instead, by the grid in
-    /// <see cref="MutationWorkflowHonestyTests"/>: every run that does not
-    /// publish must annotate and fail, whatever it stopped with. This scan earns
-    /// its place by firing at the edit rather than at the weekly run, and it is
-    /// worth extending when a new spelling appears — but it is a helper, and the
-    /// grid is the gate.
+    /// The property is held behaviourally instead, by the grid in
+    /// <see cref="MutationWorkflowHonestyTests"/> — but only over the AGGREGATE
+    /// step, which is the step that grid runs: a run whose aggregate does not
+    /// publish must annotate and fail, whatever it stopped with. A later step
+    /// stopping early is outside both, and is named in "What it cannot reach"
+    /// below. This scan earns its place by firing at the edit rather than at the
+    /// weekly run, and is worth extending when a new spelling appears — but it
+    /// is a helper, and over the step it covers the grid is the gate.
     /// </remarks>
     private static readonly Regex ScriptExit = new(
         @"\b(sys\.exit|os\._exit|SystemExit|exit|quit)\b", RegexOptions.Compiled);
@@ -388,8 +390,10 @@ public class MutationBlindSpotMapTests
     /// population. A write through a name never spelled literally,
     /// <c>globals()["fau" + "lts"]</c>. A step that is an action rather than a
     /// <c>run</c> script, which is not read. A step's own <c>if:</c>, which can
-    /// skip the commit with every line here intact. And the exit spellings
-    /// above, which are an enumeration rather than a closed set. Inside the
+    /// skip the commit with every line here intact. A later step replacing its
+    /// own shell — <c>exec /bin/true</c> as the commit step's first line — which
+    /// this scan admits and the grid does not run. And the exit spellings above,
+    /// which are an enumeration rather than a closed set. Inside the
     /// population every shape probed refuses; the probes are listed in the pull
     /// request, since a list of shapes here could not fail when the forms
     /// move.</para>
@@ -488,7 +492,8 @@ public class MutationBlindSpotMapTests
                 "The aggregate mentions the fault set at '" + line
                 + "' in a form this gate does not recognise. The permitted forms are its one "
                 + "creation, a whole-statement `faults[\"<mode>\"] = ` raise under a top-level `if`, "
-                + "and the reads `faults:`, `faults.values()`, `faults.items()`, `faults.keys()`. "
+                + "and the reads `faults.values()`, `faults.items()`, `faults.keys()` anywhere on "
+                + "a line, or `if faults:` / `if not faults:` as the whole line. "
                 + "Anything else could raise a mode the map would not state, so it is refused rather "
                 + "than read: add the raise in the canonical form, or teach this gate the new form "
                 + "and say in the map what it means.");

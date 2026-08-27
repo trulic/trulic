@@ -253,8 +253,22 @@ public class MutationWorkflowHonestyTests
         /// <summary>The closing halves survive; the opening halves are gone.</summary>
         EndOnly,
 
-        /// <summary>Neither half survives — the blocks were edited away entirely.</summary>
+        /// <summary>Neither half survives — both were renamed away.</summary>
         Neither,
+
+        /// <summary>
+        /// Both pairs are present and closed before they open. A rewrite spans
+        /// start to end, so a reversed pair accepts nothing: the run publishes
+        /// no badge while every marker it looks for is in the file.
+        /// </summary>
+        BothPairsReversed,
+
+        /// <summary>
+        /// One pair is reversed and the other is not, which is the worst of
+        /// these: the run rewrites the surviving block, exits 0, and the commit
+        /// step pushes a refreshed shard table beside a stale badge.
+        /// </summary>
+        OnePairReversed,
     }
 
     public static TheoryData<string, ShardReports, ReadmeMarkers> EveryRun()
@@ -272,6 +286,30 @@ public class MutationWorkflowHonestyTests
         }
 
         return cross;
+    }
+
+    /// <summary>
+    /// The cross's size, stated so that it can fail. A value dropped from an
+    /// axis shrinks the grid and leaves it green, because the rule still holds
+    /// over whatever remains — the size is the only thing that notices, which is
+    /// the third condition AGENTS.md § Testing puts on a derived grid.
+    /// </summary>
+    /// <remarks>
+    /// A count that DESCRIBES a population in prose goes stale silently, and has
+    /// been removed from this file twice for it. A count ASSERTED over one fails
+    /// loudly. Adding an axis value changes this number, deliberately.
+    /// </remarks>
+    [Fact]
+    public void TheCross_CoversEveryCombinationOfItsAxes()
+    {
+        const int Cells = 120;
+
+        Assert.True(
+            EveryRun().Count == Cells,
+            "The grid crosses " + EveryRun().Count + " cells and this pins " + Cells
+                + ". Every axis value crosses every other, so the count moves only when an axis "
+                + "gains or loses a value — move it here in the same edit, and say in the pull "
+                + "request what the new value is for.");
     }
 
     /// <summary>
@@ -412,8 +450,26 @@ public class MutationWorkflowHonestyTests
             ReadmeMarkers.StartOnly => Renamed(ReadmeFixture, ":end"),
             ReadmeMarkers.EndOnly => Renamed(ReadmeFixture, ":start"),
             ReadmeMarkers.Neither => Renamed(Renamed(ReadmeFixture, ":start"), ":end"),
+            ReadmeMarkers.BothPairsReversed =>
+                Reversed(Reversed(ReadmeFixture, "mutation-score"), "mutation-shards"),
+            ReadmeMarkers.OnePairReversed => Reversed(ReadmeFixture, "mutation-score"),
             _ => throw new ArgumentOutOfRangeException(nameof(markers)),
         };
+
+    /// <summary>
+    /// One pair's halves swapped, which is what a hand-edit that moves a block
+    /// leaves behind. Both markers are still present and still spelled exactly
+    /// right; only the order a rewrite depends on is gone.
+    /// </summary>
+    private static string Reversed(string readme, string marker)
+    {
+        const string Held = "\u0000held\u0000";
+
+        return readme
+            .Replace("<!-- " + marker + ":start -->", Held, StringComparison.Ordinal)
+            .Replace("<!-- " + marker + ":end -->", "<!-- " + marker + ":start -->", StringComparison.Ordinal)
+            .Replace(Held, "<!-- " + marker + ":end -->", StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// One half of every marker pair, renamed rather than deleted: a rename is
