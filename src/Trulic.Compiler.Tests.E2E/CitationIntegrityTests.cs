@@ -687,9 +687,11 @@ public class CitationIntegrityTests
     /// <para>This is one of TWO git questions, and they are deliberately not the
     /// same question. This one yields PATHS and feeds only the classifier;
     /// <see cref="TrackedCodeMentions"/> yields a COUNT and feeds only the
-    /// census denominator. Narrowing either moves one side of that sum and
+    /// census denominator. Narrowing ONE of them moves one side of that sum and
     /// reddens it, which is what handing the two sides different questions
-    /// buys.</para>
+    /// buys. Three things are still common to both, and
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
+    /// states what each reaches.</para>
     ///
     /// <para>What this settles and what it does not. It puts the population
     /// outside this assembly's own walks: an edit to <see cref="AllMarkdown"/>,
@@ -767,17 +769,14 @@ public class CitationIntegrityTests
     /// cannot see it. This method yields no paths — those come from
     /// <see cref="TrackedMarkdown"/>.</para>
     ///
-    /// <para>What that separation buys, exactly. No ARGUMENT can reach both
-    /// questions: each accessor owns its own <c>ProcessStartInfo</c>, its own
-    /// <c>-C</c>, its own subcommand and its own pathspec, and a statement
-    /// adding one from a shared place does not compile. What both questions do
-    /// still call is <see cref="PinRepository"/> and <see cref="Drain"/>, and a
-    /// statement in either reaches both — the first can SET the variables it
-    /// removes, the second can filter the answer before it is parsed. Neither is
-    /// prevented by the arrangement; both are bounded by
-    /// <see cref="ProseSeverityClaimTests.Floor"/> and the exact pins, and
-    /// <see cref="ProseSeverityClaimTests.Decline.Untracked"/> is where whatever
-    /// gets past them lands.</para>
+    /// <para>What that separation buys. Each accessor owns its own
+    /// <c>ProcessStartInfo</c>, its own subcommand and its own pathspec, so a
+    /// pathspec written at one does not reach the other. Three things are still
+    /// common to both — <c>GoldenFile.RepoRoot()</c>, which supplies the
+    /// <c>-C</c> argument; <see cref="PinRepository"/>; and
+    /// <see cref="Drain"/> — and
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
+    /// states what each of them reaches, with the figures.</para>
     ///
     /// <para><c>--cached</c> reads the INDEX, so a tracked file deleted from the
     /// working tree still counts and the census reports the shortfall. The cost
@@ -873,37 +872,42 @@ public class CitationIntegrityTests
 
     /// <summary>
     /// The repository these questions are about, fixed against the environment
-    /// they inherit. Each variable removed below points git at a different
-    /// index, repository or object store, and an inherited one moves BOTH sides
-    /// of the census at once — the count and the path list are then taken from
-    /// the same wrong repository, so they agree and the comparison says nothing.
+    /// they inherit. The five variables do not behave alike, and only the first
+    /// two are the reason this method exists: each is annotated with what an
+    /// inherited — or assigned — value does.
     ///
     /// <para>Removing them is not a guarantee about this method. Both questions
-    /// call it, so a statement here that SETS one of these variables reaches
-    /// both, exactly as an inherited one would. It cannot reach the arguments —
-    /// it never sees them — but that is a smaller claim than it looks, and the
-    /// bound on the rest is <see cref="ProseSeverityClaimTests.Floor"/> and the
-    /// exact pins rather than anything here.</para>
+    /// call it, so a statement here that SETS one of the silent two reaches
+    /// both, exactly as an inherited one would. It cannot reach the arguments,
+    /// because it never sees an invocation — a claim about this helper only.
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
+    /// states what the three shared things reach and what bounds them.</para>
     /// </summary>
     private static void PinRepository(IDictionary<string, string?> environment)
     {
+        // Silent: git answers from another index, both sides move together, and
+        // the census re-balances at the smaller population.
         environment.Remove("GIT_INDEX_FILE");
         environment.Remove("GIT_DIR");
+
+        // Not silent, and removed for uniformity rather than for safety. This
+        // one moves neither side; the two below make git exit non-zero, which
+        // the census reports as a decline rather than absorbing.
         environment.Remove("GIT_WORK_TREE");
         environment.Remove("GIT_COMMON_DIR");
         environment.Remove("GIT_OBJECT_DIRECTORY");
     }
 
     /// <summary>
-    /// Read one git process that is ALREADY RUNNING. The question has been asked
-    /// by the time this is called, so no argument can enter here.
+    /// Read one git process that is ALREADY RUNNING.
     ///
-    /// <para>The ANSWER can. Both questions call this, and a statement that
-    /// filtered <paramref name="git"/>'s output before returning it would narrow
-    /// both — which is the same reach <see cref="PinRepository"/> has, by a
-    /// different route. What bounds it is
-    /// <see cref="ProseSeverityClaimTests.Floor"/> and the exact pins, not this
-    /// method's shape.</para>
+    /// <para>An argument added to <paramref name="git"/>'s start info here
+    /// compiles and does nothing: the question has been asked, so the mutation
+    /// never reaches git and the census is unmoved. The ANSWER is the reach that
+    /// is real — a statement filtering the output before returning it narrows
+    /// both questions, and does so silently.
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
+    /// states that alongside the other two shared things.</para>
     /// </summary>
     private static string Drain(Process git, string question)
     {
@@ -1086,9 +1090,11 @@ public class CitationIntegrityTests
     /// <see cref="ProseSeverityClaimTests.Decline.NoDeclaredSeverity"/>, which
     /// is counted and pinned as a set. On the CLAIM side it also decides which
     /// Markdown is a <see cref="ProseSeverityClaimTests.Decline.Fixture"/>:
-    /// matching wider moves a file out of the read corpus, which the census
-    /// notices as a member count moving and <see cref="ScopeOf"/>'s own
-    /// emptiness check would notice as a scope emptying. Matching narrower
+    /// matching wider moves a file out of the read corpus, which is a migration
+    /// between two members rather than a drop — so the census total is unchanged
+    /// and <see cref="ProseSeverityClaimTests.Floor"/> is what notices, with
+    /// <see cref="EveryMarkdownScope_HasFilesInIt"/> noticing a scope emptying
+    /// altogether. Matching narrower
     /// would admit a test project's fabricated diagnostics into the severity
     /// map — one side of the gate — and nothing would report it. A tolerance
     /// that fails toward the counted populations is worth more than one that

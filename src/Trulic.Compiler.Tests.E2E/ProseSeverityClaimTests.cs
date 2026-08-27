@@ -42,17 +42,19 @@ namespace Trulic.Compiler.Tests.E2E;
 /// to match; anyone who edits the classifier and the git pathspec together; and
 /// a statement in either of the two helpers both questions still call —
 /// <see cref="CitationIntegrityTests.PinRepository"/>, which can set the
-/// variables it removes, and <see cref="CitationIntegrityTests.Drain"/>, which
-/// can filter the answer. Arguments cannot reach both; those two can. Read it as
-/// a convention with a cost, not as a guarantee.</para>
+/// variables it removes; <see cref="CitationIntegrityTests.Drain"/>, which can
+/// filter the answer; and <c>GoldenFile.RepoRoot()</c>, which supplies the
+/// <c>-C</c> argument to both. Arguments cannot reach both by any other route.
+/// Read it as a convention with a cost, not as a guarantee; the reach of each
+/// and the figures are in
+/// <see cref="EveryCodeMentionInTheTree_IsClassified"/>.</para>
 ///
-/// <para>What bounds the part the census cannot see is <see cref="Floor"/> and
-/// the exact pins. Worth knowing where an escape lands:
-/// <see cref="Decline.Untracked"/> is the sink — a file the classifier stops
-/// seeing is filed there and subtracted — and it is floored at zero, because it
-/// grows with whatever has been built. So a narrowing large enough to matter is
-/// caught by a neighbouring member's floor or by the claim pins, not by
-/// <see cref="Decline.Untracked"/>'s own size.</para>
+/// <para><see cref="Decline.Untracked"/> is the sink a hidden mention lands
+/// in, and it is floored at zero because it grows with whatever has been built.
+/// <see cref="Floor"/> and the exact pins bound the SIZE of what can be hidden
+/// there; they did not catch any of the three demonstrated escapes.
+/// <see cref="EveryCodeMentionInTheTree_IsClassified"/> states what each shared
+/// thing reaches, with the figures.</para>
 ///
 /// <para>The corpus boundary is Markdown, and it is a boundary rather than a
 /// decline. A C# comment, a <c>.trulic</c> rationale and a workflow carry code
@@ -150,9 +152,11 @@ public class ProseSeverityClaimTests
     /// <para>The members span four altitudes, and a decline at any of them is a
     /// member here: whether the repository tracks the file at all, which file it
     /// is (<see cref="CitationIntegrityTests.ScopeOf"/>), where in the file the
-    /// mention sits (a fence), and where in the paragraph (the pairing). The sum
-    /// in <see cref="EveryCodeMentionInTheTree_IsClassified"/> is the only thing
-    /// a new narrowing has to get past.</para>
+    /// mention sits (a fence), and where in the paragraph (the pairing). A
+    /// narrowing that DROPS a mention has to get past the sum in
+    /// <see cref="EveryCodeMentionInTheTree_IsClassified"/>; one that MOVES a
+    /// mention between members keeps the total and has to get past
+    /// <see cref="Floor"/> instead.</para>
     /// </summary>
     internal enum Decline
     {
@@ -363,8 +367,46 @@ public class ProseSeverityClaimTests
     ///
     /// <para>Derived, not enumerated (AGENTS.md:82): the rows come from
     /// <see cref="Decline"/>, so a narrowing at one of the four altitudes above
-    /// fails this sum until it is a member with a name, and <see cref="Floor"/>
-    /// gives that member a size.</para>
+    /// that DROPS a mention fails this sum until it is a member with a name, and
+    /// <see cref="Floor"/> gives that member a size.</para>
+    ///
+    /// <para><b>What both questions share, and what each shared thing reaches.
+    /// Stated here; every other surface cites this one.</b> Three things are
+    /// common to both.</para>
+    ///
+    /// <para><c>GoldenFile.RepoRoot()</c> supplies the <c>-C</c> argument to
+    /// both accessors, so a subdirectory return narrows both at once —
+    /// <c>-C &lt;repo&gt;/docs</c> gives 473 mentions over 76 files where the
+    /// root gives 584 over 205. It is bounded rather than silent:
+    /// <see cref="CitationIntegrityTests.TestProjectTrees"/> throws on a tree
+    /// with no <c>src/</c>, and the member floors fire far below that.</para>
+    ///
+    /// <para><see cref="CitationIntegrityTests.PinRepository"/> clears the
+    /// environment and could set it instead. Of the five variables it removes,
+    /// two move both sides SILENTLY — the census re-balances at 575 — and the
+    /// other three do not hide anything: one moves neither side, and two make
+    /// git exit non-zero, which is loud. That method says which is which.</para>
+    ///
+    /// <para><see cref="CitationIntegrityTests.Drain"/> holds the ANSWER, and a
+    /// statement filtering it narrows both — demonstrated, with the census
+    /// re-balancing at 575. Adding to the started process's argument list there
+    /// compiles and does NOTHING: git is already running, and the census stays
+    /// at 584.</para>
+    ///
+    /// <para>No ARGUMENT reaches both by any other route: each accessor owns its
+    /// own <c>ProcessStartInfo</c>, subcommand and pathspec. Inside
+    /// <see cref="CitationIntegrityTests.PinRepository"/> a statement adding one
+    /// does not compile, because that method never sees an invocation — a claim
+    /// about that one helper and not about the arrangement.</para>
+    ///
+    /// <para><see cref="Floor"/> and the exact pins do not CATCH any of this: in
+    /// all three demonstrated escapes neither fired. They bound the SIZE of what
+    /// can be hidden. <see cref="Decline.Untracked"/> is where a hidden mention
+    /// lands, and it fills when GIT STOPS LISTING a file the walk still sees.
+    /// The reverse reddens instead — a <c>.Where</c> in
+    /// <see cref="CitationIntegrityTests.AllMarkdown"/> leaves
+    /// <see cref="Decline.Untracked"/> at zero and the census at 584 against
+    /// 419.</para>
     /// </summary>
     [Fact]
     public void EveryCodeMentionInTheTree_IsClassified()
