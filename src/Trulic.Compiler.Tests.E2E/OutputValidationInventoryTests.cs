@@ -33,7 +33,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>Contains</c> is this inventory's opening sentence inverted, and it reads
 /// exactly like a correct row. The inventory states that limit under its own
 /// § "What holds this file"; existence of the tests it cites belongs to
-/// <see cref="CitationIntegrityTests.EveryCitedTestTypeExists"/>.</para>
+/// <see cref="CitationIntegrityTests.EveryCitedTestTypeExists"/>, which is also
+/// the second half of <see cref="EveryRow_NamesAPinThatResolves"/>.</para>
 /// </summary>
 public class OutputValidationInventoryTests
 {
@@ -92,15 +93,33 @@ public class OutputValidationInventoryTests
             + "pinned:\n  " + string.Join("\n  ", uncovered));
     }
 
+    /// <summary>
+    /// A pin is a test, not a code span. A cell holding <c>`none`</c> or
+    /// <c>`TODO`</c> reads as a pin to any check counting backticks, and names
+    /// nothing that can fail — which is this inventory's own subject arriving in
+    /// its Pinned-by column.
+    ///
+    /// <para>So the cell must name a type whose name says it is a test, and
+    /// <see cref="CitationIntegrityTests.EveryCitedTestTypeExists"/> is what
+    /// then requires that type to exist. The two together are the resolution: a
+    /// row cannot name a pin that is not a test, and cannot name a test that is
+    /// not compiled.</para>
+    /// </summary>
     [Fact]
-    public void EveryRow_NamesAtLeastOnePin()
+    public void EveryRow_NamesAPinThatResolves()
     {
         foreach (var cells in Rows())
         {
+            var pins = TestingDocuments.BacktickToken
+                .Matches(cells[^1])
+                .Select(match => match.Groups[1].Value)
+                .Where(token => Regex.IsMatch(token, @"^[A-Z]\w*Tests\b"))
+                .ToList();
+
             Assert.True(
-                TestingDocuments.BacktickToken.IsMatch(cells[^1]),
-                "This row names no pin, so it records a surface as validated by nothing: "
-                + string.Join(" | ", cells));
+                pins.Count > 0,
+                "This row names no test that could fail, so it records a surface as validated by "
+                + "nothing: " + string.Join(" | ", cells));
         }
     }
 

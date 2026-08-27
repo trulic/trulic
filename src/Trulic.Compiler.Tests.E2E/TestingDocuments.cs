@@ -38,18 +38,32 @@ internal static class TestingDocuments
     public static string Text(string relative) => File.ReadAllText(PathOf(relative));
 
     /// <summary>
-    /// Every Markdown document under <c>docs/testing/</c>, at any depth. A
-    /// document one directory down is the same instance arriving in the same
-    /// place, so a walk that stopped at the top level would leave the axis
-    /// table's population defined by where a file was put.
+    /// Every Markdown document this repository has under <c>docs/testing/</c>,
+    /// at any depth.
+    ///
+    /// <para>Two narrowings, and each closes a different escape. The walk
+    /// recurses, because a document one directory down is the same instance
+    /// arriving in the same place and a top-level walk would leave the axis
+    /// table's population defined by where a file was put. And it keeps only
+    /// what git tracks, which is the answer
+    /// <see cref="CitationIntegrityTests.TrackedMarkdown"/> already gives the
+    /// two prose gates beside this one — a stray working-tree file is somebody's
+    /// measurement error rather than a sixth instance, and three gates in one
+    /// assembly answering "which documents are ours" differently is the shape
+    /// this type exists to prevent.</para>
     /// </summary>
-    public static IEnumerable<string> All() =>
-        Directory
+    public static IEnumerable<string> All()
+    {
+        var tracked = CitationIntegrityTests.TrackedMarkdown();
+
+        return Directory
             .EnumerateFiles(PathOf(Folder), "*.md", SearchOption.AllDirectories)
+            .Where(path => tracked.Contains(Path.GetFullPath(path)))
             .Select(path => Folder + "/" + Path
                 .GetRelativePath(PathOf(Folder), path)
                 .Replace(Path.DirectorySeparatorChar, '/'))
             .OrderBy(path => path, StringComparer.Ordinal);
+    }
 
     /// <summary>
     /// The body rows of the first table under a heading, each split into cells.
