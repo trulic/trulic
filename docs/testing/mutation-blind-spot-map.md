@@ -10,11 +10,33 @@ native `compile mutate` over `.trulic` logic.
 |---|---|---|
 | Mutates | C# source of `Trulic.Compiler` | dogfooded `.trulic` modules |
 | Runs | `mutation.yml`, on the triggers derived below | a step in `dotnet-tests.yml`, on the triggers derived below |
-| Can fail the build | not on the score (`thresholds.break` below); the aggregate job fails only when *no* shard produced a scored report at all | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
+| Can fail the build | not on the score (`thresholds.break` below); the weekly run refuses to publish under the fault modes derived below | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
 | Catalog | Stryker's, at `"mutation-level": "Standard"` | `MutationOp`, a closed union (ADR-0019) |
 | Published as | the README badge and per-shard table | per-declaration diagnostics; no badge |
 
 The published number gates nothing. The gate publishes no number.
+
+Both halves of that row are derived. These are the conditions under which the
+weekly run refuses to publish, keyed by the mode its annotation names, read out
+of the aggregate's own script — as far as that reading reaches, which
+`MutationBlindSpotMapTests.StrykerFailModes` states:
+
+<!-- derived:stryker-fail-modes begin -->
+- `matrix-result` → `baseline != "success"`
+- `shard-reports` → `shard_count < EXPECTED_SHARDS`
+- `scored-mutants` → `score is None`
+- `readme-markers` → `absent_markers`
+<!-- derived:stryker-fail-modes end -->
+
+A run raising any of them fails the aggregate job, annotates each mode it raised,
+and leaves the README badge at its previous value. `shard-reports` counts the
+shards that SCORED, not the shards that uploaded: a report whose mutants all
+came back `CompileError` fills a slot in the expected count while its subtree
+went unmeasured. `readme-markers` is the surface rather than the measurement: a
+rewrite spans one pair's start to its end and the two rewrites run in sequence,
+so a pair accepts nothing once a half is gone, an order is reversed, or the two
+pairs run through each other — and a run can measure the whole tree and have
+nowhere to put the answer.
 
 What they do share is the shape of their limits. Both derive edits from source
 that exists, so neither can mutate an absent arm or a paragraph, and the section
@@ -44,12 +66,13 @@ recover from the number:
   all-suites sweep, where a mutant must survive every suite, does not fit a
   hosted runner's six-hour limit and is a local overnight run (CONTRIBUTING,
   § Mutation Testing).
-- A shard that fails contributes nothing to either side of the ratio, and the
-  run still publishes: the aggregate warns on a partial set and fails only on a
-  total outage. So the number can cover fewer shards than the matrix has, and it
-  is a floor on the shards that reported rather than on the whole project. The
-  per-shard table beside the badge is what says which reported; a shard missing
-  from it is the signal.
+- The number covers every shard the matrix declares, or it is not published at
+  all: a run that lost a shard raises one of the modes above, fails its
+  aggregate job and leaves the badge alone, so the ratio is never taken over a
+  subset (`MutationWorkflowHonestyTests`). What the badge cannot say is *when*
+  it was last refreshed: a fortnight of failed weekly runs leaves a number that
+  is true of the tree it measured and old. The workflow's run history is what
+  says which week produced it.
 
 ## Stryker: the measured set
 
@@ -207,7 +230,8 @@ The distinction is the point of the file, so it is stated rather than implied.
 `MutationBlindSpotMapTests` and compared as an exact set: the operator list
 against `MutationOp` by reflection; `project`, `test-projects`,
 `mutation-level`, `thresholds.break` and `mutate` against `stryker-config.json`;
-the trigger set and the subtree list against `mutation.yml`; the gate's own
+the trigger set, the subtree list and the aggregate's fault modes — each mode
+against the condition guarding it — against `mutation.yml`; the gate's own
 triggers, its two modes and their projects against `dotnet-tests.yml`; the
 unmeasured-project list against the source-carrying, non-test projects under
 `src/` less what each gate names; and the badge sentence against the copy in
@@ -224,7 +248,13 @@ touching this file fails that class.
 
 **Cited, not gated.** The reasons — the six-hour limit, why the baseline is
 sharded, what each operator edits — point at `mutation.yml`, `MutationOp` and
-ADR-0019 by name.
+ADR-0019 by name. The publish rule above is split between the two: its fault
+modes are the derived block, and what the run then DOES about them — fail the
+aggregate job, annotate each mode, leave the badge alone — is held by
+`MutationWorkflowHonestyTests`, which runs the aggregate's own script over
+synthetic shard reports rather than reading it. That class also states the three
+GitHub-owned facts no offline test can take, the cancellation leg among them, so
+the bound on the rule is enumerated there and cited here rather than restated.
 
 **Neither, and knowingly so.** Three gaps are worth naming, because each one
 looks covered:

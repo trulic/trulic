@@ -191,7 +191,7 @@ can't-happen defensive guard, by annotating the site with a justified
 real gaps rather than unreachable branches.
 
 CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml) as a
-**non-blocking, scheduled** job — there is deliberately no per-PR or per-merge
+**scheduled** job — there is deliberately no per-PR or per-merge
 run, since a non-blocking sweep on every push only spends Actions minutes without
 gating anything. Run a changed-files sweep locally instead
 (`dotnet stryker --since:origin/main`, above).
@@ -199,10 +199,18 @@ gating anything. Run a changed-files sweep locally instead
 An aggregation job runs **weekly** (and on `workflow_dispatch`): the full project
 against the unit suite, but **sharded by source subtree** (a matrix), because a
 single full-project job does not fit GitHub's hard 6h job limit. It sums the
-per-shard reports into one project-wide baseline score and, with a `[skip ci]`
-commit when anything changes, refreshes the README mutation badge and the
-per-shard table there (between the `<!-- mutation-score -->` / `<!-- mutation-shards -->`
+per-shard reports into one project-wide baseline score and, when the run
+qualifies (below), refreshes the README badge and the per-shard table there with
+a `[skip ci]` commit (between the `<!-- mutation-score -->` / `<!-- mutation-shards -->`
 markers).
+
+The score gates nothing; the **run** does — a total outage, such as an Actions
+billing block that fails every shard in seconds, is a red run. What a run must do
+before its number reaches the badge, and what the badge does and does not claim
+once it is there, is stated once in
+[the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md), whose
+fault modes are derived from the workflow and whose publish rule is held by
+`MutationWorkflowHonestyTests`.
 
 In that table, **targets are aspirational** — the `break` gate is still `0`, so
 they are not enforced; they mark where each subtree should land (the semantic
@@ -217,10 +225,6 @@ many-core machine.
 The `thresholds.break` gate is `0` (report-only) until the surviving-mutant
 backlog is triaged, then it flips to the held baseline. The full unit-suite
 sweep scores **~64%** as of June 2026 (the documented baseline to beat).
-
-The aggregation job is the one **blocking** signal here: it fails the run when
-*no* shard produced a scored report, so a total outage (e.g. an Actions billing
-block) surfaces as a red run instead of a silently green one.
 
 ## Doc-Emitter Golden Tests
 

@@ -1,0 +1,716 @@
+using System.Diagnostics;
+using YamlDotNet.RepresentationModel;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// The weekly Stryker run is the one scheduled job that writes to <c>main</c>:
+/// it rewrites the README badge and the per-shard table from whatever the
+/// shards reported. An incomplete run is therefore not a smaller measurement
+/// but a false one — the badge goes on asserting a number for a tree that run
+/// never measured (#864).
+///
+/// <para><b>The run is gated, not the score.</b> Nothing here reads the
+/// percentage and no threshold enters this class; <c>thresholds.break</c> stays
+/// where <c>stryker-config.json</c> puts it. What is held is that a run which
+/// lost something the badge's claim rests on — a shard, to a failed job or a
+/// cancellation; a subtree, to a report that scored nothing; or the surface it
+/// writes to — fails and leaves the badge at its previous value. The grid's
+/// axes are what "something" ranges over.</para>
+///
+/// <para><b>It runs the decision rather than reading it.</b> The aggregate's
+/// pass/fail logic is a Python heredoc inside the workflow, so the grid below
+/// extracts that script and executes it over synthetic shard reports. A claim
+/// about what a script would do is not a claim the script has to keep.</para>
+///
+/// <para><b>What it does not hold.</b> Three facts belong to GitHub and no
+/// offline test can take them: that a job whose <c>if</c> is <c>always()</c>
+/// runs after a cancellation, that <c>needs.&lt;job&gt;.result</c> is
+/// <c>failure</c> when one matrix leg fails, and that a leg marked
+/// <c>continue-on-error</c> reports <c>success</c> to its dependants. The
+/// structural tests hold the workflow's side of each — that the aggregate
+/// declares that condition, that it is handed that result, and that no job
+/// hides a failure behind <c>continue-on-error</c> — and the grid holds what
+/// the script does with the result once it has it.</para>
+/// </summary>
+public class MutationWorkflowHonestyTests
+{
+    private const string WorkflowPath = ".github/workflows/mutation.yml";
+    private const string ShardJob = "mutation-baseline";
+    private const string AggregateJob = "mutation-aggregate";
+
+    /// <summary>The env var the aggregate reads the shard matrix's verdict from.</summary>
+    private const string ResultVariable = "BASELINE_RESULT";
+
+    private const string ShardResultExpression = "needs." + ShardJob + ".result";
+
+    /// <summary>The heredoc the aggregate step feeds to Python.</summary>
+    private const string HeredocOpen = "python3 <<'PY'";
+    private const string HeredocClose = "PY";
+
+    /// <summary>
+    /// A script that hangs would wedge the one required check carrying no draft
+    /// guard, rather than failing it. Generous, because the bound exists to turn
+    /// a hang into a failure and not to measure anything.
+    /// </summary>
+    private static readonly TimeSpan ScriptTimeout = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// A README with both blocks the aggregate rewrites, and nothing else. The
+    /// grid asserts the blocks moved or did not, so the payload around them is
+    /// irrelevant — but the markers must be exactly the ones the script looks
+    /// for, or every case would report "not published" for the wrong reason.
+    /// </summary>
+    private const string ReadmeFixture = """
+        # Fixture
+
+        <!-- mutation-score:start -->
+        (no badge yet)
+        <!-- mutation-score:end -->
+
+        <!-- mutation-shards:start -->
+        (no table yet)
+        <!-- mutation-shards:end -->
+        """;
+
+    /// <summary>
+    /// The same two pairs, threaded through one another. Every marker is present
+    /// and every pair is well ordered; only their spans overlap.
+    /// </summary>
+    private const string InterleavedFixture = """
+        # Fixture
+
+        <!-- mutation-score:start -->
+        (no badge yet)
+        <!-- mutation-shards:start -->
+        (no table yet)
+        <!-- mutation-score:end -->
+        <!-- mutation-shards:end -->
+        """;
+
+    // ---- The workflow hands the script the truth -----------------------------
+
+    /// <summary>
+    /// A job that continues on error reports success to its dependants, so the
+    /// aggregate would be told the matrix passed while a shard's mutants were
+    /// never counted.
+    /// </summary>
+    [Fact]
+    public void NoJobInTheWeeklyRun_ContinuesOnError()
+    {
+        var continuing = Jobs()
+            .Where(job => Child(job.Node, "continue-on-error") is not null)
+            .Select(job => job.Name)
+            .ToList();
+
+        Assert.True(
+            continuing.Count == 0,
+            "These jobs of " + WorkflowPath + " declare continue-on-error: "
+                + string.Join(", ", continuing)
+                + ". A job that continues on error reports success to `needs`, so a shard that "
+                + "died is indistinguishable from one that measured its subtree.");
+    }
+
+    /// <summary>
+    /// The one exemption, pinned from both sides. The artifact download tolerates
+    /// a run where nothing was uploaded — <c>download-artifact</c> errors on an
+    /// empty match — and cannot mask a shard, because the aggregate then finds no
+    /// report and fails. Any other step earning the same exemption fails here.
+    /// </summary>
+    [Fact]
+    public void TheOnlyStepThatContinuesOnError_IsTheArtifactDownload()
+    {
+        var continuing = Jobs()
+            .SelectMany(job => Steps(job.Node).Select(step => (job.Name, Step: step)))
+            .Where(entry => Child(entry.Step, "continue-on-error") is not null)
+            .ToList();
+
+        Assert.True(
+            continuing.Count == 1,
+            "Exactly one step of " + WorkflowPath + " may continue on error, and "
+                + continuing.Count + " do: "
+                + string.Join(", ", continuing.Select(entry => entry.Name + " / " + StepLabel(entry.Step)))
+                + ".");
+
+        var uses = Scalar(continuing[0].Step, "uses") ?? "";
+        Assert.True(
+            uses.StartsWith("actions/download-artifact", StringComparison.Ordinal),
+            "The step of " + WorkflowPath + " that continues on error is "
+                + StepLabel(continuing[0].Step) + ", which runs '" + uses
+                + "'. Only the artifact download may swallow its own failure: it tolerates a run "
+                + "that uploaded nothing, and the aggregate still fails on the reports it does not find.");
+    }
+
+    /// <summary>
+    /// A dependant job's default condition is <c>success()</c>, so the aggregate
+    /// would be SKIPPED by exactly the runs it exists to report — and a skipped
+    /// job writes no annotation and no summary.
+    /// </summary>
+    [Fact]
+    public void TheAggregate_RunsWhenTheShardsDoNot()
+    {
+        var condition = (Scalar(Job(AggregateJob), "if") ?? "").Replace("${{", "", StringComparison.Ordinal)
+            .Replace("}}", "", StringComparison.Ordinal)
+            .Trim();
+
+        Assert.True(
+            condition == "always()",
+            "The " + AggregateJob + " job's condition is '" + condition
+                + "'. It must be always(): a failed, errored or cancelled matrix otherwise skips the one "
+                + "job that reports the run, and `!cancelled()` skips it on the cancellation case #864 names.");
+    }
+
+    /// <summary>
+    /// The script can only judge the matrix if it is handed the matrix's verdict.
+    /// </summary>
+    [Fact]
+    public void TheAggregate_ReadsTheShardMatrixResult()
+    {
+        var step = AggregateStep();
+        var value = Scalar(Child(step, "env"), ResultVariable);
+
+        Assert.True(
+            value is not null && value.Contains(ShardResultExpression, StringComparison.Ordinal),
+            "The aggregate step must take " + ResultVariable + " from ${{ " + ShardResultExpression
+                + " }}; it reads '" + (value ?? "<nothing>")
+                + "'. Without it the script cannot tell a complete run from a run whose shards died.");
+    }
+
+    /// <summary>
+    /// A shard may now fail the run, which makes <c>fail-fast: false</c>
+    /// load-bearing for the first time: under the default, one dead shard cancels
+    /// five sibling jobs of up to four hours each. The gate does not fail open
+    /// either way — a cancelled sibling still leaves the matrix result
+    /// <c>failure</c> — so this is cost, and nothing else records it.
+    /// </summary>
+    [Fact]
+    public void TheShardMatrix_DoesNotFailFast()
+    {
+        var failFast = Scalar(Child(Job(ShardJob), "strategy"), "fail-fast");
+
+        Assert.True(
+            failFast == "false",
+            "The " + ShardJob + " matrix declares fail-fast '" + (failFast ?? "<nothing>")
+                + "', so a shard that dies at minute three cancels every sibling still running "
+                + "and the run reports one cause for six.");
+    }
+
+    /// <summary>
+    /// The partial-run check compares against a constant, and a constant that
+    /// drifts below the matrix length turns the check off silently: six shards
+    /// against an expectation of five passes with a fifth of the tree unmeasured.
+    /// One side comes from the script, the other from the matrix.
+    /// </summary>
+    [Fact]
+    public void TheExpectedShardCount_IsTheMatrixLength()
+    {
+        var expected = ExpectedShardsInScript();
+        var matrix = ShardNames().Count;
+
+        Assert.True(
+            expected == matrix,
+            "The aggregate script expects " + expected + " shards and the matrix declares "
+                + matrix + " (" + string.Join(", ", ShardNames())
+                + "). The partial-run check is only as strong as that number.");
+    }
+
+    // ---- What the script does with it ----------------------------------------
+
+    /// <summary>
+    /// What the shards' uploaded artifacts carry. These are the states the
+    /// aggregate can distinguish downstream, which is not what the shard JOBS
+    /// did: a shard that dies after uploading looks like one that finished, and
+    /// only the matrix verdict separates those.
+    /// </summary>
+    public enum ShardReports
+    {
+        /// <summary>Every shard uploaded a report with scored mutants in it.</summary>
+        EveryShardScored,
+
+        /// <summary>
+        /// One shard's report loads and scores nothing — every mutant came back
+        /// <c>CompileError</c>, or Stryker wrote an empty <c>files</c> map. A
+        /// report that loads is not a measured subtree, so an artifact alone must
+        /// not fill a slot in the expected count.
+        /// </summary>
+        OneShardScoredNothing,
+
+        /// <summary>Three shards uploaded nothing at all.</summary>
+        ThreeShardsMissing,
+
+        /// <summary>No shard uploaded anything — a total outage.</summary>
+        NoShardReported,
+    }
+
+    /// <summary>
+    /// The values <c>needs.&lt;job&gt;.result</c> takes, plus the empty string
+    /// for an expression that resolves to nothing. GitHub owns this domain and
+    /// the repo cannot derive it, so it is named here and nowhere else.
+    /// </summary>
+    private static readonly string[] MatrixVerdicts = ["success", "failure", "cancelled", "skipped", ""];
+
+    /// <summary>
+    /// What became of the README's marker pairs. The surface is an axis of its
+    /// own — a run can measure the whole tree perfectly and have nowhere to
+    /// write the result — and its values are the ways a pair stops being
+    /// writable: a rewrite spans one pair's start to its end, so a half can go,
+    /// an order can reverse, and two pairs can run through each other. Each
+    /// leaves markers in the file that accept no substitution, which the
+    /// aggregate must treat as no surface rather than as one it wrote to.
+    /// </summary>
+    public enum ReadmeMarkers
+    {
+        /// <summary>Both halves of both pairs are where the aggregate expects them.</summary>
+        Present,
+
+        /// <summary>The opening halves survive; the closing halves are gone.</summary>
+        StartOnly,
+
+        /// <summary>The closing halves survive; the opening halves are gone.</summary>
+        EndOnly,
+
+        /// <summary>Neither half survives — both were renamed away.</summary>
+        Neither,
+
+        /// <summary>
+        /// Both pairs are present and closed before they open. A rewrite spans
+        /// start to end, so a reversed pair accepts nothing: the run publishes
+        /// no badge while every marker it looks for is in the file.
+        /// </summary>
+        BothPairsReversed,
+
+        /// <summary>
+        /// One pair is reversed and the other is not: the run rewrites the
+        /// surviving block, exits 0, and the commit step pushes a refreshed
+        /// shard table beside a stale badge.
+        /// </summary>
+        OnePairReversed,
+
+        /// <summary>
+        /// Both pairs are well ordered and run through each other. Each matches
+        /// on its own, so a per-pair check passes — but the writes run in
+        /// sequence over one text, so rewriting the outer pair swallows the
+        /// inner pair's markers and the second substitution then matches
+        /// nothing. Same published-half-a-badge outcome, reached by a shape no
+        /// per-pair question can see.
+        /// </summary>
+        PairsInterleaved,
+    }
+
+    public static TheoryData<string, ShardReports, ReadmeMarkers> EveryRun()
+    {
+        var cross = new TheoryData<string, ShardReports, ReadmeMarkers>();
+        foreach (var verdict in MatrixVerdicts)
+        {
+            foreach (var reports in Enum.GetValues<ShardReports>())
+            {
+                foreach (var markers in Enum.GetValues<ReadmeMarkers>())
+                {
+                    cross.Add(verdict, reports, markers);
+                }
+            }
+        }
+
+        return cross;
+    }
+
+    /// <summary>
+    /// The cross's size, stated so that it can fail. A value dropped from an
+    /// axis shrinks the grid and leaves it green, because the rule still holds
+    /// over whatever remains — the size is the only thing that notices, which is
+    /// the third condition AGENTS.md § Testing puts on a derived grid.
+    /// </summary>
+    /// <remarks>
+    /// A count that DESCRIBES a population in prose goes stale silently, and has
+    /// been removed from this file twice for it. A count ASSERTED over one fails
+    /// loudly. Adding an axis value changes this number, deliberately.
+    /// </remarks>
+    [Fact]
+    public void TheCross_CoversEveryCombinationOfItsAxes()
+    {
+        const int Cells = 140;
+
+        Assert.True(
+            EveryRun().Count == Cells,
+            "The grid crosses " + EveryRun().Count + " cells and this pins " + Cells
+                + ". Every axis value crosses every other, so the count moves only when an axis "
+                + "gains or loses a value — move it here in the same edit, and say in the pull "
+                + "request what the new value is for.");
+    }
+
+    /// <summary>
+    /// The published badge is a claim about the whole mutable tree, made on a
+    /// surface that has to exist, so it is published only by a run that measured
+    /// the whole mutable tree AND has somewhere to write the result. The cross is
+    /// derived from its axes and the expectation is one rule over them, so a
+    /// value added to any of them crosses everything already there with nothing
+    /// to list here.
+    /// </summary>
+    /// <remarks>
+    /// Both the failure and the badge are asserted per cell: a script that failed
+    /// but rewrote the README first would still push the partial badge, because
+    /// the commit step reads the working tree rather than the exit code.
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(EveryRun))]
+    public void ARun_PublishesOnlyWhenItLostNothing(
+        string matrixResult, ShardReports reports, ReadmeMarkers markers)
+    {
+        var publishes = matrixResult == "success"
+            && reports == ShardReports.EveryShardScored
+            && markers == ReadmeMarkers.Present;
+        var shards = ShardNames();
+        Assert.True(
+            shards.Count > 3,
+            "The ThreeShardsMissing cells leave a partial run, which is only partial while the "
+                + "matrix has more than three shards.");
+
+        var fixture = ReadmeWith(markers);
+        var run = RunAggregate(matrixResult, reports, shards, fixture);
+
+        Assert.True(
+            publishes == (run.ExitCode == 0),
+            "The aggregate exited " + run.ExitCode + " for a '" + matrixResult + "' matrix with "
+                + reports + " and markers " + markers + ".\n" + run.Output);
+
+        Assert.True(
+            publishes == (run.Readme != fixture),
+            "The README "
+                + (run.Readme == fixture ? "was left alone" : "was rewritten")
+                + " by a '" + matrixResult + "' matrix with " + reports + " and markers " + markers
+                + ". A rewritten README is pushed to main by the commit step, whatever this "
+                + "step's exit code was.\n" + run.Output);
+
+        if (publishes)
+        {
+            Assert.Contains("img.shields.io/badge/mutation-", run.Readme, StringComparison.Ordinal);
+            Assert.All(shards, shard => Assert.Contains("`" + shard + "`", run.Readme, StringComparison.Ordinal));
+
+            // A shard the table cannot score renders an em dash. This catches
+            // the same defect as the OneShardScoredNothing cell from the other
+            // side, and a matrix renamed out of step with SHARD_TARGETS.
+            Assert.DoesNotContain(
+                "—",
+                run.Readme.Split("<!-- mutation-shards:start -->")[1],
+                StringComparison.Ordinal);
+        }
+
+        // Every mode the run raised, against every mode this cell loses. "Some
+        // annotation appeared" would hold while a mode went missing under the
+        // cover of another: only the exact set can tell a run that reported both
+        // its losses from a run that reported one of them.
+        var expected = ModesLostBy(matrixResult, reports, markers);
+        var annotated = new SortedSet<string>(
+            AnnotatedMode.Matches(run.Output).Select(match => match.Groups["mode"].Value),
+            StringComparer.Ordinal);
+
+        Assert.True(
+            expected.SetEquals(annotated),
+            "A '" + matrixResult + "' matrix with " + reports + " and markers " + markers
+                + " must annotate [" + string.Join(", ", expected) + "] and annotated ["
+                + string.Join(", ", annotated) + "]. Every reason a run did not publish is "
+                + "reported, so a missing mode is a loss nobody is told about.\n" + run.Output);
+    }
+
+    /// <summary>One <c>::error::</c> line, and the mode it names.</summary>
+    private static readonly System.Text.RegularExpressions.Regex AnnotatedMode =
+        new(@"::error::[^\n]*\[(?<mode>[a-z-]+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// What a cell loses, as the workflow's own modes. Derived from the axes
+    /// rather than listed per cell, so a value added to an axis states its
+    /// consequence once — and read from the rule, never from the run, since a
+    /// set taken from the output would agree with the output by construction.
+    /// </summary>
+    private static SortedSet<string> ModesLostBy(
+        string matrixResult, ShardReports reports, ReadmeMarkers markers)
+    {
+        var lost = new SortedSet<string>(StringComparer.Ordinal);
+        if (matrixResult != "success")
+        {
+            lost.Add("matrix-result");
+        }
+
+        if (reports != ShardReports.EveryShardScored)
+        {
+            lost.Add("shard-reports");
+        }
+
+        if (reports == ShardReports.NoShardReported)
+        {
+            lost.Add("scored-mutants");
+        }
+
+        if (markers != ReadmeMarkers.Present)
+        {
+            lost.Add("readme-markers");
+        }
+
+        return lost;
+    }
+
+    // ---- Running the committed script ----------------------------------------
+
+    private sealed record AggregateRun(int ExitCode, string Output, string Readme);
+
+    /// <summary>
+    /// Runs the aggregate script the workflow commits, in a tree holding the
+    /// README it rewrites and the shard reports it sums. The script arrives on
+    /// standard input, which is how the workflow's heredoc delivers it.
+    /// </summary>
+    private static AggregateRun RunAggregate(
+        string matrixResult, ShardReports reports, List<string> shards, string fixture)
+    {
+        var work = Directory.CreateTempSubdirectory("trulic-mutation-aggregate");
+        try
+        {
+            var readme = Path.Combine(work.FullName, "README.md");
+            File.WriteAllText(readme, fixture);
+            foreach (var (shard, scored) in Uploads(reports, shards))
+            {
+                WriteShardReport(work.FullName, shard, scored);
+            }
+
+            var start = new ProcessStartInfo(PythonExecutable(), "-")
+            {
+                WorkingDirectory = work.FullName,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            start.Environment[ResultVariable] = matrixResult;
+            start.Environment["GITHUB_REPOSITORY"] = "trulic/trulic";
+            start.Environment["GITHUB_STEP_SUMMARY"] = Path.Combine(work.FullName, "summary.md");
+
+            using var process = Process.Start(start)
+                ?? throw new InvalidOperationException("could not start " + PythonExecutable());
+
+            var output = process.StandardOutput.ReadToEndAsync();
+            var errors = process.StandardError.ReadToEndAsync();
+            process.StandardInput.Write(AggregateScript());
+            process.StandardInput.Close();
+
+            if (!process.WaitForExit((int)ScriptTimeout.TotalMilliseconds))
+            {
+                process.Kill(entireProcessTree: true);
+                Assert.Fail(
+                    "The aggregate script did not finish within " + ScriptTimeout.TotalSeconds
+                    + "s. This class runs in the required check that carries no draft guard, so a "
+                    + "hang there wedges every pull request instead of failing one.");
+            }
+
+            Task.WaitAll(output, errors);
+
+            return new AggregateRun(
+                process.ExitCode,
+                output.Result + errors.Result,
+                File.ReadAllText(readme));
+        }
+        finally
+        {
+            work.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// The README the run finds. Removing the markers is what a rename or a
+    /// hand-edit of that section leaves behind, and it is the state the run
+    /// cannot publish into however well it measured.
+    /// </summary>
+    private static string ReadmeWith(ReadmeMarkers markers) =>
+        markers switch
+        {
+            ReadmeMarkers.Present => ReadmeFixture,
+            ReadmeMarkers.StartOnly => Renamed(ReadmeFixture, ":end"),
+            ReadmeMarkers.EndOnly => Renamed(ReadmeFixture, ":start"),
+            ReadmeMarkers.Neither => Renamed(Renamed(ReadmeFixture, ":start"), ":end"),
+            ReadmeMarkers.BothPairsReversed =>
+                Reversed(Reversed(ReadmeFixture, "mutation-score"), "mutation-shards"),
+            ReadmeMarkers.OnePairReversed => Reversed(ReadmeFixture, "mutation-score"),
+            ReadmeMarkers.PairsInterleaved => InterleavedFixture,
+            _ => throw new ArgumentOutOfRangeException(nameof(markers)),
+        };
+
+    /// <summary>
+    /// One pair's halves swapped, which is what a hand-edit that moves a block
+    /// leaves behind. Both markers are still present and still spelled exactly
+    /// right; only the order a rewrite depends on is gone.
+    /// </summary>
+    private static string Reversed(string readme, string marker)
+    {
+        const string Held = "\u0000held\u0000";
+
+        return readme
+            .Replace("<!-- " + marker + ":start -->", Held, StringComparison.Ordinal)
+            .Replace("<!-- " + marker + ":end -->", "<!-- " + marker + ":start -->", StringComparison.Ordinal)
+            .Replace(Held, "<!-- " + marker + ":end -->", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// One half of every marker pair, renamed rather than deleted: a rename is
+    /// what leaves a half behind, and deleting the line would take the payload
+    /// between the two with it.
+    /// </summary>
+    private static string Renamed(string readme, string half) =>
+        readme.Replace(half + " -->", ":was" + half + " -->", StringComparison.Ordinal);
+
+    /// <summary>Which shards upload a report, and whether it scores anything.</summary>
+    private static List<(string Shard, bool Scored)> Uploads(ShardReports reports, List<string> shards) =>
+        reports switch
+        {
+            ShardReports.EveryShardScored => [.. shards.Select(shard => (shard, true))],
+            ShardReports.OneShardScoredNothing => [.. shards.Select((shard, index) => (shard, index > 0))],
+            ShardReports.ThreeShardsMissing => [.. shards.Skip(3).Select(shard => (shard, true))],
+            ShardReports.NoShardReported => [],
+            _ => throw new ArgumentOutOfRangeException(nameof(reports)),
+        };
+
+    /// <summary>
+    /// One shard's artifact, at the path <c>download-artifact</c> produces:
+    /// <c>shards/&lt;artifact&gt;/StrykerOutput/&lt;run&gt;/reports/</c>. An
+    /// unscored report is a loadable one whose mutants are all
+    /// <c>CompileError</c> — a state Stryker reaches on its own, and one the
+    /// score's denominator ignores.
+    /// </summary>
+    private static void WriteShardReport(string root, string shard, bool scored)
+    {
+        var reports = Path.Combine(
+            root, "shards", "mutation-report-" + shard, "StrykerOutput", "20240101T000000", "reports");
+        Directory.CreateDirectory(reports);
+
+        var mutants = scored
+            ? """{"status": "Killed"}, {"status": "Killed"}, {"status": "Killed"}, {"status": "Survived"}"""
+            : """{"status": "CompileError"}, {"status": "CompileError"}""";
+
+        File.WriteAllText(
+            Path.Combine(reports, "mutation-report.json"),
+            """{"files": {"Some/File.cs": {"mutants": [""" + mutants + "]}}}");
+    }
+
+    /// <summary>
+    /// The Python the aggregate step runs, taken from the step's own script.
+    /// Reading a copy would let the workflow and this gate disagree.
+    /// </summary>
+    private static string AggregateScript()
+    {
+        var script = Scalar(AggregateStep(), "run") ?? "";
+        var lines = script.Split('\n');
+        var open = Array.FindIndex(lines, line => line.Trim() == HeredocOpen);
+        Assert.True(
+            open >= 0,
+            "The aggregate step of " + WorkflowPath + " no longer opens a `" + HeredocOpen
+                + "` heredoc, so this gate cannot run the decision it is meant to hold. "
+                + "Point it at wherever the script moved to.");
+
+        var close = Array.FindIndex(lines, open + 1, line => line.Trim() == HeredocClose);
+        Assert.True(close > open, "The aggregate step's heredoc is never closed.");
+
+        return string.Join("\n", lines[(open + 1)..close]) + "\n";
+    }
+
+    private static int ExpectedShardsInScript()
+    {
+        var assignment = AggregateScript()
+            .Split('\n')
+            .Select(line => line.Trim())
+            .FirstOrDefault(line => line.StartsWith("EXPECTED_SHARDS", StringComparison.Ordinal));
+
+        Assert.True(
+            assignment is not null,
+            "The aggregate script declares no EXPECTED_SHARDS, so nothing in it knows how many "
+                + "shards a whole run has.");
+
+        return int.Parse(
+            assignment!.Split('=')[1].Trim(),
+            System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// The interpreter the workflow itself names. A machine that cannot run it
+    /// cannot run the workflow either, so this fails rather than skipping.
+    /// </summary>
+    private static string PythonExecutable() => HeredocOpen.Split(' ')[0];
+
+    // ---- The workflow --------------------------------------------------------
+
+    private static YamlMappingNode AggregateStep()
+    {
+        var steps = Steps(Job(AggregateJob))
+            .Where(step => (Scalar(step, "run") ?? "").Contains(HeredocOpen, StringComparison.Ordinal))
+            .ToList();
+
+        Assert.True(
+            steps.Count == 1,
+            AggregateJob + " has " + steps.Count + " steps running a `" + HeredocOpen
+                + "` heredoc; this gate reads the one that decides the run.");
+
+        return steps[0];
+    }
+
+    /// <summary>The shard names the baseline matrix declares, in order.</summary>
+    private static List<string> ShardNames()
+    {
+        var matrix = Child(Child(Job(ShardJob), "strategy"), "matrix");
+        var rows = Child(matrix, "shard") as YamlSequenceNode;
+        Assert.True(rows is not null, WorkflowPath + " has no shard axis in the " + ShardJob + " matrix.");
+
+        var names = rows!.Children
+            .OfType<YamlMappingNode>()
+            .Select(row => Scalar(row, "name"))
+            .OfType<string>()
+            .ToList();
+
+        Assert.NotEmpty(names);
+        return names;
+    }
+
+    private static YamlMappingNode Job(string name)
+    {
+        var job = Jobs().FirstOrDefault(entry => entry.Name == name).Node;
+        Assert.True(job is not null, WorkflowPath + " declares no '" + name + "' job.");
+        return job!;
+    }
+
+    private static List<(string Name, YamlMappingNode Node)> Jobs()
+    {
+        var jobs = Child(WorkflowRoot(), "jobs") as YamlMappingNode;
+        Assert.True(jobs is not null, WorkflowPath + " has no jobs.");
+
+        var entries = jobs!.Children
+            .Where(entry => entry.Key is YamlScalarNode && entry.Value is YamlMappingNode)
+            .Select(entry => (((YamlScalarNode)entry.Key).Value!, (YamlMappingNode)entry.Value))
+            .ToList();
+
+        Assert.NotEmpty(entries);
+        return entries;
+    }
+
+    private static List<YamlMappingNode> Steps(YamlNode? job) =>
+        Child(job, "steps") is YamlSequenceNode steps
+            ? [.. steps.Children.OfType<YamlMappingNode>()]
+            : [];
+
+    private static string StepLabel(YamlMappingNode step) =>
+        Scalar(step, "name") ?? Scalar(step, "uses") ?? (Scalar(step, "run") ?? "").Split('\n')[0];
+
+    private static YamlMappingNode WorkflowRoot()
+    {
+        var stream = new YamlStream();
+        using var reader = new StringReader(File.ReadAllText(
+            Path.Combine(GoldenFile.RepoRoot(), WorkflowPath.Replace('/', Path.DirectorySeparatorChar))));
+        stream.Load(reader);
+
+        var root = stream.Documents.Count > 0 ? stream.Documents[0].RootNode as YamlMappingNode : null;
+        Assert.True(root is not null, WorkflowPath + " is not a YAML mapping.");
+        return root!;
+    }
+
+    private static YamlNode? Child(YamlNode? node, string key) =>
+        node is YamlMappingNode mapping && mapping.Children.TryGetValue(new YamlScalarNode(key), out var child)
+            ? child
+            : null;
+
+    private static string? Scalar(YamlNode? node, string key) =>
+        Child(node, key) is YamlScalarNode scalar ? scalar.Value : null;
+}

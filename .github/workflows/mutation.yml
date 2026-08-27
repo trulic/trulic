@@ -21,7 +21,17 @@ name: Mutation Testing
 # every suite) is NOT in CI — it cannot finish within 6h on a hosted runner.
 # Run it locally/overnight on a many-core machine (see CONTRIBUTING).
 #
-# Every job is continue-on-error (non-blocking) and uploads its report artifact.
+# The SCORE gates nothing — `thresholds.break` stays 0 and no shard fails on a
+# low number. The RUN is gated instead: a shard that fails or errors fails the
+# job and the run with it, and the aggregate publishes the badge only from a run
+# that raised none of the fault modes it collects below. A run that raised one
+# fails the aggregate job with an annotation naming the mode, and leaves the
+# badge at its previous value rather than rewriting main with a number covering
+# part of the tree (#864). The modes are derived into
+# docs/testing/mutation-blind-spot-map.md, which lists them.
+# A cancelled run's own conclusion stays GitHub's: `cancelled`, with the
+# aggregate red inside it. `MutationWorkflowHonestyTests` runs the aggregate's
+# own script to hold that, and reads this file for the conditions it depends on.
 
 on:
   schedule:
@@ -38,7 +48,6 @@ jobs:
   # single shard approaches the 6h limit. Unit suite only (the config default).
   mutation-baseline:
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 240
     strategy:
       fail-fast: false
@@ -96,14 +105,20 @@ jobs:
             fi
           fi
 
-  # Sum the per-shard JSON reports into one project-wide score. Tolerates a few
-  # missing shards (they simply don't contribute, surfaced as a warning), but —
-  # unlike the shards — is NOT continue-on-error and FAILS when *no* shard
-  # produced a scored report. That makes a total outage (e.g. an Actions billing
-  # block, which once made every shard fail in ~2s while the run still showed
-  # green) turn the run red instead of masking it.
+  # Sum the per-shard JSON reports into one project-wide score, and decide
+  # whether the run measured enough of the tree to publish it. The badge is a
+  # claim about the whole mutated project, so it is refreshed only by a run that
+  # raised no fault mode; a run that raised one fails here with an annotation
+  # and leaves the badge alone. The modes and the conditions that raise them are
+  # below, each beside the check that decides it.
+  #
+  # `always()`, not the default `success()`: a failed, errored or cancelled
+  # matrix would otherwise SKIP the one job that reports the run, which is how
+  # two consecutive weekly runs (one cancelled, one failed) left the published
+  # badge asserting a fortnight-old number with nothing saying so.
   mutation-aggregate:
     needs: mutation-baseline
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:
       contents: write  # commit the refreshed README badge back to main
@@ -130,10 +145,17 @@ jobs:
           path: shards
 
       - name: Aggregate mutation score
-        # EXPECTED_SHARDS must match the mutation-baseline matrix length below.
+        # EXPECTED_SHARDS must match the mutation-baseline matrix length above;
+        # MutationWorkflowHonestyTests compares the two.
+        env:
+          # The matrix's own verdict. `needs.<job>.result` is `failure` when any
+          # leg failed and `cancelled` when the run was cancelled — neither of
+          # which the downloaded artifacts can show, because a shard that dies
+          # after uploading looks exactly like one that finished.
+          BASELINE_RESULT: ${{ needs.mutation-baseline.result }}
         run: |
           python3 <<'PY'
-          import glob, json, os, sys
+          import glob, json, os, re, sys
 
           EXPECTED_SHARDS = 6
 
@@ -165,8 +187,12 @@ jobs:
                       totals[s] = totals.get(s, 0) + 1
                       st[s] = st.get(s, 0) + 1
 
-          # Distinct shards that produced a loadable report.
-          shard_count = len(shard_totals)
+          # Shards that produced a SCORED report. A loadable report is not a
+          # measured subtree: a shard whose mutants all came back CompileError,
+          # or that wrote an empty files map, contributes nothing to either side
+          # of the ratio while still occupying a slot in the expected count.
+          shard_count = sum(
+              1 for t in shard_totals.values() if any(k in scored_states for k in t))
 
           def score_of(t):
               det = sum(v for k, v in t.items() if k in detected_states)
@@ -177,6 +203,64 @@ jobs:
           scored = sum(v for k, v in totals.items() if k in scored_states)
           score = (detected / scored * 100) if scored else None
 
+          # What this run did NOT measure. The badge claims a number for the
+          # whole mutated project, so anything short of a complete run makes it
+          # a false claim rather than a smaller one. Every reason is collected
+          # before failing: one run can lose the matrix AND its reports, and
+          # reporting the first would hide the second.
+          #
+          # Each mode's key and the condition guarding it are read out of this
+          # file by MutationBlindSpotMapTests and compared against the map's
+          # derived:stryker-fail-modes block; what that comparison does and does
+          # not reach is stated on StrykerFailModes.
+          faults = {}
+
+          # The surface this run publishes to, read before the decision rather
+          # than inside it. A badge with nowhere to go is a run that publishes
+          # nothing and says nothing, which is the state this job exists to end.
+          # Asked as the rewrite below asks it, over the text the rewrite reads.
+          # Presence of both halves is not the question: a pair whose halves are
+          # reversed is present and matches nothing. Neither is matching alone —
+          # the writes below run in SEQUENCE, so the second sees what the first
+          # returned, and two spans that overlap cannot both survive. Rewriting
+          # one would swallow the other's markers and publish half a badge.
+          MARKERS = ("mutation-score", "mutation-shards")
+
+          def marker_pair(marker):
+              return rf"(<!-- {marker}:start -->).*?(<!-- {marker}:end -->)"
+
+          def overlaps(a, b):
+              return a[0] < b[1] and b[0] < a[1]
+
+          with open("README.md", encoding="utf-8") as fh:
+              readme = fh.read()
+          spans = {}
+          for m in MARKERS:
+              found = re.search(marker_pair(m), readme, flags=re.S)
+              if found:
+                  spans[m] = found.span()
+          absent_markers = [
+              m for m in MARKERS
+              if m not in spans
+              or any(o != m and overlaps(spans[m], spans[o]) for o in spans)]
+
+          baseline = os.environ.get("BASELINE_RESULT", "")
+          if baseline != "success":
+              faults["matrix-result"] = (
+                  f"the shard matrix finished as '{baseline or 'unknown'}', not success")
+          if shard_count < EXPECTED_SHARDS:
+              faults["shard-reports"] = (
+                  f"only {shard_count}/{EXPECTED_SHARDS} shards produced a scored report")
+          if score is None:
+              faults["scored-mutants"] = (
+                  "no shard produced a scored mutant at all "
+                  "(e.g. an Actions billing/runner outage)")
+          if absent_markers:
+              faults["readme-markers"] = (
+                  "this run cannot write through the " + ", ".join(absent_markers)
+                  + " markers — each opens no block of its own, or its block runs "
+                  "through another's, so there is nowhere to publish to")
+
           lines = ["# Mutation baseline (aggregated, unit suite)", ""]
           if score is not None:
               lines.append(
@@ -185,6 +269,8 @@ jobs:
           else:
               lines.append("**No scored mutants found** across shards — every shard "
                            "failed or produced no report (e.g. an Actions billing/runner outage).")
+          if faults:
+              lines += ["", "**Incomplete run — not published:** " + "; ".join(faults.values()) + "."]
           lines += ["", "| Status | Count |", "|---|---|"]
           lines += [f"| {k} | {totals[k]} |" for k in sorted(totals)]
           summary = "\n".join(lines) + "\n"
@@ -198,12 +284,13 @@ jobs:
                   fh.write(summary)
           print(summary)
 
-          # Refresh the README mutation badge and per-shard table. A Shields
-          # *static* badge bakes the % into the URL, so it renders without Shields
-          # reading this private repo (an `endpoint` badge on a private raw URL
-          # would not). The commit step below pushes any change.
-          if score is not None:
-              import re
+          # Refresh the README mutation badge and per-shard table, but only for a
+          # complete run: the commit step below pushes whatever this leaves in the
+          # working tree, so writing it first and failing afterwards would publish
+          # the partial number anyway. A Shields *static* badge bakes the % into
+          # the URL, so it renders without Shields reading this private repo (an
+          # `endpoint` badge on a private raw URL would not).
+          if not faults:
               pct = f"{round(score, 1):g}"
               color = ("red" if score < 50 else "orange" if score < 60
                        else "yellow" if score < 70 else "yellowgreen" if score < 80
@@ -238,31 +325,31 @@ jobs:
 
               # Both blocks live in the README; rewrite each in one pass. A function
               # replacement keeps the payload literal (no backreference escaping).
-              with open("README.md", encoding="utf-8") as fh:
-                  readme = fh.read()
+              # Each substitution here matches the block the check above measured:
+              # it ran this pattern over this text and refused the run unless both
+              # spans matched and lay clear of each other, so neither pass moves
+              # the text the other is about to read.
               for marker, payload in (("mutation-score", badge), ("mutation-shards", table)):
-                  if f"<!-- {marker}:start -->" not in readme:
-                      print(f"::warning::README {marker} markers not found; not updated.")
-                      continue
                   readme = re.sub(
-                      rf"(<!-- {marker}:start -->).*?(<!-- {marker}:end -->)",
+                      marker_pair(marker),
                       lambda m, p=payload: f"{m.group(1)}\n{p}\n{m.group(2)}",
                       readme, count=1, flags=re.S)
               with open("README.md", "w", encoding="utf-8") as fh:
                   fh.write(readme)
 
-          if score is None:
-              print("::error::Mutation baseline produced no scored mutants — every shard "
-                    "failed or uploaded no report. Check runner/billing status and shard logs.")
+          for mode, detail in faults.items():
+              print(f"::error::Weekly mutation baseline is incomplete [{mode}]: {detail}. The README "
+                    "badge still shows the last complete run's score. Check runner/billing status "
+                    "and the shard logs.")
+          if faults:
               sys.exit(1)
-          if shard_count < EXPECTED_SHARDS:
-              print(f"::warning::Only {shard_count}/{EXPECTED_SHARDS} mutation shards reported; "
-                    "the aggregated score is partial.")
           PY
 
       - name: Commit refreshed badge and table to main
-        # Only reached when the aggregate step succeeded (score computed). Commits
-        # solely if the badge/table actually changed. `[skip ci]` keeps the other
+        # Only reached when the aggregate step succeeded, which means it found no
+        # fault — a faulting run leaves README.md untouched as well, so this step
+        # cannot publish one either way. Commits solely if the badge/table
+        # actually changed. `[skip ci]` keeps the other
         # push-to-main workflows (tests, docs-drift, extension) from firing on it.
         run: |
           if git diff --quiet -- README.md; then
