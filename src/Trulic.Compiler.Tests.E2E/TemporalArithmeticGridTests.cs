@@ -290,17 +290,18 @@ public class TemporalArithmeticGridTests
     /// divisor. It declines a parameter whose declared type is a governed
     /// non-numeric scalar; a numeric constant written in place is handled
     /// above. Value-fed constructors (e.g. <c>Duration("…")</c>) stay asked.
+    /// <para>
+    /// The numeric set is <see cref="OperandTypeGrid.GuardableDivisorsByTheLanguage"/>
+    /// — WRITTEN DOWN in the test layer rather than read back from
+    /// <c>ScalarSlotFit.IsNumeric</c>, so a mutation of the production
+    /// predicate moves the pipeline's answer and not this prediction.
+    /// <c>ScalarSlotFitTests.TheWrittenGuardableDivisors_AreExactlyTheNumericScalars</c>
+    /// is the one crossing.
+    /// </para>
     /// </summary>
-    private static bool DivisionGuardStillAsks(string rightType, string rightFeed)
-    {
-        if (rightFeed == "parameter"
-            && ScalarSlotFit.Governs(rightType, rightType)
-            && !ScalarSlotFit.IsNumeric(rightType))
-        {
-            return false;
-        }
-        return true;
-    }
+    private static bool DivisionGuardStillAsks(string rightType, string rightFeed) =>
+        rightFeed != "parameter"
+        || OperandTypeGrid.GuardableDivisorsByTheLanguage.Contains(rightType);
 
     /// <summary>The operators a string literal target-types at.</summary>
     private static readonly string[] Comparisons = ["<", "<=", ">", ">=", "==", "!="];

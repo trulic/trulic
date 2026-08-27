@@ -711,6 +711,71 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
+    /// The written equality table and the production owner agree. Crossed in
+    /// one test, so a divergence fails loudly here rather than silently across
+    /// the row-operator cells — every one of which reads
+    /// <see cref="OperandTypeGrid.EqualityAcceptsByTheLanguage"/> for its
+    /// expected side.
+    /// <para>
+    /// Sixteen governed names give sixteen identity pairs and nothing else:
+    /// §3.1's numeric widenings are a SLOT rule, so the seven rows that
+    /// separate this table from <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/>
+    /// are exactly the pairs equality refuses.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheWrittenEqualityTable_IsExactlyWhatTheFitOwnerAccepts()
+    {
+        var owner = ScalarSlotFit.EqualityAcceptedPairs()
+            .Select(p => $"{p.Left}|{p.Right}")
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
+        var written = OperandTypeGrid.EqualityAcceptsByTheLanguage
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(16, written.Count);
+        Assert.Equal(written, owner);
+        Assert.DoesNotContain("Integer|Int64", written);
+        Assert.DoesNotContain("Integer|Decimal", written);
+        Assert.DoesNotContain("Int32|Integer", written);
+        Assert.Equal(
+            7,
+            OperandTypeGrid.SlotAcceptsByTheLanguage.Count
+                - OperandTypeGrid.EqualityAcceptsByTheLanguage.Count);
+    }
+
+    /// <summary>
+    /// Every name the grid crosses at an equality site is one the rule GOVERNS,
+    /// which is what lets <c>OperandTypeGridTests.RowOperator</c> read a pair
+    /// the written table omits as a refusal rather than a decline. A name that
+    /// reached the axis without an ABI row would make that reading wrong.
+    /// </summary>
+    [Fact]
+    public void TheEqualityAxis_IsExactlyTheGovernedVocabulary()
+    {
+        Assert.Equal(
+            OperandTypeGrid.Names.OrderBy(n => n, StringComparer.Ordinal).ToList(),
+            ScalarSlotFit.GovernedNames.OrderBy(n => n, StringComparer.Ordinal).ToList());
+    }
+
+    /// <summary>
+    /// The written guardable-divisor set and the numeric owner agree. Both grids
+    /// read the written set — <c>OperandTypeGridTests.GuardableDivisors</c> for
+    /// which cells carry a guard, the temporal grid for which ones still draw
+    /// TRULIC2053 — so this is the one place the two can be seen to diverge.
+    /// </summary>
+    [Fact]
+    public void TheWrittenGuardableDivisors_AreExactlyTheNumericScalars()
+    {
+        Assert.Equal(
+            OperandTypeGrid.GuardableDivisorsByTheLanguage
+                .OrderBy(n => n, StringComparer.Ordinal).ToList(),
+            OperandTypeGrid.Names.Where(ScalarSlotFit.IsNumeric)
+                .OrderBy(n => n, StringComparer.Ordinal).ToList());
+    }
+
+    /// <summary>
     /// The numeric-scalar set has ONE owner, <see cref="ScalarSlotFit"/>, and
     /// the two questions asked of it are different questions: which names have
     /// a WIDTH, and which slots a whole-number constant TARGET-TYPES to. They

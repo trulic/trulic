@@ -84,6 +84,50 @@ internal static class OperandTypeGrid
         SlotAcceptsByTheLanguage.Contains($"{value}|{slot}");
 
     /// <summary>
+    /// What <c>==</c> / <c>!=</c> accepts (#789, TRULIC2116), WRITTEN DOWN
+    /// rather than computed from <c>ScalarSlotFit</c>. §3.1's numeric widenings
+    /// are a SLOT rule, so this is identity and not
+    /// <see cref="SlotAcceptsByTheLanguage"/> narrowed — the two tables differ
+    /// by the seven widening rows, and writing this one out is what lets a cell
+    /// notice if they ever converge.
+    /// <para>
+    /// The single crossing against the production owner is
+    /// <c>ScalarSlotFitTests.TheWrittenEqualityTable_IsExactlyWhatTheFitOwnerAccepts</c>.
+    /// A divergence fails there, loudly and once, instead of moving both sides
+    /// of nine hundred cells together and failing nowhere.
+    /// </para>
+    /// </summary>
+    public static readonly IReadOnlySet<string> EqualityAcceptsByTheLanguage =
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Boolean|Boolean", "Bytes|Bytes", "CalendarDuration|CalendarDuration",
+            "Date|Date", "DateTime|DateTime", "DayOfWeek|DayOfWeek", "Decimal|Decimal",
+            "Duration|Duration", "Instant|Instant", "Int32|Int32", "Int64|Int64",
+            "Integer|Integer", "String|String", "Time|Time", "Uuid|Uuid", "Zone|Zone",
+        };
+
+    /// <summary>Whether the language accepts <paramref name="left"/> against
+    /// <paramref name="right"/> at an equality site, by the table above.</summary>
+    public static bool EqualityAccepts(string left, string right) =>
+        EqualityAcceptsByTheLanguage.Contains($"{left}|{right}");
+
+    /// <summary>
+    /// The names a zero guard is WRITABLE over — the numeric scalars, written
+    /// down here rather than read back from <c>ScalarSlotFit.IsNumeric</c>.
+    /// Every other governed name is a divisor <c>DivisionGuardAnalyzer</c>
+    /// declines (#789), because `b != 0` over one is itself TRULIC2116.
+    /// <para>
+    /// Crossed against the production owner once, by
+    /// <c>ScalarSlotFitTests.TheWrittenGuardableDivisors_AreExactlyTheNumericScalars</c>.
+    /// </para>
+    /// </summary>
+    public static readonly IReadOnlySet<string> GuardableDivisorsByTheLanguage =
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Decimal", "Int32", "Int64", "Integer",
+        };
+
+    /// <summary>
     /// Whether a bare CONSTANT of <paramref name="value"/>'s type reads as the
     /// SLOT's scalar rather than as its own. Written down here rather than read
     /// back from <c>NumericNarrowingAnalyzer</c>, so the test layer supplies one

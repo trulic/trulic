@@ -269,19 +269,16 @@ public class OperandTypeGridTests
             return TargetTyped(pair);
         }
 
-        // Same declared base (grid uses bare built-in names — no alias peel).
-        if (ScalarSlotFit.EqualityAccepts(left, right))
-            return Clean("accepted", Because.HostAccepted);
-
-        if (ScalarSlotFit.Governs(left, right))
-        {
-            return Breaks(
+        // Same declared base — the grid writes bare built-in names, so no alias
+        // peel is in play. Every name on this axis is governed, which
+        // `ScalarSlotFitTests.TheEqualityAxis_IsExactlyTheGovernedVocabulary`
+        // holds, so a pair the table omits is a REFUSAL and not a decline.
+        return OperandTypeGrid.EqualityAccepts(left, right)
+            ? Clean("accepted", Because.HostAccepted)
+            : Breaks(
                 "rejected " + DiagnosticCodes.MismatchedScalarEquality,
                 "mismatched-scalar-equality",
                 MismatchedRowEquality);
-        }
-
-        return Clean("accepted", Because.HostAccepted);
     }
 
     /// <summary>The one place a target-typed literal is classified.</summary>
@@ -1537,13 +1534,15 @@ public class OperandTypeGridTests
     /// <summary>
     /// The divisor names a zero guard can be WRITTEN over. <c>check b != 0</c>
     /// is itself a comparison, so a non-numeric divisor fails the guard's own
-    /// typing and the cell says that too. Written down here rather than read
-    /// back from the numeric classifier, so this file supplies one side of
+    /// typing and the cell says that too. The table is
+    /// <see cref="OperandTypeGrid.GuardableDivisorsByTheLanguage"/>, written
+    /// down in the test layer, so this file supplies one side of
     /// <see cref="AZeroGuard_IsWritableOverExactlyTheseDivisors"/> and the
-    /// pipeline the other.
+    /// pipeline the other — and the temporal grid reads the same one name.
     /// </summary>
     private static readonly string[] GuardableDivisors =
-        ["Decimal", "Int32", "Int64", "Integer"];
+        OperandTypeGrid.GuardableDivisorsByTheLanguage
+            .OrderBy(n => n, StringComparer.Ordinal).ToArray();
 
     /// <summary>
     /// One operator cell's module. The divisor is guarded for <c>/</c> and only
