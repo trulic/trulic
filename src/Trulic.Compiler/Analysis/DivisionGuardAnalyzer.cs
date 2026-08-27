@@ -43,9 +43,10 @@ public static class DivisionGuardAnalyzer
         if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
 
         var diagnostics = new List<Diagnostic>();
-        // The binder tier is all this reads: `BindersUnder` walks scope and
-        // binders and never asks a call for its return type. The full build
-        // indexes those on every module for nothing.
+        // The binder tier is all this reads: `BoundSites.Collect` walks scope
+        // and binders and never asks a call for its return type, and the only
+        // thing taken off a site here is its syntactic `Binders`. The full
+        // build indexes call returns on every module for nothing.
         var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
