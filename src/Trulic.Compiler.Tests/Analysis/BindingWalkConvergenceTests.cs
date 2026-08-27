@@ -496,6 +496,7 @@ public class BindingWalkConvergenceTests
         Assert.True(files.Count > 300, $"the corpus walk found {files.Count} files");
 
         var nodes = 0;
+        var splitters = 0;
         var unanswered = new List<string>();
         var answeredTwice = new List<string>();
         foreach (var file in files)
@@ -510,6 +511,7 @@ public class BindingWalkConvergenceTests
                 var children = AstWalk.Children(node).ToList();
                 if (children.Count == 0) continue;
                 nodes++;
+                if (node is MatchExpr or TableExpr) splitters++;
 
                 var evaluated = AstWalk.EvaluatedChildren(node)
                     .ToHashSet(ReferenceEqualityComparer.Instance);
@@ -529,6 +531,10 @@ public class BindingWalkConvergenceTests
         }
 
         Assert.True(nodes > 0, "the sweep found no child-bearing node to compare");
+        // The two walks differ on `MatchExpr` and `TableExpr` alone; every
+        // other node partitions trivially, so a corpus with none of those
+        // would satisfy the count above while testing nothing.
+        Assert.True(splitters > 0, "the sweep found no MatchExpr or TableExpr to split");
         Assert.True(unanswered.Count == 0,
             "Child edge(s) in NEITHER walk — a position no rule keyed on the split answers "
             + "for: " + string.Join(", ", unanswered.Take(8)));

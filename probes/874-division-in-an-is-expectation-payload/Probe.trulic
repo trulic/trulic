@@ -1,0 +1,29 @@
+module Probe.DivisionInAnIsExpectationPayload
+
+// #874 review. The zero rule reports a constant-zero divisor written inside a
+// match-arm or table-row PATTERN, because otherwise the host answers on a
+// program `compile check` passed. A verify row's `is { … }` expectation payload
+// is a third position the same reasoning covers and the rule does not reach:
+// its roots are the function BODY, never the specification roots
+// `ExpressionRootEnumerator` owns.
+//
+// Not caused by #874 — identical before it — and not fixed there either: the
+// repair widens an unrelated rule's root set, which is its own change with its
+// own blast radius. Committed here so the gap is evidence rather than a
+// sentence in a review.
+//
+// `probes/842-division-in-an-is-expectation-payload` does not cover it: its
+// payload is an `Integer`, so TRULIC2076 refuses the division first and the
+// row never reaches the host. A `Decimal` payload is the honest shape.
+union Status {
+  Closed(Amount: Decimal)
+  Open
+}
+
+pure Close(a: Decimal): Status
+  verify "closed" {
+    (4.0) is Status.Closed(4.0 / 0)
+  }
+{
+  return Status.Closed(a);
+}
