@@ -206,11 +206,14 @@ public static class DivisionGuardAnalyzer
             foreach (var param in func.Params)
                 parameters[param.Name] = param.Type.Name;
 
-            // Keyed by node IDENTITY. `SourceLocation` is a line/column
-            // record and `AstNode` a record too, so both compare by value:
-            // every chained `a / b / c` puts two divisions on one key and
-            // the last write wins. They happen to share a scope today,
-            // which is why nothing failed.
+            // Keyed by the NODE, because a `SourceLocation` is a line/column
+            // pair and a chained `a / b / c` starts both its divisions at the
+            // same token: measured, every chain put two sites on one key and
+            // the last write won. They shared a scope, which is why nothing
+            // failed. Reference identity rather than the record's value
+            // equality is belt-and-braces — two distinct divisions differ by
+            // the `Location` every `AstNode` carries, so value equality would
+            // not coalesce them either, and this cannot begin to.
             var rebound = new Dictionary<AstNode, ISet<string>>(ByIdentity.Instance);
             // Empty EXCEPT a declared `self`. `Collect` normalizes `self.<field>`
             // whenever the base scope lacks the key, and `SelfFieldNormalizer`
