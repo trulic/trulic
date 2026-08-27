@@ -212,9 +212,10 @@ once it is there, is stated once in
 fault modes are derived from the workflow and whose publish rule is held by
 `MutationWorkflowHonestyTests`.
 
-In that table, **targets are aspirational** — the `break` gate is still `0`, so
-they are not enforced; they mark where each subtree should land (the semantic
-core held to a higher bar than output-shape emitters). 🟢 means a shard is at or
+In that table, **targets are aspirational** — the `break` gate is `0` and the
+decision below is that it stays there, so they are not enforced; they mark where
+each subtree should land (the semantic core held to a higher bar than
+output-shape emitters). 🟢 means a shard is at or
 above its target, 🔴 below.
 
 The **deep, all-suites sweep** (every suite exercising `Trulic.Compiler`, so a
@@ -222,8 +223,11 @@ mutant must survive all of them) is **not in CI** — it exceeds the 6h runner
 limit. Run it locally/overnight (the all-suites command above), ideally on a
 many-core machine.
 
-The `thresholds.break` gate is `0` (report-only) until the surviving-mutant
-backlog is triaged, then it flips to the held baseline. The full unit-suite
+The `thresholds.break` gate is `0`, and the decision is that it stays there:
+the **run** may fail and does, the score may not, and there is no threshold.
+[The unfalsifiable-surface taxonomy](docs/testing/unfalsifiable-surface-taxonomy.md)
+records that answer and the reason, and holds it against this repository's two
+Stryker command surfaces. The full unit-suite
 sweep scores **~64%** as of June 2026 (the documented baseline to beat).
 
 ## Doc-Emitter Golden Tests
