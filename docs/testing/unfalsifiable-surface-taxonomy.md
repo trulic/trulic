@@ -105,7 +105,11 @@ line, which beats it.
 `MutationThresholdWorkflowTests` holds the decision against both — the workflow
 half as an allowlist over the arguments the run passes, rather than a search for
 the flag whose name is known today. A threshold set by either route fails naming
-this section instead of moving the policy quietly. That class is named so that a job which runs on a
+this section instead of moving the policy quietly. What that reader takes as an
+invocation is every command whose head is a name the tool manifest declares,
+plus any command naming the tool by package or bare suffix — so moving the run
+behind a wrapper script fails loudly, and a second step running one beside it is
+outside the reading. That class is named so that a job which runs on a
 draft pull request selects it, and it derives that set from `dotnet-tests.yml`
 rather than naming a job: a guard the reader cannot classify fails rather than
 counting as one that runs, and the filter is read from inside those jobs. So

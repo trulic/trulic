@@ -60,6 +60,13 @@ public class OutputValidationInventoryTests
     private const int ProducerColumn = 1;
 
     /// <summary>
+    /// The Pinned-by column: the cell naming what would fail. Held by header
+    /// like the one above, because reading it as "the last cell" is a second
+    /// unstated claim about the table's shape.
+    /// </summary>
+    private const int PinColumn = 3;
+
+    /// <summary>
     /// The suffixes a shipped type's NAME uses to say it writes something
     /// somebody reads. Judgement, and the only judgement left in this sweep: no
     /// owner anywhere answers "which types produce output", so the list cannot
@@ -180,7 +187,7 @@ public class OutputValidationInventoryTests
         foreach (var cells in Rows())
         {
             var pins = TestingDocuments.BacktickToken
-                .Matches(cells[^1])
+                .Matches(cells[PinColumn])
                 .Select(match => match.Groups[1].Value)
                 .Where(token => Regex.IsMatch(token, @"^[A-Z]\w*Tests\b"))
                 .ToList();
@@ -290,8 +297,13 @@ public class OutputValidationInventoryTests
     /// left would move this gate onto the Surface cells in silence.
     /// </summary>
     [Fact]
-    public void TheProducerColumn_IsTheOneTheHeaderNames() =>
-        Assert.Equal("Producer", HeaderColumns()[ProducerColumn]);
+    public void TheProducerColumn_IsTheOneTheHeaderNames()
+    {
+        var columns = HeaderColumns();
+
+        Assert.Equal("Producer", columns[ProducerColumn]);
+        Assert.Equal("Pinned by", columns[PinColumn]);
+    }
 
     /// <summary>
     /// The inventory table's header cells. The header is the row directly above
