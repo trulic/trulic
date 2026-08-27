@@ -222,8 +222,11 @@ mutant must survive all of them) is **not in CI** — it exceeds the 6h runner
 limit. Run it locally/overnight (the all-suites command above), ideally on a
 many-core machine.
 
-The `thresholds.break` gate is `0` (report-only) until the surviving-mutant
-backlog is triaged, then it flips to the held baseline. The full unit-suite
+The `thresholds.break` gate is `0`, and the decision is that it stays there:
+the **run** may fail and does, the score may not, and there is no threshold.
+[The unfalsifiable-surface taxonomy](docs/testing/unfalsifiable-surface-taxonomy.md)
+records that answer and the reason, and holds it against this repository's two
+Stryker command surfaces. The full unit-suite
 sweep scores **~64%** as of June 2026 (the documented baseline to beat).
 
 ## Doc-Emitter Golden Tests

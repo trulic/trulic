@@ -7,9 +7,8 @@ qualification refers to #337* — Stryker.NET over the compiler's C# — *not* t
 native `compile mutate` over `.trulic` logic.
 
 This is the **cannot generate the input** axis of
-[the unfalsifiable-surface taxonomy](unfalsifiable-surface-taxonomy.md), and
-the taxonomy's question is the one to ask of an entry below: *if the logic were
-wrong in this specific way, would either catalog derive an edit that says so?*
+[the unfalsifiable-surface taxonomy](unfalsifiable-surface-taxonomy.md). Ask its
+question of every entry below; AGENTS.md § Testing guidelines states it.
 
 | | Stryker.NET | `compile mutate` |
 |---|---|---|

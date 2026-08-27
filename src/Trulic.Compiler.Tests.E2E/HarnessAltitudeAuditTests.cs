@@ -1,69 +1,110 @@
-using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// The gate under <c>docs/testing/harness-altitude-audit.md</c>.
 ///
-/// <para>An audit whose membership is hand-kept is the defect it records. This
-/// one derives its population from <c>Trulic.Verification.Tests</c> — every
-/// class whose source calls <c>TrulicParser.Parse</c> — and compares it against
-/// the table as a set, both ways, so a class added in any shape either has a
-/// row or fails by name. Nothing is asked of the table that the project cannot
-/// answer: the parse census and the analysis signal are re-taken per row, while
-/// the risk and the note stay judgement and the audit says so.</para>
+/// <para>An audit whose membership is hand-kept is the defect it records, so
+/// the population is derived: every class in <c>Trulic.Verification.Tests</c>
+/// that reaches one of the parser facade's MODULE entry points. Both halves of
+/// that sentence are read from an owner. The entry points come from
+/// <see cref="TrulicParser"/> by reflection — the methods that answer with a
+/// <see cref="ModuleDecl"/> — rather than from a name spelled here, because a
+/// facade with two module entry points and a gate that knows one is a gate
+/// whose silence means nothing. The reaching comes from INVOCATIONS in the
+/// syntax tree, attributed to the type that encloses them.</para>
 ///
-/// <para><b>The analysis signal is one-directional and that is deliberate.</b>
-/// <c>none</c> means the file names no entry point that runs semantic analysis,
-/// which is proof it never reaches the gate a fixture needs. <c>named</c> is
-/// only evidence that it can: a class naming <c>VerifyRunner</c> in one method
-/// and hand-building fixtures in another reads <c>named</c> too. So the load
-/// bearing value is <c>none</c>, and the audit's Note column carries what the
-/// entry point actually gates.</para>
+/// <para><b>Why not a regex over the source.</b> A token match cannot tell an
+/// invocation from a mention: an entry point named in an XML doc comment reads
+/// exactly like a call, and a class that calls the other entry point reads like
+/// no call at all. Both were live here. This repository already reads syntax
+/// where it wants a relation — <see cref="ProseSeverityClaimTests"/> walks
+/// <c>new Diagnostic(...)</c> sites for the same reason — and this class does
+/// the same. What it counts is a REFERENCE to an entry point rather than a call
+/// on one, because <c>sources.Select(TrulicParser.Parse)</c> parses every source
+/// it is handed and is not an invocation of anything.</para>
+///
+/// <para><b>Both signals are read from the class itself, and the shape that
+/// would break that fails by name.</b> The audit's own remediation guidance
+/// prescribes a shared fixture helper, and a helper standing between a class and
+/// either entry point would leave this census reading that class as reaching
+/// neither. Guessing through it with a name-matched call graph is not the
+/// answer — it links every type declaring a method called <c>Run</c>, and
+/// measured here it swept most of the project into the population. So the
+/// population is bounded instead: no type but a test class may reach an entry
+/// point, and the day one does,
+/// <see cref="NoHelperStandsBetweenAClassAndAnEntryPoint"/> names it and says
+/// the census has to learn to see through it.</para>
 /// </summary>
 public class HarnessAltitudeAuditTests
 {
     private const string AuditedProject = "src/Trulic.Verification.Tests";
     private const string TableHeading = "## Audit: Trulic.Verification.Tests classes that parse source";
 
-    private static readonly Regex ParseCall = new(@"TrulicParser\.Parse", RegexOptions.Compiled);
-
     /// <summary>
-    /// The entry points that run <c>SemanticAnalyzer</c> — directly, or through
-    /// a driver that does. Named rather than derived, and pinned by
-    /// <see cref="EveryAnalysisEntryPoint_IsANameTheShippedSourceDeclares"/> so
-    /// a rename fails here instead of turning every row <c>none</c>.
+    /// The types whose use runs semantic analysis over a fixture: the analyzer
+    /// itself, and the two drivers that call it before verifying.
+    /// <see cref="EveryAnalysisEntryPoint_RunsTheAnalyzerItStandsFor"/> holds
+    /// that relation rather than assuming it.
     /// </summary>
     private static readonly string[] AnalysisEntryPoints = ["SemanticAnalyzer", "VerifyRunner", "IncrementalDriver"];
 
-    private static readonly string[] Risks = ["high", "medium", "low", "—"];
+    private static readonly string[] Risks = ["high", "medium", "low"];
 
     /// <summary>
-    /// A floor under the population sweep. A file walk that stops matching
-    /// would otherwise compare an empty population against an empty table.
+    /// A type this project declares that is not one of its test classes. The
+    /// census reads a class's own body, so such a type is exactly what could
+    /// stand between a class and an entry point.
+    /// </summary>
+    private static bool IsHelper(string type) => !type.EndsWith("Tests", StringComparison.Ordinal);
+
+    /// <summary>
+    /// A floor under the population sweep. A walk that stops matching would
+    /// otherwise compare an empty population against an empty table.
     /// </summary>
     private const int LeastParsingClasses = 25;
 
     [Fact]
     public void EveryClassThatParsesSource_HasARow()
     {
-        var measured = Census().Keys.OrderBy(name => name, StringComparer.Ordinal);
-        var listed = Rows().Select(row => row.Class).OrderBy(name => name, StringComparer.Ordinal);
+        var census = Census();
+        var listed = Rows().Select(row => row.Class).ToHashSet(StringComparer.Ordinal);
 
-        Assert.Equal(measured, listed);
+        // The missing side reports the row it wants, because an audit gate whose
+        // failure leaves the author to re-derive the census by hand is a gate
+        // people repair by deleting.
+        var report = string.Join('\n', census.Keys.Except(listed)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .Select(name =>
+                $"  no row for {name} — it references a module entry point "
+                + $"{census[name].ParseSites} time(s), analysis {census[name].Analysis}")
+            .Concat(listed.Except(census.Keys)
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .Select(name => "  " + name + " has a row and references no module entry point")));
+
+        Assert.True(report.Length == 0, "The audit's table is not the population:\n" + report);
     }
 
     [Fact]
-    public void EveryRow_CarriesTheParseCountItClaims()
+    public void EveryRow_CarriesTheParseSiteCountItClaims()
     {
         var census = Census();
         var report = Rows()
+            .Where(row => census.ContainsKey(row.Class))
             .Where(row => census[row.Class].ParseSites != row.ParseSites)
             .Select(row =>
-                $"{row.Class} is listed with {row.ParseSites} parse sites and has "
-                + $"{census[row.Class].ParseSites}");
+                $"  {row.Class} is listed with {row.ParseSites} parse sites and invokes a module entry "
+                + $"point {census[row.Class].ParseSites} times")
+            .ToList();
 
-        Assert.Empty(report);
+        Assert.True(
+            report.Count == 0,
+            "A row's parse-site count is not the one taken:\n" + string.Join('\n', report));
     }
 
     [Fact]
@@ -71,12 +112,15 @@ public class HarnessAltitudeAuditTests
     {
         var census = Census();
         var report = Rows()
+            .Where(row => census.ContainsKey(row.Class))
             .Where(row => census[row.Class].Analysis != row.Analysis)
             .Select(row =>
-                $"{row.Class} is listed as '{row.Analysis}' and names "
-                + $"'{census[row.Class].Analysis}'");
+                $"  {row.Class} is listed as '{row.Analysis}' and names '{census[row.Class].Analysis}'")
+            .ToList();
 
-        Assert.Empty(report);
+        Assert.True(
+            report.Count == 0,
+            "A row's analysis signal is not the one taken:\n" + string.Join('\n', report));
     }
 
     [Fact]
@@ -97,68 +141,205 @@ public class HarnessAltitudeAuditTests
     }
 
     /// <summary>
-    /// The names the analysis signal reads have no compiler edge to break —
-    /// they are strings matched against test sources. A rename in the shipped
-    /// projects would turn every row <c>none</c> and read as a repo-wide
-    /// altitude regression, so each name is required to exist.
+    /// The module entry points are whatever the facade answers modules with. A
+    /// new one added there joins the sweep with no edit here, which is the
+    /// difference between deriving the population and spelling one member of
+    /// it.
     /// </summary>
     [Fact]
-    public void EveryAnalysisEntryPoint_IsANameTheShippedSourceDeclares()
+    public void TheEntryPoints_AreEveryModuleAnswerTheFacadeGives()
     {
-        var declared = TestingDocuments.ShippingSources()
-            .Select(path => Path.GetFileNameWithoutExtension(path))
-            .ToHashSet(StringComparer.Ordinal);
+        var entryPoints = ModuleEntryPoints();
+
+        Assert.Contains("Parse", entryPoints);
+        Assert.Contains("TryParse", entryPoints);
+        Assert.DoesNotContain("ParseTypeRef", entryPoints);
+    }
+
+    /// <summary>
+    /// The analysis signal names three types, and the claim it makes of them is
+    /// that using one runs the analyzer over the fixture. That is a relation,
+    /// so it is asserted: each entry point either IS the analyzer or its own
+    /// source reaches it.
+    /// </summary>
+    [Fact]
+    public void EveryAnalysisEntryPoint_RunsTheAnalyzerItStandsFor()
+    {
+        const string Analyzer = "SemanticAnalyzer";
+
+        var declaring = TestingDocuments.ShippingSources()
+            .GroupBy(path => Path.GetFileNameWithoutExtension(path), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
         foreach (var entryPoint in AnalysisEntryPoints)
         {
             Assert.True(
-                declared.Contains(entryPoint),
+                declaring.ContainsKey(entryPoint),
                 $"The analysis signal reads '{entryPoint}', which no shipped source file declares. "
                 + "Every row of the audit would read 'none' while nothing about the fixtures changed.");
+
+            Assert.True(
+                entryPoint == Analyzer
+                    || TestingDocuments.IdentifiersIn(declaring[entryPoint]).Contains(Analyzer),
+                $"'{entryPoint}' stands in this audit for reaching the analysis gate, and its own source "
+                + $"no longer reaches {Analyzer}. The signal would then read 'named' for fixtures nothing "
+                + "analyses.");
         }
     }
 
     /// <summary>
-    /// What the project says: per class, the parse-site count and whether the
-    /// file names an entry point that runs semantic analysis.
+    /// The bound under both signals. The census reads a class's own nodes, so a
+    /// helper that parsed or analysed on a class's behalf would make an honest
+    /// <c>none</c> out of a class that does both. Nothing forbids such a helper
+    /// — it is what the remediation guidance asks for — so the requirement is
+    /// that it be VISIBLE: the day one appears, this names it rather than
+    /// letting a row go quietly wrong.
+    /// </summary>
+    [Fact]
+    public void NoHelperStandsBetweenAClassAndAnEntryPoint()
+    {
+        var report = Reach()
+            .Where(entry => IsHelper(entry.Type) && (entry.ParseSites > 0 || entry.Analyses))
+            .Select(entry => "  " + entry.Type
+                + (entry.ParseSites > 0 ? " invokes a module entry point" : " names an analysis entry point"))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(line => line, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            report.Count == 0,
+            "A type that is not a test class now reaches an entry point, so the per-class census can no "
+            + "longer see what a class reaches THROUGH it:\n" + string.Join('\n', report)
+            + "\nTeach the census to follow that type, or keep the fixtures in the classes.");
+    }
+
+    /// <summary>
+    /// What the project says, per class: how many times it invokes a module
+    /// entry point, and whether it names an analysis entry point at all.
     /// </summary>
     private static Dictionary<string, (int ParseSites, string Analysis)> Census()
     {
         var census = new Dictionary<string, (int ParseSites, string Analysis)>(StringComparer.Ordinal);
 
-        foreach (var path in Directory.EnumerateFiles(
-            TestingDocuments.PathOf(AuditedProject), "*.cs", SearchOption.AllDirectories))
+        foreach (var (type, sites, analyses) in Reach())
         {
-            var normalized = path.Replace('\\', '/');
-            if (normalized.Contains("/bin/", StringComparison.Ordinal)
-                || normalized.Contains("/obj/", StringComparison.Ordinal))
+            if (sites == 0)
             {
                 continue;
             }
 
-            var source = File.ReadAllText(path);
-            var parseSites = ParseCall.Count(source);
-            if (parseSites == 0)
-            {
-                continue;
-            }
-
-            var name = Path.GetFileNameWithoutExtension(path);
-            Assert.Contains("class " + name, source, StringComparison.Ordinal);
-
-            census[name] = (
-                parseSites,
-                AnalysisEntryPoints.Any(entry => source.Contains(entry, StringComparison.Ordinal))
-                    ? "named"
-                    : "none");
+            var previous = census.GetValueOrDefault(type);
+            census[type] = (
+                previous.ParseSites + sites,
+                previous.Analysis == "named" || analyses ? "named" : "none");
         }
 
         Assert.True(
             census.Count >= LeastParsingClasses,
-            $"Found {census.Count} classes that parse source, below the floor of {LeastParsingClasses}. "
-            + "The sweep has stopped matching, so this gate proves nothing. Repair it before you lower the floor.");
+            $"Found {census.Count} classes that invoke a module entry point, below the floor of "
+            + $"{LeastParsingClasses}. The sweep has stopped matching, so this gate proves nothing. "
+            + "Repair it before you lower the floor.");
 
         return census;
+    }
+
+    /// <summary>
+    /// Every type the audited project declares, with the module entry points it
+    /// references and whether it names an analysis entry point — each read from
+    /// the type's OWN nodes, so a nested type's calls stay the nested type's.
+    /// </summary>
+    private static IEnumerable<(string Type, int ParseSites, bool Analyses)> Reach()
+    {
+        var entryPoints = ModuleEntryPoints();
+
+        foreach (var path in ProjectSources())
+        {
+            var root = CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetRoot();
+
+            foreach (var type in root.DescendantNodes().OfType<TypeDeclarationSyntax>())
+            {
+                yield return (
+                    type.Identifier.ValueText,
+                    EntryPointReferences(type).Count(access => IsFacadeReference(access, entryPoints)),
+                    Names(type).Overlaps(AnalysisEntryPoints));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The facade methods that answer with a module, by reflection. A tuple
+    /// answer counts: <c>TryParse</c> hands back a module beside its
+    /// diagnostics and is a module entry point by any reading a fixture cares
+    /// about.
+    /// </summary>
+    private static HashSet<string> ModuleEntryPoints()
+    {
+        var entryPoints = typeof(TrulicParser)
+            .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(method => AnswersWithAModule(method.ReturnType))
+            .Select(method => method.Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.True(
+            entryPoints.Count > 1,
+            "The parser facade answers with a module through " + entryPoints.Count + " method(s). This "
+            + "gate exists because it has more than one; with a single entry point the reflection has "
+            + "stopped reading the facade.");
+
+        return entryPoints;
+    }
+
+    private static bool AnswersWithAModule(Type returned) =>
+        returned == typeof(ModuleDecl)
+        || (returned.IsGenericType && returned.GetGenericArguments().Any(AnswersWithAModule));
+
+    /// <summary>
+    /// A reference to <c>TrulicParser.&lt;entry point&gt;</c>, spelled bare or
+    /// through a namespace. A <c>nameof</c> argument is excluded: it mentions
+    /// the member without reaching it, which is the same distinction the walk
+    /// makes against a comment.
+    /// </summary>
+    private static bool IsFacadeReference(MemberAccessExpressionSyntax access, HashSet<string> entryPoints) =>
+        entryPoints.Contains(access.Name.Identifier.ValueText)
+        && access.Expression is SimpleNameSyntax { Identifier.ValueText: nameof(TrulicParser) }
+            or MemberAccessExpressionSyntax { Name.Identifier.ValueText: nameof(TrulicParser) }
+        && !access.Ancestors().OfType<InvocationExpressionSyntax>().Any(call =>
+            call.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" });
+
+    /// <summary>
+    /// The nodes a type declaration owns, minus those a nested type owns — so a
+    /// nested class's calls are booked to the nested class, and a second
+    /// top-level class in the same file is never booked to the file's namesake.
+    /// </summary>
+    private static IEnumerable<SyntaxNode> OwnNodes(TypeDeclarationSyntax type)
+    {
+        var nested = type.DescendantNodes().OfType<TypeDeclarationSyntax>().ToHashSet();
+
+        return type.DescendantNodes(node =>
+            node == type || !(node is TypeDeclarationSyntax inner && nested.Contains(inner)));
+    }
+
+    private static IEnumerable<MemberAccessExpressionSyntax> EntryPointReferences(TypeDeclarationSyntax type) =>
+        OwnNodes(type).OfType<MemberAccessExpressionSyntax>();
+
+    private static HashSet<string> Names(TypeDeclarationSyntax type) =>
+        OwnNodes(type)
+            .OfType<SimpleNameSyntax>()
+            .Select(name => name.Identifier.ValueText)
+            .ToHashSet(StringComparer.Ordinal);
+
+    private static IEnumerable<string> ProjectSources()
+    {
+        foreach (var path in Directory.EnumerateFiles(
+            TestingDocuments.PathOf(AuditedProject), "*.cs", SearchOption.AllDirectories))
+        {
+            var normalized = path.Replace('\\', '/');
+            if (!normalized.Contains("/bin/", StringComparison.Ordinal)
+                && !normalized.Contains("/obj/", StringComparison.Ordinal))
+            {
+                yield return path;
+            }
+        }
     }
 
     /// <summary>What the audit says.</summary>
@@ -171,7 +352,7 @@ public class HarnessAltitudeAuditTests
         {
             Assert.True(
                 cells.Length == 5,
-                "An audit row carries a class, a parse count, an analysis signal, a risk and a note. "
+                "An audit row carries a class, a parse-site count, an analysis signal, a risk and a note. "
                 + "Offending row: " + string.Join(" | ", cells));
 
             var name = cells[0].Trim('`');
@@ -182,8 +363,8 @@ public class HarnessAltitudeAuditTests
 
             Assert.True(
                 int.TryParse(cells[1], out var parseSites),
-                $"{name} carries '{cells[1]}' where its parse count belongs. A count that is not a number "
-                + "cannot be re-taken, so it describes rather than asserts.");
+                $"{name} carries '{cells[1]}' where its parse-site count belongs. A count that is not a "
+                + "number cannot be re-taken, so it describes rather than asserts.");
 
             rows.Add((name, parseSites, cells[2], cells[3], cells[4]));
         }

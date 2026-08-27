@@ -20,6 +20,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// producer added in an unforeseen place fail rather than disappear; a list of
 /// the places to look could never be complete.</para>
 ///
+/// <para><b>Both sides ask for a relation, so neither reads text.</b> "Named by
+/// a row" reads the Producer CELL, not the file — this class's own prose names
+/// <c>CSharpEmitter</c>, and a gate reading the whole document counted its own
+/// explanation as the coverage it requires. "Invoked by one that is" reads the
+/// named producer's SYNTAX TREE, so a type named only in a comment beside a
+/// listed producer is not reached by it. Comments and strings are trivia and
+/// never appear.</para>
+///
 /// <para><b>What it does not hold.</b> That a row's stated strategy is the
 /// strategy its test uses. A row reading "Golden snapshot" whose test asserts
 /// <c>Contains</c> is this inventory's opening sentence inverted, and it reads
@@ -30,6 +38,12 @@ namespace Trulic.Compiler.Tests.E2E;
 public class OutputValidationInventoryTests
 {
     private const string TableHeading = "## Inventory";
+
+    /// <summary>
+    /// The Producer column of the inventory's table: the cell whose meaning is
+    /// "the thing that writes this output".
+    /// </summary>
+    private const int ProducerColumn = 1;
 
     /// <summary>
     /// The producer families a name settles. Both are suffixes the shipped
@@ -48,13 +62,13 @@ public class OutputValidationInventoryTests
     {
         var producers = Producers();
 
-        // The ROWS, not the file. A producer this class's own prose happens to
-        // mention would otherwise count as inventoried, and the gate would read
-        // its own explanation as the coverage it exists to require.
-        var rows = string.Join('\n', Rows().Select(cells => string.Join(" | ", cells)));
+        // The Producer CELL, not the row and not the file: a producer named in
+        // another row's prose is discussed, not inventoried, and one named in
+        // this class's own explanation is neither.
+        var declared = string.Join('\n', Rows().Select(cells => cells[ProducerColumn]));
 
         var named = producers.Keys
-            .Where(producer => Mentions(rows, producer))
+            .Where(producer => Mentions(declared, producer))
             .ToHashSet(StringComparer.Ordinal);
 
         Assert.NotEmpty(named);
@@ -62,8 +76,8 @@ public class OutputValidationInventoryTests
         var reached = named
             .SelectMany(producer => producers[producer])
             .Distinct(StringComparer.Ordinal)
-            .Select(File.ReadAllText)
-            .SelectMany(source => producers.Keys.Where(other => Mentions(source, other)))
+            .SelectMany(TestingDocuments.IdentifiersIn)
+            .Where(producers.ContainsKey)
             .ToHashSet(StringComparer.Ordinal);
 
         var uncovered = producers.Keys
@@ -152,4 +166,22 @@ public class OutputValidationInventoryTests
 
     private static bool Mentions(string text, string name) =>
         Regex.IsMatch(text, @"\b" + Regex.Escape(name) + @"\b");
+
+    /// <summary>
+    /// The Producer cells hold what they say they hold. Reading a column by
+    /// index is a claim about the table's shape, and a column inserted to its
+    /// left would move this gate onto the Surface cells in silence.
+    /// </summary>
+    [Fact]
+    public void TheProducerColumn_IsTheOneTheHeaderNames()
+    {
+        var header = TestingDocuments
+            .Text(TestingDocuments.OutputInventory)
+            .Split('\n')
+            .First(line => line.TrimStart().StartsWith("| Output surface", StringComparison.Ordinal));
+
+        var columns = header.Trim().Trim('|').Split('|').Select(cell => cell.Trim()).ToList();
+
+        Assert.Equal("Producer", columns[ProducerColumn]);
+    }
 }

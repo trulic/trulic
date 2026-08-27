@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using YamlDotNet.RepresentationModel;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -18,8 +19,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// audits fails here until an axis claims it, which is the acceptance the
 /// taxonomy exists to buy; and an axis naming a home that no longer exists
 /// fails too. Every home resolves, every decision comes from the stated
-/// vocabulary, and the mutation-baseline answer is held against
-/// <c>stryker-config.json</c> rather than stated and left.</para>
+/// vocabulary, and the mutation-baseline answer is held against both places a
+/// break threshold can come from — the config and the weekly run's own command
+/// line — rather than stated and left.</para>
 ///
 /// <para><b>What it does not hold.</b> The axes themselves, their cuts, and
 /// every reason a section gives. The taxonomy says so under its own
@@ -39,10 +41,21 @@ public class UnfalsifiableSurfaceTaxonomyTests
     private static readonly string[] Decisions = ["mechanism", "audit table", "accepted limit"];
 
     /// <summary>
-    /// A floor under the extractor. A table reader that stops matching would
-    /// otherwise compare an empty axis set against an empty home set and pass.
+    /// How many axes there are. Three surfaces say "five" in prose — this file
+    /// and the taxonomy's opening and closing paragraphs — and a count that only
+    /// describes goes stale in silence. Asserted, so a sixth axis fails here and
+    /// the three sentences move with it.
     /// </summary>
-    private const int LeastAxes = 5;
+    private const int AxisCount = 5;
+
+    private const string MutationWorkflowPath = ".github/workflows/mutation.yml";
+
+    /// <summary>
+    /// The Stryker arguments the weekly run is allowed to pass. An allowlist,
+    /// not a list of forbidden flags: a threshold spelled in a way nobody
+    /// predicted fails the same way <c>--break-at</c> does.
+    /// </summary>
+    private static readonly string[] PermittedStrykerFlags = ["--mutate"];
 
     [Fact]
     public void EveryTestingDocument_IsTheHomeOfExactlyOneAxis()
@@ -146,6 +159,92 @@ public class UnfalsifiableSurfaceTaxonomyTests
             + "decision and the reason for it. Move the decision first, or move the config back.");
     }
 
+    /// <summary>
+    /// The config is one of two places the threshold can come from. A command
+    /// line beats it, so a decision held against the file alone is held against
+    /// half of its own subject.
+    ///
+    /// <para>The check is an allowlist over the arguments the workflow actually
+    /// passes, not a search for <c>--break-at</c>. A denylist of flag spellings
+    /// cannot be total, and the flag that gates the score next is the one
+    /// nobody wrote down.</para>
+    /// </summary>
+    [Fact]
+    public void TheScoreDoesNotGate_IsStillTrueOfTheWorkflow()
+    {
+        var arguments = StrykerArguments();
+
+        Assert.NotEmpty(arguments);
+
+        var unpermitted = arguments
+            .Where(argument => argument.StartsWith('-'))
+            .Where(argument => !PermittedStrykerFlags.Contains(argument, StringComparer.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(argument => argument, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            unpermitted.Count == 0,
+            "The weekly run passes Stryker arguments this decision has not read: "
+            + string.Join(", ", unpermitted) + ".\n"
+            + TestingDocuments.Taxonomy + " § 'May the mutation baseline fail' records that the run may "
+            + "fail and the score may not. A command line can gate the score whatever the config says, so "
+            + "read the new argument and either permit it here or move the decision.");
+    }
+
+    /// <summary>
+    /// Every token the weekly workflow hands <c>dotnet stryker</c>: the words
+    /// on the run line, with a matrix reference replaced by every value the
+    /// matrix supplies for it.
+    /// </summary>
+    private static List<string> StrykerArguments()
+    {
+        var yaml = new YamlStream();
+        using (var reader = new StreamReader(TestingDocuments.PathOf(MutationWorkflowPath)))
+        {
+            yaml.Load(reader);
+        }
+
+        var text = File.ReadAllText(TestingDocuments.PathOf(MutationWorkflowPath));
+        var arguments = new List<string>();
+
+        foreach (Match run in Regex.Matches(text, @"run:\s*dotnet stryker(?<rest>[^\n]*)"))
+        {
+            foreach (var token in Tokens(run.Groups["rest"].Value))
+            {
+                if (Regex.IsMatch(token, @"^\$\{\{\s*matrix\.shard\.(?<key>\w+)\s*\}\}$"))
+                {
+                    var key = Regex.Match(token, @"matrix\.shard\.(?<key>\w+)").Groups["key"].Value;
+                    arguments.AddRange(MatrixValues(yaml, key).SelectMany(Tokens));
+                }
+                else
+                {
+                    arguments.Add(token);
+                }
+            }
+        }
+
+        return arguments;
+    }
+
+    private static IEnumerable<string> MatrixValues(YamlStream yaml, string key)
+    {
+        foreach (var node in ((YamlMappingNode)yaml.Documents[0].RootNode).AllNodes.OfType<YamlMappingNode>())
+        {
+            if (node.Children.TryGetValue(new YamlScalarNode(key), out var value)
+                && value is YamlScalarNode { Value: not null } scalar)
+            {
+                yield return scalar.Value;
+            }
+        }
+    }
+
+    /// <summary>Shell words: quoted runs stay whole and lose their quotes.</summary>
+    private static IEnumerable<string> Tokens(string line) =>
+        Regex.Matches(line, @"""[^""]*""|'[^']*'|\S+")
+            .Select(match => match.Value.Trim('"', '\''))
+            .Where(token => token.Length > 0);
+
     private static List<(string Axis, string Decision, string Home)> Axes()
     {
         var rows = TestingDocuments.RowsUnder(TestingDocuments.Taxonomy, AxisHeading)
@@ -160,9 +259,10 @@ public class UnfalsifiableSurfaceTaxonomyTests
             .ToList();
 
         Assert.True(
-            rows.Count >= LeastAxes,
-            $"Read {rows.Count} axes, below the floor of {LeastAxes}. The table reader has stopped "
-            + "matching, so this gate compares nothing. Repair it before you lower the floor.");
+            rows.Count == AxisCount,
+            $"Read {rows.Count} axes where {AxisCount} are stated. Either the table reader has stopped "
+            + "matching, or an axis arrived and the three sentences that say \"five\" — here, and the "
+            + "taxonomy's opening and closing paragraphs — are now false.");
 
         return rows;
     }

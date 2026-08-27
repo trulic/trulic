@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -35,11 +37,18 @@ internal static class TestingDocuments
 
     public static string Text(string relative) => File.ReadAllText(PathOf(relative));
 
-    /// <summary>Every Markdown document under <c>docs/testing/</c>.</summary>
+    /// <summary>
+    /// Every Markdown document under <c>docs/testing/</c>, at any depth. A
+    /// document one directory down is the same instance arriving in the same
+    /// place, so a walk that stopped at the top level would leave the axis
+    /// table's population defined by where a file was put.
+    /// </summary>
     public static IEnumerable<string> All() =>
         Directory
-            .EnumerateFiles(PathOf(Folder), "*.md")
-            .Select(path => Folder + "/" + Path.GetFileName(path))
+            .EnumerateFiles(PathOf(Folder), "*.md", SearchOption.AllDirectories)
+            .Select(path => Folder + "/" + Path
+                .GetRelativePath(PathOf(Folder), path)
+                .Replace(Path.DirectorySeparatorChar, '/'))
             .OrderBy(path => path, StringComparer.Ordinal);
 
     /// <summary>
@@ -122,6 +131,26 @@ internal static class TestingDocuments
             }
         }
     }
+
+    /// <summary>
+    /// Every type or member name a C# file REFERENCES, read from its syntax
+    /// tree rather than its text.
+    ///
+    /// <para>A name in a comment, a string or an XML doc tag is trivia and does
+    /// not appear here. That is the whole point: a gate asking whether one type
+    /// reaches another is asking about a relation, and a token match answers a
+    /// question about spelling instead — the reason
+    /// <see cref="ProseSeverityClaimTests"/> walks syntax for its raise
+    /// sites.</para>
+    /// </summary>
+    public static HashSet<string> IdentifiersIn(string path) =>
+        CSharpSyntaxTree
+            .ParseText(File.ReadAllText(path))
+            .GetRoot()
+            .DescendantNodes()
+            .OfType<SimpleNameSyntax>()
+            .Select(name => name.Identifier.ValueText)
+            .ToHashSet(StringComparer.Ordinal);
 
     private static bool IsTestProject(string projectPath) =>
         XDocument.Load(projectPath)

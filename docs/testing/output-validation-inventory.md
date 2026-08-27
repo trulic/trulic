@@ -11,9 +11,8 @@ Statement mutations — output text that no assertion pinned — were ~67% of al
 surviving mutants.
 
 This is the **pins nothing** axis of
-[the unfalsifiable-surface taxonomy](unfalsifiable-surface-taxonomy.md), and
-the taxonomy's question is the one to ask of a row below: *if the producer
-emitted the wrong text in this specific way, would the named test go red?*
+[the unfalsifiable-surface taxonomy](unfalsifiable-surface-taxonomy.md). Ask its
+question of every row below; AGENTS.md § Testing guidelines states it.
 
 ## Pinning strategies
 
@@ -136,13 +135,16 @@ The operand-type grid classifies its cells at the STATIC tier — analysis, then
 
 **Gated.** `OutputValidationInventoryTests` bounds the producer population it
 can bound: every `*Emitter` and `*Exporter` type declared in a shipping project
-under `src/` is either named by a row here, or invoked by `CSharpEmitter`,
-whose row covers "`CSharpEmitter` and member emitters" collectively. A new
-emitter that neither condition reaches fails by name rather than shipping
-unlisted, and the rule is an allowlist over a scan rather than a list of
-forbidden shapes, so a producer added in an unforeseen place is caught by the
-same sweep. Every row also has to name at least one pin, so a surface cannot be
-listed as validated by nothing. Every test type named anywhere in this file
+under `src/` is either named in the **Producer** cell of a row here, or reached
+from the syntax tree of a producer that is — which is how one row covers
+"`CSharpEmitter` and member emitters" collectively without thirteen rows that
+say nothing. Both sides ask for a relation and neither reads text: a producer
+named in another row's prose is discussed rather than inventoried, and one named
+only in a comment beside a listed producer is not reached by it. A new producer
+that neither condition reaches fails by name, and the rule is an allowlist over
+a scan rather than a list of forbidden shapes, so one added in an unforeseen
+place is caught by the same sweep. Every row also has to name at least one pin,
+so a surface cannot be listed as validated by nothing. Every test type named anywhere in this file
 resolves to a type the projects compile
 (`CitationIntegrityTests.EveryCitedTestTypeExists`), so a row citing a renamed
 or deleted test fails.
