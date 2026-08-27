@@ -46,8 +46,10 @@ production would admit.
 `VerifyRunner` or `IncrementalDriver`, and `named` when they name one. Neither
 value is read through a helper — the census reads each class's own nodes — so
 `HarnessAltitudeAuditTests.NoHelperStandsBetweenAClassAndAnEntryPoint` requires
-that no type but a test class reach an entry point, and names the offender the
-day one does. `named` remains weaker than it looks: a class naming
+that no type reaching an entry point be anything but a class that declares
+tests, and names the offender the day one does. Whether a type declares tests is
+asked of its members' attributes, not of its name, so a helper called
+`...Tests` is still a helper here. `named` remains weaker than it looks: a class naming
 `VerifyRunner` in one method and hand-building fixtures in another reads `named`
 too, so the Note carries what the entry point gates. **Risk** is the judgement
 the derivation cannot take: `high` means the class asserts on VC or discharge
@@ -127,8 +129,10 @@ off the facade, so one added there joins the sweep with no edit here. The three
 analysis entry-point names are held against the source that declares them, and
 against the relation they stand for — each must be, or must reach,
 `SemanticAnalyzer` — so a rename or a rewiring fails here rather than turning
-every row `none`. No type but a test class may reach an entry point, so the
-helper the remediation guidance asks for cannot arrive unseen. Each extractor
+every row `none`. Only a type declaring tests may reach an entry point, so the
+helper the remediation guidance asks for cannot arrive unseen. The references
+themselves are read through the facade's own name and through any file-local
+`using` alias of it, so an aliased receiver is not an escape. Each extractor
 asserts a floor, because a walk that quietly stops matching would turn this gate
 green over an empty population. Every test type named anywhere in this file
 resolves to a type the projects compile
@@ -141,9 +145,12 @@ table is the worklist for.
 
 **Neither, and knowingly so.** The `Risk` and `Note` columns are judgement. A
 row whose risk is wrong reads exactly like one whose risk is right, and nothing
-re-takes it. `Analysis` reports what a class NAMES: `named` does not prove the
-fixtures under an assertion were analysed, and `none` proves only that this
-class does not name an entry point itself — it is the helper bound above, not
+re-takes it. The three names the `Analysis` column reads are a
+judgement about which types run the analyzer over a fixture, not a derived set:
+a fourth driver would be outside the signal until someone adds it. And the
+column reports what a class NAMES — `named` does not prove the fixtures under an
+assertion were analysed, and `none` proves only that this class does not name an
+entry point itself — it is the helper bound above, not
 the column, that makes `none` mean the class does not reach the gate. The audit
 stops at this one project; the two excluded above are excluded by judgement.
 

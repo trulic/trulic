@@ -212,8 +212,8 @@ once it is there, is stated once in
 fault modes are derived from the workflow and whose publish rule is held by
 `MutationWorkflowHonestyTests`.
 
-In that table, **targets are aspirational** — the `break` gate is still `0`, so
-they are not enforced; they mark where each subtree should land (the semantic
+In that table, **targets are aspirational** — the `break` gate is `0` and the
+decision below is that it stays there, so they are not enforced; they mark where each subtree should land (the semantic
 core held to a higher bar than output-shape emitters). 🟢 means a shard is at or
 above its target, 🔴 below.
 

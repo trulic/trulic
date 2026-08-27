@@ -48,7 +48,9 @@ public class HarnessAltitudeAuditTests
 
     /// <summary>
     /// The types whose use runs semantic analysis over a fixture: the analyzer
-    /// itself, and the two drivers that call it before verifying.
+    /// itself, and the two drivers that call it before verifying. Three names,
+    /// not a derived set — a fourth driver would be outside this signal, which
+    /// is why the audit states the column as what a class NAMES.
     /// <see cref="EveryAnalysisEntryPoint_RunsTheAnalyzerItStandsFor"/> holds
     /// that relation rather than assuming it.
     /// </summary>
@@ -57,11 +59,15 @@ public class HarnessAltitudeAuditTests
     private static readonly string[] Risks = ["high", "medium", "low"];
 
     /// <summary>
-    /// A type this project declares that is not one of its test classes. The
-    /// census reads a class's own body, so such a type is exactly what could
-    /// stand between a class and an entry point.
+    /// The attribute names xUnit marks a test method with, taken from the
+    /// library rather than spelled — a rename there fails this file's build
+    /// instead of emptying the predicate below.
     /// </summary>
-    private static bool IsHelper(string type) => !type.EndsWith("Tests", StringComparison.Ordinal);
+    private static readonly string[] TestMarkers =
+    [
+        nameof(FactAttribute).Replace("Attribute", string.Empty, StringComparison.Ordinal),
+        nameof(TheoryAttribute).Replace("Attribute", string.Empty, StringComparison.Ordinal),
+    ];
 
     /// <summary>
     /// A floor under the population sweep. A walk that stops matching would
@@ -98,7 +104,7 @@ public class HarnessAltitudeAuditTests
             .Where(row => census.ContainsKey(row.Class))
             .Where(row => census[row.Class].ParseSites != row.ParseSites)
             .Select(row =>
-                $"  {row.Class} is listed with {row.ParseSites} parse sites and invokes a module entry "
+                $"  {row.Class} is listed with {row.ParseSites} parse sites and references a module entry "
                 + $"point {census[row.Class].ParseSites} times")
             .ToList();
 
@@ -199,9 +205,9 @@ public class HarnessAltitudeAuditTests
     public void NoHelperStandsBetweenAClassAndAnEntryPoint()
     {
         var report = Reach()
-            .Where(entry => IsHelper(entry.Type) && (entry.ParseSites > 0 || entry.Analyses))
+            .Where(entry => !entry.IsTest && (entry.ParseSites > 0 || entry.Analyses))
             .Select(entry => "  " + entry.Type
-                + (entry.ParseSites > 0 ? " invokes a module entry point" : " names an analysis entry point"))
+                + (entry.ParseSites > 0 ? " references a module entry point" : " names an analysis entry point"))
             .Distinct(StringComparer.Ordinal)
             .OrderBy(line => line, StringComparer.Ordinal)
             .ToList();
@@ -221,7 +227,7 @@ public class HarnessAltitudeAuditTests
     {
         var census = new Dictionary<string, (int ParseSites, string Analysis)>(StringComparer.Ordinal);
 
-        foreach (var (type, sites, analyses) in Reach())
+        foreach (var (type, _, sites, analyses) in Reach())
         {
             if (sites == 0)
             {
@@ -236,7 +242,7 @@ public class HarnessAltitudeAuditTests
 
         Assert.True(
             census.Count >= LeastParsingClasses,
-            $"Found {census.Count} classes that invoke a module entry point, below the floor of "
+            $"Found {census.Count} classes that reference a module entry point, below the floor of "
             + $"{LeastParsingClasses}. The sweep has stopped matching, so this gate proves nothing. "
             + "Repair it before you lower the floor.");
 
@@ -244,11 +250,12 @@ public class HarnessAltitudeAuditTests
     }
 
     /// <summary>
-    /// Every type the audited project declares, with the module entry points it
-    /// references and whether it names an analysis entry point — each read from
-    /// the type's OWN nodes, so a nested type's calls stay the nested type's.
+    /// Every type the audited project declares, with whether it declares tests,
+    /// the module entry points it references and whether it names an analysis
+    /// entry point — each read from the type's OWN nodes, so a nested type's
+    /// references stay the nested type's.
     /// </summary>
-    private static IEnumerable<(string Type, int ParseSites, bool Analyses)> Reach()
+    private static IEnumerable<(string Type, bool IsTest, int ParseSites, bool Analyses)> Reach()
     {
         var entryPoints = ModuleEntryPoints();
 
@@ -260,7 +267,8 @@ public class HarnessAltitudeAuditTests
             {
                 yield return (
                     type.Identifier.ValueText,
-                    EntryPointReferences(type).Count(access => IsFacadeReference(access, entryPoints)),
+                    DeclaresTests(type),
+                    EntryPointReferences(type, root).Count(reference => reference),
                     Names(type).Overlaps(AnalysisEntryPoints));
             }
         }
@@ -289,21 +297,62 @@ public class HarnessAltitudeAuditTests
         return entryPoints;
     }
 
+    /// <summary>
+    /// Recurses through generic arguments, so a tuple or a task carrying a
+    /// module counts. It does not descend an ARRAY element type: no facade
+    /// method answers with one today, and a gate reaching for shapes the
+    /// subject does not have is a claim nothing re-takes.
+    /// </summary>
     private static bool AnswersWithAModule(Type returned) =>
         returned == typeof(ModuleDecl)
         || (returned.IsGenericType && returned.GetGenericArguments().Any(AnswersWithAModule));
 
     /// <summary>
-    /// A reference to <c>TrulicParser.&lt;entry point&gt;</c>, spelled bare or
-    /// through a namespace. A <c>nameof</c> argument is excluded: it mentions
-    /// the member without reaching it, which is the same distinction the walk
-    /// makes against a comment.
+    /// The names that reach the parser facade IN ONE FILE: its own — from the
+    /// type, so a rename fails this build rather than this gate — plus every
+    /// alias a <c>using X = ...TrulicParser;</c> in that file binds to it.
+    ///
+    /// <para>The file, not the project, because a <c>using</c> alias is scoped
+    /// to the file that writes it. Aliasing is not hypothetical here: the
+    /// tree carries 102 aliased usings under <c>src/</c>, six of them inside
+    /// the audited project, and a receiver matched by its spelling alone reads
+    /// every one of them as a call to something else.</para>
     /// </summary>
-    private static bool IsFacadeReference(MemberAccessExpressionSyntax access, HashSet<string> entryPoints) =>
-        entryPoints.Contains(access.Name.Identifier.ValueText)
-        && access.Expression is SimpleNameSyntax { Identifier.ValueText: nameof(TrulicParser) }
-            or MemberAccessExpressionSyntax { Name.Identifier.ValueText: nameof(TrulicParser) }
-        && !access.Ancestors().OfType<InvocationExpressionSyntax>().Any(call =>
+    private static HashSet<string> FacadeNames(SyntaxNode root)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal) { nameof(TrulicParser) };
+
+        foreach (var directive in root.DescendantNodes().OfType<UsingDirectiveSyntax>())
+        {
+            if (directive.Alias is not null
+                && LastSegment(directive.Name) == nameof(TrulicParser))
+            {
+                names.Add(directive.Alias.Name.Identifier.ValueText);
+            }
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// True when the file imports the facade's members directly, which makes a
+    /// bare <c>Parse(...)</c> a reference to it with no receiver to read.
+    /// </summary>
+    private static bool ImportsFacadeStatically(SyntaxNode root) =>
+        root.DescendantNodes()
+            .OfType<UsingDirectiveSyntax>()
+            .Any(directive => !directive.StaticKeyword.IsKind(SyntaxKind.None)
+                && LastSegment(directive.Name) == nameof(TrulicParser));
+
+    private static string? LastSegment(NameSyntax? name) => name switch
+    {
+        QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
+        SimpleNameSyntax simple => simple.Identifier.ValueText,
+        _ => null,
+    };
+
+    private static bool IsMentionOnly(SyntaxNode node) =>
+        node.Ancestors().OfType<InvocationExpressionSyntax>().Any(call =>
             call.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" });
 
     /// <summary>
@@ -319,8 +368,59 @@ public class HarnessAltitudeAuditTests
             node == type || !(node is TypeDeclarationSyntax inner && nested.Contains(inner)));
     }
 
-    private static IEnumerable<MemberAccessExpressionSyntax> EntryPointReferences(TypeDeclarationSyntax type) =>
-        OwnNodes(type).OfType<MemberAccessExpressionSyntax>();
+    /// <summary>
+    /// One flag per reference to a module entry point in this type's own nodes:
+    /// through the facade's name or a file-local alias, or bare where the file
+    /// imports the facade's members statically. A <c>nameof</c> argument is
+    /// excluded — it mentions the member without reaching it, the same
+    /// distinction the syntax walk makes against a comment.
+    /// </summary>
+    private static IEnumerable<bool> EntryPointReferences(TypeDeclarationSyntax type, SyntaxNode root)
+    {
+        var entryPoints = ModuleEntryPoints();
+        var facades = FacadeNames(root);
+        var bare = ImportsFacadeStatically(root);
+
+        foreach (var node in OwnNodes(type))
+        {
+            if (IsMentionOnly(node))
+            {
+                continue;
+            }
+
+            if (node is MemberAccessExpressionSyntax access
+                && entryPoints.Contains(access.Name.Identifier.ValueText)
+                && access.Expression switch
+                {
+                    SimpleNameSyntax simple => facades.Contains(simple.Identifier.ValueText),
+                    MemberAccessExpressionSyntax qualified =>
+                        facades.Contains(qualified.Name.Identifier.ValueText),
+                    _ => false,
+                })
+            {
+                yield return true;
+            }
+            else if (bare
+                && node is IdentifierNameSyntax identifier
+                && entryPoints.Contains(identifier.Identifier.ValueText)
+                && identifier.Parent is not MemberAccessExpressionSyntax)
+            {
+                yield return true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a type declares tests, asked of its members' attributes rather
+    /// than of its name. A helper called <c>...Tests</c> that declares none is
+    /// a helper, and naming it well is not something a gate may rely on.
+    /// </summary>
+    private static bool DeclaresTests(TypeDeclarationSyntax type) =>
+        OwnNodes(type)
+            .OfType<AttributeSyntax>()
+            .Any(attribute => TestMarkers.Contains(
+                LastSegment(attribute.Name)?.Replace("Attribute", string.Empty, StringComparison.Ordinal),
+                StringComparer.Ordinal));
 
     private static HashSet<string> Names(TypeDeclarationSyntax type) =>
         OwnNodes(type)

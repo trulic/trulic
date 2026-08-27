@@ -105,10 +105,12 @@ line, which beats it.
 `MutationThresholdWorkflowTests` holds the decision against both — the workflow
 half as an allowlist over the arguments the run passes, rather than a search for
 the flag whose name is known today. A threshold set by either route fails naming
-this section instead of moving the policy quietly. That class carries `Workflow`
-in its name deliberately: `workflow-gates` is the one job in `dotnet-tests.yml`
-without a draft guard, so this decision is the part of the taxonomy that holds on
-every push rather than only once a pull request leaves draft.
+this section instead of moving the policy quietly. That class is named so that a job which runs on a
+draft pull request selects it, and it derives that set from `dotnet-tests.yml`
+rather than naming a job: a guard the reader cannot classify fails rather than
+counting as one that runs, and the filter is read from inside those jobs. So
+this decision is the part of the taxonomy that holds on every push, and a draft
+guard added to the job holding it fails by name.
 
 The reason is that the score does not measure what a threshold on it would
 claim to hold. What it does measure is the sentence beside the badge, derived
@@ -132,9 +134,13 @@ three words above rather than a sentence containing one, so a row with no
 decision fails instead of reading as one. The count is
 asserted rather than described: there are five axes and this file says so twice,
 so a sixth fails the gate and moves both sentences with it. The mutation answer is held by
-`MutationThresholdWorkflowTests` against both surfaces named in that section,
-and that class pins its own membership of the draft-proof CI job against the
-filter the job commits, so a rename cannot drop it out in silence. Every test type named
+`MutationThresholdWorkflowTests` against both surfaces named in that section —
+and the workflow half is asserted to have EXECUTED, because every Stryker
+argument the weekly run passes arrives through a matrix reference and a reader
+that never expands one reports on an empty command line. That class also pins
+its own membership of the draft-proof CI job, deriving which jobs those are from
+their guards rather than naming one, so neither a rename nor a new draft guard
+can drop it out in silence. Every test type named
 anywhere in this file resolves to a type the projects compile
 (`CitationIntegrityTests.EveryCitedTestTypeExists`), so a mechanism cited here
 cannot be renamed away.

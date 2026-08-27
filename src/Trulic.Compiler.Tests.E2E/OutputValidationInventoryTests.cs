@@ -174,6 +174,20 @@ public class OutputValidationInventoryTests
     private static List<string[]> Rows()
     {
         var rows = TestingDocuments.RowsUnder(TestingDocuments.OutputInventory, TableHeading);
+        var columns = HeaderColumns().Count;
+
+        // Arity, because every cell here is read by POSITION. A row one cell
+        // short slides the Strategy text into the Producer slot and the gate
+        // goes on reporting, which is a derivation reading the wrong column
+        // rather than failing.
+        foreach (var cells in rows)
+        {
+            Assert.True(
+                cells.Length == columns,
+                $"An inventory row carries {cells.Length} cells where the header declares {columns}. "
+                + "Every cell here is read by position, so a short row moves this gate onto the wrong "
+                + "column: " + string.Join(" | ", cells));
+        }
 
         Assert.True(
             rows.Count >= LeastRows,
@@ -192,15 +206,31 @@ public class OutputValidationInventoryTests
     /// left would move this gate onto the Surface cells in silence.
     /// </summary>
     [Fact]
-    public void TheProducerColumn_IsTheOneTheHeaderNames()
+    public void TheProducerColumn_IsTheOneTheHeaderNames() =>
+        Assert.Equal("Producer", HeaderColumns()[ProducerColumn]);
+
+    /// <summary>
+    /// The inventory table's header cells. The header is the row directly above
+    /// the delimiter that opens the body, so it is found by position in the
+    /// table rather than by its first cell's wording.
+    /// </summary>
+    private static List<string> HeaderColumns()
     {
-        var header = TestingDocuments
-            .Text(TestingDocuments.OutputInventory)
-            .Split('\n')
-            .First(line => line.TrimStart().StartsWith("| Output surface", StringComparison.Ordinal));
+        var lines = TestingDocuments.Text(TestingDocuments.OutputInventory).Split('\n');
+        var heading = Array.FindIndex(lines, line => line.Trim() == TableHeading);
+        Assert.True(heading >= 0, TestingDocuments.OutputInventory + " carries no " + TableHeading + " heading.");
 
-        var columns = header.Trim().Trim('|').Split('|').Select(cell => cell.Trim()).ToList();
+        for (var index = heading + 1; index < lines.Length; index++)
+        {
+            var line = lines[index].Trim();
+            if (line.StartsWith('|')
+                && lines[index + 1].Trim().StartsWith("|---", StringComparison.Ordinal))
+            {
+                return [.. line.Trim('|').Split('|').Select(cell => cell.Trim())];
+            }
+        }
 
-        Assert.Equal("Producer", columns[ProducerColumn]);
+        throw new Xunit.Sdk.XunitException(
+            TestingDocuments.OutputInventory + " carries no table under " + TableHeading + ".");
     }
 }

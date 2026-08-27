@@ -300,10 +300,12 @@ jobs:
                        f"(https://img.shields.io/badge/mutation-{pct}%25-{color})]"
                        f"(https://github.com/{repo}/actions/workflows/mutation.yml)")
 
-              # Per-shard table + labeled semantic-core figure. Targets are
-              # aspirational (the `break` gate is still 0); SHARD_TARGETS is the
-              # single source of truth for them — keep it in step with any
-              # per-shard `--break-at` if the gate is ever enabled.
+              # Per-shard table + labeled semantic-core figure. SHARD_TARGETS is
+              # the single source of truth for these numbers, and they are
+              # aspirational: the run may fail and does, the score may not, and
+              # there is no threshold — docs/testing/unfalsifiable-surface-taxonomy.md
+              # records that decision and MutationThresholdWorkflowTests holds it
+              # against both this file's Stryker arguments and stryker-config.json.
               CORE_SHARDS = ("analysis", "syntax", "codegen-core")
               SHARD_TARGETS = [
                   ("analysis", 90), ("syntax", 90), ("codegen-core", 85),
