@@ -29,11 +29,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="EveryCodeMentionInTheTree_IsClassified"/> compares those members
 /// against a count GIT takes. Four altitudes are covered by that comparison:
 /// which files this assembly walks, which of them it declines, fence handling,
-/// and sentence pairing. A narrowing at any of them fails the comparison until
-/// it is a member with a name. A fifth — whether a code's severity is
-/// resolvable at all — is covered by the exact pins instead, not by the
-/// comparison. The counts are recomputed into that assertion's message, so no
-/// figure here is hand-taken.</para>
+/// and sentence pairing. A narrowing at one of them that DROPS a mention fails
+/// the comparison until it is a member with a name. One that MOVES a mention
+/// between two members keeps the total, so <see cref="Floor"/> is what catches
+/// that and the comparison is not. A fifth altitude — whether a code's severity
+/// is resolvable at all — is covered by the exact pins rather than by either.
+/// The counts are recomputed into that assertion's message, so no figure here
+/// is hand-taken.</para>
 ///
 /// <para>Where it stops. The two sides are two git questions, and the census
 /// sees a narrowing of either. What it does not see: a person who narrows BOTH
@@ -808,7 +810,9 @@ public class ProseSeverityClaimTests
     {
         foreach (var (pattern, states) in vocabulary)
         {
-            if (Regex.IsMatch(word.Value, "^(?:" + pattern + ")$", RegexOptions.IgnoreCase))
+            if (Regex.IsMatch(
+                    word.Value, "^(?:" + pattern + ")$",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
             {
                 return states;
             }
@@ -820,12 +824,14 @@ public class ProseSeverityClaimTests
 
     private static Regex Vocabulary((string Pattern, DiagnosticSeverity States)[] words) =>
         new(@"\b(?:" + string.Join('|', words.Select(w => w.Pattern)) + @")\b",
-            RegexOptions.IgnoreCase);
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static Regex BreakerPattern(IReadOnlyCollection<string> breakers) =>
         breakers.Count == 0
             ? new Regex("(?!)", RegexOptions.None)
-            : new Regex(@"\b(?:" + string.Join('|', breakers) + @")\b", RegexOptions.IgnoreCase);
+            : new Regex(
+                @"\b(?:" + string.Join('|', breakers) + @")\b",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     // -------------------------------------------------------------------------
     // The declared side: the raise sites

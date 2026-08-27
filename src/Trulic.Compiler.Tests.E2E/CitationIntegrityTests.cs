@@ -38,10 +38,11 @@ public class CitationIntegrityTests
     private static readonly Regex TestTypeCitation = new(@"\b([A-Z]\w*Tests)\b", RegexOptions.Compiled);
     private static readonly Regex DefaultItemExcludes = new(
         @"<DefaultItemExcludes>([^<]*)</DefaultItemExcludes>",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex CompileRemove = new(
-        @"<Compile\s+Remove=""([^""]+)""", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        @"<Compile\s+Remove=""([^""]+)""",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex ProbeCitation = new(@"\bprobes/([A-Za-z0-9][\w.-]*)", RegexOptions.Compiled);
 
@@ -343,7 +344,7 @@ public class CitationIntegrityTests
         return stem.Length < ShortestDocumentName
             ? NeverMatches
             : new Regex(Regex.Escape(stem).Replace("-", "[- ]", StringComparison.Ordinal),
-                RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
     }
 
     private const int ShortestDocumentName = 8;
@@ -600,7 +601,8 @@ public class CitationIntegrityTests
                 .Replace(@"\*\*", ".*")
                 .Replace(@"\*", "[^/]*")
                 .Replace(@"\?", "[^/]") + "$";
-            patterns.Add(new Regex(expression, RegexOptions.IgnoreCase));
+            patterns.Add(new Regex(
+                expression, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
         }
 
         return patterns;
@@ -1070,11 +1072,12 @@ public class CitationIntegrityTests
     /// How a project declares itself a test project, read WIDER than MSBuild
     /// reads it and deliberately so.
     ///
-    /// <para>MSBuild does not trim a property value: measured,
-    /// <c>&lt;IsTestProject&gt; true &lt;/IsTestProject&gt;</c> yields
-    /// <c>[ true ]</c> and <c>'$(IsTestProject)' == 'true'</c> is FALSE. So a
-    /// spaced element is not a test project to MSBuild, and this pattern still
-    /// treats it as one.</para>
+    /// <para>MSBuild does not trim a property value, so a spaced element is not
+    /// <c>true</c> to a condition comparing against it, and this pattern still
+    /// treats it as one. No test here re-takes MSBuild's behaviour, so read that
+    /// as the reason for the tolerance rather than as a fact this suite holds;
+    /// what IS re-taken is the consequence, by the two populations named
+    /// below.</para>
     ///
     /// <para>That direction is the safe one here, on both sides it touches.
     /// On the DECLARED side, matching wider means a project leaves the
@@ -1093,7 +1096,7 @@ public class CitationIntegrityTests
     /// </summary>
     private static readonly Regex TestProjectMarker = new(
         @"<IsTestProject>\s*true\s*</IsTestProject>",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static bool InsideATestProject(string path) =>
         TestProjectTrees().Any(tree => path.StartsWith(tree, StringComparison.Ordinal));
