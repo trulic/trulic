@@ -220,12 +220,12 @@ public class HarnessAltitudeAuditTests
     }
 
     /// <summary>
-    /// What the project says, per class: how many times it invokes a module
+    /// What the project says, per class: how many times it references a module
     /// entry point, and whether it names an analysis entry point at all.
     /// </summary>
     private static Dictionary<string, (int ParseSites, string Analysis)> Census()
     {
-        var census = new Dictionary<string, (int ParseSites, string Analysis)>(StringComparer.Ordinal);
+        var qualified = new Dictionary<string, (int ParseSites, string Analysis)>(StringComparer.Ordinal);
 
         foreach (var (type, _, sites, analyses) in Reach())
         {
@@ -234,11 +234,27 @@ public class HarnessAltitudeAuditTests
                 continue;
             }
 
-            var previous = census.GetValueOrDefault(type);
-            census[type] = (
+            var previous = qualified.GetValueOrDefault(type);
+            qualified[type] = (
                 previous.ParseSites + sites,
                 previous.Analysis == "named" || analyses ? "named" : "none");
         }
+
+        // Identity is the qualified name; the NAME IN THE TABLE is the short one
+        // while it still identifies. Two classes sharing a simple name would
+        // otherwise merge into one row — their counts summed, one of them
+        // unauditable — and qualifying every row instead would spell a namespace
+        // on thirty-odd rows to serve a collision that does not exist.
+        var ambiguous = qualified.Keys
+            .GroupBy(SimpleNameOf, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var census = qualified.ToDictionary(
+            entry => ambiguous.Contains(SimpleNameOf(entry.Key)) ? entry.Key : SimpleNameOf(entry.Key),
+            entry => entry.Value,
+            StringComparer.Ordinal);
 
         Assert.True(
             census.Count >= LeastParsingClasses,
@@ -266,7 +282,7 @@ public class HarnessAltitudeAuditTests
             foreach (var type in root.DescendantNodes().OfType<TypeDeclarationSyntax>())
             {
                 yield return (
-                    type.Identifier.ValueText,
+                    QualifiedName(type),
                     DeclaresTests(type),
                     EntryPointReferences(type, root).Count(reference => reference),
                     Names(type).Overlaps(AnalysisEntryPoints));
@@ -343,6 +359,39 @@ public class HarnessAltitudeAuditTests
             .OfType<UsingDirectiveSyntax>()
             .Any(directive => !directive.StaticKeyword.IsKind(SyntaxKind.None)
                 && LastSegment(directive.Name) == nameof(TrulicParser));
+
+    /// <summary>
+    /// A type's identity, qualified by whatever encloses it — its namespace and
+    /// any outer types. Two classes may legally share a simple name, and a
+    /// census keyed on that merges their counts into one row while the table
+    /// forbids the second a row of its own, so one of them can never be
+    /// audited. The audit's cells stay short: only a collision spells the
+    /// qualifier, because that is when the short name stops identifying.
+    /// </summary>
+    private static string SimpleNameOf(string qualified) =>
+        qualified[(qualified.LastIndexOf('.') + 1)..];
+
+    private static string QualifiedName(TypeDeclarationSyntax type)
+    {
+        var parts = new List<string> { type.Identifier.ValueText };
+
+        foreach (var ancestor in type.Ancestors())
+        {
+            switch (ancestor)
+            {
+                case TypeDeclarationSyntax outer:
+                    parts.Insert(0, outer.Identifier.ValueText);
+                    break;
+                case BaseNamespaceDeclarationSyntax space:
+                    parts.Insert(0, space.Name.ToString());
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        return string.Join('.', parts);
+    }
 
     private static string? LastSegment(NameSyntax? name) => name switch
     {

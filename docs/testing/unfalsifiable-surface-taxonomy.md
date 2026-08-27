@@ -132,8 +132,10 @@ An axis homed in two places has no home, because the next instance has nowhere
 to land, and that fails too. Every decision cell is exactly one of the
 three words above rather than a sentence containing one, so a row with no
 decision fails instead of reading as one. The count is
-asserted rather than described: there are five axes and this file says so twice,
-so a sixth fails the gate and moves both sentences with it. The mutation answer is held by
+asserted rather than described: the gate reads the table and fails when it stops
+holding five, naming the sentences that say so — the paragraph above the axis
+table, and the last paragraph of this section — so a sixth axis moves them
+rather than leaving them stale. The mutation answer is held by
 `MutationThresholdWorkflowTests` against both surfaces named in that section —
 and the workflow half is asserted to have EXECUTED, because every Stryker
 argument the weekly run passes arrives through a matrix reference and a reader

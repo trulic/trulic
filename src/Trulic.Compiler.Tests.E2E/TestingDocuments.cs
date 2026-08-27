@@ -156,6 +156,10 @@ internal static class TestingDocuments
     /// question about spelling instead — the reason
     /// <see cref="ProseSeverityClaimTests"/> walks syntax for its raise
     /// sites.</para>
+    ///
+    /// <para>A <c>nameof</c> argument is excluded too. It survives the parse as
+    /// a real name, but it MENTIONS its target rather than reaching it, which
+    /// puts it on the comment's side of the line this method draws.</para>
     /// </summary>
     public static HashSet<string> IdentifiersIn(string path) =>
         CSharpSyntaxTree
@@ -163,6 +167,8 @@ internal static class TestingDocuments
             .GetRoot()
             .DescendantNodes()
             .OfType<SimpleNameSyntax>()
+            .Where(name => !name.Ancestors().OfType<InvocationExpressionSyntax>().Any(call =>
+                call.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" }))
             .Select(name => name.Identifier.ValueText)
             .ToHashSet(StringComparer.Ordinal);
 

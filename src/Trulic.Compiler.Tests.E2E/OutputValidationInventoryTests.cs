@@ -10,7 +10,15 @@ namespace Trulic.Compiler.Tests.E2E;
 /// them is a type whose name says so. What DOES have an owner is the producer
 /// families the shipped source declares by name, and that is the population
 /// bounded here: every <c>*Emitter</c> and <c>*Exporter</c> a shipping project
-/// declares must be named by a row, or invoked by a producer a row names.</para>
+/// declares must be named by a row, or REACHED from the syntax tree of a
+/// producer a row names.</para>
+///
+/// <para>Reached, not invoked, and the word is chosen. A producer wired in as a
+/// field, a parameter or a generic argument is genuinely reached by the type
+/// that holds it — the collective row over "<c>CSharpEmitter</c> and member
+/// emitters" covers exactly such wiring. What is excluded is a mention: a
+/// comment, a string, and a <c>nameof</c> argument, which names a member
+/// without reaching it.</para>
 ///
 /// <para>The second arm is not an exemption written into this class. It is
 /// derived one hop from the inventory's own rows, because a row legitimately
@@ -89,7 +97,7 @@ public class OutputValidationInventoryTests
         Assert.True(
             uncovered.Count == 0,
             "These producers ship without a row in " + TestingDocuments.OutputInventory
-            + ", and no producer a row names invokes them, so nothing records how their output is "
+            + ", and no producer a row names reaches them, so nothing records how their output is "
             + "pinned:\n  " + string.Join("\n  ", uncovered));
     }
 
@@ -152,7 +160,7 @@ public class OutputValidationInventoryTests
             foreach (Match declaration in ProducerDeclaration.Matches(File.ReadAllText(path)))
             {
                 // Every declaring file, because a partial producer whose other
-                // half invokes the members would otherwise be read from the one
+                // half reaches the members would otherwise be read from the one
                 // half that does not, and the closure would drop them.
                 if (!producers.TryGetValue(declaration.Groups[1].Value, out var paths))
                 {
