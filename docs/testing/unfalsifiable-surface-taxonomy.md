@@ -102,11 +102,13 @@ again here would be a second copy that no script re-takes.
 The percentage gates nothing, deliberately, and a threshold can arrive from
 either of two places: `stryker-config.json`, and the weekly run's own command
 line, which beats it.
-`UnfalsifiableSurfaceTaxonomyTests.TheScoreDoesNotGate_IsStillTrueOfTheConfig`
-and `.TheScoreDoesNotGate_IsStillTrueOfTheWorkflow` hold the decision against
-both — the second as an allowlist over the arguments the run passes, rather than
-a search for the flag whose name is known today. A threshold set by either route
-fails naming this section instead of moving the policy quietly.
+`MutationThresholdWorkflowTests` holds the decision against both — the workflow
+half as an allowlist over the arguments the run passes, rather than a search for
+the flag whose name is known today. A threshold set by either route fails naming
+this section instead of moving the policy quietly. That class carries `Workflow`
+in its name deliberately: `workflow-gates` is the one job in `dotnet-tests.yml`
+without a draft guard, so this decision is the part of the taxonomy that holds on
+every push rather than only once a pull request leaves draft.
 
 The reason is that the score does not measure what a threshold on it would
 claim to hold. What it does measure is the sentence beside the badge, derived
@@ -114,9 +116,9 @@ from the config in the blind-spot map's `derived:badge-sentence` block and
 compared against the README's copy — not repeated here, for the reason the
 paragraph above gives. A threshold on that number would gate assertion density
 in one project while reading as a claim about the repository, which is the exact
-substitution this taxonomy exists to refuse. Several of the axes above are outside what any mutation score
-can reach in any case: there is no mutant of a paragraph, and no mutant of an
-arm that does not exist.
+substitution this taxonomy exists to refuse. Several of the axes above are
+outside what any mutation score can reach in any case: there is no mutant of a
+paragraph, and no mutant of an arm that does not exist.
 
 ## What holds this file, and what does not
 
@@ -129,8 +131,10 @@ to land, and that fails too. Every decision cell is exactly one of the
 three words above rather than a sentence containing one, so a row with no
 decision fails instead of reading as one. The count is
 asserted rather than described: there are five axes and this file says so twice,
-so a sixth fails the gate and moves both sentences with it. The mutation answer
-is held against both surfaces named in that section. Every test type named
+so a sixth fails the gate and moves both sentences with it. The mutation answer is held by
+`MutationThresholdWorkflowTests` against both surfaces named in that section,
+and that class pins its own membership of the draft-proof CI job against the
+filter the job commits, so a rename cannot drop it out in silence. Every test type named
 anywhere in this file resolves to a type the projects compile
 (`CitationIntegrityTests.EveryCitedTestTypeExists`), so a mechanism cited here
 cannot be renamed away.
