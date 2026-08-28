@@ -164,6 +164,45 @@ public class MutationBlindSpotMapTests
     public void MapsStrykerScope_IsExactlyTheConfiguredScope() =>
         AssertBlockMatches("derived:stryker-scope", ConfiguredScope());
 
+    /// <summary>
+    /// The badge sentence states a SCOPE — which project is mutated, and which
+    /// suite judges it — and <c>stryker-config.json</c> owns both.
+    ///
+    /// <para>Without this the block is derived in name only.
+    /// <see cref="Readme_QuotesTheMapsBadgeSentenceOutsideTheRewrittenBlocks"/>
+    /// holds the map's copy and the README's EQUAL, which reports a drift
+    /// between them and cannot report a scope that is wrong in both at once:
+    /// one claim compared with itself, in a block whose marker says derived.
+    /// The reading the sentence then draws from that scope — floor, not
+    /// measure — has no owner to ask and is stated in the map as ungated.</para>
+    ///
+    /// <para>The mutated project's name is a PREFIX of its suite's, so a
+    /// sentence naming only the suite would satisfy a plain substring test for
+    /// the project. The project side excludes a following dot.</para>
+    /// </summary>
+    [Fact]
+    public void MapsBadgeSentence_NamesTheScopeTheConfigSets()
+    {
+        var scope = ConfiguredScope();
+        var mutated = Path.GetFileNameWithoutExtension(scope["project"].Single());
+        var suites = scope["test-projects"].Select(path => Path.GetFileNameWithoutExtension(path)!).ToList();
+        var sentence = string.Join(" ", BlockLines("derived:badge-sentence"));
+
+        Assert.NotEmpty(suites);
+        Assert.True(
+            Regex.IsMatch(sentence, $@"\b{Regex.Escape(mutated)}(?!\.)\b"),
+            $"The badge sentence does not name '{mutated}', the project stryker-config.json "
+            + $"mutates:\n{sentence}");
+
+        foreach (var suite in suites)
+        {
+            Assert.True(
+                sentence.Contains(suite, StringComparison.Ordinal),
+                $"The badge sentence does not name '{suite}', a suite stryker-config.json judges "
+                + $"'{mutated}' with:\n{sentence}");
+        }
+    }
+
     [Fact]
     public void MapsStrykerTriggers_AreExactlyTheWorkflowsOwn() =>
         AssertBlockMatches("derived:stryker-triggers", TriggerKeys(MutationWorkflowPath));

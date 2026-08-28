@@ -51,12 +51,17 @@ complementary, and adding the two together does not make a whole.
 ## What the published score means
 
 <!-- derived:badge-sentence begin -->
-The badge scores `Trulic.Compiler`'s C# against the unit suite alone, so it is a
-floor on assertion quality rather than a measure of how much of the repo is pinned.
+The badge scores `Trulic.Compiler`'s C# against the unit suite `Trulic.Compiler.Tests`
+alone, so it is a floor on assertion quality rather than a measure of how much of the repo is pinned.
 <!-- derived:badge-sentence end -->
 
 That sentence is quoted verbatim beside the badge in `README.md`, and
-`MutationBlindSpotMapTests` compares the two copies so they cannot drift apart.
+`MutationBlindSpotMapTests` holds both halves: the two copies identical, so
+neither can drift from the other, and the SCOPE the sentence states — the
+mutated project and the suite that judges it — against `stryker-config.json`,
+so a scope that is wrong in both copies at once fails rather than agreeing with
+itself. What the sentence draws from the scope and no gate re-takes is the
+reading: that a number so scoped is a floor rather than a measure.
 The error runs in the understating direction. The consequences a reader cannot
 recover from the number:
 
