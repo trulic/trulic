@@ -125,7 +125,7 @@ public class MutationBlindSpotMapTests
     /// unbounded ways to stop — a call, an uncaught raise, a failing builtin —
     /// so no pattern over the text closes the set, and a new spelling passes.
     /// The property is held behaviourally instead, by the grid in
-    /// <see cref="MutationWorkflowHonestyTests"/> — but only over the AGGREGATE
+    /// <see cref="WorkflowMutationHonestyTests"/> — but only over the AGGREGATE
     /// step, which is the step that grid runs: a run whose aggregate does not
     /// publish must annotate and fail, whatever it stopped with. A later step
     /// stopping early is outside both, and is named in "What it cannot reach"

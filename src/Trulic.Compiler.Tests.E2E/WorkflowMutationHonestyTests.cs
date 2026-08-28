@@ -33,7 +33,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// hides a failure behind <c>continue-on-error</c> — and the grid holds what
 /// the script does with the result once it has it.</para>
 /// </summary>
-public class MutationWorkflowHonestyTests
+public class WorkflowMutationHonestyTests
 {
     private const string WorkflowPath = ".github/workflows/mutation.yml";
     private const string ShardJob = "mutation-baseline";
@@ -95,6 +95,16 @@ public class MutationWorkflowHonestyTests
     /// aggregate would be told the matrix passed while a shard's mutants were
     /// never counted.
     /// </summary>
+    /// <summary>
+    /// The membership pin. This class holds a claim about a workflow file, so
+    /// it belongs in the one job a draft pull request runs — and it says so
+    /// against the committed filter rather than trusting its own name, because
+    /// a rename would otherwise drop it out of the required check in silence.
+    /// </summary>
+    [Fact]
+    public void ThisGate_IsSelectedByTheJobThatRunsOnADraft() =>
+        DraftProofJob.AssertSelects(typeof(WorkflowMutationHonestyTests));
+
     [Fact]
     public void NoJobInTheWeeklyRun_ContinuesOnError()
     {

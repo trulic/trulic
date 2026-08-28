@@ -33,7 +33,7 @@ name: Mutation Testing
 # part of the tree (#864). The modes are derived into
 # docs/testing/mutation-blind-spot-map.md, which lists them.
 # A cancelled run's own conclusion stays GitHub's: `cancelled`, with the
-# aggregate red inside it. `MutationWorkflowHonestyTests` runs the aggregate's
+# aggregate red inside it. `WorkflowMutationHonestyTests` runs the aggregate's
 # own script to hold that, and reads this file for the conditions it depends on.
 
 on:
@@ -149,7 +149,7 @@ jobs:
 
       - name: Aggregate mutation score
         # EXPECTED_SHARDS must match the mutation-baseline matrix length above;
-        # MutationWorkflowHonestyTests compares the two.
+        # WorkflowMutationHonestyTests compares the two.
         env:
           # The matrix's own verdict. `needs.<job>.result` is `failure` when any
           # leg failed and `cancelled` when the run was cancelled — neither of
@@ -307,7 +307,7 @@ jobs:
               # the single source of truth for these numbers, and they are
               # aspirational: the run may fail and does, the score may not, and
               # there is no threshold — docs/testing/unfalsifiable-surface-taxonomy.md
-              # records that decision and MutationThresholdWorkflowTests holds it
+              # records that decision and WorkflowMutationThresholdTests holds it
               # against both this file's Stryker arguments and stryker-config.json.
               CORE_SHARDS = ("analysis", "syntax", "codegen-core")
               SHARD_TARGETS = [

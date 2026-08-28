@@ -611,15 +611,15 @@ jobs:
   # guarded job above is green on a draft having run nothing; this is the only
   # pre-merge check that reports a real result on every push.
   #
-  # The filter below is a SUBSTRING over the fully-qualified name, not a name
-  # prefix. A class is selected when its own name carries Workflow, and so is a
-  # single method whose name does, without its siblings — which is why two
-  # methods of MutationBlindSpotMapTests run here and its others do not.
-  # Selection by method name is the fragile half: it lapses in silence on a
-  # rename, taking a claim out of this job while every suite stays green. A
-  # class that must stay selected therefore pins its own membership against this
-  # filter rather than trusting its name; MutationThresholdWorkflowTests is the
-  # shape.
+  # The filter is a SUBSTRING over the fully-qualified name, and the namespace
+  # in front of it is what anchors it to a CLASS: the term can only land where
+  # the namespace ends, so it selects a class whose own name begins with
+  # Workflow and never a method whose name carries the word. Membership is a
+  # class's, entire — a method can no longer enter without its siblings, nor
+  # leave without them, which is the rename that used to take a claim out of
+  # this job while every suite stayed green. WorkflowDraftGateTests holds both
+  # halves against this line: that the anchor selects the class holding it, and
+  # that no test in the assembly enters by anything but its class name.
   workflow-gates:
     runs-on: ubuntu-latest
 
@@ -646,7 +646,7 @@ jobs:
         # rather than leaving a required check green over an empty run.
         run: |
           dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \
-            -c Release --filter 'FullyQualifiedName~Workflow' \
+            -c Release --filter 'FullyQualifiedName~Trulic.Compiler.Tests.E2E.Workflow' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Upload crash dumps

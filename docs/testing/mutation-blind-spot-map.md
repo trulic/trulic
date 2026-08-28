@@ -79,7 +79,7 @@ recover from the number:
 - The number covers every shard the matrix declares, or it is not published at
   all: a run that lost a shard raises one of the modes above, fails its
   aggregate job and leaves the badge alone, so the ratio is never taken over a
-  subset (`MutationWorkflowHonestyTests`). What the badge cannot say is *when*
+  subset (`WorkflowMutationHonestyTests`). What the badge cannot say is *when*
   it was last refreshed: a fortnight of failed weekly runs leaves a number that
   is true of the tree it measured and old. The workflow's run history is what
   says which week produced it.
@@ -261,7 +261,7 @@ sharded, what each operator edits — point at `mutation.yml`, `MutationOp` and
 ADR-0019 by name. The publish rule above is split between the two: its fault
 modes are the derived block, and what the run then DOES about them — fail the
 aggregate job, annotate each mode, leave the badge alone — is held by
-`MutationWorkflowHonestyTests`, which runs the aggregate's own script over
+`WorkflowMutationHonestyTests`, which runs the aggregate's own script over
 synthetic shard reports rather than reading it. That class also states the three
 GitHub-owned facts no offline test can take, the cancellation leg among them, so
 the bound on the rule is enumerated there and cited here rather than restated.
