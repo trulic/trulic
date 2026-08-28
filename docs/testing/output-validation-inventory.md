@@ -59,7 +59,7 @@ beyond the one fragment named — treat it as unpinned.
 | Emitted C# for a variant pattern whose subject is scoped, not a parameter (projection `when` handler, refined-alias `check`, alias/module-qualified spelling) | `UfcsRewriter` scope construction + `QualifyVariantPattern` | Golden snapshot + round-trip (compile AND execute, asserting the arm the pattern selected) | `CodegenSnapshotTests` (`projection-match.cs`, `alias-union-check.cs`), `CodegenSnapshotCompilationTests`, `ProjectionHandlerPatternE2ETests` |
 | Emitted C# for a lowered UFCS call, per emit target (functions class, shape/entity record, alias struct, transitions class, projection) | `UfcsRewriter.QualifyCrossModuleCall` | Golden snapshot + round-trip (compile AND execute, asserting the called function's answer) + per-target emitted-text assertions — the alias target fails silently, so compiling is not enough | `CodegenSnapshotTests` (`ufcs-emit-target.cs`), `CodegenSnapshotCompilationTests`, `UfcsEmitTargetE2ETests` |
 | Rendered `<remarks>` constraint bullets in emitted C# | `CommonEmitter.FormatCheckClauseForDoc` over the PRE-rewrite `check` clauses | Golden snapshot + assertion that the source spelling survives the UFCS lowering | `CodegenSnapshotTests`, `UfcsEmitTargetE2ETests.ConstraintDocs_RenderTheSourceSpelling_NotTheLoweredCall` |
-| Emitted C# for a documentation example marked `trulic emit` | `CSharpEmitter` + `ManifestEmitter` | Round-trip (compile AND execute, asserting every authored row's four-state verdict) + exact pins on the executed set, the row count, and the whole-module claims left out of it + the `no-verify` opt-out under [ADR-0017](../adr/0017-spec-honesty-cuts-and-rejections.md): its set pinned exactly, each opt-out's two preconditions swept over the corpus, and the flag's effect on the executed set held in both directions by synthetic blocks — no corpus block carries the flag, so every corpus-wide assertion about it passes with the flag removed from the extractor | `DocsSnippetsCompilationTests.EveryEmitGatedSnippet_EmitsCompilableCSharp`, `.EveryExecutedSnippet_VerifyRowsHold`, `.VerifyExecutedBlocks_AreExactlyTheExpectedSet`, `.ClaimsBesideTheRows_AreCountedNotHidden`, `.RowsOutsideTheExecutedSet_AreCountedNotHidden`, `.VerifyExecutionOptOuts_AreExactlyTheExpectedSet`, `.EveryVerifyExecutionOptOut_IsEmitGatedAndCarriesRows`, `.AnOptedOutBlock_LeavesTheExecutedSet`, `.ARowlessBlock_CannotBuyTheOptOut` |
+| Emitted C# for a documentation example marked `trulic emit` | `CSharpEmitter` + `ManifestEmitter` | Round-trip (compile AND execute, asserting every authored row's four-state verdict) + exact pins on the executed set, the row count, and the whole-module claims left out of it + an exact pin on the population of this row's own Surface cell, the `ignore` half its opt-out gate leans on, + the `no-verify` opt-out under [ADR-0017](../adr/0017-spec-honesty-cuts-and-rejections.md): its set pinned exactly, each opt-out's two preconditions swept over the corpus, and the flag's effect on the executed set held in both directions by synthetic blocks — no corpus block carries the flag, so every corpus-wide assertion about it passes with the flag removed from the extractor | `DocsSnippetsCompilationTests.EveryEmitGatedSnippet_EmitsCompilableCSharp`, `.EveryExecutedSnippet_VerifyRowsHold`, `.VerifyExecutedBlocks_AreExactlyTheExpectedSet`, `.ClaimsBesideTheRows_AreCountedNotHidden`, `.RowsOutsideTheExecutedSet_AreCountedNotHidden`, `.VerifyExecutionOptOuts_AreExactlyTheExpectedSet`, `.EveryVerifyExecutionOptOut_IsEmitGatedAndCarriesRows`, `.AnOptedOutBlock_LeavesTheExecutedSet`, `.ARowlessBlock_CannotBuyTheOptOut`, `.EmitGatedBlocks_AreExactlyTheExpectedSet`, `.NoBlock_IsBothIgnoredAndEmitGated` |
 | The check-passes ⇒ emit-compiles invariant over the construct space | `SemanticAnalyzer` + `CodeGenPipeline.EmitProject` (domain AND manifest emission, canonical ordering) | Intent-classified matrix + turnstile baseline (every cell must analyse clean AND compile, or be refused with a Trulic diagnostic; known disagreements are committed with issue links and Roslyn fingerprints, asserted in both directions) | `ConstructMatrixTests` (`ConstructMatrix/matrix-baseline.txt`) |
 | The same invariant on captured review repros | `SemanticAnalyzer` + `CodeGenPipeline.EmitProject` (domain AND manifest emission, canonical ordering) | Per-probe classification manifest with pinned refusing code / Roslyn fingerprint, turnstile in both directions | `ProbeCorpusTests` (`probes/*/expected.txt`) |
 | Emitted C# for an import-qualified reference (alias / module short name / full module path) | `ExpressionEmitter.EmitQualifiedIdentifier`, `ManifestEmitter.ExtractVariantTypeName` + the `emits` expectation | Differential whole-output (every qualifier spelling emits the same C# as the unqualified one) + round-trip (compile AND execute) | `QualifiedVariantReferenceE2ETests`, `ImportQualifierStrippingTests` |
@@ -136,8 +136,8 @@ The operand-type grid classifies its cells at the STATIC tier — analysis, then
 ## What holds this file, and what does not
 
 **Gated.** `OutputValidationInventoryTests` sweeps every type a shipping project
-under `src/` declares whose name ends in `Emitter`, `Exporter`, `Printer`,
-`Renderer`, `Writer`, `Formatter`, `Reporter` or `Serializer`. Each must be
+under `src/` declares whose name ends in one of the suffixes its own
+`ProducerSuffixes` names. Each must be
 named in the **Producer** cell of a row here, reached from the syntax tree of a
 producer that is, or declined in the test's own list with the reason — and that
 list's size asserts, so it cannot become the place inconvenient producers go.
@@ -175,13 +175,13 @@ the first is the largest.
   citation resolves no further than its type, and nothing asks whether a row
   names every test that pins its surface. A row naming half of a class's gates
   reads exactly like one naming all of them.
-- *"Output surface" as a population.* The eight suffixes above are the one
+- *"Output surface" as a population.* That suffix list is the one
   judgement left in the sweep. Nothing anywhere owns the question "which types
   produce output", so the list cannot be derived and a longer one would still be
   a guess — the lexer's token stream, the parser's AST and the rendered CLI help
   are all rows here and none of their producers is named for what it does. What
   the judgement is not allowed to do is hide a member: every type matching any
-  of the eight must be named, reached or declined with a reason, so a producer
+  suffix on it must be named, reached or declined with a reason, so a producer
   added under one of those names fails rather than disappearing. Two suffixes
   and no such requirement is what let `WitnessPrettyPrinter` and
   `ExecutionTraceRenderer` ship with no row at all.
