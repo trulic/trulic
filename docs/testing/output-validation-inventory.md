@@ -59,7 +59,7 @@ beyond the one fragment named — treat it as unpinned.
 | Emitted C# for a variant pattern whose subject is scoped, not a parameter (projection `when` handler, refined-alias `check`, alias/module-qualified spelling) | `UfcsRewriter` scope construction + `QualifyVariantPattern` | Golden snapshot + round-trip (compile AND execute, asserting the arm the pattern selected) | `CodegenSnapshotTests` (`projection-match.cs`, `alias-union-check.cs`), `CodegenSnapshotCompilationTests`, `ProjectionHandlerPatternE2ETests` |
 | Emitted C# for a lowered UFCS call, per emit target (functions class, shape/entity record, alias struct, transitions class, projection) | `UfcsRewriter.QualifyCrossModuleCall` | Golden snapshot + round-trip (compile AND execute, asserting the called function's answer) + per-target emitted-text assertions — the alias target fails silently, so compiling is not enough | `CodegenSnapshotTests` (`ufcs-emit-target.cs`), `CodegenSnapshotCompilationTests`, `UfcsEmitTargetE2ETests` |
 | Rendered `<remarks>` constraint bullets in emitted C# | `CommonEmitter.FormatCheckClauseForDoc` over the PRE-rewrite `check` clauses | Golden snapshot + assertion that the source spelling survives the UFCS lowering | `CodegenSnapshotTests`, `UfcsEmitTargetE2ETests.ConstraintDocs_RenderTheSourceSpelling_NotTheLoweredCall` |
-| Emitted C# for a documentation example marked `trulic emit` | `CSharpEmitter` + `ManifestEmitter` | Round-trip (compile AND execute, asserting every authored row's four-state verdict) + exact pins on the executed set, the row count, and the whole-module claims left out of it | `DocsSnippetsCompilationTests.EveryEmitGatedSnippet_EmitsCompilableCSharp`, `.EveryExecutedSnippet_VerifyRowsHold`, `.VerifyExecutedBlocks_AreExactlyTheExpectedSet`, `.ClaimsBesideTheRows_AreCountedNotHidden`, `.RowsOutsideTheExecutedSet_AreCountedNotHidden` |
+| Emitted C# for a documentation example marked `trulic emit` | `CSharpEmitter` + `ManifestEmitter` | Round-trip (compile AND execute, asserting every authored row's four-state verdict) + exact pins on the executed set, the row count, and the whole-module claims left out of it + the `no-verify` opt-out under [ADR-0017](../adr/0017-spec-honesty-cuts-and-rejections.md): its set pinned exactly, each opt-out's two preconditions swept over the corpus, and the flag's effect on the executed set held in both directions by synthetic blocks — no corpus block carries the flag, so every corpus-wide assertion about it passes with the flag removed from the extractor | `DocsSnippetsCompilationTests.EveryEmitGatedSnippet_EmitsCompilableCSharp`, `.EveryExecutedSnippet_VerifyRowsHold`, `.VerifyExecutedBlocks_AreExactlyTheExpectedSet`, `.ClaimsBesideTheRows_AreCountedNotHidden`, `.RowsOutsideTheExecutedSet_AreCountedNotHidden`, `.VerifyExecutionOptOuts_AreExactlyTheExpectedSet`, `.EveryVerifyExecutionOptOut_IsEmitGatedAndCarriesRows`, `.AnOptedOutBlock_LeavesTheExecutedSet`, `.ARowlessBlock_CannotBuyTheOptOut` |
 | The check-passes ⇒ emit-compiles invariant over the construct space | `SemanticAnalyzer` + `CodeGenPipeline.EmitProject` (domain AND manifest emission, canonical ordering) | Intent-classified matrix + turnstile baseline (every cell must analyse clean AND compile, or be refused with a Trulic diagnostic; known disagreements are committed with issue links and Roslyn fingerprints, asserted in both directions) | `ConstructMatrixTests` (`ConstructMatrix/matrix-baseline.txt`) |
 | The same invariant on captured review repros | `SemanticAnalyzer` + `CodeGenPipeline.EmitProject` (domain AND manifest emission, canonical ordering) | Per-probe classification manifest with pinned refusing code / Roslyn fingerprint, turnstile in both directions | `ProbeCorpusTests` (`probes/*/expected.txt`) |
 | Emitted C# for an import-qualified reference (alias / module short name / full module path) | `ExpressionEmitter.EmitQualifiedIdentifier`, `ManifestEmitter.ExtractVariantTypeName` + the `emits` expectation | Differential whole-output (every qualifier spelling emits the same C# as the unqualified one) + round-trip (compile AND execute) | `QualifiedVariantReferenceE2ETests`, `ImportQualifierStrippingTests` |
@@ -160,7 +160,8 @@ or deleted test fails.
 **Cited, not gated.** The strategies table and the golden-size rule point at
 AGENTS.md § Testing guidelines, which owns them.
 
-**Neither, and knowingly so.** Two limits, and the first is the larger.
+**Neither, and knowingly so.** These limits are stated rather than held, and
+the first is the largest.
 
 - *A row's stated strategy.* Nothing re-takes that the named test pins what the
   Strategy column says it pins. A row reading **Golden snapshot** whose test in
@@ -168,6 +169,12 @@ AGENTS.md § Testing guidelines, which owns them.
   would read exactly like a correct row. Deriving it would mean classifying an
   assertion's strength from its source, which is the paraphrase problem in a
   second dialect.
+- *The completeness of a row's pin list.* A row must name at least one test
+  type, and `CitationIntegrityTests.EveryCitedTestTypeExists` holds that every
+  type it names compiles. Neither half reaches a METHOD: a `Type.Method`
+  citation resolves no further than its type, and nothing asks whether a row
+  names every test that pins its surface. A row naming half of a class's gates
+  reads exactly like one naming all of them.
 - *"Output surface" as a population.* The eight suffixes above are the one
   judgement left in the sweep. Nothing anywhere owns the question "which types
   produce output", so the list cannot be derived and a longer one would still be
