@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// A row input answers to its slot's declared type whichever KIND of row it
-/// sits in — <c>verify</c>, <c>proof</c> or <c>conjecture</c> (routed from
+/// sits in — every kind <see cref="RowBearingBlocks"/> derives (routed from
 /// #853).
 /// <para>
 /// <c>TypeChecker.CheckVerifyRowInputs</c> walked <c>fn.VerifyBlocks</c> alone.
@@ -69,16 +69,32 @@ public class RowInputTextGateTests
         """;
 
     /// <summary>
-    /// The row kinds every assertion below is crossed against, spelled as the
-    /// source fragment each takes. <see cref="RowBearingBlocks"/> owns the
-    /// derivation and the docs-snippet census reads the same axis, so a fourth
-    /// kind crosses these theories on the day <c>FunctionDecl</c> carries it.
+    /// The row kinds the text axis is crossed against, spelled as the source
+    /// fragment each takes. <see cref="RowBearingBlocks"/> owns the derivation
+    /// and the docs-snippet census reads the same axis, so a fourth kind
+    /// crosses these theories on the day <c>FunctionDecl</c> carries it.
     /// <para>
     /// A <c>proof</c> and a <c>conjecture</c> bind their tuple positionally
     /// into the same parameters a <c>verify</c> row does.
     /// </para>
     /// </summary>
     private static IReadOnlyList<string> RowKinds => RowBearingBlocks.Keywords;
+
+    /// <summary>
+    /// The sub-axis the assertions that need a <c>forall</c> are crossed
+    /// against: <see cref="RowKinds"/> minus the one kind that takes no
+    /// binder. Subtracting a named kind rather than listing the rest is the
+    /// conservative direction — a fourth kind is CROSSED by default and fails
+    /// if it does not take the spelling, where a list would have silently left
+    /// it out.
+    /// </summary>
+    public static TheoryData<string> ClaimRowKinds()
+    {
+        var data = new TheoryData<string>();
+        foreach (var kind in RowKinds.Where(kind => kind != "verify"))
+            data.Add(kind);
+        return data;
+    }
 
     /// <summary>
     /// The text axis, crossed against every row kind. Each row names the slot,
@@ -120,7 +136,7 @@ public class RowInputTextGateTests
     }
 
     /// <summary>
-    /// Silence, at the same three row kinds: a text that DOES name a value of
+    /// Silence, at the same row kinds: a text that DOES name a value of
     /// the slot. Every one analyses clean and emit-compiles, so the widened
     /// walk cannot be refusing the legal half of the axis.
     /// </summary>
@@ -165,8 +181,7 @@ public class RowInputTextGateTests
     /// a type here would refuse the ordinary spelling of every proof row.
     /// </summary>
     [Theory]
-    [InlineData("proof")]
-    [InlineData("conjecture")]
+    [MemberData(nameof(ClaimRowKinds))]
     public void ARowInputNamingAForallBinding_IsNotJudged(string kind)
     {
         var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", $$"""
@@ -194,19 +209,20 @@ public class RowInputTextGateTests
     /// Without this row the fix above could be credited with coverage it did
     /// not add.
     /// </summary>
-    [Fact]
-    public void AWhereClauseOperand_WasAlreadyCovered()
+    [Theory]
+    [MemberData(nameof(ClaimRowKinds))]
+    public void AWhereClauseOperand_WasAlreadyCovered(string kind)
     {
         Assert.Equal(
             [DiagnosticCodes.InstantLiteralWithoutOffset],
-            Codes("""
+            Codes($$"""
                 module Test.WhereOperand
 
                 pure Echo(at: Instant): Instant
                   verify "the required happy path" {
                     ("2026-06-11T09:30:00Z") == "2026-06-11T09:30:00Z"
                   }
-                  proof "the filter compares a text" forall (at: Instant) where (at >= "2026-06-11") {
+                  {{kind}} "the filter compares a text" forall (at: Instant) where (at >= "2026-06-11") {
                     (at) == at
                   }
                 {
@@ -222,8 +238,7 @@ public class RowInputTextGateTests
     /// blindness `ExpressionRootEnumerator` documents.
     /// </summary>
     [Theory]
-    [InlineData("proof")]
-    [InlineData("conjecture")]
+    [MemberData(nameof(ClaimRowKinds))]
     public void TheExpectedSideOfAClaimRow_IsJudgedToo(string kind)
     {
         Assert.Equal(
