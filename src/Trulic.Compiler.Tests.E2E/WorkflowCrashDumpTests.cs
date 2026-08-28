@@ -295,6 +295,16 @@ public class WorkflowCrashDumpTests
             ["AnExpressionThisFileDoesNotSpell_IsDeclined", "AMatrixKeyTheJobDoesNotDeclare_IsRefused"],
         ["RunnerVariables"] =
             ["TheRunnerVariables_AreExactly", "AShellNameNothingSpells_IsRefused"],
+        ["CandidateSeparator"] =
+            ["AMatrixKeyWithSeveralValues_IsStillRead", "AnEnvValueInAShapeTheGateCannotRead_RefusesTheCommand"],
+        ["ProducedWhileRunning"] =
+            ["ALiteralAssignmentEarlierInTheScript_IsTheValue", "ANameTheScriptIntroduces_IsNotRefused"],
+        ["LiteralValue"] =
+            ["ALiteralAssignmentEarlierInTheScript_IsTheValue", "ANameTheScriptIntroduces_IsNotRefused"],
+        ["FirstUse"] =
+            ["ABinderAfterTheUse_DoesNotDeclineIt", "ANameTheScriptIntroduces_IsNotRefused"],
+        ["Introduction.Value"] =
+            ["ALiteralAssignmentEarlierInTheScript_IsTheValue", "AForLoopVariable_IsNotRefused"],
         ["ScriptBinder"] =
             ["ANameTheScriptIntroduces_IsNotRefused", "AForLoopVariable_IsNotRefused"],
         ["NamesTheScriptIntroduces"] =
@@ -2301,9 +2311,12 @@ public class WorkflowCrashDumpTests
     }
 
     /// <summary>
-    /// A command under a key that is not <c>run</c> is not a command. The walk
-    /// is keyed on the one step property that runs a script, so a display name
-    /// naming the command does not put its job in the gated set.
+    /// The walk reads a value under a key named <c>run</c>, so a display name
+    /// spelling the command does not put its job in the gated set. That is a
+    /// statement about which VALUES are read, not a claim that <c>run:</c> is
+    /// the only way a job runs a command — a `run:` handed to an action as an
+    /// input is read too, and refused
+    /// (<see cref="ADotnetTestHandedToAnActionAsAnInput_IsGated"/>).
     /// </summary>
     [Fact]
     public void ANameThatSpellsTheCommandDoesNotEnterTheJobSet()
@@ -2797,5 +2810,164 @@ public class WorkflowCrashDumpTests
         var yaml = WithJobBlock("    defaults:\n      run:\n        shell: bash\n");
 
         Assert.Equal("", Report(yaml));
+    }
+
+    // ---- Substitution may only add a command, never remove one --------------
+
+    /// <summary>
+    /// A braced expansion carrying a shell operator runs the command bash
+    /// builds from the operand. Replacing the construct with the variable's
+    /// value deletes it, so the construct is declined and the raw script is
+    /// matched beside the expanded one.
+    /// </summary>
+    /// <remarks>
+    /// This is the shape that showed substitution could NARROW: gated at base
+    /// and at the two earlier heads, not gated once the braced arm swallowed
+    /// the operator. The union is the general answer, and this is its case.
+    /// </remarks>
+    [Fact]
+    public void ABracedExpansionCarryingTheCommand_StillGatesTheJob()
+    {
+        var yaml = WithTestStepEnv("FLAG: '1'").Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: ${FLAG:+dotnet test src/A/A.csproj --no-build -c Release}\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// The same shape with the variable absent. The gate does not evaluate the
+    /// operator either way, so which branch bash would take does not decide
+    /// whether the job is judged.
+    /// </summary>
+    [Fact]
+    public void ABracedExpansionWithNoValueBehindIt_StillGatesTheJob()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: ${FLAG:-dotnet test src/A/A.csproj --no-build -c Release}\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// Running out of passes is not settling. Text the reader did not finish
+    /// substituting is refused rather than handed back as an answer.
+    /// </summary>
+    [Fact]
+    public void ASubstitutionThatDoesNotSettle_IsRefused()
+    {
+        var yaml = TestCommandFrom(
+            "    env:\n      A: $B\n      B: $C\n      C: $D\n"
+                + "      D: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: $A\n");
+
+        Assert.Equal(
+            CannotTell(
+                "the command is still being substituted after 3 passes, so the gate stopped "
+                    + "before reading it",
+                "steps[1].run"),
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// An <c>env:</c> value the reader could not parse carries the unknown
+    /// marker. Splicing it in would turn a value the gate cannot read into a
+    /// script that runs nothing, so the reference is refused where the reader
+    /// still knows which case it is in.
+    /// </summary>
+    [Fact]
+    public void AnEnvValueInAShapeTheGateCannotRead_RefusesTheCommand()
+    {
+        var yaml = CompleteJob
+            .Replace(
+                "      - name: Unit Tests\n",
+                "      - name: Unit Tests\n        env:\n          SUITE:\n"
+                    + "            - dotnet test src/A/A.csproj\n",
+                StringComparison.Ordinal)
+            .Replace(
+                "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+                "        run: $SUITE\n",
+                StringComparison.Ordinal);
+
+        Assert.Equal(
+            CannotTell(
+                "the command reads `SUITE`, whose `env:` value is in a shape the gate does "
+                    + "not read",
+                "steps[1].run"),
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// The marker check must not reach a matrix-carried command: the values one
+    /// matrix key can take are joined by a separator of their own, so a marker
+    /// in expanded text still means one thing.
+    /// </summary>
+    [Fact]
+    public void AMatrixKeyWithSeveralValues_IsStillRead()
+    {
+        var yaml = TestCommandFrom(
+            "    strategy:\n      matrix:\n        cmd:\n"
+                + "          - dotnet build src/A/A.csproj\n"
+                + "          - dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: ${{ matrix.cmd }}\n");
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// A binder that comes after the use does not supply it. Reading binders
+    /// from the whole script would let one line at the bottom decline a read at
+    /// the top — the route a <c>GITHUB_ENV</c> write carries a command in by.
+    /// </summary>
+    [Fact]
+    public void ABinderAfterTheUse_DoesNotDeclineIt()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: |\n          $TEST_CMD\n          TEST_CMD=done\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(
+            CannotTell("the command at $TEST_CMD names no value this file spells", "steps[1].run"),
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// An assignment whose text the file spells IS the value, so the command it
+    /// carries is read. The shell is not run to find that out; the text is
+    /// already in the script.
+    /// </summary>
+    [Fact]
+    public void ALiteralAssignmentEarlierInTheScript_IsTheValue()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: |\n          VERB=test\n          dotnet $VERB src/A/A.csproj\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// A <c>defaults</c> key inside a step is somebody's data, not the block
+    /// GitHub defines. Skipping by key name at any depth carved one spelling
+    /// out of the refusal every other one gets.
+    /// </summary>
+    [Fact]
+    public void ADefaultsKeyInsideAStep_IsStillReadAsACommand()
+    {
+        var yaml = InsteadOfTheTestStep(
+            "      - uses: someorg/shell@v1\n        with:\n          defaults:\n"
+                + "            run: dotnet test src/A/A.csproj --no-build -c Release\n\n");
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(Nested("steps[1].with.defaults.run"), Report(yaml));
     }
 }

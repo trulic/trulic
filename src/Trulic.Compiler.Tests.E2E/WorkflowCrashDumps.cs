@@ -30,16 +30,36 @@ namespace Trulic.Compiler.Tests.E2E;
 /// tracked separately.
 /// </para>
 /// <para>
-/// The reader sees only the commands this file spells. A composite action
-/// (<c>uses: ./.github/actions/test</c>) hides its commands. A script file
-/// (<c>run: ./scripts/test.sh</c>) hides them too. A job that calls a reusable
-/// workflow carries no steps of its own. So does a value produced while the job
-/// runs rather than written down here: an expression outside
-/// <see cref="SpelledExpression"/>, a name the script itself introduces, and
-/// the runner's own variables in <see cref="RunnerVariables"/>. All of them
-/// stay outside the gate, and the reason is one reason — the command text is
-/// not in this file, so no reader here or human has it. A called workflow in
-/// this directory is still gated as its own file.
+/// <b>What the reader accepts not seeing, and why each one.</b> The reason is
+/// not one reason, and collapsing them under "the command text is not in this
+/// file" was wrong twice over: it is false of an assignment the file spells,
+/// and it is a property the REFUSED class shares — <c>$TEST_CMD</c> with no
+/// scope behind it has no command text here either, and that one is refused.
+/// The property that separates them is who supplies the value.
+/// <list type="bullet">
+/// <item>A composite action (<c>uses: ./.github/actions/test</c>), a script
+/// file (<c>run: ./scripts/test.sh</c>), and a job calling a reusable workflow:
+/// the command lives in another file this gate does not read. A called workflow
+/// in this directory is still gated as its own file.</item>
+/// <item>An expression outside <see cref="SpelledExpression"/>, and the
+/// runner's own names in <see cref="RunnerVariables"/>: the RUNNER supplies the
+/// value, and no key here could have.</item>
+/// <item>A name the script introduces by running something for it —
+/// <c>package=$(ls …)</c>, a <c>for</c> loop's variable: the SHELL supplies the
+/// value while the script runs. An assignment whose text the file spells is not
+/// in this class; it is substituted, so <c>VERB=test</c> makes
+/// <c>dotnet $VERB</c> readable.</item>
+/// </list>
+/// In every one of them a supplier outside this reader answers. Where a
+/// supplier this reader DOES read is asked and does not answer, the job is
+/// refused by name instead.
+/// <para>
+/// Refusing all three classes rather than declining them was measured before it
+/// was declined: it refuses NINE jobs across FIVE workflows, and the count is
+/// not four-of-seven, because five of the nine are jobs the refusal itself
+/// pulls into the gated set. The measurement is one-shot and is recorded in the
+/// pull request; what CI re-takes is that the committed report is empty.
+/// </para>
 /// </para>
 /// <para>
 /// <b>A job is credited only on keys the gate has classified.</b> Any other key
@@ -55,18 +75,27 @@ namespace Trulic.Compiler.Tests.E2E;
 /// matched as literal text, and <c>with:</c> is read for <c>path</c> alone.
 /// </para>
 /// <para>
-/// <b>A command this file spells cannot take its job out of the gated set.</b>
-/// Which jobs the gate judges is decided by walking the job's whole node graph
-/// for a <c>run:</c> script, with every reference the file spells substituted
-/// first: a matrix cell, and an <c>env:</c> value at any of the three scopes,
-/// layered the way GitHub layers them. So a <c>dotnet test</c> under
-/// <c>parallel:</c> — or under a nesting key the schema has not grown yet, or
-/// behind <c>${{ matrix.cmd }}</c>, or behind <c>$SUITE</c> — still gates its
-/// job (#847). A reference in a form this file undertakes to spell and does not
-/// answer refuses the job by name, and so does a shell name no scope spells,
-/// which is what stops a command carried in through <c>GITHUB_ENV</c> from
-/// reading as a job that runs nothing. What is left outside is the paragraph
-/// above: a value produced while the job runs.
+/// <b>A <c>run:</c> script this file spells cannot take its job out of the
+/// gated set.</b> Which jobs the gate judges is decided by walking the job's
+/// whole node graph for a <c>run:</c> value, matching the script as written AND
+/// with every reference the file spells substituted in: a matrix cell, an
+/// <c>env:</c> value at any of the three scopes layered the way GitHub layers
+/// them, and a literal assignment earlier in the same script. The two are a
+/// UNION, so substitution can only add a command, never rewrite one away. A
+/// <c>dotnet test</c> under <c>parallel:</c>, under a nesting key the schema has
+/// not grown yet, behind <c>${{ matrix.cmd }}</c>, behind <c>$SUITE</c>, or
+/// inside <c>${FLAG:+…}</c> still gates its job (#847).
+/// </para>
+/// <para>
+/// The claim is about a <c>run:</c> value and no wider. A command spelled under
+/// some other key is not read as one — the walk reaches its command reader by
+/// the key name <c>run</c> — and the sentence above says <c>run:</c> for that
+/// reason. What separates a refusal from a decline is <b>who supplies the
+/// value</b>: a supplier this reader reads (a matrix, an <c>env:</c> block, an
+/// assignment already made) that does not answer is a refusal by name, which is
+/// what stops a command carried in through <c>GITHUB_ENV</c> from reading as a
+/// job that runs nothing; a supplier that produces the value while the job runs
+/// is the accepted limit the paragraph above states.
 /// </para>
 /// <para>
 /// The ordering rules read the flat <c>steps:</c> list, and a command outside it
@@ -123,23 +152,49 @@ internal static class WorkflowCrashDumps
         @"^\$\{\{\s*github\.workspace\s*\}\}/([A-Za-z0-9_.\-]+)/[^/\\]+$";
 
     /// <summary>
-    /// The three ways a <c>run:</c> script names a value it does not spell: a
-    /// workflow expression, and the two shell spellings of a variable.
+    /// The ways a <c>run:</c> script names a value elsewhere: a workflow
+    /// expression, the two plain shell spellings of a variable, and a braced
+    /// expansion carrying a shell operator.
     /// </summary>
+    /// <remarks>
+    /// The operator arm is matched so it can be DECLINED rather than
+    /// substituted. <c>${FLAG:+dotnet test …}</c> runs the command bash builds
+    /// from the operand, not the variable's value, so replacing the whole
+    /// construct with that value deletes a command the job runs. The reader
+    /// does not evaluate shell operators, so it leaves the construct alone —
+    /// and the raw script is matched beside the expanded one, which is what
+    /// keeps the operand's command visible.
+    /// </remarks>
     private static readonly Regex Reference = new(
         @"\$\{\{(?<expression>[^}]*)\}\}"
-        + @"|\$\{(?<braced>[A-Za-z_][A-Za-z0-9_]*)[^}]*\}"
+        + @"|\$\{(?<braced>[A-Za-z_][A-Za-z0-9_]*)\}"
+        + @"|\$\{(?<operated>[A-Za-z_][A-Za-z0-9_]*)[^}]+\}"
         + @"|\$(?<bare>[A-Za-z_][A-Za-z0-9_]*)",
         RegexOptions.Compiled);
 
     /// <summary>
     /// The two ways a script introduces a name of its own that this reader
-    /// reads: an assignment, and a <c>for</c> loop's variable.
+    /// reads: an assignment, and a <c>for</c> loop's variable. An assignment
+    /// also carries the text it assigns, up to the end of its line.
     /// </summary>
     private static readonly Regex ScriptBinder = new(
-        @"(?:^|[;&|(]\s*|^\s*)(?<assigned>[A-Za-z_][A-Za-z0-9_]*)="
+        @"(?:^|[;&|(]\s*|^\s*)(?<assigned>[A-Za-z_][A-Za-z0-9_]*)=(?<value>[^\r\n]*)"
         + @"|\bfor\s+(?<bound>[A-Za-z_][A-Za-z0-9_]*)\s+in\b",
         RegexOptions.Compiled | RegexOptions.Multiline);
+
+    /// <summary>
+    /// What a script's own assignment must not contain for its text to be the
+    /// value: another expansion, or a command the shell runs.
+    /// </summary>
+    private static readonly Regex ProducedWhileRunning = new(
+        @"[$`]", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Joins the values one matrix key can take. A match may not span two of
+    /// them, and this is not the unknown marker, so a marker reaching the text
+    /// still means one thing.
+    /// </summary>
+    private const string CandidateSeparator = "\n\u0003\n";
 
     /// <summary>
     /// How many times a substitution may feed itself before the reader stops.
@@ -165,13 +220,15 @@ internal static class WorkflowCrashDumps
         RegexOptions.Compiled);
 
     /// <summary>
-    /// The variables the runner sets before a step runs. No <c>env:</c> block
-    /// in the file spells them, and no workflow key here can change them.
+    /// The runner-set names this reader has read, which is a SUBSET of the ones
+    /// the runner sets rather than a definition of them.
     /// </summary>
     /// <remarks>
-    /// A name outside this set, and outside the ones its own script
-    /// introduces, refuses the job — which is what keeps a command carried in
-    /// through <c>GITHUB_ENV</c> from reading as a job that runs nothing.
+    /// The distinction matters because a name outside this set, and outside the
+    /// ones its own script introduces, refuses the job — so a runner variable
+    /// nobody has read yet does not pass, it fails naming the member to edit.
+    /// That refusal is what keeps a command carried in through
+    /// <c>GITHUB_ENV</c> from reading as a job that runs nothing.
     /// <para>
     /// GitHub owns this set, not this repository, so no committed file keeps
     /// it. Six of the seven are names the committed workflows use;
@@ -794,6 +851,13 @@ internal static class WorkflowCrashDumps
     /// </summary>
     private sealed record CommandSite(string Path, string? Unreadable);
 
+    /// <summary>
+    /// A name a script introduces before using it. <c>Value</c> is the text it
+    /// assigns when the file spells that text, and <c>null</c> when the script
+    /// produces the value while it runs — the declined case.
+    /// </summary>
+    private sealed record Introduction(string? Value);
+
     private sealed record Job(
         string Name,
         List<Step> Steps,
@@ -1025,8 +1089,12 @@ internal static class WorkflowCrashDumps
                     foreach (var (key, child) in Entries(mapping))
                     {
                         // `defaults.run` says how scripts are run. It is the one
-                        // `run` in the graph that is not a script.
-                        if (key.Equals("defaults", StringComparison.Ordinal))
+                        // `run` in the graph that is not a script — at the scope
+                        // GitHub defines it, which is the job's own mapping. The
+                        // same key deeper in is somebody's data, and skipping it
+                        // by name at any depth carves one spelling out of the
+                        // refusal every other one gets.
+                        if (key.Equals("defaults", StringComparison.Ordinal) && path.Length == 0)
                         {
                             continue;
                         }
@@ -1116,6 +1184,15 @@ internal static class WorkflowCrashDumps
                 return new CommandSite(path, "its `run:` is in a shape the gate does not read");
             }
 
+            // Substitution may only ADD test sites. A reader that matched the
+            // expanded text alone would lose every command a substitution
+            // rewrote, which is how each of the last two heads narrowed while
+            // it widened; the union is the standing answer to that shape.
+            if (RunsDotnetTest(script))
+            {
+                return new CommandSite(path, null);
+            }
+
             var (expanded, unreadable) = Expand(script, env, matrix);
 
             return unreadable is not null
@@ -1132,6 +1209,11 @@ internal static class WorkflowCrashDumps
         /// <c>env:</c> written as <c>${{ matrix.tz }}</c> is the committed
         /// instance — so the substitution repeats until it settles. A declined
         /// reference is left verbatim, which is what makes it settle.
+        /// <para>
+        /// Running out of passes is not settling. Text that still moves after
+        /// the last one is text the reader did not finish reading, so it is
+        /// refused rather than handed back as an answer.
+        /// </para>
         /// </remarks>
         private static (string Text, string? Unreadable) Expand(
             string script,
@@ -1157,14 +1239,28 @@ internal static class WorkflowCrashDumps
                 text = next;
             }
 
-            return (text, null);
+            return (text, "the command is still being substituted after " + ExpansionPasses
+                + " passes, so the gate stopped before reading it");
         }
 
+        /// <summary>
+        /// One pass of substitution. Every reference is resolved, declined
+        /// verbatim, or refused; none is left half-answered.
+        /// </summary>
+        /// <remarks>
+        /// A shell operator inside a braced expansion is declined rather than
+        /// evaluated: the construct's result is what bash builds from the
+        /// operand, and replacing the construct with the variable's value would
+        /// delete it. An <c>env:</c> value the reader could not parse carries
+        /// the unknown marker, and splicing that in would turn a value the gate
+        /// cannot read into a script that runs nothing, so it is refused where
+        /// the reader still knows which case it is in.
+        /// </remarks>
         private static (string Text, string? Unreadable) Substitute(
             string script,
             Dictionary<string, string> env,
             Dictionary<string, List<string>> matrix,
-            HashSet<string> introduced)
+            Dictionary<string, Introduction> introduced)
         {
             string? unreadable = null;
 
@@ -1181,18 +1277,36 @@ internal static class WorkflowCrashDumps
                         ?? match.Value;
                 }
 
+                if (match.Groups["operated"].Success)
+                {
+                    return match.Value;
+                }
+
                 var name = match.Groups["braced"].Success
                     ? match.Groups["braced"].Value
                     : match.Groups["bare"].Value;
 
                 if (env.TryGetValue(name, out var value))
                 {
-                    return value;
+                    if (!value.Contains(UnknownMarker, StringComparison.Ordinal))
+                    {
+                        return value;
+                    }
+
+                    unreadable = "the command reads `" + name
+                        + "`, whose `env:` value is in a shape the gate does not read";
+
+                    return match.Value;
                 }
 
-                if (RunnerVariables.Contains(name) || introduced.Contains(name))
+                if (RunnerVariables.Contains(name))
                 {
                     return match.Value;
+                }
+
+                if (introduced.TryGetValue(name, out var introduction))
+                {
+                    return introduction.Value ?? match.Value;
                 }
 
                 unreadable = "the command at " + match.Value.Split('\n')[0]
@@ -1227,7 +1341,7 @@ internal static class WorkflowCrashDumps
             {
                 if (matrix.TryGetValue(name, out var values))
                 {
-                    return string.Join("\n" + UnknownMarker + "\n", values);
+                    return string.Join(CandidateSeparator, values);
                 }
 
                 unreadable = "the command reads `matrix." + name
@@ -1248,21 +1362,82 @@ internal static class WorkflowCrashDumps
         }
 
         /// <summary>
-        /// Every name the script itself introduces before using it. Two forms
-        /// are read, and a third refuses rather than resolving silently.
+        /// Every name the script introduces BEFORE it first uses it, and the
+        /// text assigned where that text is the value.
         /// </summary>
         /// <remarks>
-        /// A name the script introduces carries a value the script produces
-        /// while it runs, which is the same limit a script file is accepted
-        /// under. A value spelled in the script is not hidden by this: it is in
-        /// the text the match already reads.
+        /// <para>
+        /// Order is the whole point. A binder that comes after the use does not
+        /// supply it — <c>$TEST_CMD</c> read at the top of a script and
+        /// <c>TEST_CMD=done</c> written at the bottom would otherwise decline
+        /// the read, which is the route a <c>GITHUB_ENV</c> write carries a
+        /// command in by. A name first used before any binder is not introduced
+        /// here at all, so it reaches the refusal.
+        /// </para>
+        /// <para>
+        /// An assignment whose text carries no expansion and no command
+        /// substitution IS the value, so <c>VERB=test</c> makes
+        /// <c>dotnet $VERB</c> readable. One that runs something to get its
+        /// value is declined, because that value is produced while the script
+        /// runs.
+        /// </para>
         /// </remarks>
-        private static HashSet<string> NamesTheScriptIntroduces(string script) =>
-            ScriptBinder.Matches(script)
-                .Select(match => match.Groups["assigned"].Success
-                    ? match.Groups["assigned"].Value
-                    : match.Groups["bound"].Value)
-                .ToHashSet(StringComparer.Ordinal);
+        private static Dictionary<string, Introduction> NamesTheScriptIntroduces(string script)
+        {
+            var introduced = new Dictionary<string, Introduction>(StringComparer.Ordinal);
+
+            foreach (Match match in ScriptBinder.Matches(script))
+            {
+                var assigned = match.Groups["assigned"];
+                var name = assigned.Success ? assigned.Value : match.Groups["bound"].Value;
+
+                if (introduced.ContainsKey(name) || match.Index > FirstUse(script, name))
+                {
+                    continue;
+                }
+
+                introduced[name] = new Introduction(assigned.Success
+                    ? LiteralValue(match.Groups["value"].Value)
+                    : null);
+            }
+
+            return introduced;
+        }
+
+        /// <summary>Where a script first reads a name, or the end of it.</summary>
+        private static int FirstUse(string script, string name)
+        {
+            foreach (Match match in Reference.Matches(script))
+            {
+                foreach (var arm in (string[])["braced", "operated", "bare"])
+                {
+                    if (match.Groups[arm].Success
+                        && match.Groups[arm].Value.Equals(name, StringComparison.Ordinal))
+                    {
+                        return match.Index;
+                    }
+                }
+            }
+
+            return script.Length;
+        }
+
+        /// <summary>
+        /// The text an assignment assigns when that text is the value, with one
+        /// layer of quoting removed; <c>null</c> when the shell produces it.
+        /// </summary>
+        private static string? LiteralValue(string assigned)
+        {
+            var text = assigned.Trim();
+            if (ProducedWhileRunning.IsMatch(text))
+            {
+                return null;
+            }
+
+            return text.Length >= 2 && (text[0] == '"' || text[0] == '\'') && text[^1] == text[0]
+                ? text[1..^1]
+                : text;
+        }
 
         /// <summary>
         /// The matrix values a job declares, by the dotted path an expression
@@ -1270,8 +1445,10 @@ internal static class WorkflowCrashDumps
         /// </summary>
         /// <remarks>
         /// Every value a key can take is kept, because any cell running the
-        /// command means the job runs it. They are joined by the unknown
-        /// marker at the match, so no match spans two of them.
+        /// command means the job runs it. They are joined by
+        /// <see cref="CandidateSeparator"/> so no match spans two of them, and
+        /// that is not the unknown marker, so a marker in expanded text still
+        /// means the one thing it means.
         /// </remarks>
         private static Dictionary<string, List<string>> MatrixValues(YamlMappingNode job)
         {
