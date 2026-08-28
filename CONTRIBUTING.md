@@ -233,10 +233,11 @@ Stryker command surfaces. What the full unit-suite sweep currently scores is the
 README badge, which the weekly aggregation job re-takes. What that number does
 and does not claim is the sentence beside the badge, which the blind-spot map
 owns in its `derived:badge-sentence` block; `MutationBlindSpotMapTests` holds the
-README's copy identical to that block, and holds the scope the sentence names —
-which project, judged by which suite — against `stryker-config.json`.
+README's copy identical to that block, and holds the names the sentence states —
+the mutated project and the suites judging it — as an exact set against
+`stryker-config.json`.
 
-This file holds none of it. The only things a gate reads out of these pages are
+This file holds none of it. The only things a gate reads out of this file are
 tokens it can resolve: cited `*Tests` type names, `probes/` paths, numbered `§`
 references, and a `TRULICNNNN` code beside a severity word. No claim stated in
 prose here is read at all, so a sentence that was never true is exactly as

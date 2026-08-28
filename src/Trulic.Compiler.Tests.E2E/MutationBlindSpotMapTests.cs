@@ -166,7 +166,7 @@ public class MutationBlindSpotMapTests
 
     /// <summary>
     /// The badge sentence states a SCOPE — which project is mutated, and which
-    /// suite judges it — and <c>stryker-config.json</c> owns both.
+    /// suites judge it — and <c>stryker-config.json</c> owns both.
     ///
     /// <para>Without this the block is derived in name only.
     /// <see cref="Readme_QuotesTheMapsBadgeSentenceOutsideTheRewrittenBlocks"/>
@@ -176,31 +176,33 @@ public class MutationBlindSpotMapTests
     /// The reading the sentence then draws from that scope — floor, not
     /// measure — has no owner to ask and is stated in the map as ungated.</para>
     ///
-    /// <para>The mutated project's name is a PREFIX of its suite's, so a
-    /// sentence naming only the suite would satisfy a plain substring test for
-    /// the project. The project side excludes a following dot.</para>
+    /// <para>The comparison is over the block's backticked tokens and is exact,
+    /// which is this class's rule for every other block and the only form that
+    /// closes three escapes at once. Containment cannot see a name the config
+    /// does not set, and the sentence claims to state the scope rather than to
+    /// mention it. A substring cannot see an identifier BOUNDARY either, and
+    /// this scope has the trap at both ends: the project's name is a prefix of
+    /// its suite's, and the suite's name is a prefix of a real sibling project's
+    /// (<c>Trulic.Compiler.Tests.E2E</c>) — while a leading word boundary is
+    /// satisfied by a preceding dot, so a qualified impostor passes that too. A
+    /// token compared whole has no ends to escape past.</para>
     /// </summary>
     [Fact]
     public void MapsBadgeSentence_NamesTheScopeTheConfigSets()
     {
         var scope = ConfiguredScope();
-        var mutated = Path.GetFileNameWithoutExtension(scope["project"].Single());
-        var suites = scope["test-projects"].Select(path => Path.GetFileNameWithoutExtension(path)!).ToList();
-        var sentence = string.Join(" ", BlockLines("derived:badge-sentence"));
+        var owned = scope["project"]
+            .Concat(scope["test-projects"])
+            .Select(path => Path.GetFileNameWithoutExtension(path)!)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
 
-        Assert.NotEmpty(suites);
-        Assert.True(
-            Regex.IsMatch(sentence, $@"\b{Regex.Escape(mutated)}(?!\.)\b"),
-            $"The badge sentence does not name '{mutated}', the project stryker-config.json "
-            + $"mutates:\n{sentence}");
+        var named = TokensIn("derived:badge-sentence")
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
 
-        foreach (var suite in suites)
-        {
-            Assert.True(
-                sentence.Contains(suite, StringComparison.Ordinal),
-                $"The badge sentence does not name '{suite}', a suite stryker-config.json judges "
-                + $"'{mutated}' with:\n{sentence}");
-        }
+        Assert.NotEmpty(owned);
+        Assert.Equal(owned, named);
     }
 
     [Fact]

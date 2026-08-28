@@ -57,11 +57,12 @@ alone, so it is a floor on assertion quality rather than a measure of how much o
 
 That sentence is quoted verbatim beside the badge in `README.md`, and
 `MutationBlindSpotMapTests` holds both halves: the two copies identical, so
-neither can drift from the other, and the SCOPE the sentence states — the
-mutated project and the suite that judges it — against `stryker-config.json`,
-so a scope that is wrong in both copies at once fails rather than agreeing with
-itself. What the sentence draws from the scope and no gate re-takes is the
-reading: that a number so scoped is a floor rather than a measure.
+neither can drift from the other, and the names this block states — the mutated
+project and the suites judging it — as an exact set against
+`stryker-config.json`, so a scope wrong in both copies at once fails rather than
+agreeing with itself, and a name the config does not set fails rather than
+riding along. What the sentence draws from those names and no gate re-takes is
+the reading: that a number so scoped is a floor rather than a measure.
 The error runs in the understating direction. The consequences a reader cannot
 recover from the number:
 

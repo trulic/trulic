@@ -124,8 +124,17 @@ public class DocSnippetGateTests
     }
 
     /// <summary>
-    /// Each spelling reads as a row. A wrong fragment for a kind fails here;
-    /// a kind with no fragment at all fails the census above.
+    /// Each fragment reads as a row, and as a row of the kind it is filed
+    /// under.
+    ///
+    /// <para>The second half is what the census above cannot buy.
+    /// <c>DeclaresRows</c> answers "any row keyword anywhere", so it holds of a
+    /// fragment spelling a DIFFERENT kind: the corpus's KEYS are bounded by the
+    /// derivation, its VALUES by nothing, and every key given the same
+    /// <c>verify</c> fragment passes on that assertion alone. So the kinds the
+    /// fragment's token stream carries are compared as an exact set against the
+    /// one its key names — the key and the fragment are two separate
+    /// hand-written things, and this is what makes them agree.</para>
     /// </summary>
     [Theory]
     [MemberData(nameof(SpelledRowKinds))]
@@ -135,6 +144,14 @@ public class DocSnippetGateTests
             "docs/x.md", $"```trulic ignore\n{RowSpellings[keyword]}\n```\n"));
 
         Assert.True(snippet.DeclaresRows, $"A `{keyword}` row is not read as a row.");
+
+        var carried = Lexer.Tokenize(snippet.Code).Tokens
+            .Select(token => token.Kind)
+            .Where(RowBearingBlocks.TokenKinds.Contains)
+            .Distinct()
+            .ToList();
+
+        Assert.Equal(new[] { Token.Keywords[keyword] }, carried);
     }
 
     [Theory]
