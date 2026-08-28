@@ -267,23 +267,61 @@ public class WorkflowCrashDumpTests
             ["AStepThatWritesToGithubEnvAfterTheTests_IsAccepted", "AStepThatWritesToGithubEnvBeforeTheTests_IsReported"],
         ["Uploads"] =
             ["AnUploadThatNamesTheDumpDirectory_IsAccepted", "AnUploadPathThatIsNotTheExactDirectory_IsReported"],
-        ["Job.TestCommandSites"] =
+        ["Job.CommandSites"] =
             ["ADotnetTestNestedInAParallelGroup_IsGated", "ProseThatNamesTheCommandDoesNotEnterTheJobSet"],
         ["RunsTests"] =
             ["ADotnetTestNestedInAParallelGroup_IsGated", "AScriptFileHidesTheCommand_AndTheJobIsNotGated"],
-        ["TestCommandSitesIn"] =
+        ["CommandSitesIn"] =
             ["ADotnetTestNestedTwoGroupsDeep_IsGated", "ADotnetTestHandedToAnActionAsAnInput_IsGated"],
+        ["CommandSite.Path"] =
+            ["ADotnetTestNestedInAParallelGroup_IsGated", "AShellNameNothingSpells_IsRefused"],
+        ["CommandSite.Unreadable"] =
+            ["AShellNameNothingSpells_IsRefused", "CompleteJob_IsNotReported"],
+        ["ReadCommand"] =
+            ["ARunValueWrittenAsASequence_StillGatesTheJob", "ARunValueInAShapeTheGateCannotRead_IsRefused"],
+        ["Extend"] =
+            ["ADotnetTestFromAStepEnvValue_IsGated", "ADotnetTestFromAJobEnvValue_IsGated"],
+        ["Expand"] =
+            ["AnEnvValueThatCarriesAMatrixCell_IsResolved", "ADotnetTestFromAMatrixCell_IsGated"],
+        ["ExpansionPasses"] =
+            ["AnEnvValueThatCarriesAMatrixCell_IsResolved"],
+        ["Substitute"] =
+            ["ADotnetTestFromAJobEnvValue_IsGated", "AShellNameNothingSpells_IsRefused"],
+        ["Reference"] =
+            ["ADotnetTestFromAMatrixCell_IsGated", "ANameTheScriptIntroduces_IsNotRefused"],
+        ["Resolve"] =
+            ["AMatrixKeyTheJobDoesNotDeclare_IsRefused", "AnEnvNameNoBlockDeclares_IsRefused"],
+        ["SpelledExpression"] =
+            ["AnExpressionThisFileDoesNotSpell_IsDeclined", "AMatrixKeyTheJobDoesNotDeclare_IsRefused"],
+        ["RunnerVariables"] =
+            ["TheRunnerVariables_AreExactly", "AShellNameNothingSpells_IsRefused"],
+        ["ScriptBinder"] =
+            ["ANameTheScriptIntroduces_IsNotRefused", "AForLoopVariable_IsNotRefused"],
+        ["NamesTheScriptIntroduces"] =
+            ["ANameTheScriptIntroduces_IsNotRefused", "AForLoopVariable_IsNotRefused"],
+        ["MatrixValues"] =
+            ["ADotnetTestFromAMatrixCell_IsGated", "ADotnetTestFromAMatrixIncludeRow_IsGated"],
+        ["Collect"] =
+            ["ADotnetTestFromAMatrixIncludeRow_IsGated", "AMatrixKeyTheJobDoesNotDeclare_IsRefused"],
+        ["Add"] =
+            ["ADotnetTestFromAMatrixCell_IsGated", "ADotnetTestFromAMatrixIncludeRow_IsGated"],
+        ["UnreadableCommands"] =
+            ["AShellNameNothingSpells_IsRefused", "CompleteJob_IsNotReported"],
+        ["TestSteps"] =
+            ["ADotnetTestFromAMatrixCell_IsGated", "CreateAfterTheTestStep_IsReported"],
+        ["Placed"] =
+            ["ADotnetTestFromAJobEnvValue_IsGated", "ADotnetTestNestedInAParallelGroup_IsGated"],
+        ["TestSites"] =
+            ["ADotnetTestNestedInAParallelGroup_IsGated", "AShellNameNothingSpells_IsRefused"],
         ["Unplaced"] =
             ["ADotnetTestNestedInAParallelGroup_IsGated", "AParallelGroupThatRunsNoTest_IsRefusedOnItsKey"],
         ["UnplacedTestCommands"] =
             ["ADotnetTestNestedInAParallelGroup_IsGated", "CompleteJob_IsNotReported"],
         ["AccountedActions"] =
             ["TheAccountedActions_AreExactly", "AnActionBeforeTheTestsWithNoAccount_IsReported"],
-        ["Accounted"] =
-            ["AnActionBeforeTheTestsWithNoAccount_IsReported", "UploadBeforeTheTestStep_IsReported"],
         ["UnaccountedActions"] =
             ["AnActionBeforeTheTestsWithNoAccount_IsReported", "AnActionAfterTheLastTestStep_NeedsNoAccount"],
-        ["ActionsBeforeTheTests"] =
+        ["ActionsInGatedJobs"] =
             ["EveryActionACommittedGatedJobRunsBeforeItsTests_IsAccounted", "EveryAccountIsKeptByACommittedGatedJob"],
     };
 
@@ -370,9 +408,11 @@ public class WorkflowCrashDumpTests
 
         Assert.True(
             report.Length == 0,
-            "A job runs `dotnet test` under an enabled crash-dump setting, but it cannot "
-                + "produce a dump. Add the crash-dump directory step and the on-failure "
-                + "upload step to each job below.\n" + report);
+            "A job runs `dotnet test` under an enabled crash-dump setting, or may run one, "
+                + "and the gate cannot say it would keep the dump. Each line below names "
+                + "what to do: add the create or the on-failure upload step, un-nest a "
+                + "command, spell a value this file leaves to the runner, or answer an "
+                + "action in WorkflowCrashDumps.AccountedActions.\n" + report);
     }
 
     [Fact]
@@ -384,6 +424,47 @@ public class WorkflowCrashDumpTests
             gated.Count > 0,
             "No workflow enables crash dumps over a `dotnet test` job, so the gate above "
                 + "asserts nothing. Restore the crash-dump env block, or delete both tests.");
+    }
+
+    /// <summary>
+    /// The gated set is exactly these jobs. A job leaving it is the failure
+    /// this whole gate is about, and it is silent at every coarser altitude.
+    /// </summary>
+    /// <remarks>
+    /// A count over the corpus stays green while one job goes dark, and so does
+    /// a count per file: <c>dotnet-tests.yml</c> holds four gated jobs, so
+    /// three of them keep the file non-empty on their own. That is the aggregate
+    /// shape the reader itself refuses one altitude down, at
+    /// <c>KeysByGatedJob</c> — <i>a union over several is non-empty while one of
+    /// them is dark</i> — and it is why every escape this gate has had was
+    /// silent rather than loud. The set is named here, so a job that stops being
+    /// judged has to be restored or removed on purpose.
+    /// </remarks>
+    [Fact]
+    public void TheGatedJobs_AreExactly()
+    {
+        string[] expected =
+        [
+            "analyzer.yml job 'analyzer'",
+            "docs-snippets.yml job 'docs-snippets'",
+            "dotnet-tests.yml job 'suites'",
+            "dotnet-tests.yml job 'timezone'",
+            "dotnet-tests.yml job 'verification'",
+            "dotnet-tests.yml job 'workflow-gates'",
+            "release.yml job 'release'",
+        ];
+
+        var actual = WorkflowCrashDumps.GatedJobs(
+            WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot()));
+
+        Assert.True(
+            expected.SequenceEqual(actual, StringComparer.Ordinal),
+            "The gate no longer judges exactly the jobs this test pins. A job that left the "
+                + "set is running `dotnet test` where the gate cannot see it — check what "
+                + "carries the command into its `run:`. A job that joined is new and needs "
+                + "naming here.\n"
+                + "pinned: " + string.Join(", ", expected) + "\n"
+                + "judged: " + string.Join(", ", actual));
     }
 
     /// <summary>
@@ -2300,7 +2381,8 @@ public class WorkflowCrashDumpTests
 
     private static string Unaccounted(string uses, string site) =>
         "ci.yml job 'suites' runs `dotnet test`, but it runs " + uses + " at " + site
-        + " before the tests, and the gate has no account of what that writes to GITHUB_ENV, "
+        + " before its last test step, and the gate has no account of what that writes to "
+        + "GITHUB_ENV, "
         + "so the crash-dump setting cannot be read. Account for it in "
         + "WorkflowCrashDumps.AccountedActions, or move the step after the last test step";
 
@@ -2337,7 +2419,10 @@ public class WorkflowCrashDumpTests
     /// <remarks>
     /// Refusing every action step instead is not available: it refuses all
     /// seven committed gated jobs, every one of which runs a checkout and an
-    /// SDK setup before its tests.
+    /// SDK setup before its tests. The upload action is an entry like any
+    /// other, at the one reference the files use — the prefix match that reads
+    /// an upload at any version belongs to the upload rule, not to this
+    /// account, and a pre-test upload at another reference is refused.
     /// <see cref="EveryActionACommittedGatedJobRunsBeforeItsTests_IsAccounted"/>
     /// and <see cref="EveryAccountIsKeptByACommittedGatedJob"/> hold the two
     /// directions between this set and the files.
@@ -2348,6 +2433,7 @@ public class WorkflowCrashDumpTests
         string[] expected =
         [
             "actions/checkout@v4", "actions/setup-dotnet@v4", "actions/setup-node@v4",
+            "actions/upload-artifact@v4",
         ];
 
         var actual = WorkflowCrashDumps.AccountedActions.Keys
@@ -2377,13 +2463,15 @@ public class WorkflowCrashDumpTests
     [Fact]
     public void EveryActionACommittedGatedJobRunsBeforeItsTests_IsAccounted()
     {
-        var running = WorkflowCrashDumps.ActionsBeforeTheTests(
-            WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot()));
+        var running = WorkflowCrashDumps.ActionsInGatedJobs(
+            WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot()))
+            .Where(entry => entry.BeforeTheTests)
+            .ToList();
 
         Assert.NotEmpty(running);
 
         var unaccounted = running
-            .Where(entry => !WorkflowCrashDumps.Accounted(entry.Uses))
+            .Where(entry => !WorkflowCrashDumps.AccountedActions.ContainsKey(entry.Uses))
             .Select(entry => entry.Uses + " in " + entry.Job)
             .Distinct(StringComparer.Ordinal)
             .ToList();
@@ -2403,7 +2491,7 @@ public class WorkflowCrashDumpTests
     [Fact]
     public void EveryAccountIsKeptByACommittedGatedJob()
     {
-        var running = WorkflowCrashDumps.ActionsBeforeTheTests(
+        var running = WorkflowCrashDumps.ActionsInGatedJobs(
             WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot()))
             .Select(entry => entry.Uses)
             .ToHashSet(StringComparer.Ordinal);
@@ -2415,7 +2503,299 @@ public class WorkflowCrashDumpTests
 
         Assert.True(
             stale.Count == 0,
-            "The account answers for these actions, and no gated job runs them before its "
-                + "tests any more: " + string.Join(", ", stale) + ". Remove the entry.");
+            "The account answers for these actions, and no committed gated job runs them "
+                + "any more: " + string.Join(", ", stale) + ". Remove the entry.");
+    }
+
+    // ---- A command carried into `run:` by something the file spells ----------
+
+    /// <summary>
+    /// Puts a block on the job under <c>runs-on</c>, and rewrites the test step
+    /// to run whatever it is handed.
+    /// </summary>
+    private static string TestCommandFrom(string block, string runLine) =>
+        CompleteJob
+            .Replace(
+                "    runs-on: ubuntu-latest\n",
+                "    runs-on: ubuntu-latest\n" + block,
+                StringComparison.Ordinal)
+            .Replace(
+                "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+                runLine,
+                StringComparison.Ordinal);
+
+    /// <summary>Drops the create step, so a job that is gated must report.</summary>
+    private static string WithoutTheCreateStep(string yaml) =>
+        yaml.Replace(
+            "      - name: Create crash-dump directory\n        run: mkdir -p dumps\n\n",
+            "",
+            StringComparison.Ordinal);
+
+    private static string CannotTell(string reason, string site) =>
+        "ci.yml job 'suites' may run `dotnet test`, and the gate cannot tell: " + reason
+        + ", at " + site + ". Spell the value in an `env:` block or a matrix this file "
+        + "declares, or read the name in WorkflowCrashDumps.RunnerVariables";
+
+    /// <summary>
+    /// A matrix cell carries the command, and the job is judged on it. The step
+    /// is placed, so the create and upload rules read it like any other.
+    /// </summary>
+    /// <remarks>
+    /// <c>MutationThresholdWorkflowTests</c> expands a matrix reference for the
+    /// same reason: a reader that never expands one reports on an empty command
+    /// line. The value is literal in the file, so this is substitution rather
+    /// than the shell resolution #833 tracks.
+    /// </remarks>
+    [Fact]
+    public void ADotnetTestFromAMatrixCell_IsGated()
+    {
+        var yaml = TestCommandFrom(
+            "    strategy:\n      matrix:\n        cmd:\n"
+                + "          - dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: ${{ matrix.cmd }}\n");
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal("", Report(yaml));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// A cell under <c>include</c> is a matrix value too, and it is the shape
+    /// this repository's own verification job uses.
+    /// </summary>
+    [Fact]
+    public void ADotnetTestFromAMatrixIncludeRow_IsGated()
+    {
+        var yaml = TestCommandFrom(
+            "    strategy:\n      matrix:\n        include:\n          - name: unit\n"
+                + "            cmd: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: ${{ matrix.cmd }}\n");
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// A job's own <c>env:</c> carries the command. <c>job:env</c> is a key the
+    /// proven set already reads, so before this the gate handled the key and
+    /// still lost the job.
+    /// </summary>
+    [Fact]
+    public void ADotnetTestFromAJobEnvValue_IsGated()
+    {
+        var yaml = WithJobEnv("TEST_CMD: dotnet test src/A/A.csproj --no-build -c Release")
+            .Replace(
+                "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+                "        run: $TEST_CMD\n",
+                StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// The step's own block wins, and it is read at the step it sits on rather
+    /// than for the whole job.
+    /// </summary>
+    [Fact]
+    public void ADotnetTestFromAStepEnvValue_IsGated()
+    {
+        var yaml = WithTestStepEnv("SUITE: dotnet test src/A/A.csproj --no-build -c Release")
+            .Replace(
+                "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+                "        run: ${SUITE}\n",
+                StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// A substituted value can carry a reference of its own, so one pass is not
+    /// enough. This is the committed shape — a job value written from a matrix
+    /// cell — with the command in it.
+    /// </summary>
+    [Fact]
+    public void AnEnvValueThatCarriesAMatrixCell_IsResolved()
+    {
+        var yaml = TestCommandFrom(
+            "    strategy:\n      matrix:\n        cmd:\n"
+                + "          - dotnet test src/A/A.csproj --no-build -c Release\n"
+                + "    env:\n      SUITE: ${{ matrix.cmd }}\n",
+            "        run: $SUITE\n");
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// A matrix reference the job's matrix does not answer is refused. The file
+    /// undertook to spell this one and did not.
+    /// </summary>
+    [Fact]
+    public void AMatrixKeyTheJobDoesNotDeclare_IsRefused()
+    {
+        var yaml = TestCommandFrom(
+            "    strategy:\n      matrix:\n        tz:\n          - UTC\n",
+            "        run: ${{ matrix.cmd }}\n");
+
+        Assert.Equal(
+            CannotTell(
+                "the command reads `matrix.cmd`, which this job's matrix does not declare",
+                "steps[1].run"),
+            Report(yaml));
+    }
+
+    /// <summary>An <c>env.</c> reference no block answers is refused the same way.</summary>
+    [Fact]
+    public void AnEnvNameNoBlockDeclares_IsRefused()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: ${{ env.SUITE }}\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(
+            CannotTell(
+                "the command reads `env.SUITE`, which no `env:` block here declares",
+                "steps[1].run"),
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// A shell name nothing here spells is refused, which is what closes the
+    /// route a <c>GITHUB_ENV</c> write would otherwise carry a command in by.
+    /// </summary>
+    /// <remarks>
+    /// The gate already refuses a job whose step writes <c>GITHUB_ENV</c> before
+    /// the tests — but only a job it has gated, so a job whose only command
+    /// arrived that way was never reached. This is the same refusal one step
+    /// earlier, at the reference rather than at the write.
+    /// </remarks>
+    [Fact]
+    public void AShellNameNothingSpells_IsRefused()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: $TEST_CMD\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(
+            CannotTell("the command at $TEST_CMD names no value this file spells", "steps[1].run"),
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// A name the script assigns itself is not refused. Its value is produced
+    /// while the script runs, which is the limit a script file is accepted
+    /// under, and a value spelled in the script is already in the text matched.
+    /// </summary>
+    [Fact]
+    public void ANameTheScriptIntroduces_IsNotRefused()
+    {
+        var yaml = BeforeTheTests(
+            "      - name: Package contents\n        run: |\n"
+                + "          package=$(ls artifacts/*.nupkg | head -1)\n"
+                + "          unzip -l \"$package\"");
+
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>A <c>for</c> loop binds a name the same way an assignment does.</summary>
+    [Fact]
+    public void AForLoopVariable_IsNotRefused()
+    {
+        var yaml = BeforeTheTests(
+            "      - name: Pack\n        run: |\n          for proj in A B; do\n"
+                + "            dotnet pack \"src/$proj/$proj.csproj\"\n          done");
+
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// An expression outside the two forms this file undertakes to spell is
+    /// declined, not refused: the runner computes it while the job runs, so no
+    /// key here could have answered it.
+    /// </summary>
+    [Fact]
+    public void AnExpressionThisFileDoesNotSpell_IsDeclined()
+    {
+        var yaml = BeforeTheTests(
+            "      - run: echo ${{ steps.version.outputs.version }}");
+
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// The runner's own variables are declined by name, and the set is pinned
+    /// so it cannot grow in silence. GitHub owns it, so no committed file keeps
+    /// it and nothing here can derive it.
+    /// </summary>
+    [Fact]
+    public void TheRunnerVariables_AreExactly()
+    {
+        string[] expected =
+        [
+            "GITHUB_ENV", "GITHUB_OUTPUT", "GITHUB_PATH", "GITHUB_REF_NAME",
+            "GITHUB_REPOSITORY", "GITHUB_STEP_SUMMARY", "HOME",
+        ];
+
+        var actual = WorkflowCrashDumps.RunnerVariables
+            .OrderBy(name => name, StringComparer.Ordinal).ToList();
+
+        Assert.True(
+            expected.SequenceEqual(actual, StringComparer.Ordinal),
+            "The declined runner variables are no longer exactly the ones this test pins. "
+                + "Each one is a name no `env:` block here spells and no key here can "
+                + "change, so adding one widens what the gate reads as harmless.\n"
+                + "pinned: " + string.Join(", ", expected) + "\n"
+                + "actual: " + string.Join(", ", actual));
+    }
+
+    /// <summary>
+    /// A <c>run:</c> written as a sequence still gates its job. The reader read
+    /// that shape through <c>Scalar</c> before the walk existed, and a walk that
+    /// only accepted a scalar would withdraw a refusal already being made.
+    /// </summary>
+    [Fact]
+    public void ARunValueWrittenAsASequence_StillGatesTheJob()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run:\n          - dotnet test src/A/A.csproj --no-build -c Release\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// A <c>run:</c> in any other shape is refused rather than read as a script
+    /// that runs nothing. A present key the reader cannot parse must not look
+    /// like an absent one.
+    /// </summary>
+    [Fact]
+    public void ARunValueInAShapeTheGateCannotRead_IsRefused()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run:\n          script: dotnet test src/A/A.csproj\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(
+            CannotTell("its `run:` is in a shape the gate does not read", "steps[1].run"),
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// <c>defaults.run</c> configures how scripts are run and is not one, so it
+    /// is not read as a command in a shape the gate cannot read.
+    /// </summary>
+    [Fact]
+    public void ADefaultsRunBlockIsNotACommand()
+    {
+        var yaml = WithJobBlock("    defaults:\n      run:\n        shell: bash\n");
+
+        Assert.Equal("", Report(yaml));
     }
 }

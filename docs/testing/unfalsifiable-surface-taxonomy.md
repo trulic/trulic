@@ -59,15 +59,21 @@ rather than implied — the copy is not GitHub's, and no refresh makes it so.
 
 That mechanism refuses keys, and a key was not the only way in. Which jobs the
 gate judges is taken from a walk of the job's own node graph rather than from
-the step keys the reader knows, so a `dotnet test` nested inside a step cannot
-take its job out of the gated set — it is refused by name instead (#847). The
-step's `uses:` is the case with no owner to ask: an action writes `GITHUB_ENV`
-from code this repository does not hold, and refusing every action step would
-refuse every committed workflow, so the gate carries an account of the
-references a job may run before its tests and reports any other as
-unaccounted-for. That account is the weakest claim either half makes, because
-nothing re-takes it offline, and `WorkflowCrashDumps.AccountedActions` says so
-where a reader meets it.
+the step keys the reader knows, and every reference the file spells — a matrix
+cell, an `env:` value — is substituted before the command is matched. So a
+`dotnet test` nested inside a step, or carried in behind `${{ matrix.cmd }}` or
+`$SUITE`, cannot take its job out of the gated set: it is read, or refused by
+name (#847). What stays outside is a value produced while the job runs, which is
+the same limit a script file is accepted under and is stated as one.
+
+The step's `uses:` is the case with no owner to ask: an action writes
+`GITHUB_ENV` from code this repository does not hold, and refusing every action
+step would refuse every committed workflow, so the gate carries an account of
+the references a job may run before its last test step and reports any other as
+unaccounted-for. That account is the weakest claim either half makes, because no
+gate re-takes it — it was read once from each action's shipped bundle — and
+`WorkflowCrashDumps.AccountedActions` says so where a reader meets it, along
+with the three bounds a reader would otherwise assume away.
 
 Where the input space is a catalog this repository owns, no such refusal
 exists: a mutation operator cannot derive an edit for a fault class it has no

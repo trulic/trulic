@@ -30,12 +30,16 @@ namespace Trulic.Compiler.Tests.E2E;
 /// tracked separately.
 /// </para>
 /// <para>
-/// The reader sees only the commands a step spells out. A composite action
+/// The reader sees only the commands this file spells. A composite action
 /// (<c>uses: ./.github/actions/test</c>) hides its commands. A script file
 /// (<c>run: ./scripts/test.sh</c>) hides them too. A job that calls a reusable
-/// workflow carries no steps of its own. All three stay outside the gate,
-/// because all three hide the command from every human reader. A called
-/// workflow in this directory is still gated as its own file.
+/// workflow carries no steps of its own. So does a value produced while the job
+/// runs rather than written down here: an expression outside
+/// <see cref="SpelledExpression"/>, a name the script itself introduces, and
+/// the runner's own variables in <see cref="RunnerVariables"/>. All of them
+/// stay outside the gate, and the reason is one reason — the command text is
+/// not in this file, so no reader here or human has it. A called workflow in
+/// this directory is still gated as its own file.
 /// </para>
 /// <para>
 /// <b>A job is credited only on keys the gate has classified.</b> Any other key
@@ -51,25 +55,44 @@ namespace Trulic.Compiler.Tests.E2E;
 /// matched as literal text, and <c>with:</c> is read for <c>path</c> alone.
 /// </para>
 /// <para>
-/// <b>No key can take a job out of the gated set.</b> Which jobs the gate
-/// judges is decided by walking the job's whole node graph for a <c>run:</c>
-/// script, so a <c>dotnet test</c> under <c>parallel:</c> — or under a nesting
-/// key the schema has not grown yet — still gates its job (#847). The ordering
-/// rules read the flat <c>steps:</c> list, and a command outside it has no
-/// position among them, so such a job is refused by name rather than read. The
-/// nesting and ordering keys the schema defines on a step are left unclassified
-/// deliberately, which is what makes that refusal fire.
+/// <b>A command this file spells cannot take its job out of the gated set.</b>
+/// Which jobs the gate judges is decided by walking the job's whole node graph
+/// for a <c>run:</c> script, with every reference the file spells substituted
+/// first: a matrix cell, and an <c>env:</c> value at any of the three scopes,
+/// layered the way GitHub layers them. So a <c>dotnet test</c> under
+/// <c>parallel:</c> — or under a nesting key the schema has not grown yet, or
+/// behind <c>${{ matrix.cmd }}</c>, or behind <c>$SUITE</c> — still gates its
+/// job (#847). A reference in a form this file undertakes to spell and does not
+/// answer refuses the job by name, and so does a shell name no scope spells,
+/// which is what stops a command carried in through <c>GITHUB_ENV</c> from
+/// reading as a job that runs nothing. What is left outside is the paragraph
+/// above: a value produced while the job runs.
+/// </para>
+/// <para>
+/// The ordering rules read the flat <c>steps:</c> list, and a command outside it
+/// has no position among them, so such a job is refused by name rather than
+/// read. The nesting and ordering keys the schema defines on a step are left
+/// unclassified deliberately, which is what makes that refusal fire.
+/// <b>That is a decline, not an impossibility.</b> The schema gives a
+/// <c>parallel:</c> group an implicit wait at its end, so the group holds one
+/// position in the flat list and a create before it does run before every
+/// member. What the file does not settle is order <i>within</i> a group — and
+/// every member runs as a background step, which the gate refuses on its own
+/// key. Reading half the family while refusing the other half is what the
+/// decline avoids.
 /// </para>
 /// <para>
 /// <b>An action step before the tests is refused unless the gate can account
 /// for it.</b> A <c>uses:</c> step can write <c>GITHUB_ENV</c> and the file
 /// never says so, so the run-script check above cannot see it.
 /// <see cref="AccountedActions"/> names the references a gated job may run
-/// before its last test step; any other is reported as unaccounted-for. That
-/// account is read from each action's documented behaviour and no test re-takes
-/// it, so it is the gate's weakest claim: it says none of these writes a
-/// crash-dump key, not that none writes to <c>GITHUB_ENV</c> at all, and it is
-/// keyed on a reference rather than on the bytes a moving tag resolves to.
+/// before its last test step; any other is reported as unaccounted-for, with no
+/// exception and no prefix. That account was read from each action's shipped
+/// bundle and no test re-takes it, so it is the gate's weakest claim: it says
+/// none of these writes a crash-dump key, not that none writes to
+/// <c>GITHUB_ENV</c> at all, it says nothing about what an action does to the
+/// workspace, and it is keyed on a reference rather than on the bytes a moving
+/// tag resolves to. The remarks on that table carry all four.
 /// </para>
 /// <para>
 /// One reader is still a pattern: the <c>dotnet test</c> match that selects
@@ -100,6 +123,71 @@ internal static class WorkflowCrashDumps
         @"^\$\{\{\s*github\.workspace\s*\}\}/([A-Za-z0-9_.\-]+)/[^/\\]+$";
 
     /// <summary>
+    /// The three ways a <c>run:</c> script names a value it does not spell: a
+    /// workflow expression, and the two shell spellings of a variable.
+    /// </summary>
+    private static readonly Regex Reference = new(
+        @"\$\{\{(?<expression>[^}]*)\}\}"
+        + @"|\$\{(?<braced>[A-Za-z_][A-Za-z0-9_]*)[^}]*\}"
+        + @"|\$(?<bare>[A-Za-z_][A-Za-z0-9_]*)",
+        RegexOptions.Compiled);
+
+    /// <summary>
+    /// The two ways a script introduces a name of its own that this reader
+    /// reads: an assignment, and a <c>for</c> loop's variable.
+    /// </summary>
+    private static readonly Regex ScriptBinder = new(
+        @"(?:^|[;&|(]\s*|^\s*)(?<assigned>[A-Za-z_][A-Za-z0-9_]*)="
+        + @"|\bfor\s+(?<bound>[A-Za-z_][A-Za-z0-9_]*)\s+in\b",
+        RegexOptions.Compiled | RegexOptions.Multiline);
+
+    /// <summary>
+    /// How many times a substitution may feed itself before the reader stops.
+    /// A value that still carries a reference after this is left as it stands.
+    /// </summary>
+    private const int ExpansionPasses = 3;
+
+    /// <summary>
+    /// The two expression forms this file undertakes to spell: one matrix
+    /// value, or one name from an <c>env:</c> block.
+    /// </summary>
+    /// <remarks>
+    /// An expression outside these forms — a <c>github</c> or <c>secrets</c>
+    /// reference, a step output, a function call, anything compound — is
+    /// computed while the job runs, so the file spells no value for it and the
+    /// reader declines rather than refusing. That decline is the accepted limit
+    /// the class remarks state, and it is the same one a script file is
+    /// accepted under. A reference in one of these two forms that the file does
+    /// not answer is the opposite case, and it refuses the job.
+    /// </remarks>
+    private static readonly Regex SpelledExpression = new(
+        @"^(?<context>matrix|env)\.(?<name>[A-Za-z_][A-Za-z0-9_.\-]*)$",
+        RegexOptions.Compiled);
+
+    /// <summary>
+    /// The variables the runner sets before a step runs. No <c>env:</c> block
+    /// in the file spells them, and no workflow key here can change them.
+    /// </summary>
+    /// <remarks>
+    /// A name outside this set, and outside the ones its own script
+    /// introduces, refuses the job — which is what keeps a command carried in
+    /// through <c>GITHUB_ENV</c> from reading as a job that runs nothing.
+    /// <para>
+    /// GitHub owns this set, not this repository, so no committed file keeps
+    /// it. Six of the seven are names the committed workflows use;
+    /// <c>GITHUB_ENV</c> is here because the gate has its own rule about a step
+    /// that writes it, and refusing the reference would report the wrong fault.
+    /// Membership is pinned exactly instead, so it cannot grow in silence.
+    /// </para>
+    /// </remarks>
+    public static readonly FrozenSet<string> RunnerVariables =
+        new[]
+        {
+            "GITHUB_ENV", "GITHUB_OUTPUT", "GITHUB_PATH", "GITHUB_REF_NAME",
+            "GITHUB_REPOSITORY", "GITHUB_STEP_SUMMARY", "HOME",
+        }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>
     /// Reports one line for each job that runs <c>dotnet test</c> and cannot
     /// produce a dump. An empty string means every such job can.
     /// </summary>
@@ -127,7 +215,9 @@ internal static class WorkflowCrashDumps
                 var faults = Faults(job, workflow);
                 if (faults.Count > 0)
                 {
-                    lines.Add(Name(name, job) + " runs `dotnet test`, but " + string.Join(" and ", faults));
+                    lines.Add(Name(name, job) + (job.UnreadableCommands.Count > 0
+                        ? " may run `dotnet test`, and "
+                        : " runs `dotnet test`, but ") + string.Join(" and ", faults));
                 }
             }
         }
@@ -236,7 +326,18 @@ internal static class WorkflowCrashDumps
     private static List<string> Faults(Job job, Workflow workflow)
     {
         var faults = new List<string>();
-        var testSteps = job.Steps.Where(step => RunsDotnetTest(step.Run)).ToList();
+        var testSteps = job.TestSteps.Select(index => job.Steps[index]).ToList();
+
+        // A script the reader cannot resolve could run anything, including the
+        // tests. Reading it as running nothing is the credit-by-default the
+        // whole gate refuses.
+        if (job.UnreadableCommands.Count > 0)
+        {
+            faults.Add("the gate cannot tell: " + string.Join(", ", job.UnreadableCommands)
+                + ". Spell the value in an `env:` block or a matrix this file declares, or "
+                + "read the name in WorkflowCrashDumps.RunnerVariables");
+            return faults;
+        }
 
         // Before and after are positions in the flat step list. A command the
         // reader cannot place there has no position, so neither rule can run.
@@ -283,7 +384,7 @@ internal static class WorkflowCrashDumps
         if (unaccounted.Count > 0)
         {
             faults.Add("it runs " + string.Join(", ", unaccounted)
-                + " before the tests, and the gate has no account of what that writes to "
+                + " before its last test step, and the gate has no account of what that writes to "
                 + "GITHUB_ENV, so the crash-dump setting cannot be read. Account for it in "
                 + "WorkflowCrashDumps.AccountedActions, or move the step after the last "
                 + "test step");
@@ -445,28 +546,43 @@ internal static class WorkflowCrashDumps
     /// <see cref="EnableKey"/> or <see cref="DumpNameKey"/>.
     /// </para>
     /// <para>
-    /// <b>What no test re-takes.</b> Each account is read from the action's
-    /// documented behaviour, offline, and nothing here runs the action to check
-    /// it. The key is the reference as written, so a bump to a new major fails
-    /// here and asks for the account again — but a moving tag resolves to new
-    /// bytes under the same reference, and that is invisible. A step after the
-    /// last test step is outside this table entirely: it cannot change the
-    /// environment the tests already ran under.
+    /// <b>The account is about <c>GITHUB_ENV</c> and nothing else.</b> It says
+    /// what an action writes to that file. It says nothing about what the same
+    /// action does to the workspace: <c>actions/checkout</c> defaults
+    /// <c>clean: true</c>, and a checkout between the create and the tests
+    /// would remove the directory the create made while this table still read
+    /// "accounted for". Reading a workspace effect is the resolution this gate
+    /// declines everywhere, so "accounted for" must not be read as "cannot
+    /// break the gate".
+    /// </para>
+    /// <para>
+    /// <b>What no test re-takes.</b> Each account was read from the action's
+    /// shipped bundle at the major named here — every <c>exportVariable</c>
+    /// call site, plus every direct write — and nothing in this repository
+    /// re-takes that reading. The key is the reference as written, so a bump to
+    /// a new major fails here and asks for the account again; a moving tag
+    /// resolving to new bytes under the same reference is invisible. A step
+    /// after the last test step is outside this table entirely: it cannot
+    /// change the environment the tests already ran under.
     /// </para>
     /// </remarks>
     public static readonly FrozenDictionary<string, string> AccountedActions =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["actions/checkout@v4"] =
-                "clones the repository and reports the ref it checked out; it exports no "
-                + "variable, and neither of the crash-dump keys is among its inputs",
+                "clones the repository and reports the ref it checked out; it has no "
+                + "`exportVariable` call site at all, so it writes nothing to GITHUB_ENV",
             ["actions/setup-dotnet@v4"] =
-                "installs the SDK, adds it to GITHUB_PATH and exports DOTNET_ROOT to "
-                + "GITHUB_ENV; the variables it names are the SDK's own, not the "
-                + "crash-dump keys",
+                "installs the SDK and adds it to GITHUB_PATH; its one `exportVariable` call "
+                + "site writes DOTNET_ROOT, which is neither crash-dump key",
             ["actions/setup-node@v4"] =
-                "installs Node, adds it to GITHUB_PATH and exports the variables its own "
-                + "toolchain reads; none of them is a crash-dump key",
+                "installs Node and adds it to GITHUB_PATH; its two `exportVariable` call "
+                + "sites write NODE_AUTH_TOKEN and NPM_CONFIG_USERCONFIG, neither of which "
+                + "is a crash-dump key",
+            ["actions/upload-artifact@v4"] =
+                "collects files into an artifact; it has no `exportVariable` call site, so "
+                + "it writes nothing to GITHUB_ENV. The upload rule matches this action at "
+                + "any version, and this account does not",
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>
@@ -481,36 +597,33 @@ internal static class WorkflowCrashDumps
     private static List<string> UnaccountedActions(Job job) =>
         job.Steps
             .Take(job.LastTestStep)
-            .Where(step => step.Uses is not null && !Accounted(step.Uses))
+            .Where(step => step.Uses is not null && !AccountedActions.ContainsKey(step.Uses))
             .Select(step => step.Uses + " at " + step.Site)
             .ToList();
 
     /// <summary>
-    /// Whether the gate can say what an action does to the crash-dump setting.
+    /// Every action reference the committed gated jobs run, tagged by the job
+    /// that runs it and by whether it runs before that job's last test step.
+    /// Read from the files, so an action the account has never heard of still
+    /// appears.
     /// </summary>
     /// <remarks>
-    /// The upload action is accounted at every version, because the gate reads
-    /// that reference by name for the third rule and the action collects files
-    /// rather than exporting variables. Every other reference is accounted only
-    /// by an entry, so this is the one place the account is not a lookup.
+    /// The window flag rather than a filter, because the two directions need
+    /// different halves: what must be accounted for is the window, and what
+    /// keeps an account from going stale is any use at all.
     /// </remarks>
-    public static bool Accounted(string uses) =>
-        IsTheUploadAction(uses) || AccountedActions.ContainsKey(uses);
-
-    /// <summary>
-    /// Every action reference the committed gated jobs run before their last
-    /// test step, tagged by the job that runs it. Read from the files, so an
-    /// action the account has never heard of still appears.
-    /// </summary>
-    public static IReadOnlyList<(string Job, string Uses)> ActionsBeforeTheTests(
+    public static IReadOnlyList<(string Job, string Uses, bool BeforeTheTests)> ActionsInGatedJobs(
         IEnumerable<(string Workflow, string Yaml)> workflows) =>
         workflows
             .SelectMany(entry => Workflow.Parse(entry.Yaml).Jobs
                 .Where(job => job.RunsTests)
                 .SelectMany(job => job.Steps
-                    .Take(job.LastTestStep)
-                    .Where(step => step.Uses is not null)
-                    .Select(step => (Name(entry.Workflow, job), step.Uses!))))
+                    .Select((step, index) => (step, index))
+                    .Where(item => item.step.Uses is not null)
+                    .Select(item => (
+                        Name(entry.Workflow, job),
+                        item.step.Uses!,
+                        item.index < job.LastTestStep))))
             .ToList();
 
     /// <summary>
@@ -674,45 +787,89 @@ internal static class WorkflowCrashDumps
         Dictionary<string, string>? Env,
         List<string> Keys);
 
+    /// <summary>
+    /// One place a job spells a command, and what the gate made of it.
+    /// <c>Unreadable</c> is <c>null</c> when the reader resolved the script and
+    /// it runs <c>dotnet test</c>; otherwise it says what it could not read.
+    /// </summary>
+    private sealed record CommandSite(string Path, string? Unreadable);
+
     private sealed record Job(
         string Name,
         List<Step> Steps,
-        List<string> TestCommandSites,
+        List<CommandSite> CommandSites,
         string? WorkingDirectory,
         List<string> ContainerKeys,
         Dictionary<string, string>? Env,
         List<string> Keys)
     {
-        public int FirstTestStep { get; } = Steps.FindIndex(step => RunsDotnetTest(step.Run));
+        /// <summary>
+        /// The steps whose own <c>run:</c> the reader resolved to
+        /// <c>dotnet test</c>, by index. Placement is by YAML path, so a step
+        /// that reaches the command through a matrix cell or an env value is
+        /// one of these, and the ordering rules read it like any other.
+        /// </summary>
+        public List<int> TestSteps { get; } = Placed(Steps, CommandSites);
 
-        public int LastTestStep { get; } = Steps.FindLastIndex(step => RunsDotnetTest(step.Run));
+        public int FirstTestStep => TestSteps.Count > 0 ? TestSteps[0] : -1;
+
+        public int LastTestStep => TestSteps.Count > 0 ? TestSteps[^1] : -1;
 
         /// <summary>
         /// Whether the gate judges this job. The answer comes from the whole
-        /// node graph, so no key can hide the command that puts a job here.
+        /// node graph, so no key can hide a command that puts a job here, and
+        /// a script the reader could not read puts it here too.
         /// </summary>
-        public bool RunsTests => TestCommandSites.Count > 0;
+        public bool RunsTests => CommandSites.Count > 0;
+
+        /// <summary>
+        /// Every command the reader could not read, so it cannot say whether
+        /// the job runs the tests at all.
+        /// </summary>
+        public List<string> UnreadableCommands { get; } = CommandSites
+            .Where(site => site.Unreadable is not null)
+            .Select(site => site.Unreadable + ", at " + site.Path)
+            .ToList();
 
         /// <summary>
         /// Every <c>dotnet test</c> in the job that is not one of the steps the
         /// reader placed in <see cref="Steps"/>.
         /// </summary>
-        public List<string> UnplacedTestCommands { get; } = Unplaced(Steps, TestCommandSites);
+        public List<string> UnplacedTestCommands { get; } = Unplaced(Steps, CommandSites);
+    }
+
+    /// <summary>
+    /// The indices of the steps whose own <c>run:</c> is a resolved test
+    /// command, in file order.
+    /// </summary>
+    private static List<int> Placed(List<Step> steps, List<CommandSite> sites)
+    {
+        var tests = TestSites(sites);
+
+        return steps
+            .Select((step, index) => (step, index))
+            .Where(entry => tests.Contains(entry.step.Site + ".run"))
+            .Select(entry => entry.index)
+            .ToList();
     }
 
     /// <summary>
     /// The sites the flat step reader did not place. The two sides are compared
     /// by path, not by count: an equal count of different sites is not a match.
     /// </summary>
-    private static List<string> Unplaced(List<Step> steps, List<string> sites)
+    private static List<string> Unplaced(List<Step> steps, List<CommandSite> sites)
     {
-        var placed = steps
-            .Where(step => RunsDotnetTest(step.Run))
-            .Select(step => step.Site + ".run")
-            .ToHashSet(StringComparer.Ordinal);
+        var placed = steps.Select(step => step.Site + ".run").ToHashSet(StringComparer.Ordinal);
 
-        return sites.Where(site => !placed.Contains(site)).ToList();
+        return TestSites(sites).Where(site => !placed.Contains(site))
+            .OrderBy(site => site, StringComparer.Ordinal)
+            .ToList();
     }
+
+    private static HashSet<string> TestSites(List<CommandSite> sites) =>
+        sites.Where(site => site.Unreadable is null)
+            .Select(site => site.Path)
+            .ToHashSet(StringComparer.Ordinal);
 
     private sealed record Workflow(
         bool CrashDumpsEnabled,
@@ -760,7 +917,7 @@ internal static class WorkflowCrashDumps
                     jobs.Add(new Job(
                         key,
                         ReadSteps(job),
-                        TestCommandSitesIn(job, ""),
+                        CommandSitesIn(job, "", env ?? [], MatrixValues(job)),
                         DefaultWorkingDirectory(job),
                         ContainerKeysOf(job),
                         EnvMap(job),
@@ -839,35 +996,53 @@ internal static class WorkflowCrashDumps
             Entries(Map(node, "container")).Select(entry => entry.Key).ToList();
 
         /// <summary>
-        /// Every place in a job's subtree where a <c>run:</c> script runs
-        /// <c>dotnet test</c>, as a YAML path such as
-        /// <c>steps[3].parallel[0].run</c>.
+        /// Every place in a job's subtree that spells a command, as a YAML path
+        /// such as <c>steps[3].parallel[0].run</c>.
         /// </summary>
         /// <remarks>
         /// The walk is over the node graph the parser built, not over the keys
         /// this reader knows, so the population is the parser's rather than the
         /// gate's. A key that nests steps can therefore move a command out of
         /// the reader's reach, but never out of its sight.
+        /// <para>
+        /// The env scopes are threaded the way GitHub layers them: a mapping
+        /// that declares <c>env:</c> extends the scope for its own subtree, so
+        /// a step's block wins over its job's and the job's over the workflow's.
+        /// </para>
         /// </remarks>
-        private static List<string> TestCommandSitesIn(YamlNode node, string path)
+        private static List<CommandSite> CommandSitesIn(
+            YamlNode node,
+            string path,
+            Dictionary<string, string> env,
+            Dictionary<string, List<string>> matrix)
         {
-            var sites = new List<string>();
+            var sites = new List<CommandSite>();
 
             switch (node)
             {
                 case YamlMappingNode mapping:
+                    var scope = Extend(env, EnvMap(mapping));
                     foreach (var (key, child) in Entries(mapping))
                     {
-                        var here = path.Length == 0 ? key : path + "." + key;
-
-                        if (key.Equals("run", StringComparison.Ordinal)
-                            && child is YamlScalarNode { Value: not null } script
-                            && RunsDotnetTest(script.Value))
+                        // `defaults.run` says how scripts are run. It is the one
+                        // `run` in the graph that is not a script.
+                        if (key.Equals("defaults", StringComparison.Ordinal))
                         {
-                            sites.Add(here);
+                            continue;
                         }
 
-                        sites.AddRange(TestCommandSitesIn(child, here));
+                        var here = path.Length == 0 ? key : path + "." + key;
+
+                        if (key.Equals("run", StringComparison.Ordinal))
+                        {
+                            var site = ReadCommand(here, child, scope, matrix);
+                            if (site is not null)
+                            {
+                                sites.Add(site);
+                            }
+                        }
+
+                        sites.AddRange(CommandSitesIn(child, here, scope, matrix));
                     }
 
                     break;
@@ -875,14 +1050,273 @@ internal static class WorkflowCrashDumps
                 case YamlSequenceNode sequence:
                     for (var index = 0; index < sequence.Children.Count; index++)
                     {
-                        sites.AddRange(
-                            TestCommandSitesIn(sequence.Children[index], path + "[" + index + "]"));
+                        sites.AddRange(CommandSitesIn(
+                            sequence.Children[index], path + "[" + index + "]", env, matrix));
                     }
 
                     break;
             }
 
             return sites;
+        }
+
+        /// <summary>
+        /// One env scope layered over another. The inner block wins, which is
+        /// the order GitHub resolves them in.
+        /// </summary>
+        /// <remarks>
+        /// An <c>env:</c> block the reader cannot parse extends nothing. It
+        /// cannot be read as empty either, and the job is refused for it — by
+        /// the env check in <see cref="Faults"/> when the block is on a test
+        /// step, and by an unreadable reference when a script needs a name the
+        /// block might have carried.
+        /// </remarks>
+        private static Dictionary<string, string> Extend(
+            Dictionary<string, string> outer, Dictionary<string, string>? inner)
+        {
+            if (inner is null || inner.Count == 0)
+            {
+                return outer;
+            }
+
+            var scope = new Dictionary<string, string>(outer, StringComparer.Ordinal);
+            foreach (var (key, value) in inner)
+            {
+                scope[key] = value;
+            }
+
+            return scope;
+        }
+
+        /// <summary>
+        /// What the gate makes of one <c>run:</c> value: a <c>dotnet test</c>
+        /// it read, a value it could not read, or nothing.
+        /// </summary>
+        /// <remarks>
+        /// A sequence is read as its lines, which is what <see cref="Scalar"/>
+        /// does, so a shape the reader used to gate a job on still gates it.
+        /// Any other shape carries the unknown marker and is refused rather
+        /// than read as a script that runs nothing.
+        /// </remarks>
+        private static CommandSite? ReadCommand(
+            string path,
+            YamlNode node,
+            Dictionary<string, string> env,
+            Dictionary<string, List<string>> matrix)
+        {
+            var script = node switch
+            {
+                YamlScalarNode { Value: not null } scalar => scalar.Value,
+                YamlSequenceNode sequence => Lines(sequence),
+                _ => UnknownMarker,
+            };
+
+            if (script.Contains(UnknownMarker, StringComparison.Ordinal))
+            {
+                return new CommandSite(path, "its `run:` is in a shape the gate does not read");
+            }
+
+            var (expanded, unreadable) = Expand(script, env, matrix);
+
+            return unreadable is not null
+                ? new CommandSite(path, unreadable)
+                : RunsDotnetTest(expanded) ? new CommandSite(path, null) : null;
+        }
+
+        /// <summary>
+        /// The script with every reference this file spells substituted in, or
+        /// the first reference the reader can neither resolve nor decline.
+        /// </summary>
+        /// <remarks>
+        /// A substituted value can carry a reference of its own — a job's
+        /// <c>env:</c> written as <c>${{ matrix.tz }}</c> is the committed
+        /// instance — so the substitution repeats until it settles. A declined
+        /// reference is left verbatim, which is what makes it settle.
+        /// </remarks>
+        private static (string Text, string? Unreadable) Expand(
+            string script,
+            Dictionary<string, string> env,
+            Dictionary<string, List<string>> matrix)
+        {
+            var introduced = NamesTheScriptIntroduces(script);
+            var text = script;
+
+            for (var pass = 0; pass < ExpansionPasses; pass++)
+            {
+                var (next, unreadable) = Substitute(text, env, matrix, introduced);
+                if (unreadable is not null)
+                {
+                    return (next, unreadable);
+                }
+
+                if (next.Equals(text, StringComparison.Ordinal))
+                {
+                    return (next, null);
+                }
+
+                text = next;
+            }
+
+            return (text, null);
+        }
+
+        private static (string Text, string? Unreadable) Substitute(
+            string script,
+            Dictionary<string, string> env,
+            Dictionary<string, List<string>> matrix,
+            HashSet<string> introduced)
+        {
+            string? unreadable = null;
+
+            var text = Reference.Replace(script, match =>
+            {
+                if (unreadable is not null)
+                {
+                    return match.Value;
+                }
+
+                if (match.Groups["expression"].Success)
+                {
+                    return Resolve(match.Groups["expression"].Value.Trim(), env, matrix, ref unreadable)
+                        ?? match.Value;
+                }
+
+                var name = match.Groups["braced"].Success
+                    ? match.Groups["braced"].Value
+                    : match.Groups["bare"].Value;
+
+                if (env.TryGetValue(name, out var value))
+                {
+                    return value;
+                }
+
+                if (RunnerVariables.Contains(name) || introduced.Contains(name))
+                {
+                    return match.Value;
+                }
+
+                unreadable = "the command at " + match.Value.Split('\n')[0]
+                    + " names no value this file spells";
+
+                return match.Value;
+            });
+
+            return (text, unreadable);
+        }
+
+        /// <summary>
+        /// One expression's value, or <c>null</c> when the reference is left as
+        /// it stands — declined because no key here spells it, or, with
+        /// <paramref name="unreadable"/> set, refused because one should.
+        /// </summary>
+        private static string? Resolve(
+            string expression,
+            Dictionary<string, string> env,
+            Dictionary<string, List<string>> matrix,
+            ref string? unreadable)
+        {
+            var spelled = SpelledExpression.Match(expression);
+            if (!spelled.Success)
+            {
+                return null;
+            }
+
+            var name = spelled.Groups["name"].Value;
+
+            if (spelled.Groups["context"].Value.Equals("matrix", StringComparison.Ordinal))
+            {
+                if (matrix.TryGetValue(name, out var values))
+                {
+                    return string.Join("\n" + UnknownMarker + "\n", values);
+                }
+
+                unreadable = "the command reads `matrix." + name
+                    + "`, which this job's matrix does not declare";
+
+                return null;
+            }
+
+            if (env.TryGetValue(name, out var value))
+            {
+                return value;
+            }
+
+            unreadable = "the command reads `env." + name
+                + "`, which no `env:` block here declares";
+
+            return null;
+        }
+
+        /// <summary>
+        /// Every name the script itself introduces before using it. Two forms
+        /// are read, and a third refuses rather than resolving silently.
+        /// </summary>
+        /// <remarks>
+        /// A name the script introduces carries a value the script produces
+        /// while it runs, which is the same limit a script file is accepted
+        /// under. A value spelled in the script is not hidden by this: it is in
+        /// the text the match already reads.
+        /// </remarks>
+        private static HashSet<string> NamesTheScriptIntroduces(string script) =>
+            ScriptBinder.Matches(script)
+                .Select(match => match.Groups["assigned"].Success
+                    ? match.Groups["assigned"].Value
+                    : match.Groups["bound"].Value)
+                .ToHashSet(StringComparer.Ordinal);
+
+        /// <summary>
+        /// The matrix values a job declares, by the dotted path an expression
+        /// names them with. A key under <c>include</c> is one of them.
+        /// </summary>
+        /// <remarks>
+        /// Every value a key can take is kept, because any cell running the
+        /// command means the job runs it. They are joined by the unknown
+        /// marker at the match, so no match spans two of them.
+        /// </remarks>
+        private static Dictionary<string, List<string>> MatrixValues(YamlMappingNode job)
+        {
+            var values = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            var matrix = Map(Map(job, "strategy"), "matrix");
+
+            foreach (var (key, node) in Entries(matrix))
+            {
+                var rows = key is "include" or "exclude";
+                foreach (var entry in node is YamlSequenceNode sequence ? sequence.Children : [node])
+                {
+                    Collect(values, rows ? "" : key, entry);
+                }
+            }
+
+            return values;
+        }
+
+        private static void Collect(
+            Dictionary<string, List<string>> values, string prefix, YamlNode node)
+        {
+            switch (node)
+            {
+                case YamlScalarNode { Value: not null } scalar when prefix.Length > 0:
+                    Add(values, prefix, scalar.Value);
+                    break;
+
+                case YamlMappingNode mapping:
+                    foreach (var (key, child) in Entries(mapping))
+                    {
+                        Collect(values, prefix.Length == 0 ? key : prefix + "." + key, child);
+                    }
+
+                    break;
+            }
+        }
+
+        private static void Add(Dictionary<string, List<string>> values, string key, string value)
+        {
+            if (!values.TryGetValue(key, out var list))
+            {
+                values[key] = list = [];
+            }
+
+            list.Add(value);
         }
 
         private static List<Step> ReadSteps(YamlMappingNode job)

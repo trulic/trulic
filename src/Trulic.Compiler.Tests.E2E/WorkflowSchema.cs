@@ -174,12 +174,19 @@ internal static class WorkflowSchema
             .ToList();
     }
 
+    /// <remarks>
+    /// The alternatives are read from <c>oneOf</c> here rather than through
+    /// <see cref="Alternatives"/>, which answers <c>[node]</c> when there is no
+    /// <c>oneOf</c> — recursing on that would not terminate. A schema that is a
+    /// boolean rather than an object answers false and stops.
+    /// </remarks>
     private static bool PointsAtAStep(JsonElement node) =>
-        DefinitionName(node) == "step"
-        || (node.TryGetProperty("items", out var items) && PointsAtAStep(items))
-        || Alternatives(node).Any(alternative =>
-            alternative.ValueKind == JsonValueKind.Object
-            && DefinitionName(alternative) == "step");
+        node.ValueKind == JsonValueKind.Object
+        && (DefinitionName(node) == "step"
+            || (node.TryGetProperty("items", out var items) && PointsAtAStep(items))
+            || (node.TryGetProperty("oneOf", out var alternatives)
+                && alternatives.ValueKind == JsonValueKind.Array
+                && alternatives.EnumerateArray().Any(PointsAtAStep)));
 
     /// <summary>SHA-256 of the copy on disk, lowercase hex.</summary>
     public static string DigestOnDisk() =>
