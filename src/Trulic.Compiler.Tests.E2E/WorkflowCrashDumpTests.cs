@@ -149,6 +149,10 @@ public class WorkflowCrashDumpTests
             ["ACreateThatIsNotTheExactCommand_IsReported", "ProseThatNamesTheCommandDoesNotEnterTheJobSet"],
         ["Step.Uses"] =
             ["TheUploadActionAtAnyVersion_IsAccepted", "AnotherActionThatIsNotTheUpload_IsReported"],
+        ["Step.Site"] =
+            ["AnActionBeforeTheTestsWithNoAccount_IsReported", "AStepTheReaderSkipsDoesNotRenumberTheOnesAfterIt"],
+        ["ReadStep"] =
+            ["ABareDashListItemIsStillAStep", "AStepTheReaderSkipsDoesNotRenumberTheOnesAfterIt"],
         ["Step.WorkingDirectory"] =
             ["AWorkingDirectoryOnTheCreateStep_IsReported", "CompleteJob_IsNotReported"],
         ["Workflow.CrashDumpsEnabled"] =
@@ -263,6 +267,24 @@ public class WorkflowCrashDumpTests
             ["AStepThatWritesToGithubEnvAfterTheTests_IsAccepted", "AStepThatWritesToGithubEnvBeforeTheTests_IsReported"],
         ["Uploads"] =
             ["AnUploadThatNamesTheDumpDirectory_IsAccepted", "AnUploadPathThatIsNotTheExactDirectory_IsReported"],
+        ["Job.TestCommandSites"] =
+            ["ADotnetTestNestedInAParallelGroup_IsGated", "ProseThatNamesTheCommandDoesNotEnterTheJobSet"],
+        ["RunsTests"] =
+            ["ADotnetTestNestedInAParallelGroup_IsGated", "AScriptFileHidesTheCommand_AndTheJobIsNotGated"],
+        ["TestCommandSitesIn"] =
+            ["ADotnetTestNestedTwoGroupsDeep_IsGated", "ADotnetTestHandedToAnActionAsAnInput_IsGated"],
+        ["Unplaced"] =
+            ["ADotnetTestNestedInAParallelGroup_IsGated", "AParallelGroupThatRunsNoTest_IsRefusedOnItsKey"],
+        ["UnplacedTestCommands"] =
+            ["ADotnetTestNestedInAParallelGroup_IsGated", "CompleteJob_IsNotReported"],
+        ["AccountedActions"] =
+            ["TheAccountedActions_AreExactly", "AnActionBeforeTheTestsWithNoAccount_IsReported"],
+        ["Accounted"] =
+            ["AnActionBeforeTheTestsWithNoAccount_IsReported", "UploadBeforeTheTestStep_IsReported"],
+        ["UnaccountedActions"] =
+            ["AnActionBeforeTheTestsWithNoAccount_IsReported", "AnActionAfterTheLastTestStep_NeedsNoAccount"],
+        ["ActionsBeforeTheTests"] =
+            ["EveryActionACommittedGatedJobRunsBeforeItsTests_IsAccounted", "EveryAccountIsKeptByACommittedGatedJob"],
     };
 
     /// <summary>
@@ -323,6 +345,10 @@ public class WorkflowCrashDumpTests
             ["TheVendoredSchema_DefinesTheseKeys"],
         ["Node"] =
             ["TheVendoredSchema_DefinesTheseKeys", "EverySurfaceTheSchemaIsReadAt_ClosesItsKeyList"],
+        ["StepKeysThatNestSteps"] =
+            ["TheSchemaNestsStepsUnderTheseKeysOnly"],
+        ["PointsAtAStep"] =
+            ["TheSchemaNestsStepsUnderTheseKeysOnly"],
     };
 
     private static string ReaderSource() =>
@@ -2031,8 +2057,8 @@ public class WorkflowCrashDumpTests
     /// Each case plants the key on the gated job and asks what the gate does
     /// with that key. It does not build the step form the schema would require
     /// for the key: <c>parallel</c>, <c>wait</c> and <c>cancel</c> are step
-    /// kinds of their own, and a job whose tests run inside one is not gated at
-    /// all (#847).
+    /// kinds of their own, and what the gate does when the tests run inside one
+    /// is <see cref="ADotnetTestNestedInAParallelGroup_IsGated"/>.
     /// </para>
     /// </remarks>
     [Theory]
@@ -2071,5 +2097,325 @@ public class WorkflowCrashDumpTests
 
         Assert.Contains(keys, WorkflowCrashDumps.RecognizedKeys.ContainsKey);
         Assert.Contains(keys, key => !WorkflowCrashDumps.RecognizedKeys.ContainsKey(key));
+    }
+
+    // ---- A step nested inside another step (#847) ----------------------------
+
+    /// <summary>Puts a block in place of the one step that runs the tests.</summary>
+    private static string InsteadOfTheTestStep(string block) =>
+        CompleteJob.Replace(
+            "      - name: Unit Tests\n"
+                + "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            block,
+            StringComparison.Ordinal);
+
+    private static string Nested(string sites) =>
+        "ci.yml job 'suites' runs `dotnet test`, but it runs the command at " + sites
+        + ", which is not one of the job's own steps, so the gate cannot place it before a "
+        + "create or after an upload";
+
+    /// <summary>
+    /// #847 read literally. A job whose only <c>dotnet test</c> sits inside a
+    /// <c>parallel:</c> group is judged, and it is refused by name.
+    /// </summary>
+    /// <remarks>
+    /// The fixture carries the create and the upload, so the old reader had
+    /// nothing to report about it — the job left the gated set instead, which
+    /// is the fail-open. Which jobs are judged now comes from a walk of the
+    /// job's node graph, so the nesting key moves the command out of the
+    /// ordering rules' reach without moving it out of the gate's sight.
+    /// </remarks>
+    [Fact]
+    public void ADotnetTestNestedInAParallelGroup_IsGated()
+    {
+        var yaml = InsteadOfTheTestStep("""
+                  - parallel:
+                      - run: dotnet test src/A/A.csproj --no-build -c Release
+                      - run: dotnet test src/B/B.csproj --no-build -c Release
+
+            """);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(
+            Nested("steps[1].parallel[0].run, steps[1].parallel[1].run"),
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// Depth is not a case the reader enumerates. One level is the shape the
+    /// schema ships today, and a walk that stopped there would be the same
+    /// defect one nesting deeper.
+    /// </summary>
+    [Fact]
+    public void ADotnetTestNestedTwoGroupsDeep_IsGated()
+    {
+        var yaml = InsteadOfTheTestStep("""
+                  - parallel:
+                      - parallel:
+                          - run: dotnet test src/A/A.csproj --no-build -c Release
+
+            """);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(Nested("steps[1].parallel[0].parallel[0].run"), Report(yaml));
+    }
+
+    /// <summary>
+    /// Both sides of the placement question are numbered by the file, not by
+    /// the list this reader keeps.
+    /// </summary>
+    /// <remarks>
+    /// GitHub refuses a step that is not a mapping, so this shape never runs.
+    /// It is here because it is the one that separates the two numberings: a
+    /// step the reader skips would shift every later step's index and make a
+    /// placed command look nested, which is a refusal on a job the gate can
+    /// read perfectly well.
+    /// </remarks>
+    [Fact]
+    public void AStepTheReaderSkipsDoesNotRenumberTheOnesAfterIt()
+    {
+        var yaml = CompleteJob.Replace(
+            "    steps:\n",
+            "    steps:\n      - nonsense\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// The walk is not about <c>parallel:</c>. A command handed to an action as
+    /// an input is a <c>run:</c> the job's step list does not hold either, and
+    /// it reaches the same refusal without the reader knowing that action.
+    /// </summary>
+    [Fact]
+    public void ADotnetTestHandedToAnActionAsAnInput_IsGated()
+    {
+        var yaml = InsteadOfTheTestStep("""
+                  - uses: someorg/shell@v1
+                    with:
+                      run: dotnet test src/A/A.csproj --no-build -c Release
+
+            """);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(Nested("steps[1].with.run"), Report(yaml));
+    }
+
+    /// <summary>
+    /// A nested group that runs no test leaves every command placed, so the
+    /// refusal comes from the key instead. The two answers are separate, and a
+    /// reader that reported the nesting fault here would be reporting a
+    /// position it can perfectly well read.
+    /// </summary>
+    [Fact]
+    public void AParallelGroupThatRunsNoTest_IsRefusedOnItsKey()
+    {
+        var yaml = BeforeTheTests("""
+                  - parallel:
+                      - run: dotnet build src/A/A.csproj
+            """);
+
+        Assert.Equal(Unclassified("step:parallel"), Report(yaml));
+    }
+
+    /// <summary>
+    /// A command under a key that is not <c>run</c> is not a command. The walk
+    /// is keyed on the one step property that runs a script, so a display name
+    /// naming the command does not put its job in the gated set.
+    /// </summary>
+    [Fact]
+    public void ANameThatSpellsTheCommandDoesNotEnterTheJobSet()
+    {
+        var yaml = """
+            env:
+              DOTNET_DbgEnableMiniDump: '1'
+              DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+
+            jobs:
+              lint:
+                steps:
+                  - name: dotnet test is what this used to run
+                    run: dotnet format --verify-no-changes
+            """;
+
+        Assert.Empty(WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// Which step keys nest steps is the schema's question, not this gate's.
+    /// A second one arriving fails here rather than moving another command out
+    /// of the ordering rules' reach unnoticed.
+    /// </summary>
+    [Fact]
+    public void TheSchemaNestsStepsUnderTheseKeysOnly()
+    {
+        string[] expected = ["parallel"];
+
+        var actual = WorkflowSchema.StepKeysThatNestSteps();
+
+        Assert.True(
+            expected.SequenceEqual(actual, StringComparer.Ordinal),
+            "The schema nests steps under a different set of keys than this test pins. Each "
+                + "one takes a command out of the flat step list, where the create and the "
+                + "upload rules read position. Leave the new key unclassified so a job using "
+                + "it is refused, and name it here.\n"
+                + "pinned: " + string.Join(", ", expected) + "\n"
+                + "actual: " + string.Join(", ", actual));
+    }
+
+    /// <summary>
+    /// The step keys that decide when a step runs are refused rather than read,
+    /// and that decision is asserted rather than left as an absence.
+    /// </summary>
+    /// <remarks>
+    /// Each one breaks the assumption both ordering rules stand on, that step
+    /// order is execution order. Whether the write landed before the upload
+    /// collected the directory is not answerable from the file, so the gate
+    /// refuses. Leaving a key out of the proven set is what makes that happen,
+    /// and an absence nothing asserts is an absence somebody fills in.
+    /// </remarks>
+    [Fact]
+    public void TheStepKeysThatDecideWhenAStepRuns_AreLeftUnclassified()
+    {
+        string[] ordering = ["background", "cancel", "parallel", "wait", "wait-all"];
+
+        foreach (var key in ordering)
+        {
+            Assert.Contains("step:" + key, WorkflowSchema.DeclaredKeys());
+            Assert.False(
+                WorkflowCrashDumps.RecognizedKeys.ContainsKey("step:" + key),
+                "step:" + key + " decides when a step runs, and the gate reads step order as "
+                    + "execution order. Classifying it would credit a job whose ordering the "
+                    + "gate cannot follow.");
+        }
+
+        Assert.Equal(
+            Unclassified("step:background"),
+            Report(WithTestStepLine("background: true")));
+    }
+
+    // ---- An action step the gate cannot account for --------------------------
+
+    private static string Unaccounted(string uses, string site) =>
+        "ci.yml job 'suites' runs `dotnet test`, but it runs " + uses + " at " + site
+        + " before the tests, and the gate has no account of what that writes to GITHUB_ENV, "
+        + "so the crash-dump setting cannot be read. Account for it in "
+        + "WorkflowCrashDumps.AccountedActions, or move the step after the last test step";
+
+    /// <summary>
+    /// An action runs code this repository does not hold, and that code can
+    /// write <c>GITHUB_ENV</c> with the workflow file saying nothing. The step
+    /// is refused by name unless the gate can account for it.
+    /// </summary>
+    [Fact]
+    public void AnActionBeforeTheTestsWithNoAccount_IsReported()
+    {
+        var yaml = BeforeTheTests("      - uses: someorg/export-env@v1");
+
+        Assert.Equal(Unaccounted("someorg/export-env@v1", "steps[1]"), Report(yaml));
+    }
+
+    /// <summary>
+    /// The account is scoped to where a write could matter. A step after the
+    /// last test step cannot change the environment the tests already ran
+    /// under, and refusing there would refuse every upload this gate asks for.
+    /// </summary>
+    [Fact]
+    public void AnActionAfterTheLastTestStep_NeedsNoAccount()
+    {
+        var yaml = CompleteJob + "\n\n      - uses: someorg/export-env@v1\n";
+
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// The account is exactly this, and every entry says what the action
+    /// writes. A set that grew silently would credit more each time it grew.
+    /// </summary>
+    /// <remarks>
+    /// Refusing every action step instead is not available: it refuses all
+    /// seven committed gated jobs, every one of which runs a checkout and an
+    /// SDK setup before its tests.
+    /// <see cref="EveryActionACommittedGatedJobRunsBeforeItsTests_IsAccounted"/>
+    /// and <see cref="EveryAccountIsKeptByACommittedGatedJob"/> hold the two
+    /// directions between this set and the files.
+    /// </remarks>
+    [Fact]
+    public void TheAccountedActions_AreExactly()
+    {
+        string[] expected =
+        [
+            "actions/checkout@v4", "actions/setup-dotnet@v4", "actions/setup-node@v4",
+        ];
+
+        var actual = WorkflowCrashDumps.AccountedActions.Keys
+            .OrderBy(uses => uses, StringComparer.Ordinal).ToList();
+
+        Assert.True(
+            expected.SequenceEqual(actual, StringComparer.Ordinal),
+            "The account no longer holds exactly the references this test pins. An action "
+                + "enters it by being run before a committed gated job's tests and being "
+                + "accounted for with what it writes. Name it here when it does.\n"
+                + "pinned: " + string.Join(", ", expected) + "\n"
+                + "actual: " + string.Join(", ", actual));
+
+        foreach (var (uses, account) in WorkflowCrashDumps.AccountedActions)
+        {
+            Assert.False(
+                string.IsNullOrWhiteSpace(account),
+                uses + " is accounted for and says nothing about what it writes.");
+        }
+    }
+
+    /// <summary>
+    /// Every action a committed gated job runs before its tests is accounted
+    /// for. The left side comes from the workflow files and the right side from
+    /// the reader, so an action nobody has read about still has to be answered.
+    /// </summary>
+    [Fact]
+    public void EveryActionACommittedGatedJobRunsBeforeItsTests_IsAccounted()
+    {
+        var running = WorkflowCrashDumps.ActionsBeforeTheTests(
+            WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot()));
+
+        Assert.NotEmpty(running);
+
+        var unaccounted = running
+            .Where(entry => !WorkflowCrashDumps.Accounted(entry.Uses))
+            .Select(entry => entry.Uses + " in " + entry.Job)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            unaccounted.Count == 0,
+            "These actions run before a gated job's tests, and the gate has no account of "
+                + "what they write to GITHUB_ENV: " + string.Join(", ", unaccounted)
+                + ". Say what each writes in WorkflowCrashDumps.AccountedActions, or move "
+                + "the step after the last test step.");
+    }
+
+    /// <summary>
+    /// An account no committed gated job needs is stale, and stale is how the
+    /// set grows into the hand-kept list this gate exists not to be.
+    /// </summary>
+    [Fact]
+    public void EveryAccountIsKeptByACommittedGatedJob()
+    {
+        var running = WorkflowCrashDumps.ActionsBeforeTheTests(
+            WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot()))
+            .Select(entry => entry.Uses)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var stale = WorkflowCrashDumps.AccountedActions.Keys
+            .Where(uses => !running.Contains(uses))
+            .OrderBy(uses => uses, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            stale.Count == 0,
+            "The account answers for these actions, and no gated job runs them before its "
+                + "tests any more: " + string.Join(", ", stale) + ". Remove the entry.");
     }
 }

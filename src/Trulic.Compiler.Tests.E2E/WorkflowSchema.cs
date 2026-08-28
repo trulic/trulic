@@ -141,6 +141,46 @@ internal static class WorkflowSchema
     /// <summary>Stands for a job form written inline, with no definition to name.</summary>
     public const string UnnamedForm = "(a job form written inline)";
 
+    /// <summary>
+    /// The step properties that carry steps of their own, by name. A step
+    /// nested under one of these is not a step of the job's own sequence.
+    /// </summary>
+    /// <remarks>
+    /// The crash-dump gate places a <c>dotnet test</c> among the job's flat
+    /// steps and refuses one it cannot place there (#847). Which keys can nest
+    /// is the schema's question, not the gate's, so it is asked here: a nesting
+    /// key the schema grows fails the test that pins this set rather than
+    /// quietly moving another command out of the gate's reach.
+    /// <para>
+    /// A property nests when its own subschema, or its array items, points at
+    /// the step definition. Following the reference by name reaches a property
+    /// spelled either way without knowing which is used today.
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<string> StepKeysThatNestSteps()
+    {
+        using var document = JsonDocument.Parse(File.ReadAllBytes(CopyOnDisk()));
+
+        if (Node(document.RootElement, ["definitions", "step"]) is not { } step
+            || !step.TryGetProperty("properties", out var properties))
+        {
+            return [];
+        }
+
+        return properties.EnumerateObject()
+            .Where(property => PointsAtAStep(property.Value))
+            .Select(property => property.Name)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static bool PointsAtAStep(JsonElement node) =>
+        DefinitionName(node) == "step"
+        || (node.TryGetProperty("items", out var items) && PointsAtAStep(items))
+        || Alternatives(node).Any(alternative =>
+            alternative.ValueKind == JsonValueKind.Object
+            && DefinitionName(alternative) == "step");
+
     /// <summary>SHA-256 of the copy on disk, lowercase hex.</summary>
     public static string DigestOnDisk() =>
         Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(CopyOnDisk())));

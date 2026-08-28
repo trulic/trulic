@@ -57,6 +57,18 @@ arrival checked against a vendored schema copy bounded by a digest, a key pin
 and an age bound (#846). The residual is bounded and stated on `WorkflowSchema`
 rather than implied — the copy is not GitHub's, and no refresh makes it so.
 
+That mechanism refuses keys, and a key was not the only way in. Which jobs the
+gate judges is taken from a walk of the job's own node graph rather than from
+the step keys the reader knows, so a `dotnet test` nested inside a step cannot
+take its job out of the gated set — it is refused by name instead (#847). The
+step's `uses:` is the case with no owner to ask: an action writes `GITHUB_ENV`
+from code this repository does not hold, and refusing every action step would
+refuse every committed workflow, so the gate carries an account of the
+references a job may run before its tests and reports any other as
+unaccounted-for. That account is the weakest claim either half makes, because
+nothing re-takes it offline, and `WorkflowCrashDumps.AccountedActions` says so
+where a reader meets it.
+
 Where the input space is a catalog this repository owns, no such refusal
 exists: a mutation operator cannot derive an edit for a fault class it has no
 operator for, and there is nothing to ask but judgement. That answer is an
@@ -165,4 +177,4 @@ inside, because the judgement half of a taxonomy has no owner above it to ask.
 What a gate can do is bound the POPULATION and say which half is which, and
 that is what the gate and these three paragraphs are.
 
-Refs #864, #865, #866, #846, #867, #755, #615, #608, #793.
+Refs #864, #865, #866, #846, #847, #867, #755, #615, #608, #793.

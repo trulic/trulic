@@ -51,6 +51,27 @@ namespace Trulic.Compiler.Tests.E2E;
 /// matched as literal text, and <c>with:</c> is read for <c>path</c> alone.
 /// </para>
 /// <para>
+/// <b>No key can take a job out of the gated set.</b> Which jobs the gate
+/// judges is decided by walking the job's whole node graph for a <c>run:</c>
+/// script, so a <c>dotnet test</c> under <c>parallel:</c> — or under a nesting
+/// key the schema has not grown yet — still gates its job (#847). The ordering
+/// rules read the flat <c>steps:</c> list, and a command outside it has no
+/// position among them, so such a job is refused by name rather than read. The
+/// nesting and ordering keys the schema defines on a step are left unclassified
+/// deliberately, which is what makes that refusal fire.
+/// </para>
+/// <para>
+/// <b>An action step before the tests is refused unless the gate can account
+/// for it.</b> A <c>uses:</c> step can write <c>GITHUB_ENV</c> and the file
+/// never says so, so the run-script check above cannot see it.
+/// <see cref="AccountedActions"/> names the references a gated job may run
+/// before its last test step; any other is reported as unaccounted-for. That
+/// account is read from each action's documented behaviour and no test re-takes
+/// it, so it is the gate's weakest claim: it says none of these writes a
+/// crash-dump key, not that none writes to <c>GITHUB_ENV</c> at all, and it is
+/// keyed on a reference rather than on the bytes a moving tag resolves to.
+/// </para>
+/// <para>
 /// One reader is still a pattern: the <c>dotnet test</c> match that selects
 /// which jobs to gate. Every other reader classifies, and a classifier that
 /// cannot decide exactly refuses, because a false report is loud. A detector
@@ -95,7 +116,7 @@ internal static class WorkflowCrashDumps
                 continue;
             }
 
-            var jobs = workflow.Jobs.Where(job => job.FirstTestStep >= 0).ToList();
+            var jobs = workflow.Jobs.Where(job => job.RunsTests).ToList();
             if (jobs.Count == 0)
             {
                 continue;
@@ -150,7 +171,7 @@ internal static class WorkflowCrashDumps
         IEnumerable<(string Workflow, string Yaml)> workflows) =>
         workflows
             .SelectMany(entry => Workflow.Parse(entry.Yaml).Jobs
-                .Where(job => job.FirstTestStep >= 0)
+                .Where(job => job.RunsTests)
                 .Select(job => (Name(entry.Workflow, job), (IReadOnlyList<string>)SurfaceKeys(job))))
             .ToList();
 
@@ -172,7 +193,7 @@ internal static class WorkflowCrashDumps
     public static IReadOnlyList<string> GatedJobs(IEnumerable<(string Workflow, string Yaml)> workflows) =>
         workflows
             .SelectMany(entry => Workflow.Parse(entry.Yaml).Jobs
-                .Where(job => job.FirstTestStep >= 0)
+                .Where(job => job.RunsTests)
                 .Select(job => Name(entry.Workflow, job)))
             .ToList();
 
@@ -217,6 +238,16 @@ internal static class WorkflowCrashDumps
         var faults = new List<string>();
         var testSteps = job.Steps.Where(step => RunsDotnetTest(step.Run)).ToList();
 
+        // Before and after are positions in the flat step list. A command the
+        // reader cannot place there has no position, so neither rule can run.
+        if (job.UnplacedTestCommands.Count > 0)
+        {
+            faults.Add("it runs the command at " + string.Join(", ", job.UnplacedTestCommands)
+                + ", which is not one of the job's own steps, so the gate cannot place it "
+                + "before a create or after an upload");
+            return faults;
+        }
+
         // A key outside the proven set could do anything, including move the
         // dump. Falling through it would credit the job on what it did not read.
         var unclassified = Unclassified(job);
@@ -243,6 +274,19 @@ internal static class WorkflowCrashDumps
         {
             faults.Add("a step writes to GITHUB_ENV before the tests, "
                 + "so the crash-dump setting cannot be read");
+            return faults;
+        }
+
+        // An action writes that fourth scope from code no file here shows, so
+        // the check above cannot see it. Only an accounted-for one is credited.
+        var unaccounted = UnaccountedActions(job);
+        if (unaccounted.Count > 0)
+        {
+            faults.Add("it runs " + string.Join(", ", unaccounted)
+                + " before the tests, and the gate has no account of what that writes to "
+                + "GITHUB_ENV, so the crash-dump setting cannot be read. Account for it in "
+                + "WorkflowCrashDumps.AccountedActions, or move the step after the last "
+                + "test step");
             return faults;
         }
 
@@ -370,7 +414,8 @@ internal static class WorkflowCrashDumps
             ["step:run"] = Read("the create command, and the `dotnet test` match"),
             ["step:timeout-minutes"] = Dismissed(
                 "marks the step failed on timeout, which `failure()` covers"),
-            ["step:uses"] = Read("the upload action"),
+            ["step:uses"] = Read(
+                "the upload action, and the account for an action that runs before the tests"),
             ["step:with"] = Read("the upload path"),
             ["step:working-directory"] = Read("refused, because the create cannot be followed"),
             ["container:credentials"] = Dismissed("authenticates the image pull, and mounts nothing"),
@@ -378,6 +423,95 @@ internal static class WorkflowCrashDumps
                 "sets env inside the container, and the three scopes above override it"),
             ["container:image"] = Dismissed("names the image, and mounts nothing"),
         }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Every action reference a gated job may run before its last test step,
+    /// and what the gate is accounting for when it credits the job anyway.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A <c>uses:</c> step runs code this repository does not hold, and that
+    /// code can write <c>GITHUB_ENV</c> without the workflow file saying a word.
+    /// Refusing every such step is not available — every committed gated job
+    /// runs two of them before its tests — so an action is either accounted for
+    /// here or reported as unaccounted-for, and the naive alternative refuses
+    /// the whole repository.
+    /// </para>
+    /// <para>
+    /// <b>These are not actions that leave the environment alone.</b>
+    /// <c>setup-dotnet</c> exports one, which is why the account states what
+    /// each one writes rather than claiming none of them writes anything. The
+    /// claim is the narrow one: none of these writes
+    /// <see cref="EnableKey"/> or <see cref="DumpNameKey"/>.
+    /// </para>
+    /// <para>
+    /// <b>What no test re-takes.</b> Each account is read from the action's
+    /// documented behaviour, offline, and nothing here runs the action to check
+    /// it. The key is the reference as written, so a bump to a new major fails
+    /// here and asks for the account again — but a moving tag resolves to new
+    /// bytes under the same reference, and that is invisible. A step after the
+    /// last test step is outside this table entirely: it cannot change the
+    /// environment the tests already ran under.
+    /// </para>
+    /// </remarks>
+    public static readonly FrozenDictionary<string, string> AccountedActions =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["actions/checkout@v4"] =
+                "clones the repository and reports the ref it checked out; it exports no "
+                + "variable, and neither of the crash-dump keys is among its inputs",
+            ["actions/setup-dotnet@v4"] =
+                "installs the SDK, adds it to GITHUB_PATH and exports DOTNET_ROOT to "
+                + "GITHUB_ENV; the variables it names are the SDK's own, not the "
+                + "crash-dump keys",
+            ["actions/setup-node@v4"] =
+                "installs Node, adds it to GITHUB_PATH and exports the variables its own "
+                + "toolchain reads; none of them is a crash-dump key",
+        }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Every action a job runs before its last test step that the gate has no
+    /// account of, named with the step that runs it.
+    /// </summary>
+    /// <remarks>
+    /// All of them, in file order, for the reason
+    /// <see cref="Unclassified"/> gives: a report naming one at a time sends
+    /// whoever reads it back for another round.
+    /// </remarks>
+    private static List<string> UnaccountedActions(Job job) =>
+        job.Steps
+            .Take(job.LastTestStep)
+            .Where(step => step.Uses is not null && !Accounted(step.Uses))
+            .Select(step => step.Uses + " at " + step.Site)
+            .ToList();
+
+    /// <summary>
+    /// Whether the gate can say what an action does to the crash-dump setting.
+    /// </summary>
+    /// <remarks>
+    /// The upload action is accounted at every version, because the gate reads
+    /// that reference by name for the third rule and the action collects files
+    /// rather than exporting variables. Every other reference is accounted only
+    /// by an entry, so this is the one place the account is not a lookup.
+    /// </remarks>
+    public static bool Accounted(string uses) =>
+        IsTheUploadAction(uses) || AccountedActions.ContainsKey(uses);
+
+    /// <summary>
+    /// Every action reference the committed gated jobs run before their last
+    /// test step, tagged by the job that runs it. Read from the files, so an
+    /// action the account has never heard of still appears.
+    /// </summary>
+    public static IReadOnlyList<(string Job, string Uses)> ActionsBeforeTheTests(
+        IEnumerable<(string Workflow, string Yaml)> workflows) =>
+        workflows
+            .SelectMany(entry => Workflow.Parse(entry.Yaml).Jobs
+                .Where(job => job.RunsTests)
+                .SelectMany(job => job.Steps
+                    .Take(job.LastTestStep)
+                    .Where(step => step.Uses is not null)
+                    .Select(step => (Name(entry.Workflow, job), step.Uses!))))
+            .ToList();
 
     /// <summary>
     /// What the gate does about one key. <c>Read</c> says this reader reads it.
@@ -525,7 +659,12 @@ internal static class WorkflowCrashDumps
     private static string JoinContinuations(string script) =>
         Regex.Replace(script, @"\\[ \t]*\r?\n[ \t]*", " ");
 
+    /// <summary>
+    /// One step of a job's own sequence. <c>Site</c> is where it sits in the
+    /// file, so a step's identity survives an entry the reader skipped.
+    /// </summary>
     private sealed record Step(
+        string Site,
         string? Uses,
         string? If,
         string? Run,
@@ -538,6 +677,7 @@ internal static class WorkflowCrashDumps
     private sealed record Job(
         string Name,
         List<Step> Steps,
+        List<string> TestCommandSites,
         string? WorkingDirectory,
         List<string> ContainerKeys,
         Dictionary<string, string>? Env,
@@ -546,6 +686,32 @@ internal static class WorkflowCrashDumps
         public int FirstTestStep { get; } = Steps.FindIndex(step => RunsDotnetTest(step.Run));
 
         public int LastTestStep { get; } = Steps.FindLastIndex(step => RunsDotnetTest(step.Run));
+
+        /// <summary>
+        /// Whether the gate judges this job. The answer comes from the whole
+        /// node graph, so no key can hide the command that puts a job here.
+        /// </summary>
+        public bool RunsTests => TestCommandSites.Count > 0;
+
+        /// <summary>
+        /// Every <c>dotnet test</c> in the job that is not one of the steps the
+        /// reader placed in <see cref="Steps"/>.
+        /// </summary>
+        public List<string> UnplacedTestCommands { get; } = Unplaced(Steps, TestCommandSites);
+    }
+
+    /// <summary>
+    /// The sites the flat step reader did not place. The two sides are compared
+    /// by path, not by count: an equal count of different sites is not a match.
+    /// </summary>
+    private static List<string> Unplaced(List<Step> steps, List<string> sites)
+    {
+        var placed = steps
+            .Where(step => RunsDotnetTest(step.Run))
+            .Select(step => step.Site + ".run")
+            .ToHashSet(StringComparer.Ordinal);
+
+        return sites.Where(site => !placed.Contains(site)).ToList();
     }
 
     private sealed record Workflow(
@@ -594,6 +760,7 @@ internal static class WorkflowCrashDumps
                     jobs.Add(new Job(
                         key,
                         ReadSteps(job),
+                        TestCommandSitesIn(job, ""),
                         DefaultWorkingDirectory(job),
                         ContainerKeysOf(job),
                         EnvMap(job),
@@ -671,25 +838,84 @@ internal static class WorkflowCrashDumps
         private static List<string> ContainerKeysOf(YamlMappingNode node) =>
             Entries(Map(node, "container")).Select(entry => entry.Key).ToList();
 
+        /// <summary>
+        /// Every place in a job's subtree where a <c>run:</c> script runs
+        /// <c>dotnet test</c>, as a YAML path such as
+        /// <c>steps[3].parallel[0].run</c>.
+        /// </summary>
+        /// <remarks>
+        /// The walk is over the node graph the parser built, not over the keys
+        /// this reader knows, so the population is the parser's rather than the
+        /// gate's. A key that nests steps can therefore move a command out of
+        /// the reader's reach, but never out of its sight.
+        /// </remarks>
+        private static List<string> TestCommandSitesIn(YamlNode node, string path)
+        {
+            var sites = new List<string>();
+
+            switch (node)
+            {
+                case YamlMappingNode mapping:
+                    foreach (var (key, child) in Entries(mapping))
+                    {
+                        var here = path.Length == 0 ? key : path + "." + key;
+
+                        if (key.Equals("run", StringComparison.Ordinal)
+                            && child is YamlScalarNode { Value: not null } script
+                            && RunsDotnetTest(script.Value))
+                        {
+                            sites.Add(here);
+                        }
+
+                        sites.AddRange(TestCommandSitesIn(child, here));
+                    }
+
+                    break;
+
+                case YamlSequenceNode sequence:
+                    for (var index = 0; index < sequence.Children.Count; index++)
+                    {
+                        sites.AddRange(
+                            TestCommandSitesIn(sequence.Children[index], path + "[" + index + "]"));
+                    }
+
+                    break;
+            }
+
+            return sites;
+        }
+
         private static List<Step> ReadSteps(YamlMappingNode job)
         {
             var steps = new List<Step>();
             if (job.Children.TryGetValue(new YamlScalarNode("steps"), out var node)
                 && node is YamlSequenceNode sequence)
             {
-                steps.AddRange(sequence.Children.OfType<YamlMappingNode>().Select(entry => new Step(
-                    Scalar(entry, "uses"),
-                    Scalar(entry, "if"),
-                    Scalar(entry, "run"),
-                    Scalar(Map(entry, "with"), "path"),
-                    Scalar(entry, "working-directory"),
-                    Scalar(entry, "continue-on-error"),
-                    EnvMap(entry),
-                    KeysOf(entry))));
+                steps.AddRange(sequence.Children
+                    .Select((entry, index) => (Node: entry as YamlMappingNode, Index: index))
+                    .Where(item => item.Node is not null)
+                    .Select(item => ReadStep(item.Node!, "steps[" + item.Index + "]")));
             }
 
             return steps;
         }
+
+        /// <summary>
+        /// One step, tagged with where it sits. The tag comes from the position
+        /// in the file rather than in the list this reader keeps, so an entry
+        /// the reader skips does not renumber the ones after it.
+        /// </summary>
+        private static Step ReadStep(YamlMappingNode entry, string site) =>
+            new(
+                site,
+                Scalar(entry, "uses"),
+                Scalar(entry, "if"),
+                Scalar(entry, "run"),
+                Scalar(Map(entry, "with"), "path"),
+                Scalar(entry, "working-directory"),
+                Scalar(entry, "continue-on-error"),
+                EnvMap(entry),
+                KeysOf(entry));
 
         /// <summary>
         /// The directory segment of the dump file name, or <c>null</c> when the
