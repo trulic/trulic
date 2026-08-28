@@ -32,11 +32,6 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class RowInputTextGateTests
 {
-    /// <summary>
-    /// The three row kinds, spelled as the source fragment each takes. A
-    /// <c>proof</c> and a <c>conjecture</c> bind their tuple positionally into
-    /// the same parameters a <c>verify</c> row does.
-    /// </summary>
     /// <summary>A text that names a value of each slot type, for the happy-path
     /// row a claim-bearing function is required to carry (TRULIC3001).</summary>
     private static string Sample(string slotType) => slotType switch
@@ -73,7 +68,17 @@ public class RowInputTextGateTests
         }
         """;
 
-    private static readonly string[] RowKinds = ["verify", "proof", "conjecture"];
+    /// <summary>
+    /// The row kinds every assertion below is crossed against, spelled as the
+    /// source fragment each takes. <see cref="RowBearingBlocks"/> owns the
+    /// derivation and the docs-snippet census reads the same axis, so a fourth
+    /// kind crosses these theories on the day <c>FunctionDecl</c> carries it.
+    /// <para>
+    /// A <c>proof</c> and a <c>conjecture</c> bind their tuple positionally
+    /// into the same parameters a <c>verify</c> row does.
+    /// </para>
+    /// </summary>
+    private static IReadOnlyList<string> RowKinds => RowBearingBlocks.Keywords;
 
     /// <summary>
     /// The text axis, crossed against every row kind. Each row names the slot,
@@ -261,7 +266,7 @@ public class RowInputTextGateTests
     [Fact]
     public void EveryRowKindAFunctionCarries_IsGated()
     {
-        var kinds = RowBearingKinds().ToList();
+        var kinds = RowKinds.ToList();
 
         Assert.True(kinds.Count >= 3,
             "The reflection found " + kinds.Count + " row-bearing block kind(s) on FunctionDecl. "
@@ -282,13 +287,6 @@ public class RowInputTextGateTests
             + "ScalarLiteralOperands.Collect nor CheckVerifyRowInputs carries a text nothing "
             + "reads, and a claim row is never emitted so Roslyn will not catch it either.");
     }
-
-    /// <summary>
-    /// The keyword for each block kind on <c>FunctionDecl</c> that holds a list
-    /// of <c>VerifyAssertion</c>. <see cref="RowBearingBlocks"/> owns the
-    /// derivation; the docs-snippet census reads the same axis.
-    /// </summary>
-    private static IEnumerable<string> RowBearingKinds() => RowBearingBlocks.Keywords;
 
     private static IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> Diagnostics(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
