@@ -12,10 +12,13 @@ name: Mutation Testing
 # unit suite only, so no shard can approach 6h, and an aggregation job sums the
 # per-shard reports into one project-wide score.
 #
-# There is deliberately NO per-PR or per-merge job: a non-blocking, unread sweep
-# on every push only spends Actions minutes without gating anything. Run a
-# changed-files sweep locally instead (`dotnet stryker --since:origin/main`, see
-# CONTRIBUTING).
+# The `on:` keys below are the whole trigger set, and they are derived from this
+# file into docs/testing/mutation-blind-spot-map.md's derived:stryker-triggers
+# block; read them there or from `on:` itself, not from prose. The decision they
+# encode is this: no per-change job, because a non-blocking, unread sweep on
+# every push only spends Actions minutes without gating anything. A contributor
+# runs a changed-files sweep locally instead (`dotnet stryker --since:origin/main`,
+# see CONTRIBUTING).
 #
 # The deep, all-suites sweep (E2E + verification + LSP, so a mutant must survive
 # every suite) is NOT in CI — it cannot finish within 6h on a hosted runner.
