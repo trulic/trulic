@@ -326,6 +326,8 @@ public class WorkflowCrashDumpTests
             ["ABindingBehindEveryGuardingSeparator_IsRefused", "ABindingAfterEverySequencingSeparator_IsRead"],
         ["ScriptConditional"] =
             ["ABindingBehindEveryGuardingSeparator_IsRefused", "TheSuppliersTheReaderCanReach_AreExactly"],
+        ["CarrierDisposition.Reason"] =
+            ["EveryRefusingCarrierForm_PutsItsReasonInTheReport", "TheReasonsHeldByAnIndependentEncoding_AreCountedNotDescribed"],
         ["Names"] =
             ["AnAssignmentTheShellRewrites_IsNotReadAsItsText", "EveryRefusingCarrierForm_PutsItsReasonInTheReport"],
         ["ComputedByTheShell"] =
@@ -335,8 +337,6 @@ public class WorkflowCrashDumpTests
         ["SpelledExactly"] =
             ["AnAssignmentTheShellRewrites_IsNotReadAsItsText", "ALiteralAssignmentEarlierInTheScript_IsTheValue"],
         ["CarrierDisposition.Action"] =
-            ["TheCarrierForms_AreExactly", "EveryCarrierFormNamesAnArmAndAnswers"],
-        ["CarrierDisposition.Reason"] =
             ["TheCarrierForms_AreExactly", "EveryCarrierFormNamesAnArmAndAnswers"],
         ["Reads"] =
             ["TheCarrierForms_AreExactly", "ADotnetTestFromAMatrixCell_IsGated"],
@@ -471,6 +471,11 @@ public class WorkflowCrashDumpTests
         ["PointsAtAStep"] =
             ["TheSchemaNestsStepsUnderTheseKeysOnly"],
     };
+
+    private static string TestsSource() =>
+        File.ReadAllText(Path.Combine(
+            GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E",
+            "WorkflowCrashDumpTests.cs"));
 
     private static string ReaderSource() =>
         File.ReadAllText(Path.Combine(
@@ -2622,14 +2627,17 @@ public class WorkflowCrashDumpTests
     /// reason the table gives for refusing it.
     /// </summary>
     /// <remarks>
-    /// The reason is read from the table rather than restated here, so a
-    /// fixture pins WHICH entry answered and the table stays the one place its
-    /// wording lives.
+    /// Both are spelled here rather than read from the table. Reading the
+    /// reason from the table put the same text on both sides of the assertion,
+    /// and a table whose every reason was rewritten to the letter <c>x</c>
+    /// stayed green — the shape the action half had two heads ago.
     /// <see cref="EveryRefusingCarrierForm_PutsItsReasonInTheReport"/> crosses
-    /// every refusing entry against a report the reader actually produced.
+    /// EVERY refusing entry against a report the reader produced, deriving
+    /// both sides; these fixtures are the independent encoding for the entries
+    /// they reach.
     /// </remarks>
-    private static string Because(string form) =>
-        " (" + form + ": " + WorkflowCrashDumps.RecognizedCarriers[form].Reason + ")";
+    private static string Because(string form, string reason) =>
+        " (" + form + ": " + reason + ")";
 
     /// <summary>One guarding separator, taken from the reader's own set.</summary>
     private static string Guard =>
@@ -2747,7 +2755,9 @@ public class WorkflowCrashDumpTests
         Assert.Equal(
             CannotTell(
                 "the command reads `matrix.cmd`, which this job's matrix does not declare"
-                    + Because("expression:unanswered"),
+                    + Because(
+                        "expression:unanswered",
+                        "the form is one this file spells, and nothing here answers it"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -2764,7 +2774,9 @@ public class WorkflowCrashDumpTests
         Assert.Equal(
             CannotTell(
                 "the command reads `env.SUITE`, which no `env:` block here declares"
-                    + Because("expression:unanswered"),
+                    + Because(
+                        "expression:unanswered",
+                        "the form is one this file spells, and nothing here answers it"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -2790,7 +2802,9 @@ public class WorkflowCrashDumpTests
         Assert.Equal(
             CannotTell(
                 "the command at $TEST_CMD names no value this file spells"
-                    + Because("bare:unanswered"),
+                    + Because(
+                        "bare:unanswered",
+                        "no scope, runner name or earlier binding supplies it"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -2938,7 +2952,9 @@ public class WorkflowCrashDumpTests
             CannotTell(
                 "the command at ${FLAG:+dotnet test src/A/A.csproj --no-build -c Release} "
                     + "carries a value"
-                    + Because("spliced:env"),
+                    + Because(
+                        "spliced:env",
+                        "the operand can emit text the gate has not read"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -2967,7 +2983,9 @@ public class WorkflowCrashDumpTests
             CannotTell(
                 "the command at ${FLAG:-dotnet test src/A/A.csproj --no-build -c Release} "
                     + "names no value this file spells"
-                    + Because("spliced:unanswered"),
+                    + Because(
+                        "spliced:unanswered",
+                        "no scope, runner name or earlier binding supplies it"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -3016,7 +3034,9 @@ public class WorkflowCrashDumpTests
             CannotTell(
                 "the command reads `SUITE`, whose `env:` value is in a shape the gate does "
                     + "not read"
-                    + Because("bare:env-unreadable"),
+                    + Because(
+                        "bare:env-unreadable",
+                        "the `env:` value is in a shape the gate does not read"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -3055,7 +3075,9 @@ public class WorkflowCrashDumpTests
         Assert.Equal(
             CannotTell(
                 "the command at $TEST_CMD names no value this file spells"
-                    + Because("bare:unanswered"),
+                    + Because(
+                        "bare:unanswered",
+                        "no scope, runner name or earlier binding supplies it"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -3316,7 +3338,9 @@ public class WorkflowCrashDumpTests
         Assert.Equal(
             CannotTell(
                 "a scope between the command and `PROBE` is in a shape the gate does not read"
-                    + Because("bare:scope-unreadable"),
+                    + Because(
+                        "bare:scope-unreadable",
+                        "a scope between the command and the value is unreadable"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -3431,8 +3455,12 @@ public class WorkflowCrashDumpTests
             Assert.Equal(
                 CannotTell(
                     "the command reads `TEST_CMD`, whose binding the gate cannot read"
-                        + Because("assigned:script-conditional")
-                        + Because("bare:script-conditional"),
+                        + Because(
+                        "assigned:script-conditional",
+                        "a binding behind a condition may not have run")
+                        + Because(
+                        "bare:script-conditional",
+                        "the nearest binding may not have run, so the value is not in the file"),
                     "steps[1].run"),
                 Report(yaml));
         }
@@ -3516,7 +3544,9 @@ public class WorkflowCrashDumpTests
         Assert.Equal(
             CannotTell(
                 "the command at $CONFIGURATION names no value this file spells"
-                    + Because("bare:unanswered"),
+                    + Because(
+                        "bare:unanswered",
+                        "no scope, runner name or earlier binding supplies it"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -3537,7 +3567,9 @@ public class WorkflowCrashDumpTests
         Assert.Equal(
             CannotTell(
                 "the command at $EXTRA_SUITE names no value this file spells"
-                    + Because("bare:unanswered"),
+                    + Because(
+                        "bare:unanswered",
+                        "no scope, runner name or earlier binding supplies it"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -3574,7 +3606,9 @@ public class WorkflowCrashDumpTests
         Assert.Equal(
             CannotTell(
                 "the command reads `matrix.cmd`, whose value is in a shape the gate does not read"
-                    + Because("expression:matrix-unreadable"),
+                    + Because(
+                        "expression:matrix-unreadable",
+                        "the matrix cell is in a shape the gate does not read"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -3657,8 +3691,12 @@ public class WorkflowCrashDumpTests
         Assert.Equal(
             CannotTell(
                 "the command reads `VERB`, whose binding the gate cannot read"
-                    + Because("assigned:script-unreadable")
-                    + Because("bare:script-unreadable"),
+                    + Because(
+                        "assigned:script-unreadable",
+                        "the shell rewrites the text, so the text is not the value")
+                    + Because(
+                        "bare:script-unreadable",
+                        "the binding's text is not the value the shell will produce"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -3772,7 +3810,9 @@ public class WorkflowCrashDumpTests
         Assert.Equal(
             CannotTell(
                 "the command at $PACKAGES names no value this file spells"
-                    + Because("bare:unanswered"),
+                    + Because(
+                        "bare:unanswered",
+                        "no scope, runner name or earlier binding supplies it"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -4175,11 +4215,23 @@ public class WorkflowCrashDumpTests
     /// longer had, and no report moved.
     /// </para>
     /// <para>
-    /// ACCEPTED LIMIT: this shows each reason arrives; it cannot show the
-    /// reason is the right one for its entry. Exchanging the wording of two
-    /// refusing entries leaves every test here green, because prose has no
-    /// second encoding to compare against. What is held is that a reason
-    /// exists, is unique, and is what the reader says when that entry refuses.
+    /// Both sides of THIS test come from the table, so it holds that each
+    /// reason arrives and not that the arriving sentence is the right one. The
+    /// independent encoding is the fixtures: <see cref="Because"/> spells the
+    /// form and the reason at the call site, so for the entries a fixture
+    /// reaches, the table and a hand-written expectation must agree.
+    /// <see cref="TheReasonsHeldByAnIndependentEncoding_AreCountedNotDescribed"/>
+    /// counts how many that is instead of describing it.
+    /// </para>
+    /// <para>
+    /// ACCEPTED LIMIT: a refusing entry no fixture reaches is held by this
+    /// test, by <see cref="EntriesSharingAReason_ShareAnArmOrASupplier"/>, and
+    /// by review. Two mutations were measured against that: exchanging the
+    /// reasons of <c>spliced:env</c> and <c>stripped:env</c>, and rewriting
+    /// every reason in the table to the letter <c>x</c>. Both are red — the
+    /// sharing rule names the colliding entries in each case — but neither is
+    /// red HERE, and a reason that is merely false rather than duplicated
+    /// would pass all three. Prose has no third encoding to compare against.
     /// </para>
     /// </remarks>
     [Fact]
@@ -4204,6 +4256,49 @@ public class WorkflowCrashDumpTests
                 form + " refuses without naming the entry that decided it. Its report was:\n"
                     + report);
         }
+    }
+
+    /// <summary>
+    /// How many refusing entries have their reason written down somewhere that
+    /// is not the table, counted against a floor rather than described.
+    /// </summary>
+    /// <remarks>
+    /// A fixture that spells the reason is the second encoding: the table can
+    /// then be edited and the fixture disagrees. This reads the fixtures out of
+    /// this file's own source, so removing one lowers the count and fails here
+    /// rather than quietly returning the field to prose. The floor moves up
+    /// when a fixture is added, never down without saying so.
+    /// </remarks>
+    [Fact]
+    public void TheReasonsHeldByAnIndependentEncoding_AreCountedNotDescribed()
+    {
+        const int Floor = 11;
+
+        var spelled = new Regex("Because\\(\\s*\"(?<form>[a-z:-]+)\"")
+            .Matches(TestsSource())
+            .Select(match => match.Groups["form"].Value)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(form => form, StringComparer.Ordinal)
+            .ToList();
+
+        var refusing = WorkflowCrashDumps.RecognizedCarriers
+            .Where(entry => entry.Value.Action == WorkflowCrashDumps.CarrierAction.Refuse)
+            .Select(entry => entry.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var stale = spelled.Where(form => !refusing.Contains(form)).ToList();
+
+        Assert.True(
+            stale.Count == 0,
+            "These fixtures spell a reason for a form that no longer refuses: "
+                + string.Join(", ", stale));
+
+        Assert.True(
+            spelled.Count >= Floor,
+            "Fewer refusing entries have their reason written outside the table than "
+                + "before. A reason held only by the table is held by review.\n"
+                + "floor: " + Floor + "\nheld: " + spelled.Count + " ("
+                + string.Join(", ", spelled) + ")\nrefusing entries: " + refusing.Count);
     }
 
     /// <summary>
