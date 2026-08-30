@@ -57,6 +57,41 @@ arrival checked against a vendored schema copy bounded by a digest, a key pin
 and an age bound (#846). The residual is bounded and stated on `WorkflowSchema`
 rather than implied — the copy is not GitHub's, and no refresh makes it so.
 
+That mechanism refuses keys, and a key was not the only way in. Which jobs the
+gate judges is taken from a walk of the job's own node graph rather than from
+the step keys the reader knows, and a `run:` value is matched as written AND
+with every reference the file spells substituted in — a matrix cell, an `env:`
+value, a literal assignment the script already made. The two are a union, so
+substitution can only add a command and never rewrite one away, which is the
+answer to a defect that arrived twice: a widening that narrowed. A `dotnet test`
+nested inside a step, or carried in behind `${{ matrix.cmd }}`, `$SUITE` or
+`${FLAG:+…}`, is therefore read or refused by name (#847), and the claim is
+about a `run:` value rather than about every way a job can run a command.
+
+What stays outside is not summarised, and that is the decision rather than an
+omission. Two summaries were tried and neither discriminated: "the command text
+is not in this file" is a property the refused class shares, and "who supplies
+the value" does not separate a shell-produced name from one a later step writes.
+`WorkflowCrashDumps.RecognizedCarriers` holds it as one entry per carrier arm
+and supplier instead, each saying what the gate does and why — the fifth
+population this gate has, and the one every carrier defect landed in while the
+other four, each pinned, were quiet. All three of its sides are derived: the
+arms from the reader's own patterns, the suppliers from the type that declares
+them, and what each pairing does from running the reader on a fixture that
+reaches it. The spellings each arm admits are derived too, from the operator
+sets the patterns are built out of, because a fixture that spells an arm one
+way witnesses one operator while the arm admits a dozen — which is how a pattern
+replacement sat in the set whose rule says the operator cannot add text.
+
+The step's `uses:` is the case with no owner to ask: an action writes
+`GITHUB_ENV` from code this repository does not hold, and refusing every action
+step would refuse every committed workflow, so the gate carries an account of
+the references a job may run before its last test step and reports any other as
+unaccounted-for. That account is the weakest claim either half makes, because no
+gate re-takes it — it was read once from each action's shipped bundle — and
+`WorkflowCrashDumps.AccountedActions` says so where a reader meets it, along
+with the three bounds a reader would otherwise assume away.
+
 Where the input space is a catalog this repository owns, no such refusal
 exists: a mutation operator cannot derive an edit for a fault class it has no
 operator for, and there is nothing to ask but judgement. That answer is an
@@ -183,4 +218,4 @@ inside, because the judgement half of a taxonomy has no owner above it to ask.
 What a gate can do is bound the POPULATION and say which half is which, and
 that is what the gate and these three paragraphs are.
 
-Refs #864, #865, #866, #846, #867, #755, #615, #608, #793.
+Refs #864, #865, #866, #846, #847, #867, #755, #615, #608, #793.
