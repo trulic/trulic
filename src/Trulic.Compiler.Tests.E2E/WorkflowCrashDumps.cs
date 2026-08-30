@@ -31,14 +31,21 @@ namespace Trulic.Compiler.Tests.E2E;
 /// tracked separately.
 /// </para>
 /// <para>
-/// <b>Not every carrier a job runs is refused.</b> A declined carrier is one
-/// the table names, with the reason on its entry, and which forms those are is
-/// <see cref="RecognizedCarriers"/>'s answer rather than a sentence here. This
-/// paragraph has twice carried a count of them and been wrong twice — once
-/// claiming none was silent, once claiming one was — so it carries none now:
-/// <c>WorkflowCrashDumpTests.TheCarrierForms_AreExactly</c> holds which forms
-/// exist and <c>EveryCarrierFormActsAsTheTableSays</c> holds what each does, so
-/// a decline arriving or leaving fails a test rather than ageing a sentence.
+/// <b>Not every carrier a job runs is refused, and a decline is SILENT.</b> A
+/// declined carrier is left as it stands, so a job whose command was behind one
+/// is not judged and no line is written: the report is empty and the job is
+/// gone from the gated set. That is what declining costs, and this paragraph
+/// used to name the forms without naming the price.
+/// </para>
+/// <para>
+/// Which forms those are is <see cref="RecognizedCarriers"/>'s answer rather
+/// than a sentence here. This paragraph has twice carried a count of them and
+/// been wrong twice — once claiming none was silent, once claiming one was — so
+/// it carries none now. <c>WorkflowCrashDumpTests.TheCarrierForms_AreExactly</c>
+/// holds which forms exist, <c>EveryCarrierFormActsAsTheTableSays</c> holds
+/// what each does, and <c>TheFormsThatCanHideACommand_AreExactly</c> pins and
+/// MEASURES the ones that go quiet, so a decline arriving or leaving fails a
+/// test rather than ageing a sentence.
 /// </para>
 /// <para>
 /// <b>What the reader accepts not seeing.</b> Two summaries have been tried
@@ -184,13 +191,31 @@ internal static class WorkflowCrashDumps
     /// one, which is what keeps the operand's command visible either way.
     /// Which spellings each arm admits is <see cref="Operators"/>'s to say.
     /// </remarks>
+    /// <summary>
+    /// The operator set each operated arm admits, by arm name.
+    /// </summary>
+    /// <remarks>
+    /// The pattern is built from this, so the pairing between an arm and its
+    /// spellings has one owner. A rule stated over an arm is stated against
+    /// this mapping too: <c>EveryOperatorAnArmAdmits_FollowsThatArmsRule</c>
+    /// ranges over these keys and fails by name on an arm with no rule, which
+    /// is the property <see cref="CarrierArms"/> already gives the arms
+    /// themselves.
+    /// </remarks>
+    public static readonly FrozenDictionary<string, FrozenSet<string>> ArmOperators =
+        new Dictionary<string, FrozenSet<string>>(StringComparer.Ordinal)
+        {
+            ["spliced"] = Operators.Splicing,
+            ["stripped"] = Operators.Stripping,
+        }.ToFrozenDictionary(StringComparer.Ordinal);
+
     private static readonly Regex Reference = new(
         @"\$\{\{(?<expression>[^}]*)\}\}"
         + @"|\$\{(?<braced>" + ShellName + @")\}"
-        + @"|\$\{(?<spliced>" + ShellName + @")(?:" + Alternation(Operators.Splicing)
-        + @")[^}]*\}"
-        + @"|\$\{(?<stripped>" + ShellName + @")(?:" + Alternation(Operators.Stripping)
-        + @")[^}]*\}"
+        + string.Concat(ArmOperators
+            .OrderBy(arm => arm.Key, StringComparer.Ordinal)
+            .Select(arm => @"|\$\{(?<" + arm.Key + ">" + ShellName + @")(?:"
+                + Alternation(arm.Value) + @")[^}]*\}"))
         + @"|\$(?<bare>" + ShellName + @")",
         RegexOptions.Compiled);
 
@@ -263,6 +288,19 @@ internal static class WorkflowCrashDumps
         /// </remarks>
         public static readonly FrozenSet<string> Guarding =
             new[] { "&&", "||" }.ToFrozenSet(StringComparer.Ordinal);
+
+        /// <summary>
+        /// The separator that ends a command and does NOT keep the same shell,
+        /// so a binding after it does not reach the parent.
+        /// </summary>
+        /// <remarks>
+        /// It is a separate set because it answers only one of the two
+        /// questions: it breaks a command, so
+        /// <see cref="WorkflowCrashDumps.CommandBreak"/> holds it, and it does
+        /// not carry a binding, so <c>ScriptBinder</c> does not.
+        /// </remarks>
+        public static readonly FrozenSet<string> Piping =
+            new[] { "|" }.ToFrozenSet(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -320,6 +358,53 @@ internal static class WorkflowCrashDumps
         + @"|(?:\s*(?:" + Alternation(Operators.Guarding) + @")\s*)?"
         + @"\bfor\s+(?<bound>[A-Za-z_][A-Za-z0-9_]*)\s+in\s+([^;&|\r\n]*?)(?=[;&|\r\n]|$)",
         RegexOptions.Compiled | RegexOptions.Multiline);
+
+    /// <summary>
+    /// Where one command ends and the next begins: a line break, or a
+    /// separator from any of the three sets that end a command.
+    /// </summary>
+    private static readonly Regex CommandBreak = new(
+        @"[\r\n]+|\s*(?:" + Alternation(Operators.Guarding) + @"|"
+        + Alternation(Operators.Sequencing) + @"|" + Alternation(Operators.Piping)
+        + @")\s*", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The one command a carrier at this position sits in, trimmed.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Asked so a name with several candidate values can be told from a name
+    /// spliced into a longer command. The question used to be asked of the
+    /// WHOLE script — <c>match.Length != script.Trim().Length</c> — so one
+    /// unrelated line above the command made the reference stop being the
+    /// command, and the job left the gated set with nothing said. A script is
+    /// not a command, and a two-line script is the ordinary case.
+    /// </para>
+    /// <para>
+    /// The separators come from <see cref="Operators"/>, so a spelling added
+    /// there ends a command here on the same day.
+    /// </para>
+    /// </remarks>
+    private static string CommandAround(string script, int index, int length)
+    {
+        var start = 0;
+        var end = script.Length;
+
+        foreach (Match separator in CommandBreak.Matches(script))
+        {
+            if (separator.Index + separator.Length <= index)
+            {
+                start = separator.Index + separator.Length;
+            }
+            else if (separator.Index >= index + length)
+            {
+                end = separator.Index;
+                break;
+            }
+        }
+
+        return script[start..end].Trim();
+    }
 
     /// <summary>
     /// Whether a binding sits behind a guard, read off the separator the binder
@@ -978,6 +1063,32 @@ internal static class WorkflowCrashDumps
     }
 
     /// <summary>What the gate does about one carrier form, and why.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A DECLINE IS SILENT, and that is what it costs.</b> The carrier is
+    /// left as it stands, so if the value behind it was a test command the job
+    /// is not judged, no line is written, and the report is empty with the job
+    /// gone from the gated set. The table said which forms decline; nothing
+    /// said what declining does, and a reader met the list without meeting the
+    /// price.
+    /// </para>
+    /// <para>
+    /// Which forms those are is not a sentence here.
+    /// <c>WorkflowCrashDumpTests.TheFormsThatCanHideACommand_AreExactly</c>
+    /// pins the set and MEASURES it — a form whose probe leaves no gated job
+    /// hides a command, whatever any label says — and it holds the relation
+    /// this reader currently has: <b>a form hides a command exactly when it
+    /// declines</b>. That is a property of <c>Substitute</c> rather than a
+    /// coincidence, since a read substitutes the command in and a refusal names
+    /// the job, so a carrying field would be a copy of <c>Action</c>.
+    /// </para>
+    /// <para>
+    /// Had that pin existed while <c>/</c> sat in the stripping set,
+    /// <c>stripped:runner</c> would have been on it, and a reviewer would have
+    /// had to answer why a declining runner name was allowed to swallow a
+    /// command. It cost three rounds to find instead.
+    /// </para>
+    /// </remarks>
     public sealed record CarrierDisposition(CarrierAction Action, string Reason);
 
     private static CarrierDisposition Reads(string reason) => new(CarrierAction.Read, reason);
@@ -1872,12 +1983,15 @@ internal static class WorkflowCrashDumps
                 var (arm, supplier, value, detail) = Carrier(match, env, matrix, binders);
 
                 // A name with several candidate values is read only when it IS
-                // the command. Spliced into a longer one, matching the joined
-                // candidates would ask whether the command runs with all of
-                // them at once, which is a question nobody asked.
+                // the command it sits in. Spliced into a longer one, matching
+                // the joined candidates would ask whether the command runs with
+                // all of them at once, which is a question nobody asked.
                 if (value is not null
                     && value.Contains(CandidateSeparator, StringComparison.Ordinal)
-                    && match.Length != script.Trim().Length)
+                    && !string.Equals(
+                        match.Value,
+                        CommandAround(script, match.Index, match.Length),
+                        StringComparison.Ordinal))
                 {
                     supplier = Suppliers.ManyValuesInPart;
                     value = null;

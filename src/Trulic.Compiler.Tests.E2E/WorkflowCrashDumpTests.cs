@@ -326,6 +326,14 @@ public class WorkflowCrashDumpTests
             ["ABindingBehindEveryGuardingSeparator_IsRefused", "ABindingAfterEverySequencingSeparator_IsRead"],
         ["ScriptConditional"] =
             ["ABindingBehindEveryGuardingSeparator_IsRefused", "TheSuppliersTheReaderCanReach_AreExactly"],
+        ["ArmOperators"] =
+            ["EveryOperatorAnArmAdmits_FollowsThatArmsRule", "AReplacementExpansion_IsRefused"],
+        ["Piping"] =
+            ["AMatrixKeyWithSeveralValues_IsStillReadWithAnotherCommandInTheScript", "NoOperatorBelongsToTwoSets"],
+        ["CommandBreak"] =
+            ["AMatrixKeyWithSeveralValues_IsStillReadWithAnotherCommandInTheScript", "ANameWithSeveralValuesSplicedIntoACommand_IsDeclined"],
+        ["CommandAround"] =
+            ["AMatrixKeyWithSeveralValues_IsStillReadWithAnotherCommandInTheScript", "ANameWithSeveralValuesSplicedIntoACommand_IsDeclined"],
         ["WorkflowDirectory"] =
             ["AJobThatCallsAWorkflowInThisDirectory_IsNotRefused", "AJobThatCallsAWorkflowElsewhere_IsRefused"],
         ["WorkflowExtensions"] =
@@ -3198,6 +3206,63 @@ public class WorkflowCrashDumpTests
     /// matrix key can take are joined by a separator of their own, so a marker
     /// in expanded text still means one thing.
     /// </summary>
+    /// <summary>
+    /// The several-values question is about the command the carrier sits in,
+    /// not about the script. A second line in the script does not stop the
+    /// reference being the whole of its own command.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The reader asked <c>match.Length != script.Trim().Length</c>, so
+    /// <c>echo starting</c> on a line above turned a read into a decline and
+    /// the job left the gated set with nothing said. One unrelated line, and a
+    /// two-line script is the ordinary case rather than an exotic one.
+    /// </para>
+    /// <para>
+    /// Both halves are here because the discriminator has to keep working:
+    /// spliced into a longer command the same matrix key still declines,
+    /// whether or not another line precedes it.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void AMatrixKeyWithSeveralValues_IsStillReadWithAnotherCommandInTheScript()
+    {
+        var yaml = TestCommandFrom(
+            "    strategy:\n      matrix:\n        cmd:\n"
+                + "          - dotnet build src/A/A.csproj\n"
+                + "          - dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: |\n          echo starting\n          ${{ matrix.cmd }}\n");
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+
+        var spliced = TestCommandFrom(
+            "    strategy:\n      matrix:\n        verb:\n"
+                + "          - build\n          - test\n",
+            "        run: |\n          echo starting\n"
+                + "          dotnet ${{ matrix.verb }} src/A/A.csproj\n");
+
+        Assert.Empty(WorkflowCrashDumps.GatedJobs([("ci.yml", spliced)]));
+    }
+
+    /// <summary>
+    /// The same question asked of a command that shares its line with another.
+    /// A separator ends a command, so the carrier after one is the whole of
+    /// what follows it.
+    /// </summary>
+    [Fact]
+    public void AMatrixKeyWithSeveralValues_IsStillReadAfterASeparator()
+    {
+        var yaml = TestCommandFrom(
+            "    strategy:\n      matrix:\n        cmd:\n"
+                + "          - dotnet build src/A/A.csproj\n"
+                + "          - dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: echo starting; ${{ matrix.cmd }}\n");
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
     [Fact]
     public void AMatrixKeyWithSeveralValues_IsStillRead()
     {
@@ -4084,13 +4149,14 @@ public class WorkflowCrashDumpTests
         _ => "${{ env." + name + " }}",
     };
 
-    /// <summary>The operator spellings one arm admits, read off the reader.</summary>
-    private static string[] OperatorsFor(string arm) => arm switch
-    {
-        "spliced" => [.. WorkflowCrashDumps.Operators.Splicing],
-        "stripped" => [.. WorkflowCrashDumps.Operators.Stripping],
-        _ => [""],
-    };
+    /// <summary>
+    /// The operator spellings one arm admits, read off the reader's own pairing
+    /// rather than from a switch here that could pair them differently.
+    /// </summary>
+    private static string[] OperatorsFor(string arm) =>
+        WorkflowCrashDumps.ArmOperators.TryGetValue(arm, out var operators)
+            ? [.. operators]
+            : [""];
 
     /// <summary>
     /// One fixture that reaches exactly one arm-and-supplier pairing. The arms
@@ -4288,17 +4354,39 @@ public class WorkflowCrashDumpTests
     [Fact]
     public void EveryOperatorAnArmAdmits_FollowsThatArmsRule()
     {
-        foreach (var arm in (string[])["spliced", "stripped"])
+        // The exception each operated arm has, stated here rather than computed
+        // from the arm under test. `spliced` has none, because the operand is
+        // arbitrary text. `stripped` declines the runner's own names, because
+        // the operator can only shorten what the runner set. Writing this as
+        // `arm == "stripped" ? …` made the expectation follow whichever arm the
+        // loop reached, so the cross witnessed its own consistency.
+        var exceptions = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
+            ["spliced"] = [],
+            ["stripped"] = [WorkflowCrashDumps.Suppliers.Runner],
+        };
+
+        var unruled = WorkflowCrashDumps.ArmOperators.Keys
+            .Where(arm => !exceptions.ContainsKey(arm))
+            .OrderBy(arm => arm, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            unruled.Count == 0,
+            "These operated arms admit operators and no rule here says what they do "
+                + "with them: " + string.Join(", ", unruled)
+                + ". An arm whose rule is unstated is an arm nothing crosses.");
+
+        foreach (var (arm, declining) in exceptions)
+        {
+            Assert.Contains(arm, WorkflowCrashDumps.ArmOperators.Keys);
             Assert.NotEmpty(OperatorsFor(arm));
 
             foreach (var spelling in OperatorsFor(arm))
             {
                 foreach (var supplier in SuppliersFor(arm))
                 {
-                    var expected = arm.Equals("stripped", StringComparison.Ordinal)
-                        && supplier.Equals(
-                            WorkflowCrashDumps.Suppliers.Runner, StringComparison.Ordinal)
+                    var expected = declining.Contains(supplier, StringComparer.Ordinal)
                         ? "Decline"
                         : "Refuse";
 
@@ -4307,6 +4395,171 @@ public class WorkflowCrashDumpTests
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The operator sets hold exactly these spellings.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Both sides of this pin are hand-written, and that is the decision
+    /// rather than an oversight.</b> The arms are built from these sets and the
+    /// fixtures read the sets back, so
+    /// <see cref="EveryOperatorAnArmAdmits_FollowsThatArmsRule"/> ranges over
+    /// what the set DECLARES and the pattern admits exactly that — declared and
+    /// admitted coincide by construction. That is what made <c>/</c>'s repair
+    /// work, and it is exactly why membership became unwitnessed: the gap moved
+    /// from pattern-versus-fixtures to sets-versus-bash.
+    /// </para>
+    /// <para>
+    /// <b>ACCEPTED LIMIT: this does not hold that the sets are right about
+    /// bash.</b> There is no bash grammar in this repository to derive from and
+    /// none is invented here. What it holds is that membership cannot move
+    /// without a reviewer editing a list that says what each set means.
+    /// </para>
+    /// <para>
+    /// The measured instance: <c>${NAME@P}</c> is refused today, by the grammar
+    /// backstop, because <c>@</c> is in no set. Adding <c>@</c> to the stripping
+    /// set leaves every other test in this class green while
+    /// <c>dotnet ${GITHUB_REF_NAME@P} …</c> stops being a named refusal — the
+    /// set would be claiming that a transformation can only shorten or recase,
+    /// which is false. After this pin, that edit fails here.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void TheOperatorSets_AreExactly()
+    {
+        var expected = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            // Can emit text from the operand, so the result can carry a command
+            // the reader never read.
+            ["Splicing"] = ["+", "-", "/", "//", "/#", "/%", ":+", ":-", ":=", ":?", "=", "?"],
+
+            // Can only shorten the value or recase it, so nothing the reader
+            // has not already read can appear.
+            ["Stripping"] = [",", ",,", "#", "##", "%", "%%", "^", "^^"],
+
+            // End a command, keep the same shell, and always run what follows.
+            ["Sequencing"] = ["&", ";"],
+
+            // End a command, keep the same shell, and run what follows only on
+            // another command's exit status.
+            ["Guarding"] = ["&&", "||"],
+
+            // Ends a command and does not keep the same shell.
+            ["Piping"] = ["|"],
+        };
+
+        var declared = OperatorSets();
+
+        Assert.True(
+            expected.Keys.OrderBy(name => name, StringComparer.Ordinal).SequenceEqual(
+                declared.Keys.OrderBy(name => name, StringComparer.Ordinal),
+                StringComparer.Ordinal),
+            "The reader declares a different set of operator sets than this pin names.\n"
+                + "pinned: "
+                + string.Join(", ", expected.Keys.OrderBy(n => n, StringComparer.Ordinal))
+                + "\ndeclared: "
+                + string.Join(", ", declared.Keys.OrderBy(n => n, StringComparer.Ordinal)));
+
+        foreach (var (name, spellings) in expected)
+        {
+            var actual = declared[name].OrderBy(spelling => spelling, StringComparer.Ordinal);
+
+            Assert.True(
+                spellings.OrderBy(spelling => spelling, StringComparer.Ordinal)
+                    .SequenceEqual(actual, StringComparer.Ordinal),
+                "Operators." + name + " no longer holds what this pin says it holds. A "
+                    + "spelling added here is a claim about what bash does with it, and "
+                    + "nothing else in this class can contradict that claim.\n"
+                    + "pinned: " + string.Join(" ", spellings) + "\n"
+                    + "declared: " + string.Join(" ", declared[name]));
+        }
+    }
+
+    /// <summary>The reader's operator sets, by the name each is declared under.</summary>
+    private static Dictionary<string, IReadOnlyCollection<string>> OperatorSets() =>
+        typeof(WorkflowCrashDumps.Operators)
+            .GetFields(
+                System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.Static)
+            .ToDictionary(
+                field => field.Name,
+                field => (IReadOnlyCollection<string>)field.GetValue(null)!,
+                StringComparer.Ordinal);
+
+    /// <summary>
+    /// Every form that can take a job out of the gated set with nothing said,
+    /// pinned exactly and measured rather than believed.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A decline leaves the carrier as it stands. If the value behind it was a
+    /// test command, the job is not judged and no line is written — the report
+    /// is empty and the job is gone. These are the cells the refusal
+    /// differential calls <i>census only</i>, and this is where their cost is
+    /// stated rather than left to a table in a pull request.
+    /// </para>
+    /// <para>
+    /// The measurement is the point: a form whose probe leaves no gated job
+    /// hides a command whether or not any label says so. Had this pin existed
+    /// while <c>/</c> was in the stripping set, <c>stripped:runner</c> would
+    /// have been on it, and a reviewer would have had to answer why a declining
+    /// runner name was allowed to swallow a command.
+    /// </para>
+    /// <para>
+    /// A flag on <c>CarrierDisposition</c> was the other way to hold this, and
+    /// it was measured before it was declined: the set is EXACTLY the declining
+    /// forms, so the flag would have been a copy of <c>Action</c> — the inert
+    /// second encoding this class has twice removed. The relation is asserted
+    /// below instead, so it fails if it ever stops being true.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void TheFormsThatCanHideACommand_AreExactly()
+    {
+        string[] expected =
+        [
+            "assigned:script-produced", "bare:many-values-in-part", "bare:runner",
+            "bare:script-produced", "bound:script-produced", "braced:many-values-in-part",
+            "braced:runner", "braced:script-produced", "expression:many-values-in-part",
+            "expression:runtime", "stripped:runner",
+        ];
+
+        var measured = WorkflowCrashDumps.RecognizedCarriers.Keys
+            .Where(form =>
+            {
+                var parts = form.Split(':', 2);
+
+                return WorkflowCrashDumps.GatedJobs(
+                    [("ci.yml", CarrierProbe(parts[0], parts[1]))]).Count == 0;
+            })
+            .OrderBy(form => form, StringComparer.Ordinal)
+            .ToList();
+
+        var declining = WorkflowCrashDumps.RecognizedCarriers
+            .Where(entry => entry.Value.Action == WorkflowCrashDumps.CarrierAction.Decline)
+            .Select(entry => entry.Key)
+            .OrderBy(form => form, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            expected.SequenceEqual(measured, StringComparer.Ordinal),
+            "A different set of forms takes a job out of the gated set with nothing said "
+                + "than this pin names. That set is the cost of declining, so it is named "
+                + "here rather than counted in a pull request.\n"
+                + "pinned: " + string.Join(", ", expected) + "\n"
+                + "measured: " + string.Join(", ", measured));
+
+        Assert.True(
+            expected.SequenceEqual(declining, StringComparer.Ordinal),
+            "A form now hides a command without declining, or declines without hiding "
+                + "one. Both were true of every entry when this was written, which is why "
+                + "no separate flag carries it: a read substitutes the command in and a "
+                + "refusal names the job, so only a decline can be silent. Say here what "
+                + "changed in Substitute.\n"
+                + "hiding: " + string.Join(", ", expected) + "\n"
+                + "declining: " + string.Join(", ", declining));
     }
 
     /// <summary>
@@ -4324,16 +4577,9 @@ public class WorkflowCrashDumpTests
     [Fact]
     public void NoOperatorBelongsToTwoSets()
     {
-        var sets = typeof(WorkflowCrashDumps.Operators)
-            .GetFields(
-                System.Reflection.BindingFlags.Public
-                    | System.Reflection.BindingFlags.Static)
-            .ToDictionary(
-                field => field.Name,
-                field => (IReadOnlyCollection<string>)field.GetValue(null)!,
-                StringComparer.Ordinal);
+        var sets = OperatorSets();
 
-        Assert.True(sets.Count >= 4, "The reader declares fewer operator sets than it did.");
+        Assert.True(sets.Count >= 5, "The reader declares fewer operator sets than it did.");
 
         foreach (var (leftName, left) in sets)
         {
