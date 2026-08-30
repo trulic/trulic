@@ -135,11 +135,14 @@ public static class ScalarSlotFit
     };
 
     /// <summary>
-    /// The indefinite article a governed name takes. Vowel-initial except
-    /// <c>U</c>, which every name here starts a consonant SOUND with —
-    /// <c>Uuid</c> is read letter by letter, so "a Uuid".
+    /// The indefinite article a governed name takes — the single owner of that
+    /// question, which every site rendering one of these names in prose must
+    /// read. Vowel-initial except <c>U</c>, which every name here starts a
+    /// consonant SOUND with — <c>Uuid</c> is read letter by letter, so "a
+    /// Uuid". Public because a diagnostic's LEAD-IN spells an article too, and
+    /// a site that hard-codes one contradicts the remedy in the same sentence.
     /// </summary>
-    private static string A(string name) =>
+    public static string A(string name) =>
         name.Length > 0 && "AEIO".IndexOf(name[0]) >= 0 ? "an" : "a";
 
     /// <summary>

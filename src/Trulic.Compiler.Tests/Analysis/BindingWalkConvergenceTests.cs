@@ -276,6 +276,16 @@ public class BindingWalkConvergenceTests
         var binders = ExpressionTypes.ArmBoundNames(arm.Pattern).ToList();
         var read = ReturnedName(arm.Body);
 
+        // The fixture collides `v` with a PARAMETER, so a rename is owed. Ask
+        // for it first: `binders.Contains(read)` is trivially true when
+        // nothing was renamed at all, so on its own it cannot express the one
+        // state this fixture exists to produce.
+        Assert.True(
+            !string.Equals(read, "v", StringComparison.Ordinal),
+            $"The `{form}` arm binds `v`, which the emitted method already takes as a "
+            + "C# parameter. Nothing was renamed, so the arm's local collides (CS0136) — "
+            + "the defect this renamer exists to prevent.");
+
         Assert.True(
             binders.Contains(read, StringComparer.Ordinal),
             $"The `{form}` arm pattern `{pattern}` had its body's use of the payload "
@@ -488,8 +498,8 @@ public class BindingWalkConvergenceTests
     /// The scope comes from <see cref="DivisionGuardAnalyzer.WalkScopeFor"/>,
     /// the analyzer's own — not a copy of it. A copy is what this gate held
     /// first, and it could not fail when the rule it names changed: deleting
-    /// the <c>self</c> seeding from the analyzer left this green and all 6374
-    /// unit tests with it.
+    /// the <c>self</c> seeding from the analyzer leaves this green, and the
+    /// probe corpus is the only thing that catches it.
     /// </para>
     /// <para>
     /// EVALUATED divisions, which is the whole of what this rule asks the

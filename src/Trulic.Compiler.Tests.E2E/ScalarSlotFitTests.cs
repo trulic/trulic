@@ -825,28 +825,73 @@ public class ScalarSlotFitTests
     [Fact]
     public void EveryArticleTheRemedyPrints_MatchesTheOneItsNameTakes()
     {
-        var introduced = new Regex(@"\b(an?) `([A-Za-z0-9]+)`", RegexOptions.None);
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var value in OperandTypeGrid.Names)
         foreach (var slot in OperandTypeGrid.Names)
         {
-            var remedy = ScalarSlotFit.Remedy(value, slot);
-            foreach (Match match in introduced.Matches(remedy))
-            {
-                var (article, name) = (match.Groups[1].Value, match.Groups[2].Value);
-
-                // The remedy also spells language keywords in backticks
-                // ("a `let` takes an annotation"); the axis here is type names.
-                if (!ArticleByName.TryGetValue(name, out var want)) continue;
-
-                Assert.True(
-                    string.Equals(article, want, StringComparison.Ordinal),
-                    $"`{value}`/`{slot}`: `{name}` takes \"{want}\", printed \"{article}\".");
-                seen.Add(name);
-            }
+            AssertArticles(ScalarSlotFit.Remedy(value, slot), $"`{value}`/`{slot}`", seen);
         }
 
+        Assert.Equal(
+            ArticleByName.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList(),
+            seen.OrderBy(n => n, StringComparer.Ordinal).ToList());
+    }
+
+    private static readonly Regex ArticleIntroducingAName =
+        new Regex(@"\b(an?) `([A-Za-z0-9]+)`", RegexOptions.None);
+
+    /// <summary>
+    /// Every article <paramref name="text"/> puts before a governed type name
+    /// agrees with <see cref="ArticleByName"/>. A backticked word that is not
+    /// a governed name passes through — the prose also spells language
+    /// keywords that way ("a `let` takes an annotation").
+    /// </summary>
+    private static void AssertArticles(string text, string where, HashSet<string> seen)
+    {
+        foreach (Match match in ArticleIntroducingAName.Matches(text))
+        {
+            var (article, name) = (match.Groups[1].Value, match.Groups[2].Value);
+            if (!ArticleByName.TryGetValue(name, out var want)) continue;
+
+            Assert.True(
+                string.Equals(article, want, StringComparison.Ordinal),
+                $"{where}: `{name}` takes \"{want}\", printed \"{article}\".\n{text}");
+            seen.Add(name);
+        }
+    }
+
+    /// <summary>
+    /// The same rule over the WHOLE rendered diagnostic rather than the remedy
+    /// fragment. `TRULIC2115` builds one sentence from two pieces — a lead-in
+    /// naming the value's type and <see cref="ScalarSlotFit.Remedy"/> — and a
+    /// gate that reads only the second cannot see the first disagreeing with
+    /// it inside the same sentence, which is how one shipped saying
+    /// "a `Integer` … an `Integer`".
+    /// </summary>
+    [Fact]
+    public void EveryArticleTheSlotDiagnostic_Renders_MatchesTheOneItsNameTakes()
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var value in OperandTypeGrid.Names)
+        foreach (var slot in OperandTypeGrid.Names)
+        {
+            if (ScalarSlotFit.Accepts(value, slot)) continue;
+
+            var refusals = Diagnostics($$"""
+                module Test.Slot
+                pure Narrow(n: {{value}}): {{slot}} { return n; }
+                """)
+                .Where(d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch)
+                .ToList();
+
+            foreach (var d in refusals)
+                AssertArticles(d.Message, $"TRULIC2115 `{value}`/`{slot}`", seen);
+        }
+
+        // Not vacuous: a rule change that stops this diagnostic rendering would
+        // otherwise leave an empty loop passing.
         Assert.Equal(
             ArticleByName.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList(),
             seen.OrderBy(n => n, StringComparer.Ordinal).ToList());

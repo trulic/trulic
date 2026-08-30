@@ -75,7 +75,7 @@ public static class DivisionGuardAnalyzer
         var current = new List<AstNode>(facts);
         foreach (var stmt in block.Statements)
         {
-            WalkStatement(stmt, current, diagnostics, divisors);
+            _ = WalkStatement(stmt, current, diagnostics, divisors);
 
             // An early-return guard establishes its negation for everything after
             // it: once `if d == 0 { reject }` has run, the rest of the block only
@@ -88,7 +88,13 @@ public static class DivisionGuardAnalyzer
             WalkExpr(block.TrailingExpr, current, diagnostics, divisors);
     }
 
-    private static void WalkStatement(
+    /// <summary>
+    /// Walk one statement, and report whether this is a form that carries
+    /// facts. FALSE rather than a silent skip: a statement kind added to the
+    /// language reaches the generic child descent instead of vanishing, which
+    /// costs the narrowing but never a division.
+    /// </summary>
+    private static bool WalkStatement(
         AstNode stmt, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, DivisorTypes divisors)
     {
         switch (stmt)
@@ -114,10 +120,10 @@ public static class DivisionGuardAnalyzer
                 if (ifs.ElseBlock is { } elseBlock)
                     WalkBlock(elseBlock, Concat(facts, FactsOfNegated(ifs.Condition)), diagnostics, divisors);
                 break;
-            // The statement set is closed; every form is handled above. A future
-            // statement kind carrying an expression must be added here so its
-            // divisions are checked.
+            default:
+                return false;
         }
+        return true;
     }
 
     private static void WalkExpr(
@@ -141,7 +147,18 @@ public static class DivisionGuardAnalyzer
                 WalkExpr(ife.ThenBranch, Concat(facts, FactsOf(ife.Condition)), diagnostics, divisors);
                 WalkExpr(ife.ElseBranch, Concat(facts, FactsOfNegated(ife.Condition)), diagnostics, divisors);
                 break;
+            // A match arm's body and a table row's result are STATEMENTS, and
+            // they reach this walk as evaluated children. Route them back to
+            // the statement walk: the facts a guard establishes — an early
+            // return, an if/else branch — live there and nowhere else, so
+            // descending them as plain expressions loses every guard written
+            // inside an arm and demands one the author has already written.
+            case Block block:
+                WalkBlock(block, facts, diagnostics, divisors);
+                break;
             default:
+                if (WalkStatement(node, facts, diagnostics, divisors))
+                    break;
                 foreach (var child in AstWalk.EvaluatedChildren(node))
                     WalkExpr(child, facts, diagnostics, divisors);
                 foreach (var pattern in AstWalk.PatternChildren(node))
@@ -223,6 +240,11 @@ public static class DivisionGuardAnalyzer
         });
     }
 
+    /// <summary>The binder's answer at one division: which names it rebinds
+    /// there, and the type it gives them.</summary>
+    private readonly record struct SiteBinders(
+        ISet<string> Rebound, IReadOnlyDictionary<string, string> Types);
+
     /// <summary>
     /// What the binder knows AT each division, so a bare divisor name is read
     /// where it is written. The decline below asserts a positive claim — this
@@ -253,11 +275,6 @@ public static class DivisionGuardAnalyzer
     /// `probes/789-divisor-shadowed-by-an-arm-binder` pins the reachable one.
     /// </para>
     /// </summary>
-    /// <summary>The binder's answer at one division: which names it rebinds
-    /// there, and the type it gives them.</summary>
-    private readonly record struct SiteBinders(
-        ISet<string> Rebound, IReadOnlyDictionary<string, string> Types);
-
     private readonly record struct DivisorTypes(
         IReadOnlyDictionary<string, string> Parameters,
         IReadOnlyDictionary<AstNode, SiteBinders> At)
@@ -268,13 +285,9 @@ public static class DivisionGuardAnalyzer
             foreach (var param in func.Params)
                 parameters[param.Name] = param.Type.Name;
 
-            // Keyed by the NODE. A `SourceLocation` cannot key this: a chained
-            // `a / b / c` starts both its divisions at the same token, so the
-            // two carry the SAME line/column and the second write won. They
-            // shared a scope, which is why nothing failed. Reference identity
-            // rather than the record's value equality is belt-and-braces —
-            // distinct divisions differ by their operands, so value equality
-            // would not coalesce them either.
+            // Keyed by the NODE, and by reference. A `SourceLocation` cannot
+            // key this: a chained `a / b / c` starts both its divisions at the
+            // same token, so the two carry the same line and column.
             var at = new Dictionary<AstNode, SiteBinders>(ByIdentity.Instance);
             foreach (var site in BoundSites.Collect(body, WalkScopeFor(func), analysis, [], IsDivision))
                 at[site.Node] = new SiteBinders(site.Binders, site.Scope);
@@ -345,7 +358,7 @@ public static class DivisionGuardAnalyzer
     /// <para>
     /// Internal because the convergence gate crosses the walks under THIS
     /// scope. A gate holding its own copy of the rule cannot fail when the
-    /// rule here changes, which is what a copy of it did.
+    /// rule here changes.
     /// </para>
     /// </summary>
     internal static IReadOnlyDictionary<string, string> WalkScopeFor(FunctionDecl func)

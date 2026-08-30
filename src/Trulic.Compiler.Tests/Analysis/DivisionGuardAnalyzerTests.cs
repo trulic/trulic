@@ -505,6 +505,72 @@ public class DivisionGuardAnalyzerTests
     }
 
     /// <summary>
+    /// WHERE a guard can be written for a divisor a binder rebinds. Requiring
+    /// a guard only helps if the author can then satisfy it, and the decline
+    /// this rule replaced covered every one of these positions — so each is
+    /// crossed against the guard spellings it admits, rather than trusted.
+    /// <para>
+    /// Clean is the DEFAULT, and each unsatisfiable position is listed against
+    /// the issue that explains it. A position that stops admitting a guard
+    /// therefore fails here instead of being absorbed.
+    /// </para>
+    /// <para>
+    /// The fact walk reaches these at all only because a match arm's body is
+    /// routed back to it. Reached as a plain expression, every guard written
+    /// inside an arm was invisible and the rule demanded one the author had
+    /// already written.
+    /// </para>
+    /// </summary>
+    public static TheoryData<string, bool, string> GuardPositions()
+    {
+        var data = new TheoryData<string, bool, string>();
+        // position id, is the guard honoured, the arm/lambda text
+        data.Add("arm-block-early-return", true,
+            "R(b) => { if (b == 0.0) { return 0.0; } return a / b; }");
+        data.Add("arm-block-then-branch", true,
+            "R(b) => { if (b != 0.0) { return a / b; } return 0.0; }");
+        data.Add("arm-when-clause", false,          // #884 — `when` is not read as a fact
+            "R(b) when b != 0.0 => return a / b");
+        data.Add("arm-expression-no-guard", false,  // no guard written: the report is correct
+            "R(b) => return a / b");
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(GuardPositions))]
+    public void AReboundDivisor_TakesAGuardWhereOneCanBeWritten(
+        string position, bool honoured, string arm)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Div
+            union P {
+              R(A: Decimal)
+              M
+            }
+            pure Ratio(a: Decimal, b: DateTime, p: P): Decimal
+            {
+              match p {
+                {{arm}}
+                M => return 0.0
+              };
+            }
+            """);
+
+        if (honoured)
+        {
+            Assert.True(diagnostics.Count == 0,
+                $"The `{position}` guard proves `b` non-zero where it is divided, so no "
+                + "diagnostic is owed. The fact walk is not reading it:\n"
+                + string.Join("\n", diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+            return;
+        }
+
+        Assert.Equal(
+            DiagnosticCodes.DivisionByZeroNotGuarded,
+            Assert.Single(diagnostics).Code);
+    }
+
+    /// <summary>
     /// The rebind is read for its TYPE, not merely counted. A binder that
     /// replaces a governed non-numeric parameter with another governed
     /// non-numeric leaves the guard just as unwritable as the parameter did —
@@ -533,9 +599,11 @@ public class DivisionGuardAnalyzerTests
     /// <summary>
     /// A declared <c>self</c> is a PARAMETER, and the walk seeds it into the
     /// base scope so <c>SelfFieldNormalizer</c>'s contract holds. That seed
-    /// reaches every site's binder set, where reading it as a rebind would
-    /// make <c>self</c> shadow itself and demand a guard over a type that
-    /// cannot carry one. The seed is subtracted back out for exactly this.
+    /// reaches every site's binder set, so <c>self</c> reads as bound
+    /// everywhere — and the typed half of the answer is what keeps that
+    /// harmless, since the seed carries <c>self</c>'s declared type into the
+    /// same scope. Reading the binder set alone would make <c>self</c> shadow
+    /// itself and demand a guard over a type that cannot carry one.
     /// </summary>
     [Fact]
     public void ASelfParameterDivisor_IsNotReadAsReboundByItsOwnSeed()
