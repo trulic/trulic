@@ -1,0 +1,22 @@
+module Probe
+
+// A GAP, committed so it cannot go quiet: `compile check` accepts this module
+// and the host then refuses it — "Operator '+' cannot be applied to operands
+// of type 'DateTime' and 'int'".
+//
+// `ExtendWithArmBindings` types an arm's payload through
+// `MatchArmSubsumption.VariantName`, which has no case for `Some(x)`, so it
+// returns before the payload is typed. The enclosing `v: Integer` is left
+// standing in the arm's scope, `v + 1` reads as numeric, and the emitted C#
+// applies it to the `DateTime` the payload actually holds.
+//
+// Not this rule's to close: the repair is in a different owner's early return.
+pure Shift(v: Integer, o: Option<DateTime>): Integer
+  verify "some" { (1, Some(DateTime("2026-01-01T09:30"))) == 2 }
+  verify "none" { (1, None) == 0 }
+{
+  return match o {
+    Some(v) => v + 1
+    None => 0
+  };
+}

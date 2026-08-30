@@ -228,6 +228,97 @@ public class BindingWalkConvergenceTests
     }
 
     /// <summary>
+    /// The SAME spellings, crossed against the shadow renamer — a FOURTH
+    /// reader of what an arm pattern binds, and the only one that must rewrite
+    /// the binder rather than merely report it. It decides a rename from
+    /// <c>ExpressionTypes.ArmBoundNames</c> and then rewrites the pattern from
+    /// its own switch, so a spelling one knows and the other does not renames
+    /// the arm body's USES and leaves the binder alone: the emitted C# then
+    /// declares one name and reads another.
+    /// <para>
+    /// Sharing <see cref="ArmPatternSpellings"/> is the point — a spelling
+    /// added there crosses this reader too, rather than needing to be
+    /// remembered here.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ArmPatternSpellings))]
+    public void EveryArmPatternSpelling_RenamesItsBinderWithItsUses(
+        string form, string subject, string pattern)
+    {
+        var other = string.Equals(subject, "Wrapper", StringComparison.Ordinal)
+            ? "Empty"
+            : "None";
+        // `v` is also a PARAMETER, so the arm binder collides with the emitted
+        // method's own C# parameter and the renamer must act.
+        var module = TrulicParser.Parse($$"""
+            module Test.ArmRename
+
+            union Wrapper {
+              Wrapped(V: Decimal)
+              Empty
+            }
+
+            pure Read(v: Decimal, w: {{subject}}): Decimal
+            {
+              match w {
+                {{pattern}} => {
+                  return v;
+                }
+                {{other}} => return 0.0
+              };
+            }
+            """);
+
+        var fn = MatchBindingShadowRenamer.RewriteModule(module)
+            .Declarations.OfType<FunctionDecl>().Single();
+        var arm = FirstArm(fn.Body!);
+        var binders = ExpressionTypes.ArmBoundNames(arm.Pattern).ToList();
+        var read = ReturnedName(arm.Body);
+
+        Assert.True(
+            binders.Contains(read, StringComparer.Ordinal),
+            $"The `{form}` arm pattern `{pattern}` had its body's use of the payload "
+            + $"renamed to `{read}`, but the pattern still binds [{string.Join(", ", binders)}]. "
+            + "The renamer decides the rename from `ArmBoundNames` and rewrites the pattern "
+            + "from its own switch; a spelling missing from the second declares one name and "
+            + "reads another, which is a C# compile error on a program `compile check` passed.");
+    }
+
+    private static MatchArm FirstArm(AstNode node)
+    {
+        if (node is MatchExpr { Arms.Count: > 0 } match) return match.Arms[0];
+        foreach (var child in AstWalk.Children(node))
+            if (FirstArmOrNull(child) is { } found) return found;
+        throw new InvalidOperationException("No match arm in the rewritten module.");
+    }
+
+    private static MatchArm? FirstArmOrNull(AstNode node)
+    {
+        if (node is MatchExpr { Arms.Count: > 0 } match) return match.Arms[0];
+        foreach (var child in AstWalk.Children(node))
+            if (FirstArmOrNull(child) is { } found) return found;
+        return null;
+    }
+
+    /// <summary>The name the arm body returns — the payload's one use.</summary>
+    private static string ReturnedName(AstNode body)
+    {
+        if (body is ReturnStatement { Value: IdentifierExpr id }) return id.Name;
+        foreach (var child in AstWalk.Children(body))
+            if (ReturnedNameOrNull(child) is { } found) return found;
+        throw new InvalidOperationException("The arm body returns no bare identifier.");
+    }
+
+    private static string? ReturnedNameOrNull(AstNode node)
+    {
+        if (node is ReturnStatement { Value: IdentifierExpr id }) return id.Name;
+        foreach (var child in AstWalk.Children(node))
+            if (ReturnedNameOrNull(child) is { } found) return found;
+        return null;
+    }
+
+    /// <summary>
     /// Pattern-position node kinds that BIND nothing, so no reader needs a
     /// case. Each is a claim about the form, not a waiver.
     /// </summary>
