@@ -401,11 +401,11 @@ public class BindingWalkConvergenceTests
     /// unit tests with it.
     /// </para>
     /// <para>
-    /// EVALUATED divisions, which is now the whole of what this rule asks the
-    /// binder about. A division inside a pattern is answered from the divisor's
-    /// FORM instead — the only emittable one has a constant divisor — so it
-    /// consults no binder and belongs to no reconciliation. The restriction
-    /// was a narrowing when it was added and is the property itself now.
+    /// EVALUATED divisions, which is the whole of what this rule asks the
+    /// binder about. A division inside a PATTERN reaches no site — the walk
+    /// does not enter one — and is resolved against the parameter list
+    /// instead, so it belongs to no reconciliation. The restriction was a
+    /// narrowing when it was added and is the property itself now.
     /// </para>
     /// </summary>
     [Fact]

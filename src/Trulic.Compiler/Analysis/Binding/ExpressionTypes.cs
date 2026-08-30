@@ -795,10 +795,9 @@ internal static class ExpressionTypes
                 break;
             case SomeExpr some:
                 // `Some(x)` parses to its own node, not a call over `Some`, so
-                // a switch over call shapes alone never sees its binder. Every
-                // other binder-reading owner carries a case for it; this one
-                // did not, and the payload binder was invisible to all of them
-                // (#872 review round 1).
+                // a switch over call shapes alone never sees its binder.
+                // `BindingWalkConvergenceTests` crosses this spelling against
+                // every other binder-reading owner.
                 if (some.Value is IdentifierExpr someId)
                 {
                     yield return new ArmBindingPosition(someId.Name, 0, null);

@@ -145,26 +145,29 @@ public static class DivisionGuardAnalyzer
                 foreach (var child in AstWalk.EvaluatedChildren(node))
                     WalkExpr(child, facts, diagnostics, divisors);
                 foreach (var pattern in AstWalk.PatternChildren(node))
-                    WalkPattern(pattern, diagnostics);
+                    WalkPattern(pattern, facts, diagnostics, divisors);
                 break;
         }
     }
 
     /// <summary>
-    /// A division written inside a match-arm or table-row PATTERN. C# requires
-    /// a constant pattern, so the ONLY such division that can emit has a
-    /// constant divisor — measured: a runtime one is refused with "A constant
-    /// value of type 'decimal' is expected" however this rule answers. So the
-    /// question here is the divisor's FORM, and no binder is consulted: a
-    /// constant needs none, and for a non-constant a guard names a remedy that
-    /// does not help.
+    /// A division written inside a match-arm or table-row PATTERN. The rule is
+    /// the same one evaluated positions get — a divisor must be provably
+    /// non-zero — but the divisor's TYPE is resolved differently, because the
+    /// binder walk does not enter a pattern and so has no site to answer from.
+    /// Here the name is read against the parameter list, which is the whole
+    /// resolution a pattern position has.
     /// <para>
-    /// A constant ZERO still reports, because it is the language's job to
-    /// refuse it — the host's own answer would be a raw CS error on a program
-    /// `compile check` had passed.
+    /// Refining it further would be answering a question the host has already
+    /// closed: C# requires a CONSTANT pattern, so no pattern division with a
+    /// non-constant operand can emit whatever this rule says.
+    /// <c>probes/874-a-pattern-division-needs-a-constant</c> records that gap,
+    /// which is wider than division and not this change's to close.
     /// </para>
     /// </summary>
-    private static void WalkPattern(AstNode pattern, List<Diagnostic> diagnostics)
+    private static void WalkPattern(
+        AstNode pattern, IReadOnlyList<AstNode> facts,
+        List<Diagnostic> diagnostics, DivisorTypes divisors)
     {
         foreach (var node in PatternDescend(pattern))
         {
@@ -175,7 +178,8 @@ public static class DivisionGuardAnalyzer
                 _ => null,
             };
             if (divisor is null) continue;
-            if (AsNumericLiteral(divisor) is not { } literal || literal != 0) continue;
+            if (divisors.ParameterIsKnownNonNumeric(divisor)) continue;
+            if (ProvesNonZero(divisor, facts)) continue;
             Report(divisor, diagnostics);
         }
     }
@@ -220,30 +224,43 @@ public static class DivisionGuardAnalyzer
     }
 
     /// <summary>
-    /// Which names the binder rebinds AT each division, so a bare divisor name
-    /// is read where it is written. The decline below asserts a positive claim
-    /// — this divisor needs no guard — and neither direction of a wrong answer
-    /// is safe: a missed shadow drops the guard on a divisor that can be zero,
+    /// What the binder knows AT each division, so a bare divisor name is read
+    /// where it is written. The decline below asserts a positive claim — this
+    /// divisor needs no guard — and neither direction of a wrong answer is
+    /// safe: a missed shadow drops the guard on a divisor that can be zero,
     /// and a shadow read where there is none demands a guard the author cannot
     /// write, since `b != 0` over a governed non-numeric is TRULIC2116. So the
     /// question is asked per SITE and never once per function.
     /// <para>
-    /// The walk carries an EMPTY base scope, which is what makes
-    /// <see cref="BoundSite.Binders"/> answer it: that set holds the root's own
-    /// scope as well as the enclosing binders, so seeding it with the
-    /// parameters would put every parameter into every answer. Emptied, it is
-    /// exactly the `let`, lambda, match-arm and table-row names enclosing the
-    /// division. It is also SYNTACTIC, where
-    /// <see cref="BoundSite.Scope"/> drops an arm binding whose payload type
-    /// will not resolve and reports the parameter's type in its place — the
-    /// wrong answer, with nothing to distinguish it from a right one.
+    /// Two answers per site, and BOTH are needed.
+    /// <see cref="BoundSite.Binders"/> is SYNTACTIC: it says whether the name
+    /// is bound here at all, and so whether the parameter list may be consulted
+    /// for it. <see cref="BoundSite.Scope"/> is TYPED: it says what a bound
+    /// name holds. Reading `Scope` alone would fall back to the parameter for
+    /// a lambda parameter, which `Scope` deliberately leaves untyped — the
+    /// shadow would go unseen and the guard would be dropped.
+    /// </para>
+    /// <para>
+    /// So a rebound name takes the binder's OWN type, and a binding `Scope`
+    /// could not resolve reads as unknown, which requires the guard. That is
+    /// the direction to be wrong in: a demanded guard costs a second code on a
+    /// program the operand-type rules already refuse, where a dropped guard
+    /// costs a `DivideByZeroException` at runtime. A name NOT bound here is
+    /// the parameter it names — including a declared `self`, which the walk
+    /// seeds into the base scope for `SelfFieldNormalizer`'s contract and
+    /// which therefore carries its own declared type into every `Scope`.
     /// `DivisionGuardAnalyzerTests` crosses the binder kinds and
     /// `probes/789-divisor-shadowed-by-an-arm-binder` pins the reachable one.
     /// </para>
     /// </summary>
+    /// <summary>The binder's answer at one division: which names it rebinds
+    /// there, and the type it gives them.</summary>
+    private readonly record struct SiteBinders(
+        ISet<string> Rebound, IReadOnlyDictionary<string, string> Types);
+
     private readonly record struct DivisorTypes(
         IReadOnlyDictionary<string, string> Parameters,
-        IReadOnlyDictionary<AstNode, ISet<string>> ReboundAt)
+        IReadOnlyDictionary<AstNode, SiteBinders> At)
     {
         public static DivisorTypes Of(FunctionDecl func, Block body, ModuleAnalysis analysis)
         {
@@ -258,12 +275,11 @@ public static class DivisionGuardAnalyzer
             // rather than the record's value equality is belt-and-braces —
             // distinct divisions differ by their operands, so value equality
             // would not coalesce them either.
-            var rebound = new Dictionary<AstNode, ISet<string>>(ByIdentity.Instance);
-            var walkScope = WalkScopeFor(func);
-            foreach (var site in BoundSites.Collect(body, walkScope, analysis, [], IsDivision))
-                rebound[site.Node] = site.Binders;
+            var at = new Dictionary<AstNode, SiteBinders>(ByIdentity.Instance);
+            foreach (var site in BoundSites.Collect(body, WalkScopeFor(func), analysis, [], IsDivision))
+                at[site.Node] = new SiteBinders(site.Binders, site.Scope);
 
-            return new DivisorTypes(parameters, rebound);
+            return new DivisorTypes(parameters, at);
         }
 
         /// <summary>Reference identity. netstandard2.0 has no
@@ -283,7 +299,8 @@ public static class DivisionGuardAnalyzer
         /// A divisor whose declared type at THIS division is a governed
         /// non-numeric scalar — the civil / temporal grid's `b: DateTime` and
         /// friends. Aliases and untyped expressions decline (keep requiring a
-        /// guard), as does any name the binder rebinds here.
+        /// guard), and so does a name the binder rebinds here to a type it
+        /// could not resolve.
         /// </summary>
         public bool IsKnownNonNumeric(AstNode division, AstNode divisor)
         {
@@ -294,13 +311,28 @@ public static class DivisionGuardAnalyzer
             // `EveryDivision_TheReflectionWalkReaches_IsCollectedByTheBinderWalk`
             // holds over the corpus. A miss would be that gate broken, so it
             // declines rather than guessing.
-            if (!ReboundAt.TryGetValue(division, out var rebound)) return false;
-            if (rebound.Contains(id.Name)) return false;
+            if (!At.TryGetValue(division, out var site)) return false;
 
-            return Parameters.TryGetValue(id.Name, out var name)
-                && ScalarSlotFit.Governs(name, name)
-                && !ScalarSlotFit.IsNumeric(name);
+            return IsGovernedNonNumeric(
+                site.Rebound.Contains(id.Name)
+                    ? Lookup(site.Types, id.Name)
+                    : Lookup(Parameters, id.Name));
         }
+
+        /// <summary>
+        /// The same question with no binder in play — a divisor written in a
+        /// PATTERN, where <see cref="BoundSites"/> collects no site at all.
+        /// </summary>
+        public bool ParameterIsKnownNonNumeric(AstNode divisor) =>
+            divisor is IdentifierExpr id && IsGovernedNonNumeric(Lookup(Parameters, id.Name));
+
+        private static string? Lookup(IReadOnlyDictionary<string, string> types, string name) =>
+            types.TryGetValue(name, out var declared) ? declared : null;
+
+        private static bool IsGovernedNonNumeric(string? name) =>
+            name is not null
+            && ScalarSlotFit.Governs(name, name)
+            && !ScalarSlotFit.IsNumeric(name);
     }
 
     /// <summary>

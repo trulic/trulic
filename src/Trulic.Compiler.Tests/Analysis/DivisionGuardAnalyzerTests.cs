@@ -416,12 +416,17 @@ public class DivisionGuardAnalyzerTests
     /// the parameter's name is the axis: each value makes that declaration the
     /// wrong answer at the division, and the guard must stay required.
     /// <para>
-    /// The arm and lambda rows were both reachable end-to-end — clean
-    /// analysis, compiling C# and a green verify row over an unguarded
-    /// division (<c>probes/789-divisor-shadowed-by-an-arm-binder</c> pins the
-    /// arm). The <c>let</c> row is masked by a separate emit defect, so it
-    /// pins the rule and not the bug. A table row is masked by a false
-    /// TRULIC2107 and is not crossed; that is the sub-cube this drops.
+    /// The arm and lambda rows are reachable end-to-end — clean analysis,
+    /// compiling C# and a green verify row over an unguarded division
+    /// (<c>probes/789-divisor-shadowed-by-an-arm-binder</c> pins the arm). The
+    /// <c>let</c> and table-row rows are each masked by a separate defect in
+    /// another rule, so they pin this rule rather than an end-to-end fault.
+    /// </para>
+    /// <para>
+    /// The four are the binder kinds <c>BoundSites.Visit</c> threads today,
+    /// and they are WRITTEN HERE rather than derived from it: a fifth kind
+    /// added to that walk gets no row here and this stays green. That is the
+    /// sub-cube this drops.
     /// </para>
     /// </summary>
     [Theory]
@@ -452,6 +457,20 @@ public class DivisionGuardAnalyzerTests
         pure Ratios(a: Decimal, b: DateTime, xs: List<Decimal>): List<Decimal>
         {
           return xs.map(b => a / b);
+        }
+        """)]
+    [InlineData("table-row", """
+        module Test.Div
+        union Payload {
+          Ready(Amount: Decimal)
+          Missing
+        }
+        pure Ratio(a: Decimal, b: DateTime, p: Payload): Decimal
+        {
+          return table (p) {
+            (Ready(b)) => a / b
+            (_) => 0.0
+          };
         }
         """)]
     public void ADivisorRebound_ByAnyBinderKind_StillNeedsAGuard(string kind, string source)
@@ -486,24 +505,69 @@ public class DivisionGuardAnalyzerTests
     }
 
     /// <summary>
-    /// A division inside a match ARM PATTERN, with a NON-CONSTANT divisor.
-    /// C# requires a constant pattern, so this program cannot emit whatever
-    /// this rule answers — measured, the host says "A constant value of type
-    /// `decimal` is expected". Demanding a guard therefore names a remedy that
-    /// does not help, and over a governed non-numeric it names one that cannot
-    /// be written at all: `check b != 0` is TRULIC2116.
+    /// The rebind is read for its TYPE, not merely counted. A binder that
+    /// replaces a governed non-numeric parameter with another governed
+    /// non-numeric leaves the guard just as unwritable as the parameter did —
+    /// <c>b != 0</c> over a <c>DateTime</c> is TRULIC2116 — so noticing the
+    /// shadow and stopping there demands a repair that does not exist.
+    /// </summary>
+    [Fact]
+    public void ADivisorReboundToAGovernedNonNumeric_StillNeedsNoGuard()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            union Payload {
+              Ready(Value: DateTime)
+              Missing
+            }
+            pure Ratio(a: Decimal, b: DateTime, p: Payload): Decimal
+            {
+              return match p {
+                Ready(b) => a / b
+                Missing => 0.0
+              };
+            }
+            """));
+    }
+
+    /// <summary>
+    /// A declared <c>self</c> is a PARAMETER, and the walk seeds it into the
+    /// base scope so <c>SelfFieldNormalizer</c>'s contract holds. That seed
+    /// reaches every site's binder set, where reading it as a rebind would
+    /// make <c>self</c> shadow itself and demand a guard over a type that
+    /// cannot carry one. The seed is subtracted back out for exactly this.
+    /// </summary>
+    [Fact]
+    public void ASelfParameterDivisor_IsNotReadAsReboundByItsOwnSeed()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Ratio(self: DateTime, a: Decimal): Decimal
+            { return a / self; }
+            """));
+    }
+
+    /// <summary>
+    /// A divisor written in a match ARM PATTERN is resolved against the
+    /// PARAMETER LIST. The binder walk does not enter a pattern, so there is
+    /// no site to read a shadow from, and the parameter list is the whole
+    /// resolution the position has: a governed non-numeric parameter declines
+    /// as it does in an evaluated position, and a numeric one nothing pins is
+    /// reported.
     /// <para>
-    /// Three rounds of this PR each answered it from a different reconciliation
-    /// of the binder walk against a reflection walk, and each was wrong for a
-    /// different pattern shape. The divisor's FORM decides it instead.
+    /// Resolving it more finely would answer a question the host has already
+    /// closed. C# requires a CONSTANT pattern, and
+    /// <c>probes/874-a-pattern-division-needs-a-constant</c> measures that a
+    /// non-constant one is refused at emit however this rule answers.
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("a / b", "b: DateTime")]
-    [InlineData("a / n", "n: Decimal")]
-    public void ANonConstantDivisorInAnArmPattern_NeedsNoGuard(string division, string extra)
+    [InlineData("a / b", "b: DateTime", false)]
+    [InlineData("a / n", "n: Decimal", true)]
+    public void ADivisorInAnArmPattern_IsResolvedAgainstTheParameterList(
+        string division, string extra, bool reported)
     {
-        Assert.Empty(Analyze($$"""
+        var diagnostics = Analyze($$"""
             module Test.Div
             union Signal {
               Ready(Amount: Decimal)
@@ -516,17 +580,26 @@ public class DivisionGuardAnalyzerTests
                 _ => 0
               };
             }
-            """));
+            """);
+
+        if (!reported)
+        {
+            Assert.Empty(diagnostics);
+            return;
+        }
+
+        Assert.Equal(
+            DiagnosticCodes.DivisionByZeroNotGuarded,
+            Assert.Single(diagnostics).Code);
     }
 
     /// <summary>
-    /// The same position, with a name the binder rebinds in a SIBLING scope.
-    /// The whole-function fallback this replaced read that rebinding as
-    /// shadowing and drew the unrepairable guard again, one round after the
-    /// per-site map read the parameter list and did the same.
+    /// The same position, with the divisor's name rebound in a SIBLING scope.
+    /// A sibling binder shadows nothing at the pattern, so the parameter's
+    /// type is still what answers.
     /// </summary>
     [Fact]
-    public void ANonConstantDivisorInAnArmPattern_IsUnaffectedByASiblingBinder()
+    public void ADivisorInAnArmPattern_IsUnaffectedByASiblingBinder()
     {
         Assert.Empty(Analyze("""
             module Test.Div

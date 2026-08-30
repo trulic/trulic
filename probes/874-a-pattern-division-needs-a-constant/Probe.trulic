@@ -1,14 +1,19 @@
 module Probe.APatternDivisionNeedsAConstant
 
-// #874 review. The zero rule answers a division written inside a match-arm or
-// table-row PATTERN from the divisor's FORM, consulting no binder — and the
-// whole of that rests on the host requiring a CONSTANT pattern. This module is
-// that premise, committed: a guarded, otherwise-legal division whose divisor
-// arrives at run time, which analysis accepts and the host refuses.
+// A GAP, committed so it cannot go quiet: `compile check` accepts this module
+// and the host then refuses it — "A constant value of type 'decimal' is
+// expected" (CS9135). C# patterns must be constant, and nothing in this
+// language says so, so a non-constant operand in a pattern position reaches
+// the host unchallenged.
 //
-// Without it the premise is a sentence in a comment. The rule's own tests pin
-// the DECLINE, so if arms ever stopped lowering to C# patterns the rule would
-// go quiet with every one of them still green.
+// Division is not what is special. Measured at this commit, `a + n`, `a - n`
+// and `a * n` in the same position each pass `compile check` and fail emit
+// with that same message. A rule that refuses this owes an answer for every
+// arithmetic operator, not just `/`, which is why it is not written here.
+//
+// The zero rule reads a pattern divisor against the parameter list, which is
+// what it read before #874 and is not an answer to this. Whatever refuses the
+// gap will decide that question too.
 error MathError { DivideByZero }
 
 union Signal {

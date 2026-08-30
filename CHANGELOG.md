@@ -152,23 +152,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   divisor stay legal. A whole number spells any numeric base and a fractional
   one spells only `Decimal`.
 
-  **What the break costs, measured rather than estimated.** In
-  `OperandTypeGridTests` the `accepted` family moves 1870 → 1054: 816
-  verify-row equality cells that used to analyse cleanly AND emit-compile now
-  refuse, and 126 cells that used to reach the host as CS1503 / CS0030 / CS0411
-  are refused in Trulic vocabulary instead. The last 3 of the 945 leave
-  `literal-target-typed` (32 → 29): a bare `Decimal` literal against an
-  `Int32`, `Int64` or `Integer` result, which a fractional literal does not
-  spell. Sibling aliases keep `TRULIC2093`, which says the sharper thing about
-  them.
+  **What the break costs.** Cells leave `accepted` for
+  `mismatched-scalar-equality` in three groups: verify-row equalities that used
+  to analyse cleanly AND emit-compile, cells that used to reach the host as
+  CS1503 / CS0030 / CS0411 and are now refused in Trulic vocabulary, and a bare
+  `Decimal` literal against an `Int32`, `Int64` or `Integer` result, which
+  leaves `literal-target-typed` because a fractional literal spells only
+  `Decimal`. Every family's size is asserted, not described, by
+  `OperandTypeGridTests.TheGrid_HasExactlyThesePerFamilyCounts`. Sibling
+  aliases keep `TRULIC2093`, which says the sharper thing about them.
 
   **The zero rule moved with it.** A `check b != 0` guard over a governed
   non-numeric divisor is itself a mismatched equality, so `TRULIC2053` now
-  declines such a divisor rather than demanding a guard no author can write —
-  4,116 → 4,380 cells in `TemporalArithmeticGridTests`' `undefined-temporal`
-  family, with the same 264 leaving `undefined-temporal-unguarded-division`.
-  Every one of those divisions is refused by the operand-pair rule anyway, so
-  the change removes a second code rather than a check.
+  declines such a divisor rather than demanding a guard no author can write;
+  those cells move from `undefined-temporal-unguarded-division` to
+  `undefined-temporal`, both sized by
+  `TemporalArithmeticGridTests.TheGrid_HasExactlyTheseFamilyCounts`. Every one
+  of those divisions is refused by the operand-pair rule anyway, so the change
+  removes a second code rather than a check.
 
 - **Contract Rejection Obligations fail the build** (#859, closes #797's
   acceptance criterion). `TRULIC3002` — a rejection kind a rule can produce with

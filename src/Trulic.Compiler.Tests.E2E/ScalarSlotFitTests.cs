@@ -777,19 +777,79 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
-    /// The remedy takes the article its type name's first sound wants. Without
-    /// this the wording is unpinned: replacing the rule with a constant "a"
-    /// leaves every other assertion in the suite green.
+    /// The article a governed name takes, written down. The rule under test is
+    /// what computes these, so a test that recomputed it would agree with any
+    /// rule at all — including the constant "a" that leaves the rest of this
+    /// suite green. <c>Uuid</c> is the row that earns the table: vowel-initial
+    /// in spelling, read letter by letter, so "a Uuid".
     /// </summary>
-    [Theory]
-    [InlineData("Integer", "Decimal", "an `Integer`")]
-    [InlineData("Instant", "Duration", "an `Instant`")]
-    [InlineData("Decimal", "Int32", "a `Decimal`")]
-    [InlineData("Uuid", "String", "a `Uuid`")]
-    public void TheRemedy_TakesTheArticleItsNameWants(
-        string value, string slot, string expected)
+    private static readonly IReadOnlyDictionary<string, string> ArticleByName =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Boolean"] = "a",
+            ["Bytes"] = "a",
+            ["CalendarDuration"] = "a",
+            ["Date"] = "a",
+            ["DateTime"] = "a",
+            ["DayOfWeek"] = "a",
+            ["Decimal"] = "a",
+            ["Duration"] = "a",
+            ["Instant"] = "an",
+            ["Int32"] = "an",
+            ["Int64"] = "an",
+            ["Integer"] = "an",
+            ["String"] = "a",
+            ["Time"] = "a",
+            ["Uuid"] = "a",
+            ["Zone"] = "a",
+        };
+
+    /// <summary>
+    /// The written table covers exactly the governed names, so a name added to
+    /// the vocabulary has to be given an article rather than defaulting to one.
+    /// </summary>
+    [Fact]
+    public void TheWrittenArticles_CoverExactlyTheGovernedNames()
     {
-        Assert.Contains(expected, ScalarSlotFit.Remedy(value, slot), StringComparison.Ordinal);
+        Assert.Equal(
+            OperandTypeGrid.Names.OrderBy(n => n, StringComparer.Ordinal).ToList(),
+            ArticleByName.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList());
+    }
+
+    /// <summary>
+    /// EVERY article the remedy prints before a type name, over every pair it
+    /// answers for, agrees with the table — and every name in the table is
+    /// reached, so a branch that stops printing one fails here rather than
+    /// going quiet.
+    /// </summary>
+    [Fact]
+    public void EveryArticleTheRemedyPrints_MatchesTheOneItsNameTakes()
+    {
+        var introduced = new Regex(@"\b(an?) `([A-Za-z0-9]+)`", RegexOptions.None);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var value in OperandTypeGrid.Names)
+        foreach (var slot in OperandTypeGrid.Names)
+        {
+            var remedy = ScalarSlotFit.Remedy(value, slot);
+            foreach (Match match in introduced.Matches(remedy))
+            {
+                var (article, name) = (match.Groups[1].Value, match.Groups[2].Value);
+
+                // The remedy also spells language keywords in backticks
+                // ("a `let` takes an annotation"); the axis here is type names.
+                if (!ArticleByName.TryGetValue(name, out var want)) continue;
+
+                Assert.True(
+                    string.Equals(article, want, StringComparison.Ordinal),
+                    $"`{value}`/`{slot}`: `{name}` takes \"{want}\", printed \"{article}\".");
+                seen.Add(name);
+            }
+        }
+
+        Assert.Equal(
+            ArticleByName.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList(),
+            seen.OrderBy(n => n, StringComparer.Ordinal).ToList());
     }
 
     /// <summary>

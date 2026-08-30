@@ -1,12 +1,11 @@
 module Probe.DivisorShadowedByAnArmBinder
 
-// #874, reviewing the #789 follow-up. The zero rule declines a divisor whose
-// declared type is a governed non-numeric scalar, because `b != 0` over one is
-// itself TRULIC2116.
-// Reading that type from the parameter LIST answered for `b` here too, where
-// the arm rebinds the name to a Decimal payload that can be zero: analysis was
-// clean, the C# compiled, and the verify row ran green over a division no
-// guard covered.
+// The zero rule declines a divisor whose declared type is a governed
+// non-numeric scalar, because `check b != 0` over one is itself TRULIC2116.
+// The type it declines on must be the one in force AT the division: here the
+// arm rebinds `b` to a Decimal payload that can be zero, so reading the
+// parameter's `DateTime` drops the guard on a division that throws — clean
+// analysis, compiling C#, and a green verify row over it.
 union Payload {
   Ready(Amount: Decimal)
   Missing
