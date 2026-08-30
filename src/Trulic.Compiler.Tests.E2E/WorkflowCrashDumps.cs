@@ -54,13 +54,27 @@ namespace Trulic.Compiler.Tests.E2E;
 /// (<c>uses: ./.github/actions/test</c>), a script file
 /// (<c>run: ./scripts/test.sh</c>), and a job calling a reusable workflow,
 /// though a called workflow in this directory is still gated as its own file.
-/// <para>
-/// Refusing all three classes rather than declining them was measured before it
-/// was declined: it refuses NINE jobs across FIVE workflows, and the count is
-/// not four-of-seven, because five of the nine are jobs the refusal itself
-/// pulls into the gated set. The measurement is one-shot and is recorded in the
-/// pull request; what CI re-takes is that the committed report is empty.
 /// </para>
+/// <para>
+/// This paragraph carried a cost for refusing those three rather than
+/// declining them — nine jobs across five workflows. That count is not
+/// reproducible against these three shapes and is withdrawn rather than
+/// restated. Re-taken at this head: NO committed workflow holds any of the
+/// three. No <c>uses:</c> value begins <c>./</c>, no job declares a
+/// <c>uses:</c> of its own, and no <c>run:</c> invokes a <c>.sh</c>,
+/// <c>.ps1</c> or <c>.py</c> file or a path beginning <c>./</c>. So refusing
+/// them costs nothing here today, and cost is not what the decline buys.
+/// </para>
+/// <para>
+/// What it avoids is the third shape. A script file is not detectable at all —
+/// <c>run: make test</c> hides a command exactly as <c>run: ./scripts/test.sh</c>
+/// does — so a refusal written to fire on it fires on every job that runs
+/// anything. RESIDUAL: the other two ARE exactly detectable, and refusing them
+/// is not written. A composite action arriving in this repo would be read as a
+/// step that runs nothing, and a job calling a workflow outside this directory
+/// the same, in either case without the gate saying so. This round records
+/// that rather than closing it. The measurement is one-shot; what CI re-takes
+/// is that the committed report is empty.
 /// </para>
 /// <para>
 /// <b>A job is credited only on keys the gate has classified.</b> Any other key
@@ -168,11 +182,84 @@ internal static class WorkflowCrashDumps
     /// </remarks>
     private static readonly Regex Reference = new(
         @"\$\{\{(?<expression>[^}]*)\}\}"
-        + @"|\$\{(?<braced>[A-Za-z_][A-Za-z0-9_]*)\}"
-        + @"|\$\{(?<spliced>[A-Za-z_][A-Za-z0-9_]*):?[-+=?][^}]*\}"
-        + @"|\$\{(?<stripped>[A-Za-z_][A-Za-z0-9_]*)(?:##?|%%?|\^\^?|,,?|/)[^}]*\}"
-        + @"|\$(?<bare>[A-Za-z_][A-Za-z0-9_]*)",
+        + @"|\$\{(?<braced>" + ShellName + @")\}"
+        + @"|\$\{(?<spliced>" + ShellName + @")(?:" + Alternation(Operators.Splicing)
+        + @")[^}]*\}"
+        + @"|\$\{(?<stripped>" + ShellName + @")(?:" + Alternation(Operators.Stripping)
+        + @")[^}]*\}"
+        + @"|\$(?<bare>" + ShellName + @")",
         RegexOptions.Compiled);
+
+    private const string ShellName = "[A-Za-z_][A-Za-z0-9_]*";
+
+    /// <summary>
+    /// One alternation over a set of operator spellings, longest first so a
+    /// two-character operator is not read as its one-character prefix.
+    /// </summary>
+    private static string Alternation(IEnumerable<string> operators) =>
+        string.Join(
+            "|",
+            operators.OrderByDescending(spelling => spelling.Length)
+                .ThenBy(spelling => spelling, StringComparer.Ordinal)
+                .Select(Regex.Escape));
+
+    /// <summary>
+    /// The shell operators each braced arm admits, by what the construct can
+    /// put on the command line.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The arms are built from these sets and so are the fixtures that witness
+    /// them, so an operator added here widens the pattern and every probe at
+    /// once. Spelling an arm one way in the reader and one way in the tests is
+    /// how <c>/</c> sat in the stripping set while the rule said stripping
+    /// <i>can only shorten or recase</i>: the probe and the rule both witnessed
+    /// <c>#</c>, agreed with each other, and neither could see the hole.
+    /// </para>
+    /// <para>
+    /// <c>/</c> is a SPLICING operator. A pattern replacement puts its
+    /// replacement text on the command line —
+    /// <c>${GITHUB_REF_NAME/*/dotnet}</c> yields <c>dotnet</c> — so it emits
+    /// text the reader never read, which is the whole of what separates the two
+    /// sets.
+    /// </para>
+    /// </remarks>
+    public static class Operators
+    {
+        /// <summary>Operators whose result can contain text from the operand.</summary>
+        public static readonly FrozenSet<string> Splicing =
+            new[] { ":-", ":+", ":=", ":?", "-", "+", "=", "?", "/", "//", "/#", "/%" }
+                .ToFrozenSet(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Operators whose result is a part of the value, or the value recased.
+        /// Nothing the reader has not already read can appear.
+        /// </summary>
+        public static readonly FrozenSet<string> Stripping =
+            new[] { "#", "##", "%", "%%", "^", "^^", ",", ",," }
+                .ToFrozenSet(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Separators that keep the same shell and run what follows
+        /// unconditionally, so a binding after one certainly happened.
+        /// </summary>
+        public static readonly FrozenSet<string> Sequencing =
+            new[] { ";", "&" }.ToFrozenSet(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Separators that keep the same shell and run what follows only if the
+        /// command before them exited a particular way, so a binding after one
+        /// may not have happened.
+        /// </summary>
+        /// <remarks>
+        /// <c>false &amp;&amp; VERB=build</c> never runs, so a reader that treats
+        /// the binding as the last one answers from a value the shell does not
+        /// have. Whether it ran is the exit status of another command, which is
+        /// not in this file, so the carrier is refused rather than guessed.
+        /// </remarks>
+        public static readonly FrozenSet<string> Guarding =
+            new[] { "&&", "||" }.ToFrozenSet(StringComparer.Ordinal);
+    }
 
     /// <summary>
     /// Any braced shell expansion at all, so the grammar's own coverage can be
@@ -205,18 +292,41 @@ internal static class WorkflowCrashDumps
     /// </para>
     /// <para>
     /// The positions before a binding are the list operators that keep the same
-    /// shell. A lone <c>|</c> or <c>(</c> opens a subshell, whose binding does
-    /// not reach the parent, so it is not a binding this reader records and the
-    /// name keeps whatever the parent last bound — or reaches the refusal when
-    /// the parent bound nothing.
+    /// shell — <see cref="Operators.Sequencing"/> and
+    /// <see cref="Operators.Guarding"/>, so a separator added to either set
+    /// widens the pattern and the fixtures that witness it at once. A lone
+    /// <c>|</c> or <c>(</c> opens a subshell, whose binding does not reach the
+    /// parent, so it is not a binding this reader records and the name keeps
+    /// whatever the parent last bound — or reaches the refusal when the parent
+    /// bound nothing.
+    /// </para>
+    /// <para>
+    /// Which of the two sets a binding sits behind is read by
+    /// <see cref="GuardedBinding"/> from the separator the match already
+    /// carries, not by a group of its own: a named group here would enter the
+    /// arm population, and a prefix that names nothing is not an arm.
     /// </para>
     /// </remarks>
     private static readonly Regex ScriptBinder = new(
-        @"(?:^|\s*(?:;|&&|\|\||&)\s*|^\s*)(?:(?:export|local|declare|readonly)\s+)?"
+        @"(?:^|\s*(?:" + Alternation(Operators.Guarding) + @"|"
+        + Alternation(Operators.Sequencing) + @")\s*|^\s*)"
+        + @"(?:(?:export|local|declare|readonly)\s+)?"
         + @"(?<assigned>[A-Za-z_][A-Za-z0-9_]*)=([^;&|\r\n]*?)"
         + @"(?=\s+[A-Za-z_][A-Za-z0-9_]*=|[;&|\r\n]|$)"
-        + @"|\bfor\s+(?<bound>[A-Za-z_][A-Za-z0-9_]*)\s+in\s+([^;&|\r\n]*?)(?=[;&|\r\n]|$)",
+        + @"|(?:\s*(?:" + Alternation(Operators.Guarding) + @")\s*)?"
+        + @"\bfor\s+(?<bound>[A-Za-z_][A-Za-z0-9_]*)\s+in\s+([^;&|\r\n]*?)(?=[;&|\r\n]|$)",
         RegexOptions.Compiled | RegexOptions.Multiline);
+
+    /// <summary>
+    /// Whether a binding sits behind a guard, read off the separator the binder
+    /// match begins with.
+    /// </summary>
+    /// <remarks>
+    /// The match starts at its separator, so the answer is already in the text
+    /// the binder matched and needs no second scan of the script.
+    /// </remarks>
+    private static readonly Regex GuardedBinding = new(
+        @"^\s*(?:" + Alternation(Operators.Guarding) + @")", RegexOptions.Compiled);
 
     /// <summary>
     /// The spellings whose shell value is the text itself: word characters and
@@ -827,6 +937,12 @@ internal static class WorkflowCrashDumps
         /// </summary>
         public const string ScriptUnreadable = "script-unreadable";
 
+        /// <summary>
+        /// A binding the shell may not have run: it sits behind a condition, so
+        /// whether it replaced the earlier value is not in the file.
+        /// </summary>
+        public const string ScriptConditional = "script-conditional";
+
         /// <summary>An expression the runner computes while the job runs.</summary>
         public const string Runtime = "runtime";
 
@@ -967,6 +1083,16 @@ internal static class WorkflowCrashDumps
             // `release.yml`'s `${GITHUB_REF_NAME#v}` stays green. Every other
             // supplier still refuses, because the result is a substring the
             // reader cannot compute.
+            //
+            // That sentence is a claim about the WHOLE of Operators.Stripping,
+            // not about the spelling a fixture picks. It was false for four
+            // rounds because `/` sat in that set and a pattern replacement
+            // emits its replacement text; the probe and the rule both spelled
+            // the arm `${NAME#x}`, so both witnessed `#` and agreed while the
+            // arm had a hole. WorkflowCrashDumpTests
+            //   .EveryOperatorAnArmAdmits_FollowsThatArmsRule
+            // now crosses every spelling in the set against this rule, and
+            // NoOperatorBelongsToTwoSets holds that no spelling follows two.
             ["stripped:" + Suppliers.Env] =
                 Refuses("the operator decides which part of the value survives"),
             ["stripped:" + Suppliers.EnvUnreadable] =
@@ -994,6 +1120,18 @@ internal static class WorkflowCrashDumps
                 Refuses("the operand can emit text the gate has not read"),
             ["stripped:" + Suppliers.ManyValuesInPart] =
                 Refuses("the operator decides which part of which value survives"),
+            ["assigned:" + Suppliers.ScriptConditional] =
+                Refuses("a binding behind a condition may not have run"),
+            ["bound:" + Suppliers.ScriptConditional] =
+                Refuses("a list behind a condition may not have run"),
+            ["braced:" + Suppliers.ScriptConditional] =
+                Refuses("the nearest binding may not have run, so the value is not in the file"),
+            ["bare:" + Suppliers.ScriptConditional] =
+                Refuses("the nearest binding may not have run, so the value is not in the file"),
+            ["spliced:" + Suppliers.ScriptConditional] =
+                Refuses("the operand can emit text the gate has not read"),
+            ["stripped:" + Suppliers.ScriptConditional] =
+                Refuses("the operator decides part of a value that may not have been set"),
             ["assigned:" + Suppliers.ScriptUnreadable] =
                 Refuses("the shell rewrites the text, so the text is not the value"),
             ["bound:" + Suppliers.ScriptUnreadable] =
@@ -1686,9 +1824,17 @@ internal static class WorkflowCrashDumps
                         return match.Value;
 
                     default:
-                        unreadable = detail ?? ("the command at "
-                            + match.Value.Split('\n')[0] + " carries a value as " + form
-                            + ": " + disposition.Reason);
+                        // The entry's own reason travels with every refusal it
+                        // causes. It used to be reached only where `detail` was
+                        // null, so thirty-eight entries carried a reason and a
+                        // handful of reports showed one: the field could be
+                        // blanked and no report moved.
+                        // WorkflowCrashDumpTests
+                        //   .EveryRefusingCarrierForm_PutsItsReasonInTheReport
+                        // crosses the whole table against what the reports say.
+                        unreadable = (detail ?? ("the command at "
+                            + match.Value.Split('\n')[0] + " carries a value"))
+                            + " (" + form + ": " + disposition.Reason + ")";
 
                         return match.Value;
                 }
@@ -1710,7 +1856,7 @@ internal static class WorkflowCrashDumps
             Match match,
             Scope env,
             Dictionary<string, List<string>> matrix,
-            List<(string Name, int Index, string Supplier, string? Value)> binders)
+            List<(string Arm, string Name, int Index, string Supplier, string? Value)> binders)
         {
             if (match.Groups["expression"].Success)
             {
@@ -1729,6 +1875,23 @@ internal static class WorkflowCrashDumps
                     + name + "` is in a shape the gate does not read");
             }
 
+            // The script's own binding is asked FIRST. An assignment shadows
+            // whatever a scope or the runner set, for every command after it,
+            // and asking the scope first answered from a value the shell had
+            // already replaced — the same mistake the last-binding rule fixed
+            // one level down, made again one level up.
+            var (bound, binding, supplier, assigned) = BinderAt(binders, name, match.Index);
+            if (bound)
+            {
+                // Two entries decide this carrier: the binding's, which said
+                // whether the bound text is a value at all, and the carrier's,
+                // which Substitute names. The binding's used to be named by
+                // nothing, so the four entries that only ever refuse a binding
+                // were held by a probe's outcome and could say anything at all.
+                return (arm, supplier, assigned, "the command reads `" + name
+                    + "`, whose binding the gate cannot read" + Names(binding, supplier));
+            }
+
             if (env.Values.TryGetValue(name, out var value))
             {
                 return value.Contains(UnknownMarker, StringComparison.Ordinal)
@@ -1740,13 +1903,6 @@ internal static class WorkflowCrashDumps
             if (RunnerVariables.Contains(name))
             {
                 return (arm, Suppliers.Runner, null, null);
-            }
-
-            var (bound, supplier, assigned) = BinderAt(binders, name, match.Index);
-            if (bound)
-            {
-                return (arm, supplier, assigned, "the command reads `" + name
-                    + "`, whose binding the shell rewrites into something the gate cannot read");
             }
 
             return (arm, Suppliers.Unanswered, null, "the command at "
@@ -1831,43 +1987,48 @@ internal static class WorkflowCrashDumps
         /// existing to satisfy a pin.
         /// </para>
         /// </remarks>
-        private static List<(string Name, int Index, string Supplier, string? Value)> BindersIn(
+        private static List<(string Arm, string Name, int Index, string Supplier, string? Value)>
+            BindersIn(
             string script) =>
             ScriptBinder.Matches(script)
                 .Select(match => match.Groups["assigned"].Success
                     ? Binding("assigned", match.Groups["assigned"].Value, match.Index,
-                        match.Groups[1].Value, LiteralValue(match.Groups[1].Value))
+                        match.Groups[1].Value, LiteralValue(match.Groups[1].Value),
+                        GuardedBinding.IsMatch(match.Value))
                     : Binding("bound", match.Groups["bound"].Value, match.Index,
-                        match.Groups[2].Value, WordList(match.Groups[2].Value)))
+                        match.Groups[2].Value, WordList(match.Groups[2].Value),
+                        GuardedBinding.IsMatch(match.Value)))
                 .ToList();
 
         /// <summary>
         /// One binding, with the value kept only where the table says that arm
         /// reads the supplier its text answers to.
         /// </summary>
-        private static (string Name, int Index, string Supplier, string? Value) Binding(
-            string arm, string name, int index, string text, string? spelled)
+        private static (string Arm, string Name, int Index, string Supplier, string? Value) Binding(
+            string arm, string name, int index, string text, string? spelled, bool guarded)
         {
-            var supplier = spelled is not null ? Suppliers.ScriptLiteral
+            var supplier = guarded ? Suppliers.ScriptConditional
+                : spelled is not null ? Suppliers.ScriptLiteral
                 : ComputedByTheShell.IsMatch(text) ? Suppliers.ScriptProduced
                 : Suppliers.ScriptUnreadable;
 
             return RecognizedCarriers.TryGetValue(arm + ":" + supplier, out var disposition)
                 && disposition.Action == CarrierAction.Read
-                ? (name, index, supplier, spelled)
-                : (name, index, supplier, null);
+                ? (arm, name, index, supplier, spelled)
+                : (arm, name, index, supplier, null);
         }
 
         /// <summary>
         /// The binding in force for a name at one position: the last one before
         /// it, or none.
         /// </summary>
-        private static (bool Bound, string Supplier, string? Value) BinderAt(
-            List<(string Name, int Index, string Supplier, string? Value)> binders,
+        private static (bool Bound, string Arm, string Supplier, string? Value) BinderAt(
+            List<(string Arm, string Name, int Index, string Supplier, string? Value)> binders,
             string name,
             int position)
         {
             var bound = false;
+            var arm = "assigned";
             var supplier = Suppliers.ScriptProduced;
             string? value = null;
 
@@ -1876,12 +2037,26 @@ internal static class WorkflowCrashDumps
                 if (binder.Index < position && binder.Name.Equals(name, StringComparison.Ordinal))
                 {
                     bound = true;
+                    arm = binder.Arm;
                     supplier = binder.Supplier;
                     value = binder.Value;
                 }
             }
 
-            return (bound, supplier, value);
+            return (bound, arm, supplier, value);
+        }
+
+        /// <summary>
+        /// How a report names the entry that decided one step of a carrier: its
+        /// form, and the reason that entry gives.
+        /// </summary>
+        private static string Names(string arm, string supplier)
+        {
+            var form = arm + ":" + supplier;
+
+            return RecognizedCarriers.TryGetValue(form, out var disposition)
+                ? " (" + form + ": " + disposition.Reason + ")"
+                : " (" + form + ", which the gate has never classified)";
         }
 
         /// <summary>

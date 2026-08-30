@@ -73,10 +73,15 @@ omission. Two summaries were tried and neither discriminated: "the command text
 is not in this file" is a property the refused class shares, and "who supplies
 the value" does not separate a shell-produced name from one a later step writes.
 `WorkflowCrashDumps.RecognizedCarriers` holds it as one entry per carrier arm
-and supplier instead, each saying what the gate does and why, with the arm side
-DERIVED from the reader's own patterns — the fifth population this gate has, and
-the one every carrier defect landed in while the other four, each pinned, were
-quiet.
+and supplier instead, each saying what the gate does and why — the fifth
+population this gate has, and the one every carrier defect landed in while the
+other four, each pinned, were quiet. All three of its sides are derived: the
+arms from the reader's own patterns, the suppliers from the type that declares
+them, and what each pairing does from running the reader on a fixture that
+reaches it. The spellings each arm admits are derived too, from the operator
+sets the patterns are built out of, because a fixture that spells an arm one
+way witnesses one operator while the arm admits a dozen — which is how a pattern
+replacement sat in the set whose rule says the operator cannot add text.
 
 The step's `uses:` is the case with no owner to ask: an action writes
 `GITHUB_ENV` from code this repository does not hold, and refusing every action

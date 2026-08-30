@@ -310,6 +310,24 @@ public class WorkflowCrashDumpTests
             ["AnArraySubscript_IsRefusedRatherThanRead", "AnIndirectExpansion_IsRefused"],
         ["ContradictionMarker"] =
             ["EveryCarrierFormActsAsTheTableSays", "TheCarrierForms_AreExactly"],
+        ["Splicing"] =
+            ["EveryOperatorAnArmAdmits_FollowsThatArmsRule", "AReplacementExpansion_IsRefused"],
+        ["Stripping"] =
+            ["EveryOperatorAnArmAdmits_FollowsThatArmsRule", "AStrippedExpansionOverARunnerName_IsDeclined"],
+        ["Sequencing"] =
+            ["ABindingAfterEverySequencingSeparator_IsRead", "NoOperatorBelongsToTwoSets"],
+        ["Guarding"] =
+            ["ABindingBehindEveryGuardingSeparator_IsRefused", "NoOperatorBelongsToTwoSets"],
+        ["Alternation"] =
+            ["EveryOperatorAnArmAdmits_FollowsThatArmsRule", "ABindingAfterEverySequencingSeparator_IsRead"],
+        ["ShellName"] =
+            ["AShellNameNothingSpells_IsRefused", "ANameTheScriptIntroduces_IsNotRefused"],
+        ["GuardedBinding"] =
+            ["ABindingBehindEveryGuardingSeparator_IsRefused", "ABindingAfterEverySequencingSeparator_IsRead"],
+        ["ScriptConditional"] =
+            ["ABindingBehindEveryGuardingSeparator_IsRefused", "TheSuppliersTheReaderCanReach_AreExactly"],
+        ["Names"] =
+            ["AnAssignmentTheShellRewrites_IsNotReadAsItsText", "EveryRefusingCarrierForm_PutsItsReasonInTheReport"],
         ["ComputedByTheShell"] =
             ["ANameTheScriptIntroduces_IsNotRefused", "AnAssignmentTheShellRewrites_IsNotReadAsItsText"],
         ["ScriptUnreadable"] =
@@ -2601,6 +2619,25 @@ public class WorkflowCrashDumpTests
             "",
             StringComparison.Ordinal);
 
+    /// <summary>
+    /// What a carrier entry adds to the refusal it causes: its form, and the
+    /// reason the table gives for refusing it.
+    /// </summary>
+    /// <remarks>
+    /// The reason is read from the table rather than restated here, so a
+    /// fixture pins WHICH entry answered and the table stays the one place its
+    /// wording lives.
+    /// <see cref="EveryRefusingCarrierForm_PutsItsReasonInTheReport"/> crosses
+    /// every refusing entry against a report the reader actually produced.
+    /// </remarks>
+    private static string Because(string form) =>
+        " (" + form + ": " + WorkflowCrashDumps.RecognizedCarriers[form].Reason + ")";
+
+    /// <summary>One guarding separator, taken from the reader's own set.</summary>
+    private static string Guard =>
+        WorkflowCrashDumps.Operators.Guarding.OrderBy(spelling => spelling, StringComparer.Ordinal)
+            .First();
+
     private static string CannotTell(string reason, string site) =>
         "ci.yml job 'suites' may run `dotnet test`, and the gate cannot tell: " + reason
         + ", at " + site + ". Spell the value in an `env:` block or a matrix this file "
@@ -2711,7 +2748,8 @@ public class WorkflowCrashDumpTests
 
         Assert.Equal(
             CannotTell(
-                "the command reads `matrix.cmd`, which this job's matrix does not declare",
+                "the command reads `matrix.cmd`, which this job's matrix does not declare"
+                    + Because("expression:unanswered"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -2727,7 +2765,8 @@ public class WorkflowCrashDumpTests
 
         Assert.Equal(
             CannotTell(
-                "the command reads `env.SUITE`, which no `env:` block here declares",
+                "the command reads `env.SUITE`, which no `env:` block here declares"
+                    + Because("expression:unanswered"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -2751,7 +2790,10 @@ public class WorkflowCrashDumpTests
             StringComparison.Ordinal);
 
         Assert.Equal(
-            CannotTell("the command at $TEST_CMD names no value this file spells", "steps[1].run"),
+            CannotTell(
+                "the command at $TEST_CMD names no value this file spells"
+                    + Because("bare:unanswered"),
+                "steps[1].run"),
             Report(yaml));
     }
 
@@ -2897,8 +2939,8 @@ public class WorkflowCrashDumpTests
         Assert.Equal(
             CannotTell(
                 "the command at ${FLAG:+dotnet test src/A/A.csproj --no-build -c Release} "
-                    + "carries a value as spliced:env: the operand can emit text the gate "
-                    + "has not read",
+                    + "carries a value"
+                    + Because("spliced:env"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -2926,7 +2968,8 @@ public class WorkflowCrashDumpTests
         Assert.Equal(
             CannotTell(
                 "the command at ${FLAG:-dotnet test src/A/A.csproj --no-build -c Release} "
-                    + "names no value this file spells",
+                    + "names no value this file spells"
+                    + Because("spliced:unanswered"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -2974,7 +3017,8 @@ public class WorkflowCrashDumpTests
         Assert.Equal(
             CannotTell(
                 "the command reads `SUITE`, whose `env:` value is in a shape the gate does "
-                    + "not read",
+                    + "not read"
+                    + Because("bare:env-unreadable"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -3011,7 +3055,10 @@ public class WorkflowCrashDumpTests
             StringComparison.Ordinal);
 
         Assert.Equal(
-            CannotTell("the command at $TEST_CMD names no value this file spells", "steps[1].run"),
+            CannotTell(
+                "the command at $TEST_CMD names no value this file spells"
+                    + Because("bare:unanswered"),
+                "steps[1].run"),
             Report(yaml));
     }
 
@@ -3110,19 +3157,25 @@ public class WorkflowCrashDumpTests
     {
         string[] expected =
         [
-            "assigned:script-literal", "assigned:script-produced", "assigned:script-unreadable",
+            "assigned:script-conditional", "assigned:script-literal", "assigned:script-produced",
+            "assigned:script-unreadable",
             "bare:env", "bare:env-unreadable", "bare:many-values-in-part", "bare:runner",
-            "bare:scope-unreadable", "bare:script-literal", "bare:script-produced", "bare:script-unreadable",
-            "bare:unanswered", "bound:script-literal", "bound:script-produced", "bound:script-unreadable",
+            "bare:scope-unreadable", "bare:script-conditional", "bare:script-literal",
+            "bare:script-produced", "bare:script-unreadable",
+            "bare:unanswered", "bound:script-conditional", "bound:script-literal",
+            "bound:script-produced", "bound:script-unreadable",
             "braced:env", "braced:env-unreadable", "braced:many-values-in-part", "braced:runner",
-            "braced:scope-unreadable", "braced:script-literal", "braced:script-produced",
+            "braced:scope-unreadable", "braced:script-conditional", "braced:script-literal",
+            "braced:script-produced",
             "braced:script-unreadable", "braced:unanswered", "context:env", "context:matrix",
             "expression:env", "expression:env-unreadable", "expression:many-values-in-part",
             "expression:matrix", "expression:matrix-unreadable", "expression:runtime", "expression:scope-unreadable",
             "expression:unanswered", "spliced:env", "spliced:env-unreadable", "spliced:many-values-in-part",
-            "spliced:runner", "spliced:scope-unreadable", "spliced:script-literal", "spliced:script-produced",
+            "spliced:runner", "spliced:scope-unreadable", "spliced:script-conditional",
+            "spliced:script-literal", "spliced:script-produced",
             "spliced:script-unreadable", "spliced:unanswered", "stripped:env", "stripped:env-unreadable",
             "stripped:many-values-in-part", "stripped:runner", "stripped:scope-unreadable",
+            "stripped:script-conditional",
             "stripped:script-literal", "stripped:script-produced", "stripped:script-unreadable",
             "stripped:unanswered",
         ];
@@ -3264,7 +3317,8 @@ public class WorkflowCrashDumpTests
         Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
         Assert.Equal(
             CannotTell(
-                "a scope between the command and `PROBE` is in a shape the gate does not read",
+                "a scope between the command and `PROBE` is in a shape the gate does not read"
+                    + Because("bare:scope-unreadable"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -3323,24 +3377,67 @@ public class WorkflowCrashDumpTests
         Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
     }
 
-    /// <summary>
-    /// A binding at a pipeline or list position is a binding. The forms are
-    /// read from one place, so a position the reader does not know refuses the
-    /// use rather than declining it.
-    /// </summary>
-    [Theory]
-    [InlineData("false || TEST_CMD=dotnet")]
-    [InlineData("true && TEST_CMD=dotnet")]
-    [InlineData("true; TEST_CMD=dotnet")]
-    public void ABindingAtAListPosition_IsRead(string binding)
-    {
-        var yaml = CompleteJob.Replace(
+    /// <summary>Puts one binding in front of the command that reads it.</summary>
+    private static string ScriptThatBinds(string binding) =>
+        CompleteJob.Replace(
             "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
             "        run: |\n          " + binding + "\n          $TEST_CMD test src/A/A.csproj\n",
             StringComparison.Ordinal);
 
-        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
-        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    /// <summary>
+    /// A binding after a separator that always runs is read, for every
+    /// separator the reader admits rather than for the one a fixture picked.
+    /// </summary>
+    /// <remarks>
+    /// The spellings come from <c>WorkflowCrashDumps.Operators.Sequencing</c>,
+    /// so a separator added there is witnessed the day it is added. Three
+    /// hand-written rows stood here and all three asserted the same outcome,
+    /// which is how a separator the reader admitted went unwitnessed and how
+    /// the two halves of this distinction were never told apart.
+    /// </remarks>
+    [Fact]
+    public void ABindingAfterEverySequencingSeparator_IsRead()
+    {
+        Assert.NotEmpty(WorkflowCrashDumps.Operators.Sequencing);
+
+        foreach (var separator in WorkflowCrashDumps.Operators.Sequencing)
+        {
+            var yaml = ScriptThatBinds("true " + separator + " TEST_CMD=dotnet");
+
+            Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+            Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+        }
+    }
+
+    /// <summary>
+    /// A binding behind a separator that may not run is refused, because
+    /// whether it replaced the earlier value is the exit status of another
+    /// command and that is not in this file.
+    /// </summary>
+    /// <remarks>
+    /// A guarded binding never runs when its guard says so, and reading it as
+    /// the last binding answers the command from a value the shell does not
+    /// have. That is executable: a job whose command comes from a guarded
+    /// assignment left the gated set on text nothing assigned.
+    /// </remarks>
+    [Fact]
+    public void ABindingBehindEveryGuardingSeparator_IsRefused()
+    {
+        Assert.NotEmpty(WorkflowCrashDumps.Operators.Guarding);
+
+        foreach (var separator in WorkflowCrashDumps.Operators.Guarding)
+        {
+            var yaml = ScriptThatBinds("true " + separator + " TEST_CMD=dotnet");
+
+            Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+            Assert.Equal(
+                CannotTell(
+                    "the command reads `TEST_CMD`, whose binding the gate cannot read"
+                        + Because("assigned:script-conditional")
+                        + Because("bare:script-conditional"),
+                    "steps[1].run"),
+                Report(yaml));
+        }
     }
 
     /// <summary>
@@ -3420,7 +3517,9 @@ public class WorkflowCrashDumpTests
 
         Assert.Equal(
             CannotTell(
-                "the command at $CONFIGURATION names no value this file spells", "steps[1].run"),
+                "the command at $CONFIGURATION names no value this file spells"
+                    + Because("bare:unanswered"),
+                "steps[1].run"),
             Report(yaml));
     }
 
@@ -3439,7 +3538,9 @@ public class WorkflowCrashDumpTests
 
         Assert.Equal(
             CannotTell(
-                "the command at $EXTRA_SUITE names no value this file spells", "steps[1].run"),
+                "the command at $EXTRA_SUITE names no value this file spells"
+                    + Because("bare:unanswered"),
+                "steps[1].run"),
             Report(yaml));
     }
 
@@ -3474,7 +3575,8 @@ public class WorkflowCrashDumpTests
 
         Assert.Equal(
             CannotTell(
-                "the command reads `matrix.cmd`, whose value is in a shape the gate does not read",
+                "the command reads `matrix.cmd`, whose value is in a shape the gate does not read"
+                    + Because("expression:matrix-unreadable"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -3556,8 +3658,9 @@ public class WorkflowCrashDumpTests
         Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
         Assert.Equal(
             CannotTell(
-                "the command reads `VERB`, whose binding the shell rewrites into something "
-                    + "the gate cannot read",
+                "the command reads `VERB`, whose binding the gate cannot read"
+                    + Because("assigned:script-unreadable")
+                    + Because("bare:script-unreadable"),
                 "steps[1].run"),
             Report(yaml));
     }
@@ -3670,7 +3773,9 @@ public class WorkflowCrashDumpTests
 
         Assert.Equal(
             CannotTell(
-                "the command at $PACKAGES names no value this file spells", "steps[1].run"),
+                "the command at $PACKAGES names no value this file spells"
+                    + Because("bare:unanswered"),
+                "steps[1].run"),
             Report(yaml));
     }
 
@@ -3697,7 +3802,44 @@ public class WorkflowCrashDumpTests
             StringComparison.Ordinal);
 
         Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
-        Assert.Contains("carries a value as spliced:runner", Report(yaml));
+        Assert.Contains("spliced:runner: ", Report(yaml));
+    }
+
+    /// <summary>
+    /// A pattern replacement is a splicing operator: the replacement text is
+    /// the operand, and it reaches the command line.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>/</c> sat in the stripping set for four rounds, under a rule that
+    /// said stripping <i>can only shorten or recase</i>. It cannot:
+    /// <c>${GITHUB_REF_NAME/*/dotnet} test src/A/A.csproj</c> runs the tests
+    /// with a command no value behind the name contains, and the job left the
+    /// gated set silently. Both the probe and the rule that were supposed to
+    /// catch it spelled the arm <c>${NAME#x}</c>, so both witnessed <c>#</c>,
+    /// agreed with each other, and neither could see the hole.
+    /// </para>
+    /// <para>
+    /// <see cref="EveryOperatorAnArmAdmits_FollowsThatArmsRule"/> is the repair
+    /// that generalises: it crosses every spelling in each set against that
+    /// set's rule. This test is the instance, kept because the escape it names
+    /// is executable and a reader meeting it should see what it was.
+    /// </para>
+    /// </remarks>
+    [Theory]
+    [InlineData("${GITHUB_REF_NAME/*/dotnet} test src/A/A.csproj")]
+    [InlineData("${GITHUB_REF_NAME//v/dotnet} test src/A/A.csproj")]
+    [InlineData("${GITHUB_REF_NAME/#v/dotnet} test src/A/A.csproj")]
+    [InlineData("${GITHUB_REF_NAME/%v/dotnet} test src/A/A.csproj")]
+    public void AReplacementExpansion_IsRefused(string script)
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: " + script + "\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Contains("spliced:runner: ", Report(yaml));
     }
 
     /// <summary>
@@ -3731,14 +3873,33 @@ public class WorkflowCrashDumpTests
                 "        run: |\n" + script,
                 StringComparison.Ordinal);
 
-    /// <summary>How one arm spells a carrier over a name.</summary>
-    private static string CarrierText(string arm, string name) => arm switch
+    /// <summary>
+    /// How one arm spells a carrier over a name, with the operator named rather
+    /// than assumed.
+    /// </summary>
+    /// <remarks>
+    /// Spelling an operated arm one way was the hole that let <c>/</c> sit in
+    /// the stripping set: the probe and the rule both witnessed <c>#</c>, so
+    /// both agreed while the arm admitted an operator that broke the rule. The
+    /// spellings come from the reader's own sets now, and
+    /// <see cref="EveryOperatorAnArmAdmits_FollowsThatArmsRule"/> crosses every
+    /// one of them.
+    /// </remarks>
+    private static string CarrierText(string arm, string name, string spelling = "") => arm switch
     {
         "braced" => "${" + name + "}",
         "bare" => "$" + name,
-        "spliced" => "${" + name + ":-x}",
-        "stripped" => "${" + name + "#x}",
+        "spliced" => "${" + name + (spelling.Length == 0 ? ":-" : spelling) + "x}",
+        "stripped" => "${" + name + (spelling.Length == 0 ? "#" : spelling) + "x}",
         _ => "${{ env." + name + " }}",
+    };
+
+    /// <summary>The operator spellings one arm admits, read off the reader.</summary>
+    private static string[] OperatorsFor(string arm) => arm switch
+    {
+        "spliced" => [.. WorkflowCrashDumps.Operators.Splicing],
+        "stripped" => [.. WorkflowCrashDumps.Operators.Stripping],
+        _ => [""],
     };
 
     /// <summary>
@@ -3747,16 +3908,17 @@ public class WorkflowCrashDumpTests
     /// expression's context — are reached through the arm that carries their
     /// answer, which is the only way their disposition is observable at all.
     /// </summary>
-    private static string CarrierProbe(string arm, string supplier)
+    private static string CarrierProbe(string arm, string supplier, string operatorText = "")
     {
         const string Command = "dotnet test src/A/A.csproj --no-build -c Release";
         var spelling = arm is "assigned" or "bound" or "context" ? "bare" : arm;
-        var carrier = CarrierText(spelling, "SUITE");
+        var carrier = CarrierText(spelling, "SUITE", operatorText);
         var expression = arm is "expression" or "context";
 
         return (arm, supplier) switch
         {
-            (_, "runner") => ProbeJob("", "          " + CarrierText(spelling, "HOME") + "\n"),
+            (_, "runner") =>
+                ProbeJob("", "          " + CarrierText(spelling, "HOME", operatorText) + "\n"),
             (_, "runtime") => ProbeJob("", "          ${{ steps.v.outputs.cmd }}\n"),
             (_, "matrix") => ProbeJob(
                 "    strategy:\n      matrix:\n        SUITE:\n          - " + Command + "\n",
@@ -3778,6 +3940,12 @@ public class WorkflowCrashDumpTests
                     StringComparison.Ordinal),
             (_, "unanswered") => ProbeJob(
                 "", "          " + (expression ? "${{ env.SUITE }}" : carrier) + "\n"),
+            ("bound", "script-conditional") =>
+                ProbeJob("", "          true " + Guard + " for SUITE in dotnet; do\n            "
+                    + carrier + " test src/A/A.csproj\n          done\n"),
+            (_, "script-conditional") =>
+                ProbeJob("", "          true " + Guard + " SUITE=" + Command + "\n          "
+                    + carrier + "\n"),
             ("bound", "script-literal") =>
                 ProbeJob("", "          for SUITE in dotnet; do\n            "
                     + carrier + " test src/A/A.csproj\n          done\n"),
@@ -3912,6 +4080,165 @@ public class WorkflowCrashDumpTests
         {
             Assert.Equal("Refuse", Observed(CarrierProbe("spliced", supplier)));
         }
+    }
+
+    /// <summary>
+    /// Every operator an arm admits follows that arm's rule, not just the one
+    /// spelling a fixture happened to use.
+    /// </summary>
+    /// <remarks>
+    /// This is the cross that was missing. <c>/</c> sat in the stripping set
+    /// and the stripping rule says the operator <i>can only shorten or
+    /// recase</i> — false of a pattern replacement, which puts its replacement
+    /// text on the command line. The probe witnessed <c>#</c>, the rule
+    /// witnessed <c>#</c>, and they agreed with each other while the arm had a
+    /// hole. Both sides read the reader's operator sets now, so an operator
+    /// added to an arm is crossed with that arm's rule on the day it is added.
+    /// </remarks>
+    [Fact]
+    public void EveryOperatorAnArmAdmits_FollowsThatArmsRule()
+    {
+        foreach (var arm in (string[])["spliced", "stripped"])
+        {
+            Assert.NotEmpty(OperatorsFor(arm));
+
+            foreach (var spelling in OperatorsFor(arm))
+            {
+                foreach (var supplier in SuppliersFor(arm))
+                {
+                    var expected = arm.Equals("stripped", StringComparison.Ordinal)
+                        && supplier.Equals(
+                            WorkflowCrashDumps.Suppliers.Runner, StringComparison.Ordinal)
+                        ? "Decline"
+                        : "Refuse";
+
+                    Assert.Equal(
+                        expected, Observed(CarrierProbe(arm, supplier, spelling)));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A spelling belongs to exactly one of the reader's operator sets, so it
+    /// cannot be read as stripping in one place and splicing in another, or as
+    /// a separator that always runs in one place and one that may not in
+    /// another.
+    /// </summary>
+    /// <remarks>
+    /// The sets are read off the reader by reflection rather than listed, so a
+    /// set added there is crossed with the others without this test being
+    /// touched — which is the property the arms already have and the reason
+    /// <c>/</c> in two places went unnoticed for four rounds.
+    /// </remarks>
+    [Fact]
+    public void NoOperatorBelongsToTwoSets()
+    {
+        var sets = typeof(WorkflowCrashDumps.Operators)
+            .GetFields(
+                System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.Static)
+            .ToDictionary(
+                field => field.Name,
+                field => (IReadOnlyCollection<string>)field.GetValue(null)!,
+                StringComparer.Ordinal);
+
+        Assert.True(sets.Count >= 4, "The reader declares fewer operator sets than it did.");
+
+        foreach (var (leftName, left) in sets)
+        {
+            foreach (var (rightName, right) in sets)
+            {
+                if (string.CompareOrdinal(leftName, rightName) >= 0)
+                {
+                    continue;
+                }
+
+                var both = left.Intersect(right, StringComparer.Ordinal).ToList();
+
+                Assert.True(
+                    both.Count == 0,
+                    leftName + " and " + rightName + " both hold: " + string.Join(", ", both)
+                        + ". One spelling cannot follow two rules.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every refusing entry's reason reaches the report the refusal produces,
+    /// so the field decides what a reviewer reads rather than sitting in the
+    /// table unread.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The reason used to be reached only where the site had nothing more
+    /// specific to say — a handful of the thirty-eight refusing entries — so
+    /// most of them could be blanked, or left describing a rule the reader no
+    /// longer had, and no report moved.
+    /// </para>
+    /// <para>
+    /// ACCEPTED LIMIT: this shows each reason arrives; it cannot show the
+    /// reason is the right one for its entry. Exchanging the wording of two
+    /// refusing entries leaves every test here green, because prose has no
+    /// second encoding to compare against. What is held is that a reason
+    /// exists, is unique, and is what the reader says when that entry refuses.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void EveryRefusingCarrierForm_PutsItsReasonInTheReport()
+    {
+        var refusing = WorkflowCrashDumps.RecognizedCarriers
+            .Where(entry => entry.Value.Action == WorkflowCrashDumps.CarrierAction.Refuse)
+            .ToList();
+
+        Assert.NotEmpty(refusing);
+
+        foreach (var (form, disposition) in refusing)
+        {
+            var parts = form.Split(':', 2);
+            var report = Report(CarrierProbe(parts[0], parts[1]));
+
+            Assert.True(
+                report.Contains(disposition.Reason, StringComparison.Ordinal),
+                form + " refuses without saying why it refuses. Its report was:\n" + report);
+            Assert.True(
+                report.Contains(form + ": ", StringComparison.Ordinal),
+                form + " refuses without naming the entry that decided it. Its report was:\n"
+                    + report);
+        }
+    }
+
+    /// <summary>
+    /// Entries that give the same reason share the arm or the supplier that
+    /// reason is about, so a reason copied from an entry with neither in common
+    /// fails here.
+    /// </summary>
+    /// <remarks>
+    /// A reason is about one of the two halves of a form — the operator this
+    /// arm applies, or the place this supplier answers from — so repeating it
+    /// across the other half is right and repeating it across both is a copy.
+    /// This is weaker than pinning each wording, and deliberately: see the
+    /// accepted limit on
+    /// <see cref="EveryRefusingCarrierForm_PutsItsReasonInTheReport"/>.
+    /// </remarks>
+    [Fact]
+    public void EntriesSharingAReason_ShareAnArmOrASupplier()
+    {
+        var loose = WorkflowCrashDumps.RecognizedCarriers
+            .GroupBy(entry => entry.Value.Reason, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .Where(group =>
+                group.Select(entry => entry.Key.Split(':', 2)[0]).Distinct(StringComparer.Ordinal)
+                    .Count() > 1
+                && group.Select(entry => entry.Key.Split(':', 2)[1])
+                    .Distinct(StringComparer.Ordinal).Count() > 1)
+            .Select(group => string.Join(" / ", group.Select(entry => entry.Key)) + ": " + group.Key)
+            .ToList();
+
+        Assert.True(
+            loose.Count == 0,
+            "These entries give one reason for forms that share neither an arm nor a "
+                + "supplier, so at least one of them is a copy:\n" + string.Join("\n", loose));
     }
 
     /// <summary>
