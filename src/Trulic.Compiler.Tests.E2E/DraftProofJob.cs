@@ -892,11 +892,12 @@ internal static class DraftProofJob
     /// <item>the command names the directory it writes results to, so the path
     /// is one the run was given rather than one a search happens upon;</item>
     /// <item>the command names a trx file inside it;</item>
-    /// <item>a step BEFORE it removes that directory, so no file that predates
-    /// the run can satisfy the proof;</item>
-    /// <item>a step AFTER it consumes the file — its whole command is
-    /// <c>test -f &lt;dir&gt;/&lt;file&gt;</c>, which exits non-zero when the
-    /// file is absent — and that step can be neither skipped nor tolerated.
+    /// <item>the step IMMEDIATELY BEFORE it removes that directory, so no
+    /// file that predates the run can satisfy the proof;</item>
+    /// <item>the step IMMEDIATELY AFTER it consumes the file — its whole
+    /// command is <c>test -f &lt;dir&gt;/&lt;file&gt;</c>, which exits non-zero
+    /// when the file is absent;</item>
+    /// <item>and neither of those two steps can be skipped or tolerated.
     /// </item>
     /// </list>
     /// <para>
@@ -905,6 +906,14 @@ internal static class DraftProofJob
     /// step that a committed file walks past; requiring one exact command
     /// admits nothing else, and an <c>echo</c> is a different word in the
     /// position the comparison starts at.
+    /// </para>
+    /// <para>
+    /// <b>Immediately, not eventually.</b> "A later step" is the mention rule
+    /// one field over. With it, a step between the run and the proof could
+    /// <c>touch</c> the file the run failed to write, and a step between the
+    /// clearing and the run could put back what the clearing removed; either
+    /// leaves the proof true over nothing run. Neither neighbour is a place
+    /// where anything may be inserted, so neither is described as a search.
     /// </para>
     /// </remarks>
     private static void ProofOfTheRun(
@@ -936,37 +945,61 @@ internal static class DraftProofJob
         }
 
         var path = directory + "/" + file;
+        var clearing = at == 0 ? null : steps.Skip(at - 1).FirstOrDefault();
+        var proof = steps.Skip(at + 1).FirstOrDefault();
 
-        if (!steps.Take(at).Any(step => IsExactly(step, ["rm", "-rf", directory])))
+        if (clearing is null || !IsExactly(clearing, ["rm", "-rf", directory]))
         {
             refusals.Add(
-                $"{where} runs `dotnet test` into `{directory}` and no earlier step of the job runs "
-                + $"exactly `rm -rf {directory}`. A result file committed to the repository, or left by "
-                + "an earlier attempt, would then satisfy the proof below over a run that never "
-                + "happened.");
+                $"{where} runs `dotnet test` into `{directory}`, and the step immediately before it is "
+                + $"not exactly `rm -rf {directory}`. A result file committed to the repository, left "
+                + "by an earlier attempt, or written by a step standing between the clearing and the "
+                + "run, would satisfy the proof below over a run that never happened.");
+        }
+        else
+        {
+            Unskippable(clearing, workflow, name, "clears the results directory", refusals);
         }
 
-        var proof = steps.Skip(at + 1).FirstOrDefault(step => IsExactly(step, ["test", "-f", path]));
-
-        if (proof is null)
+        if (proof is null || !IsExactly(proof, ["test", "-f", path]))
         {
             refusals.Add(
-                $"{where} writes its results to `{path}`, and no later step of the job runs exactly "
-                + $"`test -f {path}`. Naming the file is not consuming it: a step that mentions the "
-                + "path and exits zero regardless leaves the job green over a run that never started.");
+                $"{where} writes its results to `{path}`, and the step immediately after it is not "
+                + $"exactly `test -f {path}`. Naming the file is not consuming it, and a step standing "
+                + "between the run and the proof can create the file the run did not write.");
             return;
         }
 
-        if (StepValue(proof, "if") is not null)
+        Unskippable(proof, workflow, name, "proves the gate run happened", refusals);
+    }
+
+    /// <summary>
+    /// One of the two steps the proof rests on, refused if the job can conclude
+    /// without it having run or having mattered.
+    /// </summary>
+    /// <remarks>
+    /// The two keys are asked for one literal at a time rather than in a loop:
+    /// a surface accessor called with a variable hides the key from the
+    /// disposition audit, which is a rule this file holds over itself and which
+    /// caught this method when it was first written as a loop.
+    /// </remarks>
+    private static void Unskippable(
+        YamlNode step, string workflow, string job, string does, List<string> refusals)
+    {
+        if (StepValue(step, "if") is not null)
         {
-            refusals.Add(SkippableProofStep(workflow, name, "if"));
+            refusals.Add(Unskippably(workflow, job, does, "if"));
         }
 
-        if (StepValue(proof, "continue-on-error") is not null)
+        if (StepValue(step, "continue-on-error") is not null)
         {
-            refusals.Add(SkippableProofStep(workflow, name, "continue-on-error"));
+            refusals.Add(Unskippably(workflow, job, does, "continue-on-error"));
         }
     }
+
+    private static string Unskippably(string workflow, string job, string does, string key) =>
+        $"  {workflow}: the step of job '{job}' that {does} carries `{key}`, so it can be skipped or "
+        + "its failure ignored, which leaves the job green over a run that never started.";
 
     /// <summary>
     /// Whether a step's <c>run</c> is exactly this one command and nothing
@@ -983,11 +1016,6 @@ internal static class DraftProofJob
 
         return commands.Count == 1 && ShellScript.Words(commands[0]).SequenceEqual(words, StringComparer.Ordinal);
     }
-
-    private static string SkippableProofStep(string workflow, string job, string key) =>
-        $"  {workflow}: the step of job '{job}' that proves the gate run happened carries `{key}`, so "
-        + "the proof can be skipped or its failure ignored, which leaves the job green over a run that "
-        + "never started.";
 
     private static string SkippableTestStep(string workflow, string job, string key) =>
         $"  {workflow}: the step of job '{job}' that runs `dotnet test` carries `{key}`, so the job can "

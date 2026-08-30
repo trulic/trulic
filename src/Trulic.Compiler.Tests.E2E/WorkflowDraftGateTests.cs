@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using YamlDotNet.RepresentationModel;
 
@@ -59,8 +60,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// an empty selection is a different guard —
 /// <c>RunConfiguration.TreatNoTestsAsError</c>, which this reader requires on
 /// any filtering command — and between them they leave one gap: a suite whose
-/// every member carries <c>Skip</c>. That is 116 deliberate edits to the
-/// classes this job selects, and nothing here would notice.</item>
+/// every member carries <c>Skip</c>. That is a deliberate edit to every test
+/// method in the classes this job selects, and nothing here would notice.</item>
 /// </list>
 /// </para>
 /// </summary>
@@ -560,20 +561,134 @@ public class WorkflowDraftGateTests
         && typeof(Delegate).IsAssignableFrom(declaring);
 
     /// <summary>
-    /// Calling a declaration in this assembly whose body is somewhere else: an
-    /// interface method, or one an override can replace. The walk enqueues what
-    /// the call site names, so what it reads is the declaration, and the
-    /// implementation that runs is never visited.
+    /// Calling a declaration whose body is somewhere this walk does not go: an
+    /// interface method, or one an override can replace, when a type in this
+    /// assembly could be the thing that runs. The walk enqueues what the call
+    /// site names, so what it reads is the declaration.
     /// </summary>
     /// <remarks>
-    /// Only declarations in THIS assembly, because a framework interface is not
-    /// somewhere this repository can put a YAML read — and the reads that do go
-    /// through one, <c>IDictionary</c>'s probes among them, are already named as
-    /// lookups above.
+    /// The first version of this asked where the DECLARATION lives, and a read
+    /// behind <c>IEnumerable&lt;string&gt;</c> walked past it: the declaration
+    /// is the framework's, the implementation is this repository's. What
+    /// matters is where the BODY can come from, so that is what is asked.
+    /// <para>
+    /// Bodies the compiler generates are excluded, and that is not an
+    /// exemption: an iterator's <c>MoveNext</c> and a lambda's body are reached
+    /// by <see cref="ReachableReadingMethods"/> through the nested type that
+    /// holds them, so they are followed rather than skipped. Including them
+    /// would refuse every <c>foreach</c> over an iterator — a refusal that
+    /// fires where the walk already sees, which is noise, and noise is how a
+    /// refusal stops being read.
+    /// </para>
     /// </remarks>
     private static bool IsUnfollowableDispatch(MethodBase callee) =>
-        callee.DeclaringType?.Assembly == typeof(DraftProofJob).Assembly
-        && (callee.IsAbstract || (callee.IsVirtual && !callee.IsFinal));
+        (callee.IsAbstract || (callee.IsVirtual && !callee.IsFinal))
+        && !IsCompilerEmittedDisposal(callee)
+        && BodiesInThisAssembly.Value.Contains(callee);
+
+    /// <summary>
+    /// <c>IDisposable.Dispose</c>, which nobody writes at these call sites: it
+    /// is what <c>foreach</c> and <c>using</c> emit into a finally block.
+    /// </summary>
+    /// <remarks>
+    /// Types in this assembly do implement <c>IDisposable</c>, so without this
+    /// the rule above refuses every loop and every <c>using</c> in the reading —
+    /// a refusal that fires where the walk already sees, which is noise, and
+    /// noise is how a refusal stops being read. What makes the exclusion SOUND
+    /// rather than assumed is
+    /// <see cref="NoDisposableOfThisAssembly_IsBuiltByTheReading"/>: the
+    /// emitted call can only reach a body written here if the reading
+    /// constructs something written here that has one, and that is asserted
+    /// separately rather than believed.
+    /// </remarks>
+    private static bool IsCompilerEmittedDisposal(MethodBase callee) =>
+        callee.DeclaringType == typeof(IDisposable) && callee.Name == nameof(IDisposable.Dispose);
+
+    /// <summary>
+    /// The reading builds nothing of this assembly's that carries a
+    /// <c>Dispose</c>, which is what lets
+    /// <see cref="IsCompilerEmittedDisposal"/> pass those calls over.
+    /// </summary>
+    /// <remarks>
+    /// The disposal a <c>foreach</c> or a <c>using</c> emits names
+    /// <c>IDisposable.Dispose</c> at the call site, so the walk cannot say
+    /// whose body runs. It does not have to, as long as none of the candidates
+    /// is this repository's: a framework enumerator's <c>Dispose</c> is not
+    /// somewhere a YAML read can be put. Constructing a disposable written here
+    /// is what would change that, so that is what is refused — by name, and
+    /// before it can be relied on.
+    /// </remarks>
+    [Fact]
+    public void NoDisposableOfThisAssembly_IsBuiltByTheReading()
+    {
+        var built = new List<string>();
+
+        foreach (var method in ReachableReadingMethods())
+        {
+            foreach (var callee in IlProbe.Callees(method))
+            {
+                if (callee is ConstructorInfo
+                    && callee.DeclaringType is { } type
+                    && type.Assembly == typeof(DraftProofJob).Assembly
+                    && typeof(IDisposable).IsAssignableFrom(type)
+                    && !IsCompilerGenerated(type))
+                {
+                    built.Add($"  {method.DeclaringType?.Name}.{method.Name} builds {type.Name}");
+                }
+            }
+        }
+
+        Assert.True(
+            built.Count == 0,
+            "The reading constructs a disposable written in this assembly:\n"
+            + string.Join('\n', built.Distinct(StringComparer.Ordinal))
+            + "\nEvery `foreach` and `using` in the reading emits a call to `IDisposable.Dispose`, "
+            + "which the dispatch refusal passes over on the grounds that only framework bodies can "
+            + "be behind it. Building one of this repository's makes that false, and a YAML read in "
+            + "its `Dispose` would be invisible to the audit.");
+    }
+
+    /// <summary>
+    /// Every overridable declaration that a hand-written type in this assembly
+    /// supplies a body for — by overriding it, or by implementing it as part of
+    /// an interface.
+    /// </summary>
+    private static readonly Lazy<HashSet<MethodBase>> BodiesInThisAssembly = new(() =>
+    {
+        var supplied = new HashSet<MethodBase>();
+
+        foreach (var type in typeof(DraftProofJob).Assembly.GetTypes())
+        {
+            if (type.IsInterface || type.IsGenericTypeDefinition || IsCompilerGenerated(type))
+            {
+                continue;
+            }
+
+            foreach (var method in type.GetMethods(
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            {
+                if (method.GetBaseDefinition() is { } declaration && declaration != method)
+                {
+                    supplied.Add(declaration);
+                }
+            }
+
+            foreach (var contract in type.GetInterfaces())
+            {
+                foreach (var declaration in type.GetInterfaceMap(contract).InterfaceMethods)
+                {
+                    supplied.Add(declaration);
+                }
+            }
+        }
+
+        return supplied;
+    });
+
+    private static bool IsCompilerGenerated(Type type) =>
+        type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
+        || type.Name.StartsWith('<')
+        || (type.DeclaringType is { } outer && IsCompilerGenerated(outer));
 
     /// <summary>
     /// The methods a reading actually reaches, from the two entry points every
@@ -1321,8 +1436,10 @@ public class WorkflowDraftGateTests
             "- run: dotnet test src/Some.Tests/Some.Tests.csproj --results-directory gate-results "
             + "--filter 'FullyQualifiedName~X' -- RunConfiguration.TreatNoTestsAsError=true";
 
-        const string Missing = "runs exactly `test -f gate-results/gates.trx`";
-        const string Unclear = "runs exactly `rm -rf gate-results`";
+        const string Missing =
+            "the step immediately after it is not exactly `test -f gate-results/gates.trx`";
+        const string Unclear =
+            "the step immediately before it is not exactly `rm -rf gate-results`";
 
         return new TheoryData<string, string>
         {
@@ -1343,6 +1460,18 @@ public class WorkflowDraftGateTests
             // before it reads whatever was there already
             { Gates + "\n" + Clear + "\n" + Proof, Unclear },
             { Clear + "\n" + Proof + "\n" + Gates, Missing },
+
+            // a step BETWEEN either neighbour and the run. The first puts back
+            // what the clearing removed; the second writes the file the run did
+            // not. Both are why the neighbours are immediate rather than eventual.
+            { Clear + "\n- run: touch gate-results/gates.trx\n" + Gates + "\n" + Proof, Unclear },
+            { Clear + "\n" + Gates + "\n- run: touch gate-results/gates.trx\n" + Proof, Missing },
+
+            // and neither neighbour may be skipped or tolerated
+            { "- run: rm -rf gate-results\n  if: ${{ false }}\n" + Gates + "\n" + Proof,
+              "clears the results directory carries `if`" },
+            { Clear + "\n" + Gates + "\n- run: test -f gate-results/gates.trx\n  continue-on-error: true",
+              "proves the gate run happened carries `continue-on-error`" },
         };
     }
 
