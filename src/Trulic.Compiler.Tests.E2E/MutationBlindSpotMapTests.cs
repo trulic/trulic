@@ -352,6 +352,22 @@ public class MutationBlindSpotMapTests
     /// began demanding more of the file than this asks. The grid holds the rule,
     /// this holds the file, and the two are separate claims on purpose — a copy
     /// of the script here would be one more private model of it.</para>
+    ///
+    /// <para><b>The grid is the backstop for that, and only where a fixture
+    /// distinguishes the new demand.</b> A demand some cell violates reddens
+    /// there; a demand every fixture happens to satisfy — and the committed
+    /// README does not — leaves both gates green together. That takes a
+    /// deliberate script edit rather than an ordinary README edit, which is why
+    /// it is narrow, and it is a residual rather than a covered case.</para>
+    ///
+    /// <para><b>And a shape on neither side is held by neither.</b> The grid
+    /// answers for the arrangements its axis names; this answers for the three
+    /// properties above. An arrangement that is on no axis value and violates
+    /// none of these three passes both. That door is not hypothetical: the
+    /// nested pair came through it, read as well formed by a question about
+    /// matched pairs and absent from an axis that modelled the copy beside it,
+    /// and it took a reviewer rather than a gate to find. Adding an axis value
+    /// closes the instance; nothing here closes the class.</para>
     /// </summary>
     [Fact]
     public void Readme_CarriesOneWritableBlockPerMarker()

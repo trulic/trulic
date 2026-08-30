@@ -359,8 +359,13 @@ public class WorkflowMutationHonestyTests
     ///
     /// <para>Each refusal carries its silence case: a pair the aggregate does not
     /// write, beside the two it does and nested inside one of them. Neither costs
-    /// the run anything, and a count that read either as a marker's own halves
-    /// twice over would refuse a README nothing is wrong with.</para>
+    /// the run anything, and a COUNT that read either as a marker's own halves
+    /// twice over would refuse a README nothing is wrong with. It is the count
+    /// these two guard. Widening the span PATTERN instead moves no cell here —
+    /// measured, not assumed — because the count goes on refusing everything
+    /// that must be refused, and what a loosened span leaves behind in the
+    /// rewritten text is something nothing below reads: these cells hold that a
+    /// run published, not what its output kept.</para>
     /// </summary>
     public enum ReadmeMarkers
     {
@@ -430,8 +435,15 @@ public class WorkflowMutationHonestyTests
 
         /// <summary>
         /// A pair the aggregate does not write, nested inside one it does. The
-        /// silence case for the delimiter count: the enclosing block is the
-        /// aggregate's to overwrite, so nothing is lost and this publishes.
+        /// enclosing block is the aggregate's to overwrite, so nothing is lost
+        /// and this publishes.
+        ///
+        /// <para>Not a second copy of <see cref="AppendedPair"/>. That one sits
+        /// OUTSIDE both blocks and is structurally blind to any rule about what
+        /// is inside one: a refusal keyed on a marker's span containing a further
+        /// <c>:start</c> reddens here and leaves it green. Both report an
+        /// over-fire in the DELIMITER COUNT; only this one reports an over-fire
+        /// keyed on a block's contents.</para>
         /// </summary>
         NestedForeignPair,
     }
