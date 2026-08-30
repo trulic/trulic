@@ -172,13 +172,15 @@ internal static class WorkflowCrashDumps
     /// expansion carrying a shell operator.
     /// </summary>
     /// <remarks>
-    /// The operator arm is matched so it can be DECLINED rather than
-    /// substituted. <c>${FLAG:+dotnet test …}</c> runs the command bash builds
-    /// from the operand, not the variable's value, so replacing the whole
-    /// construct with that value deletes a command the job runs. The reader
-    /// does not evaluate shell operators, so it leaves the construct alone —
-    /// and the raw script is matched beside the expanded one, which is what
-    /// keeps the operand's command visible.
+    /// The operated arms are matched so the construct can be answered rather
+    /// than substituted. <c>${FLAG:+dotnet test …}</c> runs the command bash
+    /// builds from the operand, not the variable's value, so replacing the
+    /// whole construct with that value deletes a command the job runs. The
+    /// reader does not evaluate shell operators: a spliced expansion is
+    /// refused on every supplier, a stripped one on every supplier but the
+    /// runner's own names, and the raw script is matched beside the expanded
+    /// one, which is what keeps the operand's command visible either way.
+    /// Which spellings each arm admits is <see cref="Operators"/>'s to say.
     /// </remarks>
     private static readonly Regex Reference = new(
         @"\$\{\{(?<expression>[^}]*)\}\}"
