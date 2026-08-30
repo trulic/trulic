@@ -319,23 +319,153 @@ public class WorkflowDraftGateTests
     /// surface it is. That name-to-surface step is a spelling rule applied to
     /// every accessor alike, not a list of which keys are read, which is the
     /// claim under test.
+    /// <para>
+    /// Three narrowings, each closing a way the derived set could drift from the
+    /// reading. Only methods REACHABLE from a reading entry point count, so a
+    /// dead helper cannot vote a key into the set. A call whose key is not a
+    /// literal at the call site FAILS rather than being skipped, so moving a key
+    /// into a constant cannot vote one out. And
+    /// <see cref="EveryYamlRead_GoesThroughASurfaceAccessor"/> holds the
+    /// population itself, because a plain <c>WorkflowYaml.Child</c> call is not
+    /// an accessor call and would simply not be in it.
+    /// </para>
     /// </remarks>
     private static HashSet<string> KeysTheReaderAsksFor()
     {
         var asked = new HashSet<string>(StringComparer.Ordinal);
+        var unnamed = new List<string>();
 
-        foreach (var method in IlProbe.DeclaredMethodsDeep(typeof(DraftProofJob)))
+        foreach (var method in ReachableReadingMethods())
         {
-            foreach (var (callee, argument) in IlProbe.LiteralArgumentsToCalls(
-                method,
-                target => target.DeclaringType == typeof(DraftProofJob)
-                    && target.Name.EndsWith("Value", StringComparison.Ordinal)))
+            foreach (var (callee, argument) in IlProbe.LiteralArgumentsToCalls(method, IsSurfaceAccessor))
             {
+                if (argument is null)
+                {
+                    unnamed.Add($"  {method.DeclaringType?.Name}.{method.Name} calls {callee} with a key "
+                        + "that is not a literal at the call site");
+                    continue;
+                }
+
                 asked.Add(Surface(callee[..^"Value".Length]) + ":" + argument);
             }
         }
 
+        Assert.True(
+            unnamed.Count == 0,
+            "A surface accessor is called with a key this reader cannot read from the call site:\n"
+            + string.Join('\n', unnamed)
+            + "\nThe key would then be read by the reader and absent from the derived set, so its "
+            + "disposition could say anything. Pass the key as a literal.");
+
         return asked;
+    }
+
+    /// <summary>
+    /// The claim that makes the derivation's population the whole population:
+    /// inside <see cref="DraftProofJob"/>, every read of a YAML mapping goes
+    /// through one of the surface accessors.
+    /// </summary>
+    /// <remarks>
+    /// Without this the derivation observes a convention nothing enforces. The
+    /// accessors are one-line wrappers around <c>WorkflowYaml.Child</c>, and
+    /// calling that directly — which is how this file read YAML one commit
+    /// before they existed — takes a key out of the derived set while the reader
+    /// goes on acting on it. Inlining a wrapper does not look like touching a
+    /// gate, which is exactly why the gate has to say so.
+    /// </remarks>
+    [Fact]
+    public void EveryYamlRead_GoesThroughASurfaceAccessor()
+    {
+        var direct = new List<string>();
+
+        foreach (var method in IlProbe.DeclaredMethodsDeep(typeof(DraftProofJob)))
+        {
+            if (IsSurfaceAccessor(method))
+            {
+                continue;
+            }
+
+            foreach (var callee in IlProbe.Callees(method))
+            {
+                if (callee.DeclaringType == typeof(WorkflowYaml)
+                    && callee.Name is nameof(WorkflowYaml.Child) or nameof(WorkflowYaml.Scalar))
+                {
+                    direct.Add($"  {method.DeclaringType?.Name}.{method.Name} calls WorkflowYaml.{callee.Name} directly");
+                }
+            }
+        }
+
+        Assert.True(
+            direct.Count == 0,
+            "These reads bypass the surface accessors:\n" + string.Join('\n', direct.Distinct(StringComparer.Ordinal))
+            + "\nA key read this way is invisible to the disposition audit, so its entry could claim "
+            + "anything. Route the read through the accessor for its surface.");
+
+        var accessors = IlProbe.DeclaredMethodsDeep(typeof(DraftProofJob)).Where(IsSurfaceAccessor).ToList();
+
+        Assert.True(accessors.Count > 0, "DraftProofJob declares no surface accessor, so the audit reads nothing.");
+
+        foreach (var accessor in accessors)
+        {
+            Assert.True(
+                IlProbe.Callees(accessor).Any(callee => callee.DeclaringType == typeof(WorkflowYaml)),
+                accessor.Name + " is named as a surface accessor and reads no YAML, so it contributes "
+                + "keys the reader never asks for.");
+        }
+    }
+
+    private static bool IsSurfaceAccessor(MethodBase method) =>
+        method.DeclaringType == typeof(DraftProofJob)
+        && method.Name.EndsWith("Value", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The methods a reading actually reaches, from the two entry points every
+    /// gate here calls, following iterator state machines and lambdas.
+    /// </summary>
+    private static HashSet<MethodBase> ReachableReadingMethods()
+    {
+        var seen = new HashSet<MethodBase>();
+        var queue = new Queue<MethodBase>();
+
+        foreach (var root in IlProbe.DeclaredMethodsDeep(typeof(DraftProofJob))
+            .Where(method => method.Name is nameof(DraftProofJob.Of) or nameof(DraftProofJob.Committed)))
+        {
+            queue.Enqueue(root);
+        }
+
+        Assert.NotEmpty(queue);
+
+        while (queue.Count > 0)
+        {
+            var method = queue.Dequeue();
+            if (!seen.Add(method))
+            {
+                continue;
+            }
+
+            // An iterator's body lives in its state machine; the stub only
+            // constructs it, so a reader written as `yield return` would look
+            // like a method that reads nothing.
+            foreach (var machine in typeof(DraftProofJob).GetNestedTypes(BindingFlags.NonPublic)
+                .Where(nested => nested.Name.Contains($"<{method.Name}>", StringComparison.Ordinal)))
+            {
+                foreach (var inner in IlProbe.DeclaredMethodsDeep(machine))
+                {
+                    queue.Enqueue(inner);
+                }
+            }
+
+            foreach (var callee in IlProbe.Callees(method))
+            {
+                if (callee.DeclaringType == typeof(DraftProofJob)
+                    || callee.DeclaringType?.DeclaringType == typeof(DraftProofJob))
+                {
+                    queue.Enqueue(callee);
+                }
+            }
+        }
+
+        return seen;
     }
 
     /// <summary>An accessor's surface, spelled the way a workflow spells it.</summary>
@@ -354,11 +484,13 @@ public class WorkflowDraftGateTests
     /// name into a loop would otherwise stop naming it.
     /// </summary>
     /// <remarks>
-    /// The type initialiser is excluded, and that exclusion is what keeps this
-    /// from being circular: a dictionary literal loads every one of its own keys
-    /// with <c>ldstr</c>, so counting it would derive the table from the table
-    /// and every entry would look read. What is left is the names the reading
-    /// code itself mentions.
+    /// Every constructor is excluded — the type initialiser is the one that
+    /// matters — and that exclusion is what keeps this from being circular: a
+    /// dictionary literal loads every one of its own keys with <c>ldstr</c>, so
+    /// counting it would derive the table from the table and every entry would
+    /// look read. What is left is the names the reading code itself mentions.
+    /// The key half is narrower still: it counts only accessor CALLS, which a
+    /// field initialiser cannot make, so it is not circular by construction.
     /// </remarks>
     private static HashSet<string> NamesTheReaderLoads()
     {
@@ -433,6 +565,78 @@ public class WorkflowDraftGateTests
             reason.Trim().Trim('.').Equals(Bare(key), StringComparison.OrdinalIgnoreCase),
             $"'{key}' answers with its own name, which says nothing.");
     }
+
+    /// <summary>
+    /// Every property the table says reaches the runner's selection is refused
+    /// when a project sets it, and every family member the table has NOT
+    /// classified is refused too.
+    /// </summary>
+    /// <remarks>
+    /// The family is a SHAPE — any property whose name carries
+    /// <c>RunSettings</c> or <c>VSTest</c> — so the unclassified case is the
+    /// fallthrough rather than a list somebody keeps, and the two probe names
+    /// below are what exercise it. Deleting an entry from the reasons table does
+    /// not weaken the refusal; it only costs the reason.
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(PropertiesThatReachTheRunner))]
+    public void EveryPropertyThatReachesTheRunner_Refuses(string property)
+    {
+        var refusals = DraftProofJob.RefusalsInMsBuildFile(
+            "  probe", "Probe.csproj", $"<Project><PropertyGroup><{property}>x</{property}></PropertyGroup></Project>");
+
+        Assert.Contains(refusals, refusal => refusal.Contains($"`{property}`", StringComparison.Ordinal));
+    }
+
+    public static TheoryData<string> PropertiesThatReachTheRunner()
+    {
+        var data = new TheoryData<string>();
+
+        foreach (var name in DraftProofJob.RecognizedMsBuildProperties.Keys)
+        {
+            data.Add(name);
+        }
+
+        // The fallthrough, crossed with the two words the family is defined by,
+        // so an unclassified member of either half refuses rather than passing.
+        data.Add("VSTestSomethingNobodyHasClassified");
+        data.Add("RunSettingsSomethingNobodyHasClassified");
+
+        return data;
+    }
+
+    /// <summary>
+    /// A property outside the family is not this reader's business, and saying
+    /// so is what keeps the refusal from being "refuse everything".
+    /// </summary>
+    [Fact]
+    public void APropertyOutsideTheFamily_IsNotRefused() =>
+        Assert.Empty(DraftProofJob.RefusalsInMsBuildFile(
+            "  probe", "Probe.csproj",
+            "<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"));
+
+    /// <summary>
+    /// A comment naming a family property is prose, not a property. The file is
+    /// parsed rather than searched, and this repository already carries such a
+    /// comment in another project.
+    /// </summary>
+    [Fact]
+    public void ACommentNamingAFamilyProperty_IsNotAProperty() =>
+        Assert.Empty(DraftProofJob.RefusalsInMsBuildFile(
+            "  probe", "Probe.csproj",
+            "<Project><!-- runs on xUnit and VSTest like the rest --><PropertyGroup /></Project>"));
+
+    /// <summary>
+    /// An <c>Import</c> carries the question into a file this reader does not
+    /// follow, so it is refused rather than passed over — the same defect one
+    /// file out.
+    /// </summary>
+    [Fact]
+    public void AnImportThisReaderDoesNotFollow_Refuses() =>
+        Assert.Contains(
+            DraftProofJob.RefusalsInMsBuildFile(
+                "  probe", "Probe.csproj", """<Project><Import Project="Extra.props" /></Project>"""),
+            refusal => refusal.Contains("carries an `Import`", StringComparison.Ordinal));
 
     // ---- the guard grammar --------------------------------------------------
 

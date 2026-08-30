@@ -18,13 +18,45 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </remarks>
 internal static class WorkflowYaml
 {
-    /// <summary>One workflow document, given as text.</summary>
-    public static YamlMappingNode Parse(string yaml)
+    /// <summary>
+    /// One workflow document, given as text. Null when the text is not a single
+    /// YAML mapping.
+    /// </summary>
+    /// <remarks>
+    /// Returning null rather than throwing keeps every unreadable shape on the
+    /// same path: a caller that catches only the parser's own exception type
+    /// would still crash on an empty document or a sequence at the root, and a
+    /// gate that crashes reports nothing rather than refusing by name.
+    /// </remarks>
+    public static YamlMappingNode? Parse(string yaml, out string? unreadable)
     {
         var stream = new YamlStream();
-        using var reader = new StringReader(yaml);
-        stream.Load(reader);
-        return (YamlMappingNode)stream.Documents[0].RootNode;
+
+        try
+        {
+            using var reader = new StringReader(yaml);
+            stream.Load(reader);
+        }
+        catch (YamlDotNet.Core.YamlException error)
+        {
+            unreadable = error.Message;
+            return null;
+        }
+
+        if (stream.Documents.Count != 1)
+        {
+            unreadable = $"the text holds {stream.Documents.Count} YAML documents; a workflow is one";
+            return null;
+        }
+
+        if (stream.Documents[0].RootNode is not YamlMappingNode root)
+        {
+            unreadable = "the document's root is not a mapping";
+            return null;
+        }
+
+        unreadable = null;
+        return root;
     }
 
     public static YamlStream Stream(string workflowPath)

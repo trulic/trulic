@@ -223,13 +223,14 @@ internal static class IlProbe
     /// <c>ldstr</c> most recently loaded before it, paired with that name.
     /// </summary>
     /// <remarks>
-    /// A constant argument is loaded immediately before the call, so the last
-    /// <c>ldstr</c> is that argument whenever one was passed literally. A call
-    /// whose argument came from a local yields whatever string preceded it and
-    /// is therefore not evidence — callers that need certainty pass literals,
-    /// which is a constraint on the reader rather than on this walk.
+    /// The literal must be the IMMEDIATELY preceding instruction, not merely the
+    /// most recent one. A call whose key came from a field or a local then
+    /// yields a null argument rather than whichever string happened to precede
+    /// it — the difference between "this call names that key" and "some earlier
+    /// line did". A caller that credits only non-null pairs and refuses the rest
+    /// cannot be fooled by moving a key into a constant.
     /// </remarks>
-    public static IEnumerable<(string Callee, string Argument)> LiteralArgumentsToCalls(
+    public static IEnumerable<(string Callee, string? Argument)> LiteralArgumentsToCalls(
         MethodBase method, Func<MethodBase, bool> callee)
     {
         byte[] il;
@@ -252,15 +253,18 @@ internal static class IlProbe
                 continue;
             }
 
+            var precededByLiteral = last;
+            last = null;
+
             if (opcode != OpCodes.Call && opcode != OpCodes.Callvirt) continue;
 
             MethodBase? target;
             try { target = module.ResolveMethod(operand, typeArgs, methodArgs); }
             catch (ArgumentException) { continue; }
 
-            if (target is not null && last is not null && callee(target))
+            if (target is not null && callee(target))
             {
-                yield return (target.Name, last);
+                yield return (target.Name, precededByLiteral);
             }
         }
     }

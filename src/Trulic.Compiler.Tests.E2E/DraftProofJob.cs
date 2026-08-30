@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using YamlDotNet.RepresentationModel;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -44,11 +45,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// <b>What the reading cannot see.</b> A step that hides its command behind
 /// <c>uses:</c> or a script file yields no command, which fails
-/// <see cref="AssertSelects"/> rather than passing it. A project that names a
-/// <c>.runsettings</c> through <c>RunSettingsFilePath</c> in its own MSBuild
-/// file reaches the runner without appearing on the command line at all; that
-/// surface is outside every reader here and is stated in
-/// <see cref="WorkflowDraftGateTests"/>.
+/// <see cref="AssertSelects"/> rather than passing it. The MSBuild route is NOT
+/// on this list: a project naming a runsettings file, or setting any other
+/// property in the selection family, is read and refused, and so is every
+/// implicitly imported directory file above it. What stays outside is a file
+/// reached through an <c>Import</c> — which is itself refused rather than passed
+/// over — and a property that reaches the runner under a name carrying neither
+/// word the family is defined by.
 /// </para>
 /// </remarks>
 internal static class DraftProofJob
@@ -134,6 +137,41 @@ internal static class DraftProofJob
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>
+    /// Every MSBuild property in the selection family this reader has a reason
+    /// for. Every family property is refused; this supplies the reason for the
+    /// ones that have been looked into, and a family member absent from it is
+    /// refused as unclassified.
+    /// </summary>
+    /// <remarks>
+    /// A REASONS table rather than a disposition table, deliberately. The other
+    /// two tables carry a <c>Read</c>/<c>Dismissed</c> flag because the reader
+    /// branches on the name — some keys and arguments genuinely cannot change
+    /// the answer. Here the reader branches on the FAMILY, and every member of
+    /// it is refused, so a per-entry flag would have exactly one value and
+    /// nothing could contradict it. Adding one was tried: the theory holding it
+    /// derived its own cases from the flag under test, so relabelling an entry
+    /// removed the case that would have caught it. An inert flag is the defect
+    /// this pull request spent a round removing; the honest shape here is no
+    /// flag.
+    /// <para>
+    /// The day a family property genuinely cannot reach the selection, it gets a
+    /// permitted set of its own, and the reader branches on membership of THAT —
+    /// a claim with two sides.
+    /// </para>
+    /// </remarks>
+    public static readonly FrozenDictionary<string, string> RecognizedMsBuildProperties =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RunSettingsFilePath"] =
+                "it names a runsettings file, whose TestCaseFilter is ANDed with --filter",
+            ["VSTestSetting"] =
+                "it is the property the SDK's own test targets read for --settings, so it names a "
+                + "runsettings file by the other documented spelling",
+            ["VSTestTestCaseFilter"] =
+                "it is the property --filter itself maps to, so it narrows the run directly",
+        }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>
     /// The conjunct spellings that make a job survive a skipped dependency.
     /// Named rather than matched, so the pin can cross them with the rest of the
     /// grammar.
@@ -149,14 +187,30 @@ internal static class DraftProofJob
     public static readonly Regex EventNameTest = new(
         @"^github\.event_name (?<op>==|!=) '(?<event>[A-Za-z_]+)'$", RegexOptions.Compiled);
 
+    /// <summary>The files MSBuild and NuGet import into a project without being asked.</summary>
+    private static readonly string[] ImplicitlyImported =
+        ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"];
+
     /// <summary>The RunSettings key that makes an empty selection fail the run.</summary>
     private const string EmptyRunGuard = "RunConfiguration.TreatNoTestsAsError";
 
     private const string EmptyRunGuardEntry = "runsettings:" + EmptyRunGuard;
 
-    /// <summary>An MSBuild property naming a runsettings file.</summary>
-    private static readonly Regex RunSettingsProperty = new(
-        @"<RunSettingsFilePath\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    /// <summary>
+    /// The MSBuild properties that can reach the test runner's selection. A
+    /// property whose name carries either word belongs to this family, and one
+    /// the table below has not classified is refused rather than credited.
+    /// </summary>
+    /// <remarks>
+    /// The family is a SHAPE rather than a list, which is the difference between
+    /// this and spelling one property name. <c>RunSettingsFilePath</c> was that
+    /// one name, and <c>VSTestSetting</c> — the property the SDK's own test
+    /// targets read for <c>--settings</c> — reproduced the whole escape one
+    /// synonym over. Every documented property on this route carries one of these
+    /// two words.
+    /// </remarks>
+    private static readonly Regex MsBuildSelectionFamily = new(
+        "RunSettings|VSTest", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>The whole value of a <c>--filter</c> argument this reader evaluates.</summary>
     private static readonly Regex UnderstoodFilter = new(
@@ -205,56 +259,123 @@ internal static class DraftProofJob
 
         foreach (var selection in reading.Selections.Where(selection => selection.Project.Length > 0))
         {
-            refusals.AddRange(RunSettingsNamedByTheProject(selection));
+            refusals.AddRange(SelectionNamedByTheProject(selection));
         }
 
         return reading with { Refusals = refusals };
     }
 
     /// <summary>
-    /// The second route a runsettings file takes to the runner: named by the
-    /// project rather than on the command line.
+    /// The second route to the runner's selection: named by the project rather
+    /// than on the command line.
     /// </summary>
     /// <remarks>
-    /// <c>--settings</c> is refused on argv, and a runsettings <c>TestCaseFilter</c>
-    /// is ANDed with <c>--filter</c> — so a project that names one through
-    /// MSBuild removes tests from this job with the committed command line
-    /// untouched. Measured: the gate class leaves the job entirely and executes
-    /// nowhere, everything green. Nothing in the tree sets it today, so this is
-    /// inert on arrival, which is the point.
+    /// <c>--settings</c> is refused on argv, and a runsettings
+    /// <c>TestCaseFilter</c> is ANDed with <c>--filter</c> — so a project that
+    /// names one through MSBuild removes tests from this job, and from every
+    /// other job running that project, with the committed command line
+    /// untouched. Nothing in the tree sets any such property today, so the whole
+    /// reading is inert on arrival, which is the point.
     /// <para>
-    /// The bound: the project file and every <c>Directory.Build.props</c> from
-    /// its directory up to the repository root. An import chain reaching further
-    /// than that is not followed, and a property set by a name this reader does
-    /// not spell is not seen — this refuses the spelling MSBuild documents, not
-    /// every way a property can arrive.
+    /// The bound: the project file and the directory files MSBuild and NuGet
+    /// import implicitly, from the project's directory up to the repository
+    /// root. An <c>Import</c> element is NOT followed, and is refused rather
+    /// than passed over, so a property one file further out cannot arrive
+    /// unseen.
     /// </para>
     /// </remarks>
-    private static IEnumerable<string> RunSettingsNamedByTheProject(Selection selection)
+    private static IEnumerable<string> SelectionNamedByTheProject(Selection selection)
     {
         var root = GoldenFile.RepoRoot();
         var project = Path.Combine(root, selection.Project.Replace('/', Path.DirectorySeparatorChar));
+        var where = $"  {selection.Workflow}: job '{selection.Job}'";
 
         if (!File.Exists(project))
         {
-            yield return $"  {selection.Workflow}: job '{selection.Job}' runs `{selection.Project}`, which "
-                + "this repository does not contain, so what it configures is not read.";
+            yield return $"{where} runs `{selection.Project}`, which this repository does not contain, "
+                + "so what it configures is not read.";
             yield break;
         }
 
         foreach (var file in MsBuildFilesFor(project, root))
         {
-            if (RunSettingsProperty.IsMatch(File.ReadAllText(file)))
+            foreach (var refusal in RefusalsInMsBuildFile(where, Path.GetFileName(file), File.ReadAllText(file)))
             {
-                yield return $"  {selection.Workflow}: job '{selection.Job}' runs a project whose "
-                    + Path.GetFileName(file) + " sets `RunSettingsFilePath`. A runsettings TestCaseFilter "
-                    + "is ANDed with --filter, so that file selects tests without appearing on the "
-                    + "command line this reader evaluates.";
+                yield return refusal;
             }
         }
     }
 
-    /// <summary>The project, and the directory properties every build of it imports.</summary>
+    /// <summary>
+    /// What one MSBuild file says that this reader must not credit: a property
+    /// in the selection family it has not classified, one it has classified as
+    /// reaching the runner, or an <c>Import</c> carrying the question somewhere
+    /// this reader does not follow.
+    /// </summary>
+    /// <remarks>
+    /// The file is PARSED rather than searched. A comment mentioning one of
+    /// these words is not a property, and a reader that matched text would
+    /// refuse on prose — this repository already carries such a comment.
+    /// </remarks>
+    public static IEnumerable<string> RefusalsInMsBuildFile(string where, string fileName, string xml)
+    {
+        var document = Parsed(xml, out var unreadable);
+
+        if (document is null)
+        {
+            yield return $"{where} runs a project whose {fileName} cannot be read as XML — {unreadable}";
+            yield break;
+        }
+
+        foreach (var element in document.Descendants())
+        {
+            var name = element.Name.LocalName;
+
+            if (string.Equals(name, "Import", StringComparison.Ordinal))
+            {
+                yield return $"{where} runs a project whose {fileName} carries an `Import`, which this "
+                    + "reader does not follow. A property reaching the runner from the imported file "
+                    + "would arrive unseen.";
+                continue;
+            }
+
+            if (!MsBuildSelectionFamily.IsMatch(name))
+            {
+                continue;
+            }
+
+            yield return RecognizedMsBuildProperties.TryGetValue(name, out var reason)
+                ? $"{where} runs a project whose {fileName} sets `{name}` — {reason}. That selects tests "
+                    + "without appearing on the command line this reader evaluates."
+                : $"{where} runs a project whose {fileName} sets `{name}`, a property in the runsettings "
+                    + "family this reader has never classified. Answer it in "
+                    + "DraftProofJob.RecognizedMsBuildProperties, or move it out of the family.";
+        }
+    }
+
+    private static XDocument? Parsed(string xml, out string? unreadable)
+    {
+        try
+        {
+            unreadable = null;
+            return XDocument.Parse(xml);
+        }
+        catch (System.Xml.XmlException error)
+        {
+            unreadable = error.Message;
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The project, and the directory files a build of it imports without being
+    /// asked: MSBuild's two, and NuGet's central-package file.
+    /// </summary>
+    /// <remarks>
+    /// These three names are MSBuild's and NuGet's own implicit-import contract,
+    /// not files somebody remembered. Everything else arrives through an
+    /// <c>Import</c>, and an <c>Import</c> is refused rather than followed.
+    /// </remarks>
     private static IEnumerable<string> MsBuildFilesFor(string project, string root)
     {
         yield return project;
@@ -263,10 +384,13 @@ internal static class DraftProofJob
             directory is not null && directory.StartsWith(root, StringComparison.Ordinal);
             directory = Path.GetDirectoryName(directory))
         {
-            var properties = Path.Combine(directory, "Directory.Build.props");
-            if (File.Exists(properties))
+            foreach (var implicitFile in ImplicitlyImported)
             {
-                yield return properties;
+                var properties = Path.Combine(directory, implicitFile);
+                if (File.Exists(properties))
+                {
+                    yield return properties;
+                }
             }
         }
     }
@@ -281,14 +405,9 @@ internal static class DraftProofJob
 
         foreach (var (name, yaml) in workflows)
         {
-            YamlMappingNode document;
-            try
+            if (WorkflowYaml.Parse(yaml, out var unreadable) is not { } document)
             {
-                document = WorkflowYaml.Parse(yaml);
-            }
-            catch (YamlDotNet.Core.YamlException error)
-            {
-                refusals.Add($"  {name}: cannot be read as YAML — {error.Message}");
+                refusals.Add($"  {name}: cannot be read as YAML — {unreadable}");
                 continue;
             }
 
