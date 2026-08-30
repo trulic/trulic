@@ -34,8 +34,22 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <b>Not every carrier a job runs is refused, and a decline is SILENT.</b> A
 /// declined carrier is left as it stands, so a job whose command was behind one
 /// is not judged and no line is written: the report is empty and the job is
-/// gone from the gated set. That is what declining costs, and this paragraph
-/// used to name the forms without naming the price.
+/// gone from the gated set, with only the census naming it. That is what
+/// declining costs, and this paragraph used to name the forms without naming
+/// the price.
+/// </para>
+/// <para>
+/// Every declining form is FORCED, and the two ways it is forced are worth
+/// telling apart. Eight of the eleven are held by a committed job: turning any
+/// of them into a refusal reds
+/// <c>CommittedWorkflows_EveryDotnetTestJobCanProduceACrashDump</c>. The other
+/// three — <c>braced:runner</c>, <c>assigned:script-produced</c> and
+/// <c>bound:script-produced</c> — are held by a rule this class states rather
+/// than by a file: the braced and bare spellings of a name must agree, and a
+/// binding arm must answer as the carrier that reads it does. Both were
+/// measured by flipping every entry to every other action, one at a time, and
+/// this paragraph says eight-and-three rather than "each of them" because that
+/// is what the flips show.
 /// </para>
 /// <para>
 /// Which forms those are is <see cref="RecognizedCarriers"/>'s answer rather

@@ -161,8 +161,15 @@ internal static class WorkflowSchema
     {
         using var document = JsonDocument.Parse(File.ReadAllBytes(CopyOnDisk()));
 
-        if (Node(document.RootElement, ["definitions", "step"]) is not { } step
-            || !step.TryGetProperty("properties", out var properties))
+        // Guarded on the kind at every hop, so schema drift shows up as a
+        // pinned-set mismatch rather than as an exception from this reader. A
+        // step definition that became a boolean schema or a bare reference
+        // would otherwise throw here while every other reader in this file
+        // answered empty.
+        if (Node(document.RootElement, ["definitions", "step"])
+                is not { ValueKind: JsonValueKind.Object } step
+            || !step.TryGetProperty("properties", out var properties)
+            || properties.ValueKind != JsonValueKind.Object)
         {
             return [];
         }
