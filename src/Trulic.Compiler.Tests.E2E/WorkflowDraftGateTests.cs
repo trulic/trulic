@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Text.RegularExpressions;
 using YamlDotNet.RepresentationModel;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -27,14 +29,18 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <item>That <c>workflow-gates</c> is in <c>main</c>'s required set IN ITS OWN
 /// RIGHT, alongside <c>test</c>. Nothing in this tree commits branch protection,
 /// and this class's whole consequence rests on it: drop <c>workflow-gates</c>
-/// from that set — a GitHub-side edit invisible to every file here — and all
-/// four tests below still pass while holding nothing. It cannot be carried by
+/// from that set — a GitHub-side edit invisible to every file here — and every
+/// test below still passes while holding nothing. It cannot be carried by
 /// <c>test</c>'s <c>needs</c>, because on a draft head <c>test</c> is itself
 /// skipped-and-satisfying and its dependency step never evaluates. What is
-/// taken: that <c>workflow-gates</c> carries no draft guard and no skipping
-/// <c>needs</c>, and that every other job does
+/// taken: that <c>workflow-gates</c> carries no draft guard, no skipping
+/// <c>needs</c> and no skippable test step, and that every other job does
 /// (<see cref="ThisGate_IsSelectedByTheJobThatRunsOnADraft"/>).</item>
 /// </list>
+/// One surface more, and it is not GitHub's: a project can name a
+/// <c>.runsettings</c> through <c>RunSettingsFilePath</c> in its own MSBuild
+/// file, which reaches the runner without appearing on any command line. Every
+/// reader here reads workflows, so that route is outside all of them.
 /// <c>WorkflowMutationHonestyTests</c> states its GitHub-owned facts the same
 /// way.</para>
 /// </summary>
@@ -50,9 +56,7 @@ public class WorkflowDraftGateTests
     ///
     /// <para>A filter term that matches only past a class's dot selects ONE
     /// method and leaves its siblings behind — and takes that claim back out of
-    /// the job the day the method is renamed, with every suite still green. That
-    /// is a member leaving a population without failing, which is what
-    /// <c>docs/testing/unfalsifiable-surface-taxonomy.md</c> is about. The
+    /// the job the day the method is renamed, with every suite still green. The
     /// committed term carries the namespace, so it can only land where the
     /// namespace ends and no method name can match it; this re-takes that
     /// against the assembly rather than trusting the spelling.</para>
@@ -82,17 +86,26 @@ public class WorkflowDraftGateTests
 
     /// <summary>
     /// Membership of the draft-proof job is deliberate, and this is what makes
-    /// it so: every class the job selects must pin its own membership.
-    ///
-    /// <para>The filter's term is a SUBSTRING of the fully-qualified name, so a
-    /// class also enters through a nested namespace carrying the term, whatever
-    /// the class is called. That direction only adds and so cannot drop a claim
-    /// — but a class that arrives without a pin is inside the job with nothing
-    /// holding it there, and the next rename takes it out in silence. The
-    /// population comes from reflection crossed with the committed filter, not
-    /// from a list, so a class arriving either way is NAMED rather than
-    /// blessed.</para>
+    /// it so: every class the job selects must pin its own membership, and the
+    /// pin must be ABOUT that class.
     /// </summary>
+    /// <remarks>
+    /// A name-only check accepts a copied pin that still names the class it was
+    /// copied from. That pin runs, asserts, and passes for a true reason — and
+    /// renaming its own class out of the convention is then silent, which is the
+    /// defect the pin exists to prevent, arriving through the pin. So the method
+    /// is read rather than merely found: its IL must load its own declaring type
+    /// and call <see cref="DraftProofJob.AssertSelects"/>. AGENTS.md states the
+    /// rule as reachability, not presence, and cites
+    /// <c>BindingWalkConvergenceTests.EveryAstEdgeAnEmitterLowers_IsReachableFromTheBinderRoots</c>
+    /// for it.
+    /// <para>
+    /// The filter's term is a SUBSTRING, so a class also enters through a nested
+    /// namespace carrying it, whatever the class is called. That direction only
+    /// adds and cannot drop a claim, but such a class sits in the job with
+    /// nothing holding it there, and this names it rather than blessing it.
+    /// </para>
+    /// </remarks>
     [Fact]
     public void EverySelectedClass_PinsItsOwnMembership()
     {
@@ -103,29 +116,420 @@ public class WorkflowDraftGateTests
             "The job a draft pull request runs selects no test class in this assembly at all.");
 
         var unpinned = selected
-            .Where(type => !DraftProofJob.TestMethods(type)
-                .Any(method => method.Name == nameof(ThisGate_IsSelectedByTheJobThatRunsOnADraft)))
+            .Where(type => !PinsItself(type))
             .Select(type => "  " + type.FullName)
             .ToList();
 
         Assert.True(
             unpinned.Count == 0,
             "These classes are selected by the job a draft pull request runs and hold no pin on their "
-            + "own membership of it:\n" + string.Join('\n', unpinned)
+            + "OWN membership of it:\n" + string.Join('\n', unpinned)
             + "\nA rename then drops one out of that job in silence. Give each a `"
-            + nameof(ThisGate_IsSelectedByTheJobThatRunsOnADraft) + "`, or move it out of the "
-            + "selection.");
+            + nameof(ThisGate_IsSelectedByTheJobThatRunsOnADraft)
+            + "` that calls DraftProofJob.AssertSelects(typeof(<this class>)), or move it out of the "
+            + "selection. A pin naming another class passes for a reason that is not about this one.");
     }
 
     /// <summary>
-    /// The bound under all three readers the draft-proof set rests on — the job
-    /// guards, the <c>needs</c> closure, and the test filters.
-    ///
-    /// <para>Recognising a bounded vocabulary is a judgement about the workflows
-    /// this repository writes today, so a shape outside it fails here instead of
-    /// being read as "runs on a draft", read partially, or assumed harmless. The
-    /// difference between an allowlist over a scan and a list of the shapes
-    /// somebody happened to think of is which way the unknown case falls.</para>
+    /// A pin is a method that calls the membership assertion and hands it its
+    /// own declaring type. Both halves are read from the IL.
+    /// </summary>
+    private static bool PinsItself(Type type) =>
+        DraftProofJob.TestMethods(type).Any(method =>
+            IlProbe.Callees(method).Any(callee =>
+                callee.DeclaringType == typeof(DraftProofJob)
+                && callee.Name == nameof(DraftProofJob.AssertSelects))
+            && IlProbe.LoadedTypeTokens(method).Contains(type));
+
+    // ---- the read set -------------------------------------------------------
+
+    /// <summary>
+    /// Every key the committed workflows declare is answered. This is the half
+    /// whose left side comes from the files: a key added to a workflow forces an
+    /// entry rather than being credited in silence.
+    /// </summary>
+    [Fact]
+    public void EveryKeyTheWorkflowsDeclare_IsReadOrDismissed()
+    {
+        var refusals = DraftProofJob.Refusals()
+            .Where(refusal => refusal.Contains("never classified", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.True(
+            refusals.Count == 0,
+            "The committed workflows declare keys or arguments this reader has never classified:\n"
+            + string.Join('\n', refusals));
+    }
+
+    /// <summary>
+    /// The other half, and its left side is GitHub's own schema rather than
+    /// anything this repository writes: for every key the schema defines on a
+    /// job or a step, either this reader answers it or planting it refuses by
+    /// name. A key nobody thought of therefore cannot be credited.
+    /// </summary>
+    /// <remarks>
+    /// The schema copy is bounded by digest and age in <see cref="WorkflowSchema"/>,
+    /// which is what keeps this side from being one more list this repository
+    /// maintains.
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(SchemaKeysOnAJobOrStep))]
+    public void EverySchemaKey_IsAnsweredOrRefused(string key)
+    {
+        var surface = key.Split(':')[0];
+        var name = key.Split(':')[1];
+
+        if (DraftProofJob.RecognizedKeys.ContainsKey(key))
+        {
+            return;
+        }
+
+        var reading = DraftProofJob.Of([("probe.yml", SyntheticWorkflow(surface, name))]);
+
+        Assert.Contains(
+            reading.Refusals,
+            refusal => refusal.Contains($"`{name}`", StringComparison.Ordinal)
+                && refusal.Contains("never classified", StringComparison.Ordinal));
+    }
+
+    public static TheoryData<string> SchemaKeysOnAJobOrStep()
+    {
+        var data = new TheoryData<string>();
+
+        foreach (var key in WorkflowSchema.DeclaredKeys()
+            .Where(key => key.StartsWith("job:", StringComparison.Ordinal)
+                || key.StartsWith("step:", StringComparison.Ordinal)))
+        {
+            data.Add(key);
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// The read set is exactly this. A table that grew silently would refuse
+    /// less each time it grew, and a refusal that refuses nothing passes
+    /// whatever it is handed.
+    /// </summary>
+    /// <remarks>
+    /// Both halves are pinned. Whether an entry is READ is as much the contract
+    /// as whether it is present: marking a key read exempts it from the
+    /// staleness guard below, and moves it from "cannot matter" to "is read".
+    /// </remarks>
+    [Fact]
+    public void TheReadSet_IsExactly()
+    {
+        string[] keys =
+        [
+            "job:defaults", "job:if", "job:needs", "job:runs-on", "job:steps", "job:strategy",
+            "step:env", "step:if", "step:name", "step:run", "step:timeout-minutes", "step:uses",
+            "step:with",
+            "workflow:concurrency", "workflow:env", "workflow:jobs", "workflow:name", "workflow:on",
+        ];
+
+        string[] read =
+        [
+            "job:defaults", "job:if", "job:needs", "job:steps",
+            "step:if", "step:run",
+            "workflow:jobs", "workflow:on",
+        ];
+
+        string[] arguments =
+        [
+            "--", "--configuration", "--filter", "--no-build", "--settings", "-c", "-s",
+            "runsettings:RunConfiguration.TreatNoTestsAsError",
+        ];
+
+        Assert.Equal(keys, DraftProofJob.RecognizedKeys.Keys.OrderBy(key => key, StringComparer.Ordinal));
+        Assert.Equal(
+            read,
+            DraftProofJob.RecognizedKeys.Where(entry => entry.Value.ReadByTheGate)
+                .Select(entry => entry.Key).OrderBy(key => key, StringComparer.Ordinal));
+        Assert.Equal(
+            arguments,
+            DraftProofJob.RecognizedArguments.Keys.OrderBy(key => key, StringComparer.Ordinal));
+    }
+
+    /// <summary>Every entry names a surface this reader meets and gives a reason.</summary>
+    [Fact]
+    public void EveryEntryInTheReadSet_NamesASurfaceAndAnswers()
+    {
+        foreach (var (key, disposition) in DraftProofJob.RecognizedKeys)
+        {
+            Assert.True(
+                key.StartsWith("workflow:", StringComparison.Ordinal)
+                || key.StartsWith("job:", StringComparison.Ordinal)
+                || key.StartsWith("step:", StringComparison.Ordinal),
+                key + " names no surface this reader reads.");
+            Assert.False(string.IsNullOrWhiteSpace(disposition.Reason), key + " carries no reason.");
+        }
+
+        foreach (var (key, disposition) in DraftProofJob.RecognizedArguments)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(disposition.Reason), key + " carries no reason.");
+        }
+    }
+
+    // ---- the guard grammar --------------------------------------------------
+
+    /// <summary>
+    /// Every cell of the guard grammar, with the axis DERIVED from the reader's
+    /// own patterns rather than listed here: each recognised form's operator and
+    /// value alternations are read out of the regex source and crossed.
+    /// </summary>
+    /// <remarks>
+    /// This is what makes the classification falsifiable. Three mutations
+    /// survived without it — deleting the continuation arm, and inverting
+    /// polarity for one operator each — because nothing asserted what any
+    /// conjunct MEANS, only that the committed corpus happened to classify. A
+    /// new operator added to a pattern creates cells with no expectation and
+    /// fails here rather than being classified by whatever the arm happens to
+    /// do.
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(GuardGrammarCells))]
+    public void EveryGuardForm_ClassifiesExactly(string conjunct, bool onDraft, bool onReady, bool continues)
+    {
+        var clause = DraftProofJob.Understand(conjunct);
+
+        Assert.True(clause is not null, $"`{conjunct}` is a form this reader is meant to classify, and it refuses.");
+        Assert.Equal(new DraftProofJob.Clause(onDraft, onReady, continues), clause!.Value);
+    }
+
+    public static TheoryData<string, bool, bool, bool> GuardGrammarCells()
+    {
+        var data = new TheoryData<string, bool, bool, bool>();
+
+        foreach (var form in DraftProofJob.ContinuationForms)
+        {
+            data.Add(form, true, true, true);
+        }
+
+        foreach (var op in Alternatives(DraftProofJob.DraftTest, "op"))
+        {
+            foreach (var value in Alternatives(DraftProofJob.DraftTest, "value"))
+            {
+                var wantsDraft = (value == "true") == (op == "==");
+                data.Add($"github.event.pull_request.draft {op} {value}", wantsDraft, !wantsDraft, false);
+            }
+        }
+
+        // The event group is a character class rather than an alternation, so
+        // its axis is the one distinction this reader draws: the event that
+        // carries a draft flag, and any other.
+        foreach (var op in Alternatives(DraftProofJob.EventNameTest, "op"))
+        {
+            foreach (var name in new[] { "pull_request", "push" })
+            {
+                var wanted = (name == "pull_request") == (op == "==");
+                data.Add($"github.event_name {op} '{name}'", wanted, wanted, false);
+            }
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// The literal alternatives a named group of a pattern accepts, read from
+    /// the pattern's own source.
+    /// </summary>
+    private static string[] Alternatives(Regex pattern, string group)
+    {
+        var match = Regex.Match(pattern.ToString(), @"\(\?<" + Regex.Escape(group) + @">([^)]*)\)");
+
+        Assert.True(match.Success, $"The pattern declares no group '{group}' to derive an axis from.");
+        Assert.Contains(group, pattern.GetGroupNames());
+
+        var alternatives = match.Groups[1].Value.Split('|');
+
+        Assert.All(alternatives, alternative =>
+            Assert.DoesNotMatch(@"[\[\]\\+*?{}]", alternative));
+
+        return alternatives;
+    }
+
+    /// <summary>A form outside the vocabulary refuses; this is the fallthrough.</summary>
+    [Theory]
+    [InlineData("success()")]
+    [InlineData("failure()")]
+    [InlineData("(github.event.pull_request.draft == false)")]
+    [InlineData("!(github.event.pull_request.draft)")]
+    [InlineData("contains(github.event.pull_request.labels.*.name, 'ci')")]
+    [InlineData("github.repository == 'trulic/trulic'")]
+    [InlineData("github.event.pull_request.draft")]
+    public void AGuardFormOutsideTheVocabulary_Refuses(string conjunct) =>
+        Assert.Null(DraftProofJob.Understand(conjunct));
+
+    // ---- the needs closure --------------------------------------------------
+
+    /// <summary>
+    /// The dependency closure, exercised against synthetic workflows because
+    /// the committed corpus reaches none of its arms.
+    /// </summary>
+    /// <remarks>
+    /// GitHub's rule: a job whose dependency was skipped is skipped too, unless
+    /// its own condition causes it to continue. The corpus declares one
+    /// <c>needs</c> edge, on a job that skips drafts anyway, so every arm here
+    /// would otherwise be code no committed input executes — and a model of
+    /// somebody else's propagation rule that nothing runs is a liability rather
+    /// than a gate.
+    /// </remarks>
+    [Theory]
+    [InlineData("needs: [guarded]", "", 0)]
+    [InlineData("needs: guarded", "", 0)]
+    [InlineData("needs: [guarded]", "    if: always()\n", 1)]
+    [InlineData("needs: [guarded]", "    if: ${{ !cancelled() }}\n", 1)]
+    [InlineData("", "", 1)]
+    public void ASkippedDependency_SkipsTheJobUnlessItsConditionContinues(
+        string needs, string guard, int expected)
+    {
+        var reading = DraftProofJob.Of([("probe.yml", $"""
+            on:
+              pull_request:
+                types: [opened, synchronize, ready_for_review]
+            jobs:
+              guarded:
+                if: github.event.pull_request.draft == false
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo guarded
+              gate:
+            {guard}    {needs}
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo gate
+            """)]);
+
+        Assert.Empty(reading.Refusals);
+        Assert.Equal(expected, reading.JobsOnADraft.Count(job => job.EndsWith("gate", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void ADependencyTheWorkflowDoesNotDeclare_Refuses()
+    {
+        var reading = DraftProofJob.Of([("probe.yml", """
+            on:
+              pull_request:
+                types: [opened, synchronize, ready_for_review]
+            jobs:
+              gate:
+                needs: [does-not-exist]
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo gate
+            """)]);
+
+        Assert.Contains(reading.Refusals, refusal => refusal.Contains("does-not-exist", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ADependencyCycle_Refuses()
+    {
+        var reading = DraftProofJob.Of([("probe.yml", """
+            on:
+              pull_request:
+                types: [opened, synchronize, ready_for_review]
+            jobs:
+              first:
+                needs: [second]
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo first
+              second:
+                needs: [first]
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo second
+            """)]);
+
+        Assert.Contains(reading.Refusals, refusal => refusal.Contains("cycle", StringComparison.Ordinal));
+    }
+
+    // ---- the command --------------------------------------------------------
+
+    /// <summary>
+    /// A command the shell would never run is not a command. Text after a
+    /// <c>#</c> is a comment, and crediting it lets the one job a draft runs go
+    /// green as a no-op while every gate believes it was selected.
+    /// </summary>
+    [Fact]
+    public void ACommentedOutCommand_IsNotCredited()
+    {
+        var reading = DraftProofJob.Of([("probe.yml", """
+            on:
+              pull_request:
+                types: [opened, synchronize, ready_for_review]
+            jobs:
+              gate:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: |
+                      # dotnet test src/Some.Tests/Some.Tests.csproj --filter 'FullyQualifiedName~X'
+                      echo nothing
+            """)]);
+
+        Assert.Empty(reading.Refusals);
+        Assert.Empty(reading.Selections);
+    }
+
+    /// <summary>
+    /// An argument outside the proven vocabulary refuses. <c>--settings</c> is
+    /// the measured instance: a runsettings <c>TestCaseFilter</c> is ANDed with
+    /// <c>--filter</c>, so it carries the exclusion clause the filter reader
+    /// refuses, from outside the string that reader inspects.
+    /// </summary>
+    [Theory]
+    [InlineData("--settings ci.runsettings")]
+    [InlineData("-s ci.runsettings")]
+    [InlineData("--blame-hang")]
+    [InlineData("--logger trx")]
+    public void AnArgumentOutsideTheVocabulary_Refuses(string argument)
+    {
+        var reading = DraftProofJob.Of([("probe.yml", $"""
+            on:
+              pull_request:
+                types: [opened, synchronize, ready_for_review]
+            jobs:
+              gate:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: dotnet test src/Some.Tests/Some.Tests.csproj {argument} --filter 'FullyQualifiedName~X'
+            """)]);
+
+        Assert.NotEmpty(reading.Refusals);
+    }
+
+    /// <summary>
+    /// A test step that can be skipped, or whose failure is tolerated, leaves
+    /// the job green having run nothing — the state this whole gate exists to
+    /// make impossible.
+    /// </summary>
+    [Theory]
+    [InlineData("    if: github.event.pull_request.draft == false\n")]
+    [InlineData("    continue-on-error: true\n")]
+    public void ATestStepThatCanBeSkippedOrTolerated_Refuses(string key)
+    {
+        var reading = DraftProofJob.Of([("probe.yml", $"""
+            on:
+              pull_request:
+                types: [opened, synchronize, ready_for_review]
+            jobs:
+              gate:
+                runs-on: ubuntu-latest
+                steps:
+                  - name: Gates
+            {key}        run: dotnet test src/Some.Tests/Some.Tests.csproj --filter 'FullyQualifiedName~X'
+            """)]);
+
+        Assert.NotEmpty(reading.Refusals);
+    }
+
+    // ---- the readings the whole file rests on -------------------------------
+
+    /// <summary>
+    /// The bound under all three readings the draft-proof set rests on — the job
+    /// guards, the <c>needs</c> closure, and the commands a draft-reachable step
+    /// runs — plus the keys and arguments each of them reads.
     /// </summary>
     [Fact]
     public void EveryShapeTheDraftProofSetRestsOn_IsOneThisReaderUnderstands()
@@ -198,7 +602,8 @@ public class WorkflowDraftGateTests
     {
         var guarded = Jobs()
             .Select(job => (Name: ((YamlScalarNode)job.Key).Value, Guard: WorkflowYaml.Scalar(job.Value, "if")))
-            .Where(job => job.Guard is not null && job.Guard.Contains("draft", StringComparison.OrdinalIgnoreCase))
+            .Where(job => job.Guard is not null
+                && DraftProofJob.Understand(DraftProofJob.Normalize(job.Guard)) is null or { OnDraft: false })
             .Select(job => job.Name!)
             .ToList();
 
@@ -208,8 +613,8 @@ public class WorkflowDraftGateTests
             + "this asserts has no subject. Delete this gate with the guards, or say which job still "
             + "needs it.");
 
-        var triggers = WorkflowYaml.Child(WorkflowYaml.Root(DraftProofJob.TestWorkflowPath), "on");
-        var pullRequest = WorkflowYaml.Child(triggers, "pull_request");
+        var pullRequest = WorkflowYaml.Child(
+            WorkflowYaml.Child(WorkflowYaml.Root(DraftProofJob.TestWorkflowPath), "on"), "pull_request");
 
         Assert.True(
             pullRequest is not null,
@@ -245,5 +650,38 @@ public class WorkflowDraftGateTests
 
         Assert.NotEmpty(jobs.Children);
         return jobs.Children;
+    }
+
+    /// <summary>
+    /// A workflow whose draft-running job, or that job's test step, carries one
+    /// key. Used to ask what this reader does about a key it may never have met.
+    /// </summary>
+    private static string SyntheticWorkflow(string surface, string key)
+    {
+        var command = "dotnet test src/Some.Tests/Some.Tests.csproj --filter 'FullyQualifiedName~X'";
+
+        return surface == "job"
+            ? $"""
+                on:
+                  pull_request:
+                    types: [opened, synchronize, ready_for_review]
+                jobs:
+                  gate:
+                    {key}: probe
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: {command}
+                """
+            : $"""
+                on:
+                  pull_request:
+                    types: [opened, synchronize, ready_for_review]
+                jobs:
+                  gate:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - {key}: probe
+                        run: {command}
+                """;
     }
 }

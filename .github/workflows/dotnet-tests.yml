@@ -624,11 +624,14 @@ jobs:
   # direction only adds, and every class the term selects must pin its own
   # membership, so one arriving that way is named rather than blessed.
   #
-  # WorkflowDraftGateTests holds this line, and the two other readings a draft
-  # head rests on beside it: the job guards, and the `needs` closure. Each
-  # refuses a shape it has not proven it reads rather than reading it partially
-  # — an exclusion clause beside the anchor, or a one-line `needs:`, would
-  # otherwise take this job's whole result out with nothing red.
+  # WorkflowDraftGateTests holds this line and everything else a draft head's
+  # one real result rests on: the job guards, the `needs` closure, and the
+  # commands this step runs. It refuses a shape it has not proven it reads —
+  # and refuses on the SET OF THINGS READ as well as on their values, through a
+  # disposition table in the shape of WorkflowCrashDumps.RecognizedKeys. So an
+  # `if:` on this step, a `--settings` beside the filter, an exclusion clause,
+  # a one-line `needs:`, or a key nobody has classified fails by name instead
+  # of leaving this job green over a run that selected something else.
   workflow-gates:
     runs-on: ubuntu-latest
 

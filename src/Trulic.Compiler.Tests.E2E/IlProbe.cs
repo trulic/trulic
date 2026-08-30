@@ -165,6 +165,35 @@ internal static class IlProbe
     }
 
     /// <summary>
+    /// The types a method loads with <c>ldtoken</c> — what <c>typeof(T)</c>
+    /// compiles to. Reading the operand answers WHICH type an assertion is
+    /// about, where the method's name only answers that one was mentioned.
+    /// </summary>
+    public static HashSet<Type> LoadedTypeTokens(MethodBase method)
+    {
+        var types = new HashSet<Type>();
+
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { return types; }
+        if (il.Length == 0) return types;
+
+        var module = method.Module;
+        var typeArgs = method.DeclaringType?.IsGenericType == true
+            ? method.DeclaringType.GetGenericArguments() : null;
+        var methodArgs = method.IsGenericMethodDefinition ? method.GetGenericArguments() : null;
+
+        foreach (var (opcode, operand) in WalkIl(il))
+        {
+            if (opcode != OpCodes.Ldtoken) continue;
+            try { types.Add(module.ResolveType(operand, typeArgs, methodArgs)); }
+            catch (ArgumentException) { }
+        }
+
+        return types;
+    }
+
+    /// <summary>
     /// Every method declared by a type, including the compiler-generated nested
     /// types that hold iterator state machines and lambda display classes.
     /// </summary>

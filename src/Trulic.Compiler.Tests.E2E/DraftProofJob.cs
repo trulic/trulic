@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using YamlDotNet.RepresentationModel;
@@ -8,53 +9,148 @@ namespace Trulic.Compiler.Tests.E2E;
 /// Which jobs a draft pull request still runs, and what each of them selects.
 /// </summary>
 /// <remarks>
-/// <b>Three readings, one rule: refuse what has not been proven read.</b> A job
-/// runs on a draft unless something stops it, and there are three ways to be
-/// wrong about that — the guard, the dependencies, and the test filter the job's
-/// own step passes. Each is read by a reader that recognises a bounded set of
-/// shapes and FAILS BY NAME on anything else, rather than reading it partially
-/// or assuming it harmless. The alternative is an enumerator, and extending an
-/// enumerator is not a fix for an enumerator: each new arm silently withdraws a
-/// refusal the previous one made. #871 settled this shape for workflow keys.
+/// <b>The rule is refuse what has not been proven read, and it is applied to the
+/// SET OF THINGS READ as much as to the values they carry.</b> Refusing an
+/// unrecognised guard while silently ignoring every other key on the job leaves
+/// the enumeration where it always was, one level up: each shape somebody thinks
+/// of gets an arm, and everything nobody thought of is credited. So this reader
+/// carries a disposition table — <see cref="RecognizedKeys"/> for the YAML keys,
+/// <see cref="RecognizedArguments"/> for the words of a <c>dotnet test</c>
+/// command — where every entry is <c>Read</c> or <c>Dismissed</c> with a reason,
+/// and anything absent refuses by name. <c>WorkflowCrashDumps.RecognizedKeys</c>
+/// is the same shape over the same files, and it is the reason a
+/// <c>continue-on-error</c> planted on the gates step is caught while a
+/// <c>step:if</c> was not.
 /// <para>
-/// <b>The guard</b> is split on <c>&amp;&amp;</c> and each conjunct classified
-/// for what it does to two questions — does the job run on a DRAFT pull request,
-/// and does it run on a READY one. A conjunct outside the vocabulary refuses the
-/// whole guard. Polarity is part of the classification rather than a keyword
-/// search, so <c>draft == true</c> is read as running on drafts, which is what
-/// it does.
+/// <b>The three readings.</b> A guard is split on <c>&amp;&amp;</c> and each
+/// conjunct classified for what it does to two questions — does the job run on a
+/// DRAFT pull request, and on a READY one. Polarity comes from the operator, so
+/// <c>draft == true</c> is read as running on drafts, which is what it does.
+/// <c>needs</c> is resolved as a closure, because GitHub skips a job whose
+/// dependencies were skipped unless its condition continues it. A
+/// <c>--filter</c> is evaluated only as a single <c>FullyQualifiedName~</c>
+/// clause; VSTest's grammar also has <c>!~</c>, <c>&amp;</c> and <c>|</c>, and a
+/// reader that scrapes inclusion clauses out of an expression it does not
+/// evaluate reports on a filter that is not the committed one.
 /// </para>
 /// <para>
-/// <b>The dependencies.</b> GitHub skips a job whose <c>needs</c> were skipped,
-/// unless its condition causes it to continue, so a one-line <c>needs:</c> is a
-/// second way to take a job off a draft head with no <c>if:</c> to inspect. The
-/// closure is resolved here; a <c>needs</c> naming a job the file does not
-/// declare, or a cycle, refuses.
+/// <b>Scope of each reading.</b> Workflow and job keys are classified on every
+/// job of every workflow a pull request triggers, because the draft-reachable
+/// set is computed over all of them. Step keys and command arguments are
+/// classified only on the jobs that reach a draft head, because only those
+/// steps' commands are ever credited — a filter on a job a draft skips selects
+/// nothing on a draft head.
 /// </para>
 /// <para>
-/// <b>The filter.</b> Only one shape is evaluated: a whole <c>--filter</c> value
-/// that is a single <c>FullyQualifiedName~</c> clause. VSTest's grammar also has
-/// <c>!~</c>, <c>&amp;</c>, <c>|</c> and other properties, and a reader that
-/// scrapes inclusion clauses out of an expression it does not evaluate reports
-/// on a filter that is not the committed one — an exclusion clause beside the
-/// anchor removes the whole gate from the job with nothing red.
-/// </para>
-/// <para>
-/// The population is every workflow that triggers on <c>pull_request</c>, not
-/// one file, because "the one job a draft still runs" is a claim over
-/// <c>.github/workflows/</c>.
+/// <b>What the reading cannot see.</b> A step that hides its command behind
+/// <c>uses:</c> or a script file yields no command, which fails
+/// <see cref="AssertSelects"/> rather than passing it. A project that names a
+/// <c>.runsettings</c> through <c>RunSettingsFilePath</c> in its own MSBuild
+/// file reaches the runner without appearing on the command line at all; that
+/// surface is outside every reader here and is stated in
+/// <see cref="WorkflowDraftGateTests"/>.
 /// </para>
 /// </remarks>
 internal static class DraftProofJob
 {
-    public const string WorkflowFolder = ".github/workflows";
-
     /// <summary>The workflow whose own triggers this repository reasons about by name.</summary>
     public const string TestWorkflowPath = ".github/workflows/dotnet-tests.yml";
 
+    /// <summary>What this reader does about one key or argument.</summary>
+    /// <remarks>
+    /// <c>ReadByTheGate</c> and the reason are separate fields because they are
+    /// separate facts: carrying the category inside the sentence would let a
+    /// rewording reclassify the entry.
+    /// </remarks>
+    public sealed record Disposition(bool ReadByTheGate, string Reason, bool TakesAValue = false);
+
+    private static Disposition Read(string reason, bool takesAValue = false) => new(true, reason, takesAValue);
+
+    private static Disposition Dismissed(string reason, bool takesAValue = false) => new(false, reason, takesAValue);
+
+    /// <summary>
+    /// Every workflow, job and step key this reading depends on, and every key
+    /// it has decided cannot affect the answer. A key absent from this table
+    /// refuses the whole reading by name.
+    /// </summary>
+    public static readonly FrozenDictionary<string, Disposition> RecognizedKeys =
+        new Dictionary<string, Disposition>(StringComparer.Ordinal)
+        {
+            ["workflow:on"] = Read("the pull_request trigger and its types decide whether a draft reaches this file at all"),
+            ["workflow:jobs"] = Read("the jobs are the subject"),
+            ["workflow:name"] = Dismissed("display only"),
+            ["workflow:concurrency"] = Dismissed(
+                "cancels a superseded run of the same ref; it cannot change which jobs THIS run contains"),
+            ["workflow:env"] = Dismissed(
+                "an environment value can only reach this reading through an expression in a filter or a "
+                + "guard, and both refuse an expression they cannot resolve"),
+            ["job:if"] = Read("the guard, classified for a draft head and a ready one"),
+            ["job:needs"] = Read("a skipped dependency skips the job, with no guard to inspect"),
+            ["job:steps"] = Read("the steps carry the commands"),
+            ["job:runs-on"] = Dismissed("picks the runner; the command is read as literal text, never run"),
+            ["job:strategy"] = Dismissed(
+                "expands the job into cells that run these same steps, so every cell answers alike"),
+            ["job:defaults"] = Read("refused on a draft-reachable job, because a default shell or directory moves what its command means"),
+            ["step:run"] = Read("the command"),
+            ["step:if"] = Read("refused on a step that runs the tests: the job stays green with the step skipped"),
+            ["step:uses"] = Dismissed(
+                "runs an action rather than a shell command, so it yields no command to credit"),
+            ["step:with"] = Dismissed("configures the action a `uses` step runs"),
+            ["step:name"] = Dismissed("display only"),
+            ["step:env"] = Dismissed(
+                "no environment variable selects tests; a filter arriving as an expression is refused"),
+            ["step:timeout-minutes"] = Dismissed("marks the step failed on timeout, which is a red"),
+        }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Every word of a <c>dotnet test</c> command on a draft-reachable job that
+    /// this reading depends on or has decided cannot affect it. A word absent
+    /// from this table refuses by name — which is what makes the NEXT runner
+    /// argument fail loudly rather than silently.
+    /// </summary>
+    public static readonly FrozenDictionary<string, Disposition> RecognizedArguments =
+        new Dictionary<string, Disposition>(StringComparer.Ordinal)
+        {
+            ["--filter"] = Read("the selection; only a single FullyQualifiedName~ clause is evaluated", takesAValue: true),
+            ["--settings"] = Read(
+                "refused: a runsettings TestCaseFilter is ANDed with --filter, so it carries the exclusion "
+                + "clause --filter refuses, from outside the string --filter inspects",
+                takesAValue: true),
+            ["-s"] = Read("refused: the short spelling of --settings", takesAValue: true),
+            ["-c"] = Dismissed("chooses the build configuration; it selects no tests", takesAValue: true),
+            ["--configuration"] = Dismissed("chooses the build configuration; it selects no tests", takesAValue: true),
+            ["--no-build"] = Dismissed("skips the build; it selects no tests"),
+            ["--"] = Read("everything after it is a RunSettings argument, read below"),
+            ["runsettings:RunConfiguration.TreatNoTestsAsError"] = Read(
+                "the empty-run guard: it makes a filter matching nothing fail the job"),
+        }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The conjunct spellings that make a job survive a skipped dependency.
+    /// Named rather than matched, so the pin can cross them with the rest of the
+    /// grammar.
+    /// </summary>
+    public static readonly FrozenSet<string> ContinuationForms =
+        new[] { "always()", "!cancelled()", "! cancelled()" }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>A test of the pull request's draft flag.</summary>
+    public static readonly Regex DraftTest = new(
+        @"^github\.event\.pull_request\.draft (?<op>==|!=) (?<value>true|false)$", RegexOptions.Compiled);
+
+    /// <summary>A test of the event that started the run.</summary>
+    public static readonly Regex EventNameTest = new(
+        @"^github\.event_name (?<op>==|!=) '(?<event>[A-Za-z_]+)'$", RegexOptions.Compiled);
+
+    /// <summary>The whole value of a <c>--filter</c> argument this reader evaluates.</summary>
+    private static readonly Regex UnderstoodFilter = new(
+        @"^FullyQualifiedName~[A-Za-z0-9_.]+$", RegexOptions.Compiled);
+
+    /// <summary>What one conjunct of a guard says about the two heads that matter.</summary>
+    public readonly record struct Clause(bool OnDraft, bool OnReady, bool ContinuesPastSkippedNeeds);
+
     /// <summary>
     /// One <c>dotnet test</c> command in a job a draft pull request runs: the
-    /// project it names, and the filter it passes. <c>Term</c> is null when the
+    /// project it names and the filter it passes. <c>Term</c> is null when the
     /// command passes no filter, which selects every test the project has.
     /// </summary>
     /// <remarks>
@@ -64,59 +160,531 @@ internal static class DraftProofJob
     /// </remarks>
     public sealed record Selection(string Workflow, string Job, string Project, string? Term);
 
-    /// <summary>The whole value of a <c>--filter</c> argument this reader evaluates.</summary>
-    private static readonly Regex UnderstoodFilter = new(
-        @"^FullyQualifiedName~[A-Za-z0-9_.]+$", RegexOptions.Compiled);
+    /// <summary>Everything one pass over a set of workflows concluded.</summary>
+    public sealed record Reading(
+        IReadOnlyList<string> Refusals,
+        IReadOnlyList<Selection> Selections,
+        IReadOnlyList<string> JobsOnADraft,
+        IReadOnlyList<string> JobsOnlyOnDrafts);
 
-    private static readonly Regex ShellWord = new(
-        @"""[^""]*""|'[^']*'|\S+", RegexOptions.Compiled);
-
-    private static readonly Regex EventNameTest = new(
-        @"^github\.event_name (?<op>==|!=) '(?<event>[A-Za-z_]+)'$", RegexOptions.Compiled);
-
-    private static readonly Regex DraftTest = new(
-        @"^github\.event\.pull_request\.draft (?<op>==|!=) (?<value>true|false)$", RegexOptions.Compiled);
-
-    /// <summary>What one conjunct of a guard says about the two heads that matter.</summary>
-    private readonly record struct Clause(bool OnDraft, bool OnReady, bool ContinuesPastSkippedNeeds);
-
-    private readonly record struct JobFacts(bool OnDraft, bool OnReady, bool ContinuesPastSkippedNeeds, List<string> Needs);
+    private readonly record struct JobFacts(
+        bool OnDraft, bool OnReady, bool ContinuesPastSkippedNeeds, List<string> Needs);
 
     /// <summary>
-    /// Every shape any of the three readers met and could not classify, named.
+    /// The committed workflows, read through the one enumerator this assembly
+    /// has for that directory.
     /// </summary>
-    public static List<string> Refusals()
+    /// <remarks>
+    /// <c>WorkflowCrashDumps.ReadWorkflows</c> already answers "which files are
+    /// the workflows", and it answers it for both extensions GitHub loads. A
+    /// second, narrower enumerator here would be two readers disagreeing about
+    /// one population, with the narrower one making the claim — which is the
+    /// defect <see cref="WorkflowYaml"/> exists to prevent.
+    /// </remarks>
+    public static Reading Committed() =>
+        Of(WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot()));
+
+    /// <summary>One pass over workflows given as text, so the reading is testable.</summary>
+    public static Reading Of(IEnumerable<(string Workflow, string Yaml)> workflows)
     {
         var refusals = new List<string>();
-        _ = Read(refusals);
-        return refusals;
+        var selections = new List<Selection>();
+        var onADraft = new List<string>();
+        var onlyOnDrafts = new List<string>();
+
+        foreach (var (name, yaml) in workflows)
+        {
+            YamlMappingNode document;
+            try
+            {
+                document = WorkflowYaml.Parse(yaml);
+            }
+            catch (YamlDotNet.Core.YamlException error)
+            {
+                refusals.Add($"  {name}: cannot be read as YAML — {error.Message}");
+                continue;
+            }
+
+            if (WorkflowYaml.Child(document, "on") is not { } triggers)
+            {
+                refusals.Add($"  {name}: has no top-level `on:` mapping, so which events reach it is not read.");
+                continue;
+            }
+
+            if (WorkflowYaml.Child(triggers, "pull_request") is not { } trigger)
+            {
+                continue;
+            }
+
+            Classify(document, "workflow", name, refusals);
+
+            if (!ReachesAPushedHead(trigger, name, refusals))
+            {
+                continue;
+            }
+
+            if (WorkflowYaml.Child(document, "jobs") is not YamlMappingNode declared)
+            {
+                refusals.Add($"  {name}: declares no jobs mapping.");
+                continue;
+            }
+
+            var jobs = new Dictionary<string, JobFacts>(StringComparer.Ordinal);
+
+            foreach (var entry in declared.Children)
+            {
+                var job = ((YamlScalarNode)entry.Key).Value!;
+                Classify(entry.Value, "job", $"{name}: job '{job}'", refusals);
+                var clause = ClassifyGuard(WorkflowYaml.Scalar(entry.Value, "if"), name, job, refusals);
+                jobs[job] = new JobFacts(
+                    clause.OnDraft, clause.OnReady, clause.ContinuesPastSkippedNeeds, Needs(entry.Value));
+            }
+
+            // Every needs edge is validated for every job, independently of
+            // whether reachability short-circuits: a continuation arm or an
+            // early false would otherwise skip the very edge that is broken.
+            foreach (var (job, facts) in jobs)
+            {
+                foreach (var need in facts.Needs.Where(need => !jobs.ContainsKey(need)))
+                {
+                    refusals.Add($"  {name}: job '{job}' needs '{need}', which the workflow does not declare.");
+                }
+            }
+
+            foreach (var cycle in Cycles(jobs))
+            {
+                refusals.Add($"  {name}: jobs {cycle} form a `needs` cycle, which this reader does not resolve.");
+            }
+
+            foreach (var job in jobs.Keys.OrderBy(key => key, StringComparer.Ordinal))
+            {
+                if (jobs[job].OnDraft && !jobs[job].OnReady)
+                {
+                    onlyOnDrafts.Add($"{name}: {job}");
+                }
+
+                if (!RunsOnADraft(job, jobs, []))
+                {
+                    continue;
+                }
+
+                onADraft.Add($"{name}: {job}");
+                ReadJob(declared.Children[new YamlScalarNode(job)], name, job, selections, refusals);
+            }
+        }
+
+        return new Reading(refusals, selections, onADraft, onlyOnDrafts);
     }
 
-    /// <summary>Every <c>dotnet test</c> command a draft pull request still reaches.</summary>
-    public static List<Selection> Selections()
+    // ---- the disposition table ---------------------------------------------
+
+    /// <summary>
+    /// Every key a node declares, answered against the table. A key with no
+    /// entry refuses, because a key nobody has read about can do anything.
+    /// </summary>
+    private static void Classify(YamlNode node, string surface, string where, List<string> refusals)
     {
-        var refusals = new List<string>();
-        var selections = Read(refusals);
+        if (node is not YamlMappingNode mapping)
+        {
+            return;
+        }
+
+        foreach (var key in mapping.Children.Keys.OfType<YamlScalarNode>().Select(scalar => scalar.Value!))
+        {
+            if (!RecognizedKeys.ContainsKey(surface + ":" + key))
+            {
+                refusals.Add(
+                    $"  {where} declares `{key}`, which this reader has never classified, so the job "
+                    + $"cannot be credited on it. Answer `{surface}:{key}` in DraftProofJob.RecognizedKeys: "
+                    + "read it, or say why it cannot change which jobs a draft runs or what they select.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a pushed draft head reaches this workflow at all. A <c>types</c>
+    /// list that is present in any shape other than a sequence naming
+    /// <c>synchronize</c> is refused rather than read either way.
+    /// </summary>
+    private static bool ReachesAPushedHead(YamlNode trigger, string name, List<string> refusals)
+    {
+        var types = WorkflowYaml.Child(trigger, "types");
+
+        if (types is null)
+        {
+            return true;
+        }
+
+        if (types is not YamlSequenceNode sequence)
+        {
+            refusals.Add(
+                $"  {name}: on.pull_request.types is not a sequence, so which events reach this file is "
+                + "not something this reader can say.");
+            return false;
+        }
+
+        if (!Sequence(sequence).Contains("synchronize", StringComparer.Ordinal))
+        {
+            refusals.Add(
+                $"  {name}: on.pull_request.types omits 'synchronize', so whether its jobs reach a pushed "
+                + "draft head is not something this reader can say.");
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// One draft-reachable job: its step keys, the shapes that would let it
+    /// report green having run nothing, and the commands it credits.
+    /// </summary>
+    private static void ReadJob(
+        YamlNode job, string workflow, string name, List<Selection> selections, List<string> refusals)
+    {
+        if (WorkflowYaml.Child(job, "defaults") is not null)
+        {
+            refusals.Add(
+                $"  {workflow}: job '{name}' runs on a draft head and sets `defaults`, which moves the "
+                + "shell or directory its commands run in; the commands are read as literal text.");
+        }
+
+        foreach (var step in (WorkflowYaml.Child(job, "steps") as YamlSequenceNode)?.Children ?? [])
+        {
+            Classify(step, "step", $"{workflow}: a step of job '{name}'", refusals);
+
+            if (WorkflowYaml.Scalar(step, "run") is not { } run)
+            {
+                continue;
+            }
+
+            var commands = ShellScript.Commands(run)
+                .Select(ShellScript.Words)
+                .Where(IsDotnetTest)
+                .ToList();
+
+            if (commands.Count == 0)
+            {
+                continue;
+            }
+
+            // A test step that can be skipped, or whose failure is tolerated,
+            // leaves the job green having run nothing — which is the state this
+            // whole gate exists to make impossible.
+            foreach (var key in new[] { "if", "continue-on-error" })
+            {
+                if (WorkflowYaml.Child(step, key) is not null)
+                {
+                    refusals.Add(
+                        $"  {workflow}: the step of job '{name}' that runs `dotnet test` carries `{key}`, "
+                        + "so the job can conclude green with the tests skipped or their failure ignored.");
+                }
+            }
+
+            foreach (var command in commands)
+            {
+                selections.Add(ReadCommand(workflow, name, command, refusals));
+            }
+        }
+    }
+
+    private static bool IsDotnetTest(List<string> words)
+    {
+        var at = words.IndexOf("test");
+        return at > 0 && words[at - 1] == "dotnet";
+    }
+
+    /// <summary>
+    /// The project and filter of one <c>dotnet test</c> command. Every word is
+    /// answered against <see cref="RecognizedArguments"/>, so an argument that
+    /// can reach the runner without this reader knowing refuses by name.
+    /// </summary>
+    private static Selection ReadCommand(
+        string workflow, string name, List<string> words, List<string> refusals)
+    {
+        var where = $"  {workflow}: job '{name}'";
+        var arguments = words[(words.IndexOf("test") + 1)..];
+        string? project = null;
+        string? term = null;
+        var afterSeparator = false;
+
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            var word = arguments[index];
+
+            if (afterSeparator)
+            {
+                var key = word.Split('=')[0];
+                if (!RecognizedArguments.ContainsKey("runsettings:" + key))
+                {
+                    refusals.Add(
+                        $"{where} passes the RunSettings argument `{key}`, which this reader has never "
+                        + "classified. Answer `runsettings:" + key + "` in DraftProofJob.RecognizedArguments.");
+                }
+
+                continue;
+            }
+
+            if (!word.StartsWith('-'))
+            {
+                if (word.EndsWith(".csproj", StringComparison.Ordinal))
+                {
+                    project = word;
+                    continue;
+                }
+
+                refusals.Add($"{where} passes `{word}`, which is neither a project nor an argument this reader reads.");
+                continue;
+            }
+
+            if (!RecognizedArguments.TryGetValue(word, out var disposition))
+            {
+                refusals.Add(
+                    $"{where} passes `{word}`, which this reader has never classified, so what the runner "
+                    + "selects is not what this reader read. Answer it in "
+                    + "DraftProofJob.RecognizedArguments: read it, or say why it cannot change the selection.");
+                continue;
+            }
+
+            if (word == "--")
+            {
+                afterSeparator = true;
+                continue;
+            }
+
+            if (word is "--settings" or "-s")
+            {
+                refusals.Add(
+                    $"{where} passes `{word}`. " + disposition.Reason);
+            }
+
+            if (!disposition.TakesAValue)
+            {
+                continue;
+            }
+
+            if (index + 1 >= arguments.Count)
+            {
+                refusals.Add($"{where} passes `{word}` with no value.");
+                continue;
+            }
+
+            var value = arguments[++index];
+
+            if (word == "--filter")
+            {
+                if (!UnderstoodFilter.IsMatch(value))
+                {
+                    refusals.Add(
+                        $"{where} filters on `{value}`, which is not a single `FullyQualifiedName~` clause. "
+                        + "VSTest also has `!~`, `&`, `|` and other properties, and this reader evaluates "
+                        + "none of them — an exclusion beside the anchor takes the gate out of the job with "
+                        + "nothing red.");
+                    continue;
+                }
+
+                term = value["FullyQualifiedName~".Length..];
+            }
+        }
+
+        if (project is null)
+        {
+            refusals.Add($"{where} runs `dotnet test` naming no .csproj, so which assembly it runs is not read.");
+        }
+
+        return new Selection(workflow, name, project ?? string.Empty, term);
+    }
+
+    // ---- the guard grammar --------------------------------------------------
+
+    /// <summary>
+    /// One guard, as its conjuncts. An unwrapped expression and a
+    /// <c>${{ … }}</c> one are the same guard; a conjunct outside the vocabulary
+    /// refuses the whole job rather than being dropped from the conjunction,
+    /// which would read as permission.
+    /// </summary>
+    private static Clause ClassifyGuard(string? guard, string workflow, string job, List<string> refusals)
+    {
+        var permissive = new Clause(OnDraft: true, OnReady: true, ContinuesPastSkippedNeeds: false);
+
+        if (guard is null)
+        {
+            return permissive;
+        }
+
+        var expression = Normalize(guard);
+
+        if (expression.Contains("||", StringComparison.Ordinal))
+        {
+            refusals.Add($"  {workflow}: job '{job}' has `if: {guard}` — a disjunction, which this reader does not evaluate.");
+            return permissive;
+        }
+
+        var clause = permissive;
+
+        foreach (var conjunct in expression.Split("&&", StringSplitOptions.RemoveEmptyEntries).Select(part => part.Trim()))
+        {
+            if (Understand(conjunct) is not { } understood)
+            {
+                refusals.Add($"  {workflow}: job '{job}' has `if: {guard}` — this reader cannot classify `{conjunct}`.");
+                return permissive;
+            }
+
+            clause = new Clause(
+                clause.OnDraft && understood.OnDraft,
+                clause.OnReady && understood.OnReady,
+                clause.ContinuesPastSkippedNeeds || understood.ContinuesPastSkippedNeeds);
+        }
+
+        return clause;
+    }
+
+    /// <summary>A guard with its expression wrapper and line folding removed.</summary>
+    public static string Normalize(string guard) =>
+        Regex.Replace(
+            Regex.Replace(guard.Trim(), @"^\$\{\{(.*)\}\}$", "$1", RegexOptions.Singleline).Trim(),
+            @"\s+",
+            " ");
+
+    /// <summary>
+    /// The conjunct vocabulary: what a conjunct does to a draft head, to a ready
+    /// one, and whether it makes the job survive a skipped dependency. Null is a
+    /// refusal, and it is the fallthrough.
+    /// </summary>
+    public static Clause? Understand(string conjunct)
+    {
+        if (ContinuationForms.Contains(conjunct))
+        {
+            return new Clause(OnDraft: true, OnReady: true, ContinuesPastSkippedNeeds: true);
+        }
+
+        if (DraftTest.Match(conjunct) is { Success: true } draft)
+        {
+            var wantsDraft = (draft.Groups["value"].Value == "true") == (draft.Groups["op"].Value == "==");
+            return new Clause(wantsDraft, !wantsDraft, ContinuesPastSkippedNeeds: false);
+        }
+
+        if (EventNameTest.Match(conjunct) is { Success: true } named)
+        {
+            var wanted = (named.Groups["event"].Value == "pull_request") == (named.Groups["op"].Value == "==");
+            return new Clause(wanted, wanted, ContinuesPastSkippedNeeds: false);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether a job survives to a draft head, dependencies included.
+    /// </summary>
+    /// <remarks>
+    /// GitHub's rule: "If a job fails or is skipped, all jobs that need it are
+    /// skipped unless the jobs use a conditional expression that causes the job
+    /// to continue" — <c>docs.github.com/en/actions/using-jobs/using-jobs-in-a-workflow</c>.
+    /// The continuation arm is <see cref="ContinuationForms"/>. Both halves are
+    /// exercised by <see cref="WorkflowDraftGateTests"/> against synthetic
+    /// workflows rather than only by the committed corpus, which declares one
+    /// <c>needs</c> edge and reaches none of the arms.
+    /// </remarks>
+    private static bool RunsOnADraft(string name, Dictionary<string, JobFacts> jobs, HashSet<string> visiting)
+    {
+        if (!jobs.TryGetValue(name, out var job) || !job.OnDraft)
+        {
+            return false;
+        }
+
+        if (job.ContinuesPastSkippedNeeds || job.Needs.Count == 0)
+        {
+            return true;
+        }
+
+        if (!visiting.Add(name))
+        {
+            return false;
+        }
+
+        var reached = job.Needs.All(need => RunsOnADraft(need, jobs, visiting));
+        visiting.Remove(name);
+        return reached;
+    }
+
+    /// <summary>Every <c>needs</c> cycle, named by its members.</summary>
+    private static SortedSet<string> Cycles(Dictionary<string, JobFacts> jobs)
+    {
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+
+        foreach (var start in jobs.Keys)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var stack = new Stack<string>();
+            stack.Push(start);
+
+            while (stack.Count > 0)
+            {
+                var current = stack.Pop();
+                if (!jobs.TryGetValue(current, out var facts))
+                {
+                    continue;
+                }
+
+                foreach (var need in facts.Needs)
+                {
+                    if (need == start)
+                    {
+                        found.Add(string.Join(" and ", new[] { start, current }.Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal)));
+                    }
+                    else if (seen.Add(need))
+                    {
+                        stack.Push(need);
+                    }
+                }
+            }
+        }
+
+        return found;
+    }
+
+    private static List<string> Needs(YamlNode job) =>
+        WorkflowYaml.Child(job, "needs") switch
+        {
+            YamlSequenceNode sequence => Sequence(sequence),
+            YamlScalarNode { Value: not null } scalar => [scalar.Value],
+            _ => [],
+        };
+
+    private static List<string> Sequence(YamlSequenceNode node) =>
+        [.. node.Children.OfType<YamlScalarNode>().Select(child => child.Value!)];
+
+    // ---- what the gates ask -------------------------------------------------
+
+    /// <summary>Every shape the readers met and could not classify, named.</summary>
+    public static IReadOnlyList<string> Refusals() => Committed().Refusals;
+
+    /// <summary>Every <c>dotnet test</c> command a draft pull request still reaches.</summary>
+    public static IReadOnlyList<Selection> Selections() => Understood().Selections;
+
+    /// <summary>Every job a draft pull request runs, as <c>workflow: job</c>.</summary>
+    public static IReadOnlyList<string> JobsRunningOnADraft() => Understood().JobsOnADraft;
+
+    /// <summary>Jobs that run on a draft pull request but not on a ready one.</summary>
+    public static IReadOnlyList<string> JobsSkippingReadyPullRequests() => Understood().JobsOnlyOnDrafts;
+
+    private static Reading Understood()
+    {
+        var reading = Committed();
 
         Assert.True(
-            refusals.Count == 0,
+            reading.Refusals.Count == 0,
             "The draft-proof set rests on shapes this reader cannot classify, so it is a guess:\n"
-            + string.Join('\n', refusals)
+            + string.Join('\n', reading.Refusals)
             + "\nTeach the reader the shape, or the set below is not derived.");
 
-        return selections;
+        return reading;
     }
 
     /// <summary>
     /// The membership pin one gate class takes out on itself, asking both halves
     /// of "selected by" AT ONCE: a single <c>dotnet test</c> command that both
-    /// runs this class's assembly and selects it by its CLASS name alone.
+    /// runs this class's assembly and selects it by its class name alone.
     /// </summary>
-    /// <remarks>
-    /// The assembly is compared by identity, not containment: a job repointed at
-    /// <c>Trulic.Compiler.Tests.E2E.Other</c> contains this assembly's name and
-    /// runs none of these tests.
-    /// </remarks>
     public static void AssertSelects(Type gate)
     {
         var selections = Selections();
@@ -150,11 +718,6 @@ internal static class DraftProofJob
     /// Every test in the assembly a draft-proof command selects WITHOUT its class
     /// being selected — that is, by its own method name.
     /// </summary>
-    /// <remarks>
-    /// The two sides come from different owners: the filter from the committed
-    /// workflow, the members from the assembly and from the attribute xUnit
-    /// itself dispatches on.
-    /// </remarks>
     public static List<string> EntrantsByMethodName(Assembly assembly, out int inspected)
     {
         var selections = For(assembly);
@@ -192,51 +755,6 @@ internal static class DraftProofJob
             .OrderBy(type => type.FullName, StringComparer.Ordinal)];
     }
 
-    /// <summary>Every job a draft pull request runs, as <c>workflow: job</c>.</summary>
-    public static List<string> JobsRunningOnADraft()
-    {
-        var refusals = new List<string>();
-        var named = new List<string>();
-
-        foreach (var (path, jobs) in PullRequestWorkflows(refusals))
-        {
-            foreach (var name in jobs.Keys.OrderBy(key => key, StringComparer.Ordinal))
-            {
-                if (RunsOnADraft(name, jobs, refusals, []))
-                {
-                    named.Add(Path.GetFileName(path) + ": " + name);
-                }
-            }
-        }
-
-        return named;
-    }
-
-    /// <summary>Jobs that run on a draft pull request but NOT on a ready one.</summary>
-    /// <remarks>
-    /// Such a job never reports a real result on the head a merge reads, so it
-    /// cannot stand in for a ready run — it inverts the mitigation the rest of
-    /// this file rests on. None exists; this names one if it arrives.
-    /// </remarks>
-    public static List<string> JobsSkippingReadyPullRequests()
-    {
-        var refusals = new List<string>();
-        var named = new List<string>();
-
-        foreach (var (path, jobs) in PullRequestWorkflows(refusals))
-        {
-            foreach (var name in jobs.Keys.OrderBy(key => key, StringComparer.Ordinal))
-            {
-                if (jobs[name].OnDraft && !jobs[name].OnReady)
-                {
-                    named.Add(Path.GetFileName(path) + ": " + name);
-                }
-            }
-        }
-
-        return named;
-    }
-
     /// <summary>
     /// As much of a fully-qualified name as a filter can read without a method:
     /// the namespace, the class, and the dot that separates them from one.
@@ -253,8 +771,7 @@ internal static class DraftProofJob
 
     /// <summary>
     /// A type's test methods, asked of the attribute xUnit itself dispatches on
-    /// rather than of a list of attribute names — <c>[Theory]</c> and any derived
-    /// fact are the same question.
+    /// rather than of a list of attribute names.
     /// </summary>
     public static IEnumerable<MethodInfo> TestMethods(Type type) =>
         type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
@@ -270,265 +787,4 @@ internal static class DraftProofJob
 
     private static string ProjectName(string project) =>
         Path.GetFileNameWithoutExtension(project.Replace('\\', '/'));
-
-    // ---- the readers --------------------------------------------------------
-
-    private static List<Selection> Read(List<string> refusals)
-    {
-        var selections = new List<Selection>();
-
-        foreach (var (path, jobs) in PullRequestWorkflows(refusals))
-        {
-            var declared = (YamlMappingNode)WorkflowYaml.Child(WorkflowYaml.Root(path), "jobs")!;
-
-            foreach (var name in jobs.Keys.OrderBy(key => key, StringComparer.Ordinal))
-            {
-                if (!RunsOnADraft(name, jobs, refusals, []))
-                {
-                    continue;
-                }
-
-                foreach (var command in TestCommands(declared.Children[new YamlScalarNode(name)]))
-                {
-                    selections.Add(ReadFilter(Path.GetFileName(path), name, command, refusals));
-                }
-            }
-        }
-
-        return selections;
-    }
-
-    /// <summary>
-    /// Every workflow a pull request can trigger, with its jobs classified. A
-    /// workflow whose <c>types</c> list omits the event that fires on a pushed
-    /// head is refused rather than assumed either way.
-    /// </summary>
-    private static IEnumerable<(string Path, Dictionary<string, JobFacts> Jobs)> PullRequestWorkflows(List<string> refusals)
-    {
-        foreach (var file in Directory
-            .EnumerateFiles(TestingDocuments.PathOf(WorkflowFolder), "*.yml")
-            .OrderBy(file => file, StringComparer.Ordinal))
-        {
-            var name = Path.GetFileName(file);
-            var relative = WorkflowFolder + "/" + name;
-            var document = WorkflowYaml.Root(relative);
-
-            if (WorkflowYaml.Child(WorkflowYaml.Child(document, "on"), "pull_request") is not { } trigger)
-            {
-                continue;
-            }
-
-            if (WorkflowYaml.Child(trigger, "types") is YamlSequenceNode types
-                && !Sequence(types).Contains("synchronize", StringComparer.Ordinal))
-            {
-                refusals.Add(
-                    $"  {name}: on.pull_request.types omits 'synchronize', so whether its jobs reach a "
-                    + "pushed draft head is not something this reader can say.");
-                continue;
-            }
-
-            if (WorkflowYaml.Child(document, "jobs") is not YamlMappingNode declared)
-            {
-                refusals.Add($"  {name}: declares no jobs mapping.");
-                continue;
-            }
-
-            var jobs = new Dictionary<string, JobFacts>(StringComparer.Ordinal);
-
-            foreach (var entry in declared.Children)
-            {
-                var job = ((YamlScalarNode)entry.Key).Value!;
-                var clause = Classify(WorkflowYaml.Scalar(entry.Value, "if"), name, job, refusals);
-                jobs[job] = new JobFacts(
-                    clause.OnDraft, clause.OnReady, clause.ContinuesPastSkippedNeeds, Needs(entry.Value));
-            }
-
-            yield return (relative, jobs);
-        }
-    }
-
-    /// <summary>
-    /// One guard, as its conjuncts. An unwrapped expression and a
-    /// <c>${{ … }}</c> one are the same guard; a conjunct outside the vocabulary
-    /// refuses the whole job rather than being dropped from the conjunction,
-    /// which would read as permission.
-    /// </summary>
-    private static Clause Classify(string? guard, string workflow, string job, List<string> refusals)
-    {
-        var permissive = new Clause(OnDraft: true, OnReady: true, ContinuesPastSkippedNeeds: false);
-
-        if (guard is null)
-        {
-            return permissive;
-        }
-
-        var expression = Regex.Replace(guard.Trim(), @"^\$\{\{(.*)\}\}$", "$1", RegexOptions.Singleline).Trim();
-        expression = Regex.Replace(expression, @"\s+", " ");
-
-        if (expression.Contains("||", StringComparison.Ordinal))
-        {
-            refusals.Add($"  {workflow}: job '{job}' has `if: {guard}` — a disjunction, which this reader does not evaluate.");
-            return permissive;
-        }
-
-        var clause = permissive;
-
-        foreach (var conjunct in expression.Split("&&", StringSplitOptions.RemoveEmptyEntries).Select(part => part.Trim()))
-        {
-            if (Understand(conjunct) is not { } understood)
-            {
-                refusals.Add($"  {workflow}: job '{job}' has `if: {guard}` — this reader cannot classify `{conjunct}`.");
-                return permissive;
-            }
-
-            clause = new Clause(
-                clause.OnDraft && understood.OnDraft,
-                clause.OnReady && understood.OnReady,
-                clause.ContinuesPastSkippedNeeds || understood.ContinuesPastSkippedNeeds);
-        }
-
-        return clause;
-    }
-
-    /// <summary>
-    /// The conjunct vocabulary: what a conjunct does to a draft head, to a ready
-    /// one, and whether it makes the job survive a skipped dependency.
-    /// </summary>
-    private static Clause? Understand(string conjunct)
-    {
-        if (conjunct is "always()" or "!cancelled()" or "! cancelled()")
-        {
-            return new Clause(OnDraft: true, OnReady: true, ContinuesPastSkippedNeeds: true);
-        }
-
-        if (DraftTest.Match(conjunct) is { Success: true } draft)
-        {
-            var wantsDraft = (draft.Groups["value"].Value == "true") == (draft.Groups["op"].Value == "==");
-            return new Clause(wantsDraft, !wantsDraft, ContinuesPastSkippedNeeds: false);
-        }
-
-        if (EventNameTest.Match(conjunct) is { Success: true } named)
-        {
-            var wanted = (named.Groups["event"].Value == "pull_request") == (named.Groups["op"].Value == "==");
-            return new Clause(wanted, wanted, ContinuesPastSkippedNeeds: false);
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Whether a job survives to a draft head, dependencies included. GitHub
-    /// skips a job whose <c>needs</c> were skipped unless its condition causes it
-    /// to continue.
-    /// </summary>
-    private static bool RunsOnADraft(string name, Dictionary<string, JobFacts> jobs, List<string> refusals, HashSet<string> visiting)
-    {
-        if (!jobs.TryGetValue(name, out var job))
-        {
-            refusals.Add($"  a job depends on '{name}', which its workflow does not declare.");
-            return false;
-        }
-
-        if (!job.OnDraft)
-        {
-            return false;
-        }
-
-        if (job.ContinuesPastSkippedNeeds || job.Needs.Count == 0)
-        {
-            return true;
-        }
-
-        if (!visiting.Add(name))
-        {
-            refusals.Add($"  job '{name}' is in a `needs` cycle, which this reader does not resolve.");
-            return false;
-        }
-
-        var reached = job.Needs.All(need => RunsOnADraft(need, jobs, refusals, visiting));
-        visiting.Remove(name);
-        return reached;
-    }
-
-    private static List<string> Needs(YamlNode job) =>
-        WorkflowYaml.Child(job, "needs") switch
-        {
-            YamlSequenceNode sequence => Sequence(sequence),
-            YamlScalarNode { Value: not null } scalar => [scalar.Value],
-            _ => [],
-        };
-
-    private static List<string> Sequence(YamlSequenceNode node) =>
-        [.. node.Children.OfType<YamlScalarNode>().Select(child => child.Value!)];
-
-    /// <summary>
-    /// The <c>dotnet test</c> commands a job's own steps run, as shell words.
-    /// Continuations are joined first: a reader bounded to one physical line
-    /// never sees the filter, which lives on the next one.
-    /// </summary>
-    private static IEnumerable<List<string>> TestCommands(YamlNode job)
-    {
-        foreach (var step in (WorkflowYaml.Child(job, "steps") as YamlSequenceNode)?.Children ?? [])
-        {
-            if (WorkflowYaml.Scalar(step, "run") is not { } run)
-            {
-                continue;
-            }
-
-            foreach (var line in run.Replace("\\\n", " ", StringComparison.Ordinal).Split('\n'))
-            {
-                var words = ShellWord.Matches(line).Select(match => match.Value.Trim('"', '\'')).ToList();
-                var at = words.IndexOf("test");
-
-                if (at > 0 && words[at - 1] == "dotnet")
-                {
-                    yield return words;
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// The project and filter of one <c>dotnet test</c> command. A
-    /// <c>--filter</c> value outside the one shape this reader evaluates is
-    /// refused: reading an expression partially reports on a filter that is not
-    /// the committed one.
-    /// </summary>
-    private static Selection ReadFilter(string workflow, string job, List<string> words, List<string> refusals)
-    {
-        var project = words.FirstOrDefault(word => word.EndsWith(".csproj", StringComparison.Ordinal));
-
-        if (project is null)
-        {
-            refusals.Add($"  {workflow}: job '{job}' runs `dotnet test` naming no .csproj, so which assembly it runs is not read.");
-            project = string.Empty;
-        }
-
-        var at = words.IndexOf("--filter");
-
-        if (at < 0)
-        {
-            return new Selection(workflow, job, project, null);
-        }
-
-        if (at + 1 >= words.Count)
-        {
-            refusals.Add($"  {workflow}: job '{job}' passes `--filter` with no value.");
-            return new Selection(workflow, job, project, null);
-        }
-
-        var value = words[at + 1];
-
-        if (!UnderstoodFilter.IsMatch(value))
-        {
-            refusals.Add(
-                $"  {workflow}: job '{job}' filters on `{value}`, which is not a single "
-                + "`FullyQualifiedName~` clause. VSTest also has `!~`, `&`, `|` and other properties, and "
-                + "this reader evaluates none of them — an exclusion beside the anchor takes the gate out "
-                + "of the job with nothing red.");
-            return new Selection(workflow, job, project, null);
-        }
-
-        return new Selection(workflow, job, project, value["FullyQualifiedName~".Length..]);
-    }
 }

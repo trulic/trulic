@@ -259,48 +259,10 @@ public class WorkflowMutationThresholdTests
     /// command.
     /// </summary>
     private static IEnumerable<string> Commands(string script) =>
-        string.Join('\n', script.Split('\n').Select(WithoutComment))
+        string.Join('\n', script.Split('\n').Select(ShellScript.WithoutComment))
             .Replace("\\\n", " ", StringComparison.Ordinal)
             .Split(['\n', ';', '|', '&'], StringSplitOptions.RemoveEmptyEntries)
             .Where(command => command.Trim().Length > 0);
-
-    /// <summary>
-    /// A shell line without its comment. Stripped before anything reads the
-    /// line, because a script's own prose names the tool as readily as a command
-    /// does — the same distinction the workflow reader draws by asking
-    /// YamlDotNet for run scalars instead of scanning the file's text, one level
-    /// further in.
-    /// </summary>
-    private static string WithoutComment(string line)
-    {
-        var quote = '\0';
-
-        for (var index = 0; index < line.Length; index++)
-        {
-            var current = line[index];
-
-            if (quote != '\0')
-            {
-                if (current == quote)
-                {
-                    quote = '\0';
-                }
-
-                continue;
-            }
-
-            if (current is '"' or '\'')
-            {
-                quote = current;
-            }
-            else if (current == '#' && (index == 0 || char.IsWhiteSpace(line[index - 1])))
-            {
-                return line[..index];
-            }
-        }
-
-        return line;
-    }
 
     /// <summary>Every <c>run:</c> script the workflow's steps carry.</summary>
     private static IEnumerable<string> RunScripts(YamlStream yaml)

@@ -18,6 +18,15 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </remarks>
 internal static class WorkflowYaml
 {
+    /// <summary>One workflow document, given as text.</summary>
+    public static YamlMappingNode Parse(string yaml)
+    {
+        var stream = new YamlStream();
+        using var reader = new StringReader(yaml);
+        stream.Load(reader);
+        return (YamlMappingNode)stream.Documents[0].RootNode;
+    }
+
     public static YamlStream Stream(string workflowPath)
     {
         var yaml = new YamlStream();

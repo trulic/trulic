@@ -112,12 +112,17 @@ behind a wrapper script fails loudly, and a second step running one beside it is
 outside the reading. That class is named so that a job which runs on a
 draft pull request selects it, and `WorkflowDraftGateTests` owns which jobs
 those are: the set is derived over every workflow that a pull request triggers,
-rather than named, and each of the three readings it rests on — the job guards,
-the `needs` closure, and the test filter the job's own step passes — refuses a
-shape it has not proven it reads rather than reading it partially. So this
-decision is the part of the taxonomy that holds on every push, and a draft
-guard, a one-line dependency, or an exclusion clause added to the job holding it
-fails by name.
+rather than named, and every reading it rests on — the job guards, the `needs`
+closure, and the commands a draft-reachable step runs — refuses a shape it has
+not proven it reads rather than reading it partially. The refusal covers the SET
+OF THINGS READ as well as the values they carry: a disposition table in the shape
+of `WorkflowCrashDumps.RecognizedKeys` answers every workflow, job and step key
+and every argument the command passes, and anything absent fails by name. Refusing
+only unknown values leaves the enumeration one level up, where each shape somebody
+thinks of gets an arm and everything nobody thought of is credited. So this
+decision is the part of the taxonomy that holds on every push, and a draft guard,
+a one-line dependency, an exclusion clause, a step guard or a runsettings file
+added to the job holding it fails by name.
 
 The reason is that the score does not measure what a threshold on it would
 claim to hold. What it does measure is the sentence beside the badge, derived
