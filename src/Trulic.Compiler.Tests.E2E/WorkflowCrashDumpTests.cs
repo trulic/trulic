@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -293,18 +294,62 @@ public class WorkflowCrashDumpTests
             ["AnExpressionThisFileDoesNotSpell_IsDeclined", "AMatrixKeyTheJobDoesNotDeclare_IsRefused"],
         ["RunnerVariables"] =
             ["TheRunnerVariables_AreExactly", "AShellNameNothingSpells_IsRefused"],
+        ["SupplierNames"] =
+            ["TheSuppliersTheReaderCanReach_AreExactly", "EveryCarrierFormNamesAnArmAndAnswers"],
         ["CarrierArms"] =
             ["EveryArmTheReaderMatches_HasADisposition", "TheCarrierForms_AreExactly"],
         ["CandidateSeparator"] =
             ["AMatrixKeyWithSeveralValues_IsStillRead", "AnEnvValueInAShapeTheGateCannotRead_RefusesTheCommand"],
-        ["ProducedWhileRunning"] =
-            ["ALiteralAssignmentEarlierInTheScript_IsTheValue", "ANameTheScriptIntroduces_IsNotRefused"],
         ["LiteralValue"] =
             ["ALiteralAssignmentEarlierInTheScript_IsTheValue", "ANameTheScriptIntroduces_IsNotRefused"],
         ["Scope.Values"] =
             ["ADotnetTestFromAJobEnvValue_IsGated", "ADotnetTestFromAStepEnvValue_IsGated"],
         ["Scope.Unreadable"] =
             ["AnUnreadableScopeBetweenTheCommandAndItsValue_IsRefused", "CompleteJob_IsNotReported"],
+        ["AnyBracedExpansion"] =
+            ["AnArraySubscript_IsRefusedRatherThanRead", "AnIndirectExpansion_IsRefused"],
+        ["ComputedByTheShell"] =
+            ["ANameTheScriptIntroduces_IsNotRefused", "AnAssignmentTheShellRewrites_IsNotReadAsItsText"],
+        ["ScriptUnreadable"] =
+            ["TheSuppliersTheReaderCanReach_AreExactly", "AnAssignmentTheShellRewrites_IsNotReadAsItsText"],
+        ["SpelledExactly"] =
+            ["AnAssignmentTheShellRewrites_IsNotReadAsItsText", "ALiteralAssignmentEarlierInTheScript_IsTheValue"],
+        ["CarrierDisposition.Action"] =
+            ["TheCarrierForms_AreExactly", "EveryCarrierFormNamesAnArmAndAnswers"],
+        ["CarrierDisposition.Reason"] =
+            ["TheCarrierForms_AreExactly", "EveryCarrierFormNamesAnArmAndAnswers"],
+        ["Reads"] =
+            ["TheCarrierForms_AreExactly", "ADotnetTestFromAMatrixCell_IsGated"],
+        ["Declines"] =
+            ["TheCarrierForms_AreExactly", "ANameTheScriptIntroduces_IsNotRefused"],
+        ["Refuses"] =
+            ["TheCarrierForms_AreExactly", "AShellNameNothingSpells_IsRefused"],
+        ["Binding"] =
+            ["ALiteralAssignmentEarlierInTheScript_IsTheValue", "ANameTheScriptIntroduces_IsNotRefused"],
+        ["WordList"] =
+            ["AForLoopOverAWordListTheFileSpells_IsRead", "AForLoopOverAListTheShellBuilds_IsDeclined"],
+        ["ManyValuesInPart"] =
+            ["TheSuppliersTheReaderCanReach_AreExactly", "ANameWithSeveralValuesSplicedIntoACommand_IsDeclined"],
+        ["Matrix"] =
+            ["TheSuppliersTheReaderCanReach_AreExactly", "ADotnetTestFromAMatrixCell_IsGated"],
+        ["MatrixUnreadable"] =
+            ["TheSuppliersTheReaderCanReach_AreExactly", "AMatrixValueInAShapeTheGateCannotRead_IsRefused"],
+        ["Env"] =
+            ["TheSuppliersTheReaderCanReach_AreExactly", "ADotnetTestFromAJobEnvValue_IsGated"],
+        ["EnvUnreadable"] =
+            ["TheSuppliersTheReaderCanReach_AreExactly", "AnEnvValueInAShapeTheGateCannotRead_RefusesTheCommand"],
+        ["ScopeUnreadable"] =
+            ["TheSuppliersTheReaderCanReach_AreExactly", "AnUnreadableScopeBetweenTheCommandAndItsValue_IsRefused"],
+        ["Runner"] =
+            ["TheSuppliersTheReaderCanReach_AreExactly", "TheRunnerVariables_AreExactly"],
+        ["ScriptLiteral"] =
+            ["TheSuppliersTheReaderCanReach_AreExactly", "ALiteralAssignmentEarlierInTheScript_IsTheValue"],
+        ["ScriptProduced"] =
+            ["TheSuppliersTheReaderCanReach_AreExactly", "ANameTheScriptIntroduces_IsNotRefused"],
+        ["Runtime"] =
+            ["TheSuppliersTheReaderCanReach_AreExactly", "AnExpressionThisFileDoesNotSpell_IsDeclined"],
+        ["Unanswered"] =
+            ["TheSuppliersTheReaderCanReach_AreExactly", "AShellNameNothingSpells_IsRefused"],
         ["RecognizedCarriers"] =
             ["TheCarrierForms_AreExactly", "EveryCarrierFormNamesAnArmAndAnswers"],
         ["Refuse"] =
@@ -2850,8 +2895,8 @@ public class WorkflowCrashDumpTests
         Assert.Equal(
             CannotTell(
                 "the command at ${FLAG:+dotnet test src/A/A.csproj --no-build -c Release} "
-                    + "carries a shell operator the gate does not evaluate, over a name an "
-                    + "`env:` block spells",
+                    + "carries a value as spliced:env: the operand can emit text the gate "
+                    + "has not read",
                 "steps[1].run"),
             Report(yaml));
     }
@@ -3047,56 +3092,65 @@ public class WorkflowCrashDumpTests
     }
 
     /// <summary>
-    /// The carrier table is exactly this. A pairing that arrived without being
-    /// named here would decide something no review saw.
+    /// The carrier table is exactly this, form and action. A pairing that
+    /// arrived without being named here would decide something no review saw,
+    /// and a label that changed would change an outcome.
     /// </summary>
     /// <remarks>
-    /// Crossed rather than listed: each arm meets every supplier that can
-    /// answer it, so a new supplier has to be answered for each arm rather than
-    /// for the one its finding happened to arrive on.
+    /// The action is pinned beside the form, not only the form. <c>Read</c> and
+    /// <c>Refuse</c> were once the same value, so every label in the table was
+    /// inert: flipping any entry between them left the whole suite green. Three
+    /// actions, three code paths, and pinning both halves is what makes a flip
+    /// fail.
     /// </remarks>
     [Fact]
     public void TheCarrierForms_AreExactly()
     {
         string[] expected =
         [
-            "assigned:script-literal", "assigned:script-produced",
-            "bare:env", "bare:env-unreadable", "bare:runner", "bare:scope-unreadable",
-            "bare:script-literal", "bare:script-produced", "bare:unanswered",
-            "bound:script-produced",
-            "braced:env", "braced:env-unreadable", "braced:runner", "braced:scope-unreadable",
-            "braced:script-literal", "braced:script-produced", "braced:unanswered",
-            "context:env", "context:matrix",
-            "expression:env", "expression:env-unreadable", "expression:matrix",
-            "expression:matrix-unreadable", "expression:runtime", "expression:scope-unreadable",
-            "expression:unanswered",
-            "name:env",
-            "operated:env", "operated:env-unreadable", "operated:runner",
-            "operated:scope-unreadable", "operated:script-literal", "operated:script-produced",
-            "operated:unanswered",
-            "value:script-literal",
+            "assigned:script-literal=Read", "assigned:script-produced=Decline", "assigned:script-unreadable=Refuse",
+            "bare:env-unreadable=Refuse", "bare:env=Read", "bare:many-values-in-part=Decline",
+            "bare:runner=Decline", "bare:scope-unreadable=Refuse", "bare:script-literal=Read",
+            "bare:script-produced=Decline", "bare:script-unreadable=Refuse", "bare:unanswered=Refuse",
+            "bound:script-literal=Read", "bound:script-produced=Decline", "bound:script-unreadable=Refuse",
+            "braced:env-unreadable=Refuse", "braced:env=Read", "braced:many-values-in-part=Decline",
+            "braced:runner=Decline", "braced:scope-unreadable=Refuse", "braced:script-literal=Read",
+            "braced:script-produced=Decline", "braced:script-unreadable=Refuse", "braced:unanswered=Refuse",
+            "context:env=Read", "context:matrix=Read", "expression:env-unreadable=Refuse",
+            "expression:env=Read", "expression:many-values-in-part=Decline", "expression:matrix-unreadable=Refuse",
+            "expression:matrix=Read", "expression:runtime=Decline", "expression:scope-unreadable=Refuse",
+            "expression:unanswered=Refuse", "spliced:env-unreadable=Refuse", "spliced:env=Refuse",
+            "spliced:many-values-in-part=Refuse", "spliced:runner=Refuse", "spliced:scope-unreadable=Refuse",
+            "spliced:script-literal=Refuse", "spliced:script-produced=Refuse", "spliced:script-unreadable=Refuse",
+            "spliced:unanswered=Refuse", "stripped:env-unreadable=Refuse", "stripped:env=Refuse",
+            "stripped:many-values-in-part=Refuse", "stripped:runner=Decline", "stripped:scope-unreadable=Refuse",
+            "stripped:script-literal=Refuse", "stripped:script-produced=Refuse", "stripped:script-unreadable=Refuse",
+            "stripped:unanswered=Refuse",
         ];
 
-        var actual = WorkflowCrashDumps.RecognizedCarriers.Keys
-            .OrderBy(form => form, StringComparer.Ordinal).ToList();
+        var actual = WorkflowCrashDumps.RecognizedCarriers
+            .Select(entry => entry.Key + "=" + entry.Value.Action)
+            .OrderBy(form => form, StringComparer.Ordinal)
+            .ToList();
 
         Assert.True(
             expected.SequenceEqual(actual, StringComparer.Ordinal),
-            "The carrier table no longer holds exactly the forms this test pins. A form "
-                + "enters it by an arm meeting a supplier, and it must say what the gate "
-                + "does about that pairing.\n"
+            "The carrier table no longer holds exactly the forms and actions this test "
+                + "pins. A form enters it by an arm meeting a supplier, and its action is "
+                + "what the gate does about that pairing.\n"
                 + "pinned: " + string.Join(", ", expected) + "\n"
                 + "actual: " + string.Join(", ", actual));
     }
 
     /// <summary>
-    /// Every entry names an arm and a supplier and says something. An entry
-    /// with no reason answers nothing, which is what the table exists to stop.
+    /// Every entry names an arm and a supplier the reader declares, carries one
+    /// of the three actions, and says something.
     /// </summary>
     [Fact]
     public void EveryCarrierFormNamesAnArmAndAnswers()
     {
         var arms = WorkflowCrashDumps.CarrierArms();
+        var suppliers = WorkflowCrashDumps.SupplierNames();
 
         foreach (var (form, disposition) in WorkflowCrashDumps.RecognizedCarriers)
         {
@@ -3104,42 +3158,83 @@ public class WorkflowCrashDumpTests
 
             Assert.True(parts.Length == 2, form + " does not name an arm and a supplier.");
             Assert.Contains(parts[0], arms);
+            Assert.Contains(parts[1], suppliers);
+            Assert.True(
+                Enum.IsDefined(disposition.Action),
+                form + " carries no action the reader acts on.");
             Assert.False(
                 string.IsNullOrWhiteSpace(disposition.Reason), form + " carries no reason.");
         }
     }
 
     /// <summary>
-    /// A pairing the table does not hold refuses rather than falling through.
+    /// The suppliers are exactly the ones the reader declares, read from the
+    /// type that declares them rather than from the table that consumes them.
     /// </summary>
     /// <remarks>
-    /// Demonstrated one-shot rather than by a fixture: reaching an unentered
-    /// pairing needs a supplier the reader cannot currently produce, so the
-    /// mechanism is asserted here on the table's own contract and the refusal
-    /// path is exercised by every `unanswered` case in this class.
+    /// Both sides of this comparison used to be hand-written — an array here
+    /// against a projection of the table — so a supplier added in the reader
+    /// left it green while the runtime quietly refused every carrier that
+    /// reached it. The left side now comes from the reader's own
+    /// <c>Suppliers</c>, and
+    /// <see cref="TheReaderNamesNoSupplierOutsideThatType"/> holds that nothing
+    /// reaches a carrier any other way.
     /// </remarks>
     [Fact]
-    public void EverySupplierTheReaderCanReach_IsInTheTable()
+    public void TheSuppliersTheReaderCanReach_AreExactly()
     {
-        string[] suppliers =
-        [
-            "env", "env-unreadable", "matrix", "matrix-unreadable", "runner", "runtime",
-            "scope-unreadable", "script-literal", "script-produced", "unanswered",
-        ];
+        var declared = WorkflowCrashDumps.SupplierNames();
 
-        var named = WorkflowCrashDumps.RecognizedCarriers.Keys
+        var answered = WorkflowCrashDumps.RecognizedCarriers.Keys
             .Select(form => form.Split(':', 2)[1])
             .Distinct(StringComparer.Ordinal)
             .OrderBy(supplier => supplier, StringComparer.Ordinal)
             .ToList();
 
+        Assert.NotEmpty(declared);
         Assert.True(
-            suppliers.SequenceEqual(named, StringComparer.Ordinal),
-            "The suppliers the table answers are no longer the ones this test pins. A "
-                + "supplier the reader can reach and the table does not name refuses every "
-                + "carrier that reaches it.\n"
-                + "pinned: " + string.Join(", ", suppliers) + "\n"
-                + "named: " + string.Join(", ", named));
+            declared.SequenceEqual(answered, StringComparer.Ordinal),
+            "The suppliers the reader declares and the ones the table answers have "
+                + "diverged. A supplier the reader can reach and the table does not name "
+                + "refuses every carrier that reaches it.\n"
+                + "declared: " + string.Join(", ", declared) + "\n"
+                + "answered: " + string.Join(", ", answered));
+    }
+
+    /// <summary>
+    /// No supplier reaches a carrier except through the type that declares
+    /// them, so the derivation above has the whole population.
+    /// </summary>
+    /// <remarks>
+    /// Read from the reader's own source, as the member pin is: a supplier
+    /// written as a bare literal at a return site would be invisible to
+    /// reflection over the constants, and the derived half of the pin would be
+    /// hand-written again somewhere else.
+    /// </remarks>
+    [Fact]
+    public void TheReaderNamesNoSupplierOutsideThatType()
+    {
+        var shape = new Regex("\"(?<word>[a-z][a-z-]*)\"");
+        var arms = WorkflowCrashDumps.CarrierArms();
+
+        foreach (var member in (string[])["Carrier", "Expression", "Binding"])
+        {
+            var body = WorkflowReaderSurface.BodyOf(ReaderSource(), member);
+
+            Assert.NotNull(body);
+
+            var loose = shape.Matches(body!)
+                .Select(match => match.Groups["word"].Value)
+                .Where(word => !arms.Contains(word))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            Assert.True(
+                loose.Count == 0,
+                member + " names these as bare string literals, so the supplier population "
+                    + "has two hand-written sides again. Use WorkflowCrashDumps.Suppliers: "
+                    + string.Join(", ", loose));
+        }
     }
 
     // ---- The scope between a command and its value --------------------------
@@ -3268,9 +3363,9 @@ public class WorkflowCrashDumpTests
     }
 
     /// <summary>
-    /// An array subscript is an operated carrier: the subscript decides the
-    /// result, so the name's value is not it. Nothing supplies the name here,
-    /// so it is refused rather than read as running nothing.
+    /// An array subscript is a spelling no carrier arm claims, so the grammar
+    /// backstop names it rather than the arms. A form outside the patterns used
+    /// to get no arm, no entry, no disposition and no refusal.
     /// </summary>
     [Fact]
     public void AnArraySubscript_IsRefusedRatherThanRead()
@@ -3283,8 +3378,7 @@ public class WorkflowCrashDumpTests
         Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
         Assert.Equal(
             CannotTell(
-                "the command at ${CMDS[1]} carries a shell operator the gate does not "
-                    + "evaluate, over a name the script assigns",
+                "the command carries `${CMDS[1]}`, a shell expansion no carrier arm matches",
                 "steps[1].run"),
             Report(yaml));
     }
@@ -3385,5 +3479,240 @@ public class WorkflowCrashDumpTests
                 "the command reads `matrix.cmd`, whose value is in a shape the gate does not read",
                 "steps[1].run"),
             Report(yaml));
+    }
+
+    // ---- The grammar's own coverage -----------------------------------------
+
+    /// <summary>
+    /// A <c>${…}</c> spelling no carrier arm claims is refused. The arms are
+    /// derived from the patterns, but the patterns are not derived from bash,
+    /// so a form outside them had no arm, no entry and no refusal.
+    /// </summary>
+    /// <remarks>
+    /// Bash indirect expansion, and it is executable:
+    /// <c>VERB=test; VERBREF=VERB; echo dotnet ${!VERBREF}</c> prints
+    /// <c>dotnet test</c>. This is the grammar axis, which the arm and supplier
+    /// pins cannot reach — they answer for what the patterns declare, and this
+    /// answers for what they match.
+    /// </remarks>
+    [Fact]
+    public void AnIndirectExpansion_IsRefused()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: |\n          VERB=test\n          VERBREF=VERB\n"
+                + "          dotnet ${!VERBREF} src/A/A.csproj\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(
+            CannotTell(
+                "the command carries `${!VERBREF}`, a shell expansion no carrier arm matches",
+                "steps[1].run"),
+            Report(yaml));
+    }
+
+    /// <summary>A length expansion fails the same way, and for the same reason.</summary>
+    [Fact]
+    public void ALengthExpansion_IsRefused()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: |\n          VERB=test\n          echo ${#VERB}\n"
+                + "          dotnet $VERB src/A/A.csproj\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(
+            CannotTell(
+                "the command carries `${#VERB}`, a shell expansion no carrier arm matches",
+                "steps[1].run"),
+            Report(yaml));
+    }
+
+    // ---- What a binding's text is worth -------------------------------------
+
+    /// <summary>
+    /// A spelling whose shell value is not its own text is not read as its own
+    /// text. <c>VERB=te\st</c> assigns <c>test</c>, so answering <c>te\st</c>
+    /// is a positive claim and a wrong one.
+    /// </summary>
+    /// <remarks>
+    /// Refused rather than read, and refused rather than declined. The reader
+    /// cannot say what the shell will produce, and it is a value the file DOES
+    /// spell — so the supplier that answers is a separate one from a value the
+    /// shell computes, which stays declined because refusing it refuses
+    /// `release.yml`.
+    /// </remarks>
+    [Theory]
+    [InlineData("VERB=te\\st")]
+    [InlineData("VERB=te\"s\"t")]
+    [InlineData("VERB=te's't")]
+    public void AnAssignmentTheShellRewrites_IsNotReadAsItsText(string binding)
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: |\n          " + binding + "\n"
+                + "          dotnet $VERB src/A/A.csproj\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(
+            CannotTell(
+                "the command reads `VERB`, whose binding the shell rewrites into something "
+                    + "the gate cannot read",
+                "steps[1].run"),
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// A binding and its use on one line. The value used to run to the end of
+    /// the line, so it swallowed the command that followed it, carried a
+    /// <c>$</c>, and was declined — with the command unread.
+    /// </summary>
+    [Theory]
+    [InlineData("VERB=test; dotnet $VERB src/A/A.csproj")]
+    [InlineData("VERB=test && dotnet $VERB src/A/A.csproj")]
+    [InlineData("export TEST_CMD=dotnet OTHER=x; $TEST_CMD test src/A/A.csproj")]
+    public void ABindingAndItsUseOnOneLine_AreBothRead(string script)
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: " + script + "\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// A binding inside a pipeline runs in a subshell and does not reach the
+    /// parent, so it is not a binding this reader records.
+    /// </summary>
+    /// <remarks>
+    /// Recording it let a subshell's value answer a use the parent shell
+    /// resolves from its own binding. With no parent binding the name reaches
+    /// the refusal instead, which is the conservative direction.
+    /// </remarks>
+    [Fact]
+    public void ABindingInsideAPipeline_DoesNotBindTheParent()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: |\n          TEST_CMD=test\n          printf x | TEST_CMD=build\n"
+                + "          dotnet $TEST_CMD src/A/A.csproj\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    // ---- A `for` list is a word list, not something the shell supplies -------
+
+    /// <summary>
+    /// A <c>for</c> list of words the file spells is read, every word of it.
+    /// A list and a matrix key are the same shape — every value the name can
+    /// take — so they are joined the same way.
+    /// </summary>
+    /// <remarks>
+    /// Declining this was the false half of a discriminator: the shell supplies
+    /// <c>test</c> in <c>for v in test</c> no more than it supplies it in
+    /// <c>VERB=test</c>, and the reader had already decided to read the second.
+    /// <para>
+    /// The list is one word and the command is not spelled adjacently in the
+    /// script, so the raw half of the union cannot answer for this fixture and
+    /// the <c>bound</c> arm is what it measures.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void AForLoopOverAWordListTheFileSpells_IsRead()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: |\n          for v in test; do\n"
+                + "            dotnet $v src/A/A.csproj\n          done\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// A name with several candidate values is read only when it IS the
+    /// command. Spliced into a longer one, matching the joined candidates would
+    /// ask whether the command runs with all of them at once.
+    /// </summary>
+    /// <remarks>
+    /// Declined rather than refused, and the number is why: a committed job
+    /// interpolates a multi-valued <c>${{ matrix.filter }}</c> into its
+    /// <c>dotnet test</c> line, so refusing here refuses `dotnet-tests.yml` job
+    /// `verification`. The raw script carries the command in that case and the
+    /// union sees it; what is declined is the case where only a candidate
+    /// completes it.
+    /// </remarks>
+    [Fact]
+    public void ANameWithSeveralValuesSplicedIntoACommand_IsDeclined()
+    {
+        var yaml = InsteadOfTheTestStep(
+            "      - name: Unit Tests\n        run: |\n          for v in build test; do\n"
+                + "            dotnet $v src/A/A.csproj\n          done\n\n");
+
+        Assert.Empty(WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+    }
+
+    /// <summary>
+    /// A list the shell builds is declined, and that reason is true of this
+    /// case where it was not true of the one above.
+    /// </summary>
+    [Fact]
+    public void AForLoopOverAListTheShellBuilds_IsDeclined()
+    {
+        var yaml = BeforeTheTests(
+            "      - name: Pack\n        run: |\n          for proj in $PACKAGES; do\n"
+                + "            dotnet pack \"src/$proj/$proj.csproj\"\n          done");
+
+        Assert.Equal(
+            CannotTell(
+                "the command at $PACKAGES names no value this file spells", "steps[1].run"),
+            Report(yaml));
+    }
+
+    // ---- What a spliced operand can carry -----------------------------------
+
+    /// <summary>
+    /// A spliced expansion can emit its operand, which is text the reader has
+    /// not read — so it refuses on every supplier, the runner's names included.
+    /// </summary>
+    /// <remarks>
+    /// The exception for the runner belongs to the stripped arm, where the
+    /// operator can only shorten what the runner set. Here the operand is
+    /// arbitrary: <c>${GITHUB_REF_NAME:+dotnet} test</c> runs the tests, and no
+    /// value behind the name contains that command.
+    /// </remarks>
+    [Theory]
+    [InlineData("${GITHUB_REF_NAME:+dotnet} test src/A/A.csproj")]
+    [InlineData("${HOME:+dotnet $VERB} src/A/A.csproj")]
+    public void ASplicedExpansionOverARunnerName_IsRefused(string script)
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: " + script + "\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Contains("carries a value as spliced:runner", Report(yaml));
+    }
+
+    /// <summary>
+    /// A stripped expansion over a runner name stays declined. The operator can
+    /// only shorten or recase what the runner set, so it emits no text the gate
+    /// has not read — and this is the committed instance the arm exists for.
+    /// </summary>
+    [Fact]
+    public void AStrippedExpansionOverARunnerName_IsDeclined()
+    {
+        var yaml = BeforeTheTests(
+            "      - name: Derive version\n        run: echo \"v=${GITHUB_REF_NAME#v}\"");
+
+        Assert.Equal("", Report(yaml));
     }
 }

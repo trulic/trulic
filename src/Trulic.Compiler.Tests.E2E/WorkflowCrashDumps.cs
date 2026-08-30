@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
@@ -28,6 +29,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// literal text. A path needing resolution is refused and reported, never
 /// resolved. Verifying the location needs a real shell reader, and that is
 /// tracked separately.
+/// </para>
+/// <para>
+/// <b>Not every carrier a job runs is refused, and none of them is silent.</b>
+/// A declined carrier is a carrier the table names, with the reason on its
+/// entry — an earlier revision of this claim said no decline was silent, which
+/// was false of a binding whose value ran to the end of its line. What silence
+/// there is now is one shape: a name with several candidate values spliced into
+/// a longer command, declined because refusing it refuses a committed job.
 /// </para>
 /// <para>
 /// <b>What the reader accepts not seeing.</b> Two summaries have been tried
@@ -158,27 +167,78 @@ internal static class WorkflowCrashDumps
     private static readonly Regex Reference = new(
         @"\$\{\{(?<expression>[^}]*)\}\}"
         + @"|\$\{(?<braced>[A-Za-z_][A-Za-z0-9_]*)\}"
-        + @"|\$\{(?<operated>[A-Za-z_][A-Za-z0-9_]*)[^}]+\}"
+        + @"|\$\{(?<spliced>[A-Za-z_][A-Za-z0-9_]*):?[-+=?][^}]*\}"
+        + @"|\$\{(?<stripped>[A-Za-z_][A-Za-z0-9_]*)(?:##?|%%?|\^\^?|,,?|/)[^}]*\}"
         + @"|\$(?<bare>[A-Za-z_][A-Za-z0-9_]*)",
         RegexOptions.Compiled);
 
     /// <summary>
-    /// The two ways a script introduces a name of its own that this reader
-    /// reads: an assignment, and a <c>for</c> loop's variable. An assignment
-    /// also carries the text it assigns, up to the end of its line.
+    /// Any braced shell expansion at all, so the grammar's own coverage can be
+    /// checked rather than assumed.
     /// </summary>
+    /// <remarks>
+    /// <see cref="CarrierArms"/> enumerates the arms the patterns DECLARE, not
+    /// the spellings they MATCH, so a form outside the grammar had no arm, no
+    /// entry, no disposition and no refusal — <c>${!NAME}</c> is the measured
+    /// instance and it is executable. A <c>${…}</c> no arm claims is refused,
+    /// which gives the grammar the property the arms already have: a spelling
+    /// nobody has classified fails the first time it appears.
+    /// </remarks>
+    private static readonly Regex AnyBracedExpansion = new(
+        @"\$\{[^{][^}]*\}|\$\{\}", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The two ways a script introduces a name of its own that this reader
+    /// reads: an assignment, and a <c>for</c> loop over a word list. Each
+    /// carries the text it binds, in a group with no name because a capture
+    /// that decides nothing is not an arm.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A value stops at a command separator, at the end of the line, or at the
+    /// next <c>NAME=</c> word. Running it to the end of the line read
+    /// <c>VERB=test; dotnet $VERB</c> as binding the whole rest of the line —
+    /// which contains a <c>$</c>, so the binding was declined and the command
+    /// went unread. <c>export A=1 B=2</c> binds two names the same way.
+    /// </para>
+    /// <para>
+    /// The positions before a binding are the list operators that keep the same
+    /// shell. A lone <c>|</c> or <c>(</c> opens a subshell, whose binding does
+    /// not reach the parent, so it is not a binding this reader records and the
+    /// name keeps whatever the parent last bound — or reaches the refusal when
+    /// the parent bound nothing.
+    /// </para>
+    /// </remarks>
     private static readonly Regex ScriptBinder = new(
-        @"(?:^|[;&|(]\s*|^\s*)(?:(?:export|local|declare|readonly)\s+)?"
-        + @"(?<assigned>[A-Za-z_][A-Za-z0-9_]*)=(?<value>[^\r\n]*)"
-        + @"|\bfor\s+(?<bound>[A-Za-z_][A-Za-z0-9_]*)\s+in\b",
+        @"(?:^|\s*(?:;|&&|\|\||&)\s*|^\s*)(?:(?:export|local|declare|readonly)\s+)?"
+        + @"(?<assigned>[A-Za-z_][A-Za-z0-9_]*)=([^;&|\r\n]*?)"
+        + @"(?=\s+[A-Za-z_][A-Za-z0-9_]*=|[;&|\r\n]|$)"
+        + @"|\bfor\s+(?<bound>[A-Za-z_][A-Za-z0-9_]*)\s+in\s+([^;&|\r\n]*?)(?=[;&|\r\n]|$)",
         RegexOptions.Compiled | RegexOptions.Multiline);
 
     /// <summary>
-    /// What a script's own assignment must not contain for its text to be the
-    /// value: another expansion, or a command the shell runs.
+    /// The spellings whose shell value is the text itself: word characters and
+    /// the punctuation a command line carries, optionally inside one pair of
+    /// quotes that wraps the whole value.
     /// </summary>
-    private static readonly Regex ProducedWhileRunning = new(
-        @"[$`]", RegexOptions.Compiled);
+    /// <remarks>
+    /// An allowlist rather than a list of forbidden characters, because the
+    /// claim is positive — this text IS what bash will produce. A denylist of
+    /// <c>$</c> and a backtick let <c>VERB=te\st</c> through as the literal
+    /// <c>te\st</c> while bash produces <c>test</c>: determined positively and
+    /// wrong, which is worse than declining and is the one outcome a
+    /// refuse-by-default table exists to make impossible. Concatenated quotes
+    /// (<c>a"b"c</c>) fall outside it for the same reason.
+    /// </remarks>
+    /// <summary>
+    /// What makes a binding's value the shell's to compute rather than the
+    /// file's to spell: an expansion, or a command substitution.
+    /// </summary>
+    private static readonly Regex ComputedByTheShell = new(@"[$`]", RegexOptions.Compiled);
+
+    private static readonly Regex SpelledExactly = new(
+        @"^(?:[A-Za-z0-9 ._/:=+,@%-]*|""[A-Za-z0-9 ._/:=+,@%-]*""|'[A-Za-z0-9 ._/:=+,@%-]*')$",
+        RegexOptions.Compiled);
 
     /// <summary>
     /// Joins the values one matrix key can take. A match may not span two of
@@ -213,7 +273,7 @@ internal static class WorkflowCrashDumps
     /// not answer is the opposite case, and it refuses the job.
     /// </remarks>
     private static readonly Regex SpelledExpression = new(
-        @"^(?<context>matrix|env)\.(?<name>[A-Za-z_][A-Za-z0-9_.\-]*)$",
+        @"^(?<context>matrix|env)\.([A-Za-z_][A-Za-z0-9_.\-]*)$",
         RegexOptions.Compiled);
 
     /// <summary>
@@ -681,6 +741,108 @@ internal static class WorkflowCrashDumps
             .ToList();
 
     /// <summary>
+    /// What the gate does with one carrier. Three outcomes, three values: a
+    /// label that cannot change one is not a disposition.
+    /// </summary>
+    /// <remarks>
+    /// <c>Read</c> and <c>Refuse</c> used to be the same <c>Disposition</c>
+    /// value, so flipping any entry between them left the suite green and every
+    /// label in the table was inert. They are separate cases now and
+    /// <c>Substitute</c> switches on them, so a flip changes an outcome and the
+    /// pin catches it.
+    /// </remarks>
+    public enum CarrierAction
+    {
+        /// <summary>Substitute the supplier's value into the command.</summary>
+        Read,
+
+        /// <summary>Leave the carrier as it stands; a supplier outside this
+        /// reader answers it.</summary>
+        Decline,
+
+        /// <summary>Refuse the job and name what could not be read.</summary>
+        Refuse,
+    }
+
+    /// <summary>What the gate does about one carrier form, and why.</summary>
+    public sealed record CarrierDisposition(CarrierAction Action, string Reason);
+
+    private static CarrierDisposition Reads(string reason) => new(CarrierAction.Read, reason);
+
+    private static CarrierDisposition Declines(string reason) =>
+        new(CarrierAction.Decline, reason);
+
+    private static CarrierDisposition Refuses(string reason) => new(CarrierAction.Refuse, reason);
+
+    /// <summary>
+    /// Every supplier a carrier can be answered by, named once. The suppliers
+    /// are constants rather than literals at the return sites so the population
+    /// has an owner outside the table that answers for it.
+    /// </summary>
+    /// <remarks>
+    /// The table's supplier side used to be compared against a hand-written
+    /// array, so both sides of that pin were hand-written and a supplier added
+    /// in the reader left it green. This type is what
+    /// <c>WorkflowCrashDumpTests.EverySupplierTheReaderCanReach_IsInTheTable</c>
+    /// reads, and no supplier reaches a carrier except through it.
+    /// </remarks>
+    public static class Suppliers
+    {
+        /// <summary>A matrix key this job declares.</summary>
+        public const string Matrix = "matrix";
+
+        /// <summary>A matrix value in a shape the reader cannot parse.</summary>
+        public const string MatrixUnreadable = "matrix-unreadable";
+
+        /// <summary>An `env:` value at a scope the reader has.</summary>
+        public const string Env = "env";
+
+        /// <summary>An `env:` value in a shape the reader cannot parse.</summary>
+        public const string EnvUnreadable = "env-unreadable";
+
+        /// <summary>A scope between the command and the value is unreadable.</summary>
+        public const string ScopeUnreadable = "scope-unreadable";
+
+        /// <summary>A name the runner sets before the step runs.</summary>
+        public const string Runner = "runner";
+
+        /// <summary>Text the script binds and this file spells exactly.</summary>
+        public const string ScriptLiteral = "script-literal";
+
+        /// <summary>A binding whose value the shell produces while it runs.</summary>
+        public const string ScriptProduced = "script-produced";
+
+        /// <summary>
+        /// A binding whose text the shell rewrites into something else, so the
+        /// text is not the value and the reader cannot say what is.
+        /// </summary>
+        public const string ScriptUnreadable = "script-unreadable";
+
+        /// <summary>An expression the runner computes while the job runs.</summary>
+        public const string Runtime = "runtime";
+
+        /// <summary>Nothing this reader reads supplies it.</summary>
+        public const string Unanswered = "unanswered";
+
+        /// <summary>
+        /// Several candidate values, spliced into a longer command rather than
+        /// being the whole of it.
+        /// </summary>
+        public const string ManyValuesInPart = "many-values-in-part";
+    }
+
+    /// <summary>
+    /// Every supplier the reader declares, read off the type that declares
+    /// them. No supplier reaches a carrier any other way.
+    /// </summary>
+    public static IReadOnlyList<string> SupplierNames() =>
+        typeof(Suppliers)
+            .GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Select(field => (string)field.GetRawConstantValue()!)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>
     /// Every arm the carrier regexes declare, read out of the regexes rather
     /// than listed.
     /// </summary>
@@ -725,79 +887,127 @@ internal static class WorkflowCrashDumps
     /// the entry has no value to give and says why.
     /// </para>
     /// </remarks>
-    public static readonly FrozenDictionary<string, Disposition> RecognizedCarriers =
-        new Dictionary<string, Disposition>(StringComparer.Ordinal)
+    public static readonly FrozenDictionary<string, CarrierDisposition> RecognizedCarriers =
+        new Dictionary<string, CarrierDisposition>(StringComparer.Ordinal)
         {
-            ["expression:matrix"] = Read("a matrix cell this job declares"),
-            ["expression:env"] = Read("an `env:` value at a scope the reader has"),
-            ["expression:matrix-unreadable"] =
-                Refuse("the matrix cell is in a shape the gate does not read"),
-            ["expression:env-unreadable"] =
-                Refuse("the `env:` value is in a shape the gate does not read"),
-            ["expression:scope-unreadable"] =
-                Refuse("a scope between the command and the value is unreadable"),
-            ["expression:runtime"] = Dismissed(
+            ["expression:" + Suppliers.Matrix] = Reads("a matrix cell this job declares"),
+            ["expression:" + Suppliers.MatrixUnreadable] =
+                Refuses("the matrix cell is in a shape the gate does not read"),
+            ["expression:" + Suppliers.Env] = Reads("an `env:` value at a scope the reader has"),
+            ["expression:" + Suppliers.EnvUnreadable] =
+                Refuses("the `env:` value is in a shape the gate does not read"),
+            ["expression:" + Suppliers.ScopeUnreadable] =
+                Refuses("a scope between the command and the value is unreadable"),
+            ["expression:" + Suppliers.Runtime] = Declines(
                 "the runner computes it while the job runs, so no key here spells it"),
-            ["expression:unanswered"] =
-                Refuse("the form is one this file spells, and nothing here answers it"),
+            ["expression:" + Suppliers.Unanswered] =
+                Refuses("the form is one this file spells, and nothing here answers it"),
 
-            ["braced:env"] = Read("an `env:` value at a scope the reader has"),
-            ["braced:env-unreadable"] =
-                Refuse("the `env:` value is in a shape the gate does not read"),
-            ["braced:scope-unreadable"] =
-                Refuse("a scope between the command and the value is unreadable"),
-            ["braced:runner"] = Dismissed("the runner sets it, and no key here can change it"),
-            ["braced:script-literal"] = Read("text the script assigns and this file spells"),
-            ["braced:script-produced"] = Dismissed(
-                "the shell produces the value while the script runs"),
-            ["braced:unanswered"] =
-                Refuse("no scope, runner name or earlier binding supplies it"),
+            ["braced:" + Suppliers.Env] = Reads("an `env:` value at a scope the reader has"),
+            ["braced:" + Suppliers.EnvUnreadable] =
+                Refuses("the `env:` value is in a shape the gate does not read"),
+            ["braced:" + Suppliers.ScopeUnreadable] =
+                Refuses("a scope between the command and the value is unreadable"),
+            ["braced:" + Suppliers.Runner] =
+                Declines("the runner sets it, and no key here can change it"),
+            ["braced:" + Suppliers.ScriptLiteral] =
+                Reads("text the script binds and this file spells exactly"),
+            ["braced:" + Suppliers.ScriptProduced] =
+                Declines("the shell produces the value while the script runs"),
+            ["braced:" + Suppliers.Unanswered] =
+                Refuses("no scope, runner name or earlier binding supplies it"),
 
-            ["bare:env"] = Read("an `env:` value at a scope the reader has"),
-            ["bare:env-unreadable"] =
-                Refuse("the `env:` value is in a shape the gate does not read"),
-            ["bare:scope-unreadable"] =
-                Refuse("a scope between the command and the value is unreadable"),
-            ["bare:runner"] = Dismissed("the runner sets it, and no key here can change it"),
-            ["bare:script-literal"] = Read("text the script assigns and this file spells"),
-            ["bare:script-produced"] = Dismissed(
-                "the shell produces the value while the script runs"),
-            ["bare:unanswered"] = Refuse("no scope, runner name or earlier binding supplies it"),
+            ["bare:" + Suppliers.Env] = Reads("an `env:` value at a scope the reader has"),
+            ["bare:" + Suppliers.EnvUnreadable] =
+                Refuses("the `env:` value is in a shape the gate does not read"),
+            ["bare:" + Suppliers.ScopeUnreadable] =
+                Refuses("a scope between the command and the value is unreadable"),
+            ["bare:" + Suppliers.Runner] =
+                Declines("the runner sets it, and no key here can change it"),
+            ["bare:" + Suppliers.ScriptLiteral] =
+                Reads("text the script binds and this file spells exactly"),
+            ["bare:" + Suppliers.ScriptProduced] =
+                Declines("the shell produces the value while the script runs"),
+            ["bare:" + Suppliers.Unanswered] =
+                Refuses("no scope, runner name or earlier binding supplies it"),
 
-            // The operated arm takes the same suppliers and reads none of them:
-            // what the construct runs is what the shell builds from the
-            // operator and its operand, so the name's value answers a different
-            // question. It therefore REFUSES wherever a supplier answers,
-            // rather than declining — `${VERB:-test}` and `${CMDS[1]}` both run
-            // a command the value does not contain. The one exception is the
-            // runner's own names, because refusing those refuses
-            // `release.yml`'s committed `${GITHUB_REF_NAME#v}`, and that
-            // residual is stated rather than hidden.
-            ["operated:env"] =
-                Refuse("the operator decides the result, and the gate does not evaluate one"),
-            ["operated:env-unreadable"] =
-                Refuse("the `env:` value is in a shape the gate does not read"),
-            ["operated:scope-unreadable"] =
-                Refuse("a scope between the command and the value is unreadable"),
-            ["operated:runner"] = Dismissed(
-                "the runner sets the name, and refusing here refuses a committed workflow; "
-                + "what the operator makes of it is the stated residual"),
-            ["operated:script-literal"] =
-                Refuse("the operator decides the result, not the assigned text"),
-            ["operated:script-produced"] =
-                Refuse("the operator decides the result of a value the shell produces"),
-            ["operated:unanswered"] =
-                Refuse("no scope, runner name or earlier binding supplies it"),
+            // A spliced expansion can emit its OPERAND, which is arbitrary text
+            // this reader did not read — `${GITHUB_REF_NAME:+dotnet} test` and
+            // `${HOME:+dotnet $VERB}` both run a command no value behind the
+            // name contains. So it refuses on every supplier, the runner
+            // included: the residual is command text in the operand, not what
+            // the operator makes of the value.
+            ["spliced:" + Suppliers.Env] =
+                Refuses("the operand can emit text the gate has not read"),
+            ["spliced:" + Suppliers.EnvUnreadable] =
+                Refuses("the `env:` value is in a shape the gate does not read"),
+            ["spliced:" + Suppliers.ScopeUnreadable] =
+                Refuses("a scope between the command and the value is unreadable"),
+            ["spliced:" + Suppliers.Runner] =
+                Refuses("the operand can emit text the gate has not read"),
+            ["spliced:" + Suppliers.ScriptLiteral] =
+                Refuses("the operand can emit text the gate has not read"),
+            ["spliced:" + Suppliers.ScriptProduced] =
+                Refuses("the operand can emit text the gate has not read"),
+            ["spliced:" + Suppliers.Unanswered] =
+                Refuses("no scope, runner name or earlier binding supplies it"),
 
-            ["assigned:script-literal"] = Read("the name an assignment binds"),
-            ["assigned:script-produced"] = Dismissed(
-                "the name is bound to something the shell runs for it"),
-            ["value:script-literal"] = Read("the text an assignment binds, read with `assigned`"),
-            ["bound:script-produced"] = Dismissed(
-                "a `for` variable takes each value the list yields while the script runs"),
-            ["context:matrix"] = Read("names the matrix as an expression's supplier"),
-            ["context:env"] = Read("names an `env:` block as an expression's supplier"),
-            ["name:env"] = Read("the key an expression names, read with `context`"),
+            // A stripped expansion can only shorten or recase the value, so it
+            // emits no text the reader has not seen. That is what makes the
+            // runner's names declinable here and not above, and it is why
+            // `release.yml`'s `${GITHUB_REF_NAME#v}` stays green. Every other
+            // supplier still refuses, because the result is a substring the
+            // reader cannot compute.
+            ["stripped:" + Suppliers.Env] =
+                Refuses("the operator decides which part of the value survives"),
+            ["stripped:" + Suppliers.EnvUnreadable] =
+                Refuses("the `env:` value is in a shape the gate does not read"),
+            ["stripped:" + Suppliers.ScopeUnreadable] =
+                Refuses("a scope between the command and the value is unreadable"),
+            ["stripped:" + Suppliers.Runner] = Declines(
+                "the runner sets the name and the operator can only shorten what it set, "
+                + "so no text the gate has not read can appear"),
+            ["stripped:" + Suppliers.ScriptLiteral] =
+                Refuses("the operator decides which part of the assigned text survives"),
+            ["stripped:" + Suppliers.ScriptProduced] =
+                Refuses("the operator decides part of a value the shell produces"),
+            ["stripped:" + Suppliers.Unanswered] =
+                Refuses("no scope, runner name or earlier binding supplies it"),
+
+            ["expression:" + Suppliers.ManyValuesInPart] = Declines(
+                "several candidate values spliced into a longer command; the reader matches "
+                + "text and would have to match each candidate separately"),
+            ["braced:" + Suppliers.ManyValuesInPart] = Declines(
+                "several candidate values spliced into a longer command"),
+            ["bare:" + Suppliers.ManyValuesInPart] = Declines(
+                "several candidate values spliced into a longer command"),
+            ["spliced:" + Suppliers.ManyValuesInPart] =
+                Refuses("the operand can emit text the gate has not read"),
+            ["stripped:" + Suppliers.ManyValuesInPart] =
+                Refuses("the operator decides which part of which value survives"),
+            ["assigned:" + Suppliers.ScriptUnreadable] =
+                Refuses("the shell rewrites the text, so the text is not the value"),
+            ["bound:" + Suppliers.ScriptUnreadable] =
+                Refuses("the shell rewrites a word, so the word is not the value"),
+            ["braced:" + Suppliers.ScriptUnreadable] =
+                Refuses("the binding's text is not the value the shell will produce"),
+            ["bare:" + Suppliers.ScriptUnreadable] =
+                Refuses("the binding's text is not the value the shell will produce"),
+            ["spliced:" + Suppliers.ScriptUnreadable] =
+                Refuses("the operand can emit text the gate has not read"),
+            ["stripped:" + Suppliers.ScriptUnreadable] =
+                Refuses("the operator decides part of a value the gate cannot read"),
+            ["assigned:" + Suppliers.ScriptLiteral] =
+                Reads("an assignment binding text this file spells exactly"),
+            ["assigned:" + Suppliers.ScriptProduced] =
+                Declines("an assignment binding something the shell runs for it"),
+            ["bound:" + Suppliers.ScriptLiteral] =
+                Reads("a `for` list of words this file spells, every one of them"),
+            ["bound:" + Suppliers.ScriptProduced] =
+                Declines("a `for` list the shell builds while the script runs"),
+            ["context:" + Suppliers.Matrix] = Reads("names the matrix as an expression's supplier"),
+            ["context:" + Suppliers.Env] =
+                Reads("names an `env:` block as an expression's supplier"),
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>
@@ -1317,6 +1527,12 @@ internal static class WorkflowCrashDumps
                 return new CommandSite(path, "its `run:` is in a shape the gate does not read");
             }
 
+            // A backslash continuation is one command over two lines, so the
+            // lines are joined before anything reads positions in them. A
+            // committed `for … in \` list is otherwise read as binding the
+            // backslash, which is a word no spelling makes a value.
+            script = JoinContinuations(script);
+
             // Substitution may only ADD test sites, so the raw script and the
             // expanded one are a union. Expansion still runs on a script that
             // already matches: returning early on the raw match dropped every
@@ -1381,14 +1597,31 @@ internal static class WorkflowCrashDumps
         /// <summary>
         /// One pass of substitution. Every carrier is looked up in
         /// <see cref="RecognizedCarriers"/> by the arm that matched it and the
-        /// supplier that answered, and the entry says what happens; a pairing
+        /// supplier that answered, and the entry's action decides; a pairing
         /// with no entry refuses rather than falling through.
         /// </summary>
+        /// <remarks>
+        /// The grammar is checked before the arms are: a <c>${…}</c> no arm
+        /// claims is a spelling nobody has classified, and it refuses. Without
+        /// that, a form outside the patterns had no arm and so no disposition,
+        /// which is the one way this population could move that nothing here
+        /// could report.
+        /// </remarks>
         private static (string Text, string? Unreadable) Substitute(
             string script,
             Scope env,
             Dictionary<string, List<string>> matrix)
         {
+            var claimed = Reference.Matches(script).Select(match => match.Index).ToHashSet();
+            foreach (Match brace in AnyBracedExpansion.Matches(script))
+            {
+                if (!claimed.Contains(brace.Index))
+                {
+                    return (script, "the command carries `" + brace.Value
+                        + "`, a shell expansion no carrier arm matches");
+                }
+            }
+
             string? unreadable = null;
             var binders = BindersIn(script);
 
@@ -1400,6 +1633,19 @@ internal static class WorkflowCrashDumps
                 }
 
                 var (arm, supplier, value, detail) = Carrier(match, env, matrix, binders);
+
+                // A name with several candidate values is read only when it IS
+                // the command. Spliced into a longer one, matching the joined
+                // candidates would ask whether the command runs with all of
+                // them at once, which is a question nobody asked.
+                if (value is not null
+                    && value.Contains(CandidateSeparator, StringComparison.Ordinal)
+                    && match.Length != script.Trim().Length)
+                {
+                    supplier = Suppliers.ManyValuesInPart;
+                    value = null;
+                }
+
                 var form = arm + ":" + supplier;
 
                 if (!RecognizedCarriers.TryGetValue(form, out var disposition))
@@ -1410,19 +1656,32 @@ internal static class WorkflowCrashDumps
                     return match.Value;
                 }
 
-                if (!disposition.ReadByTheGate)
+                switch (disposition.Action)
                 {
-                    return match.Value;
+                    case CarrierAction.Decline:
+                        return match.Value;
+
+                    case CarrierAction.Read when value is not null:
+                        return value;
+
+                    case CarrierAction.Read:
+                        // The table says this pairing is readable and the
+                        // supplier handed back nothing. One of the two is
+                        // wrong, and guessing which is how a wrong answer
+                        // becomes a positive claim.
+                        unreadable = detail ?? ("the command at "
+                            + match.Value.Split('\n')[0] + " is read as " + form
+                            + ", and that supplier gave no value");
+
+                        return match.Value;
+
+                    default:
+                        unreadable = detail ?? ("the command at "
+                            + match.Value.Split('\n')[0] + " carries a value as " + form
+                            + ": " + disposition.Reason);
+
+                        return match.Value;
                 }
-
-                if (value is null)
-                {
-                    unreadable = detail;
-
-                    return match.Value;
-                }
-
-                return value;
             });
 
             return (text, unreadable);
@@ -1434,15 +1693,14 @@ internal static class WorkflowCrashDumps
         /// </summary>
         /// <remarks>
         /// The supplier is decided here and nowhere else, so every arm asks the
-        /// same question. An operator-bearing expansion is not refused for
-        /// being one — <c>${GITHUB_REF_NAME#v}</c> is a committed instance —
-        /// it takes the same supplier and a disposition of its own.
+        /// same question, and every supplier comes from <see cref="Suppliers"/>
+        /// rather than a literal, so the population has an owner to ask.
         /// </remarks>
         private static (string Arm, string Supplier, string? Value, string? Detail) Carrier(
             Match match,
             Scope env,
             Dictionary<string, List<string>> matrix,
-            List<(string Name, int Index, string? Value)> binders)
+            List<(string Name, int Index, string Supplier, string? Value)> binders)
         {
             if (match.Groups["expression"].Success)
             {
@@ -1450,58 +1708,46 @@ internal static class WorkflowCrashDumps
             }
 
             var arm = match.Groups["braced"].Success ? "braced"
-                : match.Groups["operated"].Success ? "operated"
+                : match.Groups["spliced"].Success ? "spliced"
+                : match.Groups["stripped"].Success ? "stripped"
                 : "bare";
             var name = match.Groups[arm].Value;
-            var operated = arm.Equals("operated", StringComparison.Ordinal);
+            var reads = arm is "braced" or "bare";
 
-            // What an operated carrier runs is what the shell builds from the
-            // operator and its operand, never the name's value, so no supplier
-            // can hand this arm one. Every pairing but the runner's therefore
-            // refuses: reading the value would answer a different question.
-            string? Operator(string supplier) => operated
-                ? "the command at " + match.Value.Split('\n')[0]
-                    + " carries a shell operator the gate does not evaluate, over a name "
-                    + supplier
-                : null;
-
-            // A scope the reader could not read sits between this command and
-            // any value further out, and it could have set this very name.
             if (env.Unreadable)
             {
-                return (arm, "scope-unreadable", null, "a scope between the command and `"
+                return (arm, Suppliers.ScopeUnreadable, null, "a scope between the command and `"
                     + name + "` is in a shape the gate does not read");
             }
 
             if (env.Values.TryGetValue(name, out var value))
             {
                 return value.Contains(UnknownMarker, StringComparison.Ordinal)
-                    ? (arm, "env-unreadable", null, "the command reads `" + name
+                    ? (arm, Suppliers.EnvUnreadable, null, "the command reads `" + name
                         + "`, whose `env:` value is in a shape the gate does not read")
-                    : (arm, "env", operated ? null : value, Operator("an `env:` block spells"));
+                    : (arm, Suppliers.Env, reads ? value : null, null);
             }
 
             if (RunnerVariables.Contains(name))
             {
-                return (arm, "runner", null, null);
+                return (arm, Suppliers.Runner, null, null);
             }
 
-            var (bound, assigned) = BinderAt(binders, name, match.Index);
+            var (bound, supplier, assigned) = BinderAt(binders, name, match.Index);
             if (bound)
             {
-                return assigned is null
-                    ? (arm, "script-produced", null, Operator("the shell produces"))
-                    : (arm, "script-literal", operated ? null : assigned,
-                        Operator("the script assigns"));
+                return (arm, supplier, reads ? assigned : null, "the command reads `" + name
+                    + "`, whose binding the shell rewrites into something the gate cannot read");
             }
 
-            return (arm, "unanswered", null, "the command at " + match.Value.Split('\n')[0]
-                + " names no value this file spells");
+            return (arm, Suppliers.Unanswered, null, "the command at "
+                + match.Value.Split('\n')[0] + " names no value this file spells");
         }
 
         /// <summary>
         /// The supplier behind one workflow expression, on the same axis the
-        /// shell arms use.
+        /// shell arms use. The context arm decides which supplier is asked, and
+        /// its own entry has to say the context is read.
         /// </summary>
         private static (string Arm, string Supplier, string? Value, string? Detail) Expression(
             string expression, Scope env, Dictionary<string, List<string>> matrix)
@@ -1509,72 +1755,111 @@ internal static class WorkflowCrashDumps
             var spelled = SpelledExpression.Match(expression);
             if (!spelled.Success)
             {
-                return ("expression", "runtime", null, null);
+                return ("expression", Suppliers.Runtime, null, null);
             }
 
-            var name = spelled.Groups["name"].Value;
+            // .NET numbers the unnamed captures first, so the key is group 1
+            // and `context` sits after it whatever its position in the pattern.
+            var context = spelled.Groups["context"].Value;
+            var name = spelled.Groups[1].Value;
 
-            if (spelled.Groups["context"].Value.Equals("matrix", StringComparison.Ordinal))
+            if (!RecognizedCarriers.TryGetValue("context:" + context, out var reading)
+                || reading.Action != CarrierAction.Read)
+            {
+                return ("expression", Suppliers.Runtime, null, null);
+            }
+
+            if (context.Equals(Suppliers.Matrix, StringComparison.Ordinal))
             {
                 if (!matrix.TryGetValue(name, out var values))
                 {
-                    return ("expression", "unanswered", null, "the command reads `matrix."
+                    return ("expression", Suppliers.Unanswered, null, "the command reads `matrix."
                         + name + "`, which this job's matrix does not declare");
                 }
 
                 var joined = string.Join(CandidateSeparator, values);
 
                 return joined.Contains(UnknownMarker, StringComparison.Ordinal)
-                    ? ("expression", "matrix-unreadable", null, "the command reads `matrix."
+                    ? ("expression", Suppliers.MatrixUnreadable, null, "the command reads `matrix."
                         + name + "`, whose value is in a shape the gate does not read")
-                    : ("expression", "matrix", joined, null);
+                    : ("expression", Suppliers.Matrix, joined, null);
             }
 
             if (env.Unreadable)
             {
-                return ("expression", "scope-unreadable", null, "a scope between the command "
-                    + "and `env." + name + "` is in a shape the gate does not read");
+                return ("expression", Suppliers.ScopeUnreadable, null, "a scope between the "
+                    + "command and `env." + name + "` is in a shape the gate does not read");
             }
 
             if (!env.Values.TryGetValue(name, out var value))
             {
-                return ("expression", "unanswered", null, "the command reads `env." + name
+                return ("expression", Suppliers.Unanswered, null, "the command reads `env." + name
                     + "`, which no `env:` block here declares");
             }
 
             return value.Contains(UnknownMarker, StringComparison.Ordinal)
-                ? ("expression", "env-unreadable", null, "the command reads `env." + name
+                ? ("expression", Suppliers.EnvUnreadable, null, "the command reads `env." + name
                     + "`, whose value is in a shape the gate does not read")
-                : ("expression", "env", value, null);
+                : ("expression", Suppliers.Env, value, null);
         }
 
         /// <summary>
         /// Every name the script binds, where it binds it, and the text it
-        /// binds when the file spells that text.
+        /// binds when the file spells that text exactly.
         /// </summary>
         /// <remarks>
+        /// <para>
         /// Positions rather than a set, because bash resolves a name to the
         /// LAST binding before the use. A set answered one disposition for a
         /// whole script: a binding at the bottom declined a read at the top,
         /// and a first binding answered a use the shell would have taken a
         /// later one for.
+        /// </para>
+        /// <para>
+        /// Which of the two answers a binding gets is
+        /// <see cref="RecognizedCarriers"/>' to give, on the <c>assigned</c>
+        /// and <c>bound</c> arms, so those entries decide something rather than
+        /// existing to satisfy a pin.
+        /// </para>
         /// </remarks>
-        private static List<(string Name, int Index, string? Value)> BindersIn(string script) =>
+        private static List<(string Name, int Index, string Supplier, string? Value)> BindersIn(
+            string script) =>
             ScriptBinder.Matches(script)
                 .Select(match => match.Groups["assigned"].Success
-                    ? (match.Groups["assigned"].Value, match.Index,
-                        LiteralValue(match.Groups["value"].Value))
-                    : (match.Groups["bound"].Value, match.Index, (string?)null))
+                    ? Binding("assigned", match.Groups["assigned"].Value, match.Index,
+                        match.Groups[1].Value, LiteralValue(match.Groups[1].Value))
+                    : Binding("bound", match.Groups["bound"].Value, match.Index,
+                        match.Groups[2].Value, WordList(match.Groups[2].Value)))
                 .ToList();
+
+        /// <summary>
+        /// One binding, with the value kept only where the table says that arm
+        /// reads the supplier its text answers to.
+        /// </summary>
+        private static (string Name, int Index, string Supplier, string? Value) Binding(
+            string arm, string name, int index, string text, string? spelled)
+        {
+            var supplier = spelled is not null ? Suppliers.ScriptLiteral
+                : ComputedByTheShell.IsMatch(text) ? Suppliers.ScriptProduced
+                : Suppliers.ScriptUnreadable;
+
+            return RecognizedCarriers.TryGetValue(arm + ":" + supplier, out var disposition)
+                && disposition.Action == CarrierAction.Read
+                ? (name, index, supplier, spelled)
+                : (name, index, supplier, null);
+        }
 
         /// <summary>
         /// The binding in force for a name at one position: the last one before
         /// it, or none.
         /// </summary>
-        private static (bool Bound, string? Value) BinderAt(
-            List<(string Name, int Index, string? Value)> binders, string name, int position)
+        private static (bool Bound, string Supplier, string? Value) BinderAt(
+            List<(string Name, int Index, string Supplier, string? Value)> binders,
+            string name,
+            int position)
         {
             var bound = false;
+            var supplier = Suppliers.ScriptProduced;
             string? value = null;
 
             foreach (var binder in binders)
@@ -1582,27 +1867,52 @@ internal static class WorkflowCrashDumps
                 if (binder.Index < position && binder.Name.Equals(name, StringComparison.Ordinal))
                 {
                     bound = true;
+                    supplier = binder.Supplier;
                     value = binder.Value;
                 }
             }
 
-            return (bound, value);
+            return (bound, supplier, value);
         }
 
         /// <summary>
-        /// The text an assignment assigns when that text is the value, with one
-        /// layer of quoting removed; <c>null</c> when the shell produces it.
+        /// A <c>for</c> loop's word list as one value per word, or <c>null</c>
+        /// when the shell builds the list while the script runs.
         /// </summary>
         /// <remarks>
-        /// Quoting is removed rather than read: a value is the same command
-        /// however it is quoted, and the reader matches text rather than
-        /// running it. A value carrying an expansion or a command substitution
-        /// is not text this file spells, so it has no literal.
+        /// A word list and a matrix key are the same shape — every value the
+        /// name can take, any one of which running the command means the job
+        /// runs it — so they are joined the same way. Declining a list the file
+        /// spells was the false half of a discriminator: the shell supplies
+        /// <c>test</c> in <c>for v in test</c> no more than it supplies it in
+        /// <c>VERB=test</c>, and this round reads both.
+        /// </remarks>
+        private static string? WordList(string list)
+        {
+            var words = list.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+            return words.Length > 0 && Array.TrueForAll(words, word => LiteralValue(word) is not null)
+                ? string.Join(CandidateSeparator, words.Select(word => LiteralValue(word)!))
+                : null;
+        }
+
+        /// <summary>
+        /// The text a binding binds when the shell will produce exactly that
+        /// text, with one wrapping pair of quotes removed; <c>null</c> when it
+        /// will not.
+        /// </summary>
+        /// <remarks>
+        /// The test is positive — <see cref="SpelledExactly"/> lists the
+        /// spellings whose value is their own text — because the claim being
+        /// made is positive. A denylist of <c>$</c> and a backtick admitted
+        /// <c>VERB=te\st</c>, whose shell value is <c>test</c>, and answered
+        /// with <c>te\st</c>: determined positively and wrong, which is the one
+        /// outcome a refuse-by-default table exists to make impossible.
         /// </remarks>
         private static string? LiteralValue(string assigned)
         {
             var text = assigned.Trim();
-            if (ProducedWhileRunning.IsMatch(text))
+            if (!SpelledExactly.IsMatch(text))
             {
                 return null;
             }
