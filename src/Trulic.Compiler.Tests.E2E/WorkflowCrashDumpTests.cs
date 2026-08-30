@@ -326,6 +326,16 @@ public class WorkflowCrashDumpTests
             ["ABindingBehindEveryGuardingSeparator_IsRefused", "ABindingAfterEverySequencingSeparator_IsRead"],
         ["ScriptConditional"] =
             ["ABindingBehindEveryGuardingSeparator_IsRefused", "TheSuppliersTheReaderCanReach_AreExactly"],
+        ["WorkflowDirectory"] =
+            ["AJobThatCallsAWorkflowInThisDirectory_IsNotRefused", "AJobThatCallsAWorkflowElsewhere_IsRefused"],
+        ["WorkflowExtensions"] =
+            ["AJobThatCallsAWorkflowInThisDirectory_IsNotRefused", "AJobThatCallsAFileThatIsNotAWorkflow_IsRefused"],
+        ["NamesAWorkflowTheGateReads"] =
+            ["AJobThatCallsAWorkflowInThisDirectory_IsNotRefused", "AJobThatCallsAWorkflowElsewhere_IsRefused"],
+        ["CommandsInAnotherFile"] =
+            ["AStepThatRunsAnActionInThisRepository_IsRefused", "NoCommittedJobRunsACommandInAFileTheGateDoesNotRead"],
+        ["Job.Uses"] =
+            ["AJobThatCallsAWorkflowElsewhere_IsRefused", "AJobThatCallsAWorkflowInThisDirectory_IsNotRefused"],
         ["CarrierDisposition.Reason"] =
             ["EveryRefusingCarrierForm_PutsItsReasonInTheReport", "TheReasonsHeldByAnIndependentEncoding_AreCountedNotDescribed"],
         ["Names"] =
@@ -2501,6 +2511,148 @@ public class WorkflowCrashDumpTests
         var yaml = CompleteJob + "\n\n      - uses: someorg/export-env@v1\n";
 
         Assert.Equal("", Report(yaml));
+    }
+
+    // ---- A command in a file this gate does not read ------------------------
+
+    /// <summary>Names the refusal a job gets for hiding a command elsewhere.</summary>
+    private static string Elsewhere(string what) =>
+        "ci.yml job 'suites' may run `dotnet test` where the gate cannot see it: " + what
+        + ". Spell the command in a `run:` in this file, or call a workflow in "
+        + ".github/workflows, which the gate judges as its own file";
+
+    /// <summary>Replaces the whole job with one that only calls something.</summary>
+    private static string CallingJob(string uses) =>
+        CompleteJob[..CompleteJob.IndexOf("    runs-on:", StringComparison.Ordinal)]
+        + "    uses: " + uses + "\n";
+
+    /// <summary>
+    /// A step running an action in this repository is refused by name. Its own
+    /// steps are in another file, so a <c>dotnet test</c> among them never
+    /// reaches the walk that decides which jobs the gate judges.
+    /// </summary>
+    /// <remarks>
+    /// The shape is exactly detectable and costs nothing here:
+    /// <see cref="NoCommittedJobRunsACommandInAFileTheGateDoesNotRead"/> holds
+    /// that no committed workflow has one, and re-takes it every run rather
+    /// than recording a count that ages.
+    /// </remarks>
+    [Fact]
+    public void AStepThatRunsAnActionInThisRepository_IsRefused()
+    {
+        var yaml = BeforeTheTests("      - uses: ./.github/actions/test");
+
+        // Two refusals, and they are two questions. This one says the command
+        // could be in the other file; the account below says the other file
+        // could write GITHUB_ENV before the tests. Neither implies the other:
+        // the same step after the last test step keeps only the first.
+        Assert.Equal(
+            Elsewhere("it runs the action at `./.github/actions/test` (steps[1]), "
+                + "whose own steps are in another file")
+                + "\n" + Unaccounted("./.github/actions/test", "steps[1]"),
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// Position does not excuse it. The account of what an action writes to
+    /// <c>GITHUB_ENV</c> is scoped to steps before the tests, because a later
+    /// write cannot change the environment they already ran under; a command
+    /// in another file is a different question, and a later step's file can
+    /// run the tests as easily as an earlier one's.
+    /// </summary>
+    [Fact]
+    public void AnActionInThisRepositoryAfterTheTests_IsStillRefused()
+    {
+        var yaml = CompleteJob + "\n\n      - uses: ./.github/actions/publish\n";
+
+        Assert.Equal(
+            Elsewhere("it runs the action at `./.github/actions/publish` (steps[3]), "
+                + "whose own steps are in another file"),
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// A published action is not refused by this rule. Refusing every action
+    /// step refuses all seven committed gated jobs, which is why
+    /// <see cref="WorkflowCrashDumps.AccountedActions"/> exists; this rule is
+    /// about a file in THIS repository, which no account can stand in for.
+    /// </summary>
+    [Fact]
+    public void AnActionFromOutsideThisRepository_IsNotRefusedByThisRule()
+    {
+        var yaml = CompleteJob + "\n\n      - uses: someorg/publish@v1\n";
+
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// A job that calls a workflow outside this directory is refused. The
+    /// called file is not one the gate reads, so its jobs are judged by nothing.
+    /// </summary>
+    [Fact]
+    public void AJobThatCallsAWorkflowElsewhere_IsRefused()
+    {
+        var yaml = CallingJob("octo/repo/.github/workflows/tests.yml@v1");
+
+        Assert.Equal(
+            Elsewhere("it calls the workflow `octo/repo/.github/workflows/tests.yml@v1`, "
+                + "which is not a file in .github/workflows here"),
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// A job that calls a workflow in this directory is not refused: that file
+    /// is read as its own workflow and its jobs are judged there.
+    /// </summary>
+    [Fact]
+    public void AJobThatCallsAWorkflowInThisDirectory_IsNotRefused()
+    {
+        Assert.Equal("", Report(CallingJob("./.github/workflows/tests.yml")));
+        Assert.Equal("", Report(CallingJob("./.github/workflows/tests.yaml")));
+    }
+
+    /// <summary>
+    /// A local call that does not name a workflow file is refused. The gate
+    /// reads the two extensions <c>ReadWorkflows</c> picks up and no others, so
+    /// a path it would never open cannot pass as one it does.
+    /// </summary>
+    [Fact]
+    public void AJobThatCallsAFileThatIsNotAWorkflow_IsRefused()
+    {
+        var yaml = CallingJob("./.github/workflows/tests.txt");
+
+        Assert.Equal(
+            Elsewhere("it calls the workflow `./.github/workflows/tests.txt`, "
+                + "which is not a file in .github/workflows here"),
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// The committed cost of both refusals, re-taken rather than recorded: no
+    /// job in any committed workflow runs a command in a file the gate does not
+    /// read, so closing these two shapes costs zero jobs.
+    /// </summary>
+    /// <remarks>
+    /// The third member of the family stays open and is stated on the reader: a
+    /// <c>run:</c> that invokes a script file is not detectable at all. This
+    /// test is the reason the count is not prose — a composite action arriving
+    /// in this repository moves it the day it arrives.
+    /// </remarks>
+    [Fact]
+    public void NoCommittedJobRunsACommandInAFileTheGateDoesNotRead()
+    {
+        var workflows = WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot());
+
+        var elsewhere = WorkflowCrashDumps.UncoveredJobReport(workflows)
+            .Split('\n')
+            .Where(line => line.Contains("where the gate cannot see it", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.True(
+            elsewhere.Count == 0,
+            "A committed job now runs a command in a file this gate does not read, so the "
+                + "cost of refusing that shape is no longer zero. Inline the command, or "
+                + "say here what the new cost is.\n" + string.Join("\n", elsewhere));
     }
 
     /// <summary>

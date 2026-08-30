@@ -49,32 +49,34 @@ namespace Trulic.Compiler.Tests.E2E;
 /// third sentence, because the distinction is not one distinction:
 /// <see cref="RecognizedCarriers"/> holds it as one entry per arm and supplier,
 /// each saying what the gate does and why, and that table is the answer rather
-/// than a summary of it. Outside the carriers, three shapes hide a command in
-/// another file the gate does not read — a composite action
-/// (<c>uses: ./.github/actions/test</c>), a script file
-/// (<c>run: ./scripts/test.sh</c>), and a job calling a reusable workflow,
-/// though a called workflow in this directory is still gated as its own file.
+/// than a summary of it.
 /// </para>
 /// <para>
-/// This paragraph carried a cost for refusing those three rather than
-/// declining them — nine jobs across five workflows. That count is not
-/// reproducible against these three shapes and is withdrawn rather than
-/// restated. Re-taken at this head: NO committed workflow holds any of the
-/// three. No <c>uses:</c> value begins <c>./</c>, no job declares a
-/// <c>uses:</c> of its own, and no <c>run:</c> invokes a <c>.sh</c>,
-/// <c>.ps1</c> or <c>.py</c> file or a path beginning <c>./</c>. So refusing
-/// them costs nothing here today, and cost is not what the decline buys.
+/// <b>Outside the carriers, three shapes hide a command in another file. Two of
+/// them are refused.</b> A step running an action in this repository
+/// (<c>uses: ./.github/actions/test</c>) and a job calling a workflow outside
+/// this directory are both exactly detectable, and
+/// <see cref="CommandsInAnotherFile"/> refuses each by name at every position
+/// in the job — including a job the gate never gated, which is the only place
+/// this shape ever appears. A call to a workflow in this directory is not
+/// refused: that file is read as its own workflow and its jobs are judged
+/// there.
 /// </para>
 /// <para>
-/// What it avoids is the third shape. A script file is not detectable at all —
-/// <c>run: make test</c> hides a command exactly as <c>run: ./scripts/test.sh</c>
-/// does — so a refusal written to fire on it fires on every job that runs
-/// anything. RESIDUAL: the other two ARE exactly detectable, and refusing them
-/// is not written. A composite action arriving in this repo would be read as a
-/// step that runs nothing, and a job calling a workflow outside this directory
-/// the same, in either case without the gate saying so. This round records
-/// that rather than closing it. The measurement is one-shot; what CI re-takes
-/// is that the committed report is empty.
+/// The cost of those two refusals is ZERO jobs, and it is re-taken rather than
+/// recorded: no committed workflow holds either shape, and
+/// <c>WorkflowCrashDumpTests.NoCommittedJobRunsACommandInAFileTheGateDoesNotRead</c>
+/// fails the day one arrives. An earlier revision of this paragraph carried a
+/// cost of nine jobs across five workflows for refusing all three; that number
+/// was not reproducible against these shapes and was withdrawn rather than
+/// restated.
+/// </para>
+/// <para>
+/// The third shape stays open, and it is the one that cannot be closed. A
+/// script file is not detectable at all — <c>run: make test</c> hides a command
+/// exactly as <c>run: ./scripts/test.sh</c> does — so a refusal written to fire
+/// on it fires on every job that runs anything. That is the accepted limit
+/// here, and it is one shape rather than a family.
 /// </para>
 /// <para>
 /// <b>A job is credited only on keys the gate has classified.</b> Any other key
@@ -423,8 +425,82 @@ internal static class WorkflowCrashDumps
         }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>
+    /// The directory whose files this gate reads, spelled the way a workflow
+    /// spells a local call.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ReadWorkflows"/> reads exactly this directory, and
+    /// <see cref="NamesAWorkflowTheGateReads"/> asks whether a call points into
+    /// it. Both come from here, so a gate that started reading somewhere else
+    /// cannot leave the refusal pointing at the old place.
+    /// </remarks>
+    private const string WorkflowDirectory = ".github/workflows";
+
+    /// <summary>The extensions <see cref="ReadWorkflows"/> picks up.</summary>
+    private static readonly FrozenSet<string> WorkflowExtensions =
+        new[] { ".yml", ".yaml" }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether a <c>uses:</c> value names a file this gate already reads — a
+    /// call to a workflow in this repository's own workflow directory, which
+    /// the gate judges as its own file.
+    /// </summary>
+    private static bool NamesAWorkflowTheGateReads(string uses) =>
+        uses.StartsWith("./" + WorkflowDirectory + "/", StringComparison.Ordinal)
+        && WorkflowExtensions.Contains(Path.GetExtension(uses));
+
+    /// <summary>
+    /// Every place a job could run a command in a file this gate does not read.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Both shapes are exactly detectable, which is what separates them from
+    /// the third member of their family: a <c>run:</c> that invokes a script
+    /// file cannot be told from any other <c>run:</c>, because
+    /// <c>run: make test</c> hides a command exactly as
+    /// <c>run: ./scripts/test.sh</c> does, and a refusal written to fire on it
+    /// fires on every job that runs anything.
+    /// </para>
+    /// <para>
+    /// This is not the <see cref="AccountedActions"/> question. That account
+    /// asks what a PUBLISHED action writes to <c>GITHUB_ENV</c> before the
+    /// tests, and it was read once from each action's shipped bundle. An action
+    /// in this repository can change in the same commit as the account, and its
+    /// steps can run the tests at any position rather than only before them, so
+    /// no account stands in for reading the file.
+    /// </para>
+    /// <para>
+    /// The refusal is fail-closed rather than final. A composite action's
+    /// <c>action.yml</c> is a file in this repository, so a later round could
+    /// read its <c>runs.steps</c> the way this one reads a job's, and that
+    /// would turn the refusal into a judgement. Until it does, a job carrying
+    /// one is named rather than credited, and nothing here claims the shape is
+    /// unreadable in principle — only that this reader does not read it.
+    /// </para>
+    /// </remarks>
+    private static List<string> CommandsInAnotherFile(Job job)
+    {
+        var elsewhere = new List<string>();
+
+        if (job.Uses is not null && !NamesAWorkflowTheGateReads(job.Uses))
+        {
+            elsewhere.Add("it calls the workflow `" + job.Uses + "`, which is not a file in "
+                + WorkflowDirectory + " here");
+        }
+
+        elsewhere.AddRange(job.Steps
+            .Where(step => step.Uses is not null
+                && step.Uses.StartsWith("./", StringComparison.Ordinal))
+            .Select(step => "it runs the action at `" + step.Uses + "` (" + step.Site
+                + "), whose own steps are in another file"));
+
+        return elsewhere;
+    }
+
+    /// <summary>
     /// Reports one line for each job that runs <c>dotnet test</c> and cannot
-    /// produce a dump. An empty string means every such job can.
+    /// produce a dump, and one for each job that could run it in a file this
+    /// gate does not read. An empty string means neither is true of any job.
     /// </summary>
     public static string UncoveredJobReport(IEnumerable<(string Workflow, string Yaml)> workflows)
     {
@@ -437,6 +513,22 @@ internal static class WorkflowCrashDumps
             {
                 lines.Add(name + " cannot be read as YAML: " + workflow.Unreadable);
                 continue;
+            }
+
+            // Ahead of the gated set, and deliberately: a job whose command
+            // is in another file never enters it, which is the whole shape
+            // this pull request is about one altitude down.
+            foreach (var job in workflow.Jobs)
+            {
+                var elsewhere = CommandsInAnotherFile(job);
+                if (elsewhere.Count > 0)
+                {
+                    lines.Add(Name(name, job)
+                        + " may run `dotnet test` where the gate cannot see it: "
+                        + string.Join(" and ", elsewhere)
+                        + ". Spell the command in a `run:` in this file, or call a workflow in "
+                        + WorkflowDirectory + ", which the gate judges as its own file");
+                }
             }
 
             var jobs = workflow.Jobs.Where(job => job.RunsTests).ToList();
@@ -1340,6 +1432,7 @@ internal static class WorkflowCrashDumps
 
     private sealed record Job(
         string Name,
+        string? Uses,
         List<Step> Steps,
         List<CommandSite> CommandSites,
         string? WorkingDirectory,
@@ -1460,6 +1553,7 @@ internal static class WorkflowCrashDumps
                 {
                     jobs.Add(new Job(
                         key,
+                        Scalar(job, "uses"),
                         ReadSteps(job),
                         CommandSitesIn(job, "", new Scope(env ?? [], env is null), MatrixValues(job)),
                         DefaultWorkingDirectory(job),
@@ -2275,8 +2369,8 @@ internal static class WorkflowCrashDumps
     /// </summary>
     public static IReadOnlyList<(string Workflow, string Yaml)> ReadWorkflows(string repoRoot) =>
         Directory
-            .EnumerateFiles(Path.Combine(repoRoot, ".github", "workflows"))
-            .Where(file => Path.GetExtension(file) is ".yml" or ".yaml")
+            .EnumerateFiles(Path.Combine(repoRoot, WorkflowDirectory))
+            .Where(file => WorkflowExtensions.Contains(Path.GetExtension(file)))
             .OrderBy(file => file, StringComparer.Ordinal)
             .Select(file => (Path.GetFileName(file), File.ReadAllText(file, Encoding.UTF8)))
             .ToList();
