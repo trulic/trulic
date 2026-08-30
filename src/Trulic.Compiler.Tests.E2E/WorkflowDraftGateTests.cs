@@ -366,14 +366,19 @@ public class WorkflowDraftGateTests
     /// accessor, wherever the method lives and however the lookup is spelled.
     /// </summary>
     /// <remarks>
-    /// Both halves of that sentence were escapes. The walk used to range over
-    /// the methods DECLARED on <see cref="DraftProofJob"/>, so moving a read
-    /// into a sibling class took a key out of the audit while the reader went on
-    /// using it; the population is now what the reading reaches from its entry
-    /// points, across the whole assembly. And it used to forbid CALLS TO TWO
-    /// NAMED HELPERS rather than YAML reads, so indexing a mapping directly —
-    /// a shape this file itself used — bypassed it; what is forbidden now is the
-    /// lookup, in any spelling YamlDotNet offers.
+    /// Every half of that sentence has been an escape. The walk used to range
+    /// over the methods DECLARED on <see cref="DraftProofJob"/>, so moving a
+    /// read into a sibling class took a key out of the audit while the reader
+    /// went on using it; the population is now what the reading reaches from
+    /// its entry points, across the whole assembly. It used to forbid CALLS TO
+    /// TWO NAMED HELPERS rather than YAML reads, so indexing a mapping directly
+    /// — a shape this file itself used — bypassed it; what is forbidden now is
+    /// the lookup, in any spelling YamlDotNet offers. It permitted the whole of
+    /// <see cref="WorkflowYaml"/> rather than its two primitives, so a third
+    /// method added beside them read a key while permitted; the permission is
+    /// now held by the two methods. And "reaches" is itself a walk with an
+    /// edge it cannot follow — a delegate stored in a static field — so that
+    /// lowering is refused rather than silently skipped.
     /// <para>
     /// Enumerating a mapping's keys is not a lookup and stays allowed: that is
     /// how a surface's keys are classified, and it names no key. Only asking a
@@ -395,6 +400,21 @@ public class WorkflowDraftGateTests
             {
                 bypasses.Add($"  {method.DeclaringType?.Name}.{method.Name} looks a key up through "
                     + $"{callee.DeclaringType?.Name}.{callee.Name}");
+            }
+        }
+
+        // A delegate call is a hole in the walk rather than an edge in it: the
+        // body is reached through an `ldftn` in a type initialiser, which no
+        // reading entry point calls, while the call site itself is an `Invoke`
+        // on a framework type the walk does not descend into. A YAML read
+        // behind one is therefore invisible here, so the LOWERING is refused
+        // rather than the read chased.
+        foreach (var method in reached)
+        {
+            foreach (var callee in IlProbe.Callees(method).Where(IsDelegateInvocation))
+            {
+                bypasses.Add($"  {method.DeclaringType?.Name}.{method.Name} invokes a "
+                    + $"{callee.DeclaringType?.Name}, whose body this walk cannot reach");
             }
         }
 
@@ -447,8 +467,19 @@ public class WorkflowDraftGateTests
     /// accessors that are one line each around them — those asking for a schema
     /// key, and those asking for a key the workflow author chose.
     /// </summary>
+    /// <remarks>
+    /// The permission is granted to the two METHODS, not to the type they live
+    /// on. Permitting the type let a third method be added beside them — a
+    /// wrapper with a name of its own — that looked a key up while permitted,
+    /// and whose callers were not looking at an accessor either, so the key it
+    /// read left the audit entirely.
+    /// </remarks>
     private static bool IsPermittedReader(MethodBase method) =>
-        method.DeclaringType == typeof(WorkflowYaml) || IsSurfaceAccessor(method) || IsDataAccessor(method);
+        IsYamlPrimitive(method) || IsSurfaceAccessor(method) || IsDataAccessor(method);
+
+    private static bool IsYamlPrimitive(MethodBase method) =>
+        method.DeclaringType == typeof(WorkflowYaml)
+        && method.Name is nameof(WorkflowYaml.Child) or nameof(WorkflowYaml.Scalar);
 
     private static bool IsDataAccessor(MethodBase method) =>
         method.DeclaringType == typeof(DraftProofJob)
@@ -491,6 +522,12 @@ public class WorkflowDraftGateTests
     private static bool IsSurfaceAccessor(MethodBase method) =>
         method.DeclaringType == typeof(DraftProofJob)
         && method.Name.EndsWith("Value", StringComparison.Ordinal);
+
+    /// <summary>Calling a delegate, which is where this walk stops seeing.</summary>
+    private static bool IsDelegateInvocation(MethodBase callee) =>
+        callee.Name == "Invoke"
+        && callee.DeclaringType is { } declaring
+        && typeof(Delegate).IsAssignableFrom(declaring);
 
     /// <summary>
     /// The methods a reading actually reaches, from the two entry points every
