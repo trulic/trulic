@@ -63,9 +63,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// in the job.
 /// </para>
 /// <para>
-/// <b>What stays outside, stated.</b> A property arriving from the runner
-/// image's own environment rather than from anything this repository commits.
-/// Nothing here can name it, and nothing here claims to.
+/// What the property reading covers, and what stays outside it, is stated on
+/// <see cref="RecognizedMsBuildProperties"/> rather than restated here.
 /// </para>
 /// </para>
 /// </remarks>
@@ -149,6 +148,10 @@ internal static class DraftProofJob
             ["--configuration"] = Dismissed("chooses the build configuration; it selects no tests", takesAValue: true),
             ["--no-build"] = Dismissed("skips the build; it selects no tests"),
             ["--"] = Read("everything after it is a RunSettings argument, read below"),
+            ["--results-directory"] = Read(
+                "the directory the run writes its result file to. The proof step names that path, so "
+                + "moving it moves what the proof looks at",
+                takesAValue: true),
             ["--logger"] = Read(
                 "it names the result file the job then checks, which is how a run that never started is "
                 + "told from one that passed",
@@ -165,6 +168,12 @@ internal static class DraftProofJob
     /// from this table refuses.
     /// </summary>
     /// <remarks>
+    /// <b>This is where the property reading's bound is stated.</b> Four other
+    /// surfaces described it in their own words, and when the bound changed
+    /// three were corrected and the fourth was not, because nothing counts how
+    /// many places a claim lives in. The others now cite this one. A change to
+    /// what this reading covers belongs here, and only here.
+    /// <para>
     /// <b>Refuse-by-default over the whole population, not over a family.</b>
     /// Three rounds of this reading were bounded by a token list —
     /// <c>RunSettingsFilePath</c>, then <c>VSTest</c> beside it, then
@@ -174,6 +183,7 @@ internal static class DraftProofJob
     /// runner from starting at all. A token list is a guess about which names
     /// matter. The population is instead every property these files declare,
     /// which is finite and small, and each one is answered.
+    /// </para>
     /// <para>
     /// Environment values are in the same table because MSBuild imports the
     /// environment as properties: a variable named like a property IS that
@@ -185,6 +195,11 @@ internal static class DraftProofJob
     /// this gate until it is answered here. That is the same contract
     /// <c>WorkflowCrashDumps.RecognizedKeys</c> holds over workflow keys, and it
     /// is the price of not guessing which names matter.
+    /// </para>
+    /// <para>
+    /// <b>What stays outside.</b> A property arriving from the runner image's
+    /// own environment rather than from anything this repository commits.
+    /// Nothing here can name it, and nothing here claims to.
     /// </para>
     /// </remarks>
     public static readonly FrozenDictionary<string, Disposition> RecognizedMsBuildProperties =
@@ -332,7 +347,8 @@ internal static class DraftProofJob
     /// a term matched somewhere else in the file.
     /// </remarks>
     public sealed record Selection(
-        string Workflow, string Job, string Project, string? Term, string? ResultFile = null);
+        string Workflow, string Job, string Project, string? Term,
+        string? ResultFile = null, string? ResultDirectory = null);
 
     /// <summary>The file a <c>--logger trx</c> value names.</summary>
     private static readonly Regex TrxFileName = new(
@@ -798,8 +814,12 @@ internal static class DraftProofJob
 
         EnvironmentRefusals(JobValue(job, "env"), $"  {workflow}", $"job '{name}'", refusals);
 
-        foreach (var step in (JobValue(job, "steps") as YamlSequenceNode)?.Children ?? [])
+        var steps = ((JobValue(job, "steps") as YamlSequenceNode)?.Children ?? []).ToList();
+        var index = -1;
+
+        foreach (var step in steps)
         {
+            index++;
             Classify(step, "step", $"{workflow}: a step of job '{name}'", refusals);
             EnvironmentRefusals(StepValue(step, "env"), $"  {workflow}", $"a step of job '{name}'", refusals);
 
@@ -842,57 +862,132 @@ internal static class DraftProofJob
             {
                 var selection = ReadCommand(workflow, name, command, refusals);
                 selections.Add(selection);
-                ProofOfTheRun(job, workflow, name, selection, refusals);
+                ProofOfTheRun(steps, index, workflow, name, selection, refusals);
             }
         }
     }
 
     /// <summary>
-    /// Whether anything OUTSIDE the run can say the run happened.
+    /// Whether anything OUTSIDE the run can say that THIS invocation happened.
     /// </summary>
     /// <remarks>
     /// Every other shape this reader refuses leaves the test host running and
     /// the assertions free to speak. This one does not: a project that stops
-    /// being a test project — <c>IsTestProject=false</c> is one spelling, and it
-    /// is not the only one — leaves <c>dotnet test</c> exiting ZERO having
+    /// being a test project — <c>IsTestProject=false</c> is one spelling, and
+    /// it is not the only one — leaves <c>dotnet test</c> exiting ZERO having
     /// started no test host at all. <c>TreatNoTestsAsError</c> cannot fire,
     /// because it is the runner that never starts, and no assertion inside the
-    /// assembly can report it, because the assembly is what did not run. The
-    /// result file, and a later step that insists on finding it, are the only
-    /// evidence the job can hold that is not produced by the thing in question.
+    /// assembly can report it, because the assembly is what did not run.
+    /// <para>
+    /// <b>The evidence has to belong to this invocation, at both ends.</b> An
+    /// earlier version asked only that some later step MENTION the result file,
+    /// and that a file of that name be found anywhere under the project. Both
+    /// halves were satisfiable without a run: a step whose whole body was
+    /// <c>echo "checked gates.trx"</c> mentions it, and a result file committed
+    /// to the repository is found. A proof that reads as verification and
+    /// cannot fail is worse than an admitted gap, so what is required now is
+    /// four things, each an EXACT shape rather than an appearance:
+    /// </para>
+    /// <list type="number">
+    /// <item>the command names the directory it writes results to, so the path
+    /// is one the run was given rather than one a search happens upon;</item>
+    /// <item>the command names a trx file inside it;</item>
+    /// <item>a step BEFORE it removes that directory, so no file that predates
+    /// the run can satisfy the proof;</item>
+    /// <item>a step AFTER it consumes the file — its whole command is
+    /// <c>test -f &lt;dir&gt;/&lt;file&gt;</c>, which exits non-zero when the
+    /// file is absent — and that step can be neither skipped nor tolerated.
+    /// </item>
+    /// </list>
+    /// <para>
+    /// Whole-command equality is what keeps the last two from being the
+    /// mention rule again. A vocabulary of permitted verbs would admit the
+    /// step that a committed file walks past; requiring one exact command
+    /// admits nothing else, and an <c>echo</c> is a different word in the
+    /// position the comparison starts at.
+    /// </para>
     /// </remarks>
     private static void ProofOfTheRun(
-        YamlNode job, string workflow, string name, Selection selection, List<string> refusals)
+        List<YamlNode> steps,
+        int at,
+        string workflow,
+        string name,
+        Selection selection,
+        List<string> refusals)
     {
-        if (selection.ResultFile is not { } file)
+        var where = $"  {workflow}: job '{name}'";
+
+        if (selection.ResultDirectory is not { } directory)
         {
             refusals.Add(
-                $"  {workflow}: job '{name}' runs `dotnet test` without a `--logger trx;LogFileName=…` "
-                + "result file. A run that never starts exits zero, and nothing inside the assembly can "
-                + "say so, because the assembly is what did not run.");
+                $"{where} runs `dotnet test` without `--results-directory`, so the results land where "
+                + "the runner chooses. A proof that goes looking for a file it was not given the path "
+                + "to can find one this run did not write.");
             return;
         }
 
-        if (!ReadsFile(job, file))
+        if (selection.ResultFile is not { } file)
         {
             refusals.Add(
-                $"  {workflow}: job '{name}' writes its results to `{file}`, and no other step of the "
-                + "job reads that file. The file only becomes evidence when a step fails for its "
-                + "absence; unread, it leaves the job green over a run that never started.");
+                $"{where} runs `dotnet test` without a `--logger trx;LogFileName=…` result file. A run "
+                + "that never starts exits zero, and nothing inside the assembly can say so, because "
+                + "the assembly is what did not run.");
+            return;
+        }
+
+        var path = directory + "/" + file;
+
+        if (!steps.Take(at).Any(step => IsExactly(step, ["rm", "-rf", directory])))
+        {
+            refusals.Add(
+                $"{where} runs `dotnet test` into `{directory}` and no earlier step of the job runs "
+                + $"exactly `rm -rf {directory}`. A result file committed to the repository, or left by "
+                + "an earlier attempt, would then satisfy the proof below over a run that never "
+                + "happened.");
+        }
+
+        var proof = steps.Skip(at + 1).FirstOrDefault(step => IsExactly(step, ["test", "-f", path]));
+
+        if (proof is null)
+        {
+            refusals.Add(
+                $"{where} writes its results to `{path}`, and no later step of the job runs exactly "
+                + $"`test -f {path}`. Naming the file is not consuming it: a step that mentions the "
+                + "path and exits zero regardless leaves the job green over a run that never started.");
+            return;
+        }
+
+        if (StepValue(proof, "if") is not null)
+        {
+            refusals.Add(SkippableProofStep(workflow, name, "if"));
+        }
+
+        if (StepValue(proof, "continue-on-error") is not null)
+        {
+            refusals.Add(SkippableProofStep(workflow, name, "continue-on-error"));
         }
     }
 
     /// <summary>
-    /// Whether some step of the same job that is not itself the test command
-    /// names this file — which is how the job asks whether the run happened.
+    /// Whether a step's <c>run</c> is exactly this one command and nothing
+    /// else — not a command among others, and not a line that contains it.
     /// </summary>
-    private static bool ReadsFile(YamlNode job, string file) =>
-        ((JobValue(job, "steps") as YamlSequenceNode)?.Children ?? [])
-            .Select(step => (StepValue(step, "run") as YamlScalarNode)?.Value)
-            .Where(run => run is not null)
-            .SelectMany(run => ShellScript.Commands(run!))
-            .Any(line => !RunsDotnetTest(ShellScript.Words(line))
-                && line.Contains(file, StringComparison.Ordinal));
+    private static bool IsExactly(YamlNode step, string[] words)
+    {
+        if ((StepValue(step, "run") as YamlScalarNode)?.Value is not { } run)
+        {
+            return false;
+        }
+
+        var commands = ShellScript.Commands(run).ToList();
+
+        return commands.Count == 1 && ShellScript.Words(commands[0]).SequenceEqual(words, StringComparer.Ordinal);
+    }
+
+    private static string SkippableProofStep(string workflow, string job, string key) =>
+        $"  {workflow}: the step of job '{job}' that proves the gate run happened carries `{key}`, so "
+        + "the proof can be skipped or its failure ignored, which leaves the job green over a run that "
+        + "never started.";
 
     private static string SkippableTestStep(string workflow, string job, string key) =>
         $"  {workflow}: the step of job '{job}' that runs `dotnet test` carries `{key}`, so the job can "
@@ -933,6 +1028,7 @@ internal static class DraftProofJob
         string? term = null;
         string? guard = null;
         string? resultFile = null;
+        string? resultDirectory = null;
         var afterSeparator = false;
 
         for (var index = 0; index < arguments.Count; index++)
@@ -1003,6 +1099,12 @@ internal static class DraftProofJob
 
             var value = arguments[++index];
 
+            if (word == "--results-directory")
+            {
+                resultDirectory = value;
+                continue;
+            }
+
             if (word == "--logger")
             {
                 if (TrxFileName.Match(value) is { Success: true } logger)
@@ -1055,7 +1157,7 @@ internal static class DraftProofJob
                 + "having run no test at all.");
         }
 
-        return new Selection(workflow, name, project ?? string.Empty, term, resultFile);
+        return new Selection(workflow, name, project ?? string.Empty, term, resultFile, resultDirectory);
     }
 
     // ---- the guard grammar --------------------------------------------------

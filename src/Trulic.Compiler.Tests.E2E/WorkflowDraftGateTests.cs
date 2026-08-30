@@ -37,14 +37,32 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>needs</c> and no skippable test step, and that every other job does
 /// (<see cref="ThisGate_IsSelectedByTheJobThatRunsOnADraft"/>).</item>
 /// </list>
-/// A runsettings file reaching the runner through the project rather than the
-/// command line is NOT on this list, because it is now read: a project naming
-/// one through <c>RunSettingsFilePath</c> is refused, and so is every
-/// <c>Directory.Build.props</c> above it up to the repository root. What stays
-/// outside is an import chain reaching further than that, or a property
-/// arriving under a name this reader does not spell.
+/// A property reaching the runner through the build rather than the command
+/// line is NOT on this list, because it is now read;
+/// <see cref="DraftProofJob.RecognizedMsBuildProperties"/> states what that
+/// reading covers and what stays outside it, and this list does not restate it.
 /// <c>WorkflowMutationHonestyTests</c> states its GitHub-owned facts the same
 /// way.</para>
+/// <para><b>Two more, belonging to the proof that the gate run happened.</b>
+/// <see cref="DraftProofJob"/> reads the three steps of that proof as text and
+/// checks their shape, their paths and their order; what the shapes DO is not
+/// its to take:
+/// <list type="bullet">
+/// <item>That <c>rm -rf</c> removes a directory and that <c>test -f</c> exits
+/// non-zero for a file that is not there. Those are the shell's, and requiring
+/// two exact commands rather than a vocabulary of permitted ones is what keeps
+/// the borrowed belief to two sentences that can be checked by reading them.
+/// </item>
+/// <item>That a result file means tests RAN. It means the runner started and
+/// wrote results; a run in which every selected test was skipped would write
+/// one too. The proof reads the file's existence, not its contents. What covers
+/// an empty selection is a different guard —
+/// <c>RunConfiguration.TreatNoTestsAsError</c>, which this reader requires on
+/// any filtering command — and between them they leave one gap: a suite whose
+/// every member carries <c>Skip</c>. That is 116 deliberate edits to the
+/// classes this job selects, and nothing here would notice.</item>
+/// </list>
+/// </para>
 /// </summary>
 public class WorkflowDraftGateTests
 {
@@ -234,8 +252,8 @@ public class WorkflowDraftGateTests
 
         string[] arguments =
         [
-            "--", "--configuration", "--filter", "--logger", "--no-build", "--settings", "-c", "-s",
-            "runsettings:RunConfiguration.TreatNoTestsAsError",
+            "--", "--configuration", "--filter", "--logger", "--no-build", "--results-directory",
+            "--settings", "-c", "-s", "runsettings:RunConfiguration.TreatNoTestsAsError",
         ];
 
         Assert.Equal(keys, DraftProofJob.RecognizedKeys.Keys.OrderBy(key => key, StringComparer.Ordinal));
@@ -403,18 +421,30 @@ public class WorkflowDraftGateTests
             }
         }
 
-        // A delegate call is a hole in the walk rather than an edge in it: the
-        // body is reached through an `ldftn` in a type initialiser, which no
-        // reading entry point calls, while the call site itself is an `Invoke`
-        // on a framework type the walk does not descend into. A YAML read
-        // behind one is therefore invisible here, so the LOWERING is refused
-        // rather than the read chased.
+        // Two lowerings are holes in the walk rather than edges in it, and
+        // both are refused rather than chased.
+        //
+        // A delegate's body is reached through an `ldftn` in a type
+        // initialiser, which no reading entry point calls, while the call site
+        // is an `Invoke` on a framework type the walk does not descend into.
+        //
+        // A call through an interface or an overridable method enqueues the
+        // DECLARATION, which has no body, and the walk stops there: the
+        // implementation that actually runs is never visited. A YAML read
+        // behind either is invisible here.
         foreach (var method in reached)
         {
             foreach (var callee in IlProbe.Callees(method).Where(IsDelegateInvocation))
             {
                 bypasses.Add($"  {method.DeclaringType?.Name}.{method.Name} invokes a "
                     + $"{callee.DeclaringType?.Name}, whose body this walk cannot reach");
+            }
+
+            foreach (var callee in IlProbe.Callees(method).Where(IsUnfollowableDispatch))
+            {
+                bypasses.Add($"  {method.DeclaringType?.Name}.{method.Name} calls "
+                    + $"{callee.DeclaringType?.Name}.{callee.Name}, a declaration this walk cannot "
+                    + "follow to the implementation that runs");
             }
         }
 
@@ -528,6 +558,22 @@ public class WorkflowDraftGateTests
         callee.Name == "Invoke"
         && callee.DeclaringType is { } declaring
         && typeof(Delegate).IsAssignableFrom(declaring);
+
+    /// <summary>
+    /// Calling a declaration in this assembly whose body is somewhere else: an
+    /// interface method, or one an override can replace. The walk enqueues what
+    /// the call site names, so what it reads is the declaration, and the
+    /// implementation that runs is never visited.
+    /// </summary>
+    /// <remarks>
+    /// Only declarations in THIS assembly, because a framework interface is not
+    /// somewhere this repository can put a YAML read — and the reads that do go
+    /// through one, <c>IDictionary</c>'s probes among them, are already named as
+    /// lookups above.
+    /// </remarks>
+    private static bool IsUnfollowableDispatch(MethodBase callee) =>
+        callee.DeclaringType?.Assembly == typeof(DraftProofJob).Assembly
+        && (callee.IsAbstract || (callee.IsVirtual && !callee.IsFinal));
 
     /// <summary>
     /// The methods a reading actually reaches, from the two entry points every
@@ -689,13 +735,11 @@ public class WorkflowDraftGateTests
     /// at all.
     /// </summary>
     /// <remarks>
-    /// The population is every property these files declare, not a family
-    /// picked out by name: three earlier bounds were token lists, and each was
-    /// defeated by a name outside it — a synonym, then another runner, then
-    /// <c>IsTestProject</c>, which carries none of the tokens and stops the
-    /// runner from starting at all. So the unclassified case below is the
-    /// fallthrough over the whole population, and the probe names exercise it
-    /// from both inside and outside the old families.
+    /// <see cref="DraftProofJob.RecognizedMsBuildProperties"/> states what the
+    /// population is and why. What matters here is that the unclassified case
+    /// is the FALLTHROUGH over that population rather than a list somebody
+    /// keeps: the probe names below exercise it from inside and from outside
+    /// the token families three earlier bounds were drawn around.
     /// </remarks>
     [Theory]
     [MemberData(nameof(PropertiesThatReachTheRunner))]
@@ -900,6 +944,17 @@ public class WorkflowDraftGateTests
     /// about what this gate protects, so it is STATED, in the case list above,
     /// and crossed with two things that are not stated: the table's labels here,
     /// and the reader's behaviour there. Dropping a protection then fails both.
+    /// <para>
+    /// <b>What this does NOT hold, stated because it has been misread as
+    /// holding it.</b> Both sets here are sets of keys marked <c>Read</c>, so a
+    /// key marked <c>Dismissed</c> is in neither, and nothing on this test
+    /// notices when the reader starts acting on one. That is entirely the
+    /// derivation's job — which is why an edge the derivation's walk cannot
+    /// follow is refused by name in
+    /// <see cref="EveryYamlRead_GoesThroughASurfaceAccessor"/> rather than
+    /// skipped, and why "the other audit would catch it" is not an argument
+    /// available here.
+    /// </para>
     /// </remarks>
     [Fact]
     public void TheKeysTheGateMustRead_AreExactlyThoseMarkedRead()
@@ -1196,36 +1251,32 @@ public class WorkflowDraftGateTests
     }
 
     /// <summary>
-    /// A draft-reachable <c>dotnet test</c> whose run nothing outside the run
-    /// can vouch for refuses, in each of the three shapes that leaves it
-    /// unvouched: no result file, a logger spelling this reader cannot read as
-    /// one, and a result file no other step of the job ever looks for.
+    /// A draft-reachable <c>dotnet test</c> whose run nothing outside it can
+    /// vouch for refuses — in each of the eight shapes that leaves the evidence
+    /// untied to the invocation that was supposed to produce it.
     /// </summary>
     /// <remarks>
     /// This is the one failure mode no assertion in the assembly can report,
     /// because the assembly is what does not run: <c>IsTestProject=false</c>
     /// leaves <c>dotnet test</c> exiting zero having started no test host, with
     /// <c>TreatNoTestsAsError</c> never consulted. The refusal is therefore
-    /// about the JOB — it insists the job hold evidence produced outside the
-    /// run — and this test is what keeps that step from being deleted in
-    /// silence.
+    /// about the JOB.
+    /// <para>
+    /// The first version of it asked only that a later step MENTION the result
+    /// file, and it was satisfied by a step whose whole body was
+    /// <c>echo "checked gates.trx"</c> — the rule was weaker than both the
+    /// reason written beside it and the positive case in this very fixture.
+    /// The cases below are what hold the stronger rule: two for the shape of
+    /// the command, four for the two steps that must exist and consume, and two
+    /// for their ORDER, because a clearing step after the run deletes the
+    /// evidence and a proof step before it reads a file from last time.
+    /// </para>
     /// </remarks>
     [Theory]
-    [InlineData("", "without a `--logger trx;LogFileName=…` result file")]
-    [InlineData("--logger trx ", "cannot read as a trx file name")]
-    [InlineData("--logger 'trx;LogFileName=gates.trx' ", "and no other step of the job reads that file")]
-    public void ATestRunNothingOutsideItCanVouchFor_Refuses(string logger, string expected)
+    [MemberData(nameof(UnvouchedRuns))]
+    public void ATestRunNothingOutsideItCanVouchFor_Refuses(string steps, string expected)
     {
-        var reading = DraftProofJob.Of([("probe.yml", $"""
-            on:
-              pull_request:
-                types: [opened, synchronize, ready_for_review]
-            jobs:
-              gate:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: dotnet test src/Some.Tests/Some.Tests.csproj {logger}--filter 'FullyQualifiedName~X' -- RunConfiguration.TreatNoTestsAsError=true
-            """)]);
+        var reading = DraftProofJob.Of([("probe.yml", GateJob(steps))]);
 
         Assert.DoesNotContain(
             reading.Refusals,
@@ -1236,52 +1287,97 @@ public class WorkflowDraftGateTests
             refusal => refusal.Contains(expected, StringComparison.Ordinal));
     }
 
+    private const string Clear = "- run: rm -rf gate-results";
+
+    private const string Proof = "- run: test -f gate-results/gates.trx";
+
+    private const string Gates =
+        "- run: dotnet test src/Some.Tests/Some.Tests.csproj --results-directory gate-results "
+        + "--logger 'trx;LogFileName=gates.trx' --filter 'FullyQualifiedName~X' "
+        + "-- RunConfiguration.TreatNoTestsAsError=true";
+
+    /// <summary>The same job, with only its steps varying.</summary>
+    private static string GateJob(string steps) =>
+        """
+        on:
+          pull_request:
+            types: [opened, synchronize, ready_for_review]
+        jobs:
+          gate:
+            runs-on: ubuntu-latest
+            steps:
+        """
+        + "\n"
+        + string.Join('\n', steps.Split('\n').Select(line => "          " + line));
+
+    public static TheoryData<string, string> UnvouchedRuns()
+    {
+        const string NoDirectory =
+            "- run: dotnet test src/Some.Tests/Some.Tests.csproj "
+            + "--logger 'trx;LogFileName=gates.trx' --filter 'FullyQualifiedName~X' "
+            + "-- RunConfiguration.TreatNoTestsAsError=true";
+
+        const string NoLogger =
+            "- run: dotnet test src/Some.Tests/Some.Tests.csproj --results-directory gate-results "
+            + "--filter 'FullyQualifiedName~X' -- RunConfiguration.TreatNoTestsAsError=true";
+
+        const string Missing = "runs exactly `test -f gate-results/gates.trx`";
+        const string Unclear = "runs exactly `rm -rf gate-results`";
+
+        return new TheoryData<string, string>
+        {
+            // the command: results land where the reader cannot name them
+            { Clear + "\n" + NoDirectory + "\n" + Proof, "without `--results-directory`" },
+            { Clear + "\n" + NoLogger + "\n" + Proof, "without a `--logger trx;LogFileName=…` result file" },
+
+            // the proof step: absent, or present and not consuming
+            { Clear + "\n" + Gates, Missing },
+            { Clear + "\n" + Gates + "\n- run: echo \"checked gate-results/gates.trx\"", Missing },
+            { Clear + "\n" + Gates + "\n- run: test -f gate-results/gates.trx || true", Missing },
+
+            // the clearing step: absent, or present and not clearing
+            { Gates + "\n" + Proof, Unclear },
+            { "- run: echo clearing\n" + Gates + "\n" + Proof, Unclear },
+
+            // order: clearing after the run deletes the evidence; proving
+            // before it reads whatever was there already
+            { Gates + "\n" + Clear + "\n" + Proof, Unclear },
+            { Clear + "\n" + Proof + "\n" + Gates, Missing },
+        };
+    }
+
     /// <summary>
-    /// The other direction: a job that logs to a file AND has a later step that
-    /// insists on finding it is not refused, so the refusal above is about the
-    /// missing evidence rather than about logging at all.
+    /// The other direction: the committed shape — clear, run, consume — is not
+    /// refused, so the refusals above are about evidence untied to the run
+    /// rather than about writing a result file at all.
     /// </summary>
     [Fact]
-    public void ATestRunAStepThenAsksAbout_IsNotRefused()
+    public void ARunWhoseEvidenceIsItsOwn_IsNotRefused()
     {
-        var reading = DraftProofJob.Of([("probe.yml", """
-            on:
-              pull_request:
-                types: [opened, synchronize, ready_for_review]
-            jobs:
-              gate:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: dotnet test src/Some.Tests/Some.Tests.csproj --logger 'trx;LogFileName=gates.trx' --filter 'FullyQualifiedName~X' -- RunConfiguration.TreatNoTestsAsError=true
-                  - run: test -f gates.trx
-            """)]);
+        var reading = DraftProofJob.Of([("probe.yml", GateJob(Clear + "\n" + Gates + "\n" + Proof))]);
 
         Assert.Empty(reading.Refusals);
     }
 
     /// <summary>
-    /// The step that asks must not be the test command itself: a second
-    /// <c>dotnet test</c> naming the same file is the run vouching for itself,
-    /// which is exactly the circularity the result file exists to break.
+    /// A proof step that can be skipped, or whose failure is tolerated, proves
+    /// nothing: the job concludes green with the evidence unexamined.
     /// </summary>
-    [Fact]
-    public void ATestRunThatOnlyVouchesForItself_Refuses()
+    [Theory]
+    [InlineData("if", "if: github.event.pull_request.draft == false")]
+    [InlineData("continue-on-error", "continue-on-error: true")]
+    public void AProofStepThatCanBeSkippedOrTolerated_Refuses(string key, string line)
     {
-        var reading = DraftProofJob.Of([("probe.yml", """
-            on:
-              pull_request:
-                types: [opened, synchronize, ready_for_review]
-            jobs:
-              gate:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: dotnet test src/Some.Tests/Some.Tests.csproj --logger 'trx;LogFileName=gates.trx' --filter 'FullyQualifiedName~X' -- RunConfiguration.TreatNoTestsAsError=true
-                  - run: dotnet test src/Some.Tests/Some.Tests.csproj --logger 'trx;LogFileName=gates.trx' --filter 'FullyQualifiedName~X' -- RunConfiguration.TreatNoTestsAsError=true
-            """)]);
+        var reading = DraftProofJob.Of([("probe.yml", GateJob(
+            Clear + "\n" + Gates + "\n- name: Proof\n  " + line + "\n  run: test -f gate-results/gates.trx"))]);
+
+        Assert.DoesNotContain(
+            reading.Refusals,
+            refusal => refusal.Contains("cannot be read as YAML", StringComparison.Ordinal));
 
         Assert.Contains(
             reading.Refusals,
-            refusal => refusal.Contains("and no other step of the job reads that file", StringComparison.Ordinal));
+            refusal => refusal.Contains($"proves the gate run happened carries `{key}`", StringComparison.Ordinal));
     }
 
     /// <summary>
