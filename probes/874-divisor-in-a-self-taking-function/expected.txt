@@ -1,2 +1,2 @@
 status: invariant-violation CS0019
-issue: #874
+issue: #882

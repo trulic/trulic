@@ -11,6 +11,7 @@ module Probe
 // applies it to the `DateTime` the payload actually holds.
 //
 // Not this rule's to close: the repair is in a different owner's early return.
+// Tracked as #881.
 pure Shift(v: Integer, o: Option<DateTime>): Integer
   verify "some" { (1, Some(DateTime("2026-01-01T09:30"))) == 2 }
   verify "none" { (1, None) == 0 }

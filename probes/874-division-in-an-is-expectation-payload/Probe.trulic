@@ -7,7 +7,7 @@ module Probe.DivisionInAnIsExpectationPayload
 // owns. So `compile check` passes this module and the host then refuses it.
 //
 // Closing it means widening an unrelated rule's root set, which carries its
-// own blast radius and is not this rule's to spend.
+// own blast radius and is not this rule's to spend. Tracked as #883.
 //
 // `probes/842-division-in-an-is-expectation-payload` does not cover it: its
 // payload is an `Integer`, so TRULIC2076 refuses the division first and the

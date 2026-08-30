@@ -10,6 +10,7 @@ module Probe.APatternDivisionNeedsAConstant
 // and `a * n` in the same position each pass `compile check` and fail emit
 // with that same message. A rule that refuses this owes an answer for every
 // arithmetic operator, not just `/`, which is why it is not written here.
+// Tracked as #880.
 //
 // The zero rule reads a pattern divisor against the parameter list, which is
 // what it read before #874 and is not an answer to this. Whatever refuses the

@@ -1,2 +1,2 @@
 status: invariant-violation CS9135
-issue: #874
+issue: #880
