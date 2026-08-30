@@ -2824,7 +2824,7 @@ public class WorkflowCrashDumpTests
     /// is placed, so the create and upload rules read it like any other.
     /// </summary>
     /// <remarks>
-    /// <c>MutationThresholdWorkflowTests</c> expands a matrix reference for the
+    /// <c>WorkflowMutationThresholdTests</c> expands a matrix reference for the
     /// same reason: a reader that never expands one reports on an empty command
     /// line. The value is literal in the file, so this is substitution rather
     /// than the shell resolution #833 tracks.
