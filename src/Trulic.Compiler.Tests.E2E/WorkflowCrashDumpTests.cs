@@ -308,6 +308,8 @@ public class WorkflowCrashDumpTests
             ["AnUnreadableScopeBetweenTheCommandAndItsValue_IsRefused", "CompleteJob_IsNotReported"],
         ["AnyBracedExpansion"] =
             ["AnArraySubscript_IsRefusedRatherThanRead", "AnIndirectExpansion_IsRefused"],
+        ["ContradictionMarker"] =
+            ["EveryCarrierFormActsAsTheTableSays", "TheCarrierForms_AreExactly"],
         ["ComputedByTheShell"] =
             ["ANameTheScriptIntroduces_IsNotRefused", "AnAssignmentTheShellRewrites_IsNotReadAsItsText"],
         ["ScriptUnreadable"] =
@@ -3097,47 +3099,43 @@ public class WorkflowCrashDumpTests
     /// and a label that changed would change an outcome.
     /// </summary>
     /// <remarks>
-    /// The action is pinned beside the form, not only the form. <c>Read</c> and
-    /// <c>Refuse</c> were once the same value, so every label in the table was
-    /// inert: flipping any entry between them left the whole suite green. Three
-    /// actions, three code paths, and pinning both halves is what makes a flip
-    /// fail.
+    /// This pins membership only. Pinning the action here too was a mirror —
+    /// a copy of the table compared against the table, with no other consumer —
+    /// and half the labels could be changed with the mirror updated and nothing
+    /// noticed. <see cref="EveryCarrierFormActsAsTheTableSays"/> is the action
+    /// half, and it reads the outcome off the running reader.
     /// </remarks>
     [Fact]
     public void TheCarrierForms_AreExactly()
     {
         string[] expected =
         [
-            "assigned:script-literal=Read", "assigned:script-produced=Decline", "assigned:script-unreadable=Refuse",
-            "bare:env-unreadable=Refuse", "bare:env=Read", "bare:many-values-in-part=Decline",
-            "bare:runner=Decline", "bare:scope-unreadable=Refuse", "bare:script-literal=Read",
-            "bare:script-produced=Decline", "bare:script-unreadable=Refuse", "bare:unanswered=Refuse",
-            "bound:script-literal=Read", "bound:script-produced=Decline", "bound:script-unreadable=Refuse",
-            "braced:env-unreadable=Refuse", "braced:env=Read", "braced:many-values-in-part=Decline",
-            "braced:runner=Decline", "braced:scope-unreadable=Refuse", "braced:script-literal=Read",
-            "braced:script-produced=Decline", "braced:script-unreadable=Refuse", "braced:unanswered=Refuse",
-            "context:env=Read", "context:matrix=Read", "expression:env-unreadable=Refuse",
-            "expression:env=Read", "expression:many-values-in-part=Decline", "expression:matrix-unreadable=Refuse",
-            "expression:matrix=Read", "expression:runtime=Decline", "expression:scope-unreadable=Refuse",
-            "expression:unanswered=Refuse", "spliced:env-unreadable=Refuse", "spliced:env=Refuse",
-            "spliced:many-values-in-part=Refuse", "spliced:runner=Refuse", "spliced:scope-unreadable=Refuse",
-            "spliced:script-literal=Refuse", "spliced:script-produced=Refuse", "spliced:script-unreadable=Refuse",
-            "spliced:unanswered=Refuse", "stripped:env-unreadable=Refuse", "stripped:env=Refuse",
-            "stripped:many-values-in-part=Refuse", "stripped:runner=Decline", "stripped:scope-unreadable=Refuse",
-            "stripped:script-literal=Refuse", "stripped:script-produced=Refuse", "stripped:script-unreadable=Refuse",
-            "stripped:unanswered=Refuse",
+            "assigned:script-literal", "assigned:script-produced", "assigned:script-unreadable",
+            "bare:env", "bare:env-unreadable", "bare:many-values-in-part", "bare:runner",
+            "bare:scope-unreadable", "bare:script-literal", "bare:script-produced", "bare:script-unreadable",
+            "bare:unanswered", "bound:script-literal", "bound:script-produced", "bound:script-unreadable",
+            "braced:env", "braced:env-unreadable", "braced:many-values-in-part", "braced:runner",
+            "braced:scope-unreadable", "braced:script-literal", "braced:script-produced",
+            "braced:script-unreadable", "braced:unanswered", "context:env", "context:matrix",
+            "expression:env", "expression:env-unreadable", "expression:many-values-in-part",
+            "expression:matrix", "expression:matrix-unreadable", "expression:runtime", "expression:scope-unreadable",
+            "expression:unanswered", "spliced:env", "spliced:env-unreadable", "spliced:many-values-in-part",
+            "spliced:runner", "spliced:scope-unreadable", "spliced:script-literal", "spliced:script-produced",
+            "spliced:script-unreadable", "spliced:unanswered", "stripped:env", "stripped:env-unreadable",
+            "stripped:many-values-in-part", "stripped:runner", "stripped:scope-unreadable",
+            "stripped:script-literal", "stripped:script-produced", "stripped:script-unreadable",
+            "stripped:unanswered",
         ];
 
-        var actual = WorkflowCrashDumps.RecognizedCarriers
-            .Select(entry => entry.Key + "=" + entry.Value.Action)
+        var actual = WorkflowCrashDumps.RecognizedCarriers.Keys
             .OrderBy(form => form, StringComparer.Ordinal)
             .ToList();
 
         Assert.True(
             expected.SequenceEqual(actual, StringComparer.Ordinal),
-            "The carrier table no longer holds exactly the forms and actions this test "
-                + "pins. A form enters it by an arm meeting a supplier, and its action is "
-                + "what the gate does about that pairing.\n"
+            "The carrier table no longer holds exactly the forms this test pins. A form "
+                + "enters it by an arm meeting a supplier, and what it does about that "
+                + "pairing is held by EveryCarrierFormActsAsTheTableSays.\n"
                 + "pinned: " + string.Join(", ", expected) + "\n"
                 + "actual: " + string.Join(", ", actual));
     }
@@ -3714,5 +3712,263 @@ public class WorkflowCrashDumpTests
             "      - name: Derive version\n        run: echo \"v=${GITHUB_REF_NAME#v}\"");
 
         Assert.Equal("", Report(yaml));
+    }
+
+    // ---- Every entry's action, observed rather than mirrored ----------------
+
+    /// <summary>
+    /// A job with no create step, so a carrier the reader READS shows up as the
+    /// missing-create report and one it declines shows up as silence.
+    /// </summary>
+    private static string ProbeJob(string jobBlock, string script) =>
+        WithoutTheCreateStep(CompleteJob)
+            .Replace(
+                "    runs-on: ubuntu-latest\n",
+                "    runs-on: ubuntu-latest\n" + jobBlock,
+                StringComparison.Ordinal)
+            .Replace(
+                "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+                "        run: |\n" + script,
+                StringComparison.Ordinal);
+
+    /// <summary>How one arm spells a carrier over a name.</summary>
+    private static string CarrierText(string arm, string name) => arm switch
+    {
+        "braced" => "${" + name + "}",
+        "bare" => "$" + name,
+        "spliced" => "${" + name + ":-x}",
+        "stripped" => "${" + name + "#x}",
+        _ => "${{ env." + name + " }}",
+    };
+
+    /// <summary>
+    /// One fixture that reaches exactly one arm-and-supplier pairing. The arms
+    /// that are consulted rather than matched — an assignment, a `for` list, an
+    /// expression's context — are reached through the arm that carries their
+    /// answer, which is the only way their disposition is observable at all.
+    /// </summary>
+    private static string CarrierProbe(string arm, string supplier)
+    {
+        const string Command = "dotnet test src/A/A.csproj --no-build -c Release";
+        var spelling = arm is "assigned" or "bound" or "context" ? "bare" : arm;
+        var carrier = CarrierText(spelling, "SUITE");
+        var expression = arm is "expression" or "context";
+
+        return (arm, supplier) switch
+        {
+            (_, "runner") => ProbeJob("", "          " + CarrierText(spelling, "HOME") + "\n"),
+            (_, "runtime") => ProbeJob("", "          ${{ steps.v.outputs.cmd }}\n"),
+            (_, "matrix") => ProbeJob(
+                "    strategy:\n      matrix:\n        SUITE:\n          - " + Command + "\n",
+                "          ${{ matrix.SUITE }}\n"),
+            (_, "matrix-unreadable") => ProbeJob(
+                "    strategy:\n      matrix:\n        SUITE:\n          - [a, b]\n",
+                "          ${{ matrix.SUITE }}\n"),
+            (_, "env") => ProbeJob(
+                "    env:\n      SUITE: " + Command + "\n",
+                "          " + (expression ? "${{ env.SUITE }}" : carrier) + "\n"),
+            (_, "env-unreadable") => ProbeJob(
+                "    env:\n      SUITE:\n        - " + Command + "\n",
+                "          " + (expression ? "${{ env.SUITE }}" : carrier) + "\n"),
+            (_, "scope-unreadable") => ProbeJob(
+                "    env:\n      SUITE: " + Command + "\n",
+                "          " + (expression ? "${{ env.SUITE }}" : carrier) + "\n").Replace(
+                    "      - name: Unit Tests\n",
+                    "      - name: Unit Tests\n        env:\n          - nonsense\n",
+                    StringComparison.Ordinal),
+            (_, "unanswered") => ProbeJob(
+                "", "          " + (expression ? "${{ env.SUITE }}" : carrier) + "\n"),
+            ("bound", "script-literal") =>
+                ProbeJob("", "          for SUITE in dotnet; do\n            "
+                    + carrier + " test src/A/A.csproj\n          done\n"),
+            ("bound", "script-produced") =>
+                ProbeJob("", "          for SUITE in $(echo dotnet); do\n            "
+                    + carrier + " test src/A/A.csproj\n          done\n"),
+            ("bound", "script-unreadable") =>
+                ProbeJob("", "          for SUITE in dot\\net; do\n            "
+                    + carrier + " test src/A/A.csproj\n          done\n"),
+            (_, "script-literal") =>
+                ProbeJob("", "          SUITE=" + Command + "\n          " + carrier + "\n"),
+            (_, "script-produced") =>
+                ProbeJob("", "          SUITE=$(echo dotnet)\n          " + carrier + "\n"),
+            (_, "script-unreadable") =>
+                ProbeJob("", "          SUITE=dot\\net\n          " + carrier + "\n"),
+            (_, "many-values-in-part") when expression => ProbeJob(
+                "    strategy:\n      matrix:\n        SUITE:\n          - build\n"
+                    + "          - test\n",
+                "          dotnet ${{ matrix.SUITE }} src/A/A.csproj\n"),
+            (_, "many-values-in-part") =>
+                ProbeJob("", "          for SUITE in build test; do\n            dotnet "
+                    + carrier + " src/A/A.csproj\n          done\n"),
+            _ => throw new InvalidOperationException("no probe for " + arm + ":" + supplier),
+        };
+    }
+
+    /// <summary>What the reader was seen to do with one probe.</summary>
+    private static string Observed(string yaml)
+    {
+        var report = Report(yaml);
+
+        if (report.Contains(WorkflowCrashDumps.ContradictionMarker, StringComparison.Ordinal))
+        {
+            return "Contradiction";
+        }
+
+        if (report.Contains("the gate cannot tell", StringComparison.Ordinal))
+        {
+            return "Refuse";
+        }
+
+        return report.Length > 0 ? "Read" : "Decline";
+    }
+
+    /// <summary>
+    /// Every entry's action is what the reader is seen to do, on a fixture that
+    /// reaches that pairing and no other.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The action half of the membership pin was a literal mirror: a copy of
+    /// the table compared against the table, with no other consumer. Half the
+    /// labels could be changed with the mirror updated and nothing noticed —
+    /// measured at 26 of 52 entries enforced by the mirror alone. This is the
+    /// other side, and it comes from running the reader rather than reading it.
+    /// </para>
+    /// <para>
+    /// It also answers the coverage half: a pairing no fixture reaches has no
+    /// probe, and a table entry with no probe fails here rather than sitting
+    /// unexercised.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void EveryCarrierFormActsAsTheTableSays()
+    {
+        var wrong = new List<string>();
+
+        foreach (var (form, disposition) in WorkflowCrashDumps.RecognizedCarriers
+            .OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        {
+            var parts = form.Split(':', 2);
+            var observed = Observed(CarrierProbe(parts[0], parts[1]));
+
+            if (!observed.Equals(disposition.Action.ToString(), StringComparison.Ordinal))
+            {
+                wrong.Add(form + " says " + disposition.Action + ", does " + observed);
+            }
+        }
+
+        Assert.True(
+            wrong.Count == 0,
+            "These entries do not do what they say. The action is read from the table and "
+                + "the outcome from running the reader on a fixture that reaches that "
+                + "pairing, so a label that stopped matching its behaviour fails here:\n"
+                + string.Join("\n", wrong));
+    }
+
+    // ---- The rules each arm follows, fixed here rather than in the table ----
+
+    /// <summary>The suppliers the table pairs with one arm.</summary>
+    private static IEnumerable<string> SuppliersFor(string arm) =>
+        WorkflowCrashDumps.RecognizedCarriers.Keys
+            .Where(form => form.StartsWith(arm + ":", StringComparison.Ordinal))
+            .Select(form => form.Split(':', 2)[1])
+            .OrderBy(supplier => supplier, StringComparer.Ordinal);
+
+    /// <summary>
+    /// <c>${NAME}</c> and <c>$NAME</c> are one spelling of one thing, so they
+    /// answer the same way for every supplier.
+    /// </summary>
+    /// <remarks>
+    /// The named cases in this class spell a plain name <c>$NAME</c>, so the
+    /// braced arm had no consumer but the table's own probe — and a probe moves
+    /// with the label it checks. This is the symmetry that carries every one of
+    /// those named answers across to the other spelling.
+    /// </remarks>
+    [Fact]
+    public void TheBracedAndBareSpellingsOfANameAgree()
+    {
+        foreach (var supplier in SuppliersFor("braced"))
+        {
+            Assert.Equal(
+                Observed(CarrierProbe("bare", supplier)),
+                Observed(CarrierProbe("braced", supplier)));
+        }
+    }
+
+    /// <summary>
+    /// A spliced expansion refuses whatever answers the name. What it runs is
+    /// what the shell builds from the operand, so no supplier's value is the
+    /// answer to the question being asked.
+    /// </summary>
+    /// <remarks>
+    /// The rule is stated here rather than read from the table, so an entry
+    /// that stopped following it fails even if the table were edited to agree
+    /// with itself.
+    /// </remarks>
+    [Fact]
+    public void TheSplicedArm_RefusesEverySupplier()
+    {
+        foreach (var supplier in SuppliersFor("spliced"))
+        {
+            Assert.Equal("Refuse", Observed(CarrierProbe("spliced", supplier)));
+        }
+    }
+
+    /// <summary>
+    /// A stripped expansion refuses every supplier but the runner's own names,
+    /// where the operator can only shorten what the runner set and the
+    /// committed <c>${GITHUB_REF_NAME#v}</c> depends on it.
+    /// </summary>
+    [Fact]
+    public void TheStrippedArm_RefusesEverySupplierButTheRunnersOwn()
+    {
+        foreach (var supplier in SuppliersFor("stripped"))
+        {
+            Assert.Equal(
+                supplier.Equals(WorkflowCrashDumps.Suppliers.Runner, StringComparison.Ordinal)
+                    ? "Decline"
+                    : "Refuse",
+                Observed(CarrierProbe("stripped", supplier)));
+        }
+    }
+
+    /// <summary>
+    /// A supplier the reader cannot read refuses however the name is spelled.
+    /// Nothing about the spelling makes an unreadable value readable.
+    /// </summary>
+    [Theory]
+    [InlineData("env-unreadable")]
+    [InlineData("scope-unreadable")]
+    [InlineData("script-unreadable")]
+    [InlineData("unanswered")]
+    public void AnUnreadableSupplier_IsRefusedHoweverTheNameIsSpelled(string supplier)
+    {
+        foreach (var arm in (string[])["bare", "braced", "spliced", "stripped", "expression"])
+        {
+            if (!WorkflowCrashDumps.RecognizedCarriers.ContainsKey(arm + ":" + supplier))
+            {
+                continue;
+            }
+
+            Assert.Equal("Refuse", Observed(CarrierProbe(arm, supplier)));
+        }
+    }
+
+    /// <summary>
+    /// The plain arms read what a scope or an earlier binding spells, and
+    /// decline what the runner sets. These are the three answers the rest of
+    /// this class relies on, fixed independently of the table that records
+    /// them.
+    /// </summary>
+    [Theory]
+    [InlineData("env", "Read")]
+    [InlineData("script-literal", "Read")]
+    [InlineData("script-produced", "Decline")]
+    [InlineData("runner", "Decline")]
+    [InlineData("many-values-in-part", "Decline")]
+    public void ThePlainArmsAnswerASupplierThisWay(string supplier, string expected)
+    {
+        Assert.Equal(expected, Observed(CarrierProbe("bare", supplier)));
+        Assert.Equal(expected, Observed(CarrierProbe("braced", supplier)));
     }
 }

@@ -31,12 +31,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// tracked separately.
 /// </para>
 /// <para>
-/// <b>Not every carrier a job runs is refused, and none of them is silent.</b>
-/// A declined carrier is a carrier the table names, with the reason on its
-/// entry — an earlier revision of this claim said no decline was silent, which
-/// was false of a binding whose value ran to the end of its line. What silence
-/// there is now is one shape: a name with several candidate values spliced into
-/// a longer command, declined because refusing it refuses a committed job.
+/// <b>Not every carrier a job runs is refused.</b> A declined carrier is one
+/// the table names, with the reason on its entry, and which forms those are is
+/// <see cref="RecognizedCarriers"/>'s answer rather than a sentence here. This
+/// paragraph has twice carried a count of them and been wrong twice — once
+/// claiming none was silent, once claiming one was — so it carries none now:
+/// <c>WorkflowCrashDumpTests.TheCarrierForms_AreExactly</c> holds which forms
+/// exist and <c>EveryCarrierFormActsAsTheTableSays</c> holds what each does, so
+/// a decline arriving or leaving fails a test rather than ageing a sentence.
 /// </para>
 /// <para>
 /// <b>What the reader accepts not seeing.</b> Two summaries have been tried
@@ -246,6 +248,13 @@ internal static class WorkflowCrashDumps
     /// still means one thing.
     /// </summary>
     private const string CandidateSeparator = "\n\u0003\n";
+
+    /// <summary>
+    /// Opens the one refusal no entry asked for: the table reads a pairing and
+    /// the supplier handed back nothing. Marked rather than worded, so a report
+    /// and a test can tell it from a refusal an entry chose.
+    /// </summary>
+    public const string ContradictionMarker = "the table and the supplier disagree:";
 
     /// <summary>
     /// How many substitutions one command may need. Text still moving after
@@ -1665,13 +1674,14 @@ internal static class WorkflowCrashDumps
                         return value;
 
                     case CarrierAction.Read:
-                        // The table says this pairing is readable and the
-                        // supplier handed back nothing. One of the two is
-                        // wrong, and guessing which is how a wrong answer
-                        // becomes a positive claim.
-                        unreadable = detail ?? ("the command at "
-                            + match.Value.Split('\n')[0] + " is read as " + form
-                            + ", and that supplier gave no value");
+                        // The table reads this pairing and the supplier handed
+                        // back nothing. That is a disagreement between the two,
+                        // not a refusal an entry asked for, and it says so in
+                        // its own words: borrowing the entry's reason here made
+                        // Read and Refuse one outcome wherever no value exists,
+                        // which left half the table's labels unenforced.
+                        unreadable = ContradictionMarker + " " + form
+                            + " reads a supplier that gave no value";
 
                         return match.Value;
 
@@ -1712,7 +1722,6 @@ internal static class WorkflowCrashDumps
                 : match.Groups["stripped"].Success ? "stripped"
                 : "bare";
             var name = match.Groups[arm].Value;
-            var reads = arm is "braced" or "bare";
 
             if (env.Unreadable)
             {
@@ -1725,7 +1734,7 @@ internal static class WorkflowCrashDumps
                 return value.Contains(UnknownMarker, StringComparison.Ordinal)
                     ? (arm, Suppliers.EnvUnreadable, null, "the command reads `" + name
                         + "`, whose `env:` value is in a shape the gate does not read")
-                    : (arm, Suppliers.Env, reads ? value : null, null);
+                    : (arm, Suppliers.Env, value, null);
             }
 
             if (RunnerVariables.Contains(name))
@@ -1736,7 +1745,7 @@ internal static class WorkflowCrashDumps
             var (bound, supplier, assigned) = BinderAt(binders, name, match.Index);
             if (bound)
             {
-                return (arm, supplier, reads ? assigned : null, "the command reads `" + name
+                return (arm, supplier, assigned, "the command reads `" + name
                     + "`, whose binding the shell rewrites into something the gate cannot read");
             }
 
