@@ -6,7 +6,7 @@
 [![Mutation score](https://img.shields.io/badge/mutation-69.2%25-yellow)](https://github.com/trulic/trulic/actions/workflows/mutation.yml)
 <!-- mutation-score:end -->
 
-<sub>Weekly mutation-test coverage — targets are aspirational (🟢 at/above target); see [CONTRIBUTING](CONTRIBUTING.md#mutation-testing).</sub>
+<sub>Only a run that measured every shard refreshes this number: one that loses a shard, a subtree or the surface it writes to fails and leaves the badge where it stood (`WorkflowMutationHonestyTests`). So it is the last COMPLETE run's score rather than the last run's, and it says nothing about when that run was — the history it links to does. Targets are aspirational (🟢 at/above target); see [CONTRIBUTING](CONTRIBUTING.md#mutation-testing).</sub>
 
 <sub>The badge scores `Trulic.Compiler`'s C# against the unit suite `Trulic.Compiler.Tests` alone, so it is a floor on assertion quality rather than a measure of how much of the repo is pinned. See [the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md).</sub>
 

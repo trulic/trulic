@@ -91,7 +91,7 @@ separately.
 
 **The run may fail. The score may not, and there is no threshold.**
 
-The weekly baseline refuses to publish under a set of fault modes, each one
+The scheduled baseline refuses to publish under a set of fault modes, each one
 failing the aggregate job, annotating the mode it raised, and leaving the badge
 at its previous value. Which modes those are is derived from the aggregate's own
 script by
@@ -100,7 +100,7 @@ printed in the blind-spot map's `derived:stryker-fail-modes` block; naming them
 again here would be a second copy that no script re-takes.
 
 The percentage gates nothing, deliberately, and a threshold can arrive from
-either of two places: `stryker-config.json`, and the weekly run's own command
+either of two places: `stryker-config.json`, and the scheduled run's own command
 line, which beats it.
 `WorkflowMutationThresholdTests` holds the decision against both — the workflow
 half as an allowlist over the arguments the run passes, rather than a search for
@@ -151,8 +151,8 @@ axis arriving moves every sentence that counts them, including one written in
 the same commit as the gate. The mutation answer is held by
 `WorkflowMutationThresholdTests` against both surfaces named in that section —
 and the workflow half is asserted to have EXECUTED, because every Stryker
-argument the weekly run passes arrives through a matrix reference and a reader
-that never expands one reports on an empty command line. That class also pins
+argument the scheduled run passes arrives through a matrix reference and a
+reader that never expands one reports on an empty command line. That class also pins
 its own membership of the draft-proof CI job, against a filter anchored to a
 namespace prefix, so neither a rename nor a new draft guard can drop it out in
 silence. That every OTHER selected class does the same is derived rather than
