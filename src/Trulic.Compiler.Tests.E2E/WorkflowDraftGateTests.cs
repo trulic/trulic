@@ -234,7 +234,7 @@ public class WorkflowDraftGateTests
 
         string[] arguments =
         [
-            "--", "--configuration", "--filter", "--no-build", "--settings", "-c", "-s",
+            "--", "--configuration", "--filter", "--logger", "--no-build", "--settings", "-c", "-s",
             "runsettings:RunConfiguration.TreatNoTestsAsError",
         ];
 
@@ -648,15 +648,17 @@ public class WorkflowDraftGateTests
 
     /// <summary>
     /// Every property the table says reaches the runner's selection is refused
-    /// when a project sets it, and every family member the table has NOT
-    /// classified is refused too.
+    /// when a project sets it, and so is a property the table does not answer
+    /// at all.
     /// </summary>
     /// <remarks>
-    /// The family is a SHAPE — any property whose name carries
-    /// <c>RunSettings</c> or <c>VSTest</c> — so the unclassified case is the
-    /// fallthrough rather than a list somebody keeps, and the two probe names
-    /// below are what exercise it. Deleting an entry from the reasons table does
-    /// not weaken the refusal; it only costs the reason.
+    /// The population is every property these files declare, not a family
+    /// picked out by name: three earlier bounds were token lists, and each was
+    /// defeated by a name outside it — a synonym, then another runner, then
+    /// <c>IsTestProject</c>, which carries none of the tokens and stops the
+    /// runner from starting at all. So the unclassified case below is the
+    /// fallthrough over the whole population, and the probe names exercise it
+    /// from both inside and outside the old families.
     /// </remarks>
     [Theory]
     [MemberData(nameof(PropertiesThatReachTheRunner))]
@@ -672,36 +674,70 @@ public class WorkflowDraftGateTests
     {
         var data = new TheoryData<string>();
 
-        foreach (var name in DraftProofJob.RecognizedMsBuildProperties.Keys)
+        foreach (var (name, disposition) in DraftProofJob.RecognizedMsBuildProperties)
         {
-            data.Add(name);
+            if (disposition.ReadByTheGate)
+            {
+                data.Add(name);
+            }
         }
 
-        // The fallthrough, crossed with the two words the family is defined by,
-        // so an unclassified member of either half refuses rather than passing.
+        // The fallthrough. The first two carry the tokens the old bounds were
+        // drawn around; the third carries none of them, which is the case every
+        // one of those bounds let through.
         data.Add("VSTestSomethingNobodyHasClassified");
         data.Add("RunSettingsSomethingNobodyHasClassified");
+        data.Add("SomethingNobodyHasClassified");
 
         return data;
     }
 
     /// <summary>
-    /// A property outside the family is not this reader's business, and saying
-    /// so is what keeps the refusal from being "refuse everything".
+    /// The properties this gate is required to refuse are exactly the ones the
+    /// table marks <c>Read</c> — stated here for the reason the key set is
+    /// stated: the table and the reader agreeing is symmetric, so dropping a
+    /// property to <c>Dismissed</c> is a way to agree at the lower value.
     /// </summary>
     [Fact]
-    public void APropertyOutsideTheFamily_IsNotRefused() =>
+    public void ThePropertiesTheGateMustRefuse_AreExactlyThoseMarkedRead()
+    {
+        string[] required =
+        [
+            "IsTestProject", "RunSettingsFilePath", "TestingPlatformCommandLineArguments",
+            "TestingPlatformDotnetTestSupport", "VSTestSetting", "VSTestTestCaseFilter",
+        ];
+
+        var marked = DraftProofJob.RecognizedMsBuildProperties
+            .Where(entry => entry.Value.ReadByTheGate)
+            .Select(entry => entry.Key)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            required.SequenceEqual(marked, StringComparer.Ordinal),
+            "The properties this gate must refuse and the ones it says it reads differ.\n"
+            + "  required, not marked Read: " + Show(required.Except(marked, StringComparer.Ordinal))
+            + "\n  marked Read, not required: " + Show(marked.Except(required, StringComparer.Ordinal)));
+    }
+
+    /// <summary>
+    /// A property the table answers as unable to change the selection is not
+    /// refused, which is what keeps the refusal from being "refuse everything"
+    /// — and what makes the entries carry a reason rather than a silence.
+    /// </summary>
+    [Fact]
+    public void APropertyTheTableDismisses_IsNotRefused() =>
         Assert.Empty(DraftProofJob.RefusalsInMsBuildFile(
             "  probe", "Probe.csproj",
             "<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"));
 
     /// <summary>
-    /// A comment naming a family property is prose, not a property. The file is
-    /// parsed rather than searched, and this repository already carries such a
-    /// comment in another project.
+    /// A comment naming a property is prose, not a property. The file is parsed
+    /// rather than searched, and this repository already carries such a comment
+    /// in another project.
     /// </summary>
     [Fact]
-    public void ACommentNamingAFamilyProperty_IsNotAProperty() =>
+    public void ACommentNamingAProperty_IsNotAProperty() =>
         Assert.Empty(DraftProofJob.RefusalsInMsBuildFile(
             "  probe", "Probe.csproj",
             "<Project><!-- runs on xUnit and VSTest like the rest --><PropertyGroup /></Project>"));
@@ -1103,7 +1139,7 @@ public class WorkflowDraftGateTests
     [InlineData("--settings ci.runsettings")]
     [InlineData("-s ci.runsettings")]
     [InlineData("--blame-hang")]
-    [InlineData("--logger trx")]
+    [InlineData("--diag diagnostics.txt")]
     public void AnArgumentOutsideTheVocabulary_Refuses(string argument)
     {
         var reading = DraftProofJob.Of([("probe.yml", $"""
@@ -1120,6 +1156,95 @@ public class WorkflowDraftGateTests
         Assert.Contains(
             reading.Refusals,
             refusal => refusal.Contains($"passes `{argument.Split(' ')[0]}`", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A draft-reachable <c>dotnet test</c> whose run nothing outside the run
+    /// can vouch for refuses, in each of the three shapes that leaves it
+    /// unvouched: no result file, a logger spelling this reader cannot read as
+    /// one, and a result file no other step of the job ever looks for.
+    /// </summary>
+    /// <remarks>
+    /// This is the one failure mode no assertion in the assembly can report,
+    /// because the assembly is what does not run: <c>IsTestProject=false</c>
+    /// leaves <c>dotnet test</c> exiting zero having started no test host, with
+    /// <c>TreatNoTestsAsError</c> never consulted. The refusal is therefore
+    /// about the JOB — it insists the job hold evidence produced outside the
+    /// run — and this test is what keeps that step from being deleted in
+    /// silence.
+    /// </remarks>
+    [Theory]
+    [InlineData("", "without a `--logger trx;LogFileName=…` result file")]
+    [InlineData("--logger trx ", "cannot read as a trx file name")]
+    [InlineData("--logger 'trx;LogFileName=gates.trx' ", "and no other step of the job reads that file")]
+    public void ATestRunNothingOutsideItCanVouchFor_Refuses(string logger, string expected)
+    {
+        var reading = DraftProofJob.Of([("probe.yml", $"""
+            on:
+              pull_request:
+                types: [opened, synchronize, ready_for_review]
+            jobs:
+              gate:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: dotnet test src/Some.Tests/Some.Tests.csproj {logger}--filter 'FullyQualifiedName~X' -- RunConfiguration.TreatNoTestsAsError=true
+            """)]);
+
+        Assert.DoesNotContain(
+            reading.Refusals,
+            refusal => refusal.Contains("cannot be read as YAML", StringComparison.Ordinal));
+
+        Assert.Contains(
+            reading.Refusals,
+            refusal => refusal.Contains(expected, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The other direction: a job that logs to a file AND has a later step that
+    /// insists on finding it is not refused, so the refusal above is about the
+    /// missing evidence rather than about logging at all.
+    /// </summary>
+    [Fact]
+    public void ATestRunAStepThenAsksAbout_IsNotRefused()
+    {
+        var reading = DraftProofJob.Of([("probe.yml", """
+            on:
+              pull_request:
+                types: [opened, synchronize, ready_for_review]
+            jobs:
+              gate:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: dotnet test src/Some.Tests/Some.Tests.csproj --logger 'trx;LogFileName=gates.trx' --filter 'FullyQualifiedName~X' -- RunConfiguration.TreatNoTestsAsError=true
+                  - run: test -f gates.trx
+            """)]);
+
+        Assert.Empty(reading.Refusals);
+    }
+
+    /// <summary>
+    /// The step that asks must not be the test command itself: a second
+    /// <c>dotnet test</c> naming the same file is the run vouching for itself,
+    /// which is exactly the circularity the result file exists to break.
+    /// </summary>
+    [Fact]
+    public void ATestRunThatOnlyVouchesForItself_Refuses()
+    {
+        var reading = DraftProofJob.Of([("probe.yml", """
+            on:
+              pull_request:
+                types: [opened, synchronize, ready_for_review]
+            jobs:
+              gate:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: dotnet test src/Some.Tests/Some.Tests.csproj --logger 'trx;LogFileName=gates.trx' --filter 'FullyQualifiedName~X' -- RunConfiguration.TreatNoTestsAsError=true
+                  - run: dotnet test src/Some.Tests/Some.Tests.csproj --logger 'trx;LogFileName=gates.trx' --filter 'FullyQualifiedName~X' -- RunConfiguration.TreatNoTestsAsError=true
+            """)]);
+
+        Assert.Contains(
+            reading.Refusals,
+            refusal => refusal.Contains("and no other step of the job reads that file", StringComparison.Ordinal));
     }
 
     /// <summary>

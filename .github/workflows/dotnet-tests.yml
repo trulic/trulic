@@ -659,7 +659,28 @@ jobs:
         run: |
           dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \
             -c Release --filter 'FullyQualifiedName~Trulic.Compiler.Tests.E2E.Workflow' \
+            --logger 'trx;LogFileName=gates.trx' \
             -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: The gates must have run
+        # `dotnet test` exits ZERO having started no test host at all when the
+        # project stops being a test project — `IsTestProject=false` is one
+        # spelling — and `TreatNoTestsAsError` cannot fire, because it is the
+        # runner that never starts. No assertion inside the assembly can report
+        # that: the assembly is what did not run. The result file is the
+        # evidence, and this step is the only place the job can ask for it.
+        run: |
+          trx=$(find src/Trulic.Compiler.Tests.E2E -name gates.trx -print -quit)
+          if [ -z "$trx" ]; then
+            echo "::error::the gate run produced no result file, so it ran no test"
+            exit 1
+          fi
+          executed=$(sed -n 's/.*executed="\([0-9]*\)".*/\1/p' "$trx" | head -1)
+          echo "gate tests executed: ${executed:-0}"
+          if [ -z "$executed" ] || [ "$executed" -eq 0 ]; then
+            echo "::error::the gate run executed no test"
+            exit 1
+          fi
 
       - name: Upload crash dumps
         if: failure()

@@ -45,18 +45,27 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// <b>What the reading cannot see.</b> A step that hides its command behind
 /// <c>uses:</c> or a script file yields no command, which fails
-/// <see cref="AssertSelects"/> rather than passing it. Every route a selection
-/// property is known to take is read: the command line, the project and the
-/// files a build implicitly imports, and the environment at all three workflow
-/// scopes — MSBuild imports environment variables as properties, so the last of
-/// those is the same route arriving from outside the project. An <c>Import</c>
-/// is refused rather than followed.
+/// <see cref="AssertSelects"/> rather than passing it. Every route a property
+/// takes into the build is read — the command line, the project, the files a
+/// build implicitly imports, and the environment at all three workflow scopes,
+/// since MSBuild imports the environment as properties — and an <c>Import</c>
+/// or a <c>Target</c>, which would carry the question somewhere this reader
+/// does not evaluate, is refused rather than followed.
 /// <para>
-/// <b>What stays outside is one thing, and it is judgement:</b> a property
-/// reaching the runner under a name carrying none of the family's tokens.
-/// MSBuild has no closed set of property names, so that bound cannot be derived
-/// — it is the load-bearing judgement of this whole reading, and it has been
-/// wrong twice: once at one token, once at two.
+/// <b>What no reading here can reach.</b> Every claim in this file is asserted
+/// by a test inside the assembly the gate job runs, so every one of them
+/// presupposes that the assembly runs at all. It need not: <c>dotnet test</c>
+/// exits ZERO having started no test host when the project stops being a test
+/// project, and <c>TreatNoTestsAsError</c> is never consulted, because it is
+/// the runner that never starts. That one failure is therefore answered from
+/// outside the assembly — the job writes a result file and a later step fails
+/// for its absence — and <see cref="ProofOfTheRun"/> is what keeps that step
+/// in the job.
+/// </para>
+/// <para>
+/// <b>What stays outside, stated.</b> A property arriving from the runner
+/// image's own environment rather than from anything this repository commits.
+/// Nothing here can name it, and nothing here claims to.
 /// </para>
 /// </para>
 /// </remarks>
@@ -71,9 +80,11 @@ internal static class DraftProofJob
     /// separate facts: carrying the category inside the sentence would let a
     /// rewording reclassify the entry.
     /// </remarks>
-    public sealed record Disposition(bool ReadByTheGate, string Reason, bool TakesAValue = false);
+    public sealed record Disposition(
+        bool ReadByTheGate, string Reason, bool TakesAValue = false, string? RequiredValue = null);
 
-    private static Disposition Read(string reason, bool takesAValue = false) => new(true, reason, takesAValue);
+    private static Disposition Read(string reason, bool takesAValue = false, string? requiredValue = null) =>
+        new(true, reason, takesAValue, requiredValue);
 
     private static Disposition Dismissed(string reason, bool takesAValue = false) => new(false, reason, takesAValue);
 
@@ -112,8 +123,8 @@ internal static class DraftProofJob
             ["step:with"] = Dismissed("configures the action a `uses` step runs"),
             ["step:name"] = Dismissed("display only"),
             ["workflow:env"] = Read(
-                "MSBuild imports environment variables as properties, so a name in the selection family "
-                + "set here reaches the runner exactly as the property would"),
+                "MSBuild imports environment variables as properties, so a variable set here reaches "
+                + "the runner as the property of that name would, and is answered in the same table"),
             ["job:env"] = Read("the same route, at job scope"),
             ["step:env"] = Read("the same route, at the scope closest to the command"),
             ["step:timeout-minutes"] = Dismissed("marks the step failed on timeout, which is a red"),
@@ -138,44 +149,144 @@ internal static class DraftProofJob
             ["--configuration"] = Dismissed("chooses the build configuration; it selects no tests", takesAValue: true),
             ["--no-build"] = Dismissed("skips the build; it selects no tests"),
             ["--"] = Read("everything after it is a RunSettings argument, read below"),
+            ["--logger"] = Read(
+                "it names the result file the job then checks, which is how a run that never started is "
+                + "told from one that passed",
+                takesAValue: true),
             [EmptyRunGuardEntry] = Read(
                 "the empty-run guard: a filtering command must carry it set to true, or a selection matching "
                 + "nothing exits zero"),
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>
-    /// Every MSBuild property in the selection family this reader has a reason
-    /// for. Every family property is refused; this supplies the reason for the
-    /// ones that have been looked into, and a family member absent from it is
-    /// refused as unclassified.
+    /// Every name that reaches a build of a draft-reachable project as an
+    /// MSBuild property — set in the project, in a file it implicitly imports,
+    /// or in the environment a draft-reachable command runs under. A name absent
+    /// from this table refuses.
     /// </summary>
     /// <remarks>
-    /// A REASONS table rather than a disposition table, deliberately. The other
-    /// two tables carry a <c>Read</c>/<c>Dismissed</c> flag because the reader
-    /// branches on the name — some keys and arguments genuinely cannot change
-    /// the answer. Here the reader branches on the FAMILY, and every member of
-    /// it is refused, so a per-entry flag would have exactly one value and
-    /// nothing could contradict it. Adding one was tried: the theory holding it
-    /// derived its own cases from the flag under test, so relabelling an entry
-    /// removed the case that would have caught it. An inert flag is the defect
-    /// this pull request spent a round removing; the honest shape here is no
-    /// flag.
+    /// <b>Refuse-by-default over the whole population, not over a family.</b>
+    /// Three rounds of this reading were bounded by a token list —
+    /// <c>RunSettingsFilePath</c>, then <c>VSTest</c> beside it, then
+    /// <c>TestingPlatform</c> beside that — and each bound was defeated by a name
+    /// outside it: a synonym, another runner, and finally
+    /// <c>IsTestProject</c>, which carries none of the tokens and stops the
+    /// runner from starting at all. A token list is a guess about which names
+    /// matter. The population is instead every property these files declare,
+    /// which is finite and small, and each one is answered.
     /// <para>
-    /// The day a family property genuinely cannot reach the selection, it gets a
-    /// permitted set of its own, and the reader branches on membership of THAT —
-    /// a claim with two sides.
+    /// Environment values are in the same table because MSBuild imports the
+    /// environment as properties: a variable named like a property IS that
+    /// property. One population, read from two places.
+    /// </para>
+    /// <para>
+    /// <b>The cost, stated.</b> A property added to the project or to
+    /// <c>src/Directory.Build.props</c> — which every project shares — reddens
+    /// this gate until it is answered here. That is the same contract
+    /// <c>WorkflowCrashDumps.RecognizedKeys</c> holds over workflow keys, and it
+    /// is the price of not guessing which names matter.
     /// </para>
     /// </remarks>
-    public static readonly FrozenDictionary<string, string> RecognizedMsBuildProperties =
-        new Dictionary<string, string>(StringComparer.Ordinal)
+    public static readonly FrozenDictionary<string, Disposition> RecognizedMsBuildProperties =
+        new Dictionary<string, Disposition>(StringComparer.Ordinal)
         {
-            ["RunSettingsFilePath"] =
-                "it names a runsettings file, whose TestCaseFilter is ANDed with --filter",
-            ["VSTestSetting"] =
-                "it is the property the SDK's own test targets read for --settings, so it names a "
-                + "runsettings file by the other documented spelling",
-            ["VSTestTestCaseFilter"] =
-                "it is the property --filter itself maps to, so it narrows the run directly",
+            ["AnalysisLevel"] = Dismissed(
+                "which analyzer rules the COMPILER runs; the runner is downstream of it"),
+            ["AnalysisLevelReliability"] = Dismissed(
+                "which analyzer rules the compiler runs"),
+            ["AnalysisLevelSecurity"] = Dismissed(
+                "which analyzer rules the compiler runs"),
+            ["Authors"] = Dismissed(
+                "packaging metadata; it reaches no runner"),
+            ["CentralPackageVersionOverrideEnabled"] = Dismissed(
+                "whether a project may override a central version"),
+            ["Company"] = Dismissed(
+                "packaging metadata; it reaches no runner"),
+            ["ContinuousIntegrationBuild"] = Dismissed(
+                "makes the build deterministic; it selects nothing"),
+            ["DOTNET_CLI_TELEMETRY_OPTOUT"] = Dismissed(
+                "turns SDK telemetry off"),
+            ["DOTNET_DbgEnableMiniDump"] = Dismissed(
+                "makes the runtime write a crash dump on a native fault"),
+            ["DOTNET_DbgMiniDumpName"] = Dismissed(
+                "where the runtime writes a crash dump"),
+            ["DOTNET_DbgMiniDumpType"] = Dismissed(
+                "which kind of crash dump the runtime writes"),
+            ["DOTNET_NOLOGO"] = Dismissed(
+                "suppresses the SDK banner"),
+            ["EmbedUntrackedSources"] = Dismissed(
+                "what Source Link embeds in the symbols"),
+            ["EnableCodeCoverage"] = Dismissed(
+                "whether coverage is collected during a run; it selects no test"),
+            ["EnableNETAnalyzers"] = Dismissed(
+                "whether the compiler runs analyzers"),
+            ["EnforceCodeStyleInBuild"] = Dismissed(
+                "whether style rules fail the compile"),
+            ["GenerateDocumentationFile"] = Dismissed(
+                "whether the compiler emits an XML doc file"),
+            ["ImplicitUsings"] = Dismissed(
+                "which usings the compiler adds"),
+            ["IncludeSymbols"] = Dismissed(
+                "decides whether a symbol package is produced"),
+            ["IsPackable"] = Dismissed(
+                "decides whether a package is produced, after any test run"),
+            ["LangVersion"] = Dismissed(
+                "which C# version the compiler accepts"),
+            ["MIN_BRANCH_COVERAGE"] = Dismissed(
+                "a threshold another job reads from the environment"),
+            ["MIN_LINE_COVERAGE"] = Dismissed(
+                "a threshold another job reads from the environment"),
+            ["ManagePackageVersionsCentrally"] = Dismissed(
+                "where package versions come from"),
+            ["MinVerTagPrefix"] = Dismissed(
+                "where the version number comes from"),
+            ["NoWarn"] = Dismissed(
+                "which compiler warnings are suppressed"),
+            ["NuGetAudit"] = Dismissed(
+                "whether restore audits packages"),
+            ["NuGetAuditLevel"] = Dismissed(
+                "which advisories the audit reports"),
+            ["NuGetAuditMode"] = Dismissed(
+                "which packages the audit covers"),
+            ["Nullable"] = Dismissed(
+                "the nullable context the compiler uses"),
+            ["PackageLicenseExpression"] = Dismissed(
+                "packaging metadata; it reaches no runner"),
+            ["PackageProjectUrl"] = Dismissed(
+                "packaging metadata; it reaches no runner"),
+            ["PackageRequireLicenseAcceptance"] = Dismissed(
+                "packaging metadata; it reaches no runner"),
+            ["Product"] = Dismissed(
+                "packaging metadata; it reaches no runner"),
+            ["PublishRepositoryUrl"] = Dismissed(
+                "packaging metadata; it reaches no runner"),
+            ["RepositoryType"] = Dismissed(
+                "packaging metadata; it reaches no runner"),
+            ["RepositoryUrl"] = Dismissed(
+                "packaging metadata; it reaches no runner"),
+            ["RootNamespace"] = Dismissed(
+                "the default namespace for new files; it renames no compiled type"),
+            ["SymbolPackageFormat"] = Dismissed(
+                "the symbol package's format"),
+            ["TargetFramework"] = Dismissed(
+                "which framework the assembly is built for; a mismatch fails the build rather than narrowing a run"),
+            ["TreatWarningsAsErrors"] = Dismissed(
+                "whether a compiler warning fails the build; a build that fails runs no tests, which is the safe direction"),
+            ["WarningsNotAsErrors"] = Dismissed(
+                "which warnings are exempt from the above"),
+            ["RunSettingsFilePath"] = Read(
+                "it names a runsettings file, whose TestCaseFilter is ANDed with --filter"),
+            ["TestingPlatformCommandLineArguments"] = Read(
+                "it passes arguments to that runner, a filter among them"),
+            ["TestingPlatformDotnetTestSupport"] = Read(
+                "it switches `dotnet test` onto the other runner, whose arguments this reader does not evaluate"),
+            ["VSTestSetting"] = Read(
+                "it is the property the SDK's own test targets read for --settings, so it names a runsettings file by the other documented spelling"),
+            ["VSTestTestCaseFilter"] = Read(
+                "it is the property --filter itself maps to, so it narrows the run directly"),
+            ["IsTestProject"] = Read(
+                "it decides whether the test SDK runs at all; false leaves `dotnet test` succeeding without running a test",
+                requiredValue: "true"),
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>
@@ -203,33 +314,6 @@ internal static class DraftProofJob
 
     private const string EmptyRunGuardEntry = "runsettings:" + EmptyRunGuard;
 
-    /// <summary>
-    /// The MSBuild property names that can reach a test runner's selection. A
-    /// name carrying any of these tokens belongs to the family, and a family
-    /// member the reasons table has not classified is refused rather than
-    /// credited.
-    /// </summary>
-    /// <remarks>
-    /// <b>Three tokens, one per runner surface.</b> <c>RunSettings</c> and
-    /// <c>VSTest</c> cover the VSTest route — <c>RunSettingsFilePath</c> was
-    /// once the only name spelled here, and <c>VSTestSetting</c> reproduced the
-    /// whole escape one synonym over. <c>TestingPlatform</c> covers the other
-    /// runner: <c>dotnet test</c> switches onto Microsoft.Testing.Platform
-    /// through <c>TestingPlatformDotnetTestSupport</c>, and
-    /// <c>TestingPlatformCommandLineArguments</c> then passes a filter from the
-    /// project file carrying neither VSTest token.
-    /// <para>
-    /// <b>This set is judgement, and it is the load-bearing judgement of the
-    /// whole MSBuild reading.</b> MSBuild has no closed set of property names to
-    /// derive from, so a refuse-by-default over ALL properties would refuse
-    /// every project in the tree. The bound is therefore a token list, and the
-    /// honest statement of it is that a route carrying a filter under a name
-    /// with none of these tokens is outside every reader here.
-    /// </para>
-    /// </remarks>
-    private static readonly Regex SelectionPropertyFamily = new(
-        "RunSettings|VSTest|TestingPlatform", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
     /// <summary>The whole value of a <c>--filter</c> argument this reader evaluates.</summary>
     private static readonly Regex UnderstoodFilter = new(
         @"^FullyQualifiedName~[A-Za-z0-9_.]+$", RegexOptions.Compiled);
@@ -247,7 +331,12 @@ internal static class DraftProofJob
     /// Read separately, a job repointed at another project still answers yes to
     /// a term matched somewhere else in the file.
     /// </remarks>
-    public sealed record Selection(string Workflow, string Job, string Project, string? Term);
+    public sealed record Selection(
+        string Workflow, string Job, string Project, string? Term, string? ResultFile = null);
+
+    /// <summary>The file a <c>--logger trx</c> value names.</summary>
+    private static readonly Regex TrxFileName = new(
+        @"^trx;LogFileName=(?<file>[A-Za-z0-9_.-]+)$", RegexOptions.Compiled);
 
     /// <summary>Everything one pass over a set of workflows concluded.</summary>
     public sealed record Reading(
@@ -326,14 +415,17 @@ internal static class DraftProofJob
 
     /// <summary>
     /// What one MSBuild file says that this reader must not credit: a property
-    /// in the selection family it has not classified, one it has classified as
-    /// reaching the runner, or an <c>Import</c> carrying the question somewhere
-    /// this reader does not follow.
+    /// it has not classified, one it has classified as reaching the runner, or
+    /// an <c>Import</c> or <c>Target</c> carrying the question somewhere this
+    /// reader does not follow.
     /// </summary>
     /// <remarks>
-    /// The file is PARSED rather than searched. A comment mentioning one of
-    /// these words is not a property, and a reader that matched text would
-    /// refuse on prose — this repository already carries such a comment.
+    /// The file is PARSED rather than searched: a comment naming a property is
+    /// prose, and this repository already carries such a comment. Only the
+    /// children of a <c>PropertyGroup</c> are properties; an <c>ItemGroup</c>
+    /// declares no property, and the two elements that could set one somewhere
+    /// this reader does not look — an <c>Import</c> and a <c>Target</c> — are
+    /// refused rather than passed over.
     /// </remarks>
     public static IEnumerable<string> RefusalsInMsBuildFile(string where, string fileName, string xml)
     {
@@ -352,22 +444,59 @@ internal static class DraftProofJob
             if (string.Equals(name, "Import", StringComparison.Ordinal))
             {
                 yield return $"{where} runs a project whose {fileName} carries an `Import`, which this "
-                    + "reader does not follow. A property reaching the runner from the imported file "
-                    + "would arrive unseen.";
+                    + "reader does not follow. A property set in the imported file would arrive unseen.";
                 continue;
             }
 
-            if (!SelectionPropertyFamily.IsMatch(name))
+            if (string.Equals(name, "Target", StringComparison.Ordinal))
+            {
+                yield return $"{where} runs a project whose {fileName} declares a `Target`. A target can "
+                    + "assign a property while the build runs, which this reader does not evaluate.";
+                continue;
+            }
+
+            if (element.Parent?.Name.LocalName != "PropertyGroup")
             {
                 continue;
             }
 
-            yield return RecognizedMsBuildProperties.TryGetValue(name, out var reason)
-                ? $"{where} runs a project whose {fileName} sets `{name}` — {reason}. That selects tests "
-                    + "without appearing on the command line this reader evaluates."
-                : $"{where} runs a project whose {fileName} sets `{name}`, a property in the runsettings "
-                    + "family this reader has never classified. Answer it in "
-                    + "DraftProofJob.RecognizedMsBuildProperties, or move it out of the family.";
+            foreach (var refusal in RefusalsForProperty(
+                name, element.Value, $"{where} runs a project whose {fileName}"))
+            {
+                yield return refusal;
+            }
+        }
+    }
+
+    /// <summary>
+    /// One name that reaches the build as a property, answered against the
+    /// table. A name with no entry refuses; one marked read refuses on presence,
+    /// or on any value but the one it requires.
+    /// </summary>
+    private static IEnumerable<string> RefusalsForProperty(string name, string value, string where)
+    {
+        if (!RecognizedMsBuildProperties.TryGetValue(name, out var disposition))
+        {
+            yield return $"{where} sets `{name}`, which this reader has never classified. Answer it in "
+                + "DraftProofJob.RecognizedMsBuildProperties: say how it reaches what the runner runs, "
+                + "or why it cannot.";
+            yield break;
+        }
+
+        if (!disposition.ReadByTheGate)
+        {
+            yield break;
+        }
+
+        if (disposition.RequiredValue is null)
+        {
+            yield return $"{where} sets `{name}` — {disposition.Reason}. That changes what the runner "
+                + "runs without appearing on the command line this reader evaluates.";
+        }
+        else if (!string.Equals(value.Trim(), disposition.RequiredValue, StringComparison.OrdinalIgnoreCase))
+        {
+            yield return $"{where} sets `{name}` to `{value.Trim()}` rather than "
+                + $"`{disposition.RequiredValue}` — {disposition.Reason}.";
         }
     }
 
@@ -572,14 +701,22 @@ internal static class DraftProofJob
             return;
         }
 
-        foreach (var name in KeysOf(env).Where(name => SelectionPropertyFamily.IsMatch(name)))
+        foreach (var name in KeysOf(env))
         {
-            refusals.Add($"{where} sets `{name}` in {scope}'s environment. MSBuild imports environment "
-                + "variables as properties, so that selects tests without appearing on the command line "
-                + "this reader evaluates"
-                + (RecognizedMsBuildProperties.TryGetValue(name, out var reason) ? " — " + reason + "." : "."));
+            refusals.AddRange(RefusalsForProperty(
+                name, ScalarUnder(env, name), $"{where} sets, in {scope}'s environment, a value that"));
         }
     }
+
+    /// <summary>One environment value, as text.</summary>
+    private static string ScalarUnder(YamlNode? env, string name) =>
+        EnvironmentNamed(env, name) is YamlScalarNode scalar ? scalar.Value ?? string.Empty : string.Empty;
+
+    /// <summary>
+    /// One environment value by name — a DATA lookup, like a job name: the
+    /// variable names are the workflow author's, not a schema's.
+    /// </summary>
+    private static YamlNode? EnvironmentNamed(YamlNode? node, string name) => WorkflowYaml.Child(node, name);
 
     /// <summary>The keys of a mapping, read through the one navigation this reader has.</summary>
     private static IEnumerable<string> KeysOf(YamlNode? node) =>
@@ -703,10 +840,59 @@ internal static class DraftProofJob
 
             foreach (var command in commands)
             {
-                selections.Add(ReadCommand(workflow, name, command, refusals));
+                var selection = ReadCommand(workflow, name, command, refusals);
+                selections.Add(selection);
+                ProofOfTheRun(job, workflow, name, selection, refusals);
             }
         }
     }
+
+    /// <summary>
+    /// Whether anything OUTSIDE the run can say the run happened.
+    /// </summary>
+    /// <remarks>
+    /// Every other shape this reader refuses leaves the test host running and
+    /// the assertions free to speak. This one does not: a project that stops
+    /// being a test project — <c>IsTestProject=false</c> is one spelling, and it
+    /// is not the only one — leaves <c>dotnet test</c> exiting ZERO having
+    /// started no test host at all. <c>TreatNoTestsAsError</c> cannot fire,
+    /// because it is the runner that never starts, and no assertion inside the
+    /// assembly can report it, because the assembly is what did not run. The
+    /// result file, and a later step that insists on finding it, are the only
+    /// evidence the job can hold that is not produced by the thing in question.
+    /// </remarks>
+    private static void ProofOfTheRun(
+        YamlNode job, string workflow, string name, Selection selection, List<string> refusals)
+    {
+        if (selection.ResultFile is not { } file)
+        {
+            refusals.Add(
+                $"  {workflow}: job '{name}' runs `dotnet test` without a `--logger trx;LogFileName=…` "
+                + "result file. A run that never starts exits zero, and nothing inside the assembly can "
+                + "say so, because the assembly is what did not run.");
+            return;
+        }
+
+        if (!ReadsFile(job, file))
+        {
+            refusals.Add(
+                $"  {workflow}: job '{name}' writes its results to `{file}`, and no other step of the "
+                + "job reads that file. The file only becomes evidence when a step fails for its "
+                + "absence; unread, it leaves the job green over a run that never started.");
+        }
+    }
+
+    /// <summary>
+    /// Whether some step of the same job that is not itself the test command
+    /// names this file — which is how the job asks whether the run happened.
+    /// </summary>
+    private static bool ReadsFile(YamlNode job, string file) =>
+        ((JobValue(job, "steps") as YamlSequenceNode)?.Children ?? [])
+            .Select(step => (StepValue(step, "run") as YamlScalarNode)?.Value)
+            .Where(run => run is not null)
+            .SelectMany(run => ShellScript.Commands(run!))
+            .Any(line => !RunsDotnetTest(ShellScript.Words(line))
+                && line.Contains(file, StringComparison.Ordinal));
 
     private static string SkippableTestStep(string workflow, string job, string key) =>
         $"  {workflow}: the step of job '{job}' that runs `dotnet test` carries `{key}`, so the job can "
@@ -746,6 +932,7 @@ internal static class DraftProofJob
         string? project = null;
         string? term = null;
         string? guard = null;
+        string? resultFile = null;
         var afterSeparator = false;
 
         for (var index = 0; index < arguments.Count; index++)
@@ -816,6 +1003,23 @@ internal static class DraftProofJob
 
             var value = arguments[++index];
 
+            if (word == "--logger")
+            {
+                if (TrxFileName.Match(value) is { Success: true } logger)
+                {
+                    resultFile = logger.Groups["file"].Value;
+                }
+                else
+                {
+                    refusals.Add(
+                        $"{where} logs with `{value}`, which this reader cannot read as a trx file name. "
+                        + "The job establishes that its run happened by finding that file, so a logger "
+                        + "spelling this reader cannot name is a proof it cannot check.");
+                }
+
+                continue;
+            }
+
             if (word == "--filter")
             {
                 if (!UnderstoodFilter.IsMatch(value))
@@ -851,7 +1055,7 @@ internal static class DraftProofJob
                 + "having run no test at all.");
         }
 
-        return new Selection(workflow, name, project ?? string.Empty, term);
+        return new Selection(workflow, name, project ?? string.Empty, term, resultFile);
     }
 
     // ---- the guard grammar --------------------------------------------------
