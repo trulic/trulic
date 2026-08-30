@@ -339,7 +339,7 @@ public class WorkflowCrashDumpTests
     /// The membership pin. This class holds a claim about a workflow file, so
     /// it belongs in the one job a draft pull request runs — and it says so
     /// against the committed filter rather than trusting its own name, because
-    /// a rename would otherwise drop it out of the required check in silence.
+    /// a rename would otherwise drop it out of that job in silence.
     /// </summary>
     [Fact]
     public void ThisGate_IsSelectedByTheJobThatRunsOnADraft() =>

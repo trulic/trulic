@@ -49,7 +49,7 @@ public class WorkflowMutationHonestyTests
     private const string HeredocClose = "PY";
 
     /// <summary>
-    /// A script that hangs would wedge the one required check carrying no draft
+    /// A script that hangs would wedge the one job that runs with no draft
     /// guard, rather than failing it. Generous, because the bound exists to turn
     /// a hang into a failure and not to measure anything.
     /// </summary>
@@ -99,7 +99,7 @@ public class WorkflowMutationHonestyTests
     /// The membership pin. This class holds a claim about a workflow file, so
     /// it belongs in the one job a draft pull request runs — and it says so
     /// against the committed filter rather than trusting its own name, because
-    /// a rename would otherwise drop it out of the required check in silence.
+    /// a rename would otherwise drop it out of that job in silence.
     /// </summary>
     [Fact]
     public void ThisGate_IsSelectedByTheJobThatRunsOnADraft() =>
@@ -506,7 +506,7 @@ public class WorkflowMutationHonestyTests
                 process.Kill(entireProcessTree: true);
                 Assert.Fail(
                     "The aggregate script did not finish within " + ScriptTimeout.TotalSeconds
-                    + "s. This class runs in the required check that carries no draft guard, so a "
+                    + "s. This class runs in the job that carries no draft guard, so a "
                     + "hang there wedges every pull request instead of failing one.");
             }
 

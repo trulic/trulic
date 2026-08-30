@@ -613,13 +613,22 @@ jobs:
   #
   # The filter is a SUBSTRING over the fully-qualified name, and the namespace
   # in front of it is what anchors it to a CLASS: the term can only land where
-  # the namespace ends, so it selects a class whose own name begins with
-  # Workflow and never a method whose name carries the word. Membership is a
-  # class's, entire — a method can no longer enter without its siblings, nor
-  # leave without them, which is the rename that used to take a claim out of
-  # this job while every suite stayed green. WorkflowDraftGateTests holds both
-  # halves against this line: that the anchor selects the class holding it, and
-  # that no test in the assembly enters by anything but its class name.
+  # the namespace ends, so no method name can complete it. Membership is a
+  # class's, entire — a method can no longer enter without its siblings, which
+  # is the rename that used to take a claim out of this job while every suite
+  # stayed green. A class renamed out of the convention still leaves whole, and
+  # is caught in `suites` rather than here.
+  #
+  # It is a namespace PREFIX, not a class-name match: a class under a nested
+  # namespace carrying the term is selected too, whatever it is called. That
+  # direction only adds, and every class the term selects must pin its own
+  # membership, so one arriving that way is named rather than blessed.
+  #
+  # WorkflowDraftGateTests holds this line, and the two other readings a draft
+  # head rests on beside it: the job guards, and the `needs` closure. Each
+  # refuses a shape it has not proven it reads rather than reading it partially
+  # — an exclusion clause beside the anchor, or a one-line `needs:`, would
+  # otherwise take this job's whole result out with nothing red.
   workflow-gates:
     runs-on: ubuntu-latest
 

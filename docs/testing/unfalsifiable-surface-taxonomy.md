@@ -111,10 +111,12 @@ plus any command naming the tool by package or bare suffix — so moving the run
 behind a wrapper script fails loudly, and a second step running one beside it is
 outside the reading. That class is named so that a job which runs on a
 draft pull request selects it, and `WorkflowDraftGateTests` owns which jobs
-those are: the set is derived from `dotnet-tests.yml` rather than named, a guard
-the reader cannot classify fails rather than counting as one that runs, and the
-filter is read from inside those jobs. So this decision is the part of the
-taxonomy that holds on every push, and a draft guard added to the job holding it
+those are: the set is derived over every workflow that a pull request triggers,
+rather than named, and each of the three readings it rests on — the job guards,
+the `needs` closure, and the test filter the job's own step passes — refuses a
+shape it has not proven it reads rather than reading it partially. So this
+decision is the part of the taxonomy that holds on every push, and a draft
+guard, a one-line dependency, or an exclusion clause added to the job holding it
 fails by name.
 
 The reason is that the score does not measure what a threshold on it would
@@ -146,15 +148,19 @@ the same commit as the gate. The mutation answer is held by
 and the workflow half is asserted to have EXECUTED, because every Stryker
 argument the weekly run passes arrives through a matrix reference and a reader
 that never expands one reports on an empty command line. That class also pins
-its own membership of the draft-proof CI job, and every other class the job must
-run pins its own the same way, against a filter anchored to a class name — so
-neither a rename nor a new draft guard can drop one out in silence, and
-`WorkflowDraftGateTests` re-takes over the whole assembly that nothing enters
-that job by a METHOD name, which is how a claim used to leave it on a rename
-with every suite still green. That class holds the other half of the same
-mitigation too: a guarded job is skipped on a draft and counts as green, so the
-trigger list must keep the event that ends the draft, and dropping it is the one
-trigger edit that fails open. Every test type named
+its own membership of the draft-proof CI job, against a filter anchored to a
+namespace prefix, so neither a rename nor a new draft guard can drop it out in
+silence. That every OTHER selected class does the same is derived rather than
+remembered: `WorkflowDraftGateTests` crosses the committed filter with the
+assembly and names a selected class carrying no pin, and re-takes over the whole
+assembly that nothing enters that job by a METHOD name — which is how a claim
+used to leave it on a rename with every suite still green. That class holds the
+other half of the same mitigation too: a guarded job is skipped on a draft, so
+the trigger list must keep the event that ends the draft. What no offline test
+can take is what a merge then DOES with those checks, and which of them a
+ruleset requires; that class's `What it does not hold` states each such fact
+beside the half of it the workflows do supply, rather than reasoning from it.
+Every test type named
 anywhere in this file resolves to a type the projects compile
 (`CitationIntegrityTests.EveryCitedTestTypeExists`), so a mechanism cited here
 cannot be renamed away.

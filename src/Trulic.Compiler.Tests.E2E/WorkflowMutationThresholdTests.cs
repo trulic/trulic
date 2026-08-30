@@ -16,12 +16,13 @@ namespace Trulic.Compiler.Tests.E2E;
 ///
 /// <para><b>Why this class is not in the taxonomy's own gate.</b> Its name
 /// begins with <c>Workflow</c>, which is what <c>workflow-gates</c> selects on, and
-/// that job is the only one in <c>dotnet-tests.yml</c> with no draft guard. A
+/// that job is the only one any pull-request workflow lets a draft reach
+/// (<see cref="WorkflowDraftGateTests.ExactlyOneJob_RunsOnADraftPullRequest"/>). A
 /// claim about a workflow file belongs in the job that runs on every push, and
 /// #873 set the precedent by naming <see cref="WorkflowMutationHonestyTests"/>
 /// into the same convention. <see cref="ThisGate_IsSelectedByTheJobThatRunsOnADraft"/>
 /// holds the membership against the committed filter rather than trusting the
-/// name, because a rename would otherwise drop this out of the required check
+/// name, because a rename would otherwise drop this out of that job
 /// in silence — a member leaving a population without failing, which is the
 /// shape the taxonomy is about.</para>
 /// </summary>
@@ -50,7 +51,7 @@ public class WorkflowMutationThresholdTests
     /// <summary>
     /// The membership pin. Both halves of "selected by" — the filter read from
     /// the committed workflow, and the assembly that job runs it against — live
-    /// in <see cref="DraftProofJob"/>, because every class the required check
+    /// in <see cref="DraftProofJob"/>, because every class that job
     /// must run asks the same question about itself and three readers would give
     /// three answers.
     /// </summary>
