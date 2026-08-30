@@ -37,10 +37,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>needs</c> and no skippable test step, and that every other job does
 /// (<see cref="ThisGate_IsSelectedByTheJobThatRunsOnADraft"/>).</item>
 /// </list>
-/// One surface more, and it is not GitHub's: a project can name a
-/// <c>.runsettings</c> through <c>RunSettingsFilePath</c> in its own MSBuild
-/// file, which reaches the runner without appearing on any command line. Every
-/// reader here reads workflows, so that route is outside all of them.
+/// A runsettings file reaching the runner through the project rather than the
+/// command line is NOT on this list, because it is now read: a project naming
+/// one through <c>RunSettingsFilePath</c> is refused, and so is every
+/// <c>Directory.Build.props</c> above it up to the repository root. What stays
+/// outside is an import chain reaching further than that, or a property
+/// arriving under a name this reader does not spell.
 /// <c>WorkflowMutationHonestyTests</c> states its GitHub-owned facts the same
 /// way.</para>
 /// </summary>
@@ -209,12 +211,14 @@ public class WorkflowDraftGateTests
     /// <summary>
     /// The read set is exactly this. A table that grew silently would refuse
     /// less each time it grew, and a refusal that refuses nothing passes
-    /// whatever it is handed.
+    /// whatever it is handed. Adding an entry is the deliberate act the reader
+    /// asks for; this is where it is made deliberate.
     /// </summary>
     /// <remarks>
-    /// Both halves are pinned. Whether an entry is READ is as much the contract
-    /// as whether it is present: marking a key read exempts it from the
-    /// staleness guard below, and moves it from "cannot matter" to "is read".
+    /// Membership only. Which entries are READ is not restated here — a mirror
+    /// of the table beside the table is one claim copied twice, and flipping
+    /// both together leaves it green. That half is derived from the reader's own
+    /// IL by <see cref="EveryDisposition_MatchesWhatTheReaderActuallyReads"/>.
     /// </remarks>
     [Fact]
     public void TheReadSet_IsExactly()
@@ -222,16 +226,10 @@ public class WorkflowDraftGateTests
         string[] keys =
         [
             "job:defaults", "job:if", "job:needs", "job:runs-on", "job:steps", "job:strategy",
-            "step:env", "step:if", "step:name", "step:run", "step:timeout-minutes", "step:uses",
-            "step:with",
+            "on:pull_request", "pull_request:types",
+            "step:continue-on-error", "step:env", "step:if", "step:name", "step:run",
+            "step:timeout-minutes", "step:uses", "step:with",
             "workflow:concurrency", "workflow:env", "workflow:jobs", "workflow:name", "workflow:on",
-        ];
-
-        string[] read =
-        [
-            "job:defaults", "job:if", "job:needs", "job:steps",
-            "step:if", "step:run",
-            "workflow:jobs", "workflow:on",
         ];
 
         string[] arguments =
@@ -242,15 +240,152 @@ public class WorkflowDraftGateTests
 
         Assert.Equal(keys, DraftProofJob.RecognizedKeys.Keys.OrderBy(key => key, StringComparer.Ordinal));
         Assert.Equal(
-            read,
-            DraftProofJob.RecognizedKeys.Where(entry => entry.Value.ReadByTheGate)
-                .Select(entry => entry.Key).OrderBy(key => key, StringComparer.Ordinal));
-        Assert.Equal(
             arguments,
             DraftProofJob.RecognizedArguments.Keys.OrderBy(key => key, StringComparer.Ordinal));
     }
 
-    /// <summary>Every entry names a surface this reader meets and gives a reason.</summary>
+    /// <summary>
+    /// <c>ReadByTheGate</c> is a claim about the reader, and this is the side
+    /// that can contradict it: the names <see cref="DraftProofJob"/> loads in its
+    /// own IL.
+    /// </summary>
+    /// <remarks>
+    /// Without this the flag is inert. It stores a boolean nothing branches on,
+    /// and its only other reader was a literal beside the table — so relabelling
+    /// <c>job:if</c>, the most load-bearing key there is, to <c>Dismissed</c> and
+    /// updating the copy left the whole suite green. A table checked against a
+    /// copy of itself is the shape this pull request exists to remove, sitting
+    /// inside the fix for it.
+    /// <para>
+    /// Both directions are held. A key marked read that the reader never names
+    /// is a claim about code that does not exist; a key marked dismissed that it
+    /// does name carries a reason written for a key the reader is acting on.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void EveryDisposition_MatchesWhatTheReaderActuallyReads()
+    {
+        var named = NamesTheReaderLoads();
+
+        Assert.True(named.Count > 0, "The reader loads no string at all, so the comparison below is empty.");
+
+        var claimedRead = DraftProofJob.RecognizedKeys
+            .Where(entry => entry.Value.ReadByTheGate)
+            .Select(entry => entry.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var actuallyRead = KeysTheReaderAsksFor();
+
+        Assert.True(
+            claimedRead.SetEquals(actuallyRead),
+            "The key dispositions disagree with the reader's own IL.\n"
+            + "  marked read but never asked for: "
+            + Show(claimedRead.Except(actuallyRead, StringComparer.Ordinal))
+            + "\n  asked for but marked dismissed: "
+            + Show(actuallyRead.Except(claimedRead, StringComparer.Ordinal))
+            + "\nA dismissal says the key cannot change the answer, so the reader must not be asking "
+            + "for it; a read says it does, so the reader must be.");
+
+        var claimedArguments = DraftProofJob.RecognizedArguments
+            .Where(entry => entry.Value.ReadByTheGate)
+            .Select(entry => entry.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+        // An argument is read when the reader compares a command word against
+        // its name — the option itself, or the key of a RunSettings assignment.
+        var actuallyReadArguments = DraftProofJob.RecognizedArguments
+            .Select(entry => entry.Key)
+            .Where(key => named.Contains(Bare(key)))
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.True(
+            claimedArguments.SetEquals(actuallyReadArguments),
+            "The argument dispositions disagree with the reader's own IL.\n"
+            + "  marked read but never named: "
+            + Show(claimedArguments.Except(actuallyReadArguments, StringComparer.Ordinal))
+            + "\n  named but marked dismissed: "
+            + Show(actuallyReadArguments.Except(claimedArguments, StringComparer.Ordinal)));
+    }
+
+    private static string Bare(string key) => key[(key.IndexOf(':', StringComparison.Ordinal) + 1)..];
+
+    /// <summary>
+    /// Every <c>&lt;surface&gt;:&lt;key&gt;</c> pair the reader asks the YAML
+    /// for, read out of its own IL.
+    /// </summary>
+    /// <remarks>
+    /// The surface comes from the accessor's NAME — <c>JobValue</c> asks a job,
+    /// <c>StepValue</c> asks a step — because a receiver's type cannot say which
+    /// surface it is. That name-to-surface step is a spelling rule applied to
+    /// every accessor alike, not a list of which keys are read, which is the
+    /// claim under test.
+    /// </remarks>
+    private static HashSet<string> KeysTheReaderAsksFor()
+    {
+        var asked = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var method in IlProbe.DeclaredMethodsDeep(typeof(DraftProofJob)))
+        {
+            foreach (var (callee, argument) in IlProbe.LiteralArgumentsToCalls(
+                method,
+                target => target.DeclaringType == typeof(DraftProofJob)
+                    && target.Name.EndsWith("Value", StringComparison.Ordinal)))
+            {
+                asked.Add(Surface(callee[..^"Value".Length]) + ":" + argument);
+            }
+        }
+
+        return asked;
+    }
+
+    /// <summary>An accessor's surface, spelled the way a workflow spells it.</summary>
+    private static string Surface(string accessor) =>
+        Regex.Replace(accessor, "(?<!^)([A-Z])", "_$1").ToLowerInvariant();
+
+    private static string Show(IEnumerable<string> names)
+    {
+        var listed = names.OrderBy(name => name, StringComparer.Ordinal).ToList();
+        return listed.Count == 0 ? "(none)" : string.Join(", ", listed);
+    }
+
+    /// <summary>
+    /// Every string <see cref="DraftProofJob"/> loads while READING, its iterator
+    /// state machines and lambda closures included — a reader that moved a key
+    /// name into a loop would otherwise stop naming it.
+    /// </summary>
+    /// <remarks>
+    /// The type initialiser is excluded, and that exclusion is what keeps this
+    /// from being circular: a dictionary literal loads every one of its own keys
+    /// with <c>ldstr</c>, so counting it would derive the table from the table
+    /// and every entry would look read. What is left is the names the reading
+    /// code itself mentions.
+    /// </remarks>
+    private static HashSet<string> NamesTheReaderLoads()
+    {
+        var named = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var method in IlProbe.DeclaredMethodsDeep(typeof(DraftProofJob))
+            .Where(method => method is not ConstructorInfo))
+        {
+            named.UnionWith(IlProbe.LoadedStrings(method));
+        }
+
+        return named;
+    }
+
+    /// <summary>
+    /// Every entry names a surface this reader meets, and its reason says
+    /// something rather than merely existing.
+    /// </summary>
+    /// <remarks>
+    /// A pin that asks for prose is satisfied by prose, so this holds only the
+    /// two things about a reason that are checkable: that it is a sentence
+    /// rather than a token, and that it is not the key repeated back. What the
+    /// reason CLAIMS — that a dismissed key cannot change the answer — is not
+    /// gated here and cannot be; what is gated is that the claim matches the
+    /// reader's behaviour, and
+    /// <see cref="EveryDisposition_MatchesWhatTheReaderActuallyReads"/> is where.
+    /// </remarks>
     [Fact]
     public void EveryEntryInTheReadSet_NamesASurfaceAndAnswers()
     {
@@ -258,16 +393,45 @@ public class WorkflowDraftGateTests
         {
             Assert.True(
                 key.StartsWith("workflow:", StringComparison.Ordinal)
+                || key.StartsWith("on:", StringComparison.Ordinal)
+                || key.StartsWith("pull_request:", StringComparison.Ordinal)
                 || key.StartsWith("job:", StringComparison.Ordinal)
                 || key.StartsWith("step:", StringComparison.Ordinal),
                 key + " names no surface this reader reads.");
-            Assert.False(string.IsNullOrWhiteSpace(disposition.Reason), key + " carries no reason.");
+
+            AssertAnswers(key, disposition.Reason);
         }
 
         foreach (var (key, disposition) in DraftProofJob.RecognizedArguments)
         {
-            Assert.False(string.IsNullOrWhiteSpace(disposition.Reason), key + " carries no reason.");
+            AssertAnswers(key, disposition.Reason);
         }
+    }
+
+    /// <summary>
+    /// A reason must say something other than the key's own name. Nothing more
+    /// is checked, and the boundary is deliberate.
+    /// </summary>
+    /// <remarks>
+    /// Length is not the axis. <c>display only</c> is a complete and honest
+    /// dismissal — it is what the sibling table says about the same key — and a
+    /// floor that forced it to be padded would buy worse prose and no gate. What
+    /// a reason CLAIMS is not checkable from here at all. What is checkable is
+    /// whether the claim matches the reader, and that is held against the IL by
+    /// <see cref="EveryDisposition_MatchesWhatTheReaderActuallyReads"/>: a
+    /// dismissal on a key the reader names fails there, however well the
+    /// sentence reads.
+    /// </remarks>
+    private static void AssertAnswers(string key, string reason)
+    {
+        Assert.False(
+            string.IsNullOrWhiteSpace(reason),
+            $"'{key}' carries no reason. Say what this reader does about it, or why it cannot change "
+            + "which jobs a draft runs or what they select.");
+
+        Assert.False(
+            reason.Trim().Trim('.').Equals(Bare(key), StringComparison.OrdinalIgnoreCase),
+            $"'{key}' answers with its own name, which says nothing.");
     }
 
     // ---- the guard grammar --------------------------------------------------
@@ -296,6 +460,34 @@ public class WorkflowDraftGateTests
         Assert.Equal(new DraftProofJob.Clause(onDraft, onReady, continues), clause!.Value);
     }
 
+    /// <summary>
+    /// What each cell of the grammar MEANS, written out rather than computed.
+    /// </summary>
+    /// <remarks>
+    /// The axis is derived and the expectation is stated, which is the only
+    /// split that can fail: computing the expectation from the same formula the
+    /// reader uses gives two copies of one belief, and a conceptual error moves
+    /// both together. A cell the axis produces with no entry here fails as a
+    /// missing expectation, so a new operator cannot be classified by whatever
+    /// the arm happens to do.
+    /// </remarks>
+    private static readonly Dictionary<string, (bool OnDraft, bool OnReady)> GuardMeanings = new(StringComparer.Ordinal)
+    {
+        // A guard says which heads the job RUNS on. `draft == false` is the
+        // ordinary draft guard: ready only. Its negation runs on drafts only.
+        ["github.event.pull_request.draft == false"] = (false, true),
+        ["github.event.pull_request.draft != false"] = (true, false),
+        ["github.event.pull_request.draft == true"] = (true, false),
+        ["github.event.pull_request.draft != true"] = (false, true),
+
+        // An event test cannot separate a draft head from a ready one: both are
+        // `pull_request`. It answers the same for either.
+        ["github.event_name == 'pull_request'"] = (true, true),
+        ["github.event_name != 'pull_request'"] = (false, false),
+        ["github.event_name == 'push'"] = (false, false),
+        ["github.event_name != 'push'"] = (true, true),
+    };
+
     public static TheoryData<string, bool, bool, bool> GuardGrammarCells()
     {
         var data = new TheoryData<string, bool, bool, bool>();
@@ -309,8 +501,8 @@ public class WorkflowDraftGateTests
         {
             foreach (var value in Alternatives(DraftProofJob.DraftTest, "value"))
             {
-                var wantsDraft = (value == "true") == (op == "==");
-                data.Add($"github.event.pull_request.draft {op} {value}", wantsDraft, !wantsDraft, false);
+                var cell = Stated($"github.event.pull_request.draft {op} {value}");
+                data.Add(cell.Conjunct, cell.OnDraft, cell.OnReady, cell.Continues);
             }
         }
 
@@ -321,12 +513,25 @@ public class WorkflowDraftGateTests
         {
             foreach (var name in new[] { "pull_request", "push" })
             {
-                var wanted = (name == "pull_request") == (op == "==");
-                data.Add($"github.event_name {op} '{name}'", wanted, wanted, false);
+                var cell = Stated($"github.event_name {op} '{name}'");
+                data.Add(cell.Conjunct, cell.OnDraft, cell.OnReady, cell.Continues);
             }
         }
 
         return data;
+    }
+
+    /// <summary>One derived cell, crossed with what this file says it means.</summary>
+    private static (string Conjunct, bool OnDraft, bool OnReady, bool Continues) Stated(string conjunct)
+    {
+        Assert.True(
+            GuardMeanings.ContainsKey(conjunct),
+            $"The grammar accepts `{conjunct}` and nothing here says what it means. A new operator or "
+            + "value in the reader's patterns adds cells; state each one in GuardMeanings rather than "
+            + "letting the arm that happens to match decide.");
+
+        var (onDraft, onReady) = GuardMeanings[conjunct];
+        return (conjunct, onDraft, onReady, false);
     }
 
     /// <summary>
@@ -493,10 +698,12 @@ public class WorkflowDraftGateTests
               gate:
                 runs-on: ubuntu-latest
                 steps:
-                  - run: dotnet test src/Some.Tests/Some.Tests.csproj {argument} --filter 'FullyQualifiedName~X'
+                  - run: dotnet test src/Some.Tests/Some.Tests.csproj {argument} --filter 'FullyQualifiedName~X' -- RunConfiguration.TreatNoTestsAsError=true
             """)]);
 
-        Assert.NotEmpty(reading.Refusals);
+        Assert.Contains(
+            reading.Refusals,
+            refusal => refusal.Contains($"passes `{argument.Split(' ')[0]}`", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -505,9 +712,9 @@ public class WorkflowDraftGateTests
     /// make impossible.
     /// </summary>
     [Theory]
-    [InlineData("    if: github.event.pull_request.draft == false\n")]
-    [InlineData("    continue-on-error: true\n")]
-    public void ATestStepThatCanBeSkippedOrTolerated_Refuses(string key)
+    [InlineData("if", "if: github.event.pull_request.draft == false")]
+    [InlineData("continue-on-error", "continue-on-error: true")]
+    public void ATestStepThatCanBeSkippedOrTolerated_Refuses(string key, string line)
     {
         var reading = DraftProofJob.Of([("probe.yml", $"""
             on:
@@ -518,10 +725,93 @@ public class WorkflowDraftGateTests
                 runs-on: ubuntu-latest
                 steps:
                   - name: Gates
-            {key}        run: dotnet test src/Some.Tests/Some.Tests.csproj --filter 'FullyQualifiedName~X'
+                    {line}
+                    run: dotnet test src/Some.Tests/Some.Tests.csproj --filter 'FullyQualifiedName~X' -- RunConfiguration.TreatNoTestsAsError=true
             """)]);
 
-        Assert.NotEmpty(reading.Refusals);
+        Assert.DoesNotContain(
+            reading.Refusals,
+            refusal => refusal.Contains("cannot be read as YAML", StringComparison.Ordinal));
+
+        Assert.Contains(
+            reading.Refusals,
+            refusal => refusal.Contains($"carries `{key}`", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A line that NAMES the test command without running it is refused rather
+    /// than ignored: <c>echo dotnet test …</c> carries the same words and runs
+    /// nothing, and crediting its project and filter reports on a selection that
+    /// never happens.
+    /// </summary>
+    [Fact]
+    public void ACommandThatOnlyNamesDotnetTest_Refuses()
+    {
+        var reading = DraftProofJob.Of([("probe.yml", """
+            on:
+              pull_request:
+                types: [opened, synchronize, ready_for_review]
+            jobs:
+              gate:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo dotnet test src/Some.Tests/Some.Tests.csproj --filter 'FullyQualifiedName~X'
+            """)]);
+
+        Assert.Contains(
+            reading.Refusals,
+            refusal => refusal.Contains("cannot say executes it", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A command that narrows the selection must also carry the guard that makes
+    /// an empty selection fail, or a filter matching nothing exits zero and the
+    /// job reports green having run no test at all.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData(" -- RunConfiguration.TreatNoTestsAsError=false")]
+    public void AFilteringCommandWithoutTheEmptyRunGuard_Refuses(string tail)
+    {
+        var reading = DraftProofJob.Of([("probe.yml", $"""
+            on:
+              pull_request:
+                types: [opened, synchronize, ready_for_review]
+            jobs:
+              gate:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: dotnet test src/Some.Tests/Some.Tests.csproj --filter 'FullyQualifiedName~X'{tail}
+            """)]);
+
+        Assert.Contains(
+            reading.Refusals,
+            refusal => refusal.Contains("would then exit zero", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// <c>on: pull_request</c> and <c>on: [push, pull_request]</c> are legal and
+    /// name the trigger with no mapping to look under. Reading them as "no
+    /// pull_request trigger" would drop a whole workflow out of the population in
+    /// silence, which is the one direction that cannot be allowed to be quiet.
+    /// </summary>
+    [Theory]
+    [InlineData("on: pull_request")]
+    [InlineData("on: [push, pull_request]")]
+    public void ATriggerWrittenWithoutAMapping_Refuses(string trigger)
+    {
+        var reading = DraftProofJob.Of([("probe.yml", $"""
+            {trigger}
+            jobs:
+              gate:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo gate
+            """)]);
+
+        Assert.Contains(
+            reading.Refusals,
+            refusal => refusal.Contains("rather than a mapping", StringComparison.Ordinal));
     }
 
     // ---- the readings the whole file rests on -------------------------------
@@ -658,7 +948,8 @@ public class WorkflowDraftGateTests
     /// </summary>
     private static string SyntheticWorkflow(string surface, string key)
     {
-        var command = "dotnet test src/Some.Tests/Some.Tests.csproj --filter 'FullyQualifiedName~X'";
+        var command = "dotnet test src/Some.Tests/Some.Tests.csproj --filter 'FullyQualifiedName~X'"
+            + " -- RunConfiguration.TreatNoTestsAsError=true";
 
         return surface == "job"
             ? $"""

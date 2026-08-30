@@ -76,8 +76,12 @@ internal static class DraftProofJob
     public static readonly FrozenDictionary<string, Disposition> RecognizedKeys =
         new Dictionary<string, Disposition>(StringComparer.Ordinal)
         {
-            ["workflow:on"] = Read("the pull_request trigger and its types decide whether a draft reaches this file at all"),
-            ["workflow:jobs"] = Read("the jobs are the subject"),
+            ["workflow:on"] = Read("the triggers decide whether a draft reaches this file at all"),
+            ["workflow:jobs"] = Read("the jobs it declares are what this reader classifies"),
+            ["on:pull_request"] = Read("the only trigger a draft pull request can fire"),
+            ["pull_request:types"] = Read(
+                "the events listed decide whether a pushed draft head reaches this file, and whether the "
+                + "head that ends the draft produces a run at all"),
             ["workflow:name"] = Dismissed("display only"),
             ["workflow:concurrency"] = Dismissed(
                 "cancels a superseded run of the same ref; it cannot change which jobs THIS run contains"),
@@ -93,6 +97,9 @@ internal static class DraftProofJob
             ["job:defaults"] = Read("refused on a draft-reachable job, because a default shell or directory moves what its command means"),
             ["step:run"] = Read("the command"),
             ["step:if"] = Read("refused on a step that runs the tests: the job stays green with the step skipped"),
+            ["step:continue-on-error"] = Read(
+                "refused on a step that runs the tests: a tolerated failure is a skipped result wearing "
+                + "another hat, and the job concludes green either way"),
             ["step:uses"] = Dismissed(
                 "runs an action rather than a shell command, so it yields no command to credit"),
             ["step:with"] = Dismissed("configures the action a `uses` step runs"),
@@ -121,8 +128,9 @@ internal static class DraftProofJob
             ["--configuration"] = Dismissed("chooses the build configuration; it selects no tests", takesAValue: true),
             ["--no-build"] = Dismissed("skips the build; it selects no tests"),
             ["--"] = Read("everything after it is a RunSettings argument, read below"),
-            ["runsettings:RunConfiguration.TreatNoTestsAsError"] = Read(
-                "the empty-run guard: it makes a filter matching nothing fail the job"),
+            [EmptyRunGuardEntry] = Read(
+                "the empty-run guard: a filtering command must carry it set to true, or a selection matching "
+                + "nothing exits zero"),
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>
@@ -140,6 +148,15 @@ internal static class DraftProofJob
     /// <summary>A test of the event that started the run.</summary>
     public static readonly Regex EventNameTest = new(
         @"^github\.event_name (?<op>==|!=) '(?<event>[A-Za-z_]+)'$", RegexOptions.Compiled);
+
+    /// <summary>The RunSettings key that makes an empty selection fail the run.</summary>
+    private const string EmptyRunGuard = "RunConfiguration.TreatNoTestsAsError";
+
+    private const string EmptyRunGuardEntry = "runsettings:" + EmptyRunGuard;
+
+    /// <summary>An MSBuild property naming a runsettings file.</summary>
+    private static readonly Regex RunSettingsProperty = new(
+        @"<RunSettingsFilePath\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>The whole value of a <c>--filter</c> argument this reader evaluates.</summary>
     private static readonly Regex UnderstoodFilter = new(
@@ -181,8 +198,78 @@ internal static class DraftProofJob
     /// one population, with the narrower one making the claim — which is the
     /// defect <see cref="WorkflowYaml"/> exists to prevent.
     /// </remarks>
-    public static Reading Committed() =>
-        Of(WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot()));
+    public static Reading Committed()
+    {
+        var reading = Of(WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot()));
+        var refusals = reading.Refusals.ToList();
+
+        foreach (var selection in reading.Selections.Where(selection => selection.Project.Length > 0))
+        {
+            refusals.AddRange(RunSettingsNamedByTheProject(selection));
+        }
+
+        return reading with { Refusals = refusals };
+    }
+
+    /// <summary>
+    /// The second route a runsettings file takes to the runner: named by the
+    /// project rather than on the command line.
+    /// </summary>
+    /// <remarks>
+    /// <c>--settings</c> is refused on argv, and a runsettings <c>TestCaseFilter</c>
+    /// is ANDed with <c>--filter</c> — so a project that names one through
+    /// MSBuild removes tests from this job with the committed command line
+    /// untouched. Measured: the gate class leaves the job entirely and executes
+    /// nowhere, everything green. Nothing in the tree sets it today, so this is
+    /// inert on arrival, which is the point.
+    /// <para>
+    /// The bound: the project file and every <c>Directory.Build.props</c> from
+    /// its directory up to the repository root. An import chain reaching further
+    /// than that is not followed, and a property set by a name this reader does
+    /// not spell is not seen — this refuses the spelling MSBuild documents, not
+    /// every way a property can arrive.
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<string> RunSettingsNamedByTheProject(Selection selection)
+    {
+        var root = GoldenFile.RepoRoot();
+        var project = Path.Combine(root, selection.Project.Replace('/', Path.DirectorySeparatorChar));
+
+        if (!File.Exists(project))
+        {
+            yield return $"  {selection.Workflow}: job '{selection.Job}' runs `{selection.Project}`, which "
+                + "this repository does not contain, so what it configures is not read.";
+            yield break;
+        }
+
+        foreach (var file in MsBuildFilesFor(project, root))
+        {
+            if (RunSettingsProperty.IsMatch(File.ReadAllText(file)))
+            {
+                yield return $"  {selection.Workflow}: job '{selection.Job}' runs a project whose "
+                    + Path.GetFileName(file) + " sets `RunSettingsFilePath`. A runsettings TestCaseFilter "
+                    + "is ANDed with --filter, so that file selects tests without appearing on the "
+                    + "command line this reader evaluates.";
+            }
+        }
+    }
+
+    /// <summary>The project, and the directory properties every build of it imports.</summary>
+    private static IEnumerable<string> MsBuildFilesFor(string project, string root)
+    {
+        yield return project;
+
+        for (var directory = Path.GetDirectoryName(project);
+            directory is not null && directory.StartsWith(root, StringComparison.Ordinal);
+            directory = Path.GetDirectoryName(directory))
+        {
+            var properties = Path.Combine(directory, "Directory.Build.props");
+            if (File.Exists(properties))
+            {
+                yield return properties;
+            }
+        }
+    }
 
     /// <summary>One pass over workflows given as text, so the reading is testable.</summary>
     public static Reading Of(IEnumerable<(string Workflow, string Yaml)> workflows)
@@ -205,13 +292,27 @@ internal static class DraftProofJob
                 continue;
             }
 
-            if (WorkflowYaml.Child(document, "on") is not { } triggers)
+            if (WorkflowValue(document, "on") is not { } triggers)
             {
-                refusals.Add($"  {name}: has no top-level `on:` mapping, so which events reach it is not read.");
+                refusals.Add($"  {name}: has no top-level `on:` key, so which events reach it is not read.");
                 continue;
             }
 
-            if (WorkflowYaml.Child(triggers, "pull_request") is not { } trigger)
+            // `on: pull_request` and `on: [push, pull_request]` are both legal
+            // and both name the trigger without a mapping to look under. Asking
+            // a scalar or a sequence for a child yields nothing, which would
+            // read as "this workflow has no pull_request trigger" — the one
+            // answer that removes a whole file from the population in silence.
+            if (triggers is not YamlMappingNode)
+            {
+                refusals.Add(
+                    $"  {name}: writes `on:` as a {(triggers is YamlSequenceNode ? "sequence" : "scalar")} "
+                    + "rather than a mapping. This reader looks up the pull_request trigger under a "
+                    + "mapping, so that spelling would drop the whole workflow out of the population.");
+                continue;
+            }
+
+            if (OnValue(triggers, "pull_request") is not { } trigger)
             {
                 continue;
             }
@@ -223,7 +324,7 @@ internal static class DraftProofJob
                 continue;
             }
 
-            if (WorkflowYaml.Child(document, "jobs") is not YamlMappingNode declared)
+            if (WorkflowValue(document, "jobs") is not YamlMappingNode declared)
             {
                 refusals.Add($"  {name}: declares no jobs mapping.");
                 continue;
@@ -235,7 +336,7 @@ internal static class DraftProofJob
             {
                 var job = ((YamlScalarNode)entry.Key).Value!;
                 Classify(entry.Value, "job", $"{name}: job '{job}'", refusals);
-                var clause = ClassifyGuard(WorkflowYaml.Scalar(entry.Value, "if"), name, job, refusals);
+                var clause = ClassifyGuard((JobValue(entry.Value, "if") as YamlScalarNode)?.Value, name, job, refusals);
                 jobs[job] = new JobFacts(
                     clause.OnDraft, clause.OnReady, clause.ContinuesPastSkippedNeeds, Needs(entry.Value));
             }
@@ -276,6 +377,31 @@ internal static class DraftProofJob
         return new Reading(refusals, selections, onADraft, onlyOnDrafts);
     }
 
+    // ---- the surfaces --------------------------------------------------------
+
+    /// <summary>
+    /// One accessor per surface, so that asking for a key NAMES the surface it
+    /// is asked of.
+    /// </summary>
+    /// <remarks>
+    /// The receiver's type cannot say which surface it is — a job and a step are
+    /// both mappings — so a single accessor would leave "which keys does this
+    /// reader read" answerable only as a set of bare names, and <c>job:if</c>
+    /// could then be relabelled while <c>step:if</c> covered for it. Each
+    /// accessor's name carries the surface, and
+    /// <see cref="WorkflowDraftGateTests.EveryDisposition_MatchesWhatTheReaderActuallyReads"/>
+    /// reads the pairs out of the IL.
+    /// </remarks>
+    private static YamlNode? WorkflowValue(YamlNode? node, string key) => WorkflowYaml.Child(node, key);
+
+    private static YamlNode? OnValue(YamlNode? node, string key) => WorkflowYaml.Child(node, key);
+
+    private static YamlNode? PullRequestValue(YamlNode? node, string key) => WorkflowYaml.Child(node, key);
+
+    private static YamlNode? JobValue(YamlNode? node, string key) => WorkflowYaml.Child(node, key);
+
+    private static YamlNode? StepValue(YamlNode? node, string key) => WorkflowYaml.Child(node, key);
+
     // ---- the disposition table ---------------------------------------------
 
     /// <summary>
@@ -308,7 +434,7 @@ internal static class DraftProofJob
     /// </summary>
     private static bool ReachesAPushedHead(YamlNode trigger, string name, List<string> refusals)
     {
-        var types = WorkflowYaml.Child(trigger, "types");
+        var types = PullRequestValue(trigger, "types");
 
         if (types is null)
         {
@@ -341,26 +467,33 @@ internal static class DraftProofJob
     private static void ReadJob(
         YamlNode job, string workflow, string name, List<Selection> selections, List<string> refusals)
     {
-        if (WorkflowYaml.Child(job, "defaults") is not null)
+        if (JobValue(job, "defaults") is not null)
         {
             refusals.Add(
                 $"  {workflow}: job '{name}' runs on a draft head and sets `defaults`, which moves the "
                 + "shell or directory its commands run in; the commands are read as literal text.");
         }
 
-        foreach (var step in (WorkflowYaml.Child(job, "steps") as YamlSequenceNode)?.Children ?? [])
+        foreach (var step in (JobValue(job, "steps") as YamlSequenceNode)?.Children ?? [])
         {
             Classify(step, "step", $"{workflow}: a step of job '{name}'", refusals);
 
-            if (WorkflowYaml.Scalar(step, "run") is not { } run)
+            if ((StepValue(step, "run") as YamlScalarNode)?.Value is not { } run)
             {
                 continue;
             }
 
-            var commands = ShellScript.Commands(run)
-                .Select(ShellScript.Words)
-                .Where(IsDotnetTest)
-                .ToList();
+            var lines = ShellScript.Commands(run).Select(ShellScript.Words).ToList();
+
+            foreach (var mentioned in lines.Where(words => MentionsDotnetTest(words) && !RunsDotnetTest(words)))
+            {
+                refusals.Add(
+                    $"  {workflow}: a step of job '{name}' names `dotnet test` in a command this reader "
+                    + $"cannot say executes it: `{string.Join(' ', mentioned)}`. Crediting the project and "
+                    + "filter of a line the shell does not run reports on a selection that never happens.");
+            }
+
+            var commands = lines.Where(RunsDotnetTest).ToList();
 
             if (commands.Count == 0)
             {
@@ -370,14 +503,14 @@ internal static class DraftProofJob
             // A test step that can be skipped, or whose failure is tolerated,
             // leaves the job green having run nothing — which is the state this
             // whole gate exists to make impossible.
-            foreach (var key in new[] { "if", "continue-on-error" })
+            if (StepValue(step, "if") is not null)
             {
-                if (WorkflowYaml.Child(step, key) is not null)
-                {
-                    refusals.Add(
-                        $"  {workflow}: the step of job '{name}' that runs `dotnet test` carries `{key}`, "
-                        + "so the job can conclude green with the tests skipped or their failure ignored.");
-                }
+                refusals.Add(SkippableTestStep(workflow, name, "if"));
+            }
+
+            if (StepValue(step, "continue-on-error") is not null)
+            {
+                refusals.Add(SkippableTestStep(workflow, name, "continue-on-error"));
             }
 
             foreach (var command in commands)
@@ -387,7 +520,26 @@ internal static class DraftProofJob
         }
     }
 
-    private static bool IsDotnetTest(List<string> words)
+    private static string SkippableTestStep(string workflow, string job, string key) =>
+        $"  {workflow}: the step of job '{job}' that runs `dotnet test` carries `{key}`, so the job can "
+        + "conclude green with the tests skipped or their failure ignored.";
+
+    /// <summary>
+    /// A command this reader can say RUNS the tests: <c>dotnet test</c> is the
+    /// command, not a word inside one.
+    /// </summary>
+    /// <remarks>
+    /// <c>echo dotnet test …</c> carries the same words in the same order and
+    /// runs nothing. Position is the only thing separating them, so position is
+    /// what is read; a line that names the pair anywhere else is refused rather
+    /// than ignored, because the difference between "no command here" and "a
+    /// command whose execution this reader cannot establish" is the whole
+    /// question.
+    /// </remarks>
+    private static bool RunsDotnetTest(List<string> words) =>
+        words.Count > 1 && words[0] == "dotnet" && words[1] == "test";
+
+    private static bool MentionsDotnetTest(List<string> words)
     {
         var at = words.IndexOf("test");
         return at > 0 && words[at - 1] == "dotnet";
@@ -405,6 +557,7 @@ internal static class DraftProofJob
         var arguments = words[(words.IndexOf("test") + 1)..];
         string? project = null;
         string? term = null;
+        string? guard = null;
         var afterSeparator = false;
 
         for (var index = 0; index < arguments.Count; index++)
@@ -419,6 +572,11 @@ internal static class DraftProofJob
                     refusals.Add(
                         $"{where} passes the RunSettings argument `{key}`, which this reader has never "
                         + "classified. Answer `runsettings:" + key + "` in DraftProofJob.RecognizedArguments.");
+                }
+
+                if (key == EmptyRunGuard)
+                {
+                    guard = word[(key.Length + 1)..];
                 }
 
                 continue;
@@ -489,6 +647,20 @@ internal static class DraftProofJob
         if (project is null)
         {
             refusals.Add($"{where} runs `dotnet test` naming no .csproj, so which assembly it runs is not read.");
+        }
+
+        // A filter that matches nothing exits zero unless the runner is told
+        // otherwise, so a command that narrows the selection must also carry the
+        // guard that makes an empty selection fail. Recognising the argument's
+        // NAME is not enough: deleting it, or setting it false, leaves this job
+        // green over a run that selected no test at all.
+        if (term is not null && !string.Equals(guard, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            refusals.Add(
+                $"{where} filters the run and passes `{EmptyRunGuard}"
+                + (guard is null ? "` nowhere" : "=" + guard + "`")
+                + ". A filter matching nothing would then exit zero, and this job would report green "
+                + "having run no test at all.");
         }
 
         return new Selection(workflow, name, project ?? string.Empty, term);
@@ -643,7 +815,7 @@ internal static class DraftProofJob
     }
 
     private static List<string> Needs(YamlNode job) =>
-        WorkflowYaml.Child(job, "needs") switch
+        JobValue(job, "needs") switch
         {
             YamlSequenceNode sequence => Sequence(sequence),
             YamlScalarNode { Value: not null } scalar => [scalar.Value],

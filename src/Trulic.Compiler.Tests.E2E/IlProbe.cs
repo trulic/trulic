@@ -194,6 +194,78 @@ internal static class IlProbe
     }
 
     /// <summary>
+    /// Every string a method loads with <c>ldstr</c>. What a reader NAMES is a
+    /// fact about its IL; a table saying which names it reads is a claim about
+    /// that fact, and this is the side that can contradict it.
+    /// </summary>
+    public static HashSet<string> LoadedStrings(MethodBase method)
+    {
+        var loaded = new HashSet<string>(StringComparer.Ordinal);
+
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { return loaded; }
+        if (il.Length == 0) return loaded;
+
+        foreach (var (opcode, operand) in WalkIl(il))
+        {
+            if (opcode != OpCodes.Ldstr) continue;
+            try { loaded.Add(method.Module.ResolveString(operand)); }
+            catch (ArgumentException) { }
+        }
+
+        return loaded;
+    }
+
+    /// <summary>
+    /// The literal string handed to each call of a named method: for every
+    /// <c>call</c> whose target carries <paramref name="callee"/>, the
+    /// <c>ldstr</c> most recently loaded before it, paired with that name.
+    /// </summary>
+    /// <remarks>
+    /// A constant argument is loaded immediately before the call, so the last
+    /// <c>ldstr</c> is that argument whenever one was passed literally. A call
+    /// whose argument came from a local yields whatever string preceded it and
+    /// is therefore not evidence — callers that need certainty pass literals,
+    /// which is a constraint on the reader rather than on this walk.
+    /// </remarks>
+    public static IEnumerable<(string Callee, string Argument)> LiteralArgumentsToCalls(
+        MethodBase method, Func<MethodBase, bool> callee)
+    {
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { yield break; }
+        if (il.Length == 0) yield break;
+
+        var module = method.Module;
+        var typeArgs = method.DeclaringType?.IsGenericType == true
+            ? method.DeclaringType.GetGenericArguments() : null;
+        var methodArgs = method.IsGenericMethodDefinition ? method.GetGenericArguments() : null;
+        string? last = null;
+
+        foreach (var (opcode, operand) in WalkIl(il))
+        {
+            if (opcode == OpCodes.Ldstr)
+            {
+                try { last = module.ResolveString(operand); }
+                catch (ArgumentException) { last = null; }
+                continue;
+            }
+
+            if (opcode != OpCodes.Call && opcode != OpCodes.Callvirt) continue;
+
+            MethodBase? target;
+            try { target = module.ResolveMethod(operand, typeArgs, methodArgs); }
+            catch (ArgumentException) { continue; }
+
+            if (target is not null && last is not null && callee(target))
+            {
+                yield return (target.Name, last);
+            }
+        }
+    }
+
+    /// <summary>
     /// Every method declared by a type, including the compiler-generated nested
     /// types that hold iterator state machines and lambda display classes.
     /// </summary>
