@@ -372,8 +372,6 @@ public class WorkflowCrashDumpTests
             ["TheSuppliersTheReaderCanReach_AreExactly", "AShellNameNothingSpells_IsRefused"],
         ["RecognizedCarriers"] =
             ["TheCarrierForms_AreExactly", "EveryCarrierFormNamesAnArmAndAnswers"],
-        ["Refuse"] =
-            ["TheCarrierForms_AreExactly", "EveryCarrierFormNamesAnArmAndAnswers"],
         ["Carrier"] =
             ["AShellNameNothingSpells_IsRefused", "ABracedExpansionWithNoValueBehindIt_IsRefused"],
         ["Expression"] =

@@ -1173,12 +1173,6 @@ internal static class WorkflowCrashDumps
     private static Disposition Dismissed(string reason) => new(false, reason);
 
     /// <summary>
-    /// A carrier the gate refuses. It reads nothing, and the reason is what it
-    /// could not get rather than why it does not need it.
-    /// </summary>
-    private static Disposition Refuse(string reason) => new(true, reason);
-
-    /// <summary>
     /// Every key a gated job declares that the gate has never classified, at
     /// all three surfaces, tagged by the one that declares it.
     /// </summary>
