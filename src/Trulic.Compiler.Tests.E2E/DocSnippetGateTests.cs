@@ -88,21 +88,83 @@ public class DocSnippetGateTests
         Assert.Equal(demonstrated, snippet.DemonstratedFailure);
     }
 
+    /// <summary>
+    /// One row of each kind, spelled by hand because the SPELLING is what these
+    /// cases carry: the derivation guesses <c>ProofBlock</c> to <c>proof</c> and
+    /// cannot say what a row of that kind looks like, so a keyword is one side
+    /// and the source fragment is the other.
+    /// </summary>
+    private static readonly Dictionary<string, string> RowSpellings = new(StringComparer.Ordinal)
+    {
+        ["verify"] = "pure F(): Boolean\n  verify \"holds\" { () == true }\n{ return true; }",
+        ["proof"] = "pure F(x: Integer): Integer\n  proof \"identity\" forall (x) { (x) == x }\n{ return x; }",
+        ["conjecture"] = "pure F(x: Integer): Integer\n  conjecture \"holds\" forall (x) { (x) == x }\n{ return x; }",
+    };
+
+    /// <summary>
+    /// The census of what the docs gate does not reach has to span every row
+    /// kind a <c>FunctionDecl</c> carries (#866), and the spellings above are
+    /// hand-written, so this is what makes a fourth kind fail rather than go
+    /// uncovered. One side is reflection (<see cref="RowBearingBlocks"/>), the
+    /// other the corpus below — asking the derivation for both would compare a
+    /// set with itself.
+    /// </summary>
+    [Fact]
+    public void EveryRowKindAFunctionCarries_HasASpelledRow() =>
+        Assert.Equal(
+            RowBearingBlocks.Keywords.OrderBy(keyword => keyword, StringComparer.Ordinal),
+            RowSpellings.Keys.OrderBy(keyword => keyword, StringComparer.Ordinal));
+
+    public static TheoryData<string> SpelledRowKinds()
+    {
+        var data = new TheoryData<string>();
+        foreach (var keyword in RowSpellings.Keys)
+            data.Add(keyword);
+        return data;
+    }
+
+    /// <summary>
+    /// Each fragment reads as a row, and as a row of the kind it is filed
+    /// under.
+    ///
+    /// <para>The second half is what the census above cannot buy.
+    /// <c>DeclaresRows</c> answers "any row keyword anywhere", so it holds of a
+    /// fragment spelling a DIFFERENT kind: the corpus's KEYS are bounded by the
+    /// derivation, its VALUES by nothing, and every key given the same
+    /// <c>verify</c> fragment passes on that assertion alone. So the kinds the
+    /// fragment's token stream carries are compared as an exact set against the
+    /// one its key names — the key and the fragment are two separate
+    /// hand-written things, and this is what makes them agree.</para>
+    /// </summary>
     [Theory]
-    // A row is `verify`, `proof` or `conjecture`, and the gate covers all
-    // three, so the measurement of what it does NOT reach has to span the same
-    // three (#866). Read off the lexer, which is why placement and spacing do
-    // not matter and why the word in a comment or a string is not a row.
-    [InlineData("pure F(): Boolean\n  verify \"holds\" { () == true }\n{ return true; }", true)]
+    [MemberData(nameof(SpelledRowKinds))]
+    public void DeclaresRows_SpansEveryRowKindAFunctionCarries(string keyword)
+    {
+        var snippet = Assert.Single(DocSnippetExtractor.Extract(
+            "docs/x.md", $"```trulic ignore\n{RowSpellings[keyword]}\n```\n"));
+
+        Assert.True(snippet.DeclaresRows, $"A `{keyword}` row is not read as a row.");
+
+        var carried = Lexer.Tokenize(snippet.Code).Tokens
+            .Select(token => token.Kind)
+            .Where(RowBearingBlocks.TokenKinds.Contains)
+            .Distinct()
+            .ToList();
+
+        Assert.Equal(new[] { Token.Keywords[keyword] }, carried);
+    }
+
+    [Theory]
+    // Read off the lexer, which is why placement and spacing do not matter and
+    // why the word in a comment or a string is not a row. The kind axis is the
+    // census above; these rows vary the SPELLING at one kind.
     [InlineData("pure F(): Boolean verify \"holds\" { () == true } { return true; }", true)]
     [InlineData("pure F(): Boolean\n  verify\"holds\" { () == true }\n{ return true; }", true)]
-    [InlineData("pure F(x: Integer): Integer\n  proof \"identity\" forall (x) { (x) == x }\n{ return x; }", true)]
-    [InlineData("pure F(x: Integer): Integer\n  conjecture \"holds\" forall (x) { (x) == x }\n{ return x; }", true)]
     [InlineData("shape S { verifyThreshold: Integer }", false)]
     [InlineData("// verify this later\nshape S { A: Integer }", false)]
     [InlineData("shape S { Note: String = \"verify me\" }", false)]
     [InlineData("shape S { A: Integer }", false)]
-    public void DeclaresRows_SpansTheThreeRowKinds(string code, bool declares)
+    public void DeclaresRows_ReadsTheKeywordFromTheTokenStream(string code, bool declares)
     {
         var snippet = Assert.Single(
             DocSnippetExtractor.Extract("docs/x.md", $"```trulic ignore\n{code}\n```\n"));

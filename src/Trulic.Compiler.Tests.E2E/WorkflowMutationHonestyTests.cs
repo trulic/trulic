@@ -4,7 +4,7 @@ using YamlDotNet.RepresentationModel;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// The weekly Stryker run is the one scheduled job that writes to <c>main</c>:
+/// The scheduled Stryker run is the one job that writes to <c>main</c>:
 /// it rewrites the README badge and the per-shard table from whatever the
 /// shards reported. An incomplete run is therefore not a smaller measurement
 /// but a false one — the badge goes on asserting a number for a tree that run
@@ -33,7 +33,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// hides a failure behind <c>continue-on-error</c> — and the grid holds what
 /// the script does with the result once it has it.</para>
 /// </summary>
-public class MutationWorkflowHonestyTests
+public class WorkflowMutationHonestyTests
 {
     private const string WorkflowPath = ".github/workflows/mutation.yml";
     private const string ShardJob = "mutation-baseline";
@@ -49,7 +49,7 @@ public class MutationWorkflowHonestyTests
     private const string HeredocClose = "PY";
 
     /// <summary>
-    /// A script that hangs would wedge the one required check carrying no draft
+    /// A script that hangs would wedge the one job that runs with no draft
     /// guard, rather than failing it. Generous, because the bound exists to turn
     /// a hang into a failure and not to measure anything.
     /// </summary>
@@ -88,7 +88,101 @@ public class MutationWorkflowHonestyTests
         <!-- mutation-shards:end -->
         """;
 
+    /// <summary>
+    /// One pair copied whole, so the file carries two blocks of one marker. Both
+    /// are well ordered and neither runs through the other, so every question the
+    /// cases above ask is answered yes.
+    /// </summary>
+    private const string DuplicatedFixture = """
+        # Fixture
+
+        <!-- mutation-score:start -->
+        (no badge yet)
+        <!-- mutation-score:end -->
+
+        <!-- mutation-score:start -->
+        (no badge yet)
+        <!-- mutation-score:end -->
+
+        <!-- mutation-shards:start -->
+        (no table yet)
+        <!-- mutation-shards:end -->
+        """;
+
+    /// <summary>
+    /// Both pairs untouched, with a third pair added that the aggregate does not
+    /// write. Its name extends one the aggregate does write, which is the closest
+    /// a bystander gets to a marker of its own without being one.
+    /// </summary>
+    private const string AppendedFixture = """
+        # Fixture
+
+        <!-- mutation-score:start -->
+        (no badge yet)
+        <!-- mutation-score:end -->
+
+        <!-- mutation-shards:start -->
+        (no table yet)
+        <!-- mutation-shards:end -->
+
+        <!-- mutation-score-history:start -->
+        (no history yet)
+        <!-- mutation-score-history:end -->
+        """;
+
+    /// <summary>
+    /// The same four delimiters as the copy above, arranged one inside the
+    /// other. The rewrite's pattern is non-greedy, so it spans the outer start to
+    /// the INNER end and leaves the payload before the outer end behind — which
+    /// is why a question about how many times the pattern MATCHES cannot see this
+    /// and a question about how many delimiters there are can.
+    /// </summary>
+    private const string NestedFixture = """
+        # Fixture
+
+        <!-- mutation-score:start -->
+        <!-- mutation-score:start -->
+        (no badge yet)
+        <!-- mutation-score:end -->
+        (a badge from some earlier run)
+        <!-- mutation-score:end -->
+
+        <!-- mutation-shards:start -->
+        (no table yet)
+        <!-- mutation-shards:end -->
+        """;
+
+    /// <summary>
+    /// A pair the aggregate does not write, nested inside one it does. The
+    /// enclosing block is the aggregate's to overwrite, so this costs the run
+    /// nothing — it is the silence case for the delimiter count, and the shape
+    /// the count must not mistake for a marker's own halves twice over.
+    /// </summary>
+    private const string NestedForeignFixture = """
+        # Fixture
+
+        <!-- mutation-score:start -->
+        <!-- mutation-score-history:start -->
+        (no history yet)
+        <!-- mutation-score-history:end -->
+        <!-- mutation-score:end -->
+
+        <!-- mutation-shards:start -->
+        (no table yet)
+        <!-- mutation-shards:end -->
+        """;
+
     // ---- The workflow hands the script the truth -----------------------------
+
+    /// <summary>
+    /// The membership pin. This class holds a claim about a workflow file, so
+    /// it belongs in the one job a draft pull request runs — and it says so
+    /// against the committed filter rather than trusting its own name, because
+    /// a rename would otherwise drop it out of that job in silence.
+    /// </summary>
+    [Fact]
+    public void ThisGate_IsSelectedByTheJobThatRunsOnADraft() =>
+        DraftProofJob.AssertSelects(typeof(WorkflowMutationHonestyTests));
 
     /// <summary>
     /// A job that continues on error reports success to its dependants, so the
@@ -96,7 +190,7 @@ public class MutationWorkflowHonestyTests
     /// never counted.
     /// </summary>
     [Fact]
-    public void NoJobInTheWeeklyRun_ContinuesOnError()
+    public void NoJobInTheScheduledRun_ContinuesOnError()
     {
         var continuing = Jobs()
             .Where(job => Child(job.Node, "continue-on-error") is not null)
@@ -252,11 +346,26 @@ public class MutationWorkflowHonestyTests
     /// <summary>
     /// What became of the README's marker pairs. The surface is an axis of its
     /// own — a run can measure the whole tree perfectly and have nowhere to
-    /// write the result — and its values are the ways a pair stops being
-    /// writable: a rewrite spans one pair's start to its end, so a half can go,
-    /// an order can reverse, and two pairs can run through each other. Each
-    /// leaves markers in the file that accept no substitution, which the
-    /// aggregate must treat as no surface rather than as one it wrote to.
+    /// write the result — and its values are the ways a pair stops being ONE
+    /// place to write: a rewrite spans one pair's start to its end and takes the
+    /// FIRST match, so a half can go, an order can reverse, two pairs can run
+    /// through each other, and a marker's halves can occur twice — beside each
+    /// other, or one pair inside the other. The first three kinds leave the
+    /// rewrite matching nothing; the last two leave it matching somewhere it
+    /// should not stop, which is why the aggregate counts DELIMITERS rather than
+    /// matches. All of them are no surface rather than one the aggregate wrote
+    /// to, and the aggregate asks its question over both markers in one loop, so
+    /// which of the two carries the fault is not an axis.
+    ///
+    /// <para>Each refusal carries its silence case: a pair the aggregate does not
+    /// write, beside the two it does and nested inside one of them. Neither costs
+    /// the run anything, and a COUNT that read either as a marker's own halves
+    /// twice over would refuse a README nothing is wrong with. It is the count
+    /// these two guard. Widening the span PATTERN instead moves no cell here —
+    /// measured, not assumed — because the count goes on refusing everything
+    /// that must be refused, and what a loosened span leaves behind in the
+    /// rewritten text is something nothing below reads: these cells hold that a
+    /// run published, not what its output kept.</para>
     /// </summary>
     public enum ReadmeMarkers
     {
@@ -295,6 +404,48 @@ public class MutationWorkflowHonestyTests
         /// per-pair question can see.
         /// </summary>
         PairsInterleaved,
+
+        /// <summary>
+        /// One pair occurs twice, both well ordered, clear of each other and of
+        /// the other marker. Every question the values above ask is answered yes
+        /// and the rewrite still writes to one of the two blocks: the run would
+        /// publish a fresh badge above a copy no run ever refreshes, leaving the
+        /// README carrying two numbers for one claim.
+        /// </summary>
+        DuplicatedPair,
+
+        /// <summary>
+        /// Both pairs where the aggregate expects them, and a third pair beside
+        /// them that it does not write. Nothing is lost, so this publishes; it is
+        /// the silence case for the refusals above, named as close to one of the
+        /// aggregate's own markers as a bystander can be.
+        /// </summary>
+        AppendedPair,
+
+        /// <summary>
+        /// One pair inside the other: <c>start start end end</c>. The same four
+        /// delimiters as <see cref="DuplicatedPair"/> in a different order, and
+        /// the one arrangement a pattern over PAIRS reads as well formed — it
+        /// returns a single non-overlapping span, the rewrite replaces it, and
+        /// the payload before the outer end stands as a second badge. Then the
+        /// output carries one start and two ends, which reads as one match again,
+        /// so no later run refuses it and none repairs it.
+        /// </summary>
+        NestedPair,
+
+        /// <summary>
+        /// A pair the aggregate does not write, nested inside one it does. The
+        /// enclosing block is the aggregate's to overwrite, so nothing is lost
+        /// and this publishes.
+        ///
+        /// <para>Not a second copy of <see cref="AppendedPair"/>. That one sits
+        /// OUTSIDE both blocks and is structurally blind to any rule about what
+        /// is inside one: a refusal keyed on a marker's span containing a further
+        /// <c>:start</c> reddens here and leaves it green. Both report an
+        /// over-fire in the DELIMITER COUNT; only this one reports an over-fire
+        /// keyed on a block's contents.</para>
+        /// </summary>
+        NestedForeignPair,
     }
 
     public static TheoryData<string, ShardReports, ReadmeMarkers> EveryRun()
@@ -328,7 +479,7 @@ public class MutationWorkflowHonestyTests
     [Fact]
     public void TheCross_CoversEveryCombinationOfItsAxes()
     {
-        const int Cells = 140;
+        const int Cells = 220;
 
         Assert.True(
             EveryRun().Count == Cells,
@@ -358,7 +509,7 @@ public class MutationWorkflowHonestyTests
     {
         var publishes = matrixResult == "success"
             && reports == ShardReports.EveryShardScored
-            && markers == ReadmeMarkers.Present;
+            && HasASurface(markers);
         var shards = ShardNames();
         Assert.True(
             shards.Count > 3,
@@ -441,13 +592,24 @@ public class MutationWorkflowHonestyTests
             lost.Add("scored-mutants");
         }
 
-        if (markers != ReadmeMarkers.Present)
+        if (!HasASurface(markers))
         {
             lost.Add("readme-markers");
         }
 
         return lost;
     }
+
+    /// <summary>
+    /// Whether the aggregate has exactly one place to write each of its two
+    /// blocks. Stated once because the grid asks it twice — of what a run
+    /// publishes and of what it must annotate — and two spellings of one rule can
+    /// disagree while both stay green.
+    /// </summary>
+    private static bool HasASurface(ReadmeMarkers markers) =>
+        markers is ReadmeMarkers.Present
+            or ReadmeMarkers.AppendedPair
+            or ReadmeMarkers.NestedForeignPair;
 
     // ---- Running the committed script ----------------------------------------
 
@@ -496,7 +658,7 @@ public class MutationWorkflowHonestyTests
                 process.Kill(entireProcessTree: true);
                 Assert.Fail(
                     "The aggregate script did not finish within " + ScriptTimeout.TotalSeconds
-                    + "s. This class runs in the required check that carries no draft guard, so a "
+                    + "s. This class runs in the job that carries no draft guard, so a "
                     + "hang there wedges every pull request instead of failing one.");
             }
 
@@ -514,8 +676,10 @@ public class MutationWorkflowHonestyTests
     }
 
     /// <summary>
-    /// The README the run finds. Removing the markers is what a rename or a
-    /// hand-edit of that section leaves behind, and it is the state the run
+    /// The README the run finds. Each shape is what an ordinary edit to that
+    /// section leaves behind — a rename takes a half, a moved block reverses a
+    /// pair or threads two together, a copy leaves one pair twice, beside or
+    /// inside itself — and all but the two bystander pairs are states the run
     /// cannot publish into however well it measured.
     /// </summary>
     private static string ReadmeWith(ReadmeMarkers markers) =>
@@ -529,6 +693,10 @@ public class MutationWorkflowHonestyTests
                 Reversed(Reversed(ReadmeFixture, "mutation-score"), "mutation-shards"),
             ReadmeMarkers.OnePairReversed => Reversed(ReadmeFixture, "mutation-score"),
             ReadmeMarkers.PairsInterleaved => InterleavedFixture,
+            ReadmeMarkers.DuplicatedPair => DuplicatedFixture,
+            ReadmeMarkers.AppendedPair => AppendedFixture,
+            ReadmeMarkers.NestedPair => NestedFixture,
+            ReadmeMarkers.NestedForeignPair => NestedForeignFixture,
             _ => throw new ArgumentOutOfRangeException(nameof(markers)),
         };
 

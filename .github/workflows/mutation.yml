@@ -12,10 +12,13 @@ name: Mutation Testing
 # unit suite only, so no shard can approach 6h, and an aggregation job sums the
 # per-shard reports into one project-wide score.
 #
-# There is deliberately NO per-PR or per-merge job: a non-blocking, unread sweep
-# on every push only spends Actions minutes without gating anything. Run a
-# changed-files sweep locally instead (`dotnet stryker --since:origin/main`, see
-# CONTRIBUTING).
+# The `on:` keys below are the whole trigger set, and they are derived from this
+# file into docs/testing/mutation-blind-spot-map.md's derived:stryker-triggers
+# block; read them there or from `on:` itself, not from prose. The decision they
+# encode is this: no per-change job, because a non-blocking, unread sweep on
+# every push only spends Actions minutes without gating anything. A contributor
+# runs a changed-files sweep locally instead (`dotnet stryker --since:origin/main`,
+# see CONTRIBUTING).
 #
 # The deep, all-suites sweep (E2E + verification + LSP, so a mutant must survive
 # every suite) is NOT in CI — it cannot finish within 6h on a hosted runner.
@@ -30,12 +33,13 @@ name: Mutation Testing
 # part of the tree (#864). The modes are derived into
 # docs/testing/mutation-blind-spot-map.md, which lists them.
 # A cancelled run's own conclusion stays GitHub's: `cancelled`, with the
-# aggregate red inside it. `MutationWorkflowHonestyTests` runs the aggregate's
+# aggregate red inside it. `WorkflowMutationHonestyTests` runs the aggregate's
 # own script to hold that, and reads this file for the conditions it depends on.
 
 on:
   schedule:
-    # Weekly sharded baseline, Mondays 04:17 UTC (off the hour to dodge cron spikes).
+    # Off the hour to dodge cron spikes. The cadence is this expression, derived
+    # into docs/testing/mutation-blind-spot-map.md's derived:stryker-schedule block.
     - cron: '17 4 * * 1'
   workflow_dispatch:
 
@@ -114,8 +118,8 @@ jobs:
   #
   # `always()`, not the default `success()`: a failed, errored or cancelled
   # matrix would otherwise SKIP the one job that reports the run, which is how
-  # two consecutive weekly runs (one cancelled, one failed) left the published
-  # badge asserting a fortnight-old number with nothing saying so.
+  # two consecutive scheduled runs (one cancelled, one failed) left the published
+  # badge asserting a number two cycles old with nothing saying so.
   mutation-aggregate:
     needs: mutation-baseline
     if: ${{ always() }}
@@ -146,7 +150,7 @@ jobs:
 
       - name: Aggregate mutation score
         # EXPECTED_SHARDS must match the mutation-baseline matrix length above;
-        # MutationWorkflowHonestyTests compares the two.
+        # WorkflowMutationHonestyTests compares the two.
         env:
           # The matrix's own verdict. `needs.<job>.result` is `failure` when any
           # leg failed and `cancelled` when the run was cancelled — neither of
@@ -218,16 +222,26 @@ jobs:
           # The surface this run publishes to, read before the decision rather
           # than inside it. A badge with nowhere to go is a run that publishes
           # nothing and says nothing, which is the state this job exists to end.
-          # Asked as the rewrite below asks it, over the text the rewrite reads.
-          # Presence of both halves is not the question: a pair whose halves are
-          # reversed is present and matches nothing. Neither is matching alone —
-          # the writes below run in SEQUENCE, so the second sees what the first
-          # returned, and two spans that overlap cannot both survive. Rewriting
-          # one would swallow the other's markers and publish half a badge.
+          # Asked of the DELIMITERS first, then of the span they produce.
+          # Counting MATCHES cannot see how many delimiters made them: the
+          # pattern is non-greedy, so `start start end end` yields exactly one
+          # match, the rewrite replaces it, and the payload between the inner and
+          # outer end survives as a second badge no later run touches — and the
+          # output reads as one match again, forever. So each marker carries one
+          # start and one end, or it is no surface. Then the span, asked as the
+          # rewrite below asks it, over the text the rewrite reads: a pair whose
+          # halves are reversed is present and matches nothing, and the writes run
+          # in SEQUENCE, so the second sees what the first returned and two spans
+          # that overlap cannot both survive — rewriting one would swallow the
+          # other's markers and publish half a badge.
           MARKERS = ("mutation-score", "mutation-shards")
 
           def marker_pair(marker):
               return rf"(<!-- {marker}:start -->).*?(<!-- {marker}:end -->)"
+
+          def halves(marker, text):
+              return (text.count(f"<!-- {marker}:start -->"),
+                      text.count(f"<!-- {marker}:end -->"))
 
           def overlaps(a, b):
               return a[0] < b[1] and b[0] < a[1]
@@ -237,7 +251,7 @@ jobs:
           spans = {}
           for m in MARKERS:
               found = re.search(marker_pair(m), readme, flags=re.S)
-              if found:
+              if found and halves(m, readme) == (1, 1):
                   spans[m] = found.span()
           absent_markers = [
               m for m in MARKERS
@@ -258,8 +272,9 @@ jobs:
           if absent_markers:
               faults["readme-markers"] = (
                   "this run cannot write through the " + ", ".join(absent_markers)
-                  + " markers — each opens no block of its own, or its block runs "
-                  "through another's, so there is nowhere to publish to")
+                  + " markers — each opens no block of its own, carries a half more "
+                  "than once, or its block runs through another's, so there is "
+                  "nowhere to publish to")
 
           lines = ["# Mutation baseline (aggregated, unit suite)", ""]
           if score is not None:
@@ -304,7 +319,7 @@ jobs:
               # the single source of truth for these numbers, and they are
               # aspirational: the run may fail and does, the score may not, and
               # there is no threshold — docs/testing/unfalsifiable-surface-taxonomy.md
-              # records that decision and MutationThresholdWorkflowTests holds it
+              # records that decision and WorkflowMutationThresholdTests holds it
               # against both this file's Stryker arguments and stryker-config.json.
               CORE_SHARDS = ("analysis", "syntax", "codegen-core")
               SHARD_TARGETS = [
@@ -340,7 +355,7 @@ jobs:
                   fh.write(readme)
 
           for mode, detail in faults.items():
-              print(f"::error::Weekly mutation baseline is incomplete [{mode}]: {detail}. The README "
+              print(f"::error::The mutation baseline is incomplete [{mode}]: {detail}. The README "
                     "badge still shows the last complete run's score. Check runner/billing status "
                     "and the shard logs.")
           if faults:
@@ -360,6 +375,6 @@ jobs:
             git config user.name  "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add README.md
-            git commit -m "docs: refresh weekly mutation score badge and per-shard table [skip ci]"
+            git commit -m "docs: refresh mutation score badge and per-shard table [skip ci]"
             git push origin HEAD:main
           fi

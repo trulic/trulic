@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// taxonomy exists to buy; and an axis naming a home that no longer exists
 /// fails too. Every home resolves, every decision comes from the stated
 /// vocabulary. The mutation-baseline answer this file records is held by
-/// <see cref="MutationThresholdWorkflowTests"/>, which lives under the naming
+/// <see cref="WorkflowMutationThresholdTests"/>, which lives under the naming
 /// convention that puts it in the one CI job a draft still runs.</para>
 ///
 /// <para><b>What it does not hold.</b> The axes themselves, their cuts, and

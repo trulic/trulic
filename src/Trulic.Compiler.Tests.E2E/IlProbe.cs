@@ -165,6 +165,111 @@ internal static class IlProbe
     }
 
     /// <summary>
+    /// The types a method loads with <c>ldtoken</c> — what <c>typeof(T)</c>
+    /// compiles to. Reading the operand answers WHICH type an assertion is
+    /// about, where the method's name only answers that one was mentioned.
+    /// </summary>
+    public static HashSet<Type> LoadedTypeTokens(MethodBase method)
+    {
+        var types = new HashSet<Type>();
+
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { return types; }
+        if (il.Length == 0) return types;
+
+        var module = method.Module;
+        var typeArgs = method.DeclaringType?.IsGenericType == true
+            ? method.DeclaringType.GetGenericArguments() : null;
+        var methodArgs = method.IsGenericMethodDefinition ? method.GetGenericArguments() : null;
+
+        foreach (var (opcode, operand) in WalkIl(il))
+        {
+            if (opcode != OpCodes.Ldtoken) continue;
+            try { types.Add(module.ResolveType(operand, typeArgs, methodArgs)); }
+            catch (ArgumentException) { }
+        }
+
+        return types;
+    }
+
+    /// <summary>
+    /// Every string a method loads with <c>ldstr</c>. What a reader NAMES is a
+    /// fact about its IL; a table saying which names it reads is a claim about
+    /// that fact, and this is the side that can contradict it.
+    /// </summary>
+    public static HashSet<string> LoadedStrings(MethodBase method)
+    {
+        var loaded = new HashSet<string>(StringComparer.Ordinal);
+
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { return loaded; }
+        if (il.Length == 0) return loaded;
+
+        foreach (var (opcode, operand) in WalkIl(il))
+        {
+            if (opcode != OpCodes.Ldstr) continue;
+            try { loaded.Add(method.Module.ResolveString(operand)); }
+            catch (ArgumentException) { }
+        }
+
+        return loaded;
+    }
+
+    /// <summary>
+    /// The literal string handed to each call of a named method: for every
+    /// <c>call</c> whose target carries <paramref name="callee"/>, the
+    /// <c>ldstr</c> most recently loaded before it, paired with that name.
+    /// </summary>
+    /// <remarks>
+    /// The literal must be the IMMEDIATELY preceding instruction, not merely the
+    /// most recent one. A call whose key came from a field or a local then
+    /// yields a null argument rather than whichever string happened to precede
+    /// it — the difference between "this call names that key" and "some earlier
+    /// line did". A caller that credits only non-null pairs and refuses the rest
+    /// cannot be fooled by moving a key into a constant.
+    /// </remarks>
+    public static IEnumerable<(string Callee, string? Argument)> LiteralArgumentsToCalls(
+        MethodBase method, Func<MethodBase, bool> callee)
+    {
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { yield break; }
+        if (il.Length == 0) yield break;
+
+        var module = method.Module;
+        var typeArgs = method.DeclaringType?.IsGenericType == true
+            ? method.DeclaringType.GetGenericArguments() : null;
+        var methodArgs = method.IsGenericMethodDefinition ? method.GetGenericArguments() : null;
+        string? last = null;
+
+        foreach (var (opcode, operand) in WalkIl(il))
+        {
+            if (opcode == OpCodes.Ldstr)
+            {
+                try { last = module.ResolveString(operand); }
+                catch (ArgumentException) { last = null; }
+                continue;
+            }
+
+            var precededByLiteral = last;
+            last = null;
+
+            if (opcode != OpCodes.Call && opcode != OpCodes.Callvirt) continue;
+
+            MethodBase? target;
+            try { target = module.ResolveMethod(operand, typeArgs, methodArgs); }
+            catch (ArgumentException) { continue; }
+
+            if (target is not null && callee(target))
+            {
+                yield return (target.Name, precededByLiteral);
+            }
+        }
+    }
+
+    /// <summary>
     /// Every method declared by a type, including the compiler-generated nested
     /// types that hold iterator state machines and lambda display classes.
     /// </summary>

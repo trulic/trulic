@@ -125,12 +125,12 @@ public class MutationBlindSpotMapTests
     /// unbounded ways to stop — a call, an uncaught raise, a failing builtin —
     /// so no pattern over the text closes the set, and a new spelling passes.
     /// The property is held behaviourally instead, by the grid in
-    /// <see cref="MutationWorkflowHonestyTests"/> — but only over the AGGREGATE
+    /// <see cref="WorkflowMutationHonestyTests"/> — but only over the AGGREGATE
     /// step, which is the step that grid runs: a run whose aggregate does not
     /// publish must annotate and fail, whatever it stopped with. A later step
     /// stopping early is outside both, and is named in "What it cannot reach"
     /// below. This scan earns its place by firing at the edit rather than at the
-    /// weekly run, and is worth extending when a new spelling appears — but it
+    /// scheduled run, and is worth extending when a new spelling appears — but it
     /// is a helper, and over the step it covers the grid is the gate.
     /// </remarks>
     private static readonly Regex ScriptExit = new(
@@ -140,6 +140,9 @@ public class MutationBlindSpotMapTests
     private static readonly Regex MutateGate = new(
         @"compile mutate --input src/(?<project>[\w.]+).*?(?<mode>--fail-on-new|--fail-on indistinguishable)",
         RegexOptions.Compiled);
+
+    /// <summary>One name of the aggregate's <c>MARKERS</c> tuple.</summary>
+    private static readonly Regex MarkerName = new(@"""([\w-]+)""", RegexOptions.Compiled);
 
     /// <summary>A Markdown link whose target is a path in this repository.</summary>
     private static readonly Regex RelativeMarkdownLink = new(
@@ -164,9 +167,54 @@ public class MutationBlindSpotMapTests
     public void MapsStrykerScope_IsExactlyTheConfiguredScope() =>
         AssertBlockMatches("derived:stryker-scope", ConfiguredScope());
 
+    /// <summary>
+    /// The badge sentence states a SCOPE — which project is mutated, and which
+    /// suites judge it — and <c>stryker-config.json</c> owns both.
+    ///
+    /// <para>Without this the block is derived in name only.
+    /// <see cref="Readme_QuotesTheMapsBadgeSentenceOutsideTheRewrittenBlocks"/>
+    /// holds the map's copy and the README's EQUAL, which reports a drift
+    /// between them and cannot report a scope that is wrong in both at once:
+    /// one claim compared with itself, in a block whose marker says derived.
+    /// The reading the sentence then draws from that scope — floor, not
+    /// measure — has no owner to ask and is stated in the map as ungated.</para>
+    ///
+    /// <para>The comparison is over the block's backticked tokens and is exact,
+    /// which is this class's rule for every other block and the only form that
+    /// closes three escapes at once. Containment cannot see a name the config
+    /// does not set, and the sentence claims to state the scope rather than to
+    /// mention it. A substring cannot see an identifier BOUNDARY either, and
+    /// this scope has the trap at both ends: the project's name is a prefix of
+    /// its suite's, and the suite's name is a prefix of a real sibling project's
+    /// (<c>Trulic.Compiler.Tests.E2E</c>) — while a leading word boundary is
+    /// satisfied by a preceding dot, so a qualified impostor passes that too. A
+    /// token compared whole has no ends to escape past.</para>
+    /// </summary>
+    [Fact]
+    public void MapsBadgeSentence_NamesTheScopeTheConfigSets()
+    {
+        var scope = ConfiguredScope();
+        var owned = scope["project"]
+            .Concat(scope["test-projects"])
+            .Select(path => Path.GetFileNameWithoutExtension(path)!)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        var named = TokensIn("derived:badge-sentence")
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(owned);
+        Assert.Equal(owned, named);
+    }
+
     [Fact]
     public void MapsStrykerTriggers_AreExactlyTheWorkflowsOwn() =>
         AssertBlockMatches("derived:stryker-triggers", TriggerKeys(MutationWorkflowPath));
+
+    [Fact]
+    public void MapsStrykerSchedule_IsExactlyTheWorkflowsCron() =>
+        AssertBlockMatches("derived:stryker-schedule", ScheduleCrons());
 
     [Fact]
     public void MapsStrykerFailModes_AreExactlyTheAggregatesOwn() =>
@@ -257,17 +305,17 @@ public class MutationBlindSpotMapTests
     /// the defect the map is about, so the map owns the wording and the README
     /// is checked against it.
     ///
-    /// <para>The sentence and the pointer both sit outside the
-    /// <c>mutation-score</c> / <c>mutation-shards</c> marker blocks on purpose:
-    /// the weekly aggregate rewrites everything between those markers and
+    /// <para>The sentence and the pointer both sit outside the marker blocks on
+    /// purpose: the aggregate rewrites everything between those markers and
     /// commits it to <c>main</c>, so neither would survive a run from inside
-    /// one.</para>
+    /// one. Which markers those are comes from the aggregate rather than from a
+    /// pair of names written here, so a rename moves this with it.</para>
     /// </summary>
     [Fact]
     public void Readme_QuotesTheMapsBadgeSentenceOutsideTheRewrittenBlocks()
     {
         var readme = File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "README.md"));
-        var outsideMarkers = StripMarkerBlocks(readme, "mutation-score", "mutation-shards");
+        var outsideMarkers = StripMarkerBlocks(readme, [.. AggregateMarkers()]);
         var sentence = string.Join(" ", BlockLines("derived:badge-sentence"));
 
         // A Regex.Replace that matches nothing is a silent no-op, which would
@@ -277,6 +325,86 @@ public class MutationBlindSpotMapTests
         Assert.NotEmpty(sentence);
         Assert.Contains(sentence, outsideMarkers, StringComparison.Ordinal);
         Assert.Contains(MapPath, outsideMarkers, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The committed README carries exactly one writable block per marker the
+    /// aggregate rewrites: one start, one end, opened before it closes, and clear
+    /// of the other marker's block.
+    ///
+    /// <para><b>Why here and not only in the grid.</b>
+    /// <see cref="WorkflowMutationHonestyTests"/> runs the aggregate's own script
+    /// over synthetic surfaces and is the authority on what a run DOES with one.
+    /// It never reads this file. A README that loses its surface therefore merges
+    /// green, and from the next scheduled run onward the aggregate refuses to
+    /// publish — correctly — so the badge freezes at its last value with nothing
+    /// but an annotation in a run summary to say why. This fires at the edit
+    /// instead, which is the argument <see cref="ScriptExit"/> already makes for
+    /// the scan beside it.</para>
+    ///
+    /// <para>Counted by DELIMITER, not by matched pair: the aggregate's pattern
+    /// is non-greedy, so it returns one match for <c>start start end end</c> as
+    /// well as for <c>start end</c>, and only a count of the delimiters
+    /// distinguishes them.</para>
+    ///
+    /// <para><b>What it does not hold.</b> This states the shape a run can write
+    /// to; it does not run the aggregate, so it cannot report that the aggregate
+    /// began demanding more of the file than this asks. The grid holds the rule,
+    /// this holds the file, and the two are separate claims on purpose — a copy
+    /// of the script here would be one more private model of it.</para>
+    ///
+    /// <para><b>The grid is the backstop for that, and only where a fixture
+    /// distinguishes the new demand.</b> A demand some cell violates reddens
+    /// there; a demand every fixture happens to satisfy — and the committed
+    /// README does not — leaves both gates green together. That takes a
+    /// deliberate script edit rather than an ordinary README edit, which is why
+    /// it is narrow, and it is a residual rather than a covered case.</para>
+    ///
+    /// <para><b>And a shape on neither side is held by neither.</b> The grid
+    /// answers for the arrangements its axis names; this answers for the three
+    /// properties above. An arrangement that is on no axis value and violates
+    /// none of these three passes both. That door is not hypothetical: the
+    /// nested pair came through it, read as well formed by a question about
+    /// matched pairs and absent from an axis that modelled the copy beside it,
+    /// and it took a reviewer rather than a gate to find. Adding an axis value
+    /// closes the instance; nothing here closes the class.</para>
+    /// </summary>
+    [Fact]
+    public void Readme_CarriesOneWritableBlockPerMarker()
+    {
+        var readme = File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "README.md"));
+        var blocks = new List<(string Marker, int Start, int End)>();
+
+        foreach (var marker in AggregateMarkers())
+        {
+            var opens = Occurrences(readme, "<!-- " + marker + ":start -->");
+            var closes = Occurrences(readme, "<!-- " + marker + ":end -->");
+
+            Assert.True(
+                opens.Count == 1 && closes.Count == 1,
+                "README.md carries " + opens.Count + " '" + marker + ":start' and " + closes.Count
+                + " '" + marker + ":end'. The aggregate rewrites the first pair and leaves every "
+                + "other delimiter where it is, so any other count publishes a fresh block beside "
+                + "one no run will ever refresh.");
+
+            Assert.True(
+                opens[0] < closes[0],
+                "README.md closes the " + marker + " block at " + closes[0] + " and opens it at "
+                + opens[0] + ". A rewrite spans start to end, so a reversed pair accepts nothing "
+                + "while every marker it looks for is in the file.");
+
+            blocks.Add((marker, opens[0], closes[0]));
+        }
+
+        Assert.NotEmpty(blocks);
+        Assert.Empty(blocks
+            .SelectMany(block => blocks
+                .Where(other => other.Marker != block.Marker
+                    && block.Start < other.End && other.Start < block.End)
+                .Select(other => "README.md runs the " + block.Marker + " block through the "
+                    + other.Marker + " block. The two rewrites run in sequence over one text, so "
+                    + "the first swallows the second's markers and the second matches nothing."))
+            .Distinct(StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -373,12 +501,48 @@ public class MutationBlindSpotMapTests
     }
 
     /// <summary>
-    /// Every way the weekly run can refuse to publish: the mode the aggregate
+    /// The cron expressions the workflow schedules itself on. The trigger block
+    /// above derives that <c>schedule</c> is a key; this derives the cadence that
+    /// key sets, so the one word a reader would otherwise write for it in prose
+    /// has an owner that fails when the cron moves.
+    ///
+    /// <para>Every entry must carry a <c>cron</c>. A schedule entry read as
+    /// nothing would drop a cadence the workflow runs on out of the block while
+    /// the comparison stayed green, which is the same silence as omitting it.</para>
+    /// </summary>
+    private static SortedDictionary<string, List<string>> ScheduleCrons()
+    {
+        var on = Child(WorkflowRoot(MutationWorkflowPath), "on") as YamlMappingNode;
+        Assert.True(on is not null, MutationWorkflowPath + " has no top-level 'on:' mapping.");
+
+        var entries = Child(on!, "schedule") as YamlSequenceNode;
+        Assert.True(
+            entries is not null,
+            MutationWorkflowPath + " has no 'on.schedule' sequence, so the map's cadence block "
+            + "would state a cadence nothing runs on.");
+
+        var crons = entries!.Children
+            .Select(entry => Scalar(entry, "cron"))
+            .OfType<string>()
+            .OrderBy(cron => cron, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            crons.Count == entries.Children.Count && crons.Count > 0,
+            MutationWorkflowPath + " schedules " + entries.Children.Count + " entries and "
+            + crons.Count + " of them carry a `cron`. An entry this reads as nothing is a "
+            + "cadence the workflow keeps and the map does not state.");
+
+        return new SortedDictionary<string, List<string>>(StringComparer.Ordinal) { ["schedule"] = crons };
+    }
+
+    /// <summary>
+    /// Every way the scheduled run can refuse to publish: the mode the aggregate
     /// keys its fault under, and the condition that raises it.
     ///
     /// <para>Reading the guard rather than the message is deliberate: a message
-    /// carries interpolated run values and would compare a different string
-    /// every week, and it is the CONDITION that says when the run refuses.</para>
+    /// carries interpolated run values and would compare a different string on
+    /// every run, and it is the CONDITION that says when the run refuses.</para>
     ///
     /// <para><b>The population is every line of the publishing job's scripts
     /// that names the set.</b> Each must match a permitted form — the one
@@ -843,6 +1007,42 @@ public class MutationBlindSpotMapTests
             .Split('\n')
             .Select(line => line.Trim())
             .Where(line => line.Length > 0)];
+    }
+
+    /// <summary>
+    /// The marker pairs the aggregate rewrites, read from the tuple its own
+    /// script declares. A pair of names written here would go on describing the
+    /// markers the aggregate used to write.
+    /// </summary>
+    private static List<string> AggregateMarkers()
+    {
+        var declaration = string.Join("\n", PublishingJobScripts())
+            .Split('\n')
+            .Select(line => line.Trim())
+            .FirstOrDefault(line => line.StartsWith("MARKERS = (", StringComparison.Ordinal));
+
+        Assert.True(
+            declaration is not null,
+            MutationWorkflowPath + "'s aggregate declares no `MARKERS = (…)` tuple, so nothing here "
+            + "knows which blocks of the README it writes.");
+
+        var markers = MarkerName.Matches(declaration!).Select(match => match.Groups[1].Value).ToList();
+        Assert.NotEmpty(markers);
+        return markers;
+    }
+
+    /// <summary>Every index at which one string occurs in another.</summary>
+    private static List<int> Occurrences(string text, string value)
+    {
+        var found = new List<int>();
+        for (var at = text.IndexOf(value, StringComparison.Ordinal);
+             at >= 0;
+             at = text.IndexOf(value, at + value.Length, StringComparison.Ordinal))
+        {
+            found.Add(at);
+        }
+
+        return found;
     }
 
     private static string StripMarkerBlocks(string text, params string[] markers)

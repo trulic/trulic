@@ -611,15 +611,27 @@ jobs:
   # guarded job above is green on a draft having run nothing; this is the only
   # pre-merge check that reports a real result on every push.
   #
-  # The filter below is a SUBSTRING over the fully-qualified name, not a name
-  # prefix. A class is selected when its own name carries Workflow, and so is a
-  # single method whose name does, without its siblings — which is why two
-  # methods of MutationBlindSpotMapTests run here and its others do not.
-  # Selection by method name is the fragile half: it lapses in silence on a
-  # rename, taking a claim out of this job while every suite stays green. A
-  # class that must stay selected therefore pins its own membership against this
-  # filter rather than trusting its name; MutationThresholdWorkflowTests is the
-  # shape.
+  # The filter is a SUBSTRING over the fully-qualified name, and the namespace
+  # in front of it is what anchors it to a CLASS: the term can only land where
+  # the namespace ends, so no method name can complete it. Membership is a
+  # class's, entire — a method can no longer enter without its siblings, which
+  # is the rename that used to take a claim out of this job while every suite
+  # stayed green. A class renamed out of the convention still leaves whole, and
+  # is caught in `suites` rather than here.
+  #
+  # It is a namespace PREFIX, not a class-name match: a class under a nested
+  # namespace carrying the term is selected too, whatever it is called. That
+  # direction only adds, and every class the term selects must pin its own
+  # membership, so one arriving that way is named rather than blessed.
+  #
+  # WorkflowDraftGateTests holds this line and everything else a draft head's
+  # one real result rests on: the job guards, the `needs` closure, and the
+  # commands this step runs. It refuses a shape it has not proven it reads —
+  # and refuses on the SET OF THINGS READ as well as on their values, through a
+  # disposition table in the shape of WorkflowCrashDumps.RecognizedKeys. So an
+  # `if:` on this step, a `--settings` beside the filter, an exclusion clause,
+  # a one-line `needs:`, or a key nobody has classified fails by name instead
+  # of leaving this job green over a run that selected something else.
   workflow-gates:
     runs-on: ubuntu-latest
 
@@ -640,14 +652,35 @@ jobs:
         # target directory to exist before a native test-host fault (#524).
         run: mkdir -p dumps
 
+      - name: Clear any earlier gate results
+        # The proof below is that a result file EXISTS after the run. That says
+        # the run happened only if no such file could have been there before
+        # it: a tracked `gate-results/gates.trx`, or one left by an earlier
+        # attempt, would witness a run that never occurred. This removes the
+        # directory the run owns, so the only file that can satisfy the proof
+        # is the one this invocation wrote.
+        run: rm -rf gate-results
+
       - name: Workflow gates
         # TreatNoTestsAsError makes the runner exit non-zero when the filter
         # matches nothing, so a gate class renamed or deleted fails this job
         # rather than leaving a required check green over an empty run.
         run: |
           dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \
-            -c Release --filter 'FullyQualifiedName~Workflow' \
+            -c Release --filter 'FullyQualifiedName~Trulic.Compiler.Tests.E2E.Workflow' \
+            --results-directory gate-results --logger 'trx;LogFileName=gates.trx' \
             -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: The gates must have run
+        # `dotnet test` exits ZERO having started no test host at all when the
+        # project stops being a test project — `IsTestProject=false` is one
+        # spelling — and `TreatNoTestsAsError` cannot fire, because it is the
+        # runner that never starts. No assertion inside the assembly can report
+        # that: the assembly is what did not run. The result file this
+        # invocation wrote is the evidence, and this command CONSUMES it: it is
+        # the whole step, it names the path the run was given, and it exits
+        # non-zero when the file is not there.
+        run: test -f gate-results/gates.trx
 
       - name: Upload crash dumps
         if: failure()
