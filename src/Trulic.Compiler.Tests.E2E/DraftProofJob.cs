@@ -45,13 +45,19 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// <b>What the reading cannot see.</b> A step that hides its command behind
 /// <c>uses:</c> or a script file yields no command, which fails
-/// <see cref="AssertSelects"/> rather than passing it. The MSBuild route is NOT
-/// on this list: a project naming a runsettings file, or setting any other
-/// property in the selection family, is read and refused, and so is every
-/// implicitly imported directory file above it. What stays outside is a file
-/// reached through an <c>Import</c> — which is itself refused rather than passed
-/// over — and a property that reaches the runner under a name carrying neither
-/// word the family is defined by.
+/// <see cref="AssertSelects"/> rather than passing it. Every route a selection
+/// property is known to take is read: the command line, the project and the
+/// files a build implicitly imports, and the environment at all three workflow
+/// scopes — MSBuild imports environment variables as properties, so the last of
+/// those is the same route arriving from outside the project. An <c>Import</c>
+/// is refused rather than followed.
+/// <para>
+/// <b>What stays outside is one thing, and it is judgement:</b> a property
+/// reaching the runner under a name carrying none of the family's tokens.
+/// MSBuild has no closed set of property names, so that bound cannot be derived
+/// — it is the load-bearing judgement of this whole reading, and it has been
+/// wrong twice: once at one token, once at two.
+/// </para>
 /// </para>
 /// </remarks>
 internal static class DraftProofJob
@@ -88,9 +94,7 @@ internal static class DraftProofJob
             ["workflow:name"] = Dismissed("display only"),
             ["workflow:concurrency"] = Dismissed(
                 "cancels a superseded run of the same ref; it cannot change which jobs THIS run contains"),
-            ["workflow:env"] = Dismissed(
-                "an environment value can only reach this reading through an expression in a filter or a "
-                + "guard, and both refuse an expression they cannot resolve"),
+
             ["job:if"] = Read("the guard, classified for a draft head and a ready one"),
             ["job:needs"] = Read("a skipped dependency skips the job, with no guard to inspect"),
             ["job:steps"] = Read("the steps carry the commands"),
@@ -107,8 +111,11 @@ internal static class DraftProofJob
                 "runs an action rather than a shell command, so it yields no command to credit"),
             ["step:with"] = Dismissed("configures the action a `uses` step runs"),
             ["step:name"] = Dismissed("display only"),
-            ["step:env"] = Dismissed(
-                "no environment variable selects tests; a filter arriving as an expression is refused"),
+            ["workflow:env"] = Read(
+                "MSBuild imports environment variables as properties, so a name in the selection family "
+                + "set here reaches the runner exactly as the property would"),
+            ["job:env"] = Read("the same route, at job scope"),
+            ["step:env"] = Read("the same route, at the scope closest to the command"),
             ["step:timeout-minutes"] = Dismissed("marks the step failed on timeout, which is a red"),
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
@@ -197,20 +204,31 @@ internal static class DraftProofJob
     private const string EmptyRunGuardEntry = "runsettings:" + EmptyRunGuard;
 
     /// <summary>
-    /// The MSBuild properties that can reach the test runner's selection. A
-    /// property whose name carries either word belongs to this family, and one
-    /// the table below has not classified is refused rather than credited.
+    /// The MSBuild property names that can reach a test runner's selection. A
+    /// name carrying any of these tokens belongs to the family, and a family
+    /// member the reasons table has not classified is refused rather than
+    /// credited.
     /// </summary>
     /// <remarks>
-    /// The family is a SHAPE rather than a list, which is the difference between
-    /// this and spelling one property name. <c>RunSettingsFilePath</c> was that
-    /// one name, and <c>VSTestSetting</c> — the property the SDK's own test
-    /// targets read for <c>--settings</c> — reproduced the whole escape one
-    /// synonym over. Every documented property on this route carries one of these
-    /// two words.
+    /// <b>Three tokens, one per runner surface.</b> <c>RunSettings</c> and
+    /// <c>VSTest</c> cover the VSTest route — <c>RunSettingsFilePath</c> was
+    /// once the only name spelled here, and <c>VSTestSetting</c> reproduced the
+    /// whole escape one synonym over. <c>TestingPlatform</c> covers the other
+    /// runner: <c>dotnet test</c> switches onto Microsoft.Testing.Platform
+    /// through <c>TestingPlatformDotnetTestSupport</c>, and
+    /// <c>TestingPlatformCommandLineArguments</c> then passes a filter from the
+    /// project file carrying neither VSTest token.
+    /// <para>
+    /// <b>This set is judgement, and it is the load-bearing judgement of the
+    /// whole MSBuild reading.</b> MSBuild has no closed set of property names to
+    /// derive from, so a refuse-by-default over ALL properties would refuse
+    /// every project in the tree. The bound is therefore a token list, and the
+    /// honest statement of it is that a route carrying a filter under a name
+    /// with none of these tokens is outside every reader here.
+    /// </para>
     /// </remarks>
-    private static readonly Regex MsBuildSelectionFamily = new(
-        "RunSettings|VSTest", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex SelectionPropertyFamily = new(
+        "RunSettings|VSTest|TestingPlatform", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>The whole value of a <c>--filter</c> argument this reader evaluates.</summary>
     private static readonly Regex UnderstoodFilter = new(
@@ -339,7 +357,7 @@ internal static class DraftProofJob
                 continue;
             }
 
-            if (!MsBuildSelectionFamily.IsMatch(name))
+            if (!SelectionPropertyFamily.IsMatch(name))
             {
                 continue;
             }
@@ -489,7 +507,8 @@ internal static class DraftProofJob
                 }
 
                 onADraft.Add($"{name}: {job}");
-                ReadJob(declared.Children[new YamlScalarNode(job)], name, job, selections, refusals);
+                EnvironmentRefusals(WorkflowValue(document, "env"), $"  {name}", "the workflow", refusals);
+                ReadJob(JobNamed(declared, job)!, name, job, selections, refusals);
             }
         }
 
@@ -520,6 +539,53 @@ internal static class DraftProofJob
     private static YamlNode? JobValue(YamlNode? node, string key) => WorkflowYaml.Child(node, key);
 
     private static YamlNode? StepValue(YamlNode? node, string key) => WorkflowYaml.Child(node, key);
+
+    /// <summary>
+    /// One job by name — a DATA lookup rather than a vocabulary one.
+    /// </summary>
+    /// <remarks>
+    /// The two kinds of mapping lookup are different questions and the audit
+    /// separates them by the call site. A <c>…Value</c> accessor asks for a
+    /// schema key, so its key must be a literal and carries a disposition. A
+    /// <c>…Named</c> accessor asks for a key the workflow author chose — a job
+    /// name here — so its key must NOT be a literal, and there is no vocabulary
+    /// to dispose of. Indexing the mapping directly would be neither, and
+    /// <see cref="WorkflowDraftGateTests.EveryYamlRead_GoesThroughASurfaceAccessor"/>
+    /// forbids it.
+    /// </remarks>
+    private static YamlNode? JobNamed(YamlNode? node, string name) => WorkflowYaml.Child(node, name);
+
+    /// <summary>
+    /// Environment values set at one scope a draft-reachable command runs under.
+    /// </summary>
+    /// <remarks>
+    /// MSBuild imports the process environment as properties, so a variable
+    /// named like a selection property IS that property — the same route as the
+    /// project file, arriving from outside it. Measured: <c>env: VSTestSetting:</c>
+    /// on the gates step removes the whole gate class from the job with every
+    /// gate green.
+    /// </remarks>
+    private static void EnvironmentRefusals(YamlNode? env, string where, string scope, List<string> refusals)
+    {
+        if (env is not YamlMappingNode)
+        {
+            return;
+        }
+
+        foreach (var name in KeysOf(env).Where(name => SelectionPropertyFamily.IsMatch(name)))
+        {
+            refusals.Add($"{where} sets `{name}` in {scope}'s environment. MSBuild imports environment "
+                + "variables as properties, so that selects tests without appearing on the command line "
+                + "this reader evaluates"
+                + (RecognizedMsBuildProperties.TryGetValue(name, out var reason) ? " — " + reason + "." : "."));
+        }
+    }
+
+    /// <summary>The keys of a mapping, read through the one navigation this reader has.</summary>
+    private static IEnumerable<string> KeysOf(YamlNode? node) =>
+        node is YamlMappingNode mapping
+            ? mapping.Children.Keys.OfType<YamlScalarNode>().Select(scalar => scalar.Value!)
+            : [];
 
     // ---- the disposition table ---------------------------------------------
 
@@ -593,9 +659,12 @@ internal static class DraftProofJob
                 + "shell or directory its commands run in; the commands are read as literal text.");
         }
 
+        EnvironmentRefusals(JobValue(job, "env"), $"  {workflow}", $"job '{name}'", refusals);
+
         foreach (var step in (JobValue(job, "steps") as YamlSequenceNode)?.Children ?? [])
         {
             Classify(step, "step", $"{workflow}: a step of job '{name}'", refusals);
+            EnvironmentRefusals(StepValue(step, "env"), $"  {workflow}", $"a step of job '{name}'", refusals);
 
             if ((StepValue(step, "run") as YamlScalarNode)?.Value is not { } run)
             {

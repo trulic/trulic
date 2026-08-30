@@ -225,7 +225,7 @@ public class WorkflowDraftGateTests
     {
         string[] keys =
         [
-            "job:defaults", "job:if", "job:needs", "job:runs-on", "job:steps", "job:strategy",
+            "job:defaults", "job:env", "job:if", "job:needs", "job:runs-on", "job:steps", "job:strategy",
             "on:pull_request", "pull_request:types",
             "step:continue-on-error", "step:env", "step:if", "step:name", "step:run",
             "step:timeout-minutes", "step:uses", "step:with",
@@ -362,42 +362,46 @@ public class WorkflowDraftGateTests
 
     /// <summary>
     /// The claim that makes the derivation's population the whole population:
-    /// inside <see cref="DraftProofJob"/>, every read of a YAML mapping goes
-    /// through one of the surface accessors.
+    /// every YAML key lookup the reading REACHES goes through a surface
+    /// accessor, wherever the method lives and however the lookup is spelled.
     /// </summary>
     /// <remarks>
-    /// Without this the derivation observes a convention nothing enforces. The
-    /// accessors are one-line wrappers around <c>WorkflowYaml.Child</c>, and
-    /// calling that directly — which is how this file read YAML one commit
-    /// before they existed — takes a key out of the derived set while the reader
-    /// goes on acting on it. Inlining a wrapper does not look like touching a
-    /// gate, which is exactly why the gate has to say so.
+    /// Both halves of that sentence were escapes. The walk used to range over
+    /// the methods DECLARED on <see cref="DraftProofJob"/>, so moving a read
+    /// into a sibling class took a key out of the audit while the reader went on
+    /// using it; the population is now what the reading reaches from its entry
+    /// points, across the whole assembly. And it used to forbid CALLS TO TWO
+    /// NAMED HELPERS rather than YAML reads, so indexing a mapping directly —
+    /// a shape this file itself used — bypassed it; what is forbidden now is the
+    /// lookup, in any spelling YamlDotNet offers.
+    /// <para>
+    /// Enumerating a mapping's keys is not a lookup and stays allowed: that is
+    /// how a surface's keys are classified, and it names no key. Only asking a
+    /// mapping FOR a key can carry a name past the audit.
+    /// </para>
     /// </remarks>
     [Fact]
     public void EveryYamlRead_GoesThroughASurfaceAccessor()
     {
-        var direct = new List<string>();
+        var reached = ReachableReadingMethods();
 
-        foreach (var method in IlProbe.DeclaredMethodsDeep(typeof(DraftProofJob)))
+        Assert.True(reached.Count > 1, "The reading reaches nothing, so this claim is over an empty set.");
+
+        var bypasses = new List<string>();
+
+        foreach (var method in reached.Where(method => !IsPermittedReader(method)))
         {
-            if (IsSurfaceAccessor(method))
+            foreach (var callee in IlProbe.Callees(method).Where(IsYamlKeyLookup))
             {
-                continue;
-            }
-
-            foreach (var callee in IlProbe.Callees(method))
-            {
-                if (callee.DeclaringType == typeof(WorkflowYaml)
-                    && callee.Name is nameof(WorkflowYaml.Child) or nameof(WorkflowYaml.Scalar))
-                {
-                    direct.Add($"  {method.DeclaringType?.Name}.{method.Name} calls WorkflowYaml.{callee.Name} directly");
-                }
+                bypasses.Add($"  {method.DeclaringType?.Name}.{method.Name} looks a key up through "
+                    + $"{callee.DeclaringType?.Name}.{callee.Name}");
             }
         }
 
         Assert.True(
-            direct.Count == 0,
-            "These reads bypass the surface accessors:\n" + string.Join('\n', direct.Distinct(StringComparer.Ordinal))
+            bypasses.Count == 0,
+            "These reads bypass the surface accessors:\n"
+            + string.Join('\n', bypasses.Distinct(StringComparer.Ordinal))
             + "\nA key read this way is invisible to the disposition audit, so its entry could claim "
             + "anything. Route the read through the accessor for its surface.");
 
@@ -408,10 +412,80 @@ public class WorkflowDraftGateTests
         foreach (var accessor in accessors)
         {
             Assert.True(
-                IlProbe.Callees(accessor).Any(callee => callee.DeclaringType == typeof(WorkflowYaml)),
-                accessor.Name + " is named as a surface accessor and reads no YAML, so it contributes "
+                IlProbe.Callees(accessor).Any(IsYamlKeyLookup),
+                accessor.Name + " is named as a surface accessor and looks no key up, so it contributes "
                 + "keys the reader never asks for.");
         }
+    }
+
+    /// <summary>
+    /// Asking a YAML mapping for a key, in any spelling. The indexer and the
+    /// dictionary probes are the ways a name reaches a lookup;
+    /// <c>WorkflowYaml</c>'s two readers are the same question one level up.
+    /// </summary>
+    private static bool IsYamlKeyLookup(MethodBase callee)
+    {
+        if (callee.DeclaringType == typeof(WorkflowYaml))
+        {
+            return callee.Name is nameof(WorkflowYaml.Child) or nameof(WorkflowYaml.Scalar);
+        }
+
+        if (callee.Name is not ("get_Item" or "TryGetValue" or "ContainsKey"))
+        {
+            return false;
+        }
+
+        var declaring = callee.DeclaringType;
+
+        return declaring is not null
+            && (declaring.Assembly == typeof(YamlNode).Assembly
+                || (declaring.IsGenericType && declaring.GetGenericArguments().Any(typeof(YamlNode).IsAssignableFrom)));
+    }
+
+    /// <summary>
+    /// The methods allowed to look a key up: the two primitives, and the
+    /// accessors that are one line each around them — those asking for a schema
+    /// key, and those asking for a key the workflow author chose.
+    /// </summary>
+    private static bool IsPermittedReader(MethodBase method) =>
+        method.DeclaringType == typeof(WorkflowYaml) || IsSurfaceAccessor(method) || IsDataAccessor(method);
+
+    private static bool IsDataAccessor(MethodBase method) =>
+        method.DeclaringType == typeof(DraftProofJob)
+        && method.Name.EndsWith("Named", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The two accessor kinds are told apart at the CALL SITE, and each is held
+    /// to the opposite constraint.
+    /// </summary>
+    /// <remarks>
+    /// A schema key is a literal, so a <c>…Value</c> call without one hides a
+    /// vocabulary term from the audit. A data key is not, so a <c>…Named</c>
+    /// call WITH one smuggles a vocabulary term through the accessor that
+    /// carries no disposition. Neither constraint alone closes the pair.
+    /// </remarks>
+    [Fact]
+    public void EveryDataLookup_AsksForAKeyTheWorkflowChose()
+    {
+        var literal = new List<string>();
+
+        foreach (var method in ReachableReadingMethods())
+        {
+            foreach (var (callee, argument) in IlProbe.LiteralArgumentsToCalls(method, IsDataAccessor))
+            {
+                if (argument is not null)
+                {
+                    literal.Add($"  {method.DeclaringType?.Name}.{method.Name} calls {callee} with the "
+                        + $"literal \"{argument}\"");
+                }
+            }
+        }
+
+        Assert.True(
+            literal.Count == 0,
+            "These calls ask a data accessor for a fixed key:\n" + string.Join('\n', literal)
+            + "\nA fixed key is a schema key, and a data accessor carries no disposition for it. Use the "
+            + "accessor for that key's surface.");
     }
 
     private static bool IsSurfaceAccessor(MethodBase method) =>
@@ -420,8 +494,15 @@ public class WorkflowDraftGateTests
 
     /// <summary>
     /// The methods a reading actually reaches, from the two entry points every
-    /// gate here calls, following iterator state machines and lambdas.
+    /// gate here calls — across the whole assembly, following iterator and async
+    /// state machines and lambdas.
     /// </summary>
+    /// <remarks>
+    /// Reachability rather than declaring type is what makes this a claim about
+    /// the READING. A helper in a sibling class is in scope when the reading
+    /// calls it and out of scope when it does not, which is the question the
+    /// audit is actually asking.
+    /// </remarks>
     private static HashSet<MethodBase> ReachableReadingMethods()
     {
         var seen = new HashSet<MethodBase>();
@@ -446,7 +527,7 @@ public class WorkflowDraftGateTests
             // An iterator's body lives in its state machine; the stub only
             // constructs it, so a reader written as `yield return` would look
             // like a method that reads nothing.
-            foreach (var machine in typeof(DraftProofJob).GetNestedTypes(BindingFlags.NonPublic)
+            foreach (var machine in (method.DeclaringType?.GetNestedTypes(BindingFlags.NonPublic) ?? [])
                 .Where(nested => nested.Name.Contains($"<{method.Name}>", StringComparison.Ordinal)))
             {
                 foreach (var inner in IlProbe.DeclaredMethodsDeep(machine))
@@ -457,8 +538,7 @@ public class WorkflowDraftGateTests
 
             foreach (var callee in IlProbe.Callees(method))
             {
-                if (callee.DeclaringType == typeof(DraftProofJob)
-                    || callee.DeclaringType?.DeclaringType == typeof(DraftProofJob))
+                if (callee.DeclaringType?.Assembly == typeof(DraftProofJob).Assembly)
                 {
                     queue.Enqueue(callee);
                 }
@@ -637,6 +717,138 @@ public class WorkflowDraftGateTests
             DraftProofJob.RefusalsInMsBuildFile(
                 "  probe", "Probe.csproj", """<Project><Import Project="Extra.props" /></Project>"""),
             refusal => refusal.Contains("carries an `Import`", StringComparison.Ordinal));
+
+    /// <summary>
+    /// Every key marked <c>Read</c> changes what the reading concludes.
+    /// </summary>
+    /// <remarks>
+    /// The IL audit is symmetric: it holds that the labels and the reader agree,
+    /// so LOWERING the claim is a way to agree. Deleting a key's protection and
+    /// relabelling it <c>Dismissed</c> satisfies it. What the hand-written
+    /// mirror used to hold — badly, by being a copy — was the other half: which
+    /// keys MUST be read. This holds that behaviourally, with one workflow per
+    /// key that differs from the base only in that key, and the two readings
+    /// required to differ.
+    /// <para>
+    /// A key marked <c>Read</c> with no case here fails as a missing case, so
+    /// the set cannot quietly grow past its fixtures.
+    /// </para>
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(KeysThatMustChangeTheReading))]
+    public void EveryKeyMarkedRead_ChangesTheReading(string key, string mutated)
+    {
+        var basis = Read(BaseWorkflow);
+        var after = Read(mutated);
+
+        Assert.True(
+            basis != after,
+            $"`{key}` is marked Read, and a workflow differing from the base only in that key reads the "
+            + "same. Either the reader has stopped acting on it — in which case the protection is gone, "
+            + "not the label — or the case here no longer varies the key.");
+    }
+
+    private static string Read(string yaml)
+    {
+        var reading = DraftProofJob.Of([("probe.yml", yaml)]);
+
+        return string.Join("|", reading.Refusals)
+            + "//" + string.Join("|", reading.JobsOnADraft)
+            + "//" + string.Join("|", reading.JobsOnlyOnDrafts)
+            + "//" + string.Join("|", reading.Selections.Select(s => $"{s.Job}:{s.Project}:{s.Term}"));
+    }
+
+    private const string BaseWorkflow = """
+        on:
+          pull_request:
+            types: [opened, synchronize, ready_for_review]
+        jobs:
+          guarded:
+            if: github.event.pull_request.draft == false
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo guarded
+          gate:
+            runs-on: ubuntu-latest
+            steps:
+              - name: Gates
+                run: dotnet test src/Some.Tests/Some.Tests.csproj --filter 'FullyQualifiedName~X' -- RunConfiguration.TreatNoTestsAsError=true
+        """;
+
+    public static TheoryData<string, string> KeysThatMustChangeTheReading()
+    {
+        var cases = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["workflow:on"] = BaseWorkflow.Replace("on:\n  pull_request:", "not_on:\n  pull_request:", StringComparison.Ordinal),
+            ["workflow:jobs"] = BaseWorkflow.Replace("jobs:", "not_jobs:", StringComparison.Ordinal),
+            ["workflow:env"] = BaseWorkflow.Replace(
+                "jobs:", "env:\n  VSTestSetting: ci.runsettings\njobs:", StringComparison.Ordinal),
+            ["on:pull_request"] = BaseWorkflow.Replace("  pull_request:", "  push:", StringComparison.Ordinal),
+            ["pull_request:types"] = BaseWorkflow.Replace(
+                "types: [opened, synchronize, ready_for_review]", "types: [opened]", StringComparison.Ordinal),
+            ["job:if"] = BaseWorkflow.Replace(
+                "  gate:\n", "  gate:\n    if: github.event.pull_request.draft == false\n", StringComparison.Ordinal),
+            ["job:needs"] = BaseWorkflow.Replace(
+                "  gate:\n", "  gate:\n    needs: [guarded]\n", StringComparison.Ordinal),
+            ["job:defaults"] = BaseWorkflow.Replace(
+                "  gate:\n", "  gate:\n    defaults:\n      run:\n        shell: bash\n", StringComparison.Ordinal),
+            ["job:env"] = BaseWorkflow.Replace(
+                "  gate:\n", "  gate:\n    env:\n      VSTestSetting: ci.runsettings\n", StringComparison.Ordinal),
+            ["job:steps"] = BaseWorkflow.Replace(
+                "  gate:\n    runs-on: ubuntu-latest\n    steps:", "  gate:\n    runs-on: ubuntu-latest\n    not_steps:", StringComparison.Ordinal),
+            ["step:run"] = BaseWorkflow.Replace("      - name: Gates\n        run:", "      - name: Gates\n        not_run:", StringComparison.Ordinal),
+            ["step:if"] = BaseWorkflow.Replace(
+                "      - name: Gates\n", "      - name: Gates\n        if: always()\n", StringComparison.Ordinal),
+            ["step:env"] = BaseWorkflow.Replace(
+                "      - name: Gates\n", "      - name: Gates\n        env:\n          VSTestSetting: ci.runsettings\n", StringComparison.Ordinal),
+            ["step:continue-on-error"] = BaseWorkflow.Replace(
+                "      - name: Gates\n", "      - name: Gates\n        continue-on-error: true\n", StringComparison.Ordinal),
+        };
+
+        var data = new TheoryData<string, string>();
+
+        foreach (var (key, mutated) in cases)
+        {
+            data.Add(key, mutated);
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// The protections this gate is required to have are exactly the keys the
+    /// table marks <c>Read</c>.
+    /// </summary>
+    /// <remarks>
+    /// This is the half that cannot be derived, and saying so is the point. The
+    /// IL audit holds that a label matches the reader, which is symmetric —
+    /// deleting a protection and relabelling the key <c>Dismissed</c> makes both
+    /// sides agree at the lower value. Which keys MUST be read is a decision
+    /// about what this gate protects, so it is STATED, in the case list above,
+    /// and crossed with two things that are not stated: the table's labels here,
+    /// and the reader's behaviour there. Dropping a protection then fails both.
+    /// </remarks>
+    [Fact]
+    public void TheKeysTheGateMustRead_AreExactlyThoseMarkedRead()
+    {
+        var required = KeysThatMustChangeTheReading()
+            .Select(row => (string)row[0])
+            .OrderBy(key => key, StringComparer.Ordinal)
+            .ToList();
+
+        var marked = DraftProofJob.RecognizedKeys
+            .Where(entry => entry.Value.ReadByTheGate)
+            .Select(entry => entry.Key)
+            .OrderBy(key => key, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            required.SequenceEqual(marked, StringComparer.Ordinal),
+            "The keys this gate is required to read and the keys it says it reads differ.\n"
+            + "  required, not marked Read: " + Show(required.Except(marked, StringComparer.Ordinal))
+            + "\n  marked Read, not required: " + Show(marked.Except(required, StringComparer.Ordinal))
+            + "\nA protection dropped shows up on the first line; a key claimed and unheld on the second.");
+    }
 
     // ---- the guard grammar --------------------------------------------------
 
