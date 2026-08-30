@@ -289,25 +289,35 @@ public class WorkflowCrashDumpTests
             ["ADotnetTestFromAJobEnvValue_IsGated", "AShellNameNothingSpells_IsRefused"],
         ["Reference"] =
             ["ADotnetTestFromAMatrixCell_IsGated", "ANameTheScriptIntroduces_IsNotRefused"],
-        ["Resolve"] =
-            ["AMatrixKeyTheJobDoesNotDeclare_IsRefused", "AnEnvNameNoBlockDeclares_IsRefused"],
         ["SpelledExpression"] =
             ["AnExpressionThisFileDoesNotSpell_IsDeclined", "AMatrixKeyTheJobDoesNotDeclare_IsRefused"],
         ["RunnerVariables"] =
             ["TheRunnerVariables_AreExactly", "AShellNameNothingSpells_IsRefused"],
+        ["CarrierArms"] =
+            ["EveryArmTheReaderMatches_HasADisposition", "TheCarrierForms_AreExactly"],
         ["CandidateSeparator"] =
             ["AMatrixKeyWithSeveralValues_IsStillRead", "AnEnvValueInAShapeTheGateCannotRead_RefusesTheCommand"],
         ["ProducedWhileRunning"] =
             ["ALiteralAssignmentEarlierInTheScript_IsTheValue", "ANameTheScriptIntroduces_IsNotRefused"],
         ["LiteralValue"] =
             ["ALiteralAssignmentEarlierInTheScript_IsTheValue", "ANameTheScriptIntroduces_IsNotRefused"],
-        ["FirstUse"] =
-            ["ABinderAfterTheUse_DoesNotDeclineIt", "ANameTheScriptIntroduces_IsNotRefused"],
-        ["Introduction.Value"] =
-            ["ALiteralAssignmentEarlierInTheScript_IsTheValue", "AForLoopVariable_IsNotRefused"],
+        ["Scope.Values"] =
+            ["ADotnetTestFromAJobEnvValue_IsGated", "ADotnetTestFromAStepEnvValue_IsGated"],
+        ["Scope.Unreadable"] =
+            ["AnUnreadableScopeBetweenTheCommandAndItsValue_IsRefused", "CompleteJob_IsNotReported"],
+        ["RecognizedCarriers"] =
+            ["TheCarrierForms_AreExactly", "EveryCarrierFormNamesAnArmAndAnswers"],
+        ["Refuse"] =
+            ["TheCarrierForms_AreExactly", "EveryCarrierFormNamesAnArmAndAnswers"],
+        ["Carrier"] =
+            ["AShellNameNothingSpells_IsRefused", "ABracedExpansionWithNoValueBehindIt_IsRefused"],
+        ["Expression"] =
+            ["AMatrixKeyTheJobDoesNotDeclare_IsRefused", "AnEnvNameNoBlockDeclares_IsRefused"],
+        ["BindersIn"] =
+            ["ALiteralAssignmentEarlierInTheScript_IsTheValue", "AnExportedAssignment_IsRead"],
+        ["BinderAt"] =
+            ["ABinderAfterTheUse_DoesNotDeclineIt", "TheLastBindingBeforeTheUse_IsTheOneRead"],
         ["ScriptBinder"] =
-            ["ANameTheScriptIntroduces_IsNotRefused", "AForLoopVariable_IsNotRefused"],
-        ["NamesTheScriptIntroduces"] =
             ["ANameTheScriptIntroduces_IsNotRefused", "AForLoopVariable_IsNotRefused"],
         ["MatrixValues"] =
             ["ADotnetTestFromAMatrixCell_IsGated", "ADotnetTestFromAMatrixIncludeRow_IsGated"],
@@ -2823,10 +2833,13 @@ public class WorkflowCrashDumpTests
     /// <remarks>
     /// This is the shape that showed substitution could NARROW: gated at base
     /// and at the two earlier heads, not gated once the braced arm swallowed
-    /// the operator. The union is the general answer, and this is its case.
+    /// the operator. Two things answer it now and both are needed — the union,
+    /// which keeps the operand visible in the raw script, and the operated
+    /// arm's own refusal, since the value behind the name answers a different
+    /// question than the construct runs.
     /// </remarks>
     [Fact]
-    public void ABracedExpansionCarryingTheCommand_StillGatesTheJob()
+    public void ABracedExpansionCarryingTheCommand_IsRefused()
     {
         var yaml = WithTestStepEnv("FLAG: '1'").Replace(
             "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
@@ -2834,16 +2847,28 @@ public class WorkflowCrashDumpTests
             StringComparison.Ordinal);
 
         Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
-        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+        Assert.Equal(
+            CannotTell(
+                "the command at ${FLAG:+dotnet test src/A/A.csproj --no-build -c Release} "
+                    + "carries a shell operator the gate does not evaluate, over a name an "
+                    + "`env:` block spells",
+                "steps[1].run"),
+            Report(yaml));
     }
 
     /// <summary>
-    /// The same shape with the variable absent. The gate does not evaluate the
-    /// operator either way, so which branch bash would take does not decide
-    /// whether the job is judged.
+    /// The same shape with nothing behind the name. The operated arm takes the
+    /// same supplier as the plain one, so a name no scope, runner or binding
+    /// supplies is refused here too rather than declined for carrying an
+    /// operator.
     /// </summary>
+    /// <remarks>
+    /// Refusing the arm outright is not available: <c>release.yml</c> runs
+    /// <c>${GITHUB_REF_NAME#v}</c>, whose name the runner supplies, and that is
+    /// declined. Which supplier answers decides, not which arm matched.
+    /// </remarks>
     [Fact]
-    public void ABracedExpansionWithNoValueBehindIt_StillGatesTheJob()
+    public void ABracedExpansionWithNoValueBehindIt_IsRefused()
     {
         var yaml = CompleteJob.Replace(
             "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
@@ -2851,7 +2876,12 @@ public class WorkflowCrashDumpTests
             StringComparison.Ordinal);
 
         Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
-        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+        Assert.Equal(
+            CannotTell(
+                "the command at ${FLAG:-dotnet test src/A/A.csproj --no-build -c Release} "
+                    + "names no value this file spells",
+                "steps[1].run"),
+            Report(yaml));
     }
 
     /// <summary>
@@ -2868,8 +2898,8 @@ public class WorkflowCrashDumpTests
 
         Assert.Equal(
             CannotTell(
-                "the command is still being substituted after 3 passes, so the gate stopped "
-                    + "before reading it",
+                "the command is still being substituted after 3 substitutions, so the gate "
+                    + "stopped before reading it",
                 "steps[1].run"),
             Report(yaml));
     }
@@ -2969,5 +2999,391 @@ public class WorkflowCrashDumpTests
 
         Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
         Assert.Equal(Nested("steps[1].with.defaults.run"), Report(yaml));
+    }
+
+    // ---- The carrier forms, derived and pinned -------------------------------
+
+    /// <summary>
+    /// Every arm the reader can match is a named group of one of its three
+    /// carrier regexes, and every arm has at least one disposition.
+    /// </summary>
+    /// <remarks>
+    /// The left side is read from the regexes, so an arm added without an entry
+    /// fails here on the day it is written rather than on the day a reviewer
+    /// plants its shape. That is the difference between this population and the
+    /// four already pinned: those produced one finding apiece and never
+    /// recurred, and every carrier defect since has landed in this one.
+    /// </remarks>
+    [Fact]
+    public void EveryArmTheReaderMatches_HasADisposition()
+    {
+        var arms = WorkflowCrashDumps.CarrierArms();
+
+        Assert.NotEmpty(arms);
+
+        var loose = arms
+            .Where(arm => !WorkflowCrashDumps.RecognizedCarriers.Keys.Any(
+                form => form.StartsWith(arm + ":", StringComparison.Ordinal)))
+            .ToList();
+
+        Assert.True(
+            loose.Count == 0,
+            "These arms of the carrier regexes have no entry in "
+                + "WorkflowCrashDumps.RecognizedCarriers: " + string.Join(", ", loose)
+                + ". Say what the gate does with each supplier that can answer it. An arm "
+                + "with no entry refuses every value it carries.");
+
+        var stale = WorkflowCrashDumps.RecognizedCarriers.Keys
+            .Select(form => form.Split(':', 2)[0])
+            .Distinct(StringComparer.Ordinal)
+            .Where(arm => !arms.Contains(arm))
+            .OrderBy(arm => arm, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            stale.Count == 0,
+            "These entries name an arm no carrier regex declares any more: "
+                + string.Join(", ", stale) + ". Remove them, or restore the group.");
+    }
+
+    /// <summary>
+    /// The carrier table is exactly this. A pairing that arrived without being
+    /// named here would decide something no review saw.
+    /// </summary>
+    /// <remarks>
+    /// Crossed rather than listed: each arm meets every supplier that can
+    /// answer it, so a new supplier has to be answered for each arm rather than
+    /// for the one its finding happened to arrive on.
+    /// </remarks>
+    [Fact]
+    public void TheCarrierForms_AreExactly()
+    {
+        string[] expected =
+        [
+            "assigned:script-literal", "assigned:script-produced",
+            "bare:env", "bare:env-unreadable", "bare:runner", "bare:scope-unreadable",
+            "bare:script-literal", "bare:script-produced", "bare:unanswered",
+            "bound:script-produced",
+            "braced:env", "braced:env-unreadable", "braced:runner", "braced:scope-unreadable",
+            "braced:script-literal", "braced:script-produced", "braced:unanswered",
+            "context:env", "context:matrix",
+            "expression:env", "expression:env-unreadable", "expression:matrix",
+            "expression:matrix-unreadable", "expression:runtime", "expression:scope-unreadable",
+            "expression:unanswered",
+            "name:env",
+            "operated:env", "operated:env-unreadable", "operated:runner",
+            "operated:scope-unreadable", "operated:script-literal", "operated:script-produced",
+            "operated:unanswered",
+            "value:script-literal",
+        ];
+
+        var actual = WorkflowCrashDumps.RecognizedCarriers.Keys
+            .OrderBy(form => form, StringComparer.Ordinal).ToList();
+
+        Assert.True(
+            expected.SequenceEqual(actual, StringComparer.Ordinal),
+            "The carrier table no longer holds exactly the forms this test pins. A form "
+                + "enters it by an arm meeting a supplier, and it must say what the gate "
+                + "does about that pairing.\n"
+                + "pinned: " + string.Join(", ", expected) + "\n"
+                + "actual: " + string.Join(", ", actual));
+    }
+
+    /// <summary>
+    /// Every entry names an arm and a supplier and says something. An entry
+    /// with no reason answers nothing, which is what the table exists to stop.
+    /// </summary>
+    [Fact]
+    public void EveryCarrierFormNamesAnArmAndAnswers()
+    {
+        var arms = WorkflowCrashDumps.CarrierArms();
+
+        foreach (var (form, disposition) in WorkflowCrashDumps.RecognizedCarriers)
+        {
+            var parts = form.Split(':', 2);
+
+            Assert.True(parts.Length == 2, form + " does not name an arm and a supplier.");
+            Assert.Contains(parts[0], arms);
+            Assert.False(
+                string.IsNullOrWhiteSpace(disposition.Reason), form + " carries no reason.");
+        }
+    }
+
+    /// <summary>
+    /// A pairing the table does not hold refuses rather than falling through.
+    /// </summary>
+    /// <remarks>
+    /// Demonstrated one-shot rather than by a fixture: reaching an unentered
+    /// pairing needs a supplier the reader cannot currently produce, so the
+    /// mechanism is asserted here on the table's own contract and the refusal
+    /// path is exercised by every `unanswered` case in this class.
+    /// </remarks>
+    [Fact]
+    public void EverySupplierTheReaderCanReach_IsInTheTable()
+    {
+        string[] suppliers =
+        [
+            "env", "env-unreadable", "matrix", "matrix-unreadable", "runner", "runtime",
+            "scope-unreadable", "script-literal", "script-produced", "unanswered",
+        ];
+
+        var named = WorkflowCrashDumps.RecognizedCarriers.Keys
+            .Select(form => form.Split(':', 2)[1])
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(supplier => supplier, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            suppliers.SequenceEqual(named, StringComparer.Ordinal),
+            "The suppliers the table answers are no longer the ones this test pins. A "
+                + "supplier the reader can reach and the table does not name refuses every "
+                + "carrier that reaches it.\n"
+                + "pinned: " + string.Join(", ", suppliers) + "\n"
+                + "named: " + string.Join(", ", named));
+    }
+
+    // ---- The scope between a command and its value --------------------------
+
+    /// <summary>
+    /// An <c>env:</c> block the reader cannot parse does not read as a block
+    /// that sets nothing. It could have set the name the command reads.
+    /// </summary>
+    /// <remarks>
+    /// The fixture has to hold three things at once or it cannot express the
+    /// state. The value is spelled at the JOB, so a reader treating the
+    /// unreadable block as absent answers from there and credits the
+    /// resolution. The unreadable block is on a step that is NOT a test step,
+    /// because the existing "an env block cannot be read" rule reads test steps
+    /// only and would refuse first. And the value is not a test command, so the
+    /// step does not become one — with any of the three moved, this fixture is
+    /// red for a reason that is not the one it is about.
+    /// </remarks>
+    [Fact]
+    public void AnUnreadableScopeBetweenTheCommandAndItsValue_IsRefused()
+    {
+        var yaml = WithJobEnv("PROBE: echo probing")
+            .Replace(
+                "      - name: Unit Tests\n",
+                "      - name: Probe\n        env:\n          - nonsense\n"
+                    + "        run: $PROBE\n\n      - name: Unit Tests\n",
+                StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(
+            CannotTell(
+                "a scope between the command and `PROBE` is in a shape the gate does not read",
+                "steps[1].run"),
+            Report(yaml));
+    }
+
+    // ---- The binding in force at the use ------------------------------------
+
+    /// <summary>
+    /// Bash resolves a name to the last binding before the use. A reader that
+    /// took the first answered a value the shell would have replaced.
+    /// </summary>
+    [Fact]
+    public void TheLastBindingBeforeTheUse_IsTheOneRead()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: |\n          VERB=build\n          VERB=test\n"
+                + "          dotnet $VERB src/A/A.csproj\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// The same script the other way round: the binding in force at the use is
+    /// the one that does not carry the command, so the job is not gated on it.
+    /// </summary>
+    [Fact]
+    public void ABindingReplacedBeforeTheUse_IsNotTheOneRead()
+    {
+        var yaml = InsteadOfTheTestStep(
+            "      - name: Unit Tests\n        run: |\n          VERB=test\n"
+                + "          VERB=build\n          dotnet $VERB src/A/A.csproj\n\n");
+
+        Assert.Empty(WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+    }
+
+    // ---- The declaring and quoting forms a script uses ----------------------
+
+    [Theory]
+    [InlineData("TEST_CMD=dotnet")]
+    [InlineData("TEST_CMD=\"dotnet\"")]
+    [InlineData("TEST_CMD='dotnet'")]
+    [InlineData("export TEST_CMD=dotnet")]
+    [InlineData("local TEST_CMD=dotnet")]
+    [InlineData("declare TEST_CMD=dotnet")]
+    [InlineData("readonly TEST_CMD=dotnet")]
+    public void AnExportedAssignment_IsRead(string binding)
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: |\n          " + binding + "\n          $TEST_CMD test src/A/A.csproj\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// A binding at a pipeline or list position is a binding. The forms are
+    /// read from one place, so a position the reader does not know refuses the
+    /// use rather than declining it.
+    /// </summary>
+    [Theory]
+    [InlineData("false || TEST_CMD=dotnet")]
+    [InlineData("true && TEST_CMD=dotnet")]
+    [InlineData("true; TEST_CMD=dotnet")]
+    public void ABindingAtAListPosition_IsRead(string binding)
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: |\n          " + binding + "\n          $TEST_CMD test src/A/A.csproj\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// A heredoc is text the union already reads: the command is in the script
+    /// as written, whether or not the reader would expand what the shell does.
+    /// </summary>
+    [Fact]
+    public void ACommandInsideAHeredoc_IsRead()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: |\n          bash <<'EOF'\n"
+                + "          dotnet test src/A/A.csproj --no-build -c Release\n          EOF\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// An array subscript is an operated carrier: the subscript decides the
+    /// result, so the name's value is not it. Nothing supplies the name here,
+    /// so it is refused rather than read as running nothing.
+    /// </summary>
+    [Fact]
+    public void AnArraySubscript_IsRefusedRatherThanRead()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: |\n          CMDS=(build test)\n          dotnet ${CMDS[1]} src/A/A.csproj\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(
+            CannotTell(
+                "the command at ${CMDS[1]} carries a shell operator the gate does not "
+                    + "evaluate, over a name the script assigns",
+                "steps[1].run"),
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// A command substitution is not a carrier this reader reads, and the name
+    /// it binds is declined rather than refused: the shell produces the value
+    /// while the script runs.
+    /// </summary>
+    [Fact]
+    public void ANestedCommandSubstitution_IsDeclined()
+    {
+        var yaml = BeforeTheTests(
+            "      - name: Probe\n        run: |\n"
+                + "          found=$(ls $(dirname src)/*.csproj | head -1)\n"
+                + "          echo \"$found\"");
+
+        Assert.Equal("", Report(yaml));
+    }
+
+    /// <summary>
+    /// The reader does not decide command position from argument position, and
+    /// says so rather than leaving the question to be discovered.
+    /// </summary>
+    /// <remarks>
+    /// Every reference a committed workflow carries is in argument position —
+    /// <c>--api-key "$NUGET_API_KEY"</c>, <c>for proj in $PACKAGES</c> — so a
+    /// contract that refused only command-position references would be free on
+    /// this corpus and would say nothing. Deciding the position needs quoting,
+    /// operators, subshells and heredocs read together, which is the resolution
+    /// this gate declines everywhere; both positions are therefore carriers,
+    /// which refuses more rather than less.
+    /// </remarks>
+    [Fact]
+    public void AReferenceInArgumentPosition_IsACarrierToo()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: dotnet test src/A/A.csproj --no-build -c $CONFIGURATION\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(
+            CannotTell(
+                "the command at $CONFIGURATION names no value this file spells", "steps[1].run"),
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// A script that already runs the tests is still expanded. Returning on the
+    /// raw match dropped every refusal the rest of the script would raise.
+    /// </summary>
+    [Fact]
+    public void ARawMatchDoesNotSkipTheRestOfTheScript()
+    {
+        var yaml = CompleteJob.Replace(
+            "        run: dotnet test src/A/A.csproj --no-build -c Release\n",
+            "        run: |\n          dotnet test src/A/A.csproj --no-build -c Release\n"
+                + "          $EXTRA_SUITE\n",
+            StringComparison.Ordinal);
+
+        Assert.Equal(
+            CannotTell(
+                "the command at $EXTRA_SUITE names no value this file spells", "steps[1].run"),
+            Report(yaml));
+    }
+
+    /// <summary>
+    /// A chain that resolves within the bound is read. The loop spends one
+    /// iteration observing that the text has settled, and spending a
+    /// substitution on that observation refused chains it had resolved.
+    /// </summary>
+    [Fact]
+    public void AChainThatResolvesWithinTheBound_IsRead()
+    {
+        var yaml = TestCommandFrom(
+            "    strategy:\n      matrix:\n        cmd:\n"
+                + "          - dotnet test src/A/A.csproj --no-build -c Release\n"
+                + "    env:\n      INNER: ${{ matrix.cmd }}\n      OUTER: ${{ env.INNER }}\n",
+            "        run: ${{ env.OUTER }}\n");
+
+        Assert.Equal(["ci.yml job 'suites'"], WorkflowCrashDumps.GatedJobs([("ci.yml", yaml)]));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
+    }
+
+    /// <summary>
+    /// A matrix value in a shape the reader cannot parse is refused, not
+    /// dropped from the cells the key answers with.
+    /// </summary>
+    [Fact]
+    public void AMatrixValueInAShapeTheGateCannotRead_IsRefused()
+    {
+        var yaml = TestCommandFrom(
+            "    strategy:\n      matrix:\n        cmd:\n          - [nested, sequence]\n",
+            "        run: ${{ matrix.cmd }}\n");
+
+        Assert.Equal(
+            CannotTell(
+                "the command reads `matrix.cmd`, whose value is in a shape the gate does not read",
+                "steps[1].run"),
+            Report(yaml));
     }
 }

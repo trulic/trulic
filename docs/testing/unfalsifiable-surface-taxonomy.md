@@ -68,12 +68,15 @@ nested inside a step, or carried in behind `${{ matrix.cmd }}`, `$SUITE` or
 `${FLAG:+…}`, is therefore read or refused by name (#847), and the claim is
 about a `run:` value rather than about every way a job can run a command.
 
-What stays outside is a value some supplier other than this reader produces, and
-those are three reasons rather than one: the command lives in another file, the
-runner supplies the value, or the shell produces it while the script runs.
-Collapsing them under "the command text is not in this file" was a false
-discriminator — the refused class shares that property, and an assignment the
-file spells does not have it.
+What stays outside is not summarised, and that is the decision rather than an
+omission. Two summaries were tried and neither discriminated: "the command text
+is not in this file" is a property the refused class shares, and "who supplies
+the value" does not separate a shell-produced name from one a later step writes.
+`WorkflowCrashDumps.RecognizedCarriers` holds it as one entry per carrier arm
+and supplier instead, each saying what the gate does and why, with the arm side
+DERIVED from the reader's own patterns — the fifth population this gate has, and
+the one every carrier defect landed in while the other four, each pinned, were
+quiet.
 
 The step's `uses:` is the case with no owner to ask: an action writes
 `GITHUB_ENV` from code this repository does not hold, and refusing every action
