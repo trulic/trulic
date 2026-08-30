@@ -141,6 +141,9 @@ public class MutationBlindSpotMapTests
         @"compile mutate --input src/(?<project>[\w.]+).*?(?<mode>--fail-on-new|--fail-on indistinguishable)",
         RegexOptions.Compiled);
 
+    /// <summary>One name of the aggregate's <c>MARKERS</c> tuple.</summary>
+    private static readonly Regex MarkerName = new(@"""([\w-]+)""", RegexOptions.Compiled);
+
     /// <summary>A Markdown link whose target is a path in this repository.</summary>
     private static readonly Regex RelativeMarkdownLink = new(
         @"\]\((?!https?:|mailto:)([^)#]+)(?:#[^)]*)?\)", RegexOptions.Compiled);
@@ -302,17 +305,17 @@ public class MutationBlindSpotMapTests
     /// the defect the map is about, so the map owns the wording and the README
     /// is checked against it.
     ///
-    /// <para>The sentence and the pointer both sit outside the
-    /// <c>mutation-score</c> / <c>mutation-shards</c> marker blocks on purpose:
-    /// the aggregate rewrites everything between those markers and
+    /// <para>The sentence and the pointer both sit outside the marker blocks on
+    /// purpose: the aggregate rewrites everything between those markers and
     /// commits it to <c>main</c>, so neither would survive a run from inside
-    /// one.</para>
+    /// one. Which markers those are comes from the aggregate rather than from a
+    /// pair of names written here, so a rename moves this with it.</para>
     /// </summary>
     [Fact]
     public void Readme_QuotesTheMapsBadgeSentenceOutsideTheRewrittenBlocks()
     {
         var readme = File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "README.md"));
-        var outsideMarkers = StripMarkerBlocks(readme, "mutation-score", "mutation-shards");
+        var outsideMarkers = StripMarkerBlocks(readme, [.. AggregateMarkers()]);
         var sentence = string.Join(" ", BlockLines("derived:badge-sentence"));
 
         // A Regex.Replace that matches nothing is a silent no-op, which would
@@ -322,6 +325,70 @@ public class MutationBlindSpotMapTests
         Assert.NotEmpty(sentence);
         Assert.Contains(sentence, outsideMarkers, StringComparison.Ordinal);
         Assert.Contains(MapPath, outsideMarkers, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The committed README carries exactly one writable block per marker the
+    /// aggregate rewrites: one start, one end, opened before it closes, and clear
+    /// of the other marker's block.
+    ///
+    /// <para><b>Why here and not only in the grid.</b>
+    /// <see cref="WorkflowMutationHonestyTests"/> runs the aggregate's own script
+    /// over synthetic surfaces and is the authority on what a run DOES with one.
+    /// It never reads this file. A README that loses its surface therefore merges
+    /// green, and from the next scheduled run onward the aggregate refuses to
+    /// publish — correctly — so the badge freezes at its last value with nothing
+    /// but an annotation in a run summary to say why. This fires at the edit
+    /// instead, which is the argument <see cref="ScriptExit"/> already makes for
+    /// the scan beside it.</para>
+    ///
+    /// <para>Counted by DELIMITER, not by matched pair: the aggregate's pattern
+    /// is non-greedy, so it returns one match for <c>start start end end</c> as
+    /// well as for <c>start end</c>, and only a count of the delimiters
+    /// distinguishes them.</para>
+    ///
+    /// <para><b>What it does not hold.</b> This states the shape a run can write
+    /// to; it does not run the aggregate, so it cannot report that the aggregate
+    /// began demanding more of the file than this asks. The grid holds the rule,
+    /// this holds the file, and the two are separate claims on purpose — a copy
+    /// of the script here would be one more private model of it.</para>
+    /// </summary>
+    [Fact]
+    public void Readme_CarriesOneWritableBlockPerMarker()
+    {
+        var readme = File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "README.md"));
+        var blocks = new List<(string Marker, int Start, int End)>();
+
+        foreach (var marker in AggregateMarkers())
+        {
+            var opens = Occurrences(readme, "<!-- " + marker + ":start -->");
+            var closes = Occurrences(readme, "<!-- " + marker + ":end -->");
+
+            Assert.True(
+                opens.Count == 1 && closes.Count == 1,
+                "README.md carries " + opens.Count + " '" + marker + ":start' and " + closes.Count
+                + " '" + marker + ":end'. The aggregate rewrites the first pair and leaves every "
+                + "other delimiter where it is, so any other count publishes a fresh block beside "
+                + "one no run will ever refresh.");
+
+            Assert.True(
+                opens[0] < closes[0],
+                "README.md closes the " + marker + " block at " + closes[0] + " and opens it at "
+                + opens[0] + ". A rewrite spans start to end, so a reversed pair accepts nothing "
+                + "while every marker it looks for is in the file.");
+
+            blocks.Add((marker, opens[0], closes[0]));
+        }
+
+        Assert.NotEmpty(blocks);
+        Assert.Empty(blocks
+            .SelectMany(block => blocks
+                .Where(other => other.Marker != block.Marker
+                    && block.Start < other.End && other.Start < block.End)
+                .Select(other => "README.md runs the " + block.Marker + " block through the "
+                    + other.Marker + " block. The two rewrites run in sequence over one text, so "
+                    + "the first swallows the second's markers and the second matches nothing."))
+            .Distinct(StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -458,8 +525,8 @@ public class MutationBlindSpotMapTests
     /// keys its fault under, and the condition that raises it.
     ///
     /// <para>Reading the guard rather than the message is deliberate: a message
-    /// carries interpolated run values and would compare a different string
-    /// every week, and it is the CONDITION that says when the run refuses.</para>
+    /// carries interpolated run values and would compare a different string on
+    /// every run, and it is the CONDITION that says when the run refuses.</para>
     ///
     /// <para><b>The population is every line of the publishing job's scripts
     /// that names the set.</b> Each must match a permitted form — the one
@@ -924,6 +991,42 @@ public class MutationBlindSpotMapTests
             .Split('\n')
             .Select(line => line.Trim())
             .Where(line => line.Length > 0)];
+    }
+
+    /// <summary>
+    /// The marker pairs the aggregate rewrites, read from the tuple its own
+    /// script declares. A pair of names written here would go on describing the
+    /// markers the aggregate used to write.
+    /// </summary>
+    private static List<string> AggregateMarkers()
+    {
+        var declaration = string.Join("\n", PublishingJobScripts())
+            .Split('\n')
+            .Select(line => line.Trim())
+            .FirstOrDefault(line => line.StartsWith("MARKERS = (", StringComparison.Ordinal));
+
+        Assert.True(
+            declaration is not null,
+            MutationWorkflowPath + "'s aggregate declares no `MARKERS = (…)` tuple, so nothing here "
+            + "knows which blocks of the README it writes.");
+
+        var markers = MarkerName.Matches(declaration!).Select(match => match.Groups[1].Value).ToList();
+        Assert.NotEmpty(markers);
+        return markers;
+    }
+
+    /// <summary>Every index at which one string occurs in another.</summary>
+    private static List<int> Occurrences(string text, string value)
+    {
+        var found = new List<int>();
+        for (var at = text.IndexOf(value, StringComparison.Ordinal);
+             at >= 0;
+             at = text.IndexOf(value, at + value.Length, StringComparison.Ordinal))
+        {
+            found.Add(at);
+        }
+
+        return found;
     }
 
     private static string StripMarkerBlocks(string text, params string[] markers)

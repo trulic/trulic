@@ -39,11 +39,16 @@ came back `CompileError` fills a slot in the expected count while its subtree
 went unmeasured. `readme-markers` is the surface rather than the measurement: a
 rewrite spans one pair's start to its end, takes the first match, and the two
 rewrites run in sequence — so a pair is not one place to write once a half is
-gone, an order is reversed, the two pairs run through each other, or one pair
-occurs twice, and a run can measure the whole tree and have nowhere to put the
-answer. The last of those is the one that matches rather than failing to: the
-rewrite would refresh the first block and leave the second standing, publishing
-two numbers for one claim.
+gone, an order is reversed, the two pairs run through each other, or a marker's
+halves occur twice, and a run can measure the whole tree and have nowhere to put
+the answer. The last of those is the one that MATCHES rather than failing to,
+whether the second pair sits beside the first or inside it: the rewrite would
+refresh one block and leave the other standing, publishing two numbers for one
+claim. So the aggregate counts the delimiters and not the matches — a non-greedy
+pattern reads `start start end end` as one well-formed pair — and
+`MutationBlindSpotMapTests` asks the same of the committed `README.md` at edit
+time, because a file that lost its surface would otherwise merge and freeze the
+badge with only a run-summary annotation to say why.
 
 What they do share is the shape of their limits. Both derive edits from source
 that exists, so neither can mutate an absent arm or a paragraph, and the section
@@ -255,8 +260,9 @@ aggregate's fault modes — each mode against the condition guarding it — agai
 `mutation.yml`; the gate's own triggers, its two modes and their projects
 against `dotnet-tests.yml`; the
 unmeasured-project list against the source-carrying, non-test projects under
-`src/` less what each gate names; and the badge sentence against the copy in
-`README.md`, whose links are checked to resolve. Separately, the shard globs are
+`src/` less what each gate names; the badge sentence against the copy in
+`README.md`, whose links are checked to resolve; and that same file's marker
+pairs, one writable block per marker the aggregate names, counted by delimiter. Separately, the shard globs are
 swept against every `.cs` file of the mutated project that the `mutate`
 exclusions leave in place: each such file must be reached by exactly one shard,
 so a file outside every shard goes unmutated silently and a file inside two is
