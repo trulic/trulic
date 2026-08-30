@@ -212,7 +212,7 @@ before its number reaches the badge, and what the badge does and does not claim
 once it is there, is stated once in
 [the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md), whose
 fault modes are derived from the workflow and whose publish rule is held by
-`MutationWorkflowHonestyTests`.
+`WorkflowMutationHonestyTests`.
 
 In that table, **targets are aspirational** — the `break` gate is `0` and the
 decision below is that it stays there, so they are not enforced; they mark where

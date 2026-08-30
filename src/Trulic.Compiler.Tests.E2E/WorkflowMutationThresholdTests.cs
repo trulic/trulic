@@ -15,21 +15,20 @@ namespace Trulic.Compiler.Tests.E2E;
 /// the weekly run's own command line, which beats it — so both are read.</para>
 ///
 /// <para><b>Why this class is not in the taxonomy's own gate.</b> Its name
-/// carries <c>Workflow</c>, which is what <c>workflow-gates</c> selects on, and
-/// that job is the only one in <c>dotnet-tests.yml</c> with no draft guard. A
+/// begins with <c>Workflow</c>, which is what <c>workflow-gates</c> selects on, and
+/// that job is the only one any pull-request workflow lets a draft reach
+/// (<see cref="WorkflowDraftGateTests.ExactlyOneJob_RunsOnADraftPullRequest"/>). A
 /// claim about a workflow file belongs in the job that runs on every push, and
-/// #873 set the precedent by naming <see cref="MutationWorkflowHonestyTests"/>
+/// #873 set the precedent by naming <see cref="WorkflowMutationHonestyTests"/>
 /// into the same convention. <see cref="ThisGate_IsSelectedByTheJobThatRunsOnADraft"/>
 /// holds the membership against the committed filter rather than trusting the
-/// name, because a rename would otherwise drop this out of the required check
+/// name, because a rename would otherwise drop this out of that job
 /// in silence — a member leaving a population without failing, which is the
 /// shape the taxonomy is about.</para>
 /// </summary>
-public class MutationThresholdWorkflowTests
+public class WorkflowMutationThresholdTests
 {
     private const string MutationWorkflowPath = ".github/workflows/mutation.yml";
-
-    private const string TestWorkflowPath = ".github/workflows/dotnet-tests.yml";
 
     private const string ToolManifestPath = ".config/dotnet-tools.json";
 
@@ -50,78 +49,15 @@ public class MutationThresholdWorkflowTests
         @"^\$\{\{\s*matrix\.\w+\.(?<key>\w+)\s*\}\}$", RegexOptions.Compiled);
 
     /// <summary>
-    /// The membership pin, and it asks BOTH halves of its own name.
-    ///
-    /// <para>Which jobs run on a draft pull request is derived from
-    /// <c>dotnet-tests.yml</c>: a job runs unless its <c>if</c> excludes drafts
-    /// or excludes pull requests altogether. A guard expression this reader does
-    /// not recognise is refused by name rather than assumed harmless, so a new
-    /// way of skipping a job cannot quietly empty the set
-    /// (<see cref="EveryJobGuard_IsOneThisReaderUnderstands"/>).</para>
-    ///
-    /// <para>Then the filter is read from a step INSIDE one of those jobs, not
-    /// from the first one in the file. Both halves were spelled before: the test
-    /// named a draft and never asked about one, and a draft guard planted on the
-    /// job it meant left it green.</para>
+    /// The membership pin. Both halves of "selected by" — the filter read from
+    /// the committed workflow, and the assembly that job runs it against — live
+    /// in <see cref="DraftProofJob"/>, because every class that job
+    /// must run asks the same question about itself and three readers would give
+    /// three answers.
     /// </summary>
     [Fact]
-    public void ThisGate_IsSelectedByTheJobThatRunsOnADraft()
-    {
-        var selecting = JobsThatRunOnADraft()
-            .SelectMany(job => TestFilterTerms(job.Value))
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-
-        Assert.True(
-            selecting.Count > 0,
-            "No job in " + TestWorkflowPath + " both runs on a draft pull request and selects tests by "
-            + "name. This decision is then held only by jobs a draft skips, whatever this class is "
-            + "called.");
-
-        var fullName = typeof(MutationThresholdWorkflowTests).FullName!;
-
-        // "Selected by" has two halves: the filter, and the ASSEMBLY the job
-        // runs it against. A job repointed at another project matches the same
-        // filter and runs none of these tests.
-        var project = Path.GetFileNameWithoutExtension(
-            typeof(MutationThresholdWorkflowTests).Assembly.Location);
-
-        Assert.Contains(
-            JobsThatRunOnADraft().SelectMany(job => TestedProjects(job.Value)),
-            tested => tested.Contains(project, StringComparison.Ordinal));
-
-        Assert.True(
-            selecting.Any(term => fullName.Contains(term, StringComparison.Ordinal)),
-            $"This class is named '{typeof(MutationThresholdWorkflowTests).Name}', which no draft-proof "
-            + $"job selects. Those jobs filter on: {string.Join(", ", selecting)}. The mutation-threshold "
-            + "decision would then be held only by jobs a draft skips. Rename the class back into the "
-            + "convention, or move the decision to a job that runs.");
-    }
-
-    /// <summary>
-    /// The bound under the reader above. Recognising two guard shapes is a
-    /// judgement about the workflows this repository writes today, so a third
-    /// shape fails here instead of being read as "runs on a draft" — the
-    /// difference between an allowlist over a scan and a list of the guards
-    /// somebody happened to think of.
-    /// </summary>
-    [Fact]
-    public void EveryJobGuard_IsOneThisReaderUnderstands()
-    {
-        var unreadable = Jobs()
-            .Select(job => (Name: ((YamlScalarNode)job.Key).Value, Guard: Scalar(job.Value, "if")))
-            .Where(job => job.Guard is not null)
-            .Where(job => !SkipsDrafts(job.Guard!) && !SkipsPullRequests(job.Guard!))
-            .Select(job => $"  {job.Name}: if {job.Guard}")
-            .ToList();
-
-        Assert.True(
-            unreadable.Count == 0,
-            "A job in " + TestWorkflowPath + " carries a condition this reader cannot classify, so it "
-            + "counts as running on a draft without that having been checked:\n"
-            + string.Join('\n', unreadable)
-            + "\nTeach the reader the new guard, or the draft-proof set is a guess.");
-    }
+    public void ThisGate_IsSelectedByTheJobThatRunsOnADraft() =>
+        DraftProofJob.AssertSelects(typeof(WorkflowMutationThresholdTests));
 
     /// <summary>
     /// The pin that keeps the argument reader EXECUTED rather than merely
@@ -203,7 +139,7 @@ public class MutationThresholdWorkflowTests
     /// </summary>
     private static List<string> StrykerArguments()
     {
-        var yaml = Read(MutationWorkflowPath);
+        var yaml = WorkflowYaml.Stream(MutationWorkflowPath);
         var names = ToolCommandNames();
         var arguments = new List<string>();
         var invocations = 0;
@@ -323,68 +259,22 @@ public class MutationThresholdWorkflowTests
     /// command.
     /// </summary>
     private static IEnumerable<string> Commands(string script) =>
-        string.Join('\n', script.Split('\n').Select(WithoutComment))
+        string.Join('\n', script.Split('\n').Select(ShellScript.WithoutComment))
             .Replace("\\\n", " ", StringComparison.Ordinal)
             .Split(['\n', ';', '|', '&'], StringSplitOptions.RemoveEmptyEntries)
             .Where(command => command.Trim().Length > 0);
-
-    /// <summary>
-    /// A shell line without its comment. Stripped before anything reads the
-    /// line, because a script's own prose names the tool as readily as a command
-    /// does — the same distinction the workflow reader draws by asking
-    /// YamlDotNet for run scalars instead of scanning the file's text, one level
-    /// further in.
-    /// </summary>
-    private static string WithoutComment(string line)
-    {
-        var quote = '\0';
-
-        for (var index = 0; index < line.Length; index++)
-        {
-            var current = line[index];
-
-            if (quote != '\0')
-            {
-                if (current == quote)
-                {
-                    quote = '\0';
-                }
-
-                continue;
-            }
-
-            if (current is '"' or '\'')
-            {
-                quote = current;
-            }
-            else if (current == '#' && (index == 0 || char.IsWhiteSpace(line[index - 1])))
-            {
-                return line[..index];
-            }
-        }
-
-        return line;
-    }
 
     /// <summary>Every <c>run:</c> script the workflow's steps carry.</summary>
     private static IEnumerable<string> RunScripts(YamlStream yaml)
     {
         foreach (var node in ((YamlMappingNode)yaml.Documents[0].RootNode).AllNodes.OfType<YamlMappingNode>())
         {
-            var run = Scalar(node, "run");
+            var run = WorkflowYaml.Scalar(node, "run");
             if (run is not null)
             {
                 yield return run;
             }
         }
-    }
-
-    private static YamlStream Read(string path)
-    {
-        var yaml = new YamlStream();
-        using var reader = new StreamReader(TestingDocuments.PathOf(path));
-        yaml.Load(reader);
-        return yaml;
     }
 
     private static IEnumerable<string> MatrixValues(YamlStream yaml, string key)
@@ -415,82 +305,4 @@ public class MutationThresholdWorkflowTests
         Regex.Matches(line, @"\$\{\{[^}]*\}\}|""[^""]*""|'[^']*'|\S+")
             .Select(match => match.Value.Trim('"', '\''))
             .Where(token => token.Length > 0);
-
-    /// <summary>Every job the test workflow declares.</summary>
-    private static IEnumerable<KeyValuePair<YamlNode, YamlNode>> Jobs()
-    {
-        var jobs = (YamlMappingNode)((YamlMappingNode)Read(TestWorkflowPath).Documents[0].RootNode)
-            .Children[new YamlScalarNode("jobs")];
-
-        Assert.NotEmpty(jobs.Children);
-        return jobs.Children;
-    }
-
-    private static IEnumerable<KeyValuePair<YamlNode, YamlNode>> JobsThatRunOnADraft() =>
-        Jobs().Where(job =>
-        {
-            var guard = Scalar(job.Value, "if");
-            return guard is null || (!SkipsDrafts(guard) && !SkipsPullRequests(guard));
-        });
-
-    private static bool SkipsDrafts(string guard) =>
-        guard.Contains("draft", StringComparison.OrdinalIgnoreCase);
-
-    private static bool SkipsPullRequests(string guard) =>
-        guard.Contains("github.event_name", StringComparison.Ordinal)
-        && guard.Contains("pull_request", StringComparison.Ordinal);
-
-    /// <summary>
-    /// The <c>FullyQualifiedName~</c> terms a job's own steps filter on. Read
-    /// from inside the job, because the first filter in the FILE belongs to
-    /// whichever job happens to be written first.
-    /// </summary>
-    private static IEnumerable<YamlNode> Steps(YamlNode job) =>
-        job is YamlMappingNode mapping
-        && mapping.Children.TryGetValue(new YamlScalarNode("steps"), out var node)
-        && node is YamlSequenceNode sequence
-            ? sequence.Children
-            : [];
-
-    private static IEnumerable<string> TestFilterTerms(YamlNode job)
-    {
-        foreach (var step in Steps(job))
-        {
-            var run = Scalar(step, "run");
-            if (run is null)
-            {
-                continue;
-            }
-
-            foreach (Match filter in Regex.Matches(run, @"FullyQualifiedName~(?<term>[A-Za-z0-9_]+)"))
-            {
-                yield return filter.Groups["term"].Value;
-            }
-        }
-    }
-
-    private static string? Scalar(YamlNode node, string key) =>
-        node is YamlMappingNode mapping
-        && mapping.Children.TryGetValue(new YamlScalarNode(key), out var value)
-        && value is YamlScalarNode scalar
-            ? scalar.Value
-            : null;
-
-    /// <summary>The test projects a job's own steps run.</summary>
-    private static IEnumerable<string> TestedProjects(YamlNode job)
-    {
-        foreach (var step in Steps(job))
-        {
-            var run = Scalar(step, "run");
-            if (run is null)
-            {
-                continue;
-            }
-
-            foreach (Match project in Regex.Matches(run, @"dotnet test\s+(?<project>\S+\.csproj)"))
-            {
-                yield return project.Groups["project"].Value;
-            }
-        }
-    }
 }

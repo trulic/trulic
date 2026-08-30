@@ -335,6 +335,16 @@ public class WorkflowCrashDumpTests
 
     // ---- The committed workflows ---------------------------------------------
 
+    /// <summary>
+    /// The membership pin. This class holds a claim about a workflow file, so
+    /// it belongs in the one job a draft pull request runs — and it says so
+    /// against the committed filter rather than trusting its own name, because
+    /// a rename would otherwise drop it out of that job in silence.
+    /// </summary>
+    [Fact]
+    public void ThisGate_IsSelectedByTheJobThatRunsOnADraft() =>
+        DraftProofJob.AssertSelects(typeof(WorkflowCrashDumpTests));
+
     [Fact]
     public void CommittedWorkflows_EveryDotnetTestJobCanProduceACrashDump()
     {
