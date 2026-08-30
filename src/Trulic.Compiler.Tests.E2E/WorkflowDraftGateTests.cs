@@ -584,7 +584,7 @@ public class WorkflowDraftGateTests
     private static bool IsUnfollowableDispatch(MethodBase callee) =>
         (callee.IsAbstract || (callee.IsVirtual && !callee.IsFinal))
         && !IsCompilerEmittedDisposal(callee)
-        && BodiesInThisAssembly.Value.Contains(callee);
+        && BodiesInThisAssembly.Value.Contains(Declaration(callee));
 
     /// <summary>
     /// <c>IDisposable.Dispose</c>, which nobody writes at these call sites: it
@@ -649,17 +649,37 @@ public class WorkflowDraftGateTests
     }
 
     /// <summary>
+    /// One declaration, named the way both sides can agree on: the method's row
+    /// on the OPEN form of its declaring type.
+    /// </summary>
+    /// <remarks>
+    /// A call site names a declaration at the instantiation it uses —
+    /// <c>IEnumerable&lt;string&gt;.GetEnumerator</c> — while a generic type
+    /// implementing <c>IEnumerable&lt;T&gt;</c> declares it at the open form.
+    /// Those are different <see cref="MethodBase"/> objects for one row of
+    /// metadata, so comparing the objects let a body supplied through an open
+    /// contract go unrecorded, and the dispatch to it was neither followed nor
+    /// refused. The metadata token is shared by every instantiation, so it is
+    /// what the comparison uses.
+    /// </remarks>
+    private static (Type Declaring, int Row) Declaration(MethodBase method) =>
+        (method.DeclaringType is { IsGenericType: true } declaring
+            ? declaring.GetGenericTypeDefinition()
+            : method.DeclaringType!,
+         method.MetadataToken);
+
+    /// <summary>
     /// Every overridable declaration that a hand-written type in this assembly
     /// supplies a body for — by overriding it, or by implementing it as part of
     /// an interface.
     /// </summary>
-    private static readonly Lazy<HashSet<MethodBase>> BodiesInThisAssembly = new(() =>
+    private static readonly Lazy<HashSet<(Type Declaring, int Row)>> BodiesInThisAssembly = new(() =>
     {
-        var supplied = new HashSet<MethodBase>();
+        var supplied = new HashSet<(Type Declaring, int Row)>();
 
         foreach (var type in typeof(DraftProofJob).Assembly.GetTypes())
         {
-            if (type.IsInterface || type.IsGenericTypeDefinition || IsCompilerGenerated(type))
+            if (type.IsInterface || IsCompilerGenerated(type))
             {
                 continue;
             }
@@ -669,15 +689,23 @@ public class WorkflowDraftGateTests
             {
                 if (method.GetBaseDefinition() is { } declaration && declaration != method)
                 {
-                    supplied.Add(declaration);
+                    supplied.Add(Declaration(declaration));
                 }
             }
 
             foreach (var contract in type.GetInterfaces())
             {
-                foreach (var declaration in type.GetInterfaceMap(contract).InterfaceMethods)
+                // A generic type DEFINITION has no interface map — the runtime
+                // will not build one for an open type — so the contract's own
+                // declarations are recorded instead. Skipping the whole type
+                // here, which is what this did, left a body supplied by a
+                // hand-written generic type recorded nowhere, and the dispatch
+                // to it was then neither followed nor refused.
+                foreach (var declaration in type.IsGenericTypeDefinition
+                    ? contract.GetMethods()
+                    : type.GetInterfaceMap(contract).InterfaceMethods)
                 {
-                    supplied.Add(declaration);
+                    supplied.Add(Declaration(declaration));
                 }
             }
         }
