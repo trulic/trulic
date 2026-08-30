@@ -38,7 +38,8 @@ name: Mutation Testing
 
 on:
   schedule:
-    # Weekly sharded baseline, Mondays 04:17 UTC (off the hour to dodge cron spikes).
+    # Off the hour to dodge cron spikes. The cadence is this expression, derived
+    # into docs/testing/mutation-blind-spot-map.md's derived:stryker-schedule block.
     - cron: '17 4 * * 1'
   workflow_dispatch:
 
@@ -117,8 +118,8 @@ jobs:
   #
   # `always()`, not the default `success()`: a failed, errored or cancelled
   # matrix would otherwise SKIP the one job that reports the run, which is how
-  # two consecutive weekly runs (one cancelled, one failed) left the published
-  # badge asserting a fortnight-old number with nothing saying so.
+  # two consecutive scheduled runs (one cancelled, one failed) left the published
+  # badge asserting a number two cycles old with nothing saying so.
   mutation-aggregate:
     needs: mutation-baseline
     if: ${{ always() }}
@@ -227,6 +228,9 @@ jobs:
           # the writes below run in SEQUENCE, so the second sees what the first
           # returned, and two spans that overlap cannot both survive. Rewriting
           # one would swallow the other's markers and publish half a badge.
+          # Nor is matching ONCE OR MORE: the rewrite takes the first match and
+          # leaves the rest as they were, so a second block of the same marker
+          # is a claim no run refreshes, standing beside a fresh one.
           MARKERS = ("mutation-score", "mutation-shards")
 
           def marker_pair(marker):
@@ -239,9 +243,9 @@ jobs:
               readme = fh.read()
           spans = {}
           for m in MARKERS:
-              found = re.search(marker_pair(m), readme, flags=re.S)
-              if found:
-                  spans[m] = found.span()
+              found = [f.span() for f in re.finditer(marker_pair(m), readme, flags=re.S)]
+              if len(found) == 1:
+                  spans[m] = found[0]
           absent_markers = [
               m for m in MARKERS
               if m not in spans
@@ -261,8 +265,9 @@ jobs:
           if absent_markers:
               faults["readme-markers"] = (
                   "this run cannot write through the " + ", ".join(absent_markers)
-                  + " markers — each opens no block of its own, or its block runs "
-                  "through another's, so there is nowhere to publish to")
+                  + " markers — each opens no block of its own, opens more than one, "
+                  "or its block runs through another's, so there is nowhere to "
+                  "publish to")
 
           lines = ["# Mutation baseline (aggregated, unit suite)", ""]
           if score is not None:
@@ -343,7 +348,7 @@ jobs:
                   fh.write(readme)
 
           for mode, detail in faults.items():
-              print(f"::error::Weekly mutation baseline is incomplete [{mode}]: {detail}. The README "
+              print(f"::error::The mutation baseline is incomplete [{mode}]: {detail}. The README "
                     "badge still shows the last complete run's score. Check runner/billing status "
                     "and the shard logs.")
           if faults:
@@ -363,6 +368,6 @@ jobs:
             git config user.name  "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add README.md
-            git commit -m "docs: refresh weekly mutation score badge and per-shard table [skip ci]"
+            git commit -m "docs: refresh mutation score badge and per-shard table [skip ci]"
             git push origin HEAD:main
           fi

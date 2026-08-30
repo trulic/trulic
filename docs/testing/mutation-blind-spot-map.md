@@ -14,15 +14,15 @@ question of every entry below; AGENTS.md § Testing guidelines states it.
 |---|---|---|
 | Mutates | C# source of `Trulic.Compiler` | dogfooded `.trulic` modules |
 | Runs | `mutation.yml`, on the triggers derived below | a step in `dotnet-tests.yml`, on the triggers derived below |
-| Can fail the build | not on the score (`thresholds.break` below); the weekly run refuses to publish under the fault modes derived below | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
+| Can fail the build | not on the score (`thresholds.break` below); the scheduled run refuses to publish under the fault modes derived below | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
 | Catalog | Stryker's, at `"mutation-level": "Standard"` | `MutationOp`, a closed union (ADR-0019) |
 | Published as | the README badge and per-shard table | per-declaration diagnostics; no badge |
 
 The published number gates nothing. The gate publishes no number.
 
 Both halves of that row are derived. These are the conditions under which the
-weekly run refuses to publish, keyed by the mode its annotation names, read out
-of the aggregate's own script — as far as that reading reaches, which
+scheduled run refuses to publish, keyed by the mode its annotation names, read
+out of the aggregate's own script — as far as that reading reaches, which
 `MutationBlindSpotMapTests.StrykerFailModes` states:
 
 <!-- derived:stryker-fail-modes begin -->
@@ -37,10 +37,13 @@ and leaves the README badge at its previous value. `shard-reports` counts the
 shards that SCORED, not the shards that uploaded: a report whose mutants all
 came back `CompileError` fills a slot in the expected count while its subtree
 went unmeasured. `readme-markers` is the surface rather than the measurement: a
-rewrite spans one pair's start to its end and the two rewrites run in sequence,
-so a pair accepts nothing once a half is gone, an order is reversed, or the two
-pairs run through each other — and a run can measure the whole tree and have
-nowhere to put the answer.
+rewrite spans one pair's start to its end, takes the first match, and the two
+rewrites run in sequence — so a pair is not one place to write once a half is
+gone, an order is reversed, the two pairs run through each other, or one pair
+occurs twice, and a run can measure the whole tree and have nowhere to put the
+answer. The last of those is the one that matches rather than failing to: the
+rewrite would refresh the first block and leave the second standing, publishing
+two numbers for one claim.
 
 What they do share is the shape of their limits. Both derive edits from source
 that exists, so neither can mutate an absent arm or a paragraph, and the section
@@ -68,7 +71,7 @@ recover from the number:
 
 - A mutant that only the E2E, verification, LSP, CLI or testing-harness suites
   kill still counts against the score. `test-projects` names one project, and
-  the weekly baseline runs each shard against it.
+  the scheduled baseline runs each shard against it.
 - Every other project is outside the measurement entirely. `TrulicCalendar` and
   `Zone` — the whole time model's runtime — live in `Trulic.Runtime`, which
   neither gate touches.
@@ -79,10 +82,9 @@ recover from the number:
 - The number covers every shard the matrix declares, or it is not published at
   all: a run that lost a shard raises one of the modes above, fails its
   aggregate job and leaves the badge alone, so the ratio is never taken over a
-  subset (`WorkflowMutationHonestyTests`). What the badge cannot say is *when*
-  it was last refreshed: a fortnight of failed weekly runs leaves a number that
-  is true of the tree it measured and old. The workflow's run history is what
-  says which week produced it.
+  subset (`WorkflowMutationHonestyTests`). What that costs the reader is
+  freshness, and the caption beside the badge in `README.md` is where it is
+  said, because that is where the number is read.
 
 ## Stryker: the measured set
 
@@ -102,6 +104,14 @@ Nothing schedules it per change:
 <!-- derived:stryker-triggers begin -->
 - `on` → `schedule` `workflow_dispatch`
 <!-- derived:stryker-triggers end -->
+
+The cadence that `schedule` key sets is the workflow's own cron, and it is
+stated here and nowhere else — a word for it in prose restates a machine-readable
+value with nothing re-taking it:
+
+<!-- derived:stryker-schedule begin -->
+- `schedule` → `17 4 * * 1`
+<!-- derived:stryker-schedule end -->
 
 `project` alone overstates what runs. `mutation.yml` records a single
 full-project job killed at exactly the runner's six-hour limit with no report
@@ -240,9 +250,10 @@ The distinction is the point of the file, so it is stated rather than implied.
 `MutationBlindSpotMapTests` and compared as an exact set: the operator list
 against `MutationOp` by reflection; `project`, `test-projects`,
 `mutation-level`, `thresholds.break` and `mutate` against `stryker-config.json`;
-the trigger set, the subtree list and the aggregate's fault modes — each mode
-against the condition guarding it — against `mutation.yml`; the gate's own
-triggers, its two modes and their projects against `dotnet-tests.yml`; the
+the trigger set, the schedule's cron expressions, the subtree list and the
+aggregate's fault modes — each mode against the condition guarding it — against
+`mutation.yml`; the gate's own triggers, its two modes and their projects
+against `dotnet-tests.yml`; the
 unmeasured-project list against the source-carrying, non-test projects under
 `src/` less what each gate names; and the badge sentence against the copy in
 `README.md`, whose links are checked to resolve. Separately, the shard globs are

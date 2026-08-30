@@ -158,7 +158,7 @@ dotnet tool restore
 # Mutate only files changed vs main — minutes:
 dotnet stryker --since:origin/main
 
-# Full project against the unit suite — the weekly baseline:
+# Full project against the unit suite — the sweep the scheduled baseline shards:
 dotnet stryker
 
 # Iterate on one area while writing assertions:
@@ -191,14 +191,14 @@ can't-happen defensive guard, by annotating the site with a justified
 real gaps rather than unreachable branches.
 
 CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml).
-Which triggers fire it is derived from that workflow into
-[the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md)'s
-`derived:stryker-triggers` block, and the workflow's own header comment carries
-the decision behind that set and its reason. Neither is restated here. What
-follows for you is the changed-files sweep above: run it yourself
-(`dotnet stryker --since:origin/main`).
+Which triggers fire it, and the cadence its schedule sets, are derived from that
+workflow into [the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md)'s
+`derived:stryker-triggers` and `derived:stryker-schedule` blocks, and the
+workflow's own header comment carries the decision behind that set and its
+reason. None of it is restated here. What follows for you is the changed-files
+sweep above: run it yourself (`dotnet stryker --since:origin/main`).
 
-An aggregation job runs **weekly**: the full project
+An aggregation job runs on that schedule: the full project
 against the unit suite, but **sharded by source subtree** (a matrix), because a
 single full-project job does not fit GitHub's hard 6h job limit. It sums the
 per-shard reports into one project-wide baseline score and, when the run
@@ -230,8 +230,8 @@ the **run** may fail and does, the score may not, and there is no threshold.
 [The unfalsifiable-surface taxonomy](docs/testing/unfalsifiable-surface-taxonomy.md)
 records that answer and the reason, and holds it against this repository's
 Stryker command surfaces. What the full unit-suite sweep currently scores is the
-README badge, which the weekly aggregation job re-takes. What that number does
-and does not claim is the sentence beside the badge, which the blind-spot map
+README badge, which the aggregation job re-takes. What that number does and
+does not claim is the sentence beside the badge, which the blind-spot map
 owns in its `derived:badge-sentence` block; `MutationBlindSpotMapTests` holds the
 README's copy identical to that block, and holds the names the sentence states —
 the mutated project and the suites judging it — as an exact set against

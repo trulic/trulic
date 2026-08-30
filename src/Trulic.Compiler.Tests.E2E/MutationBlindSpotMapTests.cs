@@ -130,7 +130,7 @@ public class MutationBlindSpotMapTests
     /// publish must annotate and fail, whatever it stopped with. A later step
     /// stopping early is outside both, and is named in "What it cannot reach"
     /// below. This scan earns its place by firing at the edit rather than at the
-    /// weekly run, and is worth extending when a new spelling appears — but it
+    /// scheduled run, and is worth extending when a new spelling appears — but it
     /// is a helper, and over the step it covers the grid is the gate.
     /// </remarks>
     private static readonly Regex ScriptExit = new(
@@ -208,6 +208,10 @@ public class MutationBlindSpotMapTests
     [Fact]
     public void MapsStrykerTriggers_AreExactlyTheWorkflowsOwn() =>
         AssertBlockMatches("derived:stryker-triggers", TriggerKeys(MutationWorkflowPath));
+
+    [Fact]
+    public void MapsStrykerSchedule_IsExactlyTheWorkflowsCron() =>
+        AssertBlockMatches("derived:stryker-schedule", ScheduleCrons());
 
     [Fact]
     public void MapsStrykerFailModes_AreExactlyTheAggregatesOwn() =>
@@ -300,7 +304,7 @@ public class MutationBlindSpotMapTests
     ///
     /// <para>The sentence and the pointer both sit outside the
     /// <c>mutation-score</c> / <c>mutation-shards</c> marker blocks on purpose:
-    /// the weekly aggregate rewrites everything between those markers and
+    /// the aggregate rewrites everything between those markers and
     /// commits it to <c>main</c>, so neither would survive a run from inside
     /// one.</para>
     /// </summary>
@@ -414,7 +418,43 @@ public class MutationBlindSpotMapTests
     }
 
     /// <summary>
-    /// Every way the weekly run can refuse to publish: the mode the aggregate
+    /// The cron expressions the workflow schedules itself on. The trigger block
+    /// above derives that <c>schedule</c> is a key; this derives the cadence that
+    /// key sets, so the one word a reader would otherwise write for it in prose
+    /// has an owner that fails when the cron moves.
+    ///
+    /// <para>Every entry must carry a <c>cron</c>. A schedule entry read as
+    /// nothing would drop a cadence the workflow runs on out of the block while
+    /// the comparison stayed green, which is the same silence as omitting it.</para>
+    /// </summary>
+    private static SortedDictionary<string, List<string>> ScheduleCrons()
+    {
+        var on = Child(WorkflowRoot(MutationWorkflowPath), "on") as YamlMappingNode;
+        Assert.True(on is not null, MutationWorkflowPath + " has no top-level 'on:' mapping.");
+
+        var entries = Child(on!, "schedule") as YamlSequenceNode;
+        Assert.True(
+            entries is not null,
+            MutationWorkflowPath + " has no 'on.schedule' sequence, so the map's cadence block "
+            + "would state a cadence nothing runs on.");
+
+        var crons = entries!.Children
+            .Select(entry => Scalar(entry, "cron"))
+            .OfType<string>()
+            .OrderBy(cron => cron, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            crons.Count == entries.Children.Count && crons.Count > 0,
+            MutationWorkflowPath + " schedules " + entries.Children.Count + " entries and "
+            + crons.Count + " of them carry a `cron`. An entry this reads as nothing is a "
+            + "cadence the workflow keeps and the map does not state.");
+
+        return new SortedDictionary<string, List<string>>(StringComparer.Ordinal) { ["schedule"] = crons };
+    }
+
+    /// <summary>
+    /// Every way the scheduled run can refuse to publish: the mode the aggregate
     /// keys its fault under, and the condition that raises it.
     ///
     /// <para>Reading the guard rather than the message is deliberate: a message

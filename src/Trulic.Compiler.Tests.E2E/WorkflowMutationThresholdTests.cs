@@ -6,13 +6,13 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// The holder for one decision recorded in
-/// <c>docs/testing/unfalsifiable-surface-taxonomy.md</c>: the weekly mutation
+/// <c>docs/testing/unfalsifiable-surface-taxonomy.md</c>: the scheduled mutation
 /// run may fail, the published score may not, and there is no threshold.
 ///
 /// <para><b>Why the decision is held rather than only written.</b> A policy
 /// stated beside a config that contradicts it is the defect that document
 /// names. A threshold can arrive from either of two surfaces — the config, and
-/// the weekly run's own command line, which beats it — so both are read.</para>
+/// the scheduled run's own command line, which beats it — so both are read.</para>
 ///
 /// <para><b>Why this class is not in the taxonomy's own gate.</b> Its name
 /// begins with <c>Workflow</c>, which is what <c>workflow-gates</c> selects on, and
@@ -38,7 +38,7 @@ public class WorkflowMutationThresholdTests
     private static readonly string ToolSuffix = ToolPackage["dotnet-".Length..];
 
     /// <summary>
-    /// The Stryker arguments the weekly run is allowed to pass. An allowlist,
+    /// The Stryker arguments the scheduled run is allowed to pass. An allowlist,
     /// not a list of forbidden flags: a threshold spelled in a way nobody
     /// predicted fails the same way <c>--break-at</c> does.
     /// </summary>
@@ -61,7 +61,7 @@ public class WorkflowMutationThresholdTests
 
     /// <summary>
     /// The pin that keeps the argument reader EXECUTED rather than merely
-    /// present. Every Stryker argument the weekly run passes arrives through a
+    /// present. Every Stryker argument the scheduled run passes arrives through a
     /// matrix reference, so a reader that never expands one reports on an empty
     /// command line and passes — which it did, silently, until this existed.
     /// </summary>
@@ -125,7 +125,7 @@ public class WorkflowMutationThresholdTests
 
         Assert.True(
             unpermitted.Count == 0,
-            "The weekly run passes Stryker arguments this decision has not read: "
+            "The scheduled run passes Stryker arguments this decision has not read: "
             + string.Join(", ", unpermitted) + ".\n"
             + TestingDocuments.Taxonomy + " § 'May the mutation baseline fail' records that the run may "
             + "fail and the score may not. A command line can gate the score whatever the config says, so "
@@ -133,7 +133,7 @@ public class WorkflowMutationThresholdTests
     }
 
     /// <summary>
-    /// Every token the weekly workflow hands <c>dotnet stryker</c>: the words
+    /// Every token the scheduled workflow hands <c>dotnet stryker</c>: the words
     /// on the run line, with a matrix reference replaced by every value the
     /// matrix supplies for it.
     /// </summary>
@@ -224,7 +224,7 @@ public class WorkflowMutationThresholdTests
         Assert.True(
             expanded.Count > 0,
             $"The run line hands the tool '{token}', and the matrix supplies no '"
-            + reference.Groups["key"].Value + "' value. Every argument of the weekly run lives behind "
+            + reference.Groups["key"].Value + "' value. Every argument of the scheduled run lives behind "
             + "that reference, so an unexpanded one leaves this gate reading an empty command line.");
 
         return expanded;
