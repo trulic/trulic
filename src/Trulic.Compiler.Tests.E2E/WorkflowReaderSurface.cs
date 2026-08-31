@@ -52,12 +52,13 @@ internal static class WorkflowReaderSurface
     /// what makes a type a reader rather than a helper.
     /// </summary>
     /// <remarks>
-    /// <b>The shape, not the name and not the file.</b> A disposition table is
-    /// a keyed collection whose value type declares a CATEGORY — a bool or an
-    /// enum — beside a <c>string Reason</c>. Those are separate members in
-    /// every such table this project has, deliberately, because carrying the
-    /// category inside the sentence would let a rewording reclassify the entry;
-    /// that separation is what makes the shape recognisable from outside.
+    /// <b>The shape, not the name, not the file, and not how the table is
+    /// stored.</b> A disposition table is a keyed collection whose value type
+    /// declares a CATEGORY — a bool or an enum — beside a string carrying the
+    /// reason. Those are separate members in every such table this project has,
+    /// deliberately, because carrying the category inside the sentence would let
+    /// a rewording reclassify the entry; that separation is what makes the shape
+    /// recognisable from outside.
     /// <para>
     /// A type matching it decides something and says why, which is the kind of
     /// type whose members need answering for. A helper that computes without
@@ -65,9 +66,29 @@ internal static class WorkflowReaderSurface
     /// not in the set.
     /// </para>
     /// <para>
+    /// <b>Every way of exposing a table is read, because storage is not the
+    /// question.</b> An earlier reading asked only for fields. A static
+    /// auto-property was still caught, by its backing field, but a COMPUTED
+    /// table — an expression-bodied property, or a method that builds the
+    /// dictionary on each call — has no field and left the set in silence. That
+    /// is this project's house style for a derived set, so the escape sat on the
+    /// shape a new reader is most likely to be written in. Fields, properties
+    /// and parameterless methods are all asked now.
+    /// </para>
+    /// <para>
+    /// <b>The sentence is found by its TYPE and its company, not by its
+    /// name.</b> A reader whose record spelled it <c>Why</c> was invisible while
+    /// the identical record spelling it <c>Reason</c> was a reader — membership
+    /// turning on one identifier, which is a hand-written side wearing a
+    /// structural test's clothes. What the shape needs is that the category and
+    /// the sentence are SEPARATE members, so any string member beside a category
+    /// satisfies it.
+    /// </para>
+    /// <para>
     /// The population is the assembly, so a reader written tomorrow is in the
-    /// set tomorrow, and it cannot be kept out by living in an unexpected file
-    /// or wearing an unexpected name.
+    /// set tomorrow, and it cannot be kept out by living in an unexpected file,
+    /// wearing an unexpected name, storing its table differently, or calling its
+    /// reason something else.
     /// </para>
     /// </remarks>
     public static IReadOnlyList<Type> Readers() =>
@@ -76,23 +97,57 @@ internal static class WorkflowReaderSurface
             .OrderBy(type => type.Name, StringComparer.Ordinal)
             .ToList();
 
+    /// <summary>Every type a static member of this type hands back.</summary>
+    /// <remarks>
+    /// A method taking arguments is a lookup rather than a table: it answers
+    /// about one key, and there is no collection a caller can enumerate without
+    /// first choosing what to ask.
+    /// </remarks>
+    private static IEnumerable<Type> StaticlyExposedTypes(Type type)
+    {
+        const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic
+            | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
+        foreach (var field in type.GetFields(Declared)) yield return field.FieldType;
+
+        foreach (var property in type.GetProperties(Declared)) yield return property.PropertyType;
+
+        foreach (var method in type.GetMethods(Declared))
+        {
+            if (method.GetParameters().Length == 0) yield return method.ReturnType;
+        }
+    }
+
     private static bool CarriesADispositionTable(Type type) =>
-        type.GetFields(BindingFlags.Public | BindingFlags.NonPublic
-                | BindingFlags.Static | BindingFlags.DeclaredOnly)
-            .Select(field => field.FieldType)
-            .Where(fieldType => fieldType.IsGenericType
-                && typeof(IEnumerable).IsAssignableFrom(fieldType)
-                && fieldType.GetGenericArguments().Length == 2)
-            .Select(fieldType => fieldType.GetGenericArguments()[1])
+        StaticlyExposedTypes(type)
+            .Where(exposed => exposed.IsGenericType
+                && typeof(IEnumerable).IsAssignableFrom(exposed)
+                && exposed.GetGenericArguments().Length == 2)
+            .Select(exposed => exposed.GetGenericArguments()[1])
             .Any(IsADisposition);
 
+    /// <summary>
+    /// Whether a table's value type carries a category and a sentence as
+    /// separate members.
+    /// </summary>
+    /// <remarks>
+    /// <b>The value type must be one this assembly declares.</b> A disposition
+    /// is a vocabulary a reader defines to record its own judgements; a type
+    /// from elsewhere carries whatever properties its own author gave it, and
+    /// the category-beside-a-sentence shape then says nothing about a
+    /// judgement. Measured rather than assumed: without it, <c>System.Type</c>
+    /// satisfies the shape — a string <c>Name</c> beside an enum
+    /// <c>Attributes</c> — so every table keyed by a type became a disposition
+    /// table, and <c>Dictionary&lt;byte, OpCode&gt;</c> did the same for two
+    /// more.
+    /// </remarks>
     private static bool IsADisposition(Type value)
     {
+        if (value.Assembly != typeof(WorkflowReaderSurface).Assembly) return false;
+
         var properties = value.GetProperties(BindingFlags.Public | BindingFlags.Instance);
 
-        return properties.Any(property =>
-                property.PropertyType == typeof(string)
-                && string.Equals(property.Name, "Reason", StringComparison.Ordinal))
+        return properties.Any(property => property.PropertyType == typeof(string))
             && properties.Any(property =>
                 property.PropertyType == typeof(bool) || property.PropertyType.IsEnum);
     }

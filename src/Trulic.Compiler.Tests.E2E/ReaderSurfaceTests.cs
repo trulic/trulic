@@ -79,6 +79,16 @@ public class ReaderSurfaceTests
                 "written in the same change as this gate, and pinned by EnumAxisOwnershipTests "
                 + "member by member in behaviour but not by a table naming which test answers for "
                 + "which member",
+            ["IndexRegistryConvergenceTests"] =
+                "a test class rather than a helper, so its members are its own tests and a row "
+                + "naming the test that pins each one would name itself. What its disposition "
+                + "table needs is a crossing of the REGISTRY against the index owner, which the "
+                + "class already carries; a member pin is the wrong instrument here and inventing "
+                + "one to clear this row would be the shape this gate refuses",
+            ["QualifiedCallHeadConvergenceTests"] =
+                "the same, and it is the reader that made the sentence-by-name bound visible: its "
+                + "disposition spells the sentence `Why`, so it was invisible while an identical "
+                + "record spelling it `Reason` was a reader",
         };
 
     /// <summary>
