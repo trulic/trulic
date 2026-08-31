@@ -403,6 +403,71 @@ internal static class EnumAxisSurface
             .OrderBy(text => text, StringComparer.Ordinal)
             .ToList();
 
+    /// <summary>
+    /// Every enum the compiler could see when it built this project, with the
+    /// members each declares.
+    /// </summary>
+    /// <remarks>
+    /// <b>The compiler's reference closure, not the assembly's.</b> An earlier
+    /// reading asked the built assembly for its <c>AssemblyRef</c> set, which
+    /// records the references the emitted code actually USED — a reference the
+    /// project compiled against but did not touch is absent from it, so an axis
+    /// could mirror an enum in that reference unseen. It also had to chase
+    /// forwarded types by hand, because <c>System.Runtime</c> declares almost
+    /// nothing and forwards the framework; asking the compiler resolves a
+    /// forward the way the compiler does, with no second mechanism.
+    /// <para>
+    /// This assembly's own output is skipped. It is referenced like any other
+    /// file beside the tests, and an enum this assembly declares is not an
+    /// owner outside it.
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<(string Name, IReadOnlySet<string> Members)> ReferencedEnums()
+    {
+        var compilation = Compilation();
+        var enums = new List<(string, IReadOnlySet<string>)>();
+
+        foreach (var reference in compilation.References)
+        {
+            if (compilation.GetAssemblyOrModuleSymbol(reference) is not IAssemblySymbol assembly) continue;
+
+            // The project's own previously-built output sits beside the tests
+            // and is referenced with everything else, so without this every
+            // stated-unowned axis mirrors ITSELF and the rule reports six
+            // owners that are the axes it is judging.
+            if (string.Equals(assembly.Name, compilation.AssemblyName, StringComparison.Ordinal)) continue;
+
+            foreach (var type in EnumsUnder(assembly.GlobalNamespace))
+            {
+                enums.Add((
+                    type.ToDisplayString(),
+                    type.GetMembers().OfType<IFieldSymbol>()
+                        .Where(field => field.HasConstantValue)
+                        .Select(field => field.Name)
+                        .ToHashSet(StringComparer.Ordinal)));
+            }
+        }
+
+        return enums;
+    }
+
+    private static IEnumerable<INamedTypeSymbol> EnumsUnder(INamespaceOrTypeSymbol scope)
+    {
+        foreach (var member in scope.GetMembers())
+        {
+            if (member is INamespaceSymbol space)
+            {
+                foreach (var found in EnumsUnder(space)) yield return found;
+            }
+            else if (member is INamedTypeSymbol type)
+            {
+                if (type.TypeKind == TypeKind.Enum) yield return type;
+
+                foreach (var found in EnumsUnder(type)) yield return found;
+            }
+        }
+    }
+
     /// <summary>Every call in this project that reads an enum's member set.</summary>
     public static IReadOnlyList<EnumAxisSite> Sites()
     {
@@ -543,11 +608,17 @@ internal static class EnumAxisSurface
 
         if (supplier is not IdentifierNameSyntax identifier) return null;
 
-        var body = call.Ancestors().FirstOrDefault(node =>
-            node is MethodDeclarationSyntax or LocalFunctionStatementSyntax or PropertyDeclarationSyntax);
+        // The local is resolved to its SYMBOL and followed to the declaration
+        // that symbol came from. Searching the enclosing body for the first
+        // declarator of that name picks a sibling scope's local: two blocks may
+        // each legally declare `axis`, and the reading then answers about the
+        // wrong one — an external type credited for a call that reads a local
+        // axis.
+        if (model.GetSymbolInfo(identifier).Symbol is not ILocalSymbol local) return null;
 
-        var initializer = body?.DescendantNodes().OfType<VariableDeclaratorSyntax>()
-            .Where(declarator => declarator.Identifier.ValueText == identifier.Identifier.ValueText)
+        var initializer = local.DeclaringSyntaxReferences
+            .Select(reference => reference.GetSyntax())
+            .OfType<VariableDeclaratorSyntax>()
             .Select(declarator => declarator.Initializer?.Value)
             .FirstOrDefault(value => value is not null);
 

@@ -217,17 +217,16 @@ public class EnumAxisOwnershipTests
     [Fact]
     public void NoStatedUnownedAxis_MirrorsAnEnumOutsideThisAssembly()
     {
-        var outside = ReferencedEnums()
-            .Select(type => (type, members: type.GetEnumNames().ToHashSet(StringComparer.Ordinal)))
-            .ToList();
+        var outside = EnumAxisSurface.ReferencedEnums();
 
         // `NotEmpty` cannot tell "reaches the framework" from "reaches only
-        // this repository", which is the state this rule was in before
-        // forwarded types were read — so the commit that widened the population
-        // reverted with nothing red. DateTimeKind is the pin because it is the
-        // enum this project already crosses as an axis, and because it is
-        // reached ONLY through a forward: System.Runtime declares it nowhere.
-        Assert.Contains(outside, entry => entry.type == typeof(DateTimeKind));
+        // this repository", which is the state this rule was in before the
+        // population was widened — so the fix reverted with nothing red.
+        // DateTimeKind is the pin because it is the enum this project already
+        // crosses as an axis, and because System.Runtime declares it nowhere:
+        // reaching it at all means the reference closure was resolved rather
+        // than the emitted assembly's own reference list read back.
+        Assert.Contains(outside, entry => entry.Name == "System.DateTimeKind");
 
         var mirrors = new List<string>();
 
@@ -238,7 +237,7 @@ public class EnumAxisOwnershipTests
             foreach (var (other, theirs) in outside)
             {
                 if (members.SetEquals(theirs))
-                    mirrors.Add($"{axis.Name} spells the same members as {other.FullName}");
+                    mirrors.Add($"{axis.Name} spells the same members as {other}");
             }
         }
 
@@ -680,85 +679,6 @@ public class EnumAxisOwnershipTests
             .Where(type => type.IsEnum && type.GetCustomAttribute<TAttribute>() is not null)
             .OrderBy(type => type.Name, StringComparer.Ordinal)
             .ToList();
-
-    /// <summary>
-    /// Every enum reachable from the assemblies this project references, which
-    /// is the population an axis could have an owner in.
-    /// </summary>
-    /// <remarks>
-    /// Every referenced assembly, not this repository's own. An earlier reading
-    /// filtered to <c>Trulic*</c> while its summary and the rule's failure text
-    /// both said "outside this assembly", so a copy of a BCL enum was invisible
-    /// — and a BCL enum is already an axis in this project, at
-    /// <c>HostInstantAcceptanceTests</c>. An assembly whose types will not all
-    /// load contributes the ones that do rather than throwing: a
-    /// reflection-only dependency somewhere in the closure is not a reason to
-    /// stop asking the rest.
-    /// </remarks>
-    private static List<Type> ReferencedEnums() =>
-        typeof(EnumAxisOwnershipTests).Assembly.GetReferencedAssemblies()
-            .Select(TryLoad)
-            .Where(assembly => assembly is not null)
-            .SelectMany(assembly => LoadableTypes(assembly!))
-            .Where(type => type.IsEnum)
-            .ToList();
-
-    private static Assembly? TryLoad(AssemblyName name)
-    {
-        try
-        {
-            return Assembly.Load(name);
-        }
-        catch (FileNotFoundException)
-        {
-            return null;
-        }
-        catch (BadImageFormatException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// The types an assembly contributes: the ones it declares, and the ones it
-    /// FORWARDS.
-    /// </summary>
-    /// <remarks>
-    /// Forwarded types are not a detail. A project references
-    /// <c>System.Runtime</c>, which declares almost nothing and forwards the
-    /// framework's types to the implementation assembly — so a reading that
-    /// asked only for declared types found no BCL enum at all, and a planted
-    /// copy of <c>System.DateTimeKind</c> passed the mirror rule after the
-    /// filter that was supposed to be the cause had already been removed. Both
-    /// halves are guarded: an assembly whose types will not all load
-    /// contributes the ones that do.
-    /// </remarks>
-    private static IEnumerable<Type> LoadableTypes(Assembly assembly) =>
-        Declared(assembly).Concat(Forwarded(assembly));
-
-    private static IEnumerable<Type> Declared(Assembly assembly)
-    {
-        try
-        {
-            return assembly.GetTypes();
-        }
-        catch (ReflectionTypeLoadException failure)
-        {
-            return failure.Types.OfType<Type>();
-        }
-    }
-
-    private static IEnumerable<Type> Forwarded(Assembly assembly)
-    {
-        try
-        {
-            return assembly.GetForwardedTypes();
-        }
-        catch (ReflectionTypeLoadException failure)
-        {
-            return failure.Types.OfType<Type>();
-        }
-    }
 
     /// <summary>The namespaces this assembly declares types in.</summary>
     private static List<string> Namespaces() =>
