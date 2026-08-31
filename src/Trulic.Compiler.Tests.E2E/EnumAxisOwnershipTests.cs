@@ -601,7 +601,24 @@ public class EnumAxisOwnershipTests
         }
     }
 
-    private static IEnumerable<Type> LoadableTypes(Assembly assembly)
+    /// <summary>
+    /// The types an assembly contributes: the ones it declares, and the ones it
+    /// FORWARDS.
+    /// </summary>
+    /// <remarks>
+    /// Forwarded types are not a detail. A project references
+    /// <c>System.Runtime</c>, which declares almost nothing and forwards the
+    /// framework's types to the implementation assembly — so a reading that
+    /// asked only for declared types found no BCL enum at all, and a planted
+    /// copy of <c>System.DateTimeKind</c> passed the mirror rule after the
+    /// filter that was supposed to be the cause had already been removed. Both
+    /// halves are guarded: an assembly whose types will not all load
+    /// contributes the ones that do.
+    /// </remarks>
+    private static IEnumerable<Type> LoadableTypes(Assembly assembly) =>
+        Declared(assembly).Concat(Forwarded(assembly));
+
+    private static IEnumerable<Type> Declared(Assembly assembly)
     {
         try
         {
@@ -609,7 +626,19 @@ public class EnumAxisOwnershipTests
         }
         catch (ReflectionTypeLoadException failure)
         {
-            return failure.Types.Where(type => type is not null)!;
+            return failure.Types.OfType<Type>();
+        }
+    }
+
+    private static IEnumerable<Type> Forwarded(Assembly assembly)
+    {
+        try
+        {
+            return assembly.GetForwardedTypes();
+        }
+        catch (ReflectionTypeLoadException failure)
+        {
+            return failure.Types.OfType<Type>();
         }
     }
 
