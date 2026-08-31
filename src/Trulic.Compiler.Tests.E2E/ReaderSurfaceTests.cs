@@ -236,6 +236,26 @@ public class ReaderSurfaceTests
             WorkflowReaderSurface.DeclaredMembers(typeof(ReaderShapeFixture)));
     }
 
+    /// <summary>
+    /// A table whose judgements are spelled as a tuple is a reader.
+    /// </summary>
+    /// <remarks>
+    /// The committed half of the tuple widening, and it needs its own fixture
+    /// because the tree holds three tuple REASON tables and no tuple
+    /// disposition: without one, admitting tuples reverts green while a table
+    /// written that way tomorrow goes unseen.
+    /// </remarks>
+    [Fact]
+    [PinsTheMembersOf(typeof(TupleDispositionFixture))]
+    public void ATupleSpelledDisposition_IsAReaderThroughWhatItDeclares()
+    {
+        Assert.Contains(typeof(TupleDispositionFixture), WorkflowReaderSurface.Readers());
+
+        Assert.Equal(
+            ["Dispositions"],
+            WorkflowReaderSurface.DeclaredMembers(typeof(TupleDispositionFixture)));
+    }
+
     private static List<(string Test, Type Reader)> PinClaims() =>
         typeof(ReaderSurfaceTests).Assembly.GetTypes()
             .SelectMany(type => type.GetMethods(
