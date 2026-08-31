@@ -701,12 +701,14 @@ internal static class ExpressionTypes
     {
         var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
         foreach (var kv in scope) armScope[kv.Key] = kv.Value;
-        // A pattern whose variant this reader cannot NAME still BINDS: the
-        // names must be dropped from the scope rather than left carrying an
-        // outer, shadowed type. Returning early here left `Some(x)`'s binder
-        // holding whatever an enclosing `x` declared, and a consumer that
-        // reads the scope as the type in force then reasons over the wrong
-        // domain (#881).
+        // A pattern whose variant this reader cannot NAME still BINDS, and its
+        // names are DROPPED rather than left carrying an enclosing
+        // declaration's type. `Some(x)` is the reachable case: scope records a
+        // declared type by NAME, and `TypeRef.Name` for `Option<T>` is
+        // `Option`, so the payload's type is not derivable here at all — see
+        // #881. Dropping loses a slot refusal the outer type sometimes
+        // supplied by luck; keeping it loses the zero guard on a shadowed
+        // divisor, which throws at run time. The louder failure is chosen.
         var variant = MatchArmSubsumption.VariantName(pattern);
 
         var owner = PatternUnionOwner(pattern) ?? subjectOwner;

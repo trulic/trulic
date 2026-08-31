@@ -259,13 +259,31 @@ internal static class BoundSites
                     }
                     var rowBound = RowBoundNames(row);
                     // A row binder rebinds its name for the row RESULT, so the
-                    // outer (possibly refined) type must not stand there — the
-                    // same rule the lambda and match-arm cases follow.
+                    // outer (possibly refined) type must not stand there. It
+                    // takes its COLUMN's payload type instead — the match-arm
+                    // case's rule, applied per column, since each pattern is
+                    // matched against its own input. Removing without typing
+                    // would leave a typed consumer with no answer where one
+                    // was available, and a slot or operand rule then declines
+                    // a refusal it owes.
                     var rowScope = scope;
                     if (rowBound.Count > 0)
                     {
-                        rowScope = new Dictionary<string, string>(scope, StringComparer.Ordinal);
-                        foreach (var bound in rowBound) rowScope.Remove(bound);
+                        var typed = new Dictionary<string, string>(scope, StringComparer.Ordinal);
+                        var columns = Math.Min(row.Patterns.Count, t.InputVars.Count);
+                        for (var j = 0; j < columns; j++)
+                        {
+                            var columnOwner = ExpressionTypes.ResolveDeclaredType(
+                                t.InputVars[j], scope, analysis);
+                            typed = ExpressionTypes.ExtendWithArmBindings(
+                                row.Patterns[j], typed, analysis, columnOwner);
+                        }
+                        // A wrong-arity row has patterns no column types; they
+                        // are still bound, so they must not keep an outer type.
+                        for (var j = columns; j < row.Patterns.Count; j++)
+                            foreach (var bound in ExpressionTypes.ArmBoundNames(row.Patterns[j]))
+                                typed.Remove(bound);
+                        rowScope = typed;
                     }
                     var rowLets = lets;
                     foreach (var bound in rowBound) rowLets = DropLet(rowLets, bound);

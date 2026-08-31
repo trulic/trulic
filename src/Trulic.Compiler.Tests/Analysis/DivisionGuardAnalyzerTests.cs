@@ -609,6 +609,112 @@ public class DivisionGuardAnalyzerTests
     }
 
     /// <summary>
+    /// A lambda parameter and a decision-table row bind in EXPRESSION
+    /// positions, where no statement can be written — so the guard is an `if`
+    /// EXPRESSION, and it is honoured. Recorded because the PR body claimed
+    /// these positions admitted no guard spelling at all, which was false: the
+    /// help text's two remedies are unwritable here, the position is not.
+    /// </summary>
+    [Theory]
+    [InlineData("lambda", """
+        pure Ratios(a: Decimal, xs: List<Decimal>): List<Decimal>
+        {
+          return xs.map(b => if (b != 0.0) { a / b } else { 0.0 });
+        }
+        """)]
+    [InlineData("table-row", """
+        pure Ratio(a: Decimal, p: P): Decimal
+        {
+          return table (p) {
+            (R(b)) => if (b != 0.0) { a / b } else { 0.0 }
+            (_) => 0.0
+          };
+        }
+        """)]
+    public void AGuardWrittenAsAnIfExpression_IsHonouredWhereNoStatementCanBe(
+        string position, string function)
+    {
+        Assert.True(Analyze($$"""
+            module Test.Div
+            union P {
+              R(A: Decimal)
+              M
+            }
+            {{function}}
+            """).Count == 0,
+            $"The `{position}` binder's divisor is proven non-zero by the `if` expression "
+            + "around the division, so no diagnostic is owed.");
+    }
+
+    /// <summary>
+    /// A decision-table row binder takes its COLUMN's payload type. Removing
+    /// it from the typed scope without typing it is not the safe half of the
+    /// rule: an operand or slot consumer then has no answer where one was
+    /// available, and declines a refusal it owes. Measured — dropping the type
+    /// let `a * b` over a `DateTime` row payload pass `compile check` and fail
+    /// to emit.
+    /// <para>
+    /// The match-arm spelling of the same program is the control. The two must
+    /// agree; they did not while the row binder went untyped.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("table-row", """
+        return table (p) {
+          (Ready(b)) => a / b
+          (_) => 0.0
+        };
+        """)]
+    [InlineData("match-arm", """
+        return match p {
+          Ready(b) => a / b
+          Missing => 0.0
+        };
+        """)]
+    public void AReboundDivisor_TakesItsPayloadType_InEitherSpelling(string form, string body)
+    {
+        Assert.True(Analyze($$"""
+            module Test.Div
+            union Payload {
+              Ready(Value: DateTime)
+              Missing
+            }
+            pure Scale(a: Decimal, b: DateTime, p: Payload): Decimal
+            {
+              {{body}}
+            }
+            """).Count == 0,
+            $"The `{form}` binder holds the column's `DateTime` payload, which the zero "
+            + "rule declines — the operand rule owns that site. A guard demanded here is "
+            + "TRULIC2116, and the type being absent is what demands it.");
+    }
+
+    /// <summary>
+    /// The walk seeds EVERY parameter, not just <c>self</c>. With an empty
+    /// base scope a `let` cannot be typed at all — not even a trivial alias of
+    /// a parameter — so the binding drops out of the typed scope, reads as
+    /// unknown, and the rule demands a guard. Over a governed non-numeric that
+    /// guard is TRULIC2116, so the program has no legal repair.
+    /// </summary>
+    [Theory]
+    [InlineData("alias-of-a-parameter", "let b = b;")]
+    [InlineData("annotated", "let b: Uuid = b;")]
+    public void AParameterReboundToItself_KeepsItsDeclaredType(string form, string rebind)
+    {
+        Assert.True(Analyze($$"""
+            module Test.Div
+            pure F(a: Decimal, b: Uuid): Decimal
+            {
+              {{rebind}}
+              return a / b;
+            }
+            """).Count == 0,
+            $"The `{form}` rebind holds a `Uuid`, which the zero rule declines. "
+            + "Seeding only `self` leaves the walk unable to type it, and the guard it "
+            + "then demands is itself TRULIC2116.");
+    }
+
+    /// <summary>
     /// A fact is matched to a divisor BY NAME, so a binder that rebinds that
     /// name makes the fact about a different value. Without dropping it, a
     /// `check b != 0` on the PARAMETER silently satisfies the guard for a

@@ -904,29 +904,67 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
-    /// <see cref="ScalarSlotFit.ArticleFor"/> says it is the single owner of the
-    /// article a governed name takes. This is what makes that true rather than
-    /// asserted: no other type in the compiler keeps a private one. Two did,
-    /// and both spelled the vowel set in a way that contradicted this rule on
-    /// <c>Uuid</c>.
+    /// <see cref="ScalarSlotFit.ArticleFor"/> says it is the single owner of
+    /// the article a governed name takes. This is what makes that structural
+    /// rather than asserted: no other type in the compiler may carry a VOWEL
+    /// SET, which is the thing an article rule is made of.
+    /// <para>
+    /// Reading the IL rather than method names on purpose. A denylist of names
+    /// is never total — a private copy called <c>Determiner</c> instead of
+    /// <c>Article</c> walks straight past one, which is what an earlier
+    /// version of this gate did.
+    /// </para>
     /// </summary>
     [Fact]
     public void TheArticleRule_HasNoPrivateCopies()
     {
-        var copies = typeof(ScalarSlotFit).Assembly.GetTypes()
-            .Where(t => t != typeof(ScalarSlotFit))
-            .SelectMany(t => t.GetMethods(
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance
-                | BindingFlags.DeclaredOnly))
-            .Where(m => m.Name.Contains("Article", StringComparison.Ordinal)
-                        && m.ReturnType == typeof(string))
-            .Select(m => $"{m.DeclaringType!.Name}.{m.Name}")
-            .OrderBy(n => n, StringComparer.Ordinal)
-            .ToList();
+        var vowels = new[] { "AEIOU", "AEIO", "aeiou", "aeio" };
+        var copies = new List<string>();
+
+        foreach (var type in typeof(ScalarSlotFit).Assembly.GetTypes())
+        {
+            if (type == typeof(ScalarSlotFit)) continue;
+            foreach (var method in type.GetMethods(
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static
+                | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            {
+                var body = method.GetMethodBody();
+                if (body is null) continue;
+                var il = body.GetILAsByteArray();
+                if (il is null) continue;
+
+                foreach (var literal in StringLiteralsIn(il, method.Module))
+                {
+                    if (!vowels.Contains(literal, StringComparer.Ordinal)) continue;
+                    copies.Add($"{type.Name}.{method.Name} (\"{literal}\")");
+                    break;
+                }
+            }
+        }
 
         Assert.True(copies.Count == 0,
-            "The indefinite article a governed name takes has one owner, "
-            + $"`ScalarSlotFit.ArticleFor`. These keep their own: {string.Join(", ", copies)}.");
+            "The article a governed name takes has one owner, `ScalarSlotFit.ArticleFor`. "
+            + "These carry a vowel set of their own: " + string.Join(", ", copies)
+            + ". Two did, both spelling it \"AEIOU\", which contradicts this rule on `Uuid`.");
+    }
+
+    /// <summary>
+    /// The string literals a method loads, read out of its IL. `ldstr` is a
+    /// one-byte opcode followed by a metadata token; anything that does not
+    /// resolve is skipped rather than guessed at.
+    /// </summary>
+    private static IEnumerable<string> StringLiteralsIn(byte[] il, Module module)
+    {
+        const byte Ldstr = 0x72;
+        for (var i = 0; i + 4 < il.Length; i++)
+        {
+            if (il[i] != Ldstr) continue;
+            var token = BitConverter.ToInt32(il, i + 1);
+            string? value = null;
+            try { value = module.ResolveString(token); }
+            catch (ArgumentException) { }
+            if (value is not null) yield return value;
+        }
     }
 
     /// <summary>

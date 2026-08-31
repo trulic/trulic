@@ -51,10 +51,12 @@ public static class DivisionGuardAnalyzer
         if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
 
         var diagnostics = new List<Diagnostic>();
-        // The binder tier is all this reads: `BoundSites.Collect` walks scope
-        // and binders and never asks a call for its return type, and the only
-        // thing taken off a site here is its syntactic `Binders`. The full
-        // build indexes call returns on every module for nothing.
+        // The FULL tier. The decline reads each site's TYPED scope, and typing
+        // a `let` over a call needs the call-return index — without it the
+        // binding drops out, reads as unknown, and the rule demands a guard
+        // that is itself TRULIC2116. The reduced tier was taken while this
+        // read only the syntactic `Binders`, and stopped being safe when that
+        // changed.
         var analysis = ModuleAnalysis.Build(module, allModules);
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
@@ -368,12 +370,17 @@ public static class DivisionGuardAnalyzer
     }
 
     /// <summary>
-    /// The base scope the divisor walk runs under: empty EXCEPT a declared
-    /// <c>self</c>. <c>Collect</c> normalizes <c>self.&lt;field&gt;</c> whenever
-    /// the base scope lacks the key, and <c>SelfFieldNormalizer</c> requires its
-    /// callers to gate on <c>self</c> not being a real binding — a genuine
+    /// The base scope the divisor walk runs under: EVERY parameter, with its
+    /// declared type. Anything less cannot type a `let` — not even a trivial
+    /// alias of a parameter — so the binding drops out of the typed scope and
+    /// the rule demands a guard that is itself TRULIC2116.
+    /// <para>
+    /// <c>Collect</c> normalizes <c>self.&lt;field&gt;</c> whenever the base scope
+    /// lacks the key, and <c>SelfFieldNormalizer</c> requires its callers to
+    /// gate on <c>self</c> not being a real binding — a genuine
     /// <c>self: Order</c> parameter keeps its accesses. Violating that hands
     /// every consumer on this path a rewritten tree.
+    /// </para>
     /// <para>
     /// Internal because the convergence gate crosses the walks under THIS
     /// scope. A gate holding its own copy of the rule cannot fail when the

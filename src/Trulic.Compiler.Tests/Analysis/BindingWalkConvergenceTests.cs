@@ -171,9 +171,11 @@ public class BindingWalkConvergenceTests
     /// separates. Written with `=> v` this theory passed with the defect
     /// present. This axis reaches
     /// <c>ArmBoundNames</c>; <c>TheTwoArmBinderReaders_DispatchOnTheSameNodeKinds</c>
-    /// is what reaches <c>ArmBindingPositions</c>, whose <c>SomeExpr</c> case
-    /// no program can exercise yet — <c>MatchArmSubsumption.VariantName</c>
-    /// has no case for the kind, so it returns before the positions are read.
+    /// is what reaches <c>ArmBindingPositions</c>. That reader's
+    /// <c>SomeExpr</c> case is LIVE: <c>ExtendWithArmBindings</c> no longer
+    /// returns before the positions are read, so deleting it turns
+    /// <c>DivisionGuardAnalyzerTests.AnArmBinderOverANonNumericParameter_DoesNotInheritItsType</c>
+    /// red.
     /// </para>
     /// </summary>
     public static TheoryData<string, string, string> ArmPatternSpellings()

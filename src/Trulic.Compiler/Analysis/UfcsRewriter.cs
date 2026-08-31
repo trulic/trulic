@@ -2117,12 +2117,16 @@ internal static class UfcsRewriter
         TypeRef? subjectType,
         IReadOnlyDictionary<string, TypeRef> scope)
     {
+        // A pattern whose variant this cannot NAME — `Some(x)` — still BINDS,
+        // and the rule above applies to it too: the names are removed rather
+        // than left carrying an enclosing declaration. Returning here was the
+        // fifth reader of an arm's binders to miss that spelling.
         var variant = MatchArmSubsumption.VariantName(pattern);
-        if (variant is null)
-            return scope;
 
         var owner = ExpressionTypes.PatternUnionOwner(pattern) ?? subjectType?.Name;
-        var payload = owner is null ? null : LookupVariantFields(owner, variant);
+        var payload = owner is null || variant is null
+            ? null
+            : LookupVariantFields(owner, variant);
 
         Dictionary<string, TypeRef>? armScope = null;
         foreach (var position in ExpressionTypes.ArmBindingPositions(pattern))
