@@ -213,6 +213,29 @@ public class ReaderSurfaceTests
         }
     }
 
+    /// <summary>
+    /// The fixture spelled the way the escapes were spelled is a reader, through
+    /// each of the members it declares.
+    /// </summary>
+    /// <remarks>
+    /// The committed half of the widening. Every reader this project has is a
+    /// plain generic dictionary in a field, so the narrower reading found all of
+    /// them and reverting the widening left every assertion green;
+    /// <see cref="ReaderShapeFixture"/> is the case that separates the two, and
+    /// this is where it is asked. The member list is the pin this test claims:
+    /// the fixture is small enough that naming what it declares IS crossing it.
+    /// </remarks>
+    [Fact]
+    [PinsTheMembersOf(typeof(ReaderShapeFixture))]
+    public void TheShapeFixture_IsAReaderThroughWhatItDeclares()
+    {
+        Assert.Contains(typeof(ReaderShapeFixture), WorkflowReaderSurface.Readers());
+
+        Assert.Equal(
+            ["Disposition.ReadByTheGate", "Disposition.Reason", "Dispositions"],
+            WorkflowReaderSurface.DeclaredMembers(typeof(ReaderShapeFixture)));
+    }
+
     private static List<(string Test, Type Reader)> PinClaims() =>
         typeof(ReaderSurfaceTests).Assembly.GetTypes()
             .SelectMany(type => type.GetMethods(

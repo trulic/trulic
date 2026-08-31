@@ -319,7 +319,8 @@ internal static class EnumAxisSurface
     }
 
     /// <summary>
-    /// The preprocessor symbols this project's sources are read under.
+    /// The options this project's sources are read under, which every reading of
+    /// them shares.
     /// </summary>
     /// <remarks>
     /// <b>Parse options are part of the population, not a formality.</b> A symbol
@@ -327,7 +328,7 @@ internal static class EnumAxisSurface
     /// compiled into the real assembly, run against by its own tests, and
     /// invisible here.
     /// </remarks>
-    private static CSharpParseOptions ParseOptions() => new(preprocessorSymbols: Symbols());
+    public static CSharpParseOptions ParseOptions() => new(preprocessorSymbols: Symbols());
 
     /// <summary>
     /// The symbols the build defined, read off the assembly it produced.

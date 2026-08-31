@@ -242,8 +242,19 @@ internal static class WorkflowReaderSurface
                 + $"'{type.Name}'. The reader surface reads exactly one.");
     }
 
+    /// <summary>
+    /// Whether one compiled file declares a type of that name, read under the
+    /// symbols the build used.
+    /// </summary>
+    /// <remarks>
+    /// The options are shared with <see cref="EnumAxisSurface.ParseOptions"/>
+    /// rather than defaulted: under no symbols a reader behind a preprocessor
+    /// guard is one reflection finds and this does not, and the refusal below
+    /// then reports a type declared in no file.
+    /// </remarks>
     private static bool Declares(string path, string name) =>
-        CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetRoot()
+        CSharpSyntaxTree.ParseText(File.ReadAllText(path), EnumAxisSurface.ParseOptions())
+            .GetRoot()
             .DescendantNodes().OfType<BaseTypeDeclarationSyntax>()
             .Any(declaration => string.Equals(
                 declaration.Identifier.ValueText, name, StringComparison.Ordinal));
@@ -265,7 +276,7 @@ internal static class WorkflowReaderSurface
 
     private static Dictionary<string, string> Members(string source)
     {
-        var root = CSharpSyntaxTree.ParseText(source).GetRoot();
+        var root = CSharpSyntaxTree.ParseText(source, EnumAxisSurface.ParseOptions()).GetRoot();
         var members = new Dictionary<string, string>(StringComparer.Ordinal);
 
         foreach (var member in root.DescendantNodes().OfType<MemberDeclarationSyntax>())
