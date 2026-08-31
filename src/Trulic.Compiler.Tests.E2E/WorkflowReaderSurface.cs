@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -67,13 +68,16 @@ internal static class WorkflowReaderSurface
     /// </para>
     /// <para>
     /// <b>Every way of exposing a table is read, because storage is not the
-    /// question.</b> An earlier reading asked only for fields. A static
-    /// auto-property was still caught, by its backing field, but a COMPUTED
-    /// table — an expression-bodied property, or a method that builds the
-    /// dictionary on each call — has no field and left the set in silence. That
-    /// is this project's house style for a derived set, so the escape sat on the
-    /// shape a new reader is most likely to be written in. Fields, properties
-    /// and parameterless methods are all asked now.
+    /// question.</b> An earlier reading asked only for STATIC FIELDS whose type
+    /// was spelled as a two-argument generic. A static auto-property was still
+    /// caught, by its backing field, but a computed table — an expression-bodied
+    /// property, or a method building the dictionary per call — had none; an
+    /// instance-held table was not static; and a named subclass of
+    /// <c>Dictionary&lt;string, Disposition&gt;</c> was not itself generic. Three
+    /// escapes, one cause: the reading described how a table is written down
+    /// rather than what makes it one. Fields, properties and parameterless
+    /// methods are asked, static and instance alike, and what they hand back is
+    /// asked of its INTERFACES.
     /// </para>
     /// <para>
     /// <b>The sentence is found by its TYPE and its company, not by its
@@ -97,16 +101,18 @@ internal static class WorkflowReaderSurface
             .OrderBy(type => type.Name, StringComparer.Ordinal)
             .ToList();
 
-    /// <summary>Every type a static member of this type hands back.</summary>
+    /// <summary>Every type a member of this type hands back.</summary>
     /// <remarks>
-    /// A method taking arguments is a lookup rather than a table: it answers
-    /// about one key, and there is no collection a caller can enumerate without
-    /// first choosing what to ask.
+    /// Static and instance alike, and a method taking arguments excluded: that
+    /// is a lookup rather than a table, answering about one key, with no
+    /// collection a caller can enumerate without first choosing what to ask.
+    /// Whether a table is held on the type or on an instance of it says nothing
+    /// about whether its entries are judgements.
     /// </remarks>
-    private static IEnumerable<Type> StaticlyExposedTypes(Type type)
+    private static IEnumerable<Type> ExposedTypes(Type type)
     {
         const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic
-            | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
 
         foreach (var field in type.GetFields(Declared)) yield return field.FieldType;
 
@@ -118,13 +124,42 @@ internal static class WorkflowReaderSurface
         }
     }
 
+    /// <summary>
+    /// The value types of every MAPPING a type hands back.
+    /// </summary>
+    /// <remarks>
+    /// <b>Asked of the interfaces, not of the declared shape.</b> Matching
+    /// <c>IsGenericType</c> with two arguments describes how a table happens to
+    /// be spelled, so a named subclass of <c>Dictionary&lt;string, Disposition&gt;</c>
+    /// — which is not itself generic — was not a table. Every mapping
+    /// implements <c>IEnumerable&lt;KeyValuePair&lt;K, V&gt;&gt;</c>, whatever
+    /// it is called and however it is built, so that is what is asked.
+    /// <para>
+    /// <b>Keyed is the distinction, and it is load-bearing.</b> A disposition
+    /// table maps a key to what the reader DOES about that key. A sequence of
+    /// records is a grid, a corpus or a fixture set — measured rather than
+    /// assumed: dropping the mapping requirement admits eleven more types here,
+    /// among them a matrix's cells, a workflow's jobs and a harvest of prose
+    /// claims, none of which is a judgement about a key.
+    /// </para>
+    /// <para>
+    /// A lookup — one key to several values — is not read as a mapping. Nothing
+    /// in this project holds judgements that way, and the one lookup it does
+    /// hold answers with types the framework declares.
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<Type> MappedValueTypes(Type exposed) =>
+        exposed.GetInterfaces().Append(exposed)
+            .Where(face => face.IsGenericType
+                && face.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+            .Select(face => face.GetGenericArguments()[0])
+            .Where(element => element.IsGenericType
+                && element.GetGenericTypeDefinition() == typeof(KeyValuePair<,>))
+            .Select(element => element.GetGenericArguments()[1]);
+
     private static bool CarriesADispositionTable(Type type) =>
-        StaticlyExposedTypes(type)
-            .Where(exposed => exposed.IsGenericType
-                && typeof(IEnumerable).IsAssignableFrom(exposed)
-                && exposed.GetGenericArguments().Length == 2)
-            .Select(exposed => exposed.GetGenericArguments()[1])
-            .Any(IsADisposition);
+        !type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
+        && ExposedTypes(type).SelectMany(MappedValueTypes).Any(IsADisposition);
 
     /// <summary>
     /// Whether a table's value type carries a category and a sentence as
@@ -138,8 +173,7 @@ internal static class WorkflowReaderSurface
     /// judgement. Measured rather than assumed: without it, <c>System.Type</c>
     /// satisfies the shape — a string <c>Name</c> beside an enum
     /// <c>Attributes</c> — so every table keyed by a type became a disposition
-    /// table, and <c>Dictionary&lt;byte, OpCode&gt;</c> did the same for two
-    /// more.
+    /// table.
     /// </remarks>
     private static bool IsADisposition(Type value)
     {
