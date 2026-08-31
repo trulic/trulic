@@ -701,17 +701,24 @@ internal static class ExpressionTypes
     {
         var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
         foreach (var kv in scope) armScope[kv.Key] = kv.Value;
+        // A pattern whose variant this reader cannot NAME still BINDS: the
+        // names must be dropped from the scope rather than left carrying an
+        // outer, shadowed type. Returning early here left `Some(x)`'s binder
+        // holding whatever an enclosing `x` declared, and a consumer that
+        // reads the scope as the type in force then reasons over the wrong
+        // domain (#881).
         var variant = MatchArmSubsumption.VariantName(pattern);
-        if (variant is null) return armScope;
 
         var owner = PatternUnionOwner(pattern) ?? subjectOwner;
 
         string? Positional(int i) =>
-            (owner is not null ? analysis.VariantPayloadTypeName(owner, variant, i) : null)
-            ?? analysis.VariantPayloadTypeName(variant, i);
+            variant is null ? null
+            : (owner is not null ? analysis.VariantPayloadTypeName(owner, variant, i) : null)
+              ?? analysis.VariantPayloadTypeName(variant, i);
         string? Named(string field) =>
-            (owner is not null ? analysis.VariantNamedFieldTypeName(owner, variant, field) : null)
-            ?? analysis.VariantNamedFieldTypeName(variant, field);
+            variant is null ? null
+            : (owner is not null ? analysis.VariantNamedFieldTypeName(owner, variant, field) : null)
+              ?? analysis.VariantNamedFieldTypeName(variant, field);
 
         void Bind(string name, string? declaredType)
         {

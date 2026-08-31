@@ -218,3 +218,4 @@
 874-an-option-arm-payload-keeps-the-outer-type
 874-division-in-an-is-expectation-payload
 874-divisor-in-a-self-taking-function
+887-division-in-a-check-clause

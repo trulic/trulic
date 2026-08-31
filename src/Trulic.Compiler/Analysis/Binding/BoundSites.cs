@@ -257,8 +257,20 @@ internal static class BoundSites
                             mineComplete = false;
                         }
                     }
-                    Visit(row.Result, scope, lets, sites, analysis, narrowed, select, binders,
-                        Extend(inScope, RowBoundNames(row)));
+                    var rowBound = RowBoundNames(row);
+                    // A row binder rebinds its name for the row RESULT, so the
+                    // outer (possibly refined) type must not stand there — the
+                    // same rule the lambda and match-arm cases follow.
+                    var rowScope = scope;
+                    if (rowBound.Count > 0)
+                    {
+                        rowScope = new Dictionary<string, string>(scope, StringComparer.Ordinal);
+                        foreach (var bound in rowBound) rowScope.Remove(bound);
+                    }
+                    var rowLets = lets;
+                    foreach (var bound in rowBound) rowLets = DropLet(rowLets, bound);
+                    Visit(row.Result, rowScope, rowLets, sites, analysis, narrowed, select, binders,
+                        Extend(inScope, rowBound));
                     priorRows.Add((mine, mineComplete));
                 }
                 break;

@@ -27,8 +27,16 @@ namespace Trulic.Compiler.Analysis;
 /// then-branch (its negation in the else-branch), and a diverging guard
 /// (<c>if C { return/reject }</c>) makes <c>!C</c> hold for the statements that
 /// follow it. Anything the analyzer cannot prove is reported, so the diagnostic
-/// is conservative — it may ask for a guard the author can see is redundant, but
-/// it never lets an unguarded divisor through.
+/// is conservative — it may ask for a guard the author can see is redundant.
+/// </para>
+///
+/// <para>
+/// WHAT IT REACHES: function BODIES, and nothing else. A division written in a
+/// function <c>check</c> clause, an alias <c>check</c>, or a verify row's
+/// expectation is not seen, and those DO throw at run time on a program
+/// <c>compile check</c> passed (#883, #887). Every sibling rule takes its
+/// roots from <c>CodeRootEnumerator</c>; this one does not. So "never lets an
+/// unguarded divisor through" is a property of the BODY walk, not of the rule.
 /// </para>
 /// </summary>
 public static class DivisionGuardAnalyzer
@@ -47,7 +55,7 @@ public static class DivisionGuardAnalyzer
         // and binders and never asks a call for its return type, and the only
         // thing taken off a site here is its syntactic `Binders`. The full
         // build indexes call returns on every module for nothing.
-        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
+        var analysis = ModuleAnalysis.Build(module, allModules);
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
             if (func.Body is not { } body)
@@ -88,6 +96,11 @@ public static class DivisionGuardAnalyzer
             // executes when `d != 0`.
             if (stmt is IfStatement { ElseBlock: null } guard && Diverges(guard.ThenBlock))
                 current.AddRange(FactsOfNegated(guard.Condition));
+
+            // A `let` that rebinds a name drops every fact naming it: the
+            // fact's `b` and a later `b` are different bindings.
+            if (stmt is LetStatement let)
+                current = new List<AstNode>(DropShadowed(current, new[] { let.Name }));
         }
 
         if (block.TrailingExpr is not null)
@@ -166,7 +179,7 @@ public static class DivisionGuardAnalyzer
                 if (WalkStatement(node, facts, diagnostics, divisors))
                     break;
                 foreach (var child in AstWalk.EvaluatedChildren(node))
-                    WalkExpr(child, facts, diagnostics, divisors);
+                    WalkExpr(child, FactsEntering(node, child, facts), diagnostics, divisors);
                 foreach (var pattern in AstWalk.PatternChildren(node))
                     WalkPattern(pattern, facts, diagnostics, divisors);
                 break;
@@ -372,10 +385,7 @@ public static class DivisionGuardAnalyzer
         var scope = new Dictionary<string, string>(System.StringComparer.Ordinal);
         if (func is null) return scope;
         foreach (var param in func.Params)
-        {
-            if (string.Equals(param.Name, "self", System.StringComparison.Ordinal))
-                scope["self"] = param.Type.Name;
-        }
+            scope[param.Name] = param.Type.Name;
         return scope;
     }
 
@@ -542,6 +552,83 @@ public static class DivisionGuardAnalyzer
         for (var i = 0; i < a.Count; i++)
             if (!SameExpr(a[i], b[i])) return false;
         return true;
+    }
+
+    /// <summary>
+    /// What holds INSIDE one evaluated child. A binder rebinds its name for
+    /// its body, so a fact about the OUTER name is not a fact about this one —
+    /// the same rule <c>BoundSites.DropShadowed</c> applies to a path guard. A
+    /// fact written inside the body is established after the rebind and
+    /// survives. An arm's <c>when</c> clause holds in that arm's body, which is
+    /// the only place it can be read.
+    /// <para>
+    /// REACHING the children stays <see cref="AstWalk.EvaluatedChildren"/>'s
+    /// job; this says only what is true once you are there. That split is the
+    /// point: a new evaluated edge is descended whether or not this knows how
+    /// to narrow it, where a hand-written child set here would drop it. Every
+    /// round of this rule's history is one place a private copy of a walk was
+    /// weaker than the walk it copied.
+    /// </para>
+    /// </summary>
+    private static IReadOnlyList<AstNode> FactsEntering(
+        AstNode parent, AstNode child, IReadOnlyList<AstNode> facts)
+    {
+        switch (parent)
+        {
+            case MatchExpr match:
+            {
+                foreach (var arm in match.Arms)
+                {
+                    var isGuard = ReferenceEquals(child, arm.Guard);
+                    if (!isGuard && !ReferenceEquals(child, arm.Body)) continue;
+
+                    var inside = DropShadowed(facts, ExpressionTypes.ArmBoundNames(arm.Pattern));
+                    return isGuard || arm.Guard is null
+                        ? inside
+                        : Concat(inside, FactsOf(arm.Guard));
+                }
+                return facts; // the subject, evaluated outside every arm
+            }
+            case TableExpr table:
+            {
+                foreach (var row in table.Rows)
+                {
+                    if (!ReferenceEquals(child, row.Result)) continue;
+                    var bound = new List<string>();
+                    foreach (var pattern in row.Patterns)
+                        bound.AddRange(ExpressionTypes.ArmBoundNames(pattern));
+                    return DropShadowed(facts, bound);
+                }
+                return facts; // an input column
+            }
+            case LambdaExpr lambda when ReferenceEquals(child, lambda.Body):
+                return DropShadowed(facts, new[] { lambda.Parameter });
+            default:
+                return facts;
+        }
+    }
+
+    /// <summary>
+    /// The facts that survive rebinding <paramref name="bound"/>. A fact whose
+    /// text names a rebound identifier is about the OLD binding and proves
+    /// nothing about the new one — matching facts to divisors by name without
+    /// this lets a `check b != 0` on a parameter satisfy the guard for a
+    /// shadowing arm binder, and the division throws at runtime.
+    /// </summary>
+    private static IReadOnlyList<AstNode> DropShadowed(
+        IReadOnlyList<AstNode> facts, IEnumerable<string> bound)
+    {
+        var names = new List<string>(bound);
+        if (names.Count == 0 || facts.Count == 0) return facts;
+        var kept = new List<AstNode>(facts.Count);
+        foreach (var fact in facts)
+        {
+            var shadowed = false;
+            foreach (var name in names)
+                if (FreeIdentifiers.ReferencesName(fact, name)) { shadowed = true; break; }
+            if (!shadowed) kept.Add(fact);
+        }
+        return kept;
     }
 
     private static IReadOnlyList<AstNode> Concat(IReadOnlyList<AstNode> a, IReadOnlyList<AstNode> b)

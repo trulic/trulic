@@ -540,7 +540,7 @@ public class DivisionGuardAnalyzerTests
             // No guard is written, so the report is owed. The row is here to
             // keep the honoured rows from passing by reporting nothing at all.
             ("arm-expression-no-guard", "R(b) => return a / b", "none"),
-            ("arm-when-clause", "R(b) when b != 0.0 => return a / b", "#884"),
+            ("arm-when-clause", "R(b) when b != 0.0 => return a / b", null),
         };
 
     public static TheoryData<string, bool, string> GuardPositions()
@@ -571,7 +571,7 @@ public class DivisionGuardAnalyzerTests
         // The population is asserted, so a position added or dropped is a
         // failure rather than a silent move.
         Assert.Equal(6, GuardSpellings.Length);
-        Assert.Equal(4, GuardSpellings.Count(x => x.Issue is null));
+        Assert.Equal(5, GuardSpellings.Count(x => x.Issue is null));
     }
 
     [Theory]
@@ -606,6 +606,87 @@ public class DivisionGuardAnalyzerTests
         Assert.Equal(
             DiagnosticCodes.DivisionByZeroNotGuarded,
             Assert.Single(diagnostics).Code);
+    }
+
+    /// <summary>
+    /// A fact is matched to a divisor BY NAME, so a binder that rebinds that
+    /// name makes the fact about a different value. Without dropping it, a
+    /// `check b != 0` on the PARAMETER silently satisfies the guard for a
+    /// shadowing arm binder: analysis clean, verification green, and the
+    /// division throws at run time. That is the failure this rule exists to
+    /// prevent, and it was reachable in every revision until now.
+    /// </summary>
+    [Theory]
+    [InlineData("match-arm", """
+        match p {
+          R(b) => { return a / b; }
+          M => return 0.0
+        };
+        """)]
+    [InlineData("lambda", "return [1.0].map(b => a / b);")]
+    [InlineData("let", "let b = a; return a / b;")]
+    public void AFactAboutAnOuterName_DoesNotGuardAReboundOne(string binder, string body)
+    {
+        var d = Assert.Single(Analyze($$"""
+            module Test.Div
+            error MathError { DivideByZero }
+            union P {
+              R(A: Decimal)
+              M
+            }
+            pure Ratio(a: Decimal, b: Decimal, p: P): Decimal
+              rejects MathError
+              check b != 0.0 rejects MathError.DivideByZero
+            {
+              {{body}}
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code);
+        Assert.True(d.Message.Contains("`b`", StringComparison.Ordinal),
+            $"The {binder} rebinds `b`, so the precondition about the parameter proves "
+            + "nothing about the divisor.");
+    }
+
+    /// <summary>
+    /// The typed scope must not hand back an OUTER type for a name a binder
+    /// rebinds. Seeding the walk with every parameter is what lets a divisor
+    /// resolve at all, and it is only safe because a binder either types its
+    /// name or removes it — a pattern whose variant cannot be named drops its
+    /// binders rather than leaving them holding an enclosing declaration.
+    /// <para>
+    /// Written after seeding the parameters WITHOUT that guarantee re-opened
+    /// <c>probes/789-divisor-shadowed-by-an-arm-binder</c> through a different
+    /// door: `Some(b)` read the parameter's `Uuid`, declined, and the division
+    /// throve at run time on a program `compile check` had passed.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("named-variant", "Wrapper", "Wrapped(b)")]
+    [InlineData("option-some", "Option<Decimal>", "Some(b)")]
+    public void AnArmBinderOverANonNumericParameter_DoesNotInheritItsType(
+        string form, string subject, string pattern)
+    {
+        var other = string.Equals(subject, "Wrapper", StringComparison.Ordinal) ? "Empty" : "None";
+        var d = Assert.Single(Analyze($$"""
+            module Test.Div
+            union Wrapper {
+              Wrapped(V: Decimal)
+              Empty
+            }
+            pure Ratio(a: Decimal, b: Uuid, w: {{subject}}): Decimal
+            {
+              return match w {
+                {{pattern}} => a / b
+                {{other}} => 0.0
+              };
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code);
+        Assert.True(d.Message.Contains("`b`", StringComparison.Ordinal),
+            $"The `{form}` arm rebinds `b` to a Decimal payload that can be zero, so the "
+            + "parameter's `Uuid` must not stand at the division.");
     }
 
     /// <summary>
