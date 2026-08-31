@@ -185,11 +185,20 @@ public class EnumAxisOwnershipTests
     /// An answer on an unread enum is an exemption granted in advance. It also
     /// ages silently: the reason stands while the site that needed it is
     /// deleted, and the next reader takes it for a live claim.
+    /// <para>
+    /// Only the sites that NAME their axis count here. A <c>typeof</c> loaded
+    /// somewhere in a method that reads a member set off some other
+    /// <c>Type</c> asks for an answer, which is safe in that direction, but it
+    /// must not keep one alive: deleting an axis's real read while an unrelated
+    /// mention of it survives is exactly the ageing this rule exists to catch.
+    /// </para>
     /// </remarks>
     [Fact]
     public void EveryAnsweredAxis_IsOneASiteActuallyReads()
     {
-        var read = AxesDeclaredHere().Select(entry => entry.Axis.Name).ToHashSet(StringComparer.Ordinal);
+        var read = AxesDeclaredHere(namedAtTheSite: true)
+            .Select(entry => entry.Axis.Name)
+            .ToHashSet(StringComparer.Ordinal);
 
         var idle = AttributedEnums<AxisWithNoOwnerAttribute>()
             .Concat(AttributedEnums<AxisClosedAgainstAttribute>())
@@ -791,12 +800,19 @@ public class EnumAxisOwnershipTests
     /// Every axis a site reads that this assembly also declares, with the sites
     /// that read it.
     /// </summary>
-    private static List<(Type Axis, List<string> Sites)> AxesDeclaredHere()
+    /// <param name="namedAtTheSite">
+    /// Whether to count only the sites that name their own axis. Asking for an
+    /// answer counts every site, because an enum a method names is one somebody
+    /// should answer for. Retiring an answer counts only these, because a token
+    /// loaded for an unrelated reason would otherwise keep a dead answer alive.
+    /// </param>
+    private static List<(Type Axis, List<string> Sites)> AxesDeclaredHere(bool namedAtTheSite = false)
     {
         var declared = EnumAxisSurface.DeclaredEnums();
 
         return EnumAxisSurface.Sites()
             .Where(site => site.Ownership == AxisOwnership.DeclaredHere)
+            .Where(site => !namedAtTheSite || site.NamedAtTheSite)
             .GroupBy(site => site.Axis!, StringComparer.Ordinal)
             .Select(group => (
                 Axis: declared[group.Key].Single(),

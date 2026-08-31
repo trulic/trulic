@@ -77,8 +77,23 @@ internal enum AxisOwnership
 }
 
 /// <summary>One call that reads an enum's member set, and which enum it reads.</summary>
+/// <param name="NamedAtTheSite">
+/// Whether the call itself names the enum — its own generic token, or a
+/// <c>typeof</c> written at it — rather than the enum merely being one the
+/// method loads a token for somewhere.
+/// </param>
+/// <remarks>
+/// <b>The two are separate because the rules built on them are conservative in
+/// opposite directions.</b> Asking for an answer may over-approximate: an enum
+/// the method names is one somebody should answer for even if this site is not
+/// where it is read. Retiring an answer may not: an attribute is removed when
+/// nothing reads its axis, and a token loaded for an unrelated reason would keep
+/// a dead answer alive. So the first rule reads every site and the second reads
+/// only the ones that name their axis.
+/// </remarks>
 internal sealed record EnumAxisSite(
-    string Where, string Member, string Call, AxisOwnership Ownership, string? Axis, string? Refusal);
+    string Where, string Member, string Call, AxisOwnership Ownership, string? Axis, string? Refusal,
+    bool NamedAtTheSite);
 
 /// <summary>
 /// Every place this project asks an enum for its member set, and which enum
@@ -94,14 +109,13 @@ internal sealed record EnumAxisSite(
 /// fail to bind, and a call the compiler emitted is in it whether or not
 /// anything reconstructing the compilation would have seen the text.
 /// <para>
-/// <b>Why not the sources.</b> An earlier reading compiled this project's own
-/// files and asked the semantic model. Every boundary it drew — which files,
-/// which symbols, which types were the compiler's own — was accepted because
-/// the residual over THIS assembly came out empty, and this assembly is the
-/// population the gate governs. That is a comparison whose two sides are the
-/// same tree: correct for today's tree, unfalsifiable by it, and wrong for the
-/// first shape the tree does not contain. Four review rounds each supplied one.
-/// The IL has no such boundary to draw. See
+/// <b>Why not the sources.</b> A reading assembled from them has to decide which
+/// files, which preprocessor symbols and which declarations are the compiler's
+/// own, and the only evidence available for those decisions is that the residual
+/// over THIS assembly comes out empty — which is the population the gate
+/// governs, so the comparison has one tree on both sides. Such a boundary is
+/// right for today's tree, unfalsifiable by it, and wrong for the first shape
+/// the tree does not contain. The IL has no such boundary to draw. See
 /// <c>docs/testing/unfalsifiable-surface-taxonomy.md</c> § "Cannot generate the
 /// input", whose answer where the input space has an owner is a mechanism that
 /// refuses what it has not proven it reads — over the SET OF THINGS READ and not
@@ -313,7 +327,8 @@ internal static class EnumAxisSurface
                 yield return new EnumAxisSite(
                     where, target.Name, Called(target), AxisOwnership.Refused, null,
                     "`" + target.DeclaringType!.Name + "." + target.Name
-                        + "` is absent from the table that answers that type's members");
+                        + "` is absent from the table that answers that type's members",
+                    NamedAtTheSite: true);
                 continue;
             }
 
@@ -346,11 +361,11 @@ internal static class EnumAxisSurface
     /// chosen while the program ran.
     /// </para>
     /// <para>
-    /// Answering the site WITH the token instead — which this did — replaced the
-    /// residue with a guess: two sites in one method both took the one token, so
-    /// the axis the second site actually read was never named and never appeared
-    /// in the residue it belonged to. A wrong positive there is silent, where an
-    /// answer asked for twice is a loud failure a person resolves.
+    /// Answering the site WITH such a token would replace the residue with a
+    /// guess: two sites in one method would both take the one token, so the axis
+    /// the second reads would be named nowhere and would never reach the residue
+    /// it belongs to. A wrong positive there is silent, where an answer asked for
+    /// twice is a loud failure a person resolves.
     /// </para>
     /// </remarks>
     private static IEnumerable<EnumAxisSite> Classify(
@@ -359,31 +374,33 @@ internal static class EnumAxisSurface
     {
         if (target is MethodInfo { IsGenericMethod: true } generic)
         {
-            yield return About(where, target, method, generic.GetGenericArguments().Single());
+            yield return About(where, target, method, generic.GetGenericArguments().Single(), true);
             yield break;
         }
 
         if (TypeOfAtTheSite(method, instructions, index) is { } named)
         {
-            yield return About(where, target, method, named);
+            yield return About(where, target, method, named, true);
             yield break;
         }
 
         yield return new EnumAxisSite(
-            where, target.Name, Called(target), AxisOwnership.RuntimeChosen, null, null);
+            where, target.Name, Called(target), AxisOwnership.RuntimeChosen, null, null,
+            NamedAtTheSite: true);
 
         foreach (var loaded in IlProbe.LoadedTypeTokens(method)
             .Where(type => type.IsEnum)
             .OrderBy(type => type.Name, StringComparer.Ordinal))
         {
-            yield return About(where, target, method, loaded);
+            yield return About(where, target, method, loaded, false);
         }
     }
 
     /// <summary>
     /// One answer about one enum: where it is declared, or why it is no answer.
     /// </summary>
-    private static EnumAxisSite About(string where, MethodBase target, MethodBase method, Type named)
+    private static EnumAxisSite About(
+        string where, MethodBase target, MethodBase method, Type named, bool atTheSite)
     {
         // A generic method's own parameter reaches here when a helper reads the
         // member set of whatever its callers instantiate it with. No enum is
@@ -392,19 +409,22 @@ internal static class EnumAxisSurface
         if (named.IsGenericParameter)
         {
             return new EnumAxisSite(
-                where, target.Name, Called(target), AxisOwnership.RuntimeChosen, null, null);
+                where, target.Name, Called(target), AxisOwnership.RuntimeChosen, null, null, atTheSite);
         }
 
         if (!named.IsEnum)
         {
             return new EnumAxisSite(
                 where, target.Name, Called(target), AxisOwnership.Refused, null,
-                "the type it reads is `" + named.FullName + "`, which is not an enum");
+                "the type it reads is `" + named.FullName + "`, which is not an enum", atTheSite);
         }
 
-        return named.Assembly == method.DeclaringType?.Assembly
-            ? new EnumAxisSite(where, target.Name, Called(target), AxisOwnership.DeclaredHere, named.Name, null)
-            : new EnumAxisSite(where, target.Name, Called(target), AxisOwnership.Outside, named.Name, null);
+        return new EnumAxisSite(
+            where, target.Name, Called(target),
+            named.Assembly == method.DeclaringType?.Assembly
+                ? AxisOwnership.DeclaredHere
+                : AxisOwnership.Outside,
+            named.Name, null, atTheSite);
     }
 
     /// <summary>
@@ -520,12 +540,11 @@ internal static class EnumAxisSurface
     /// members each declares.
     /// </summary>
     /// <remarks>
-    /// <b>The files, not the emitted reference list.</b> An earlier reading asked
-    /// the built assembly for its <c>AssemblyRef</c> set, which records the
-    /// references the emitted code actually USED — a reference the project
-    /// compiled against but did not touch is absent from it, so an axis could
-    /// mirror an enum there unseen — and it then had to chase forwarded types by
-    /// hand, because the reference assemblies forward almost everything.
+    /// <b>The files, not the emitted reference list.</b> The built assembly's
+    /// <c>AssemblyRef</c> set records the references the emitted code actually
+    /// USED, so a reference the project compiled against and did not touch is
+    /// absent from it and an axis could mirror an enum there unseen; it also
+    /// carries only forwarders, which have to be chased by hand.
     /// <para>
     /// This asks each referenced FILE for the types it DECLARES, and the
     /// implementation assemblies are referenced in their own right: nothing is

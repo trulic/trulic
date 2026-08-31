@@ -19,12 +19,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// a list omits whatever nobody thought to put in it. Every declared member is in
 /// the table instead. A caller drops one only by excusing it by name.
 /// <para>
-/// <b>The same argument applies one level up, and this type used not to make
-/// it.</b> Two callers handed it two paths, so the population of READERS was a
-/// pair somebody wrote down, and a third reader was outside every gate here in
-/// silence — the defect this type exists to prevent, wearing the type's own
-/// clothes. <see cref="Readers"/> derives the set instead, from the shape a
-/// reader has rather than from its name or its file.
+/// <b>The same argument applies one level up.</b> A population of READERS handed
+/// over as file paths is a pair somebody wrote down, and a third reader is then
+/// outside every gate here in silence — the defect this type exists to prevent,
+/// wearing the type's own clothes. <see cref="Readers"/> derives the set from the
+/// shape a reader has rather than from its name or its file.
 /// </para>
 /// <para>
 /// This asks the reader about itself, so both sides of the comparison come
@@ -66,16 +65,14 @@ internal static class WorkflowReaderSurface
     /// </para>
     /// <para>
     /// <b>Every way of exposing a table is read, because storage is not the
-    /// question.</b> An earlier reading asked only for STATIC FIELDS whose type
-    /// was spelled as a two-argument generic. A static auto-property was still
-    /// caught, by its backing field, but a computed table — an expression-bodied
-    /// property, or a method building the dictionary per call — had none; an
-    /// instance-held table was not static; and a named subclass of
-    /// <c>Dictionary&lt;string, Disposition&gt;</c> was not itself generic. Three
-    /// escapes, one cause: the reading described how a table is written down
-    /// rather than what makes it one. Fields, properties and parameterless
-    /// methods are asked, static and instance alike, and what they hand back is
-    /// asked of its INTERFACES.
+    /// question.</b> Asking only for STATIC FIELDS whose type is spelled as a
+    /// two-argument generic describes how a table is written down rather than
+    /// what makes it one, and three shapes escape that: a computed table — an
+    /// expression-bodied property, or a method building the dictionary per call —
+    /// has no field, an instance-held table is not static, and a named subclass
+    /// of <c>Dictionary&lt;string, Disposition&gt;</c> is not itself generic. So
+    /// fields, properties and parameterless methods are asked, static and
+    /// instance alike, and what they hand back is asked of its INTERFACES.
     /// </para>
     /// <para>
     /// <b>The sentence is found by its TYPE and its company, not by its
@@ -105,10 +102,14 @@ internal static class WorkflowReaderSurface
     /// </para>
     /// </remarks>
     public static IReadOnlyList<Type> Readers() =>
-        typeof(WorkflowReaderSurface).Assembly.GetTypes()
+        // Cached: several assertions ask for it, and an assembly's type list
+        // cannot change inside one run.
+        _readers ??= typeof(WorkflowReaderSurface).Assembly.GetTypes()
             .Where(CarriesADispositionTable)
             .OrderBy(type => type.Name, StringComparer.Ordinal)
             .ToList();
+
+    private static IReadOnlyList<Type>? _readers;
 
     /// <summary>Every type a member of this type hands back.</summary>
     /// <remarks>

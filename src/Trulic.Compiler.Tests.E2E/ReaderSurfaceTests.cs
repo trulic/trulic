@@ -22,14 +22,12 @@ internal sealed class PinsTheMembersOfAttribute(Type reader) : Attribute
 /// The gate over which types in this project must answer for their members.
 /// </summary>
 /// <remarks>
-/// <b>The population of readers used to be two paths.</b>
+/// <b>The population of readers is derived, not handed over.</b>
 /// <see cref="WorkflowReaderSurface"/> exists because a list of matcher names
-/// omits whatever nobody thought to put in it, and it was reached by handing it
-/// a pair of file names — so the same defect stood one level up, and a third
-/// reader was outside every gate in silence. The set is derived here from the
-/// shape a reader has: a keyed table whose values carry a category beside a
-/// reason. On the first run that derivation named two readers no test had ever
-/// pointed the surface at.
+/// omits whatever nobody thought to put in it, and reaching it by a pair of file
+/// names puts that same defect one level up, with a third reader outside every
+/// gate in silence. The set comes from the shape a reader has: a table of
+/// key/value pairs whose values carry a category beside a reason.
 /// <para>
 /// <b>What this gate claims, and what it leaves to the readers' own gates.</b>
 /// It answers WHICH readers must be answered for, and it counts the ones that
@@ -95,10 +93,10 @@ public class ReaderSurfaceTests
     /// The derivation reaches past the pair of paths it replaced.
     /// </summary>
     /// <remarks>
-    /// The turnstile. A derivation that collapsed back to the two files the
-    /// surface used to be handed would pass every assertion below while having
-    /// stopped doing the one thing it was widened for, so a reader outside that
-    /// pair must be in the set.
+    /// The turnstile. A derivation that collapsed back to the pair of files this
+    /// surface can be handed would pass every assertion below while having
+    /// stopped doing the one thing it is for, so a reader outside that pair must
+    /// be in the set.
     /// </remarks>
     [Fact]
     public void TheReaderSet_ReachesPastTheTwoPathsItReplaced()
@@ -114,7 +112,7 @@ public class ReaderSurfaceTests
 
         Assert.True(
             beyond.Count > 0,
-            "The reader set holds only the files the surface used to be handed, so the derivation "
+            "The reader set holds only the pair of files this surface can be handed, so the derivation "
                 + "has stopped reaching past them and every claim below is about that pair again.");
     }
 
