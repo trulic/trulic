@@ -371,6 +371,56 @@ public class EnumAxisOwnershipTests
     }
 
     /// <summary>
+    /// Both answers are in use, and between them they account for every axis.
+    /// </summary>
+    /// <remarks>
+    /// <b>Without the first half this gate degrades into an inventory in
+    /// silence.</b> Every assertion above is satisfied by an assembly where
+    /// nothing is crossed against an owner and everything says nothing owns it
+    /// — which is the gate having stopped asking the question it exists to ask,
+    /// reported as green. So at least one axis must be genuinely crossed.
+    /// <para>
+    /// The second half is arithmetic over the two derived sets rather than a
+    /// count written down beside them. It says the answers PARTITION the axes:
+    /// an axis in neither and an axis in both are each named elsewhere, and
+    /// summing here is what makes those two halves impossible to satisfy from
+    /// one side. Nothing in this file states how many axes there are — the
+    /// failure message enumerates them, so a reader is handed the census rather
+    /// than a number somebody typed.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void BothAnswers_AreInUse_AndPartitionTheAxes()
+    {
+        var axes = AxesDeclaredHere().Select(entry => entry.Axis).ToList();
+
+        var closed = axes.Where(axis => axis.GetCustomAttribute<AxisClosedAgainstAttribute>() is not null)
+            .Select(axis => axis.Name).OrderBy(name => name, StringComparer.Ordinal).ToList();
+        var unowned = axes.Where(axis => axis.GetCustomAttribute<AxisWithNoOwnerAttribute>() is not null)
+            .Select(axis => axis.Name).OrderBy(name => name, StringComparer.Ordinal).ToList();
+
+        Assert.True(
+            closed.Count > 0,
+            "No axis this project derives is crossed against an owner outside this assembly, so "
+                + "every one of them says nothing owns it and this gate has become an inventory "
+                + "that cannot fail for its own reason. Axes read: "
+                + string.Join(", ", axes.Select(axis => axis.Name)));
+
+        Assert.True(
+            unowned.Count > 0,
+            "Every axis claims an owner, so the reason half of this gate is unexercised and a "
+                + "wrong claim there would be reported by nothing.");
+
+        Assert.True(
+            closed.Count + unowned.Count == axes.Count,
+            "The two answers do not partition the axes this project derives.\n"
+                + "crossed against an owner: " + string.Join(", ", closed) + "\n"
+                + "stated to have none:      " + string.Join(", ", unowned) + "\n"
+                + "read by a site:           "
+                + string.Join(", ", axes.Select(axis => axis.Name).OrderBy(n => n, StringComparer.Ordinal)));
+    }
+
+    /// <summary>
     /// Every axis a site reads that this assembly also declares, with the sites
     /// that read it.
     /// </summary>
