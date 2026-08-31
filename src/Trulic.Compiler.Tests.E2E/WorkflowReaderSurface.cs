@@ -53,13 +53,12 @@ internal static class WorkflowReaderSurface
     /// what makes a type a reader rather than a helper.
     /// </summary>
     /// <remarks>
-    /// <b>The shape, not the name, not the file, and not how the table is
-    /// stored.</b> A disposition table is a keyed collection whose value type
-    /// declares a CATEGORY — a bool or an enum — beside a string carrying the
-    /// reason. Those are separate members in every such table this project has,
-    /// deliberately, because carrying the category inside the sentence would let
-    /// a rewording reclassify the entry; that separation is what makes the shape
-    /// recognisable from outside.
+    /// <b>The shape, not the name and not the file.</b> A disposition table hands
+    /// back key/value PAIRS whose value carries a CATEGORY — a bool or an enum —
+    /// beside a string carrying the reason. Those are separate members in every
+    /// such table this project has, deliberately, because carrying the category
+    /// inside the sentence would let a rewording reclassify the entry; that
+    /// separation is what makes the shape recognisable from outside.
     /// <para>
     /// A type matching it decides something and says why, which is the kind of
     /// type whose members need answering for. A helper that computes without
@@ -91,8 +90,19 @@ internal static class WorkflowReaderSurface
     /// <para>
     /// The population is the assembly, so a reader written tomorrow is in the
     /// set tomorrow, and it cannot be kept out by living in an unexpected file,
-    /// wearing an unexpected name, storing its table differently, or calling its
-    /// reason something else.
+    /// wearing an unexpected name, or calling its reason something else.
+    /// </para>
+    /// <para>
+    /// <b>What it CAN be kept out by, stated rather than implied.</b> The
+    /// pairing must be the framework's: a <c>KeyValuePair</c> the type hands
+    /// back, however it is stored — a list of them counts. A collection of a
+    /// record that carries its own key as one more property does not, because
+    /// nothing outside that record says which property is the key, and the
+    /// alternative is to admit every sequence of records: that was measured, and
+    /// it takes in eleven more types here, among them a matrix's cells, a
+    /// workflow's jobs and a harvest of prose claims. So a disposition table
+    /// stored as a keyed LIST OF RECORDS is outside this derivation, and it is
+    /// named here rather than left for a reader to find.
     /// </para>
     /// </remarks>
     public static IReadOnlyList<Type> Readers() =>

@@ -572,14 +572,31 @@ internal static class EnumAxisSurface
     /// members each declares.
     /// </summary>
     /// <remarks>
-    /// <b>The compiler's reference closure, not the assembly's.</b> An earlier
-    /// reading asked the built assembly for its <c>AssemblyRef</c> set, which
-    /// records the references the emitted code actually USED — a reference the
-    /// project compiled against but did not touch is absent from it, so an axis
-    /// could mirror an enum in that reference unseen. It also had to chase
-    /// forwarded types by hand, because <c>System.Runtime</c> declares almost
-    /// nothing and forwards the framework; asking the compiler resolves a
-    /// forward the way the compiler does, with no second mechanism.
+    /// <b>The files, not the emitted reference list.</b> An earlier reading asked
+    /// the built assembly for its <c>AssemblyRef</c> set, which records the
+    /// references the emitted code actually USED — a reference the project
+    /// compiled against but did not touch is absent from it, so an axis could
+    /// mirror an enum there unseen — and it then had to chase forwarded types by
+    /// hand, because the reference assemblies forward almost everything.
+    /// <para>
+    /// This asks each referenced FILE for the types it DECLARES, and the
+    /// implementation assemblies are referenced in their own right: nothing is
+    /// reached here by resolving a forward, and
+    /// <c>System.Private.CoreLib</c> declaring <c>System.DateTimeKind</c> is why
+    /// the pin in <c>NoStatedUnownedAxis_MirrorsAnEnumOutsideThisAssembly</c>
+    /// separates this population from that one.
+    /// </para>
+    /// <para>
+    /// <b>The bound, which is the runtime's closure and not the compiler's.</b>
+    /// The files are the ones beside the running tests plus the runtime's own
+    /// directory. A reference the project compiles against and does not ship — a
+    /// <c>Private=false</c> reference, or a package whose runtime assets are
+    /// excluded — is not among them, so an axis could mirror an enum there and
+    /// the rule would report no owner. This project has no such reference today,
+    /// and closing it would mean asking MSBuild for the project's reference
+    /// list, which <see cref="DraftProofJob"/> refuses to have running in a
+    /// target here.
+    /// </para>
     /// <para>
     /// This assembly's own output is skipped. It is referenced like any other
     /// file beside the tests, and an enum this assembly declares is not an
