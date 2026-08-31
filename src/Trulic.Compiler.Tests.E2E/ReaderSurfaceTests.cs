@@ -257,7 +257,7 @@ public class ReaderSurfaceTests
     }
 
     /// <summary>
-    /// The source reading sees a member this project compiles only under a
+    /// The source reading sees every member this project compiled behind a
     /// preprocessor symbol.
     /// </summary>
     /// <remarks>
@@ -268,14 +268,36 @@ public class ReaderSurfaceTests
     /// <see cref="BuildSymbolFixture"/> is the only guarded thing in this tree,
     /// so without it the derivation reverts to a hand-written list with every
     /// assertion green.
+    /// <para>
+    /// Neither side is written down, and neither may be: the fixture's members
+    /// are the ones THIS configuration compiled, so naming them would make the
+    /// test itself configuration-dependent — which it was, and which no Debug
+    /// run could report. Reflection over the fixture says what the compiler
+    /// emitted; the parse says what the reading sees.
+    /// </para>
     /// </remarks>
     [Fact]
-    public void TheSourceReading_SeesAMemberBehindAPreprocessorGuard()
+    public void TheSourceReading_SeesEveryMemberBehindAPreprocessorGuard()
     {
-        var members = WorkflowReaderSurface.DeclaredMembers(typeof(BuildSymbolFixture));
+        var read = WorkflowReaderSurface.DeclaredMembers(typeof(BuildSymbolFixture));
 
-        Assert.Contains(nameof(BuildSymbolFixture.CompiledUnderDebug), members);
-        Assert.Contains(nameof(BuildSymbolFixture.CompiledUnderTheFrameworkLadder), members);
+        var compiled = typeof(BuildSymbolFixture)
+            .GetFields(BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Select(field => field.Name)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(compiled);
+
+        var missing = compiled.Where(name => !read.Contains(name)).ToList();
+
+        Assert.True(
+            missing.Count == 0,
+            "The compiler emitted member(s) of BuildSymbolFixture that the source reading does "
+                + "not see: " + string.Join(", ", missing)
+                + ".\nProjectSources.Symbols defines narrower symbols than the build did, so every "
+                + "guarded member of every reader is missing from the list its pin is held "
+                + "against.");
     }
 
     private static List<(string Test, Type Reader)> PinClaims() =>

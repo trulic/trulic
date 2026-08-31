@@ -85,7 +85,7 @@ internal static class ProjectSources
     /// A member of a reader guarded by <c>#if</c> would be missing from the
     /// member list a pin is held against, and nothing would say so.
     /// <see cref="BuildSymbolFixture"/> is what makes that fail instead:
-    /// <c>ReaderSurfaceTests.TheSourceReading_SeesAMemberBehindAPreprocessorGuard</c>
+    /// <c>ReaderSurfaceTests.TheSourceReading_SeesEveryMemberBehindAPreprocessorGuard</c>
     /// names the guarded member.
     /// </remarks>
     public static CSharpParseOptions ParseOptions() => new(preprocessorSymbols: Symbols());

@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// here the derivation reverts to a hand-written list with every test green,
 /// and a member of a reader behind a guard would go missing from the list a pin
 /// is held against.
-/// <see cref="ReaderSurfaceTests.TheSourceReading_SeesAMemberBehindAPreprocessorGuard"/>
+/// <see cref="ReaderSurfaceTests.TheSourceReading_SeesEveryMemberBehindAPreprocessorGuard"/>
 /// is where that is asked.
 /// <para>
 /// The two symbols are chosen for what they separate. <c>DEBUG</c> is the
