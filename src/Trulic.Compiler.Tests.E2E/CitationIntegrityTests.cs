@@ -513,8 +513,13 @@ public class CitationIntegrityTests
     /// <para>Both exclusion routes are read: <c>Compile Remove</c> and
     /// <c>DefaultItemExcludes</c>. <see cref="CompiledSet_HonoursEachProjectsExclusions"/>
     /// pins one of each, so dropping either route turns it red.</para>
+    ///
+    /// <para>Exposed because <see cref="EnumAxisSurface"/> asks the same
+    /// question of one project's share of the same files. Two derivations of
+    /// "which source does this repository compile" would answer differently the
+    /// day an exclusion route moved, and the narrower one would go quiet.</para>
     /// </summary>
-    private static IEnumerable<string> CompiledFiles()
+    internal static IEnumerable<string> CompiledFiles()
     {
         foreach (var project in Directory.EnumerateFiles(
             Path.Combine(GoldenFile.RepoRoot(), "src"), "*.csproj", SearchOption.AllDirectories))
