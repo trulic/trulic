@@ -95,10 +95,24 @@ internal enum AxisOwnership
 /// therefore reads every site and the retirement reads only the sites that name
 /// their own axis.
 /// </para>
+/// <para>
+/// A record naming no axis names none AT the site either, so the flag is false
+/// there by construction rather than by what a caller passes. Every consumer
+/// happens to test the ownership first, which would make any value inert today —
+/// and a fact that is right by accident of its readers is the shape these gates
+/// exist to refuse.
+/// </para>
 /// </remarks>
 internal sealed record EnumAxisSite(
     string Where, string Member, string Call, AxisOwnership Ownership, string? Axis, string? Refusal,
-    bool NamedAtTheSite);
+    bool NamedAtTheSite)
+{
+    /// <summary>
+    /// Whether the call itself names the enum, which is never true where it
+    /// names none.
+    /// </summary>
+    public bool NamedAtTheSite { get; } = Axis is not null && NamedAtTheSite;
+}
 
 /// <summary>
 /// Every place this project asks an enum for its member set, and which enum
@@ -333,7 +347,7 @@ internal static class EnumAxisSurface
                     where, target.Name, Called(target), AxisOwnership.Refused, null,
                     "`" + target.DeclaringType!.Name + "." + target.Name
                         + "` is absent from the table that answers that type's members",
-                    NamedAtTheSite: true);
+                    NamedAtTheSite: false);
                 continue;
             }
 
@@ -391,7 +405,7 @@ internal static class EnumAxisSurface
 
         yield return new EnumAxisSite(
             where, target.Name, Called(target), AxisOwnership.RuntimeChosen, null, null,
-            NamedAtTheSite: true);
+            NamedAtTheSite: false);
 
         foreach (var loaded in IlProbe.LoadedTypeTokens(method)
             .Where(type => type.IsEnum)
@@ -414,14 +428,16 @@ internal static class EnumAxisSurface
         if (named.IsGenericParameter)
         {
             return new EnumAxisSite(
-                where, target.Name, Called(target), AxisOwnership.RuntimeChosen, null, null, atTheSite);
+                where, target.Name, Called(target), AxisOwnership.RuntimeChosen, null, null,
+                NamedAtTheSite: false);
         }
 
         if (!named.IsEnum)
         {
             return new EnumAxisSite(
                 where, target.Name, Called(target), AxisOwnership.Refused, null,
-                "the type it reads is `" + named.FullName + "`, which is not an enum", atTheSite);
+                "the type it reads is `" + named.FullName + "`, which is not an enum",
+                NamedAtTheSite: false);
         }
 
         return new EnumAxisSite(

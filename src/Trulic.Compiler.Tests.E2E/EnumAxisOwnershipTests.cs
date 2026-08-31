@@ -386,6 +386,12 @@ public class EnumAxisOwnershipTests
 
         Assert.Contains(readingTheSet, site => site.Ownership == AxisOwnership.DeclaredHere);
         Assert.Contains(readingTheSet, site => site.Ownership == AxisOwnership.Outside);
+
+        // A site naming no axis names none AT the call either. Every rule built
+        // on the flag tests the ownership first, so any value would be inert
+        // today — which is why the record settles it rather than the callers.
+        Assert.Contains(sites, site => site.Ownership == AxisOwnership.RuntimeChosen);
+        Assert.All(sites, site => Assert.True(site.Axis is not null || !site.NamedAtTheSite));
     }
 
     /// <summary>
@@ -597,15 +603,29 @@ public class EnumAxisOwnershipTests
     /// reaching.
     /// </para>
     /// <para>
-    /// <b>The operator is here for a member kind rather than for a body kind.</b>
-    /// A filter over the runtime's special-name marking is the narrowing this
-    /// walk is most likely to acquire, and most special-named members have a
-    /// non-special twin that survives one — a property is reached through the
-    /// property beside its accessors, a type initialiser through the constructor
-    /// list. An operator has none: it is only ever the special-named method. So
-    /// a filter over special-named METHODS alone takes the operator and nothing
-    /// else here, which is measured rather than assumed — without it that
-    /// narrowing is green.
+    /// <b>A body kind is in this fixture when a narrowing it alone would catch
+    /// is an edit somebody could plausibly make.</b> That is the bar, and it is
+    /// what decides both what is here and what is not — a shape added by reflex
+    /// costs a fixture member somebody maintains for no property, and one
+    /// dropped by reflex takes a narrowing with it.
+    /// </para>
+    /// <para>
+    /// Two members are here for that reason rather than for a body kind. The
+    /// OPERATOR: a filter over the runtime's special-name marking is a likely
+    /// narrowing, and most special-named members have a non-special twin that
+    /// survives one — a property is reached through the property beside its
+    /// accessors, a type initialiser through the constructor list — where an
+    /// operator is only ever the special-named method. The GENERIC METHOD:
+    /// <c>Resolve</c> and <c>ResolveType</c> already carry a generic context and
+    /// swallow the failure to resolve one, so skipping a method that still has
+    /// type parameters is an edit with a motive. Each takes its narrowing alone,
+    /// measured rather than assumed: without them, both are green.
+    /// </para>
+    /// <para>
+    /// An instance constructor and a type nested two levels deep are NOT here,
+    /// and the second is the clearer answer: the walk is FLAT — every type the
+    /// assembly declares, nested or not, in one enumeration — so there is no
+    /// depth to narrow and a second level exercises nothing the first does not.
     /// </para>
     /// </remarks>
     [Fact]
@@ -627,6 +647,8 @@ public class EnumAxisOwnershipTests
             internal enum ViaNestedType { Alpha }
 
             internal enum ViaOperator { Alpha }
+
+            internal enum ViaGenericMethod { Alpha }
 
             internal sealed class Operand
             {
@@ -660,6 +682,9 @@ public class EnumAxisOwnershipTests
                     return System.Enum.GetValues<ViaAsync>().Length;
                 }
 
+                internal static int Generic<TValue>() =>
+                    System.Enum.GetValues<ViaGenericMethod>().Length;
+
                 internal sealed class Nested
                 {
                     internal static int Read() => System.Enum.GetValues<ViaNestedType>().Length;
@@ -689,7 +714,8 @@ public class EnumAxisOwnershipTests
                 + "found:    " + string.Join(", ", found)
                 + "\nEach axis above is read from a different kind of body — a static "
                 + "constructor, a lambda's display class, an iterator's and an async method's "
-                + "state machines, an ordinary nested type, an operator, and a plain method. An "
+                + "state machines, an ordinary nested type, an operator, a generic method, and a "
+                + "plain method. An "
                 + "axis missing from the second list is a body the walk stopped visiting, and "
                 + "every call inside that kind of body is outside the population.");
     }
