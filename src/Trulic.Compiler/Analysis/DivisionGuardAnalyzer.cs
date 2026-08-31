@@ -75,7 +75,13 @@ public static class DivisionGuardAnalyzer
         var current = new List<AstNode>(facts);
         foreach (var stmt in block.Statements)
         {
-            _ = WalkStatement(stmt, current, diagnostics, divisors);
+            // A form the statement walk does not know still has its divisions
+            // checked — it loses the narrowing, never a division. Discarding
+            // this answer is what made the claim false: a statement kind
+            // dropped from the switch took its divisions with it.
+            if (!WalkStatement(stmt, current, diagnostics, divisors))
+                foreach (var child in AstWalk.EvaluatedChildren(stmt))
+                    WalkExpr(child, current, diagnostics, divisors);
 
             // An early-return guard establishes its negation for everything after
             // it: once `if d == 0 { reject }` has run, the rest of the block only

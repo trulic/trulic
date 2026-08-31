@@ -521,19 +521,57 @@ public class DivisionGuardAnalyzerTests
     /// already written.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// The positions, and for each the ISSUE that explains why a guard written
+    /// there is not honoured — as data, so the null is the claim "this one
+    /// works" and a position with neither an issue nor a passing row cannot
+    /// sit here quietly.
+    /// </summary>
+    private static readonly (string Id, string Arm, string? Issue)[] GuardSpellings =
+        {
+            ("arm-block-early-return",
+                "R(b) => { if (b == 0.0) { return 0.0; } return a / b; }", null),
+            ("arm-block-then-branch",
+                "R(b) => { if (b != 0.0) { return a / b; } return 0.0; }", null),
+            ("arm-if-statement-body",
+                "R(b) => if (b != 0.0) { return a / b; } else { return 0.0; }", null),
+            ("arm-let-bound-divisor",
+                "R(b) => { let d = b; if (d == 0.0) { return 0.0; } return a / d; }", null),
+            // No guard is written, so the report is owed. The row is here to
+            // keep the honoured rows from passing by reporting nothing at all.
+            ("arm-expression-no-guard", "R(b) => return a / b", "none"),
+            ("arm-when-clause", "R(b) when b != 0.0 => return a / b", "#884"),
+        };
+
     public static TheoryData<string, bool, string> GuardPositions()
     {
         var data = new TheoryData<string, bool, string>();
-        // position id, is the guard honoured, the arm/lambda text
-        data.Add("arm-block-early-return", true,
-            "R(b) => { if (b == 0.0) { return 0.0; } return a / b; }");
-        data.Add("arm-block-then-branch", true,
-            "R(b) => { if (b != 0.0) { return a / b; } return 0.0; }");
-        data.Add("arm-when-clause", false,          // #884 — `when` is not read as a fact
-            "R(b) when b != 0.0 => return a / b");
-        data.Add("arm-expression-no-guard", false,  // no guard written: the report is correct
-            "R(b) => return a / b");
+        foreach (var (id, arm, issue) in GuardSpellings)
+            data.Add(id, issue is null, arm);
         return data;
+    }
+
+    /// <summary>
+    /// Every position that does NOT honour its guard names why. AGENTS.md asks
+    /// a derived grid to list each non-clean cell against the issue that
+    /// explains it; without this the table is four opinions.
+    /// </summary>
+    [Fact]
+    public void EveryUnhonouredGuardPosition_NamesTheIssueThatExplainsIt()
+    {
+        var unexplained = GuardSpellings
+            .Where(x => x.Issue is not null and not "none" && !x.Issue!.StartsWith('#'))
+            .Select(x => x.Id)
+            .ToList();
+
+        Assert.True(unexplained.Count == 0,
+            "A guard position that is not honoured must cite the issue tracking it: "
+            + string.Join(", ", unexplained));
+
+        // The population is asserted, so a position added or dropped is a
+        // failure rather than a silent move.
+        Assert.Equal(6, GuardSpellings.Length);
+        Assert.Equal(4, GuardSpellings.Count(x => x.Issue is null));
     }
 
     [Theory]

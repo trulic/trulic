@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
@@ -862,39 +863,70 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
-    /// The same rule over the WHOLE rendered diagnostic rather than the remedy
-    /// fragment. `TRULIC2115` builds one sentence from two pieces — a lead-in
-    /// naming the value's type and <see cref="ScalarSlotFit.Remedy"/> — and a
-    /// gate that reads only the second cannot see the first disagreeing with
-    /// it inside the same sentence, which is how one shipped saying
-    /// "a `Integer` … an `Integer`".
+    /// The same rule over WHOLE RENDERED DIAGNOSTICS rather than the remedy
+    /// fragment, across every rule that names a governed type in prose.
+    /// <c>TRULIC2115</c> builds one sentence from a lead-in and
+    /// <see cref="ScalarSlotFit.Remedy"/>, and a gate reading only the second
+    /// cannot see the first disagreeing with it inside the same sentence —
+    /// which is how one shipped saying "a `Integer` … an `Integer`".
+    /// <para>
+    /// The temporal rules are here because they had their own copies of the
+    /// vowel set, spelled <c>"AEIOU"</c>, so the same compiler printed both
+    /// "an `Uuid`" and "a `Uuid`".
+    /// </para>
     /// </summary>
     [Fact]
-    public void EveryArticleTheSlotDiagnostic_Renders_MatchesTheOneItsNameTakes()
+    public void EveryArticleADiagnosticRenders_MatchesTheOneItsNameTakes()
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var value in OperandTypeGrid.Names)
-        foreach (var slot in OperandTypeGrid.Names)
+        foreach (var left in OperandTypeGrid.Names)
+        foreach (var right in OperandTypeGrid.Names)
         {
-            if (ScalarSlotFit.Accepts(value, slot)) continue;
-
-            var refusals = Diagnostics($$"""
-                module Test.Slot
-                pure Narrow(n: {{value}}): {{slot}} { return n; }
-                """)
-                .Where(d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch)
-                .ToList();
-
-            foreach (var d in refusals)
-                AssertArticles(d.Message, $"TRULIC2115 `{value}`/`{slot}`", seen);
+            foreach (var body in new[]
+                     {
+                         $"pure Slot(v: {left}): {right} {{ return v; }}",
+                         $"pure Add(l: {left}, r: {right}): {left} {{ return l + r; }}",
+                         $"pure Eq(l: {left}, r: {right}): Boolean {{ return l == r; }}",
+                         $"pure Shift(l: {left}, r: {right}): {left} {{ return l.plus(r); }}",
+                     })
+            {
+                foreach (var d in Diagnostics($"module Test.Art\n{body}\n"))
+                    AssertArticles(d.Message, $"`{left}`/`{right}`: {d.Code}", seen);
+            }
         }
 
-        // Not vacuous: a rule change that stops this diagnostic rendering would
+        // Not vacuous: a change that stops these rules rendering would
         // otherwise leave an empty loop passing.
         Assert.Equal(
             ArticleByName.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList(),
             seen.OrderBy(n => n, StringComparer.Ordinal).ToList());
+    }
+
+    /// <summary>
+    /// <see cref="ScalarSlotFit.A"/> says it is the single owner of the
+    /// article a governed name takes. This is what makes that true rather than
+    /// asserted: no other type in the compiler keeps a private one. Two did,
+    /// and both spelled the vowel set in a way that contradicted this rule on
+    /// <c>Uuid</c>.
+    /// </summary>
+    [Fact]
+    public void TheArticleRule_HasNoPrivateCopies()
+    {
+        var copies = typeof(ScalarSlotFit).Assembly.GetTypes()
+            .Where(t => t != typeof(ScalarSlotFit))
+            .SelectMany(t => t.GetMethods(
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance
+                | BindingFlags.DeclaredOnly))
+            .Where(m => m.Name.Contains("Article", StringComparison.Ordinal)
+                        && m.ReturnType == typeof(string))
+            .Select(m => $"{m.DeclaringType!.Name}.{m.Name}")
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(copies.Count == 0,
+            "The indefinite article a governed name takes has one owner, "
+            + $"`ScalarSlotFit.A`. These keep their own: {string.Join(", ", copies)}.");
     }
 
     /// <summary>

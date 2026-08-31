@@ -79,7 +79,8 @@ public static class TemporalMemberAnalyzer
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.TemporalMemberReceiver,
-                $"`.{name}` is defined on {Carriers(name)}, and `{subject}` is a `{receiver}`. "
+                $"`.{name}` is defined on {Carriers(name)}, and `{subject}` is "
+                + $"{ScalarSlotFit.A(receiver)} `{receiver}`. "
                 + Remedy(name),
                 DiagnosticSeverity.Error,
                 call.Location));
@@ -92,9 +93,9 @@ public static class TemporalMemberAnalyzer
 
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TemporalMemberArgument,
-            $"`.{name}` takes {Article(member.Argument)} `{member.Argument}`, and "
+            $"`.{name}` takes {ScalarSlotFit.A(member.Argument)} `{member.Argument}`, and "
             + $"`{ExpressionTypes.DescribeInput(call.Arguments[0])}` is "
-            + $"{Article(given)} `{given}`.",
+            + $"{ScalarSlotFit.A(given)} `{given}`.",
             DiagnosticSeverity.Error,
             call.Location));
     }
@@ -109,7 +110,7 @@ public static class TemporalMemberAnalyzer
     private static string Carriers(string name)
     {
         var receivers = TemporalMembers.ReceiversCarrying(name)
-            .Select(r => $"{Article(r)} `{r}`")
+            .Select(r => $"{ScalarSlotFit.A(r)} `{r}`")
             .ToList();
         return receivers.Count == 1
             ? receivers[0]
@@ -131,8 +132,6 @@ public static class TemporalMemberAnalyzer
         _ => string.Empty,
     };
 
-    private static string Article(string typeName) =>
-        typeName.Length > 0 && "AEIOU".IndexOf(typeName[0]) >= 0 ? "an" : "a";
 
     private static bool IsTemporalMemberCall(AstNode node) =>
         node is CallExpr { Target: MemberAccessExpr member }

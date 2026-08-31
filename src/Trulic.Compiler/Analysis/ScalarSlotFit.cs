@@ -146,6 +146,15 @@ public static class ScalarSlotFit
         name.Length > 0 && "AEIO".IndexOf(name[0]) >= 0 ? "an" : "a";
 
     /// <summary>
+    /// <see cref="A"/> at the start of a sentence. Here so a site that needs
+    /// the capital does not keep its own copy of the vowel set — the copies
+    /// that existed spelled it <c>"AEIOU"</c> and printed "an `Uuid`" beside
+    /// this rule's "a `Uuid`".
+    /// </summary>
+    public static string ACapitalised(string name) =>
+        A(name) == "an" ? "An" : "A";
+
+    /// <summary>
     /// Every accepted pair over the governed names, for a gate that needs the
     /// whole relation rather than one question. Derived from the two rules, so
     /// a rule change moves this with it.
