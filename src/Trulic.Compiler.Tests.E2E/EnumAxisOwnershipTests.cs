@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -441,6 +442,80 @@ public class EnumAxisOwnershipTests
             "The reading compiled this project's sources and they did not bind, so every call "
                 + "below an unresolved name is invisible to it:\n  "
                 + string.Join("\n  ", errors.Take(20)));
+    }
+
+    /// <summary>
+    /// Every type the built assembly declares is one the reading parsed.
+    /// </summary>
+    /// <remarks>
+    /// <b>Binding is not completeness, and the population is held against
+    /// both.</b> Sources that bind say the reading understood what it read;
+    /// they say nothing about whether it read everything. A file left out of
+    /// the file set, an exclusion route that moved, or a declaration behind a
+    /// preprocessor symbol the reading does not define, each removes calls from
+    /// the population while every other assertion stays green — the declaration
+    /// is compiled, its own tests run against it, and no gate has an opinion.
+    /// <para>
+    /// So the reading is crossed against what the compiler actually produced.
+    /// The assembly is the owner: it is the artifact the project ships and the
+    /// one the tests run against, and it cannot be narrowed by a mistake in
+    /// this file. Two exclusions and both are derived: a type the compiler
+    /// synthesized, by the runtime's own marking followed up the nesting chain,
+    /// and a type outside every namespace the reading's sources declare — which
+    /// is where a test host puts the entry point it injects, and where the
+    /// compiler puts its anonymous types and private implementation details.
+    /// </para>
+    /// <para>
+    /// This is what makes the symbol list in <c>ParseOptions</c> a stated
+    /// assumption rather than a silent one: get it wrong and a type goes
+    /// missing here, by name.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void EveryTypeTheAssemblyDeclares_IsInTheReading()
+    {
+        var seen = EnumAxisSurface.TypesTheReadingSees();
+
+        Assert.NotEmpty(seen);
+
+        var namespaces = EnumAxisSurface.NamespacesTheReadingSees();
+
+        Assert.NotEmpty(namespaces);
+
+        var missing = typeof(EnumAxisOwnershipTests).Assembly.GetTypes()
+            .Where(type => type.Namespace is { } space && namespaces.Contains(space))
+            .Where(type => !Synthesized(type))
+            .Select(type => type.Name)
+            .Distinct(StringComparer.Ordinal)
+            .Where(name => !seen.Contains(name))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            missing.Count == 0,
+            "The assembly declares type(s) the reading's sources do not: "
+                + string.Join(", ", missing)
+                + ".\nThe reading is bounded by the files it parses and the symbols it defines, "
+                + "and one of those is narrower than what the compiler used — so every call in "
+                + "those types is outside the population while their own tests go on passing.");
+    }
+
+    /// <summary>
+    /// Whether the compiler made this type rather than a source declaring it.
+    /// </summary>
+    /// <remarks>
+    /// The runtime's own marking, followed up the nesting chain: a lambda's
+    /// closure carries it, and a type nested inside one does not carry it
+    /// itself.
+    /// </remarks>
+    private static bool Synthesized(Type type)
+    {
+        for (var current = type; current is not null; current = current.DeclaringType)
+        {
+            if (current.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

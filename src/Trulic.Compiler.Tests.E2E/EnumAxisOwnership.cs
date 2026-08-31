@@ -265,8 +265,10 @@ internal static class EnumAxisSurface
             .OfType<MetadataReference>()
             .ToList();
 
-        var trees = ProjectFiles().Concat(GeneratedGlobalUsings())
-            .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), path: path))
+        var options = ParseOptions();
+
+        var trees = ProjectFiles().Concat(GeneratedSources())
+            .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), options, path))
             .ToList();
 
         // Named for the project, because that is what the compiler's
@@ -281,32 +283,112 @@ internal static class EnumAxisSurface
     }
 
     /// <summary>
-    /// The global usings the SDK generates for this project.
+    /// The sources the SDK generates for this project, and the configuration it
+    /// generated them under.
     /// </summary>
     /// <remarks>
     /// Read from the build's own output rather than written down here. The
-    /// implicit usings are a property of the project's target framework and its
-    /// settings, and a hand-written copy would be a second side to keep in step
-    /// — the file below is the one the project itself compiled against. Nothing
-    /// found means the reading would lose every call under an implicit using,
-    /// so it throws instead of returning a smaller population.
+    /// implicit usings and the assembly attributes are properties of the
+    /// project's framework and settings, and a hand-written copy would be a
+    /// second side to keep in step — these files are the ones the project
+    /// itself compiled. Reference assemblies under <c>ref/</c> are not sources.
+    /// Nothing found means the reading would lose every call under an implicit
+    /// using, so it throws instead of returning a smaller population.
     /// </remarks>
-    private static List<string> GeneratedGlobalUsings()
+    private static List<string> GeneratedSources()
     {
         var directory = Path.Combine(
             GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "obj");
 
         var generated = Directory.Exists(directory)
-            ? Directory.EnumerateFiles(directory, "*.GlobalUsings.g.cs", SearchOption.AllDirectories).ToList()
+            ? Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
+                .Where(path => !path.Contains(Path.DirectorySeparatorChar + "ref" + Path.DirectorySeparatorChar,
+                    StringComparison.Ordinal))
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .ToList()
             : [];
 
         return generated.Count > 0
             ? generated
             : throw new InvalidOperationException(
-                "No generated global-usings file under " + directory + ". The reading binds this "
-                + "project's sources, and without the implicit usings most of them do not bind, "
-                + "which would empty the population rather than fail it.");
+                "No generated source under " + directory + ". The reading binds this project's "
+                + "sources, and without the implicit usings most of them do not bind, which would "
+                + "empty the population rather than fail it.");
     }
+
+    /// <summary>
+    /// The preprocessor symbols this project compiles under.
+    /// </summary>
+    /// <remarks>
+    /// <b>Parse options are part of the population, not a formality.</b> The
+    /// default defines no symbols, so a declaration behind <c>#if DEBUG</c> is
+    /// emitted into the real assembly, its own tests run against it, and the
+    /// reading never sees it — a source present, compiled, tested and invisible.
+    /// <para>
+    /// The configuration is taken from where the build put its own generated
+    /// sources, and the symbols follow the SDK's rule for it. That rule is a
+    /// stated assumption rather than a derivation, and it is not the last word:
+    /// <c>EveryTypeTheAssemblyDeclares_IsInTheReading</c> crosses what the
+    /// reading parsed against what the compiler actually produced, so a project
+    /// that sets its own <c>DefineConstants</c> fails there by name instead of
+    /// quietly reading less.
+    /// </para>
+    /// </remarks>
+    private static CSharpParseOptions ParseOptions()
+    {
+        var segments = GeneratedSources()[0]
+            .Split(Path.DirectorySeparatorChar);
+        var index = Array.LastIndexOf(segments, "obj");
+
+        var configuration = index >= 0 && index + 1 < segments.Length
+            ? segments[index + 1]
+            : throw new InvalidOperationException(
+                "No configuration directory under obj/, so the symbols this project compiles "
+                + "under cannot be read from where its build put its output.");
+
+        return new CSharpParseOptions(preprocessorSymbols:
+            string.Equals(configuration, "Debug", StringComparison.Ordinal)
+                ? ["DEBUG", "TRACE"]
+                : ["TRACE"]);
+    }
+
+    /// <summary>
+    /// Every type the reading's own sources declare, by simple name.
+    /// </summary>
+    /// <remarks>
+    /// The reading's side of the crossing against the built assembly. A nested
+    /// type is a declaration like any other, so the walk is over every
+    /// declaration in the tree rather than the top-level ones.
+    /// </remarks>
+    /// <summary>
+    /// The namespaces the reading's own sources declare, which bounds the
+    /// crossing against the built assembly.
+    /// </summary>
+    /// <remarks>
+    /// Derived, not written: a test host injects an entry point into the
+    /// assembly and the compiler emits anonymous types, read-only list shims and
+    /// its private implementation details, and every one of those sits in NO
+    /// namespace. What the project writes is under a namespace its own files
+    /// declare, so that set is the boundary and it moves with the sources.
+    /// </remarks>
+    public static IReadOnlySet<string> NamespacesTheReadingSees() =>
+        Compilation().SyntaxTrees
+            .SelectMany(tree => tree.GetRoot().DescendantNodes()
+                .OfType<BaseNamespaceDeclarationSyntax>())
+            .Select(declaration => declaration.Name.ToString())
+            .ToHashSet(StringComparer.Ordinal);
+
+    public static IReadOnlySet<string> TypesTheReadingSees() =>
+        Compilation().SyntaxTrees
+            .SelectMany(tree => tree.GetRoot().DescendantNodes())
+            .Select(node => node switch
+            {
+                BaseTypeDeclarationSyntax declaration => declaration.Identifier.ValueText,
+                DelegateDeclarationSyntax declaration => declaration.Identifier.ValueText,
+                _ => null,
+            })
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// The errors binding this project's sources produced. A reading over
