@@ -68,16 +68,15 @@ public class EnumAxisOwnershipTests
     {
         var refused = EnumAxisSurface.Sites()
             .Where(site => site.Refusal is not null)
-            .Select(site => $"{site.File}:{site.Line} — {site.Refusal}\n    {site.Argument}")
+            .Select(site => $"{site.File}:{site.Line} — {site.Refusal}\n    {site.Call}")
             .ToList();
 
         Assert.True(
             refused.Count == 0,
             "This project asks an enum for its member set at site(s) this reading cannot "
                 + "classify:\n  " + string.Join("\n  ", refused)
-                + "\nEither write the call in a shape the reading names — a type argument, a "
-                + "`typeof`, or a local built from exactly one `typeof` — or answer the member "
-                + "in EnumAxisSurface.RecognizedMembers.");
+                + "\nEither answer the member in the table for the type that declares it, or "
+                + "write the call so the enum it reads is named at compile time.");
     }
 
     /// <summary>
@@ -147,7 +146,8 @@ public class EnumAxisOwnershipTests
             if (!methods.Contains(closed.Test))
                 broken.Add($"{axis.Name} names the test '{closed.Test}', which this assembly does not declare");
 
-            if (closed.Owner.StartsWith(EnumAxisSurface.OwnNamespace, StringComparison.Ordinal))
+            if (Namespaces().Any(space =>
+                    closed.Owner.StartsWith(space + ".", StringComparison.Ordinal)))
                 broken.Add($"{axis.Name} names '{closed.Owner}' as its owner, which is inside this assembly");
 
             if (string.IsNullOrWhiteSpace(closed.Owner))
@@ -265,13 +265,13 @@ public class EnumAxisOwnershipTests
         var unclassified = statics
             .Select(method => method.Name)
             .Distinct(StringComparer.Ordinal)
-            .Where(name => !EnumAxisSurface.RecognizedMembers.ContainsKey(name))
+            .Where(name => !EnumAxisSurface.RecognizedEnumMembers.ContainsKey(name))
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();
 
         Assert.True(
             unclassified.Count == 0,
-            "System.Enum declares static member(s) EnumAxisSurface.RecognizedMembers does not "
+            "System.Enum declares static member(s) EnumAxisSurface.RecognizedEnumMembers does not "
                 + "answer: " + string.Join(", ", unclassified)
                 + ". Say whether each hands back the member set.");
 
@@ -279,7 +279,7 @@ public class EnumAxisOwnershipTests
             .Where(method => HandsBackTheSet(method))
             .Select(method => method.Name)
             .Distinct(StringComparer.Ordinal)
-            .Where(name => !EnumAxisSurface.RecognizedMembers[name].ReadsTheMemberSet)
+            .Where(name => !EnumAxisSurface.RecognizedEnumMembers[name].ReadsTheMemberSet)
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();
 
@@ -288,7 +288,7 @@ public class EnumAxisOwnershipTests
             "These members hand back an array of the enum's members and are marked as not "
                 + "reading the set: " + string.Join(", ", understated));
 
-        var overstated = EnumAxisSurface.RecognizedMembers
+        var overstated = EnumAxisSurface.RecognizedEnumMembers
             .Where(entry => entry.Value.ReadsTheMemberSet)
             .Select(entry => entry.Key)
             .Where(name => !statics.Any(method =>
@@ -322,7 +322,8 @@ public class EnumAxisOwnershipTests
     [Fact]
     public void EveryClassifiedMember_GivesAReason()
     {
-        var silent = EnumAxisSurface.RecognizedMembers
+        var silent = EnumAxisSurface.RecognizedEnumMembers
+            .Concat(EnumAxisSurface.RecognizedTypeMembers)
             .Where(entry => string.IsNullOrWhiteSpace(entry.Value.Reason))
             .Select(entry => entry.Key)
             .ToList();
@@ -335,7 +336,7 @@ public class EnumAxisOwnershipTests
             .Select(method => method.Name)
             .ToHashSet(StringComparer.Ordinal);
 
-        var stale = EnumAxisSurface.RecognizedMembers.Keys
+        var stale = EnumAxisSurface.RecognizedEnumMembers.Keys
             .Where(name => !declared.Contains(name))
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();
@@ -366,31 +367,33 @@ public class EnumAxisOwnershipTests
         var readingTheSet = sites.Where(site => site.Refusal is null).ToList();
         Assert.NotEmpty(readingTheSet);
 
-        Assert.Contains(readingTheSet, site => site.Axis is not null);
-        Assert.Contains(readingTheSet, site => site.Axis is null);
+        Assert.Contains(readingTheSet, site => site.Ownership == AxisOwnership.DeclaredHere);
+        Assert.Contains(readingTheSet, site => site.Ownership == AxisOwnership.Outside);
     }
 
     /// <summary>
-    /// Both answers are in use, and between them they account for every axis.
+    /// Both answers are in use.
     /// </summary>
     /// <remarks>
-    /// <b>Without the first half this gate degrades into an inventory in
-    /// silence.</b> Every assertion above is satisfied by an assembly where
-    /// nothing is crossed against an owner and everything says nothing owns it
-    /// — which is the gate having stopped asking the question it exists to ask,
-    /// reported as green. So at least one axis must be genuinely crossed.
+    /// <b>Without this the gate degrades into an inventory in silence.</b>
+    /// Every other assertion here is satisfied by an assembly where nothing is
+    /// crossed against an owner and everything says nothing owns it — the gate
+    /// having stopped asking the question it exists to ask, reported as green.
+    /// So at least one axis must be genuinely crossed, and at least one must
+    /// state that nothing owns it.
     /// <para>
-    /// The second half is arithmetic over the two derived sets rather than a
-    /// count written down beside them. It says the answers PARTITION the axes:
-    /// an axis in neither and an axis in both are each named elsewhere, and
-    /// summing here is what makes those two halves impossible to satisfy from
-    /// one side. Nothing in this file states how many axes there are — the
-    /// failure message enumerates them, so a reader is handed the census rather
-    /// than a number somebody typed.
+    /// That every axis carries EXACTLY ONE answer is
+    /// <see cref="EveryAxisThisAssemblyDeclares_IsOwnedOrStatedUnowned"/>'s,
+    /// which has a branch for an axis carrying both and a branch for one
+    /// carrying neither. A count of the two sets cannot say it: one axis
+    /// answered twice cancels one answered not at all, and the sum is equal
+    /// either way. Nothing here states how many axes there are — the failure
+    /// enumerates them, so a reader is handed the census rather than a number
+    /// somebody typed.
     /// </para>
     /// </remarks>
     [Fact]
-    public void BothAnswers_AreInUse_AndPartitionTheAxes()
+    public void BothAnswers_AreInUse()
     {
         var axes = AxesDeclaredHere().Select(entry => entry.Axis).ToList();
 
@@ -410,14 +413,129 @@ public class EnumAxisOwnershipTests
             unowned.Count > 0,
             "Every axis claims an owner, so the reason half of this gate is unexercised and a "
                 + "wrong claim there would be reported by nothing.");
+    }
+
+    /// <summary>
+    /// This project's sources bind, so the reading saw every call the project
+    /// makes.
+    /// </summary>
+    /// <remarks>
+    /// The reading resolves symbols. A source that does not bind yields no
+    /// symbol, and a call that yields no symbol is not in the population — so a
+    /// compilation that has stopped resolving would empty this gate while every
+    /// assertion above went on passing. Asserted here rather than assumed.
+    /// </remarks>
+    [Fact]
+    public void TheProjectsSources_Bind()
+    {
+        var errors = EnumAxisSurface.BindingErrors();
 
         Assert.True(
-            closed.Count + unowned.Count == axes.Count,
-            "The two answers do not partition the axes this project derives.\n"
-                + "crossed against an owner: " + string.Join(", ", closed) + "\n"
-                + "stated to have none:      " + string.Join(", ", unowned) + "\n"
-                + "read by a site:           "
-                + string.Join(", ", axes.Select(axis => axis.Name).OrderBy(n => n, StringComparer.Ordinal)));
+            errors.Count == 0,
+            "The reading compiled this project's sources and they did not bind, so every call "
+                + "below an unresolved name is invisible to it:\n  "
+                + string.Join("\n  ", errors.Take(20)));
+    }
+
+    /// <summary>
+    /// No instance member of <c>System.Enum</c> hands back a member set.
+    /// </summary>
+    /// <remarks>
+    /// The reading answers <c>Enum</c>'s STATIC members and passes over its
+    /// instance ones, because an instance member is reached through one value
+    /// and answers about that value. That is a claim about the BCL, so it is
+    /// taken from the BCL rather than written down: an instance member whose
+    /// return type is an array would be a third route into a member set, and it
+    /// would fail here.
+    /// </remarks>
+    [Fact]
+    public void EveryInstanceMemberOfEnum_ReadsOneValue()
+    {
+        var instance = typeof(Enum)
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .ToList();
+
+        Assert.NotEmpty(instance);
+
+        var setReturning = instance
+            .Where(HandsBackTheSet)
+            .Select(method => method.Name)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            setReturning.Count == 0,
+            "System.Enum declares instance member(s) that hand back a set: "
+                + string.Join(", ", setReturning)
+                + ". The reading passes over instance members, so this is a route into a member "
+                + "set that nothing answers for.");
+    }
+
+    /// <summary>
+    /// Every member of <c>System.Type</c> that names an enum is classified.
+    /// </summary>
+    /// <remarks>
+    /// The second route into an enum's member set, bounded the same way the
+    /// first is: the population is the BCL's, not a list of the spellings
+    /// somebody thought of, so a member .NET adds fails here instead of passing
+    /// through. The bound is the naming — a member of <c>Type</c> without
+    /// <c>Enum</c> in its name reads fields, members or names, and is not a
+    /// route to an enum's members. A property accessor is excluded by the
+    /// runtime's own special-name marking rather than by its spelling:
+    /// <c>Type.IsEnum</c>'s getter names an enum and answers a Boolean about
+    /// the receiver, and no accessor hands back a set.
+    /// </remarks>
+    [Fact]
+    public void EveryTypeMemberNamingAnEnum_IsClassified()
+    {
+        var naming = typeof(Type)
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            .Where(method => !method.IsSpecialName)
+            .Where(method => method.Name.Contains(EnumAxisSurface.EnumMarker, StringComparison.Ordinal))
+            .Select(method => method.Name)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(naming);
+
+        var unclassified = naming
+            .Where(name => !EnumAxisSurface.RecognizedTypeMembers.ContainsKey(name))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            unclassified.Count == 0,
+            "System.Type declares member(s) naming an enum that "
+                + "EnumAxisSurface.RecognizedTypeMembers does not answer: "
+                + string.Join(", ", unclassified)
+                + ". Say whether each hands back the member set.");
+
+        var stale = EnumAxisSurface.RecognizedTypeMembers.Keys
+            .Where(name => !naming.Contains(name, StringComparer.Ordinal))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            stale.Count == 0,
+            "These entries name a member System.Type does not declare: " + string.Join(", ", stale));
+    }
+
+    /// <summary>
+    /// Both routes into a member set are exercised by this project.
+    /// </summary>
+    /// <remarks>
+    /// A route nothing takes is a table nothing reads. This project takes both:
+    /// the static <c>Enum</c> members drive its grids, and the mirror rule below
+    /// reads an enum's names off a <c>Type</c> it found by reflection.
+    /// </remarks>
+    [Fact]
+    public void BothRoutesIntoAMemberSet_AreTaken()
+    {
+        var sites = EnumAxisSurface.Sites();
+
+        Assert.Contains(sites, site => EnumAxisSurface.RecognizedEnumMembers.ContainsKey(site.Member));
+        Assert.Contains(sites, site => EnumAxisSurface.RecognizedTypeMembers.ContainsKey(site.Member));
     }
 
     /// <summary>
@@ -429,7 +547,7 @@ public class EnumAxisOwnershipTests
         var declared = EnumAxisSurface.DeclaredEnums();
 
         return EnumAxisSurface.Sites()
-            .Where(site => site.Axis is not null)
+            .Where(site => site.Ownership == AxisOwnership.DeclaredHere)
             .GroupBy(site => site.Axis!, StringComparer.Ordinal)
             .Select(group => (
                 Axis: declared[group.Key].Single(),
@@ -449,11 +567,57 @@ public class EnumAxisOwnershipTests
     /// Every enum reachable from the assemblies this project references, which
     /// is the population an axis could have an owner in.
     /// </summary>
+    /// <remarks>
+    /// Every referenced assembly, not this repository's own. An earlier reading
+    /// filtered to <c>Trulic*</c> while its summary and the rule's failure text
+    /// both said "outside this assembly", so a copy of a BCL enum was invisible
+    /// — and a BCL enum is already an axis in this project, at
+    /// <c>HostInstantAcceptanceTests</c>. An assembly whose types will not all
+    /// load contributes the ones that do rather than throwing: a
+    /// reflection-only dependency somewhere in the closure is not a reason to
+    /// stop asking the rest.
+    /// </remarks>
     private static List<Type> ReferencedEnums() =>
         typeof(EnumAxisOwnershipTests).Assembly.GetReferencedAssemblies()
-            .Where(name => name.Name?.StartsWith("Trulic", StringComparison.Ordinal) == true)
-            .Select(Assembly.Load)
-            .SelectMany(assembly => assembly.GetTypes())
+            .Select(TryLoad)
+            .Where(assembly => assembly is not null)
+            .SelectMany(assembly => LoadableTypes(assembly!))
             .Where(type => type.IsEnum)
+            .ToList();
+
+    private static Assembly? TryLoad(AssemblyName name)
+    {
+        try
+        {
+            return Assembly.Load(name);
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+        catch (BadImageFormatException)
+        {
+            return null;
+        }
+    }
+
+    private static IEnumerable<Type> LoadableTypes(Assembly assembly)
+    {
+        try
+        {
+            return assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException failure)
+        {
+            return failure.Types.Where(type => type is not null)!;
+        }
+    }
+
+    /// <summary>The namespaces this assembly declares types in.</summary>
+    private static List<string> Namespaces() =>
+        typeof(EnumAxisOwnershipTests).Assembly.GetTypes()
+            .Select(type => type.Namespace)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
             .ToList();
 }
