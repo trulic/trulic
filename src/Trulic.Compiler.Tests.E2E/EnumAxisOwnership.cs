@@ -286,10 +286,7 @@ internal static class EnumAxisSurface
             .OfType<MetadataReference>()
             .ToList();
 
-    /// <summary>
-    /// The sources the SDK generates for this project, and the configuration it
-    /// generated them under.
-    /// </summary>
+    /// <summary>The sources the SDK generates for this project.</summary>
     /// <remarks>
     /// Read from the build's own output rather than written down here. The
     /// implicit usings and the assembly attributes are properties of the
@@ -340,8 +337,8 @@ internal static class EnumAxisSurface
     /// and the target framework are the two facts the SDK records into every
     /// assembly it builds, and between them they decide every symbol the SDK
     /// itself defines: <c>DEBUG</c> from the first, and the framework ladder from
-    /// the second — sixteen symbols at this target framework, moving with it, and
-    /// no list a person maintains stays right across a retarget.
+    /// the second — the whole framework ladder, which moves with the target and
+    /// which no list a person maintains stays right across.
     /// <para>
     /// <b>What this cannot reach, and why it is not reached.</b> A
     /// <c>DefineConstants</c> entry the project sets itself leaves no trace in
