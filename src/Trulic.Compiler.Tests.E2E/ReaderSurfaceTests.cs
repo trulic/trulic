@@ -3,8 +3,8 @@ using System.Reflection;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Names the test that answers for a reader's members, so the claim is machine
-/// -read rather than remembered.
+/// Names the test that answers for a reader's members, so a machine reads the
+/// claim rather than a person remembering it.
 /// </summary>
 /// <remarks>
 /// It sits on the test rather than on the reader because the test is where the

@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -188,14 +187,16 @@ internal static class WorkflowReaderSurface
     /// <b>A tuple is this author's vocabulary, and the bound was excluding it
     /// for a reason aimed at something else.</b>
     /// <c>Dictionary&lt;string, (bool ReadByTheGate, string Reason)&gt;</c> maps
-    /// keys to judgements in the most literal reading of that sentence, and
-    /// three tables in this project already spell a reason that way. It escaped
-    /// twice over: <c>ValueTuple</c> is declared elsewhere, and its elements are
-    /// FIELDS, so a reading of properties alone finds nothing on it. Neither
-    /// rule was written for it. Both are answered rather than excepted — the
-    /// members read are fields as well as properties, and a tuple counts as
-    /// this author's because its element types are the ones this author wrote at
-    /// the declaration.
+    /// keys to judgements in the most literal reading of that sentence, and a
+    /// tuple holding a reason beside something else is house style here. It
+    /// escaped twice over: <c>ValueTuple</c> is declared elsewhere, and its
+    /// elements are FIELDS, so a reading of properties alone finds nothing on
+    /// it. Neither rule was written for it. Both are answered rather than
+    /// excepted — the members read are fields as well as properties, and a tuple
+    /// counts as this author's because its element types are the ones this
+    /// author wrote at the declaration. No table here pairs that spelling with a
+    /// CATEGORY today, which is why <see cref="TupleDispositionFixture"/> is the
+    /// case this rests on rather than a live one.
     /// </para>
     /// <para>
     /// What a tuple cannot carry across the seam is its element NAMES: they live

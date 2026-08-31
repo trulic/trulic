@@ -28,13 +28,16 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// <b>What holds this gate.</b> Its population is
 /// <see cref="EnumAxisSurface.Sites"/>, over the IL of the assembly the tests
-/// run against rather than a reconstruction of the sources it was built from. Its member vocabulary is closed against
-/// <c>System.Enum</c> itself by
-/// <see cref="EveryStaticMemberOfEnum_IsClassified"/>, so a spelling the BCL
-/// adds fails here instead of passing through. And
-/// <see cref="TheReading_ReachesBothAnswers"/> is the turnstile: two empty lists
-/// compare equal, and a reading that classified nothing would otherwise pass
-/// every assertion below.
+/// run against rather than a reconstruction of the sources it was built from —
+/// so there is no file set to go short, no preprocessor symbol to be missing,
+/// and no boundary drawn by asking whether this tree happens to need it. Its
+/// member vocabulary is closed against <c>System.Enum</c> and <c>System.Type</c>
+/// themselves by <see cref="EveryStaticMemberOfEnum_IsClassified"/> and
+/// <see cref="EveryTypeMemberNamingAnEnum_IsClassified"/>, membership and
+/// disposition both, so a spelling the BCL adds fails here instead of passing
+/// through. And <see cref="TheReading_ReachesBothAnswers"/> is the turnstile:
+/// two empty lists compare equal, and a reading that classified nothing would
+/// otherwise pass every assertion below.
 /// </para>
 /// <para>
 /// <b>What it does not hold, and this is the same limit the survey raised
@@ -47,8 +50,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// guidelines, "Enforce a rule on the whole thing it governs, not on a smaller
 /// window" — so this gate is a smaller window, said plainly, and widening it is
 /// a change to which assemblies <see cref="EnumAxisSurface.Sites"/> reads and
-/// nothing else.
-/// Nor does it judge a stated reason: that half is prose, and
+/// nothing else. Nor does it judge a stated reason: that half is prose, and
 /// <see cref="NoStatedUnownedAxis_MirrorsAnEnumOutsideThisAssembly"/> is the
 /// only part of it a machine re-takes.
 /// </para>
@@ -223,10 +225,10 @@ public class EnumAxisOwnershipTests
         // `NotEmpty` cannot tell "reaches the framework" from "reaches only
         // this repository", which is the state this rule was in before the
         // population was widened — so the fix reverted with nothing red.
-        // DateTimeKind is the pin because it is the enum this project already
-        // crosses as an axis, and because System.Runtime declares it nowhere:
-        // reaching it at all means the reference closure was resolved rather
-        // than the emitted assembly's own reference list read back.
+        // DateTimeKind is the pin because no reference assembly DECLARES it:
+        // only a population read from the implementation files beside the tests
+        // holds it, which is what separates that population from the emitted
+        // assembly's own reference list.
         Assert.Contains(outside, entry => entry.Name == "System.DateTimeKind");
 
         var mirrors = new List<string>();

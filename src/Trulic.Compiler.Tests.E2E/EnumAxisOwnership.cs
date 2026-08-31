@@ -474,9 +474,8 @@ internal static class EnumAxisSurface
     /// <c>Private=false</c> reference, or a package whose runtime assets are
     /// excluded — is not among them, so an axis could mirror an enum there and
     /// the rule would report no owner. This project has no such reference today,
-    /// and closing it would mean asking MSBuild for the project's reference
-    /// list, which <see cref="DraftProofJob"/> refuses to have running in a
-    /// target here.
+    /// and closing it would mean running MSBuild from a test to ask for the
+    /// project's reference list.
     /// </para>
     /// <para>
     /// This assembly's own output is skipped. It is referenced like any other
@@ -542,7 +541,10 @@ internal static class EnumAxisSurface
 /// the types are all read out of IL; this only turns a site into something a
 /// reader can open. A missing or unreadable PDB therefore falls back to naming
 /// the method rather than refusing — refusing would make the gate depend on a
-/// file that carries no part of its claim.
+/// file that carries no part of its claim. That is not a promise:
+/// <see cref="EnumAxisSurface.Of"/> runs the whole classification under
+/// <see cref="None"/>, so the two assertions over it answer with no positions at
+/// all.
 /// </remarks>
 internal sealed class Locations
 {

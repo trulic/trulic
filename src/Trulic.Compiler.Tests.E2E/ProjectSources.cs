@@ -103,10 +103,10 @@ internal static class ProjectSources
     /// <para>
     /// A <c>DefineConstants</c> entry the project sets itself leaves no trace in
     /// the assembly, and the exact set exists only as <c>$(DefineConstants)</c>
-    /// after the SDK's own targets have added to it — recording that needs a
-    /// <c>Target</c> in this project's build files, which
-    /// <see cref="DraftProofJob"/> refuses because a target can assign a
-    /// property while the build runs. This project sets none.
+    /// after the SDK's own targets have added to it. Reading it therefore means
+    /// running MSBuild from a test — a process launch and a second evaluation of
+    /// the build graph, whose failure modes have nothing to do with the question
+    /// asked here. This project sets no such entry.
     /// </para>
     /// </remarks>
     public static IReadOnlyList<string> Symbols()
