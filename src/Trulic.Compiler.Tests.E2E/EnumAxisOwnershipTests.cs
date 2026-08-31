@@ -746,6 +746,77 @@ public class EnumAxisOwnershipTests
     }
 
     /// <summary>
+    /// A <c>Type</c>-valued local is followed to its own declaration, not to the
+    /// first one in the enclosing body that shares its name.
+    /// </summary>
+    /// <remarks>
+    /// The shape is legal C# and this project does not contain it, so nothing
+    /// re-took the fix until the reading could be asked about a source it does
+    /// not compile. Two blocks each declare <c>axis</c>; the call is in the
+    /// second. Answering from the first credits an assembly outside this one for
+    /// a call that reads an axis declared here, and the axis then needs no
+    /// answer.
+    /// </remarks>
+    [Fact]
+    public void ATypeValuedLocal_IsFollowedToItsOwnDeclaration()
+    {
+        var sites = EnumAxisSurface.Of(("SiblingScopes.cs", """
+            namespace Zz;
+
+            internal enum SiblingAxis { Alpha, Beta }
+
+            internal static class Reader
+            {
+                public static int Count()
+                {
+                    { var axis = typeof(System.DateTimeKind); _ = axis; }
+                    { var axis = typeof(SiblingAxis); return axis.GetEnumNames().Length; }
+                }
+            }
+            """));
+
+        var site = Assert.Single(sites);
+
+        Assert.Equal(AxisOwnership.DeclaredHere, site.Ownership);
+        Assert.Equal("SiblingAxis", site.Axis);
+    }
+
+    /// <summary>
+    /// A local must BE a <c>typeof</c>, not merely contain one.
+    /// </summary>
+    /// <remarks>
+    /// <c>typeof(X).Assembly.GetType(…)</c> names the assembly anchor and not
+    /// the type actually read, so taking the single <c>typeof</c> anywhere in
+    /// the initializer answers about the wrong type. This project holds the
+    /// shape once — <c>OperandTypeGridTests</c> reaches a nested type that way —
+    /// and it is the runtime-chosen residue the surface states, so the answer
+    /// asserted here is that there is no answer.
+    /// </remarks>
+    [Fact]
+    public void ALocalThatMerelyContainsATypeOf_NamesNoAxis()
+    {
+        var sites = EnumAxisSurface.Of(("AssemblyAnchor.cs", """
+            namespace Zz;
+
+            internal enum AnchoredAxis { Alpha }
+
+            internal static class Reader
+            {
+                public static int Count()
+                {
+                    var axis = typeof(Reader).Assembly.GetType("Zz.AnchoredAxis")!;
+                    return axis.GetEnumNames().Length;
+                }
+            }
+            """));
+
+        var site = Assert.Single(sites);
+
+        Assert.Equal(AxisOwnership.RuntimeChosen, site.Ownership);
+        Assert.Null(site.Axis);
+    }
+
+    /// <summary>
     /// Every axis a site reads that this assembly also declares, with the sites
     /// that read it.
     /// </summary>

@@ -259,14 +259,6 @@ internal static class EnumAxisSurface
     {
         if (_compilation is not null) return _compilation;
 
-        var references = Directory
-            .EnumerateFiles(AppContext.BaseDirectory, "*.dll")
-            .Concat(Directory.EnumerateFiles(
-                Path.GetDirectoryName(typeof(object).Assembly.Location)!, "*.dll"))
-            .Select(TryReference)
-            .OfType<MetadataReference>()
-            .ToList();
-
         var options = ParseOptions();
 
         var trees = ProjectFiles().Concat(GeneratedSources())
@@ -280,9 +272,19 @@ internal static class EnumAxisSurface
         return _compilation = CSharpCompilation.Create(
             "Trulic.Compiler.Tests.E2E",
             trees,
-            references,
+            References(),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
+
+    /// <summary>Every assembly beside the running tests, as a reference.</summary>
+    private static List<MetadataReference> References() =>
+        Directory
+            .EnumerateFiles(AppContext.BaseDirectory, "*.dll")
+            .Concat(Directory.EnumerateFiles(
+                Path.GetDirectoryName(typeof(object).Assembly.Location)!, "*.dll"))
+            .Select(TryReference)
+            .OfType<MetadataReference>()
+            .ToList();
 
     /// <summary>
     /// The sources the SDK generates for this project, and the configuration it
@@ -631,18 +633,46 @@ internal static class EnumAxisSurface
     }
 
     /// <summary>Every call in this project that reads an enum's member set.</summary>
-    public static IReadOnlyList<EnumAxisSite> Sites()
-    {
-        if (_sites is not null) return _sites;
+    public static IReadOnlyList<EnumAxisSite> Sites() => _sites ??= SitesIn(Compilation());
 
+    /// <summary>
+    /// One pass over sources given as text, so the reading is testable.
+    /// </summary>
+    /// <remarks>
+    /// The same arrangement <c>DraftProofJob.Of</c> and
+    /// <c>DraftProofJob.RefusalsInMsBuildFile</c> keep: what the reading answers
+    /// about a shape is a claim about the reading, and it stays a one-shot plant
+    /// until the reading can be asked about a shape the project does not
+    /// contain. The references and the generated sources are the project's, so a
+    /// snippet binds the way a file of this project binds.
+    /// </remarks>
+    public static IReadOnlyList<EnumAxisSite> Of(params (string File, string Source)[] sources)
+    {
+        var options = ParseOptions();
+
+        var trees = sources
+            .Select(source => CSharpSyntaxTree.ParseText(source.Source, options, source.File))
+            .Concat(GeneratedSources()
+                .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), options, path)));
+
+        return SitesIn(CSharpCompilation.Create(
+            "Trulic.Compiler.Tests.E2E.Snippet",
+            trees,
+            References(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
+    }
+
+    private static List<EnumAxisSite> SitesIn(CSharpCompilation compilation)
+    {
         var sites = new List<EnumAxisSite>();
-        var compilation = Compilation();
         var here = compilation.Assembly;
 
         foreach (var tree in compilation.SyntaxTrees)
         {
             var model = compilation.GetSemanticModel(tree);
-            var relative = Path.GetRelativePath(GoldenFile.RepoRoot(), tree.FilePath).Replace('\\', '/');
+            var relative = Path.IsPathRooted(tree.FilePath)
+                ? Path.GetRelativePath(GoldenFile.RepoRoot(), tree.FilePath).Replace('\\', '/')
+                : tree.FilePath;
 
             foreach (var call in tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>())
             {
@@ -669,7 +699,7 @@ internal static class EnumAxisSurface
             }
         }
 
-        return _sites = sites;
+        return sites;
     }
 
     /// <summary>
