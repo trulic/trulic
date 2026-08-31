@@ -120,16 +120,16 @@ public static class ScalarSlotFit
             + "Write `.in(zone)` with a `Zone` the caller supplies",
         ("Instant" or "Date" or "Time" or "DateTime" or "Duration", _)
             or (_, "Instant" or "Date" or "Time" or "DateTime" or "Duration") =>
-            $"{A(valueBase)} `{valueBase}` and {A(slotBase)} `{slotBase}` denote different "
+            $"{ArticleFor(valueBase)} `{valueBase}` and {ArticleFor(slotBase)} `{slotBase}` denote different "
             + "things, and this language "
             + "defines no conversion between them",
         _ when WidthRank(valueBase) is not null && WidthRank(slotBase) is not null =>
-            $"{A(valueBase)} `{valueBase}` holds values {A(slotBase)} `{slotBase}` cannot. "
+            $"{ArticleFor(valueBase)} `{valueBase}` holds values {ArticleFor(slotBase)} `{slotBase}` cannot. "
             + "Narrowing is never implicit "
-            + $"here — declare the value {A(slotBase)} `{slotBase}` (a `let` takes an annotation), or widen "
+            + $"here — declare the value {ArticleFor(slotBase)} `{slotBase}` (a `let` takes an annotation), or widen "
             + "the slot",
         _ =>
-            $"{A(valueBase)} `{valueBase}` is not {A(slotBase)} `{slotBase}`, and this "
+            $"{ArticleFor(valueBase)} `{valueBase}` is not {ArticleFor(slotBase)} `{slotBase}`, and this "
             + "language defines no conversion "
             + "between them",
     };
@@ -142,17 +142,17 @@ public static class ScalarSlotFit
     /// Uuid". Public because a diagnostic's LEAD-IN spells an article too, and
     /// a site that hard-codes one contradicts the remedy in the same sentence.
     /// </summary>
-    public static string A(string name) =>
+    public static string ArticleFor(string name) =>
         name.Length > 0 && "AEIO".IndexOf(name[0]) >= 0 ? "an" : "a";
 
     /// <summary>
-    /// <see cref="A"/> at the start of a sentence. Here so a site that needs
+    /// <see cref="ArticleFor"/> at the start of a sentence. Here so a site that needs
     /// the capital does not keep its own copy of the vowel set — the copies
     /// that existed spelled it <c>"AEIOU"</c> and printed "an `Uuid`" beside
     /// this rule's "a `Uuid`".
     /// </summary>
-    public static string ACapitalised(string name) =>
-        A(name) == "an" ? "An" : "A";
+    public static string ArticleForCapitalised(string name) =>
+        ArticleFor(name) == "an" ? "An" : "A";
 
     /// <summary>
     /// Every accepted pair over the governed names, for a gate that needs the

@@ -904,7 +904,7 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
-    /// <see cref="ScalarSlotFit.A"/> says it is the single owner of the
+    /// <see cref="ScalarSlotFit.ArticleFor"/> says it is the single owner of the
     /// article a governed name takes. This is what makes that true rather than
     /// asserted: no other type in the compiler keeps a private one. Two did,
     /// and both spelled the vowel set in a way that contradicted this rule on
@@ -926,7 +926,7 @@ public class ScalarSlotFitTests
 
         Assert.True(copies.Count == 0,
             "The indefinite article a governed name takes has one owner, "
-            + $"`ScalarSlotFit.A`. These keep their own: {string.Join(", ", copies)}.");
+            + $"`ScalarSlotFit.ArticleFor`. These keep their own: {string.Join(", ", copies)}.");
     }
 
     /// <summary>

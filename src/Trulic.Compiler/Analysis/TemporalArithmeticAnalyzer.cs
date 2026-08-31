@@ -225,7 +225,7 @@ public static class TemporalArithmeticAnalyzer
         // civil ones below, so a pair carrying a span gets the span's advice
         // rather than the label's.
         ("+" or "-", "Date" or "DateTime", "CalendarDuration") =>
-            ScalarSlotFit.ACapitalised(left) + " `" + left + "` shifts by " + CalendarShiftAdvice,
+            ScalarSlotFit.ArticleForCapitalised(left) + " `" + left + "` shifts by " + CalendarShiftAdvice,
         ("+" or "-", "CalendarDuration", "Date" or "DateTime") =>
             "The label carries the shift, not the other way round — a `" + right + "` shifts by "
             + CalendarShiftAdvice,
@@ -236,7 +236,7 @@ public static class TemporalArithmeticAnalyzer
             when left is "CalendarDuration" || right is "CalendarDuration" =>
             CalendarSpanRemedy(op, left, right),
         ("*" or "/" or "%", _, _) when IsCivil(left) || IsCivil(right) =>
-            $"{ScalarSlotFit.ACapitalised(CivilOf(left, right))} `{CivilOf(left, right)}` is a "
+            $"{ScalarSlotFit.ArticleForCapitalised(CivilOf(left, right))} `{CivilOf(left, right)}` is a "
             + "position rather than a quantity, and a position does not scale. Scale a "
             + "`Duration` by a whole count instead",
         ("+" or "-", _, _) when IsCivil(left) || IsCivil(right) =>
@@ -295,7 +295,7 @@ public static class TemporalArithmeticAnalyzer
                 + "date. State the span you mean with `CalendarDuration.Of(years, months, days)`";
         }
         return $"A `CalendarDuration` is a span of calendar months and days, and "
-            + $"{ScalarSlotFit.A(other)} `{other}` is not something it combines with. A span shifts a "
+            + $"{ScalarSlotFit.ArticleFor(other)} `{other}` is not something it combines with. A span shifts a "
             + "calendar label, through `a.plus(span)` or `a.plusClamping(span)`";
     }
 
@@ -334,13 +334,13 @@ public static class TemporalArithmeticAnalyzer
                         + "Add the `Duration` to an `Instant` instead — this language defines no "
                         + "conversion up from a `Date`. Month and day arithmetic is "
                         + "`a.plus(span)` or `a.plusClamping(span)` over a `CalendarDuration`"
-                    : $"{ScalarSlotFit.ACapitalised(civil)} `{civil}` is not on the timeline, so an "
+                    : $"{ScalarSlotFit.ArticleForCapitalised(civil)} `{civil}` is not on the timeline, so an "
                         + "exact window does not shift it. Add the `Duration` to an `Instant` "
                         + $"instead — this language defines no conversion up from a `{civil}`";
         }
         if (IsCivil(other) || string.Equals(other, "Instant", System.StringComparison.Ordinal))
         {
-            return $"{ScalarSlotFit.ACapitalised(civil)} `{civil}` and {ScalarSlotFit.A(other)} `{other}` "
+            return $"{ScalarSlotFit.ArticleForCapitalised(civil)} `{civil}` and {ScalarSlotFit.ArticleFor(other)} `{other}` "
                 + "are positions rather than quantities, and this language defines no arithmetic "
                 + "over two of them. Subtract two `Instant` values for the window between two "
                 + "points on the timeline";
@@ -352,11 +352,11 @@ public static class TemporalArithmeticAnalyzer
                     + "no day count. Count days between two `Date` values with `a.daysUntil(b)`; "
                     + "shifting one is `a.plus(span)` or `a.plusClamping(span)` over a "
                     + "`CalendarDuration`"
-                : $"{ScalarSlotFit.ACapitalised(civil)} `{civil}` does not shift by a bare number, "
+                : $"{ScalarSlotFit.ArticleForCapitalised(civil)} `{civil}` does not shift by a bare number, "
                     + "and this language defines no operation over the two";
         }
-        return $"{ScalarSlotFit.ACapitalised(civil)} `{civil}` is a calendar label and "
-            + $"{ScalarSlotFit.A(other)} `{other}` is not a quantity it shifts by. This language defines "
+        return $"{ScalarSlotFit.ArticleForCapitalised(civil)} `{civil}` is a calendar label and "
+            + $"{ScalarSlotFit.ArticleFor(other)} `{other}` is not a quantity it shifts by. This language defines "
             + "no operation over the two";
     }
 
@@ -376,12 +376,12 @@ public static class TemporalArithmeticAnalyzer
         var leftTemporal = ExpressionTypes.IsTemporalBase(left);
         if (leftTemporal && ExpressionTypes.IsTemporalBase(right))
         {
-            return $"{ScalarSlotFit.ACapitalised(left)} `{left}` and {ScalarSlotFit.A(right)} `{right}` are "
+            return $"{ScalarSlotFit.ArticleForCapitalised(left)} `{left}` and {ScalarSlotFit.ArticleFor(right)} `{right}` are "
                 + $"not on one scale. Compare two `{left}` values, or two `{right}` values";
         }
         var temporal = leftTemporal ? left : right;
         var other = leftTemporal ? right : left;
-        return $"{ScalarSlotFit.ACapitalised(temporal)} `{temporal}` and {ScalarSlotFit.A(other)} `{other}` "
+        return $"{ScalarSlotFit.ArticleForCapitalised(temporal)} `{temporal}` and {ScalarSlotFit.ArticleFor(other)} `{other}` "
             + $"are not on one scale. Compare two `{temporal}` values";
     }
 

@@ -100,8 +100,8 @@ builder unless marked coordinator.
   looked at is empty. `@codex` posts its findings as REVIEW THREADS; its
   review BODY is boilerplate ("If Codex has suggestions, it will
   comment…"), so a body-only read reports clean every round no matter
-  what it found — on one PR that hid 15 open threads and two live
-  production regressions for six rounds. Copilot posts threads AND a
+  what it found, and a long run of "clean" rounds is what that looks
+  like from the outside. Copilot posts threads AND a
   separate collapsed block, and its headline count ("generated 1
   comment") counts only the threads. So each round, per bot: enumerate
   the threads, then the suppressed block, then read the body — and treat
