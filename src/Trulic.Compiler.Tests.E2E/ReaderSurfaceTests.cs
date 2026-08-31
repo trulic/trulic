@@ -256,6 +256,28 @@ public class ReaderSurfaceTests
             WorkflowReaderSurface.DeclaredMembers(typeof(TupleDispositionFixture)));
     }
 
+    /// <summary>
+    /// The source reading sees a member this project compiles only under a
+    /// preprocessor symbol.
+    /// </summary>
+    /// <remarks>
+    /// The committed half of <see cref="ProjectSources.Symbols"/>. A member list
+    /// read under narrower symbols than the compiler used is short by exactly
+    /// the guarded members, and a pin held against it then requires nothing of
+    /// them — silently, because the member is compiled and its own tests run.
+    /// <see cref="BuildSymbolFixture"/> is the only guarded thing in this tree,
+    /// so without it the derivation reverts to a hand-written list with every
+    /// assertion green.
+    /// </remarks>
+    [Fact]
+    public void TheSourceReading_SeesAMemberBehindAPreprocessorGuard()
+    {
+        var members = WorkflowReaderSurface.DeclaredMembers(typeof(BuildSymbolFixture));
+
+        Assert.Contains(nameof(BuildSymbolFixture.CompiledUnderDebug), members);
+        Assert.Contains(nameof(BuildSymbolFixture.CompiledUnderTheFrameworkLadder), members);
+    }
+
     private static List<(string Test, Type Reader)> PinClaims() =>
         typeof(ReaderSurfaceTests).Assembly.GetTypes()
             .SelectMany(type => type.GetMethods(

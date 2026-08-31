@@ -1,9 +1,9 @@
 using System.Reflection;
-using System.Runtime.Versioning;
-using System.Xml.Linq;
+using System.Reflection.Emit;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -66,8 +66,8 @@ internal enum AxisOwnership
     Outside,
 
     /// <summary>
-    /// The type is chosen while the test runs, so no enum is named at compile
-    /// time and there is no single axis to answer for. Stated rather than
+    /// The type is chosen while the program runs, so no enum is named in the
+    /// code and there is no single axis to answer for. Stated rather than
     /// refused; <see cref="EnumAxisSurface"/>'s remarks say what that costs.
     /// </summary>
     RuntimeChosen,
@@ -78,49 +78,54 @@ internal enum AxisOwnership
 
 /// <summary>One call that reads an enum's member set, and which enum it reads.</summary>
 internal sealed record EnumAxisSite(
-    string File, int Line, string Member, string Call, AxisOwnership Ownership, string? Axis, string? Refusal);
+    string Where, string Member, string Call, AxisOwnership Ownership, string? Axis, string? Refusal);
 
 /// <summary>
 /// Every place this project asks an enum for its member set, and which enum
 /// each one asks.
 /// </summary>
 /// <remarks>
-/// <b>The population is the project's compiled source, and the reading is
-/// SEMANTIC.</b> The file set comes from
-/// <see cref="CitationIntegrityTests.CompiledFiles"/> — the same derivation the
-/// citation gates read, honouring both exclusion routes — narrowed to this
-/// project's directory, then compiled and asked for symbols. An earlier reading
-/// matched the receiver's TEXT against two spellings and decided ownership from
-/// a namespace prefix; four spellings of one assertion over one enum then
-/// reached green and one reddened, and the escaping spellings included the
-/// ordinary one, because every axis in this project is a NESTED enum named
-/// through its containing type. Enumerating the spellings and answering them
-/// is the defect this gate exists to refuse, so the spellings are not the axis:
-/// the symbol is.
+/// <b>The population is the assembly's own IL.</b> Every method body every type
+/// declares is walked, and every <c>call</c> and <c>callvirt</c> whose resolved
+/// target is a static member of <c>System.Enum</c> or a member of
+/// <c>System.Type</c> naming an enum is a site. That is the artifact the tests
+/// run against, so the population is not something a reading assembles: there is
+/// no file set to go short, no preprocessor symbol to be missing, no source to
+/// fail to bind, and a call the compiler emitted is in it whether or not
+/// anything reconstructing the compilation would have seen the text.
 /// <para>
-/// <b>Two routes read a member set, and both are answered against a table
-/// closed against the BCL.</b> A static member of <c>System.Enum</c>, and a
-/// member of <c>System.Type</c> whose name names an enum. A member absent from
-/// its table refuses by name, which is the arrangement
-/// <c>WorkflowCrashDumps.RecognizedKeys</c> holds over workflow keys.
-/// Resolving the symbol rather than the text means an alias, a
-/// <c>global::</c> qualifier, a <c>using static</c> and a nested type's
-/// qualifier are all the same call to this reading, because they are the same
-/// call.
+/// <b>Why not the sources.</b> An earlier reading compiled this project's own
+/// files and asked the semantic model. Every boundary it drew — which files,
+/// which symbols, which types were the compiler's own — was accepted because
+/// the residual over THIS assembly came out empty, and this assembly is the
+/// population the gate governs. That is a comparison whose two sides are the
+/// same tree: correct for today's tree, unfalsifiable by it, and wrong for the
+/// first shape the tree does not contain. Four review rounds each supplied one.
+/// The IL has no such boundary to draw. See
+/// <c>docs/testing/unfalsifiable-surface-taxonomy.md</c> § "Cannot generate the
+/// input", whose answer where the input space has an owner is a mechanism that
+/// refuses what it has not proven it reads — over the SET OF THINGS READ and not
+/// only the values they carry.
+/// </para>
+/// <para>
+/// <b>Two questions, two tables, both refusing by name and both closed against
+/// the BCL.</b> Which members of <c>System.Enum</c> hand back a member set
+/// (<see cref="RecognizedEnumMembers"/>), and which members of
+/// <c>System.Type</c> do (<see cref="RecognizedTypeMembers"/>). Each has its
+/// MEMBERSHIP crossed against the type the BCL declares, both ways, and its
+/// DISPOSITIONS crossed against what each member returns — so a spelling .NET
+/// adds fails here rather than passing through, and an entry that misdescribes
+/// what a member does fails too.
 /// </para>
 /// <para>
 /// <b>What the reading cannot see, stated where the boundary is.</b> An enum
-/// whose type is chosen WHILE THE TEST RUNS is
-/// <see cref="AxisOwnership.RuntimeChosen"/>: a static reading cannot follow a
-/// <c>Type</c> value that came from a scan, so no enum is named and there is no
-/// single axis to answer for. Every such site in this project today sweeps a
-/// derived population — <c>NoStatedUnownedAxisMirrors…</c> reads the member
-/// names of every enum reflection finds — which is the opposite of an axis
-/// somebody wrote down. A single axis laundered through a runtime lookup would
-/// be credited by this reading, and nothing here closes that: it is the residue,
-/// and it is named rather than left for a reader to find. Members of
-/// <c>System.Type</c> that do not name an enum are outside the reading too,
-/// which is what <c>EveryTypeMemberNamingAnEnum_IsClassified</c> bounds.
+/// whose type is computed while the program runs is
+/// <see cref="AxisOwnership.RuntimeChosen"/>: no enum is named in the code and
+/// there is no single axis to answer for. Every such site in this project today
+/// sweeps a derived population, which is the opposite of an axis somebody wrote
+/// down. A single axis laundered through a runtime lookup would be credited by
+/// this reading, and nothing here closes that: it is the residue, and it is
+/// named rather than left for a reader to find.
 /// </para>
 /// </remarks>
 internal static class EnumAxisSurface
@@ -158,6 +163,13 @@ internal static class EnumAxisSurface
     /// concern one, and it bounds the reading: a member of <c>Type</c> without
     /// it reads fields or names and is not an enum route.
     /// </summary>
+    /// <remarks>
+    /// Accessors included. A property is called through its getter, so a reading
+    /// of IL meets <c>get_IsEnum</c> and not <c>IsEnum</c> — and excusing the
+    /// special-name members instead would be an exclusion accepted because
+    /// nothing in this tree needs it. Answering the getter costs one row and
+    /// leaves the population with no exclusion at all.
+    /// </remarks>
     public static readonly IReadOnlyDictionary<string, EnumMemberDisposition> RecognizedTypeMembers =
         new Dictionary<string, EnumMemberDisposition>(StringComparer.Ordinal)
         {
@@ -167,6 +179,7 @@ internal static class EnumAxisSurface
             ["GetEnumName"] = Ignores("names one member the caller already holds"),
             ["GetEnumUnderlyingType"] = Ignores("names the numeric type, and no member"),
             ["IsEnumDefined"] = Ignores("asks about one candidate, and the answer is a Boolean"),
+            ["get_IsEnum"] = Ignores("asks whether the receiver is an enum, and the answer is a Boolean"),
         };
 
     /// <summary>The token by which <c>System.Type</c> marks a member as concerning an enum.</summary>
@@ -176,69 +189,8 @@ internal static class EnumAxisSurface
 
     private static EnumMemberDisposition Ignores(string reason) => new(false, reason);
 
-    private static IReadOnlyList<string>? _files;
     private static IReadOnlyList<EnumAxisSite>? _sites;
-    private static CSharpCompilation? _compilation;
-
-    /// <summary>The <c>.cs</c> files this project compiles.</summary>
-    /// <remarks>
-    /// Two sources, because a project compiles from two places. The files under
-    /// its own directory come from
-    /// <see cref="CitationIntegrityTests.CompiledFiles"/>, which honours both
-    /// exclusion routes; the files it LINKS IN come from its own
-    /// <c>Compile Include</c> items. Containment alone is not the population —
-    /// this project links <c>GoldenFile.cs</c> from a sibling, and a reading
-    /// bounded by the directory could not see a call in it. That was measured
-    /// rather than anticipated: the linked file is where the semantic reading
-    /// first failed to bind.
-    /// <para>
-    /// Cached: several assertions ask for it, and the answer is a
-    /// repository-wide walk that cannot change inside one run.
-    /// </para>
-    /// </remarks>
-    public static IReadOnlyList<string> ProjectFiles()
-    {
-        if (_files is not null) return _files;
-
-        var directory = Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E");
-        var root = directory + Path.DirectorySeparatorChar;
-
-        return _files = CitationIntegrityTests.CompiledFiles()
-            .Where(path => path.StartsWith(root, StringComparison.Ordinal))
-            .Concat(LinkedFiles(directory))
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(path => path, StringComparer.Ordinal)
-            .ToList();
-    }
-
-    /// <summary>
-    /// The <c>.cs</c> files this project pulls in from outside its own
-    /// directory, read from its <c>Compile Include</c> items.
-    /// </summary>
-    /// <remarks>
-    /// An item naming a file that is not there throws rather than being
-    /// dropped: a link that has stopped resolving is a source the reading would
-    /// otherwise lose without saying so.
-    /// </remarks>
-    private static IEnumerable<string> LinkedFiles(string directory)
-    {
-        var project = XDocument.Load(Path.Combine(directory, "Trulic.Compiler.Tests.E2E.csproj"));
-
-        foreach (var include in project.Descendants()
-            .Where(element => element.Name.LocalName == "Compile")
-            .Select(element => element.Attribute("Include")?.Value)
-            .Where(value => value is not null && value.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)))
-        {
-            var path = Path.GetFullPath(Path.Combine(
-                directory, include!.Replace('\\', Path.DirectorySeparatorChar)));
-
-            yield return File.Exists(path)
-                ? path
-                : throw new InvalidOperationException(
-                    "The project links " + include + ", which is not at " + path
-                    + ". The reading would lose that source without saying so.");
-        }
-    }
+    private static CSharpCompilation? _referenceClosure;
 
     /// <summary>Every enum this assembly declares, by simple name.</summary>
     public static ILookup<string, Type> DeclaredEnums() =>
@@ -246,34 +198,217 @@ internal static class EnumAxisSurface
             .Where(type => type.IsEnum)
             .ToLookup(type => type.Name, StringComparer.Ordinal);
 
+    /// <summary>Every call in this project that reads an enum's member set.</summary>
+    public static IReadOnlyList<EnumAxisSite> Sites() =>
+        _sites ??= SitesIn(typeof(EnumAxisSurface).Assembly, Locations.ForRunningAssembly());
+
     /// <summary>
-    /// This project's own sources, compiled so that a call can be asked what it
-    /// resolves to rather than what it is spelled as.
+    /// One pass over sources given as text, so the reading is testable.
     /// </summary>
     /// <remarks>
-    /// Every assembly beside the running test assembly is referenced, which is
-    /// the same closure the project itself compiled against. The compilation is
-    /// never emitted; it exists to bind names.
+    /// The same arrangement <c>DraftProofJob.Of</c> keeps over workflows: what
+    /// the reading answers about a shape is a claim about the reading, and it
+    /// stays a one-shot plant until the reading can be asked about a shape this
+    /// project does not contain. The sources are compiled and LOADED, so what is
+    /// read is IL exactly as it is for the running assembly — a snippet whose
+    /// answer differs would mean the seam is not the reading.
     /// </remarks>
-    public static CSharpCompilation Compilation()
+    public static IReadOnlyList<EnumAxisSite> Of(params (string File, string Source)[] sources)
     {
-        if (_compilation is not null) return _compilation;
-
-        var options = ParseOptions();
-
-        var trees = ProjectFiles().Concat(GeneratedSources())
-            .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), options, path))
-            .ToList();
-
-        // Named for the project, because that is what the compiler's
-        // `InternalsVisibleTo` grants to: a compilation under any other name
-        // cannot see the internals these sources use, and the calls beneath an
-        // inaccessible name then bind to nothing and leave the population.
-        return _compilation = CSharpCompilation.Create(
-            "Trulic.Compiler.Tests.E2E",
-            trees,
+        var compilation = CSharpCompilation.Create(
+            "Trulic.Compiler.Tests.E2E.Snippet." + Guid.NewGuid().ToString("N"),
+            sources.Select(source => CSharpSyntaxTree.ParseText(source.Source, path: source.File)),
             References(),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var image = new MemoryStream();
+        var emitted = compilation.Emit(image);
+
+        if (!emitted.Success)
+        {
+            throw new InvalidOperationException(
+                "The snippet did not compile, so there is no IL to read:\n  "
+                + string.Join("\n  ", emitted.Diagnostics
+                    .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
+                    .Select(diagnostic => diagnostic.ToString())));
+        }
+
+        return SitesIn(Assembly.Load(image.ToArray()), Locations.None);
+    }
+
+    private static List<EnumAxisSite> SitesIn(Assembly assembly, Locations locations)
+    {
+        const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic
+            | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+
+        var sites = new List<EnumAxisSite>();
+
+        foreach (var type in assembly.GetTypes())
+        {
+            foreach (var method in type.GetMethods(Declared)
+                .Cast<MethodBase>().Concat(type.GetConstructors(Declared)))
+            {
+                sites.AddRange(SitesIn(method, locations));
+            }
+        }
+
+        return sites;
+    }
+
+    private static IEnumerable<EnumAxisSite> SitesIn(MethodBase method, Locations locations)
+    {
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { yield break; }
+
+        if (il.Length == 0) yield break;
+
+        var instructions = IlProbe.Instructions(il).ToList();
+
+        for (var index = 0; index < instructions.Count; index++)
+        {
+            var instruction = instructions[index];
+
+            if (instruction.Op != OpCodes.Call && instruction.Op != OpCodes.Callvirt) continue;
+
+            if (Resolve(method, instruction.Token) is not { } target) continue;
+
+            var table = TableFor(target);
+            if (table is null) continue;
+
+            var where = locations.Describe(method, instruction.Offset);
+
+            if (!table.TryGetValue(target.Name, out var disposition))
+            {
+                yield return new EnumAxisSite(
+                    where, target.Name, Called(target), AxisOwnership.Refused, null,
+                    "`" + target.DeclaringType!.Name + "." + target.Name
+                        + "` is absent from the table that answers that type's members");
+                continue;
+            }
+
+            if (!disposition.ReadsTheMemberSet) continue;
+
+            foreach (var site in Classify(where, target, method)) yield return site;
+        }
+    }
+
+    /// <summary>
+    /// Which enum a member-set call reads, and where that enum is declared.
+    /// </summary>
+    /// <remarks>
+    /// <b>Two ways an enum is named in code, and both are read off the IL.</b> A
+    /// generic instantiation carries the type in the call's own token, which is
+    /// exact. A <c>Type</c> VALUE is named by the <c>ldtoken</c> a
+    /// <c>typeof</c> compiles to, and the site is answered for every enum this
+    /// method loads that way.
+    /// <para>
+    /// <b>Every token in the method, rather than the one that reaches the
+    /// stack.</b> Tracing the value would need the producer of a stack slot, and
+    /// the producer is not the preceding instruction wherever control joins —
+    /// <c>x ?? throw</c> is one join and it is already in this tree. A reading
+    /// that walked backwards through a join would answer about a type the site
+    /// may never see. Attributing every loaded enum token instead can only ask
+    /// for MORE answers than the site strictly needs, and an answer asked for
+    /// twice is a loud failure a person resolves, where the other direction is
+    /// an axis credited in silence.
+    /// </para>
+    /// <para>
+    /// A method that loads no enum token and reads a member set off a
+    /// <c>Type</c> is <see cref="AxisOwnership.RuntimeChosen"/>: the type came
+    /// from somewhere this reading cannot follow, and so did the axis.
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<EnumAxisSite> Classify(
+        string where, MethodBase target, MethodBase method)
+    {
+        if (target is MethodInfo { IsGenericMethod: true } generic)
+        {
+            yield return About(where, target, method, generic.GetGenericArguments().Single());
+            yield break;
+        }
+
+        var loaded = IlProbe.LoadedTypeTokens(method)
+            .Where(type => type.IsEnum)
+            .OrderBy(type => type.Name, StringComparer.Ordinal)
+            .ToList();
+
+        if (loaded.Count == 0)
+        {
+            yield return new EnumAxisSite(
+                where, target.Name, Called(target), AxisOwnership.RuntimeChosen, null, null);
+            yield break;
+        }
+
+        foreach (var type in loaded) yield return About(where, target, method, type);
+    }
+
+    private static EnumAxisSite About(string where, MethodBase target, MethodBase method, Type named)
+    {
+        // A generic method's own parameter reaches here when a helper reads the
+        // member set of whatever its callers instantiate it with. No enum is
+        // named at that site, and the axis is the caller's — the same residue a
+        // `Type` from a scan leaves.
+        if (named.IsGenericParameter)
+        {
+            return new EnumAxisSite(
+                where, target.Name, Called(target), AxisOwnership.RuntimeChosen, null, null);
+        }
+
+        if (!named.IsEnum)
+        {
+            return new EnumAxisSite(
+                where, target.Name, Called(target), AxisOwnership.Refused, null,
+                "the type it reads is `" + named.FullName + "`, which is not an enum");
+        }
+
+        return named.Assembly == method.DeclaringType?.Assembly
+            ? new EnumAxisSite(where, target.Name, Called(target), AxisOwnership.DeclaredHere, named.Name, null)
+            : new EnumAxisSite(where, target.Name, Called(target), AxisOwnership.Outside, named.Name, null);
+    }
+
+    private static MethodBase? Resolve(MethodBase method, int token)
+    {
+        try
+        {
+            return method.Module.ResolveMethod(token, GenericTypeArguments(method), GenericMethodArguments(method));
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static Type? ResolveType(MethodBase method, int token)
+    {
+        try
+        {
+            return method.Module.ResolveType(token, GenericTypeArguments(method), GenericMethodArguments(method));
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static Type[]? GenericTypeArguments(MethodBase method) =>
+        method.DeclaringType?.IsGenericType == true ? method.DeclaringType.GetGenericArguments() : null;
+
+    private static Type[]? GenericMethodArguments(MethodBase method) =>
+        method.IsGenericMethodDefinition ? method.GetGenericArguments() : null;
+
+    private static string Called(MethodBase target) =>
+        target.DeclaringType!.Name + "." + target.Name;
+
+    private static IReadOnlyDictionary<string, EnumMemberDisposition>? TableFor(MethodBase target)
+    {
+        var owner = target.DeclaringType;
+
+        if (owner == typeof(Enum)) return target.IsStatic ? RecognizedEnumMembers : null;
+
+        return owner == typeof(Type) && target.Name.Contains(EnumMarker, StringComparison.Ordinal)
+            ? RecognizedTypeMembers
+            : null;
     }
 
     /// <summary>Every assembly beside the running tests, as a reference.</summary>
@@ -286,283 +421,32 @@ internal static class EnumAxisSurface
             .OfType<MetadataReference>()
             .ToList();
 
-    /// <summary>The sources the SDK generates for this project.</summary>
-    /// <remarks>
-    /// Read from the build's own output rather than written down here. The
-    /// implicit usings and the assembly attributes are properties of the
-    /// project's framework and settings, and a hand-written copy would be a
-    /// second side to keep in step — these files are the ones the project
-    /// itself compiled. Reference assemblies under <c>ref/</c> are not sources.
-    /// Nothing found means the reading would lose every call under an implicit
-    /// using, so it throws instead of returning a smaller population.
-    /// </remarks>
-    private static List<string> GeneratedSources()
-    {
-        var directory = Path.Combine(
-            GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "obj");
-
-        var generated = Directory.Exists(directory)
-            ? Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
-                .Where(path => !path.Contains(Path.DirectorySeparatorChar + "ref" + Path.DirectorySeparatorChar,
-                    StringComparison.Ordinal))
-                .OrderBy(path => path, StringComparer.Ordinal)
-                .ToList()
-            : [];
-
-        return generated.Count > 0
-            ? generated
-            : throw new InvalidOperationException(
-                "No generated source under " + directory + ". The reading binds this project's "
-                + "sources, and without the implicit usings most of them do not bind, which would "
-                + "empty the population rather than fail it.");
-    }
-
     /// <summary>
-    /// The options this project's sources are read under, which every reading of
-    /// them shares.
+    /// A reference to one file beside the running tests, or nothing when the
+    /// file carries no managed metadata.
     /// </summary>
     /// <remarks>
-    /// <b>Parse options are part of the population, not a formality.</b> A symbol
-    /// the reading does not define removes every declaration behind it —
-    /// compiled into the real assembly, run against by its own tests, and
-    /// invisible here.
+    /// The output directory holds native libraries beside the managed ones —
+    /// the solver's <c>libz3</c> is there — and a native image is not a
+    /// reference this compilation could ever have used.
     /// </remarks>
-    public static CSharpParseOptions ParseOptions() => new(preprocessorSymbols: Symbols());
-
-    /// <summary>
-    /// The symbols the build defined, read off the assembly it produced.
-    /// </summary>
-    /// <remarks>
-    /// <b>Asked of the built assembly, not written down.</b> The configuration
-    /// and the target framework are the two facts the SDK records into every
-    /// assembly it builds, and between them they decide every symbol the SDK
-    /// itself defines: <c>DEBUG</c> from the first, and the framework ladder from
-    /// the second — the whole framework ladder, which moves with the target and
-    /// which no list a person maintains stays right across.
-    /// <para>
-    /// <b>What this cannot reach, and why it is not reached.</b> A
-    /// <c>DefineConstants</c> entry the project sets itself leaves no trace in
-    /// the assembly. The exact set exists only as <c>$(DefineConstants)</c> after
-    /// the SDK's own targets have added to it, and recording it needs a
-    /// <c>Target</c> in this project's build files — which
-    /// <see cref="DraftProofJob"/> refuses, because a target can assign a
-    /// property while the build runs and that reader does not evaluate one.
-    /// Teaching that reader to admit this particular target would widen a gate to
-    /// reach a case it does not cover, which is the defect these gates exist to
-    /// refuse. So the residue is stated here and held by
-    /// <c>EverythingTheAssemblyDeclares_IsInTheReading</c>, which crosses the
-    /// reading against the built assembly at MEMBER granularity: a symbol this
-    /// misses takes a member out of the reading and that crossing names it.
-    /// </para>
-    /// </remarks>
-    public static IReadOnlyList<string> Symbols()
+    private static MetadataReference? TryReference(string path)
     {
-        var assembly = typeof(EnumAxisSurface).Assembly;
-
-        var configuration = assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration
-            ?? throw new InvalidOperationException(
-                "This assembly records no configuration, so whether it was compiled under DEBUG "
-                + "cannot be read back and the reading would lose every declaration behind it.");
-
-        var framework = assembly.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName
-            ?? throw new InvalidOperationException(
-                "This assembly records no target framework, so the symbols the SDK derives from "
-                + "it cannot be read back and the reading would lose every declaration behind "
-                + "one of them.");
-
-        var symbols = new List<string> { "TRACE" };
-
-        if (string.Equals(configuration, "Debug", StringComparison.Ordinal)) symbols.Add("DEBUG");
-
-        symbols.AddRange(FrameworkSymbols(framework));
-
-        return symbols;
-    }
-
-    /// <summary>
-    /// The symbols the SDK derives from a target framework moniker.
-    /// </summary>
-    /// <remarks>
-    /// The rungs below 5.0 are a closed historical set — those releases shipped
-    /// and no more will be added to them — so listing them is not an enumeration
-    /// that can go short. Everything from 5.0 up is generated from the version
-    /// this assembly was built for, so a retarget carries the ladder with it.
-    /// </remarks>
-    private static IEnumerable<string> FrameworkSymbols(string framework)
-    {
-        var name = new FrameworkName(framework);
-
-        if (!string.Equals(name.Identifier, ".NETCoreApp", StringComparison.Ordinal)) yield break;
-
-        yield return "NETCOREAPP";
-        yield return "NET";
-        yield return $"NET{name.Version.Major}_{name.Version.Minor}";
-
-        foreach (var rung in new[] { "1_0", "1_1", "2_0", "2_1", "2_2", "3_0", "3_1" })
+        try
         {
-            yield return "NETCOREAPP" + rung + "_OR_GREATER";
+            System.Reflection.AssemblyName.GetAssemblyName(path);
+        }
+        catch (BadImageFormatException)
+        {
+            return null;
+        }
+        catch (FileLoadException)
+        {
+            return null;
         }
 
-        for (var major = 5; major <= name.Version.Major; major++)
-        {
-            yield return $"NET{major}_0_OR_GREATER";
-        }
+        return MetadataReference.CreateFromFile(path);
     }
-
-    /// <summary>
-    /// Every type the reading's own sources declare, named by its nesting chain.
-    /// </summary>
-    /// <remarks>
-    /// The reading's side of the crossing against the built assembly. A nested
-    /// type is a declaration like any other, so the walk is over every
-    /// declaration in the tree rather than the top-level ones, and the nesting
-    /// chain is the name so that two nested types sharing a simple name stay two
-    /// types.
-    /// </remarks>
-    public static IReadOnlySet<string> TypesTheReadingSees() =>
-        Declarations().Types;
-
-    /// <summary>
-    /// Every member the reading's own sources declare, as its type's nesting
-    /// chain and the member's name.
-    /// </summary>
-    /// <remarks>
-    /// <b>Types are not the granularity a symbol divergence has.</b> A symbol the
-    /// reading does not define usually removes a METHOD, not a whole type, and a
-    /// crossing over type names is blind to that: both sides list the containing
-    /// type and agree. So the crossing is over members, which is the granularity
-    /// the loss actually has.
-    /// <para>
-    /// A record's positional parameters are members, because the compiler emits a
-    /// property for each; the primary constructor of a non-record type captures
-    /// into a synthesized field instead, which the assembly side excludes by the
-    /// runtime's own marking.
-    /// </para>
-    /// </remarks>
-    public static IReadOnlySet<string> MembersTheReadingSees() =>
-        Declarations().Members;
-
-    /// <summary>
-    /// Whether the reading's own sources declare any type outside a namespace.
-    /// </summary>
-    /// <remarks>
-    /// What makes "outside every namespace" a sound exclusion on the ASSEMBLY
-    /// side: a test host injects an entry point and the compiler emits anonymous
-    /// types, read-only list shims and its private implementation details, all of
-    /// them outside every namespace — and if this project's own sources declare
-    /// nothing there, a type found there did not come from them. Asked of the
-    /// reading rather than assumed, so the exclusion stops being sound loudly.
-    /// </remarks>
-    public static IReadOnlyList<string> TypesTheReadingSeesOutsideANamespace() =>
-        Compilation().SyntaxTrees
-            .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
-            .Where(declaration => declaration.Ancestors().OfType<BaseNamespaceDeclarationSyntax>().Any() is false)
-            .Select(declaration => declaration.Identifier.ValueText)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToList();
-
-    private static (IReadOnlySet<string> Types, IReadOnlySet<string> Members)? _declarations;
-
-    private static (IReadOnlySet<string> Types, IReadOnlySet<string> Members) Declarations()
-    {
-        if (_declarations is { } cached) return cached;
-
-        var types = new HashSet<string>(StringComparer.Ordinal);
-        var members = new HashSet<string>(StringComparer.Ordinal);
-
-        void Member(SyntaxNode? owner, string name)
-        {
-            var chain = Chain(owner);
-            if (chain.Length > 0) members.Add(chain + "." + name);
-        }
-
-        foreach (var tree in Compilation().SyntaxTrees)
-        {
-            foreach (var node in tree.GetRoot().DescendantNodes())
-            {
-                switch (node)
-                {
-                    case BaseTypeDeclarationSyntax declaration:
-                        types.Add(Chain(node));
-                        Member(node.Parent, declaration.Identifier.ValueText);
-
-                        if (declaration is RecordDeclarationSyntax { ParameterList: { } positional })
-                        {
-                            foreach (var parameter in positional.Parameters)
-                            {
-                                Member(node, parameter.Identifier.ValueText);
-                            }
-                        }
-
-                        break;
-
-                    case DelegateDeclarationSyntax declaration:
-                        types.Add(Chain(node.Parent) is { Length: > 0 } outer
-                            ? outer + "+" + declaration.Identifier.ValueText
-                            : declaration.Identifier.ValueText);
-                        Member(node.Parent, declaration.Identifier.ValueText);
-                        break;
-
-                    case MethodDeclarationSyntax declaration:
-                        Member(node.Parent, declaration.Identifier.ValueText);
-                        break;
-
-                    case PropertyDeclarationSyntax declaration:
-                        Member(node.Parent, declaration.Identifier.ValueText);
-                        break;
-
-                    case EventDeclarationSyntax declaration:
-                        Member(node.Parent, declaration.Identifier.ValueText);
-                        break;
-
-                    case EnumMemberDeclarationSyntax declaration:
-                        Member(node.Parent, declaration.Identifier.ValueText);
-                        break;
-
-                    case BaseFieldDeclarationSyntax declaration:
-                        foreach (var variable in declaration.Declaration.Variables)
-                        {
-                            Member(node.Parent, variable.Identifier.ValueText);
-                        }
-
-                        break;
-                }
-            }
-        }
-
-        return (_declarations = (types, members)).Value;
-    }
-
-    /// <summary>
-    /// The chain of type declarations a node sits in, itself included, spelled
-    /// the way <c>Type.Name</c> and <c>Type.DeclaringType</c> spell a nested type
-    /// on the assembly side.
-    /// </summary>
-    private static string Chain(SyntaxNode? scope)
-    {
-        var chain = new List<string>();
-
-        for (var current = scope; current is not null; current = current.Parent)
-        {
-            if (current is BaseTypeDeclarationSyntax type) chain.Insert(0, type.Identifier.ValueText);
-        }
-
-        return string.Join("+", chain);
-    }
-
-    /// <summary>
-    /// The errors binding this project's sources produced. A reading over
-    /// sources that do not bind is a reading that saw fewer calls than the
-    /// project has, so this is asserted rather than assumed.
-    /// </summary>
-    public static IReadOnlyList<string> BindingErrors() =>
-        Compilation().GetDiagnostics()
-            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
-            .Select(diagnostic => diagnostic.ToString())
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(text => text, StringComparer.Ordinal)
-            .ToList();
 
     /// <summary>
     /// Every enum the compiler could see when it built this project, with the
@@ -602,7 +486,9 @@ internal static class EnumAxisSurface
     /// </remarks>
     public static IReadOnlyList<(string Name, IReadOnlySet<string> Members)> ReferencedEnums()
     {
-        var compilation = Compilation();
+        var compilation = _referenceClosure ??= CSharpCompilation.Create(
+            "Trulic.Compiler.Tests.E2E", references: References());
+
         var enums = new List<(string, IReadOnlySet<string>)>();
 
         foreach (var reference in compilation.References)
@@ -645,207 +531,85 @@ internal static class EnumAxisSurface
             }
         }
     }
+}
 
-    /// <summary>Every call in this project that reads an enum's member set.</summary>
-    public static IReadOnlyList<EnumAxisSite> Sites() => _sites ??= SitesIn(Compilation());
+/// <summary>
+/// Where in the source a method's IL offset came from, read out of the portable
+/// PDB the build emitted beside the assembly.
+/// </summary>
+/// <remarks>
+/// <b>Decoration, and nothing decides on it.</b> The population, the members and
+/// the types are all read out of IL; this only turns a site into something a
+/// reader can open. A missing or unreadable PDB therefore falls back to naming
+/// the method rather than refusing — refusing would make the gate depend on a
+/// file that carries no part of its claim.
+/// </remarks>
+internal sealed class Locations
+{
+    private readonly MetadataReader? _reader;
+    private readonly IDisposable[] _held;
 
-    /// <summary>
-    /// One pass over sources given as text, so the reading is testable.
-    /// </summary>
-    /// <remarks>
-    /// The same arrangement <c>DraftProofJob.Of</c> and
-    /// <c>DraftProofJob.RefusalsInMsBuildFile</c> keep: what the reading answers
-    /// about a shape is a claim about the reading, and it stays a one-shot plant
-    /// until the reading can be asked about a shape the project does not
-    /// contain. The references and the generated sources are the project's, so a
-    /// snippet binds the way a file of this project binds.
-    /// </remarks>
-    public static IReadOnlyList<EnumAxisSite> Of(params (string File, string Source)[] sources)
+    private Locations(MetadataReader? reader, params IDisposable[] held)
     {
-        var options = ParseOptions();
-
-        var trees = sources
-            .Select(source => CSharpSyntaxTree.ParseText(source.Source, options, source.File))
-            .Concat(GeneratedSources()
-                .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), options, path)));
-
-        return SitesIn(CSharpCompilation.Create(
-            "Trulic.Compiler.Tests.E2E.Snippet",
-            trees,
-            References(),
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
+        _reader = reader;
+        _held = held;
     }
 
-    private static List<EnumAxisSite> SitesIn(CSharpCompilation compilation)
+    /// <summary>No source positions, so every site is named by its method.</summary>
+    public static Locations None { get; } = new(null);
+
+    /// <summary>The positions the running assembly's own PDB records.</summary>
+    public static Locations ForRunningAssembly()
     {
-        var sites = new List<EnumAxisSite>();
-        var here = compilation.Assembly;
+        var assembly = typeof(Locations).Assembly;
+        var pdb = Path.ChangeExtension(assembly.Location, ".pdb");
 
-        foreach (var tree in compilation.SyntaxTrees)
-        {
-            var model = compilation.GetSemanticModel(tree);
-            var relative = Path.IsPathRooted(tree.FilePath)
-                ? Path.GetRelativePath(GoldenFile.RepoRoot(), tree.FilePath).Replace('\\', '/')
-                : tree.FilePath;
+        if (!File.Exists(pdb)) return None;
 
-            foreach (var call in tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>())
-            {
-                if (model.GetSymbolInfo(call).Symbol is not IMethodSymbol method) continue;
-
-                var table = TableFor(method);
-                if (table is null) continue;
-
-                var line = tree.GetLineSpan(call.Span).StartLinePosition.Line + 1;
-                var text = Squash(call.ToString());
-
-                if (!table.TryGetValue(method.Name, out var disposition))
-                {
-                    sites.Add(new EnumAxisSite(
-                        relative, line, method.Name, text, AxisOwnership.Refused, null,
-                        "`" + method.ContainingType.Name + "." + method.Name
-                            + "` is absent from the table that answers that type's members"));
-                    continue;
-                }
-
-                if (!disposition.ReadsTheMemberSet) continue;
-
-                sites.Add(Classify(relative, line, method, call, model, here, text));
-            }
-        }
-
-        return sites;
-    }
-
-    /// <summary>
-    /// A reference to one file beside the running tests, or nothing when the
-    /// file carries no managed metadata.
-    /// </summary>
-    /// <remarks>
-    /// The output directory holds native libraries beside the managed ones —
-    /// the solver's <c>libz3</c> is there — and a native image is not a
-    /// reference this compilation could ever have used. Only that one failure
-    /// is swallowed: a managed assembly that will not open is a reference the
-    /// project did compile against, and it surfaces as a binding error rather
-    /// than being dropped here.
-    /// </remarks>
-    private static MetadataReference? TryReference(string path)
-    {
         try
         {
-            // Asked before the reference is made, because CreateFromFile defers
-            // reading the image: a native library accepted here surfaces later
-            // as a binding error with no name attached to it.
-            System.Reflection.AssemblyName.GetAssemblyName(path);
+            var stream = File.OpenRead(pdb);
+            var provider = MetadataReaderProvider.FromPortablePdbStream(stream);
+
+            return new Locations(provider.GetMetadataReader(), provider, stream);
         }
         catch (BadImageFormatException)
         {
-            return null;
+            return None;
         }
-        catch (FileLoadException)
+    }
+
+    /// <summary>The file and line a site sits on, or the method that holds it.</summary>
+    public string Describe(MethodBase method, int offset)
+    {
+        var name = (method.DeclaringType?.Name ?? "?") + "." + method.Name;
+
+        if (_reader is null || _held.Length == 0) return name;
+
+        try
         {
-            return null;
+            var handle = MetadataTokens.MethodDefinitionHandle(method.MetadataToken).ToDebugInformationHandle();
+            var information = _reader.GetMethodDebugInformation(handle);
+
+            if (information.Document.IsNil) return name;
+
+            var file = _reader.GetString(_reader.GetDocument(information.Document).Name);
+            var relative = Path.GetRelativePath(GoldenFile.RepoRoot(), file).Replace('\\', '/');
+
+            var line = information.GetSequencePoints()
+                .Where(point => !point.IsHidden && point.Offset <= offset)
+                .Select(point => (int?)point.StartLine)
+                .LastOrDefault();
+
+            return line is null ? name : $"{relative}:{line} ({name})";
         }
-
-        return MetadataReference.CreateFromFile(path);
-    }
-
-    private static IReadOnlyDictionary<string, EnumMemberDisposition>? TableFor(IMethodSymbol method)
-    {
-        var owner = method.ContainingType?.ToDisplayString();
-
-        if (owner == "System.Enum") return method.IsStatic ? RecognizedEnumMembers : null;
-
-        return owner == "System.Type" && method.Name.Contains(EnumMarker, StringComparison.Ordinal)
-            ? RecognizedTypeMembers
-            : null;
-    }
-
-    /// <summary>
-    /// Which enum a member-set call reads, and where that enum is declared.
-    /// </summary>
-    /// <remarks>
-    /// The enum arrives one of three ways and each is asked of the symbol, never
-    /// of the text: as the call's type argument, as the type of a
-    /// <c>typeof</c> the reading can trace, or not at all — which is the
-    /// runtime-chosen case the type's remarks state.
-    /// </remarks>
-    private static EnumAxisSite Classify(
-        string file, int line, IMethodSymbol method, InvocationExpressionSyntax call,
-        SemanticModel model, IAssemblySymbol here, string text)
-    {
-        var named = method.TypeArguments.Length == 1
-            ? method.TypeArguments[0]
-            : NamedByATypeOf(method, call, model);
-
-        if (named is null)
+        catch (BadImageFormatException)
         {
-            return new EnumAxisSite(
-                file, line, method.Name, text, AxisOwnership.RuntimeChosen, null, null);
+            return name;
         }
-
-        if (named.TypeKind != TypeKind.Enum)
+        catch (ArgumentException)
         {
-            return new EnumAxisSite(
-                file, line, method.Name, text, AxisOwnership.Refused, null,
-                "the type it reads is `" + named.ToDisplayString() + "`, which is not an enum");
+            return name;
         }
-
-        return SymbolEqualityComparer.Default.Equals(named.ContainingAssembly, here)
-            ? new EnumAxisSite(file, line, method.Name, text, AxisOwnership.DeclaredHere, named.Name, null)
-            : new EnumAxisSite(file, line, method.Name, text, AxisOwnership.Outside, named.Name, null);
     }
-
-    /// <summary>
-    /// The type a <c>Type</c>-valued receiver or argument stands for, when the
-    /// reading can trace it to exactly one <c>typeof</c>.
-    /// </summary>
-    private static ITypeSymbol? NamedByATypeOf(
-        IMethodSymbol method, InvocationExpressionSyntax call, SemanticModel model)
-    {
-        var supplier = method.IsStatic
-            ? call.ArgumentList.Arguments.Count == 1
-                ? call.ArgumentList.Arguments[0].Expression
-                : null
-            : call.Expression is MemberAccessExpressionSyntax access ? access.Expression : null;
-
-        if (supplier is null) return null;
-
-        if (Unwrap(supplier) is TypeOfExpressionSyntax direct) return model.GetTypeInfo(direct.Type).Type;
-
-        if (supplier is not IdentifierNameSyntax identifier) return null;
-
-        // The local is resolved to its SYMBOL and followed to the declaration
-        // that symbol came from. Searching the enclosing body for the first
-        // declarator of that name picks a sibling scope's local: two blocks may
-        // each legally declare `axis`, and the reading then answers about the
-        // wrong one — an external type credited for a call that reads a local
-        // axis.
-        if (model.GetSymbolInfo(identifier).Symbol is not ILocalSymbol local) return null;
-
-        var initializer = local.DeclaringSyntaxReferences
-            .Select(reference => reference.GetSyntax())
-            .OfType<VariableDeclaratorSyntax>()
-            .Select(declarator => declarator.Initializer?.Value)
-            .FirstOrDefault(value => value is not null);
-
-        // The local must BE a `typeof`, not merely contain one. An earlier
-        // reading took the single `typeof` anywhere inside the initializer,
-        // which on `typeof(X).Assembly.GetType(...).GetNestedType(...)` handed
-        // back X — the assembly anchor rather than the type actually read.
-        return Unwrap(initializer) is TypeOfExpressionSyntax root
-            ? model.GetTypeInfo(root.Type).Type
-            : null;
-    }
-
-    /// <summary>The expression under any parentheses or null-forgiving operator.</summary>
-    private static ExpressionSyntax? Unwrap(ExpressionSyntax? expression) => expression switch
-    {
-        ParenthesizedExpressionSyntax parenthesized => Unwrap(parenthesized.Expression),
-        PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression } forgiving =>
-            Unwrap(forgiving.Operand),
-        _ => expression,
-    };
-
-    private static string Squash(string text) =>
-        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }

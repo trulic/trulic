@@ -235,13 +235,13 @@ internal static class WorkflowReaderSurface
     /// A convention — <c>Name + ".cs"</c> — would be a second hand-written
     /// side: right today for every reader, and silently finding nothing the day
     /// a reader moved into a file beside another one. The population of files
-    /// is the project's compiled set, shared with
-    /// <see cref="EnumAxisSurface.ProjectFiles"/>, and a type declared in none
-    /// of them or in two of them throws rather than picking one.
+    /// is the project's compiled set, <see cref="ProjectSources.Files"/>, and a
+    /// type declared in none of them or in two of them throws rather than
+    /// picking one.
     /// </remarks>
     public static string SourceOf(Type type)
     {
-        var matches = EnumAxisSurface.ProjectFiles()
+        var matches = ProjectSources.Files()
             .Where(path => Declares(path, type.Name))
             .ToList();
 
@@ -257,13 +257,13 @@ internal static class WorkflowReaderSurface
     /// symbols the build used.
     /// </summary>
     /// <remarks>
-    /// The options are shared with <see cref="EnumAxisSurface.ParseOptions"/>
-    /// rather than defaulted: under no symbols a reader behind a preprocessor
+    /// The options are <see cref="ProjectSources.ParseOptions"/> rather than the
+    /// default: under no symbols a reader behind a preprocessor
     /// guard is one reflection finds and this does not, and the refusal below
     /// then reports a type declared in no file.
     /// </remarks>
     private static bool Declares(string path, string name) =>
-        CSharpSyntaxTree.ParseText(File.ReadAllText(path), EnumAxisSurface.ParseOptions())
+        CSharpSyntaxTree.ParseText(File.ReadAllText(path), ProjectSources.ParseOptions())
             .GetRoot()
             .DescendantNodes().OfType<BaseTypeDeclarationSyntax>()
             .Any(declaration => string.Equals(
@@ -286,7 +286,7 @@ internal static class WorkflowReaderSurface
 
     private static Dictionary<string, string> Members(string source)
     {
-        var root = CSharpSyntaxTree.ParseText(source, EnumAxisSurface.ParseOptions()).GetRoot();
+        var root = CSharpSyntaxTree.ParseText(source, ProjectSources.ParseOptions()).GetRoot();
         var members = new Dictionary<string, string>(StringComparer.Ordinal);
 
         foreach (var member in root.DescendantNodes().OfType<MemberDeclarationSyntax>())

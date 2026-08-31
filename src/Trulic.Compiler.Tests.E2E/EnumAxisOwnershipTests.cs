@@ -27,8 +27,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </para>
 /// <para>
 /// <b>What holds this gate.</b> Its population is
-/// <see cref="EnumAxisSurface.Sites"/>, over the files this project compiles
-/// rather than a list of files. Its member vocabulary is closed against
+/// <see cref="EnumAxisSurface.Sites"/>, over the IL of the assembly the tests
+/// run against rather than a reconstruction of the sources it was built from. Its member vocabulary is closed against
 /// <c>System.Enum</c> itself by
 /// <see cref="EveryStaticMemberOfEnum_IsClassified"/>, so a spelling the BCL
 /// adds fails here instead of passing through. And
@@ -46,7 +46,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// that reads one aggregate lets a member go dark — AGENTS.md § Testing
 /// guidelines, "Enforce a rule on the whole thing it governs, not on a smaller
 /// window" — so this gate is a smaller window, said plainly, and widening it is
-/// a change to <see cref="EnumAxisSurface.ProjectFiles"/> and nothing else.
+/// a change to which assemblies <see cref="EnumAxisSurface.Sites"/> reads and
+/// nothing else.
 /// Nor does it judge a stated reason: that half is prose, and
 /// <see cref="NoStatedUnownedAxis_MirrorsAnEnumOutsideThisAssembly"/> is the
 /// only part of it a machine re-takes.
@@ -69,7 +70,7 @@ public class EnumAxisOwnershipTests
     {
         var refused = EnumAxisSurface.Sites()
             .Where(site => site.Refusal is not null)
-            .Select(site => $"{site.File}:{site.Line} — {site.Refusal}\n    {site.Call}")
+            .Select(site => $"{site.Where} — {site.Refusal}\n    {site.Call}")
             .ToList();
 
         Assert.True(
@@ -367,7 +368,6 @@ public class EnumAxisOwnershipTests
     {
         var sites = EnumAxisSurface.Sites();
 
-        Assert.NotEmpty(EnumAxisSurface.ProjectFiles());
         Assert.NotEmpty(sites);
 
         var readingTheSet = sites.Where(site => site.Refusal is null).ToList();
@@ -422,192 +422,6 @@ public class EnumAxisOwnershipTests
     }
 
     /// <summary>
-    /// This project's sources bind, so the reading saw every call the project
-    /// makes.
-    /// </summary>
-    /// <remarks>
-    /// The reading resolves symbols. A source that does not bind yields no
-    /// symbol, and a call that yields no symbol is not in the population — so a
-    /// compilation that has stopped resolving would empty this gate while every
-    /// assertion above went on passing. Asserted here rather than assumed.
-    /// </remarks>
-    [Fact]
-    public void TheProjectsSources_Bind()
-    {
-        var errors = EnumAxisSurface.BindingErrors();
-
-        Assert.True(
-            errors.Count == 0,
-            "The reading compiled this project's sources and they did not bind, so every call "
-                + "below an unresolved name is invisible to it:\n  "
-                + string.Join("\n  ", errors.Take(20)));
-    }
-
-    /// <summary>
-    /// Everything the built assembly declares is something the reading parsed.
-    /// </summary>
-    /// <remarks>
-    /// <b>Binding is not completeness, and the population is held against
-    /// both.</b> Sources that bind say the reading understood what it read; they
-    /// say nothing about whether it read everything. A file left out of the file
-    /// set, an exclusion route that moved, or a symbol the reading does not
-    /// define, each removes calls from the population while every other
-    /// assertion stays green — the declaration is compiled, its own tests run
-    /// against it, and no gate has an opinion.
-    /// <para>
-    /// So the reading is crossed against what the compiler actually produced.
-    /// The assembly is the owner: it is the artifact the project ships and the
-    /// one the tests run against, and nothing derived from the reading narrows
-    /// it. Both exclusions are properties of the assembly alone — what the
-    /// compiler synthesized, by the runtime's own marking, and what sits outside
-    /// every namespace, which is where a test host puts the entry point it
-    /// injects and the compiler puts its anonymous types and implementation
-    /// details. The second is sound only while this project's own sources
-    /// declare nothing there, which is asked of the reading here rather than
-    /// assumed.
-    /// </para>
-    /// <para>
-    /// <b>The crossing is over MEMBERS, because that is the granularity a loss
-    /// has.</b> A symbol the reading does not define takes a method far more
-    /// often than a whole type, and a crossing over type names cannot see that:
-    /// both sides name the containing type and agree.
-    /// <see cref="BuildSymbolFixture"/> is the standing case, so
-    /// <see cref="EnumAxisSurface.Symbols"/> is held against the symbols the
-    /// compiler used rather than trusted.
-    /// </para>
-    /// </remarks>
-    [Fact]
-    public void EverythingTheAssemblyDeclares_IsInTheReading()
-    {
-        var types = EnumAxisSurface.TypesTheReadingSees();
-        var members = EnumAxisSurface.MembersTheReadingSees();
-
-        Assert.NotEmpty(types);
-        Assert.NotEmpty(members);
-
-        var outsideANamespace = EnumAxisSurface.TypesTheReadingSeesOutsideANamespace();
-
-        Assert.True(
-            outsideANamespace.Count == 0,
-            "The reading's own sources declare type(s) outside every namespace: "
-                + string.Join(", ", outsideANamespace)
-                + ".\nThe crossing below drops the assembly's namespace-less types, because that "
-                + "is where a test host injects its entry point and the compiler puts what it "
-                + "synthesizes. With this project declaring one too, that exclusion now hides a "
-                + "type of its own.");
-
-        var declared = typeof(EnumAxisOwnershipTests).Assembly.GetTypes()
-            .Where(type => type.Namespace is not null)
-            .Where(type => !Synthesized(type))
-            .ToList();
-
-        var missingTypes = declared
-            .Select(Nesting)
-            .Where(name => !types.Contains(name))
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToList();
-
-        Assert.True(
-            missingTypes.Count == 0,
-            "The assembly declares type(s) the reading's sources do not: "
-                + string.Join(", ", missingTypes)
-                + ".\nThe reading is bounded by the files it parses and the symbols it defines, "
-                + "and one of those is narrower than what the compiler used — so every call in "
-                + "those types is outside the population while their own tests go on passing.");
-
-        var missingMembers = declared
-            .SelectMany(type => type
-                .GetMembers(BindingFlags.Public | BindingFlags.NonPublic
-                    | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-                .Where(member => !Synthesized(member))
-                .Select(member => Nesting(type) + "." + Simple(member.Name)))
-            .Where(name => !members.Contains(name))
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToList();
-
-        Assert.True(
-            missingMembers.Count == 0,
-            "The assembly declares member(s) the reading's sources do not: "
-                + string.Join(", ", missingMembers)
-                + ".\nA member goes missing here when the reading reads a narrower source set or "
-                + "defines narrower symbols than the compiler did, and every call inside such a "
-                + "member is outside the population while the member itself is compiled and its "
-                + "own tests run against it.");
-    }
-
-    /// <summary>
-    /// A type's name under the chain of types it is nested in, with the arity
-    /// suffix the runtime spells a generic type with removed.
-    /// </summary>
-    /// <remarks>
-    /// The reading yields the identifier a source writes, which carries no
-    /// arity, so leaving it on puts every generic type in the missing set — a
-    /// red on unrelated work rather than a hole, and a gate that reds on
-    /// unrelated work is one the next person weakens.
-    /// </remarks>
-    private static string Nesting(Type type)
-    {
-        var chain = new List<string>();
-
-        for (var current = type; current is not null; current = current.DeclaringType)
-        {
-            chain.Insert(0, Simple(current.Name));
-        }
-
-        return string.Join("+", chain);
-    }
-
-    private static string Simple(string name)
-    {
-        var arity = name.IndexOf('`', StringComparison.Ordinal);
-
-        return arity < 0 ? name : name[..arity];
-    }
-
-    /// <summary>
-    /// Whether the compiler made this type rather than a source declaring it.
-    /// </summary>
-    /// <remarks>
-    /// The runtime's own marking, followed up the nesting chain: a lambda's
-    /// closure carries it, and a type nested inside one does not carry it
-    /// itself.
-    /// </remarks>
-    private static bool Synthesized(Type type)
-    {
-        for (var current = type; current is not null; current = current.DeclaringType)
-        {
-            if (current.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)) return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Whether the compiler made this member rather than a source declaring it.
-    /// </summary>
-    /// <remarks>
-    /// Two markings, both the runtime's own: the attribute covers backing
-    /// fields, closures, state machines and a record's generated members, and
-    /// the special-name bit covers what a source declares under another name — a
-    /// property's accessors, an operator, a constructor. Chosen by measurement:
-    /// with those two the residual over this assembly is empty, so nothing here
-    /// is excused by hand.
-    /// </remarks>
-    private static bool Synthesized(MemberInfo member) =>
-        member.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
-        || member switch
-        {
-            MethodBase method => method.IsSpecialName,
-            PropertyInfo property => property.IsSpecialName,
-            FieldInfo field => field.IsSpecialName,
-            EventInfo declared => declared.IsSpecialName,
-            Type nested => Synthesized(nested),
-            _ => false,
-        };
-
-    /// <summary>
     /// No instance member of <c>System.Enum</c> hands back a member set.
     /// </summary>
     /// <remarks>
@@ -651,17 +465,21 @@ public class EnumAxisOwnershipTests
     /// somebody thought of, so a member .NET adds fails here instead of passing
     /// through. The bound is the naming — a member of <c>Type</c> without
     /// <c>Enum</c> in its name reads fields, members or names, and is not a
-    /// route to an enum's members. A property accessor is excluded by the
-    /// runtime's own special-name marking rather than by its spelling:
-    /// <c>Type.IsEnum</c>'s getter names an enum and answers a Boolean about
-    /// the receiver, and no accessor hands back a set.
+    /// route to an enum's members.
+    /// <para>
+    /// <b>No exclusion beside that one, and an accessor is the reason there is
+    /// none.</b> A property is called through its getter, so a reading of IL
+    /// meets <c>get_IsEnum</c>; excusing the special-name members instead would
+    /// be a bound accepted because nothing in this tree needs it, which is the
+    /// shape this gate exists to refuse. Answering the getter costs one row and
+    /// leaves the population whole.
+    /// </para>
     /// </remarks>
     [Fact]
     public void EveryTypeMemberNamingAnEnum_IsClassified()
     {
         var naming = typeof(Type)
             .GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .Where(method => !method.IsSpecialName)
             .Where(method => method.Name.Contains(EnumAxisSurface.EnumMarker, StringComparison.Ordinal))
             .Select(method => method.Name)
             .Distinct(StringComparer.Ordinal)
@@ -697,7 +515,6 @@ public class EnumAxisOwnershipTests
         // `typeof(X).GetEnumValues()` site with every assertion green.
         var members = typeof(Type)
             .GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .Where(method => !method.IsSpecialName)
             .Where(method => method.Name.Contains(EnumAxisSurface.EnumMarker, StringComparison.Ordinal))
             .ToList();
 
@@ -746,19 +563,20 @@ public class EnumAxisOwnershipTests
     }
 
     /// <summary>
-    /// A <c>Type</c>-valued local is followed to its own declaration, not to the
-    /// first one in the enclosing body that shares its name.
+    /// A self-declared axis reached through a <c>Type</c> local is answered for,
+    /// and a second candidate beside it does not let it out.
     /// </summary>
     /// <remarks>
-    /// The shape is legal C# and this project does not contain it, so nothing
-    /// re-took the fix until the reading could be asked about a source it does
-    /// not compile. Two blocks each declare <c>axis</c>; the call is in the
-    /// second. Answering from the first credits an assembly outside this one for
-    /// a call that reads an axis declared here, and the axis then needs no
-    /// answer.
+    /// The shape is legal C# and this project does not contain it: two blocks
+    /// each declare <c>axis</c>, one holding an enum from outside and one an
+    /// enum declared here, and the call is in the second. What must not happen
+    /// is that the site is answered by the outside enum alone — the axis
+    /// declared here would then need no answer, and nothing would say so. The
+    /// reading answers for both, which is the direction that asks for one answer
+    /// too many rather than one too few.
     /// </remarks>
     [Fact]
-    public void ATypeValuedLocal_IsFollowedToItsOwnDeclaration()
+    public void ATypeValuedLocal_AnswersForEveryAxisTheMethodNames()
     {
         var sites = EnumAxisSurface.Of(("SiblingScopes.cs", """
             namespace Zz;
@@ -775,10 +593,10 @@ public class EnumAxisOwnershipTests
             }
             """));
 
-        var site = Assert.Single(sites);
+        Assert.Contains(sites, site =>
+            site.Ownership == AxisOwnership.DeclaredHere && site.Axis == "SiblingAxis");
 
-        Assert.Equal(AxisOwnership.DeclaredHere, site.Ownership);
-        Assert.Equal("SiblingAxis", site.Axis);
+        Assert.DoesNotContain(sites, site => site.Ownership == AxisOwnership.RuntimeChosen);
     }
 
     /// <summary>
@@ -829,7 +647,7 @@ public class EnumAxisOwnershipTests
             .GroupBy(site => site.Axis!, StringComparer.Ordinal)
             .Select(group => (
                 Axis: declared[group.Key].Single(),
-                Sites: group.Select(site => $"{site.File}:{site.Line}").ToList()))
+                Sites: group.Select(site => site.Where).ToList()))
             .OrderBy(entry => entry.Axis.Name, StringComparer.Ordinal)
             .ToList();
     }
