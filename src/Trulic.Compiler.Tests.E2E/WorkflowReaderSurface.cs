@@ -166,25 +166,56 @@ internal static class WorkflowReaderSurface
     /// separate members.
     /// </summary>
     /// <remarks>
-    /// <b>The value type must be one this assembly declares.</b> A disposition
-    /// is a vocabulary a reader defines to record its own judgements; a type
-    /// from elsewhere carries whatever properties its own author gave it, and
-    /// the category-beside-a-sentence shape then says nothing about a
-    /// judgement. Measured rather than assumed: without it, <c>System.Type</c>
+    /// <b>The vocabulary must be this author's.</b> A disposition is a
+    /// vocabulary a reader defines to record its own judgements; a type from
+    /// elsewhere carries whatever members its own author gave it, and the
+    /// category-beside-a-sentence shape then says nothing about a judgement.
+    /// Measured rather than assumed: without that bound, <c>System.Type</c>
     /// satisfies the shape — a string <c>Name</c> beside an enum
     /// <c>Attributes</c> — so every table keyed by a type became a disposition
     /// table.
+    /// <para>
+    /// <b>A tuple is this author's vocabulary, and the bound was excluding it
+    /// for a reason aimed at something else.</b>
+    /// <c>Dictionary&lt;string, (bool ReadByTheGate, string Reason)&gt;</c> maps
+    /// keys to judgements in the most literal reading of that sentence, and
+    /// three tables in this project already spell a reason that way. It escaped
+    /// twice over: <c>ValueTuple</c> is declared elsewhere, and its elements are
+    /// FIELDS, so a reading of properties alone finds nothing on it. Neither
+    /// rule was written for it. Both are answered rather than excepted — the
+    /// members read are fields as well as properties, and a tuple counts as
+    /// this author's because its element types are the ones this author wrote at
+    /// the declaration.
+    /// </para>
+    /// <para>
+    /// What a tuple cannot carry across the seam is its element NAMES: they live
+    /// at the declaration, not in the type. So a tuple disposition is recognised
+    /// by its shape and not by what it calls its reason, which is the same bound
+    /// <see cref="Readers"/> already states for a named record.
+    /// </para>
     /// </remarks>
     private static bool IsADisposition(Type value)
     {
-        if (value.Assembly != typeof(WorkflowReaderSurface).Assembly) return false;
+        if (!IsThisAuthors(value)) return false;
 
-        var properties = value.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+        var carried = value.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Select(property => property.PropertyType)
+            .Concat(value.GetFields(BindingFlags.Public | BindingFlags.Instance)
+                .Select(field => field.FieldType))
+            .ToList();
 
-        return properties.Any(property => property.PropertyType == typeof(string))
-            && properties.Any(property =>
-                property.PropertyType == typeof(bool) || property.PropertyType.IsEnum);
+        return carried.Any(type => type == typeof(string))
+            && carried.Any(type => type == typeof(bool) || type.IsEnum);
     }
+
+    /// <summary>
+    /// Whether a value type's vocabulary is written in this assembly — declared
+    /// here, or a tuple whose elements are.
+    /// </summary>
+    private static bool IsThisAuthors(Type value) =>
+        value.Assembly == typeof(WorkflowReaderSurface).Assembly
+        || (value.IsGenericType
+            && value.FullName?.StartsWith("System.ValueTuple`", StringComparison.Ordinal) is true);
 
     /// <summary>
     /// The file that declares a type, found by asking the sources rather than
