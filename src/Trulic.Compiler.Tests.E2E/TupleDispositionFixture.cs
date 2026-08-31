@@ -2,15 +2,16 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// A disposition table whose vocabulary is a tuple, which is house style here
-/// for a reason column and was invisible to this derivation.
+/// for a reason column.
 /// </summary>
 /// <remarks>
-/// The second fixture, because the two claims fail independently. Three tables
-/// in this project already spell a reason inside a tuple, and none of them
-/// carries a category — so a tuple DISPOSITION is a shape the tree does not
-/// hold, and without this the fix reverts with every assertion green while a
-/// table written this way tomorrow goes unseen. Losing it is silent, which is
-/// what a fixture is for.
+/// <b>A fixture, and it is an assertion's population rather than an
+/// example.</b> Three tables in this project spell a reason inside a tuple and
+/// none of them carries a category, so a tuple DISPOSITION is a shape the tree
+/// does not hold — and a derivation that stopped reading one would say nothing
+/// while a table written this way went unseen. It is separate from
+/// <see cref="ReaderShapeFixture"/> because the two claims fail independently,
+/// and because a reader's declared members are read from its file.
 /// </remarks>
 internal static class TupleDispositionFixture
 {
