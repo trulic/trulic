@@ -759,6 +759,12 @@ public class EnumAxisOwnershipTests
         Assert.Equal(2, read.Count(site => site.Ownership == AxisOwnership.RuntimeChosen));
 
         Assert.DoesNotContain(read, site => site.Axis == "Hidden");
+
+        // And asking is all it does. `EveryAnsweredAxis_IsOneASiteActuallyReads`
+        // retires an answer nothing reads; a token loaded for an unrelated
+        // reason must not stand in for the read it is not, or deleting an axis's
+        // real site leaves its attribute alive with nothing to say so.
+        Assert.DoesNotContain(read, site => site.Axis == "Decoy" && site.NamedAtTheSite);
     }
 
     /// <summary>
