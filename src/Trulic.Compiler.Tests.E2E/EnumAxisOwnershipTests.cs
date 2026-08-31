@@ -596,6 +596,17 @@ public class EnumAxisOwnershipTests
     /// snippet and not read fails here, and so does a body kind the walk stops
     /// reaching.
     /// </para>
+    /// <para>
+    /// <b>The operator is here for a member kind rather than for a body kind.</b>
+    /// A filter over the runtime's special-name marking is the narrowing this
+    /// walk is most likely to acquire, and most special-named members have a
+    /// non-special twin that survives one — a property is reached through the
+    /// property beside its accessors, a type initialiser through the constructor
+    /// list. An operator has none: it is only ever the special-named method. So
+    /// a filter over special-named METHODS alone takes the operator and nothing
+    /// else here, which is measured rather than assumed — without it that
+    /// narrowing is green.
+    /// </para>
     /// </remarks>
     [Fact]
     public void TheWalk_ReachesEveryBodyKindAnAxisCanBeReadFrom()
@@ -614,6 +625,14 @@ public class EnumAxisOwnershipTests
             internal enum ViaAsync { Alpha }
 
             internal enum ViaNestedType { Alpha }
+
+            internal enum ViaOperator { Alpha }
+
+            internal sealed class Operand
+            {
+                public static int operator +(Operand left, Operand right) =>
+                    System.Enum.GetValues<ViaOperator>().Length;
+            }
 
             internal static class Bodies
             {
@@ -670,9 +689,9 @@ public class EnumAxisOwnershipTests
                 + "found:    " + string.Join(", ", found)
                 + "\nEach axis above is read from a different kind of body — a static "
                 + "constructor, a lambda's display class, an iterator's and an async method's "
-                + "state machines, an ordinary nested type, and a plain method. An axis missing "
-                + "from the second list is a body the walk stopped visiting, and every call "
-                + "inside that kind of body is outside the population.");
+                + "state machines, an ordinary nested type, an operator, and a plain method. An "
+                + "axis missing from the second list is a body the walk stopped visiting, and "
+                + "every call inside that kind of body is outside the population.");
     }
 
     /// <summary>

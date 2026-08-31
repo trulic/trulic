@@ -83,13 +83,18 @@ internal enum AxisOwnership
 /// method loads a token for somewhere.
 /// </param>
 /// <remarks>
-/// <b>The two are separate because the rules built on them are conservative in
-/// opposite directions.</b> Asking for an answer may over-approximate: an enum
-/// the method names is one somebody should answer for even if this site is not
-/// where it is read. Retiring an answer may not: an attribute is removed when
-/// nothing reads its axis, and a token loaded for an unrelated reason would keep
-/// a dead answer alive. So the first rule reads every site and the second reads
-/// only the ones that name their axis.
+/// <b>Asking for an answer and retiring one are conservative in opposite
+/// directions, and one population cannot serve both.</b> That is why this flag
+/// exists, and it is the reason not to merge the two readings back together.
+/// <para>
+/// Asking may over-approximate: an enum a method names is one somebody should
+/// answer for even where this site is not what reads it, and an answer asked for
+/// twice is a loud failure a person resolves. Retiring may not: an attribute is
+/// removed when nothing reads its axis, so a token loaded for an unrelated
+/// reason would hold a dead answer open with nothing to say so. The demand
+/// therefore reads every site and the retirement reads only the sites that name
+/// their own axis.
+/// </para>
 /// </remarks>
 internal sealed record EnumAxisSite(
     string Where, string Member, string Call, AxisOwnership Ownership, string? Axis, string? Refusal,
