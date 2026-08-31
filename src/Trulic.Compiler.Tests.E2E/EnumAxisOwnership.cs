@@ -294,10 +294,16 @@ internal static class EnumAxisSurface
     /// <remarks>
     /// <c>GetTypes()</c> hands back nested and compiler-generated types FLAT, so
     /// a display class, a state machine and an ordinary nested type are each
-    /// reached without descending into anything — and a type that fails to load
-    /// throws rather than shortening the walk. That is wider than a recursive
+    /// reached without descending into anything. That is wider than a recursive
     /// walk of declared types, which reaches a nested type only through the one
     /// that declares it.
+    /// <para>
+    /// <b>What the walk cannot read, it refuses.</b> A type that fails to load
+    /// and a call token that fails to resolve are the same failure at two
+    /// levels, and both throw rather than shortening the population — one
+    /// unreadable call is one the tables never answer for, and passing over it
+    /// would be a boundary accepted because it happens to be empty here.
+    /// </para>
     /// </remarks>
     private static List<EnumAxisSite> SitesIn(Assembly assembly, Locations locations)
     {
@@ -334,7 +340,12 @@ internal static class EnumAxisSurface
 
             if (instruction.Op != OpCodes.Call && instruction.Op != OpCodes.Callvirt) continue;
 
-            if (Resolve(method, instruction.Token) is not { } target) continue;
+            var target = Resolve(method, instruction.Token)
+                ?? throw new InvalidOperationException(
+                    "The call at IL offset " + instruction.Offset + " of "
+                    + (method.DeclaringType?.FullName ?? "?") + "." + method.Name
+                    + " names a method this reading cannot resolve, so whether it reads an "
+                    + "enum's member set is unknown.");
 
             var table = TableFor(target);
             if (table is null) continue;

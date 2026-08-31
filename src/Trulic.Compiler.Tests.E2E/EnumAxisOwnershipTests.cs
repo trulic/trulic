@@ -603,28 +603,52 @@ public class EnumAxisOwnershipTests
     /// reaching.
     /// </para>
     /// <para>
-    /// <b>A body kind is in this fixture when a narrowing it alone would catch
-    /// is an edit somebody could plausibly make.</b> That is the bar, and it is
-    /// what decides both what is here and what is not — a shape added by reflex
-    /// costs a fixture member somebody maintains for no property, and one
-    /// dropped by reflex takes a narrowing with it.
+    /// <b>Two criteria admit a member here, and nothing else does.</b> Two are
+    /// weaker than one unless both are bounded, so both are stated and every
+    /// member is placed against one of them. A shape added by reflex costs a
+    /// fixture member somebody maintains for no property; one dropped by reflex
+    /// takes a route with it.
     /// </para>
     /// <para>
-    /// Two members are here for that reason rather than for a body kind. The
-    /// OPERATOR: a filter over the runtime's special-name marking is a likely
-    /// narrowing, and most special-named members have a non-special twin that
-    /// survives one — a property is reached through the property beside its
-    /// accessors, a type initialiser through the constructor list — where an
-    /// operator is only ever the special-named method. The GENERIC METHOD:
-    /// <c>Resolve</c> and <c>ResolveType</c> already carry a generic context and
-    /// swallow the failure to resolve one, so skipping a method that still has
-    /// type parameters is an edit with a motive. Each takes its narrowing alone,
-    /// measured rather than assumed: without them, both are green.
+    /// <b>One — a narrowing it alone would catch is an edit somebody could
+    /// plausibly make.</b> The OPERATOR: a filter over the runtime's special-name
+    /// marking is a likely narrowing, and most special-named members have a
+    /// non-special twin that survives one — a property is reached through the
+    /// property beside its accessors, a type initialiser through the constructor
+    /// list — where an operator is only ever the special-named method. The
+    /// GENERIC METHOD: <c>Resolve</c> and <c>ResolveType</c> already carry a
+    /// generic context and swallow the failure to resolve one, so skipping a
+    /// method that still has type parameters is an edit with a motive. Each
+    /// takes its narrowing alone, measured rather than assumed: without them,
+    /// both narrowings are green.
     /// </para>
     /// <para>
-    /// An instance constructor and a type nested two levels deep are NOT here,
-    /// and the second is the clearer answer: the walk is FLAT — every type the
-    /// assembly declares, nested or not, in one enumeration — so there is no
+    /// <b>Two — it is the compiled form of an ordinary source construct whose
+    /// body is not the member a reader would name.</b> That bound is what keeps
+    /// this criterion from admitting anything: a lambda compiles into a display
+    /// class, an iterator and an async method into a state machine's
+    /// <c>MoveNext</c>, a FIELD INITIALISER into a constructor, a nested type's
+    /// method into a type of its own. Each is a place an axis is ordinarily
+    /// read and none of them is where the source appears to put it. The static
+    /// and instance field initialisers are both here for that: nothing rules out
+    /// <c>private readonly int _n = Enum.GetValues&lt;X&gt;().Length;</c>, and its
+    /// call lives in <c>.ctor</c>.
+    /// </para>
+    /// <para>
+    /// The plain method is in neither and is the control: its source form IS its
+    /// compiled form, so a walk that has stopped entirely is distinguishable
+    /// from one that has stopped reaching a kind.
+    /// </para>
+    /// <para>
+    /// <b>The fixture is not belt-and-braces.</b> This assembly reads all
+    /// twenty-one of its member sets from ordinary named methods — no lambda, no
+    /// state machine, no constructor of either kind, no operator — so every
+    /// criterion-two route and both criterion-one members are held HERE and
+    /// nowhere else.
+    /// </para>
+    /// <para>
+    /// A type nested two levels deep is NOT here: the walk is FLAT — every type
+    /// the assembly declares, nested or not, in one enumeration — so there is no
     /// depth to narrow and a second level exercises nothing the first does not.
     /// </para>
     /// </remarks>
@@ -649,6 +673,16 @@ public class EnumAxisOwnershipTests
             internal enum ViaOperator { Alpha }
 
             internal enum ViaGenericMethod { Alpha }
+
+            internal enum ViaInstanceFieldInitialiser { Alpha }
+
+            internal sealed class Holder
+            {
+                private readonly int _count =
+                    System.Enum.GetValues<ViaInstanceFieldInitialiser>().Length;
+
+                internal int Count => _count;
+            }
 
             internal sealed class Operand
             {
@@ -714,8 +748,8 @@ public class EnumAxisOwnershipTests
                 + "found:    " + string.Join(", ", found)
                 + "\nEach axis above is read from a different kind of body — a static "
                 + "constructor, a lambda's display class, an iterator's and an async method's "
-                + "state machines, an ordinary nested type, an operator, a generic method, and a "
-                + "plain method. An "
+                + "state machines, an ordinary nested type, an instance field initialiser, an "
+                + "operator, a generic method, and a plain method. An "
                 + "axis missing from the second list is a body the walk stopped visiting, and "
                 + "every call inside that kind of body is outside the population.");
     }
