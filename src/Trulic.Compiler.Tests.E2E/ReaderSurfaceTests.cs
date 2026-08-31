@@ -109,35 +109,14 @@ public class ReaderSurfaceTests
     }
 
     /// <summary>
-    /// Every reader this project declares is answered for, or is one of the
-    /// counted few that are not.
-    /// </summary>
-    [Fact]
-    public void EveryReaderThisProjectDeclares_IsPinnedOrCounted()
-    {
-        var pinned = PinClaims().Select(claim => claim.Reader.Name).ToHashSet(StringComparer.Ordinal);
-
-        var unanswered = WorkflowReaderSurface.Readers()
-            .Select(reader => reader.Name)
-            .Where(name => !pinned.Contains(name) && !UnpinnedReaders.ContainsKey(name))
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToList();
-
-        Assert.True(
-            unanswered.Count == 0,
-            "These types carry a disposition table and nothing answers for the members they "
-                + "declare: " + string.Join(", ", unanswered)
-                + ". Put [PinsTheMembersOf(typeof(<reader>))] on the test that crosses its "
-                + "declared members, or add it to UnpinnedReaders with what pinning it would "
-                + "cost.");
-    }
-
-    /// <summary>
-    /// The count of unpinned readers is asserted, so one arriving fails.
+    /// The readers nothing pins are exactly the ones recorded, so one arriving
+    /// fails and one leaving fails too.
     /// </summary>
     /// <remarks>
-    /// Named as well as counted: a failure that says only that a number moved
-    /// leaves the reader to find which.
+    /// Named as well as counted: a failure saying only that a number moved
+    /// leaves the reader to find which. Both directions in one assertion — a
+    /// second test for the arriving half alone would be implied by this one and
+    /// would state the same rule twice.
     /// </remarks>
     [Fact]
     public void TheUnpinnedReaders_AreExactlyTheseAndNoMore()
@@ -157,8 +136,10 @@ public class ReaderSurfaceTests
             "The readers whose members nothing pins have changed.\n"
                 + "recorded: " + string.Join(", ", expected) + "\n"
                 + "found:    " + string.Join(", ", actual)
-                + "\nA reader that joined is new and unanswered. A reader that left is pinned now, "
-                + "and its row here should go with the same change.");
+                + "\nA reader that joined carries a disposition table and nothing answers for the "
+                + "members it declares: put [PinsTheMembersOf(typeof(<reader>))] on the test that "
+                + "crosses them, or add it here with what pinning it would cost. A reader that "
+                + "left is pinned now, and its row here goes with the same change.");
     }
 
     /// <summary>
