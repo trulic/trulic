@@ -1,0 +1,234 @@
+using System.Reflection;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Names the test that answers for a reader's members, so the claim is machine
+/// -read rather than remembered.
+/// </summary>
+/// <remarks>
+/// It sits on the test rather than on the reader because the test is where the
+/// claim is made. A reader does not know which gate covers it, and asking it to
+/// would put the answer in the hand of the thing being answered for.
+/// </remarks>
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
+internal sealed class PinsTheMembersOfAttribute(Type reader) : Attribute
+{
+    /// <summary>The reader whose declared members this test crosses.</summary>
+    public Type Reader { get; } = reader;
+}
+
+/// <summary>
+/// The gate over which types in this project must answer for their members.
+/// </summary>
+/// <remarks>
+/// <b>The population of readers used to be two paths.</b>
+/// <see cref="WorkflowReaderSurface"/> exists because a list of matcher names
+/// omits whatever nobody thought to put in it, and it was reached by handing it
+/// a pair of file names — so the same defect stood one level up, and a third
+/// reader was outside every gate in silence. The set is derived here from the
+/// shape a reader has: a keyed table whose values carry a category beside a
+/// reason. On the first run that derivation named two readers no test had ever
+/// pointed the surface at.
+/// <para>
+/// <b>What this gate claims, and what it leaves to the readers' own gates.</b>
+/// It answers WHICH readers must be answered for, and it counts the ones that
+/// are not. What each member understands and refuses stays with the reader's
+/// own crossing — <c>WorkflowCrashDumpTests.EveryMemberOfTheReaderIsPinnedOrExcused</c>
+/// is that, and it now takes its source from the type rather than from a path.
+/// Two gates asserting one crossing would be two answers to one question, and
+/// the narrower would go quiet.
+/// </para>
+/// <para>
+/// <b>The unpinned readers are counted rather than described.</b> A count that
+/// describes goes stale in silence and the same count asserted fails loudly, so
+/// a reader arriving unpinned reddens this gate on the day it is written. What
+/// the count does NOT do is shrink on its own: pinning a reader is a stated
+/// edit to <see cref="UnpinnedReaders"/>, which is the ratchet and is the
+/// honest shape while a sixty-seven-member reader stands unpinned.
+/// </para>
+/// <para>
+/// <b>What it does not hold.</b> It cannot make a row correct — the limit
+/// <see cref="WorkflowReaderSurface"/> states, carried over unchanged. It reads
+/// one assembly, which is the same smaller-window cost
+/// <see cref="EnumAxisOwnershipTests"/> states about itself. And a type that
+/// judges without carrying a disposition table is not a reader to this
+/// derivation: <c>WorkflowSchema</c> bounds a vendored copy rather than
+/// dispositioning keys, so it is answered by its own gate and is not in this
+/// set.
+/// </para>
+/// </remarks>
+public class ReaderSurfaceTests
+{
+    /// <summary>
+    /// The readers whose members nothing answers for yet, and why not.
+    /// </summary>
+    /// <remarks>
+    /// Each entry is a decision, not an exemption: the members are real and
+    /// unanswered, and the row says what answering them would cost.
+    /// </remarks>
+    private static readonly IReadOnlyDictionary<string, string> UnpinnedReaders =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["DraftProofJob"] =
+                "sixty-odd members, each needing the tests that pin what it understands and what "
+                + "it refuses named by hand. WorkflowDraftGateTests crosses the reader's "
+                + "DISPOSITIONS against what it reads; nothing yet crosses its MEMBERS, and rows "
+                + "written to reach green would be the exact defect a pin exists to prevent",
+            ["EnumAxisSurface"] =
+                "written in the same change as this gate, and pinned by EnumAxisOwnershipTests "
+                + "member by member in behaviour but not by a table naming which test answers for "
+                + "which member",
+        };
+
+    /// <summary>
+    /// The derivation reaches past the pair of paths it replaced.
+    /// </summary>
+    /// <remarks>
+    /// The turnstile. A derivation that collapsed back to the two files the
+    /// surface used to be handed would pass every assertion below while having
+    /// stopped doing the one thing it was widened for, so a reader outside that
+    /// pair must be in the set.
+    /// </remarks>
+    [Fact]
+    public void TheReaderSet_ReachesPastTheTwoPathsItReplaced()
+    {
+        var readers = WorkflowReaderSurface.Readers();
+
+        Assert.NotEmpty(readers);
+        Assert.Contains(readers, reader => reader == typeof(WorkflowCrashDumps));
+
+        var beyond = readers
+            .Where(reader => reader != typeof(WorkflowCrashDumps) && reader != typeof(WorkflowSchema))
+            .ToList();
+
+        Assert.True(
+            beyond.Count > 0,
+            "The reader set holds only the files the surface used to be handed, so the derivation "
+                + "has stopped reaching past them and every claim below is about that pair again.");
+    }
+
+    /// <summary>
+    /// Every reader this project declares is answered for, or is one of the
+    /// counted few that are not.
+    /// </summary>
+    [Fact]
+    public void EveryReaderThisProjectDeclares_IsPinnedOrCounted()
+    {
+        var pinned = PinClaims().Select(claim => claim.Reader.Name).ToHashSet(StringComparer.Ordinal);
+
+        var unanswered = WorkflowReaderSurface.Readers()
+            .Select(reader => reader.Name)
+            .Where(name => !pinned.Contains(name) && !UnpinnedReaders.ContainsKey(name))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            unanswered.Count == 0,
+            "These types carry a disposition table and nothing answers for the members they "
+                + "declare: " + string.Join(", ", unanswered)
+                + ". Put [PinsTheMembersOf(typeof(<reader>))] on the test that crosses its "
+                + "declared members, or add it to UnpinnedReaders with what pinning it would "
+                + "cost.");
+    }
+
+    /// <summary>
+    /// The count of unpinned readers is asserted, so one arriving fails.
+    /// </summary>
+    /// <remarks>
+    /// Named as well as counted: a failure that says only that a number moved
+    /// leaves the reader to find which.
+    /// </remarks>
+    [Fact]
+    public void TheUnpinnedReaders_AreExactlyTheseAndNoMore()
+    {
+        var pinned = PinClaims().Select(claim => claim.Reader.Name).ToHashSet(StringComparer.Ordinal);
+
+        var actual = WorkflowReaderSurface.Readers()
+            .Select(reader => reader.Name)
+            .Where(name => !pinned.Contains(name))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        var expected = UnpinnedReaders.Keys.OrderBy(name => name, StringComparer.Ordinal).ToList();
+
+        Assert.True(
+            expected.SequenceEqual(actual, StringComparer.Ordinal),
+            "The readers whose members nothing pins have changed.\n"
+                + "recorded: " + string.Join(", ", expected) + "\n"
+                + "found:    " + string.Join(", ", actual)
+                + "\nA reader that joined is new and unanswered. A reader that left is pinned now, "
+                + "and its row here should go with the same change.");
+    }
+
+    /// <summary>
+    /// Every unpinned reader says what answering for it would cost.
+    /// </summary>
+    [Fact]
+    public void EveryUnpinnedReader_SaysWhyItIsNotPinned()
+    {
+        var silent = UnpinnedReaders
+            .Where(entry => string.IsNullOrWhiteSpace(entry.Value))
+            .Select(entry => entry.Key)
+            .ToList();
+
+        Assert.True(silent.Count == 0, "Unreasoned entries: " + string.Join(", ", silent));
+    }
+
+    /// <summary>
+    /// A pin claim names a reader the derivation actually finds.
+    /// </summary>
+    /// <remarks>
+    /// A claim naming a type that stopped carrying a disposition table is a
+    /// pin over a population that no longer exists, and it reads as coverage.
+    /// </remarks>
+    [Fact]
+    public void EveryPinClaim_NamesAReaderTheDerivationFinds()
+    {
+        var readers = WorkflowReaderSurface.Readers().ToHashSet();
+
+        var stale = PinClaims()
+            .Where(claim => !readers.Contains(claim.Reader))
+            .Select(claim => $"{claim.Test} pins {claim.Reader.Name}")
+            .OrderBy(text => text, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            stale.Count == 0,
+            "These tests claim to pin the members of a type this derivation does not read as a "
+                + "reader: " + string.Join(", ", stale));
+    }
+
+    /// <summary>
+    /// Every reader is read out of a file that declares it.
+    /// </summary>
+    /// <remarks>
+    /// The file half of the derivation, exercised rather than assumed:
+    /// <c>SourceOf</c> throws when a type is declared in no compiled file or in
+    /// two, so running it over the whole set is what turns that refusal into a
+    /// gate.
+    /// </remarks>
+    [Fact]
+    public void EveryReader_IsReadFromAFileThatDeclaresIt()
+    {
+        foreach (var reader in WorkflowReaderSurface.Readers())
+        {
+            var members = WorkflowReaderSurface.DeclaredMembers(reader);
+
+            Assert.True(
+                members.Count > 0,
+                reader.Name + " is read from " + WorkflowReaderSurface.SourceOf(reader)
+                    + ", and the parse finds no member in it.");
+        }
+    }
+
+    private static List<(string Test, Type Reader)> PinClaims() =>
+        typeof(ReaderSurfaceTests).Assembly.GetTypes()
+            .SelectMany(type => type.GetMethods(
+                BindingFlags.Public | BindingFlags.NonPublic
+                | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            .SelectMany(method => method.GetCustomAttributes<PinsTheMembersOfAttribute>()
+                .Select(attribute => (Test: method.Name, attribute.Reader)))
+            .OrderBy(claim => claim.Test, StringComparer.Ordinal)
+            .ToList();
+}

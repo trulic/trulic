@@ -495,13 +495,21 @@ public class WorkflowCrashDumpTests
             GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E",
             "WorkflowCrashDumpTests.cs"));
 
+    /// <summary>
+    /// The reader's own text, found from the type rather than from a path.
+    /// </summary>
+    /// <remarks>
+    /// A written path is a second hand-kept side: it goes on resolving to a
+    /// file after the type has moved out of it, and the pin then crosses the
+    /// members of whatever is left there.
+    /// <see cref="WorkflowReaderSurface.SourceOf"/> asks the compiled sources
+    /// which file declares the type, and refuses when the answer is not one.
+    /// </remarks>
     private static string ReaderSource() =>
-        File.ReadAllText(Path.Combine(
-            GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "WorkflowCrashDumps.cs"));
+        File.ReadAllText(WorkflowReaderSurface.SourceOf(typeof(WorkflowCrashDumps)));
 
     private static string SchemaReaderSource() =>
-        File.ReadAllText(Path.Combine(
-            GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "WorkflowSchema.cs"));
+        File.ReadAllText(WorkflowReaderSurface.SourceOf(typeof(WorkflowSchema)));
 
     // ---- The committed workflows ---------------------------------------------
 
@@ -638,6 +646,7 @@ public class WorkflowCrashDumpTests
     /// in the table on the day it is written. It cannot wait to be listed.
     /// </remarks>
     [Fact]
+    [PinsTheMembersOf(typeof(WorkflowCrashDumps))]
     public void EveryMemberOfTheReaderIsPinnedOrExcused()
     {
         var declared = WorkflowReaderSurface.DeclaredMembers(ReaderSource());
