@@ -565,40 +565,89 @@ public class EnumAxisOwnershipTests
     }
 
     /// <summary>
-    /// A self-declared axis reached through a <c>Type</c> local is answered for,
-    /// and a second candidate beside it does not let it out.
+    /// A <c>typeof</c> written at the call names that type and nothing else.
     /// </summary>
     /// <remarks>
-    /// The shape is legal C# and this project does not contain it: two blocks
-    /// each declare <c>axis</c>, one holding an enum from outside and one an
-    /// enum declared here, and the call is in the second. What must not happen
-    /// is that the site is answered by the outside enum alone — the axis
-    /// declared here would then need no answer, and nothing would say so. The
-    /// reading answers for both, which is the direction that asks for one answer
-    /// too many rather than one too few.
+    /// The precise half. The two instructions before the call are the whole
+    /// evidence, so a second enum named elsewhere in the same method cannot
+    /// reach this site's answer.
     /// </remarks>
     [Fact]
-    public void ATypeValuedLocal_AnswersForEveryAxisTheMethodNames()
+    public void ATypeOfAtTheSite_NamesThatTypeAlone()
     {
-        var sites = EnumAxisSurface.Of(("SiblingScopes.cs", """
+        var sites = EnumAxisSurface.Of(("AtTheSite.cs", """
             namespace Zz;
 
-            internal enum SiblingAxis { Alpha, Beta }
+            internal enum ReadHere { Alpha, Beta }
+
+            internal enum NamedButNotRead { Gamma }
 
             internal static class Reader
             {
                 public static int Count()
                 {
-                    { var axis = typeof(System.DateTimeKind); _ = axis; }
-                    { var axis = typeof(SiblingAxis); return axis.GetEnumNames().Length; }
+                    var other = typeof(NamedButNotRead);
+                    _ = other;
+                    return typeof(ReadHere).GetEnumNames().Length;
                 }
             }
             """));
 
-        Assert.Contains(sites, site =>
-            site.Ownership == AxisOwnership.DeclaredHere && site.Axis == "SiblingAxis");
+        var site = Assert.Single(sites);
 
-        Assert.DoesNotContain(sites, site => site.Ownership == AxisOwnership.RuntimeChosen);
+        Assert.Equal(AxisOwnership.DeclaredHere, site.Ownership);
+        Assert.Equal("ReadHere", site.Axis);
+    }
+
+    /// <summary>
+    /// A token the method names is asked for, and the site it did not come from
+    /// still says its own type was chosen while the program ran.
+    /// </summary>
+    /// <remarks>
+    /// <b>Both halves, because only one of them used to hold.</b> Answering a
+    /// site WITH a token the method happens to load replaced the residue with a
+    /// guess: here two sites read two different types and the method loads one
+    /// token, so under that rule both sites claimed the token and the axis the
+    /// second site actually reads was named nowhere — credited in silence, and
+    /// absent from the residue it belonged to.
+    /// <para>
+    /// So the token is asked for BESIDE the site's own answer rather than
+    /// instead of it. <c>Decoy</c> raises an answer somebody must write, and
+    /// both sites report that what they read was chosen while the program ran,
+    /// which is where <c>Hidden</c> honestly sits.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void ATokenTheMethodNames_IsAskedForBesideTheSitesOwnAnswer()
+    {
+        var sites = EnumAxisSurface.Of(("Decoy.cs", """
+            namespace Zz;
+
+            internal enum Decoy { Alpha }
+
+            internal enum Hidden { Beta }
+
+            internal static class Reader
+            {
+                public static readonly System.Type Elsewhere = typeof(Hidden);
+
+                public static int Count()
+                {
+                    var decoy = typeof(Decoy);
+                    _ = decoy.GetEnumNames();
+                    return Elsewhere.GetEnumNames().Length;
+                }
+            }
+            """));
+
+        var read = sites.Where(site => site.Where.Contains("Count", StringComparison.Ordinal)).ToList();
+
+        Assert.Contains(read, site =>
+            site.Ownership == AxisOwnership.DeclaredHere && site.Axis == "Decoy");
+
+        Assert.Equal(2, read.Count(site => site.Ownership == AxisOwnership.RuntimeChosen));
+
+        Assert.DoesNotContain(read, site => site.Axis == "Hidden");
     }
 
     /// <summary>

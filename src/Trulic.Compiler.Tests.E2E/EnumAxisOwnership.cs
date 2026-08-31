@@ -289,7 +289,7 @@ internal static class EnumAxisSurface
 
             if (!disposition.ReadsTheMemberSet) continue;
 
-            foreach (var site in Classify(where, target, method)) yield return site;
+            foreach (var site in Classify(where, target, method, instructions, index)) yield return site;
         }
     }
 
@@ -297,30 +297,35 @@ internal static class EnumAxisSurface
     /// Which enum a member-set call reads, and where that enum is declared.
     /// </summary>
     /// <remarks>
-    /// <b>Two ways an enum is named in code, and both are read off the IL.</b> A
-    /// generic instantiation carries the type in the call's own token, which is
-    /// exact. A <c>Type</c> VALUE is named by the <c>ldtoken</c> a
-    /// <c>typeof</c> compiles to, and the site is answered for every enum this
-    /// method loads that way.
+    /// <b>Two ways an enum is named AT THE SITE, and both are read off the call
+    /// itself.</b> A generic instantiation carries the type in the call's own
+    /// token. A <c>typeof(X)</c> written at the call is <c>ldtoken X</c> followed
+    /// immediately by <c>Type.GetTypeFromHandle</c> — the two instructions
+    /// directly before it, with no search and so no way to walk out of the block
+    /// the call is in.
     /// <para>
-    /// <b>Every token in the method, rather than the one that reaches the
-    /// stack.</b> Tracing the value would need the producer of a stack slot, and
-    /// the producer is not the preceding instruction wherever control joins —
-    /// <c>x ?? throw</c> is one join and it is already in this tree. A reading
-    /// that walked backwards through a join would answer about a type the site
-    /// may never see. Attributing every loaded enum token instead can only ask
-    /// for MORE answers than the site strictly needs, and an answer asked for
-    /// twice is a loud failure a person resolves, where the other direction is
-    /// an axis credited in silence.
+    /// <b>Anything else is <see cref="AxisOwnership.RuntimeChosen"/>, and the
+    /// enums the method NAMES are asked for beside it rather than instead of
+    /// it.</b> Tracing the value would need the producer of a stack slot, and
+    /// that is not the preceding instruction wherever control joins —
+    /// <c>x ?? throw</c> is one join and it is already in this tree. So the site
+    /// reports what it can prove, which is nothing, and every enum the method
+    /// loads a token for is reported as read as well. That only ever ASKS for
+    /// answers: a token belonging to some other site raises an answer somebody
+    /// must write, and the site it did not belong to still says its own type was
+    /// chosen while the program ran.
     /// </para>
     /// <para>
-    /// A method that loads no enum token and reads a member set off a
-    /// <c>Type</c> is <see cref="AxisOwnership.RuntimeChosen"/>: the type came
-    /// from somewhere this reading cannot follow, and so did the axis.
+    /// Answering the site WITH the token instead — which this did — replaced the
+    /// residue with a guess: two sites in one method both took the one token, so
+    /// the axis the second site actually read was never named and never appeared
+    /// in the residue it belonged to. A wrong positive there is silent, where an
+    /// answer asked for twice is a loud failure a person resolves.
     /// </para>
     /// </remarks>
     private static IEnumerable<EnumAxisSite> Classify(
-        string where, MethodBase target, MethodBase method)
+        string where, MethodBase target, MethodBase method,
+        List<IlProbe.Instruction> instructions, int index)
     {
         if (target is MethodInfo { IsGenericMethod: true } generic)
         {
@@ -328,21 +333,26 @@ internal static class EnumAxisSurface
             yield break;
         }
 
-        var loaded = IlProbe.LoadedTypeTokens(method)
-            .Where(type => type.IsEnum)
-            .OrderBy(type => type.Name, StringComparer.Ordinal)
-            .ToList();
-
-        if (loaded.Count == 0)
+        if (TypeOfAtTheSite(method, instructions, index) is { } named)
         {
-            yield return new EnumAxisSite(
-                where, target.Name, Called(target), AxisOwnership.RuntimeChosen, null, null);
+            yield return About(where, target, method, named);
             yield break;
         }
 
-        foreach (var type in loaded) yield return About(where, target, method, type);
+        yield return new EnumAxisSite(
+            where, target.Name, Called(target), AxisOwnership.RuntimeChosen, null, null);
+
+        foreach (var loaded in IlProbe.LoadedTypeTokens(method)
+            .Where(type => type.IsEnum)
+            .OrderBy(type => type.Name, StringComparer.Ordinal))
+        {
+            yield return About(where, target, method, loaded);
+        }
     }
 
+    /// <summary>
+    /// One answer about one enum: where it is declared, or why it is no answer.
+    /// </summary>
     private static EnumAxisSite About(string where, MethodBase target, MethodBase method, Type named)
     {
         // A generic method's own parameter reaches here when a helper reads the
@@ -365,6 +375,33 @@ internal static class EnumAxisSurface
         return named.Assembly == method.DeclaringType?.Assembly
             ? new EnumAxisSite(where, target.Name, Called(target), AxisOwnership.DeclaredHere, named.Name, null)
             : new EnumAxisSite(where, target.Name, Called(target), AxisOwnership.Outside, named.Name, null);
+    }
+
+    /// <summary>
+    /// The type a <c>typeof</c> written at the call names, or nothing.
+    /// </summary>
+    /// <remarks>
+    /// Strictly the two instructions before the call, adjacent, with nothing
+    /// skipped. That is what <c>typeof(X).GetEnumNames()</c> and
+    /// <c>Enum.GetNames(typeof(X))</c> lower to; requiring adjacency means this
+    /// never searches backwards, so it cannot leave the call's own block and has
+    /// no join to be wrong about.
+    /// </remarks>
+    private static Type? TypeOfAtTheSite(
+        MethodBase method, List<IlProbe.Instruction> instructions, int index)
+    {
+        if (index < 2) return null;
+
+        var handle = instructions[index - 1];
+        var token = instructions[index - 2];
+
+        if (handle.Op != OpCodes.Call || token.Op != OpCodes.Ldtoken) return null;
+
+        return Resolve(method, handle.Token) is { } resolved
+            && resolved.DeclaringType == typeof(Type)
+            && resolved.Name == "GetTypeFromHandle"
+                ? ResolveType(method, token.Token)
+                : null;
     }
 
     private static MethodBase? Resolve(MethodBase method, int token)
