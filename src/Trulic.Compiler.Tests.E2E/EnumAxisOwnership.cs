@@ -213,7 +213,26 @@ internal static class EnumAxisSurface
     /// read is IL exactly as it is for the running assembly — a snippet whose
     /// answer differs would mean the seam is not the reading.
     /// </remarks>
-    public static IReadOnlyList<EnumAxisSite> Of(params (string File, string Source)[] sources)
+    public static IReadOnlyList<EnumAxisSite> Of(params (string File, string Source)[] sources) =>
+        Reading(sources).Sites;
+
+    /// <summary>
+    /// The same pass, with the assembly it read handed back beside the sites.
+    /// </summary>
+    /// <remarks>
+    /// <b>What lets a fixture come from outside the tree the gate judges.</b>
+    /// The walk below claims to reach every body the compiler produced, and that
+    /// claim cannot be held by anything in this repository: every axis here is
+    /// read from an ordinary top-level body, so narrowing the walk to skip
+    /// compiler-generated types, or nested ones, leaves every assertion green.
+    /// A snippet declaring one axis per body KIND is a population this project
+    /// does not contain, and handing back the assembly lets the expected side be
+    /// read from it rather than written down —
+    /// <c>EnumAxisOwnershipTests.TheWalk_ReachesEveryBodyKindAnAxisCanBeReadFrom</c>
+    /// is where the two meet.
+    /// </remarks>
+    public static (Assembly Assembly, IReadOnlyList<EnumAxisSite> Sites) Reading(
+        params (string File, string Source)[] sources)
     {
         var compilation = CSharpCompilation.Create(
             "Trulic.Compiler.Tests.E2E.Snippet." + Guid.NewGuid().ToString("N"),
@@ -233,9 +252,20 @@ internal static class EnumAxisSurface
                     .Select(diagnostic => diagnostic.ToString())));
         }
 
-        return SitesIn(Assembly.Load(image.ToArray()), Locations.None);
+        var loaded = Assembly.Load(image.ToArray());
+
+        return (loaded, SitesIn(loaded, Locations.None));
     }
 
+    /// <summary>Every site in every body the assembly carries.</summary>
+    /// <remarks>
+    /// <c>GetTypes()</c> hands back nested and compiler-generated types FLAT, so
+    /// a display class, a state machine and an ordinary nested type are each
+    /// reached without descending into anything — and a type that fails to load
+    /// throws rather than shortening the walk. That is wider than a recursive
+    /// walk of declared types, which reaches a nested type only through the one
+    /// that declares it.
+    /// </remarks>
     private static List<EnumAxisSite> SitesIn(Assembly assembly, Locations locations)
     {
         const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic
@@ -580,8 +610,11 @@ internal static class EnumAxisSurface
 /// the method rather than refusing — refusing would make the gate depend on a
 /// file that carries no part of its claim. That is not a promise:
 /// <see cref="EnumAxisSurface.Of"/> runs the whole classification under
-/// <see cref="None"/>, so the two assertions over it answer with no positions at
-/// all.
+/// <see cref="None"/>, so every assertion over it answers with no positions at
+/// all. The stronger evidence is a negative rather than a fixture —
+/// <c>Where</c> is read in message construction and nowhere else, which is
+/// settled by inspecting every consumer and is therefore total where a fixture
+/// would be partial.
 /// </remarks>
 internal sealed class Locations
 {

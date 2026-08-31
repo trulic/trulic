@@ -565,6 +565,108 @@ public class EnumAxisOwnershipTests
     }
 
     /// <summary>
+    /// The walk reaches every kind of body an axis can be read from.
+    /// </summary>
+    /// <remarks>
+    /// <b>The one claim this gate makes that nothing in this repository can
+    /// hold.</b> The walk is over every type the assembly declares and every
+    /// method and constructor each one declares — which reaches a lambda's
+    /// display class, an iterator's and an async method's state machines, and an
+    /// ordinary nested type, because <c>GetTypes()</c> hands those back flat.
+    /// Every axis this project actually reads sits in an ordinary top-level
+    /// body, so narrowing the walk to skip compiler-generated types, or nested
+    /// ones, leaves every other assertion here green. A boundary whose only
+    /// evidence is that the residual over the tree it governs comes out empty is
+    /// the defect this gate exists to refuse, wearing the gate's own clothes.
+    /// <para>
+    /// So the fixture comes from OUTSIDE that tree.
+    /// <see cref="EnumAxisSurface.Reading"/> compiles and loads a snippet
+    /// declaring one axis per body kind, read once each, and both sides are
+    /// derived: the expected axes are the enums that assembly declares, and the
+    /// found axes are what the walk reported over it. An axis added to the
+    /// snippet and not read fails here, and so does a body kind the walk stops
+    /// reaching.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void TheWalk_ReachesEveryBodyKindAnAxisCanBeReadFrom()
+    {
+        var (assembly, sites) = EnumAxisSurface.Reading(("BodyKinds.cs", """
+            namespace Zz;
+
+            internal enum ViaOrdinaryBody { Alpha }
+
+            internal enum ViaStaticConstructor { Alpha }
+
+            internal enum ViaLambda { Alpha }
+
+            internal enum ViaIterator { Alpha }
+
+            internal enum ViaAsync { Alpha }
+
+            internal enum ViaNestedType { Alpha }
+
+            internal static class Bodies
+            {
+                internal static readonly int Held =
+                    System.Enum.GetValues<ViaStaticConstructor>().Length;
+
+                internal static int Ordinary() => System.Enum.GetValues<ViaOrdinaryBody>().Length;
+
+                internal static int Lambda()
+                {
+                    System.Func<int> read = () => System.Enum.GetValues<ViaLambda>().Length;
+
+                    return read();
+                }
+
+                internal static System.Collections.Generic.IEnumerable<int> Iterator()
+                {
+                    yield return System.Enum.GetValues<ViaIterator>().Length;
+                }
+
+                internal static async System.Threading.Tasks.Task<int> Async()
+                {
+                    await System.Threading.Tasks.Task.Yield();
+
+                    return System.Enum.GetValues<ViaAsync>().Length;
+                }
+
+                internal sealed class Nested
+                {
+                    internal static int Read() => System.Enum.GetValues<ViaNestedType>().Length;
+                }
+            }
+            """));
+
+        var declared = assembly.GetTypes()
+            .Where(type => type.IsEnum)
+            .Select(type => type.Name)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(declared);
+
+        var found = sites
+            .Where(site => site.Ownership == AxisOwnership.DeclaredHere)
+            .Select(site => site.Axis!)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            declared.SequenceEqual(found, StringComparer.Ordinal),
+            "The walk did not reach every body this fixture reads an axis from.\n"
+                + "declared: " + string.Join(", ", declared) + "\n"
+                + "found:    " + string.Join(", ", found)
+                + "\nEach axis above is read from a different kind of body — a static "
+                + "constructor, a lambda's display class, an iterator's and an async method's "
+                + "state machines, an ordinary nested type, and a plain method. An axis missing "
+                + "from the second list is a body the walk stopped visiting, and every call "
+                + "inside that kind of body is outside the population.");
+    }
+
+    /// <summary>
     /// A <c>typeof</c> written at the call names that type and nothing else.
     /// </summary>
     /// <remarks>
