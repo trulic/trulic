@@ -304,6 +304,14 @@ internal static class EnumAxisSurface
     /// unreadable call is one the tables never answer for, and passing over it
     /// would be a boundary accepted because it happens to be empty here.
     /// </para>
+    /// <para>
+    /// <b>Nothing re-takes that, and no fixture could.</b> An unresolvable token
+    /// is not a shape a compiler emits, so neither this assembly nor a snippet
+    /// <see cref="Of"/> compiles and loads can produce one — a fixture would have
+    /// to hand-write metadata. What makes the refusal safe to leave unheld is
+    /// its direction: it can only fail, never credit, so getting it wrong costs
+    /// a loud failure where passing over costs a silent population.
+    /// </para>
     /// </remarks>
     private static List<EnumAxisSite> SitesIn(Assembly assembly, Locations locations)
     {
