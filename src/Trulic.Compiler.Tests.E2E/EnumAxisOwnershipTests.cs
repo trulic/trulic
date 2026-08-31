@@ -444,59 +444,126 @@ public class EnumAxisOwnershipTests
     }
 
     /// <summary>
-    /// Every type the built assembly declares is one the reading parsed.
+    /// Everything the built assembly declares is something the reading parsed.
     /// </summary>
     /// <remarks>
     /// <b>Binding is not completeness, and the population is held against
-    /// both.</b> Sources that bind say the reading understood what it read;
-    /// they say nothing about whether it read everything. A file left out of
-    /// the file set, an exclusion route that moved, or a declaration behind a
-    /// preprocessor symbol the reading does not define, each removes calls from
-    /// the population while every other assertion stays green — the declaration
-    /// is compiled, its own tests run against it, and no gate has an opinion.
+    /// both.</b> Sources that bind say the reading understood what it read; they
+    /// say nothing about whether it read everything. A file left out of the file
+    /// set, an exclusion route that moved, or a symbol the reading does not
+    /// define, each removes calls from the population while every other
+    /// assertion stays green — the declaration is compiled, its own tests run
+    /// against it, and no gate has an opinion.
     /// <para>
     /// So the reading is crossed against what the compiler actually produced.
     /// The assembly is the owner: it is the artifact the project ships and the
-    /// one the tests run against, and it cannot be narrowed by a mistake in
-    /// this file. Two exclusions and both are derived: a type the compiler
-    /// synthesized, by the runtime's own marking followed up the nesting chain,
-    /// and a type outside every namespace the reading's sources declare — which
-    /// is where a test host puts the entry point it injects, and where the
-    /// compiler puts its anonymous types and private implementation details.
+    /// one the tests run against, and nothing derived from the reading narrows
+    /// it. Both exclusions are properties of the assembly alone — what the
+    /// compiler synthesized, by the runtime's own marking, and what sits outside
+    /// every namespace, which is where a test host puts the entry point it
+    /// injects and the compiler puts its anonymous types and implementation
+    /// details. The second is sound only while this project's own sources
+    /// declare nothing there, which is asked of the reading here rather than
+    /// assumed.
     /// </para>
     /// <para>
-    /// This is what makes the symbol list in <c>ParseOptions</c> a stated
-    /// assumption rather than a silent one: get it wrong and a type goes
-    /// missing here, by name.
+    /// <b>The crossing is over MEMBERS, because that is the granularity a loss
+    /// has.</b> A symbol the reading does not define takes a method far more
+    /// often than a whole type, and a crossing over type names cannot see that:
+    /// both sides name the containing type and agree.
+    /// <see cref="BuildSymbolFixture"/> is the standing case, so
+    /// <see cref="EnumAxisSurface.Symbols"/> is held against the symbols the
+    /// compiler used rather than trusted.
     /// </para>
     /// </remarks>
     [Fact]
-    public void EveryTypeTheAssemblyDeclares_IsInTheReading()
+    public void EverythingTheAssemblyDeclares_IsInTheReading()
     {
-        var seen = EnumAxisSurface.TypesTheReadingSees();
+        var types = EnumAxisSurface.TypesTheReadingSees();
+        var members = EnumAxisSurface.MembersTheReadingSees();
 
-        Assert.NotEmpty(seen);
+        Assert.NotEmpty(types);
+        Assert.NotEmpty(members);
 
-        var namespaces = EnumAxisSurface.NamespacesTheReadingSees();
+        var outsideANamespace = EnumAxisSurface.TypesTheReadingSeesOutsideANamespace();
 
-        Assert.NotEmpty(namespaces);
+        Assert.True(
+            outsideANamespace.Count == 0,
+            "The reading's own sources declare type(s) outside every namespace: "
+                + string.Join(", ", outsideANamespace)
+                + ".\nThe crossing below drops the assembly's namespace-less types, because that "
+                + "is where a test host injects its entry point and the compiler puts what it "
+                + "synthesizes. With this project declaring one too, that exclusion now hides a "
+                + "type of its own.");
 
-        var missing = typeof(EnumAxisOwnershipTests).Assembly.GetTypes()
-            .Where(type => type.Namespace is { } space && namespaces.Contains(space))
+        var declared = typeof(EnumAxisOwnershipTests).Assembly.GetTypes()
+            .Where(type => type.Namespace is not null)
             .Where(type => !Synthesized(type))
-            .Select(type => type.Name)
+            .ToList();
+
+        var missingTypes = declared
+            .Select(Nesting)
+            .Where(name => !types.Contains(name))
             .Distinct(StringComparer.Ordinal)
-            .Where(name => !seen.Contains(name))
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();
 
         Assert.True(
-            missing.Count == 0,
+            missingTypes.Count == 0,
             "The assembly declares type(s) the reading's sources do not: "
-                + string.Join(", ", missing)
+                + string.Join(", ", missingTypes)
                 + ".\nThe reading is bounded by the files it parses and the symbols it defines, "
                 + "and one of those is narrower than what the compiler used — so every call in "
                 + "those types is outside the population while their own tests go on passing.");
+
+        var missingMembers = declared
+            .SelectMany(type => type
+                .GetMembers(BindingFlags.Public | BindingFlags.NonPublic
+                    | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Where(member => !Synthesized(member))
+                .Select(member => Nesting(type) + "." + Simple(member.Name)))
+            .Where(name => !members.Contains(name))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            missingMembers.Count == 0,
+            "The assembly declares member(s) the reading's sources do not: "
+                + string.Join(", ", missingMembers)
+                + ".\nA member goes missing here when the reading reads a narrower source set or "
+                + "defines narrower symbols than the compiler did, and every call inside such a "
+                + "member is outside the population while the member itself is compiled and its "
+                + "own tests run against it.");
+    }
+
+    /// <summary>
+    /// A type's name under the chain of types it is nested in, with the arity
+    /// suffix the runtime spells a generic type with removed.
+    /// </summary>
+    /// <remarks>
+    /// The reading yields the identifier a source writes, which carries no
+    /// arity, so leaving it on puts every generic type in the missing set — a
+    /// red on unrelated work rather than a hole, and a gate that reds on
+    /// unrelated work is one the next person weakens.
+    /// </remarks>
+    private static string Nesting(Type type)
+    {
+        var chain = new List<string>();
+
+        for (var current = type; current is not null; current = current.DeclaringType)
+        {
+            chain.Insert(0, Simple(current.Name));
+        }
+
+        return string.Join("+", chain);
+    }
+
+    private static string Simple(string name)
+    {
+        var arity = name.IndexOf('`', StringComparison.Ordinal);
+
+        return arity < 0 ? name : name[..arity];
     }
 
     /// <summary>
@@ -516,6 +583,29 @@ public class EnumAxisOwnershipTests
 
         return false;
     }
+
+    /// <summary>
+    /// Whether the compiler made this member rather than a source declaring it.
+    /// </summary>
+    /// <remarks>
+    /// Two markings, both the runtime's own: the attribute covers backing
+    /// fields, closures, state machines and a record's generated members, and
+    /// the special-name bit covers what a source declares under another name — a
+    /// property's accessors, an operator, a constructor. Chosen by measurement:
+    /// with those two the residual over this assembly is empty, so nothing here
+    /// is excused by hand.
+    /// </remarks>
+    private static bool Synthesized(MemberInfo member) =>
+        member.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
+        || member switch
+        {
+            MethodBase method => method.IsSpecialName,
+            PropertyInfo property => property.IsSpecialName,
+            FieldInfo field => field.IsSpecialName,
+            EventInfo declared => declared.IsSpecialName,
+            Type nested => Synthesized(nested),
+            _ => false,
+        };
 
     /// <summary>
     /// No instance member of <c>System.Enum</c> hands back a member set.

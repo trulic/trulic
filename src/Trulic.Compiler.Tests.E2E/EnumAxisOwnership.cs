@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.Versioning;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -317,78 +319,237 @@ internal static class EnumAxisSurface
     }
 
     /// <summary>
-    /// The preprocessor symbols this project compiles under.
+    /// The preprocessor symbols this project's sources are read under.
     /// </summary>
     /// <remarks>
-    /// <b>Parse options are part of the population, not a formality.</b> The
-    /// default defines no symbols, so a declaration behind <c>#if DEBUG</c> is
-    /// emitted into the real assembly, its own tests run against it, and the
-    /// reading never sees it — a source present, compiled, tested and invisible.
+    /// <b>Parse options are part of the population, not a formality.</b> A symbol
+    /// the reading does not define removes every declaration behind it —
+    /// compiled into the real assembly, run against by its own tests, and
+    /// invisible here.
+    /// </remarks>
+    private static CSharpParseOptions ParseOptions() => new(preprocessorSymbols: Symbols());
+
+    /// <summary>
+    /// The symbols the build defined, read off the assembly it produced.
+    /// </summary>
+    /// <remarks>
+    /// <b>Asked of the built assembly, not written down.</b> The configuration
+    /// and the target framework are the two facts the SDK records into every
+    /// assembly it builds, and between them they decide every symbol the SDK
+    /// itself defines: <c>DEBUG</c> from the first, and the framework ladder from
+    /// the second — sixteen symbols at this target framework, moving with it, and
+    /// no list a person maintains stays right across a retarget.
     /// <para>
-    /// The configuration is taken from where the build put its own generated
-    /// sources, and the symbols follow the SDK's rule for it. That rule is a
-    /// stated assumption rather than a derivation, and it is not the last word:
-    /// <c>EveryTypeTheAssemblyDeclares_IsInTheReading</c> crosses what the
-    /// reading parsed against what the compiler actually produced, so a project
-    /// that sets its own <c>DefineConstants</c> fails there by name instead of
-    /// quietly reading less.
+    /// <b>What this cannot reach, and why it is not reached.</b> A
+    /// <c>DefineConstants</c> entry the project sets itself leaves no trace in
+    /// the assembly. The exact set exists only as <c>$(DefineConstants)</c> after
+    /// the SDK's own targets have added to it, and recording it needs a
+    /// <c>Target</c> in this project's build files — which
+    /// <see cref="DraftProofJob"/> refuses, because a target can assign a
+    /// property while the build runs and that reader does not evaluate one.
+    /// Teaching that reader to admit this particular target would widen a gate to
+    /// reach a case it does not cover, which is the defect these gates exist to
+    /// refuse. So the residue is stated here and held by
+    /// <c>EverythingTheAssemblyDeclares_IsInTheReading</c>, which crosses the
+    /// reading against the built assembly at MEMBER granularity: a symbol this
+    /// misses takes a member out of the reading and that crossing names it.
     /// </para>
     /// </remarks>
-    private static CSharpParseOptions ParseOptions()
+    public static IReadOnlyList<string> Symbols()
     {
-        var segments = GeneratedSources()[0]
-            .Split(Path.DirectorySeparatorChar);
-        var index = Array.LastIndexOf(segments, "obj");
+        var assembly = typeof(EnumAxisSurface).Assembly;
 
-        var configuration = index >= 0 && index + 1 < segments.Length
-            ? segments[index + 1]
-            : throw new InvalidOperationException(
-                "No configuration directory under obj/, so the symbols this project compiles "
-                + "under cannot be read from where its build put its output.");
+        var configuration = assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration
+            ?? throw new InvalidOperationException(
+                "This assembly records no configuration, so whether it was compiled under DEBUG "
+                + "cannot be read back and the reading would lose every declaration behind it.");
 
-        return new CSharpParseOptions(preprocessorSymbols:
-            string.Equals(configuration, "Debug", StringComparison.Ordinal)
-                ? ["DEBUG", "TRACE"]
-                : ["TRACE"]);
+        var framework = assembly.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName
+            ?? throw new InvalidOperationException(
+                "This assembly records no target framework, so the symbols the SDK derives from "
+                + "it cannot be read back and the reading would lose every declaration behind "
+                + "one of them.");
+
+        var symbols = new List<string> { "TRACE" };
+
+        if (string.Equals(configuration, "Debug", StringComparison.Ordinal)) symbols.Add("DEBUG");
+
+        symbols.AddRange(FrameworkSymbols(framework));
+
+        return symbols;
     }
 
     /// <summary>
-    /// Every type the reading's own sources declare, by simple name.
+    /// The symbols the SDK derives from a target framework moniker.
+    /// </summary>
+    /// <remarks>
+    /// The rungs below 5.0 are a closed historical set — those releases shipped
+    /// and no more will be added to them — so listing them is not an enumeration
+    /// that can go short. Everything from 5.0 up is generated from the version
+    /// this assembly was built for, so a retarget carries the ladder with it.
+    /// </remarks>
+    private static IEnumerable<string> FrameworkSymbols(string framework)
+    {
+        var name = new FrameworkName(framework);
+
+        if (!string.Equals(name.Identifier, ".NETCoreApp", StringComparison.Ordinal)) yield break;
+
+        yield return "NETCOREAPP";
+        yield return "NET";
+        yield return $"NET{name.Version.Major}_{name.Version.Minor}";
+
+        foreach (var rung in new[] { "1_0", "1_1", "2_0", "2_1", "2_2", "3_0", "3_1" })
+        {
+            yield return "NETCOREAPP" + rung + "_OR_GREATER";
+        }
+
+        for (var major = 5; major <= name.Version.Major; major++)
+        {
+            yield return $"NET{major}_0_OR_GREATER";
+        }
+    }
+
+    /// <summary>
+    /// Every type the reading's own sources declare, named by its nesting chain.
     /// </summary>
     /// <remarks>
     /// The reading's side of the crossing against the built assembly. A nested
     /// type is a declaration like any other, so the walk is over every
-    /// declaration in the tree rather than the top-level ones.
+    /// declaration in the tree rather than the top-level ones, and the nesting
+    /// chain is the name so that two nested types sharing a simple name stay two
+    /// types.
     /// </remarks>
+    public static IReadOnlySet<string> TypesTheReadingSees() =>
+        Declarations().Types;
+
     /// <summary>
-    /// The namespaces the reading's own sources declare, which bounds the
-    /// crossing against the built assembly.
+    /// Every member the reading's own sources declare, as its type's nesting
+    /// chain and the member's name.
     /// </summary>
     /// <remarks>
-    /// Derived, not written: a test host injects an entry point into the
-    /// assembly and the compiler emits anonymous types, read-only list shims and
-    /// its private implementation details, and every one of those sits in NO
-    /// namespace. What the project writes is under a namespace its own files
-    /// declare, so that set is the boundary and it moves with the sources.
+    /// <b>Types are not the granularity a symbol divergence has.</b> A symbol the
+    /// reading does not define usually removes a METHOD, not a whole type, and a
+    /// crossing over type names is blind to that: both sides list the containing
+    /// type and agree. So the crossing is over members, which is the granularity
+    /// the loss actually has.
+    /// <para>
+    /// A record's positional parameters are members, because the compiler emits a
+    /// property for each; the primary constructor of a non-record type captures
+    /// into a synthesized field instead, which the assembly side excludes by the
+    /// runtime's own marking.
+    /// </para>
     /// </remarks>
-    public static IReadOnlySet<string> NamespacesTheReadingSees() =>
-        Compilation().SyntaxTrees
-            .SelectMany(tree => tree.GetRoot().DescendantNodes()
-                .OfType<BaseNamespaceDeclarationSyntax>())
-            .Select(declaration => declaration.Name.ToString())
-            .ToHashSet(StringComparer.Ordinal);
+    public static IReadOnlySet<string> MembersTheReadingSees() =>
+        Declarations().Members;
 
-    public static IReadOnlySet<string> TypesTheReadingSees() =>
+    /// <summary>
+    /// Whether the reading's own sources declare any type outside a namespace.
+    /// </summary>
+    /// <remarks>
+    /// What makes "outside every namespace" a sound exclusion on the ASSEMBLY
+    /// side: a test host injects an entry point and the compiler emits anonymous
+    /// types, read-only list shims and its private implementation details, all of
+    /// them outside every namespace — and if this project's own sources declare
+    /// nothing there, a type found there did not come from them. Asked of the
+    /// reading rather than assumed, so the exclusion stops being sound loudly.
+    /// </remarks>
+    public static IReadOnlyList<string> TypesTheReadingSeesOutsideANamespace() =>
         Compilation().SyntaxTrees
-            .SelectMany(tree => tree.GetRoot().DescendantNodes())
-            .Select(node => node switch
+            .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
+            .Where(declaration => declaration.Ancestors().OfType<BaseNamespaceDeclarationSyntax>().Any() is false)
+            .Select(declaration => declaration.Identifier.ValueText)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+    private static (IReadOnlySet<string> Types, IReadOnlySet<string> Members)? _declarations;
+
+    private static (IReadOnlySet<string> Types, IReadOnlySet<string> Members) Declarations()
+    {
+        if (_declarations is { } cached) return cached;
+
+        var types = new HashSet<string>(StringComparer.Ordinal);
+        var members = new HashSet<string>(StringComparer.Ordinal);
+
+        void Member(SyntaxNode? owner, string name)
+        {
+            var chain = Chain(owner);
+            if (chain.Length > 0) members.Add(chain + "." + name);
+        }
+
+        foreach (var tree in Compilation().SyntaxTrees)
+        {
+            foreach (var node in tree.GetRoot().DescendantNodes())
             {
-                BaseTypeDeclarationSyntax declaration => declaration.Identifier.ValueText,
-                DelegateDeclarationSyntax declaration => declaration.Identifier.ValueText,
-                _ => null,
-            })
-            .OfType<string>()
-            .ToHashSet(StringComparer.Ordinal);
+                switch (node)
+                {
+                    case BaseTypeDeclarationSyntax declaration:
+                        types.Add(Chain(node));
+                        Member(node.Parent, declaration.Identifier.ValueText);
+
+                        if (declaration is RecordDeclarationSyntax { ParameterList: { } positional })
+                        {
+                            foreach (var parameter in positional.Parameters)
+                            {
+                                Member(node, parameter.Identifier.ValueText);
+                            }
+                        }
+
+                        break;
+
+                    case DelegateDeclarationSyntax declaration:
+                        types.Add(Chain(node.Parent) is { Length: > 0 } outer
+                            ? outer + "+" + declaration.Identifier.ValueText
+                            : declaration.Identifier.ValueText);
+                        Member(node.Parent, declaration.Identifier.ValueText);
+                        break;
+
+                    case MethodDeclarationSyntax declaration:
+                        Member(node.Parent, declaration.Identifier.ValueText);
+                        break;
+
+                    case PropertyDeclarationSyntax declaration:
+                        Member(node.Parent, declaration.Identifier.ValueText);
+                        break;
+
+                    case EventDeclarationSyntax declaration:
+                        Member(node.Parent, declaration.Identifier.ValueText);
+                        break;
+
+                    case EnumMemberDeclarationSyntax declaration:
+                        Member(node.Parent, declaration.Identifier.ValueText);
+                        break;
+
+                    case BaseFieldDeclarationSyntax declaration:
+                        foreach (var variable in declaration.Declaration.Variables)
+                        {
+                            Member(node.Parent, variable.Identifier.ValueText);
+                        }
+
+                        break;
+                }
+            }
+        }
+
+        return (_declarations = (types, members)).Value;
+    }
+
+    /// <summary>
+    /// The chain of type declarations a node sits in, itself included, spelled
+    /// the way <c>Type.Name</c> and <c>Type.DeclaringType</c> spell a nested type
+    /// on the assembly side.
+    /// </summary>
+    private static string Chain(SyntaxNode? scope)
+    {
+        var chain = new List<string>();
+
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current is BaseTypeDeclarationSyntax type) chain.Insert(0, type.Identifier.ValueText);
+        }
+
+        return string.Join("+", chain);
+    }
 
     /// <summary>
     /// The errors binding this project's sources produced. A reading over
