@@ -909,16 +909,20 @@ public class ScalarSlotFitTests
     /// rather than asserted: no other type in the compiler may carry a VOWEL
     /// SET, which is the thing an article rule is made of.
     /// <para>
-    /// Reading the IL rather than method names on purpose. A denylist of names
-    /// is never total — a private copy called <c>Determiner</c> instead of
-    /// <c>Article</c> walks straight past one, which is what an earlier
-    /// version of this gate did.
+    /// A vowel set is recognised by what it CONTAINS, not by its exact
+    /// spelling: any string literal holding every vowel and nothing but
+    /// letters is one, so <c>"AEIOU"</c>, <c>"aeiou"</c>, <c>"AEIOUaeiou"</c>
+    /// and <c>"AaEeIiOoUu"</c> are all caught. Matching literals exactly, or
+    /// matching method names, is a denylist and a denylist is never total.
+    /// </para>
+    /// <para>
+    /// What it does NOT reach: a <c>char[]</c>, a <c>switch</c>, and any
+    /// assembly but the compiler's. Named rather than implied.
     /// </para>
     /// </summary>
     [Fact]
     public void TheArticleRule_HasNoPrivateCopies()
     {
-        var vowels = new[] { "AEIOU", "AEIO", "aeiou", "aeio" };
         var copies = new List<string>();
 
         foreach (var type in typeof(ScalarSlotFit).Assembly.GetTypes())
@@ -935,7 +939,7 @@ public class ScalarSlotFitTests
 
                 foreach (var literal in StringLiteralsIn(il, method.Module))
                 {
-                    if (!vowels.Contains(literal, StringComparer.Ordinal)) continue;
+                    if (!IsAVowelSet(literal)) continue;
                     copies.Add($"{type.Name}.{method.Name} (\"{literal}\")");
                     break;
                 }
@@ -946,6 +950,23 @@ public class ScalarSlotFitTests
             "The article a governed name takes has one owner, `ScalarSlotFit.ArticleFor`. "
             + "These carry a vowel set of their own: " + string.Join(", ", copies)
             + ". Two did, both spelling it \"AEIOU\", which contradicts this rule on `Uuid`.");
+    }
+
+    /// <summary>
+    /// Whether a literal is a VOWEL SET: all letters, and every vowel present.
+    /// Recognising the contents rather than a spelling is what stops the
+    /// obvious variants — case-insensitive, interleaved, reordered — from
+    /// walking past.
+    /// </summary>
+    private static bool IsAVowelSet(string literal)
+    {
+        if (literal.Length is < 5 or > 12) return false;
+        foreach (var c in literal)
+            if (!char.IsLetter(c)) return false;
+        foreach (var vowel in "aeiou")
+            if (literal.IndexOf(vowel) < 0
+                && literal.IndexOf(char.ToUpperInvariant(vowel)) < 0) return false;
+        return true;
     }
 
     /// <summary>

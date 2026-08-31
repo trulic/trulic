@@ -135,6 +135,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   count, the whole-module claims the gate deliberately leaves out, and the
   count of documented rows outside `emit` altogether are each pinned.
 
+### Fixed
+
+- **An `Option` arm's payload binding resolves** (#725). `Some(x)` parses to its
+  own AST node rather than a call over `Some`, and the readers that answer "what
+  does this arm bind" dispatched over call shapes only — so the binder was
+  invisible to all of them. A block-bodied `Some(x) => { … x … }` arm reported
+  `TRULIC2002` for a name the pattern plainly binds; a `Some(x)` shadowing a
+  parameter emitted C# that could not compile (CS0136), the defect the shadow
+  renamer exists to prevent. Five readers now carry the spelling, and
+  `BindingWalkConvergenceTests` crosses every arm-pattern form against each of
+  them.
+
+- **A divisor's type is read where it is bound** (`TRULIC2053`). The zero rule
+  declines a governed non-numeric divisor, because `check b != 0` over one is
+  itself `TRULIC2116` and the program would have no legal repair. It read that
+  type from the function's PARAMETER LIST, so a binder that rebound the name to
+  a numeric payload was invisible: `Some(b) => a / b` over a `b: Uuid` parameter
+  analysed cleanly, emitted, verified GREEN, and threw `DivideByZeroException`
+  at run time. The type is now the one in force at the division, and a fact is
+  no longer credited across a binder shadow — `check b != 0` on a parameter
+  stopped satisfying the guard for an arm binder of the same name.
+
+- **A guard written inside a match arm is read** (`TRULIC2053`). Flow facts are
+  carried by the statement walk, and an arm body reached the analyzer as an
+  evaluated child — so no guard written in an arm had ever been seen, and the
+  rule demanded a remedy its own help text names while ignoring the one the
+  author had written. An arm's `when` clause is now a fact for its body too.
+
+### Changed
+
+- **Diagnostic prose takes the article its type name wants.** `an `Integer``
+  rather than `a `Integer``, across `TRULIC2107`, `TRULIC2111`, `TRULIC2115` and
+  `TRULIC2116`. One owner answers it, enforced by a gate that reads the compiler
+  for any other vowel set.
+
 ### Changed (breaking)
 
 - **`==` / `!=` take identical declared bases** (#789, `TRULIC2116`). The

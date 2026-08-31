@@ -216,6 +216,7 @@
 874-a-pattern-division-needs-a-constant
 874-an-option-arm-binder-shadowing-a-parameter
 874-an-option-arm-payload-keeps-the-outer-type
+874-an-option-payload-feeds-a-nested-match
 874-division-in-an-is-expectation-payload
 874-divisor-in-a-self-taking-function
 881-an-option-payload-fills-a-narrower-slot

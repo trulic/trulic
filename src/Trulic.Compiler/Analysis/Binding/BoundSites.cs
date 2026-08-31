@@ -221,9 +221,8 @@ internal static class BoundSites
                 {
                     // A row's column patterns BIND their payload names for the
                     // row result — read through the same binder reader the arm
-                    // case and the emit-time renamer use. Reported to the sink
-                    // only: row bindings narrow the path here rather than
-                    // entering the typed scope, and that stays unchanged.
+                    // case and the emit-time renamer use, reported to the sink
+                    // AND typed into the row's scope below.
                     if (binders is not null)
                         foreach (var p in row.Patterns)
                             foreach (var bound in ExpressionTypes.ArmBoundNames(p))

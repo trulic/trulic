@@ -2117,10 +2117,13 @@ internal static class UfcsRewriter
         TypeRef? subjectType,
         IReadOnlyDictionary<string, TypeRef> scope)
     {
-        // A pattern whose variant this cannot NAME — `Some(x)` — still BINDS,
-        // and the rule above applies to it too: the names are removed rather
-        // than left carrying an enclosing declaration. Returning here was the
-        // fifth reader of an arm's binders to miss that spelling.
+        // `Some(x)` names no variant, and its payload type is the SUBJECT'S
+        // TYPE ARGUMENT — which this reader holds, because its scope is typed
+        // by `TypeRef` rather than by name. Reading it is what keeps the
+        // enclosing join annotated. Without it the join declines, a nested
+        // match emits a fallback arm for a case that cannot occur, and the
+        // host refuses it (CS8510) —
+        // `probes/874-an-option-payload-feeds-a-nested-match`.
         var variant = MatchArmSubsumption.VariantName(pattern);
 
         var owner = ExpressionTypes.PatternUnionOwner(pattern) ?? subjectType?.Name;
@@ -2152,11 +2155,26 @@ internal static class UfcsRewriter
 
             if (field is not null)
                 armScope[position.Name] = field.Type;
+            else if (OptionPayloadType(pattern, subjectType, position) is { } payloadType)
+                armScope[position.Name] = payloadType;
             else
                 armScope.Remove(position.Name);
         }
         return armScope ?? scope;
     }
+
+    /// <summary>
+    /// The payload type of a <c>Some(x)</c> pattern: the single type argument
+    /// of the <c>Option&lt;T&gt;</c> being matched. Null for every other
+    /// pattern, and for an <c>Option</c> whose argument is not written.
+    /// </summary>
+    private static TypeRef? OptionPayloadType(
+        AstNode pattern, TypeRef? subjectType, ExpressionTypes.ArmBindingPosition position) =>
+        pattern is SomeExpr
+        && position.Positional == 0
+        && subjectType is { Name: "Option", TypeArgs.Count: 1 }
+            ? subjectType.TypeArgs[0]
+            : null;
 
     /// <summary>
     /// The same extension for a decision-table row, whose columns each bind

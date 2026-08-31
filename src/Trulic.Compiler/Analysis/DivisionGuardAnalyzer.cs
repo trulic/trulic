@@ -54,9 +54,8 @@ public static class DivisionGuardAnalyzer
         // The FULL tier. The decline reads each site's TYPED scope, and typing
         // a `let` over a call needs the call-return index — without it the
         // binding drops out, reads as unknown, and the rule demands a guard
-        // that is itself TRULIC2116. The reduced tier was taken while this
-        // read only the syntactic `Binders`, and stopped being safe when that
-        // changed.
+        // that is itself TRULIC2116. The reduced tier cannot answer that, and
+        // the difference is silent.
         var analysis = ModuleAnalysis.Build(module, allModules);
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {

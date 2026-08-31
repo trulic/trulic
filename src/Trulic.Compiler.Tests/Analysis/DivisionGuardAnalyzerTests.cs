@@ -611,9 +611,9 @@ public class DivisionGuardAnalyzerTests
     /// <summary>
     /// A lambda parameter and a decision-table row bind in EXPRESSION
     /// positions, where no statement can be written — so the guard is an `if`
-    /// EXPRESSION, and it is honoured. Recorded because the PR body claimed
-    /// these positions admitted no guard spelling at all, which was false: the
-    /// help text's two remedies are unwritable here, the position is not.
+    /// EXPRESSION, and it is honoured. `TRULIC2053`'s help text names two
+    /// remedies and neither can be written here (#885) — the position admits a
+    /// guard, the advertised spellings do not.
     /// </summary>
     [Theory]
     [InlineData("lambda", """
@@ -690,28 +690,32 @@ public class DivisionGuardAnalyzerTests
     }
 
     /// <summary>
-    /// The walk seeds EVERY parameter, not just <c>self</c>. With an empty
-    /// base scope a `let` cannot be typed at all — not even a trivial alias of
-    /// a parameter — so the binding drops out of the typed scope, reads as
-    /// unknown, and the rule demands a guard. Over a governed non-numeric that
-    /// guard is TRULIC2116, so the program has no legal repair.
+    /// The walk seeds EVERY parameter, not just <c>self</c>. An unannotated
+    /// <c>let</c> takes its type from its initializer, so with an empty base
+    /// scope even a trivial alias of a parameter cannot be typed — the binding
+    /// drops out of the typed scope, reads as unknown, and the rule demands a
+    /// guard. Over a governed non-numeric that guard is TRULIC2116, so the
+    /// program has no legal repair.
+    /// <para>
+    /// One case, not a theory: an ANNOTATED <c>let</c> types itself from the
+    /// annotation and stays green under the seeding change, so a second row
+    /// over it would assert nothing about this mechanism.
+    /// </para>
     /// </summary>
-    [Theory]
-    [InlineData("alias-of-a-parameter", "let b = b;")]
-    [InlineData("annotated", "let b: Uuid = b;")]
-    public void AParameterReboundToItself_KeepsItsDeclaredType(string form, string rebind)
+    [Fact]
+    public void AParameterReboundToItself_KeepsItsDeclaredType()
     {
-        Assert.True(Analyze($$"""
+        Assert.True(Analyze("""
             module Test.Div
             pure F(a: Decimal, b: Uuid): Decimal
             {
-              {{rebind}}
+              let b = b;
               return a / b;
             }
             """).Count == 0,
-            $"The `{form}` rebind holds a `Uuid`, which the zero rule declines. "
-            + "Seeding only `self` leaves the walk unable to type it, and the guard it "
-            + "then demands is itself TRULIC2116.");
+            "The rebind holds a `Uuid`, which the zero rule declines. Seeding only "
+            + "`self` leaves the walk unable to type it, and the guard it then demands "
+            + "is itself TRULIC2116.");
     }
 
     /// <summary>
