@@ -220,7 +220,13 @@ public class EnumAxisOwnershipTests
             .Select(type => (type, members: type.GetEnumNames().ToHashSet(StringComparer.Ordinal)))
             .ToList();
 
-        Assert.NotEmpty(outside);
+        // `NotEmpty` cannot tell "reaches the framework" from "reaches only
+        // this repository", which is the state this rule was in before
+        // forwarded types were read — so the commit that widened the population
+        // reverted with nothing red. DateTimeKind is the pin because it is the
+        // enum this project already crosses as an axis, and because it is
+        // reached ONLY through a forward: System.Runtime declares it nowhere.
+        Assert.Contains(outside, entry => entry.type == typeof(DateTimeKind));
 
         var mirrors = new List<string>();
 
@@ -519,6 +525,43 @@ public class EnumAxisOwnershipTests
         Assert.True(
             stale.Count == 0,
             "These entries name a member System.Type does not declare: " + string.Join(", ", stale));
+
+        // The DISPOSITION half, which the twin table over `System.Enum` has had
+        // since it was written and this one did not: membership was derived
+        // both ways while what each entry SAYS stayed a hand-written column, so
+        // turning `GetEnumValues` from Reads to Ignores removed every
+        // `typeof(X).GetEnumValues()` site with every assertion green.
+        var members = typeof(Type)
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            .Where(method => !method.IsSpecialName)
+            .Where(method => method.Name.Contains(EnumAxisSurface.EnumMarker, StringComparison.Ordinal))
+            .ToList();
+
+        var understated = members
+            .Where(HandsBackTheSet)
+            .Select(method => method.Name)
+            .Distinct(StringComparer.Ordinal)
+            .Where(name => !EnumAxisSurface.RecognizedTypeMembers[name].ReadsTheMemberSet)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            understated.Count == 0,
+            "These members hand back the enum's whole member set and are marked as not reading "
+                + "it: " + string.Join(", ", understated));
+
+        var overstated = EnumAxisSurface.RecognizedTypeMembers
+            .Where(entry => entry.Value.ReadsTheMemberSet)
+            .Select(entry => entry.Key)
+            .Where(name => !members.Any(method =>
+                string.Equals(method.Name, name, StringComparison.Ordinal) && HandsBackTheSet(method)))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            overstated.Count == 0,
+            "These members are marked as reading the member set and no overload of them hands "
+                + "back one: " + string.Join(", ", overstated));
     }
 
     /// <summary>
