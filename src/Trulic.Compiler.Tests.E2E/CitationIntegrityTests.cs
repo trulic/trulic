@@ -955,6 +955,12 @@ public class CitationIntegrityTests
     /// Total by construction — every file gets a value, so a new kind is a new
     /// enum member and never a silent omission.
     /// </summary>
+    [AxisWithNoOwner(
+        "these are the kinds this gate sorts a Markdown file into, and nothing outside it names "
+        + "them: `derived`, `dated record` and `fixture` are judgements about what prose is worth "
+        + "repairing, not properties any tool reports. The set is total by construction — ScopeOf "
+        + "returns one for every file — so what can go wrong is a kind that empties rather than a "
+        + "file that lands nowhere, and EveryMarkdownScope_HasFilesInIt is that check")]
     internal enum MarkdownScope
     {
         Derived,

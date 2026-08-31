@@ -316,6 +316,11 @@ public class WorkflowMutationHonestyTests
     /// did: a shard that dies after uploading looks like one that finished, and
     /// only the matrix verdict separates those.
     /// </summary>
+    [AxisWithNoOwner(
+        "a fault mode is something somebody thought of, and no owner enumerates the ways a shard's "
+        + "artifact can arrive wrong. This is the taxonomy's `cannot generate the input` axis where "
+        + "the catalog belongs to this repository, and docs/testing/mutation-blind-spot-map.md is "
+        + "where that half is recorded")]
     public enum ShardReports
     {
         /// <summary>Every shard uploaded a report with scored mutants in it.</summary>
@@ -367,6 +372,10 @@ public class WorkflowMutationHonestyTests
     /// rewritten text is something nothing below reads: these cells hold that a
     /// run published, not what its output kept.</para>
     /// </summary>
+    [AxisWithNoOwner(
+        "the same answer as ShardReports beside it: these are arrangements of markers somebody "
+        + "thought to try, and the README's own text is not an owner that can be asked which "
+        + "arrangements exist. The values that were ADDED after a defect say so in their own docs")]
     public enum ReadmeMarkers
     {
         /// <summary>Both halves of both pairs are where the aggregate expects them.</summary>
