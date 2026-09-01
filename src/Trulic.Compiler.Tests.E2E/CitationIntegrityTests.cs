@@ -513,8 +513,13 @@ public class CitationIntegrityTests
     /// <para>Both exclusion routes are read: <c>Compile Remove</c> and
     /// <c>DefaultItemExcludes</c>. <see cref="CompiledSet_HonoursEachProjectsExclusions"/>
     /// pins one of each, so dropping either route turns it red.</para>
+    ///
+    /// <para>Exposed because <see cref="EnumAxisSurface"/> asks the same
+    /// question of one project's share of the same files. Two derivations of
+    /// "which source does this repository compile" would answer differently the
+    /// day an exclusion route moved, and the narrower one would go quiet.</para>
     /// </summary>
-    private static IEnumerable<string> CompiledFiles()
+    internal static IEnumerable<string> CompiledFiles()
     {
         foreach (var project in Directory.EnumerateFiles(
             Path.Combine(GoldenFile.RepoRoot(), "src"), "*.csproj", SearchOption.AllDirectories))
@@ -950,6 +955,12 @@ public class CitationIntegrityTests
     /// Total by construction — every file gets a value, so a new kind is a new
     /// enum member and never a silent omission.
     /// </summary>
+    [AxisWithNoOwner(
+        "these are the kinds this gate sorts a Markdown file into, and nothing outside it names "
+        + "them: `derived`, `dated record` and `fixture` are judgements about what prose is worth "
+        + "repairing, not properties any tool reports. The set is total by construction — ScopeOf "
+        + "returns one for every file — so what can go wrong is a kind that empties rather than a "
+        + "file that lands nowhere, and EveryMarkdownScope_HasFilesInIt is that check")]
     internal enum MarkdownScope
     {
         Derived,
