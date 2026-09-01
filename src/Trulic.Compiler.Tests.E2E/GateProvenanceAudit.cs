@@ -358,9 +358,13 @@ internal static class GateProvenanceAudit
                 + "beside ScalarLiteralTextRules rather than read from it. The text corpus below "
                 + "it is openly a sample and its residual is pinned, but the NAME axis is not"),
             ["CivilTemporalArithmeticTests"] = new(
-                NoClaim, "",
-                "refusal and silence cases written out one at a time, because a new "
-                + "non-overridable error gets no evidence from the corpus"),
+                Unowned, "TheSilenceCorpus",
+                "the silence corpus is not written one case at a time. Its rows come from a "
+                + "cross of two arrays the source holds — the civil names against the ordering "
+                + "operators — and nothing crosses either against an owner. The names belong to "
+                + "the scalar vocabulary and the operators to the lexer, so a name or an "
+                + "operator this cross misses is an over-fire of an error the author cannot "
+                + "suppress, and no test can report it"),
             ["CodeGenCompilationTests"] = new(
                 Derived, "MultiModule_FullExamplesCorpus_EmittedCode_Compiles",
                 "the whole examples/ directory is emitted as one compilation, so a module added "
@@ -523,10 +527,12 @@ internal static class GateProvenanceAudit
                 + "defines and the positions each resolver sees are both nameable populations, "
                 + "and neither is crossed, so a fourth spelling never joins the grid"),
             ["IndexRegistryConvergenceTests"] = new(
-                Closed, "EveryIndexField_IsRegistered",
-                "the registry is a table the class keeps, and this test crosses it against the "
-                + "name-keyed fields the audited passes declare. What the discovery cannot see "
-                + "— an index held in a local — is written down beside it"),
+                Unowned, "EveryIndexField_IsRegistered",
+                "the claim rests on two hand-kept axes and only one is crossed. The registry is "
+                + "crossed against the fields the audited passes declare, and the AUDITED PASSES "
+                + "are two types the class names. That owner adds no pass of its own — it "
+                + "answers about members already listed — so a pass that builds an index and is "
+                + "not named here is outside the claim rather than inside and unregistered"),
             ["InvariantSweepTests"] = new(
                 Closed, "DeclarationKindAxis_CoversEveryTypeDeclaringAstKind",
                 "the sweep runs over a fixture table the class keeps, and this test crosses that "

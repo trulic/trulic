@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -50,12 +52,14 @@ public class GateProvenanceAuditTests
         "BoundaryParserEquivalenceTests",
         "CalleeEmitsOwnershipTests",
         "CivilLiteralTextTests",
+        "CivilTemporalArithmeticTests",
         "ConstructMatrixTests",
         "ContextualCapabilityThreadingTests",
         "DurationEmitRuleTests",
         "GeneratedIngressNormalizationTests",
         "HostInstantEmitRuleTests",
         "ImportSpellingE2ETests",
+        "IndexRegistryConvergenceTests",
         "QualifiedHeadSilenceE2ETests",
         "QualifiedRejectingCallE2ETests",
         "QualifiedVariantReferenceE2ETests",
@@ -65,6 +69,13 @@ public class GateProvenanceAuditTests
         "VariantOwnershipRatchetTests",
         "WorkflowCrashDumpTests",
     ];
+
+    /// <summary>
+    /// SHA-256 over <c>key=state</c> for every row, ordered by key, joined by
+    /// newlines. One value, and it duplicates no key.
+    /// </summary>
+    private const string CensusDigest =
+        "a02ca5d0bcf4629f8e81e9411e8f6a2fc97a389e707e020b1cdce6257307f069";
 
     /// <summary>
     /// Every test class has a row, and every row names a test class.
@@ -282,11 +293,21 @@ public class GateProvenanceAuditTests
     /// The census in each state.
     /// </summary>
     /// <remarks>
-    /// The rows are already pinned in both directions, so these numbers cannot
-    /// drift on their own. They are asserted because they are the numbers this
-    /// work reports, and a number nothing re-takes cannot fail —
-    /// AGENTS.md § Testing guidelines, "Cite the test that re-takes a
-    /// measurement".
+    /// The numbers are asserted because they are the numbers this work reports,
+    /// and a number nothing re-takes cannot fail — AGENTS.md § Testing
+    /// guidelines, "Cite the test that re-takes a measurement".
+    /// <para>
+    /// <b>What each of the three assertions over this table carries, and why
+    /// there are three.</b> A count is a SUM, so it says the SHAPE of a change:
+    /// which state gained and which lost. One misjudgement always reddens it.
+    /// A PAIR of judgements moving in opposite directions does not, because the
+    /// sums land where they were. <see cref="UnownedRows"/> names the defect
+    /// state member by member, so a row leaving it costs a by-name deletion.
+    /// <see cref="CensusDigest"/> covers every row's state at once, so no row
+    /// changes state without a stated edit whatever the counts do. The three
+    /// are kept together: the digest cannot say what moved, and the counts and
+    /// the named set cannot say that nothing else did.
+    /// </para>
     /// </remarks>
     [Fact]
     public void TheCensus_IsExactlyThisManyRowsInEachState()
@@ -297,11 +318,11 @@ public class GateProvenanceAuditTests
 
         var expected = new SortedDictionary<GateProvenance, int>
         {
-            [GateProvenance.NoClaim] = 49,
+            [GateProvenance.NoClaim] = 48,
             [GateProvenance.Derived] = 26,
-            [GateProvenance.Closed] = 20,
+            [GateProvenance.Closed] = 19,
             [GateProvenance.StatedUnowned] = 6,
-            [GateProvenance.Unowned] = 20,
+            [GateProvenance.Unowned] = 22,
         };
 
         var actual = new SortedDictionary<GateProvenance, int>();
@@ -310,6 +331,43 @@ public class GateProvenanceAuditTests
         Assert.Equal(expected, actual);
         Assert.Equal(121, GateProvenanceAudit.Rows.Count);
         Assert.Equal(GateProvenanceAudit.Rows.Count, census.Values.Sum());
+    }
+
+    /// <summary>
+    /// The state of every row, ordered by key, as one digest.
+    /// </summary>
+    /// <remarks>
+    /// The counts beside it are a sum, and two judgements moving in opposite
+    /// directions leave every sum where it was. This covers each row's state
+    /// individually without keeping a second copy of the keys, which is what a
+    /// named membership per state would cost — and a duplicate of the table is
+    /// the shape this audit exists to refuse.
+    /// <para>
+    /// Ordered by key rather than by the order the table is written in, so
+    /// moving a row within the literal is not a failure. What fails is a state
+    /// that changed.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void EveryRowsState_IsCoveredByThisDigest()
+    {
+        var canonical = string.Join(
+            '\n',
+            GateProvenanceAudit.Rows
+                .OrderBy(row => row.Key, StringComparer.Ordinal)
+                .Select(row => row.Key + "=" + row.Value.Provenance));
+
+        var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+
+        Assert.True(
+            string.Equals(digest, CensusDigest, StringComparison.Ordinal),
+            "A row's state changed.\n"
+                + "recorded: " + CensusDigest + "\n"
+                + "found:    " + digest
+                + "\nThe counts in TheCensus_IsExactlyThisManyRowsInEachState say the SHAPE of "
+                + "the change, and this says that one happened at all — including the pair that "
+                + "moves two rows in opposite directions and leaves every count where it was. "
+                + "Move the row, then update this constant in the same edit.");
     }
 
     /// <summary>

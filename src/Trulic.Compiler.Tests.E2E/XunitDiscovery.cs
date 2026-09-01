@@ -17,11 +17,24 @@ namespace Trulic.Compiler.Tests.E2E;
 /// the runner itself uses — so the two readings can be crossed instead of one
 /// standing for both.
 /// <para>
-/// <b>What it does not reproduce.</b> The runner passes its own discovery
-/// options; this passes an empty set, so an option that changed WHICH classes
-/// are found would separate the two. No such option exists in the version this
-/// project pins, and the pin is central. Every type named here is public xunit
-/// surface, so a version that moves one fails the BUILD rather than this gate.
+/// <b>What it does not reproduce, measured rather than assumed.</b> The runner
+/// passes its own discovery options and this passes an empty set. Empty is not
+/// "no options": xunit asks for each by name and applies its own default where
+/// the value is absent. It asks for four — <c>SynchronousMessageReporting</c>,
+/// <c>MethodDisplay</c>, <c>MethodDisplayOptions</c> and
+/// <c>PreEnumerateTheories</c>. Only the last changes what discovery yields,
+/// and it changes the number of CASES rather than the set of CLASSES, which is
+/// the side
+/// <c>GateProvenanceAuditTests.TheDerivation_FindsWhatXunitItselfDiscovers</c>
+/// crosses. Two of the four take a string, and a string naming no member of the
+/// enum behind it yields no class at all — which that gate reports, because it
+/// asserts the discovered set is not empty. This repository commits no
+/// <c>xunit.runner.json</c> and no <c>.runsettings</c>, so nothing outside the
+/// runner sets any of them.
+/// </para>
+/// <para>
+/// Every type named here is public xunit surface, so a version that moves one
+/// fails the BUILD rather than this gate.
 /// </para>
 /// </remarks>
 internal static class XunitDiscovery
