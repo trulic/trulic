@@ -214,7 +214,9 @@
 860-a-rejecting-call-rendered-in-place
 860-match-handles-a-rejecting-call
 874-a-nested-option-payload-resolves
+874-a-nested-some-payload-takes-the-variants-type
 874-a-pattern-division-needs-a-constant
+874-a-variant-payload-option-binder-is-typed
 874-an-alias-payload-joins-through-a-match
 874-an-option-arm-binder-shadowing-a-parameter
 874-an-option-arm-payload-keeps-the-outer-type
@@ -224,7 +226,6 @@
 880-a-pattern-minus-needs-a-constant
 880-a-pattern-plus-needs-a-constant
 880-a-pattern-times-needs-a-constant
-881-a-nested-some-payload-is-untyped
 881-an-alias-over-option-is-untyped
 881-an-option-payload-fills-a-narrower-slot
 881-an-option-payload-loses-bare-variant-qualification

@@ -1248,8 +1248,7 @@ public static class ExpressionEmitter
         // analysis accepted (#729). An intrinsic that TAKES an argument is not
         // routed: parenless, it names no complete operation.
         MemberAccessExpr ma when Analysis.IntrinsicMemberCalls.ZeroArgument(ma.MemberName)
-            => TryEmitMemberIntrinsic($"{EmitReceiver(ma.Object)}.{ma.MemberName}", "", [], null)
-               ?? $"{EmitReceiver(ma.Object)}.{ma.MemberName}",
+            => EmitZeroArgumentIntrinsic(ma),
         MemberAccessExpr ma => $"{EmitReceiver(ma.Object)}.{ma.MemberName}",
         IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
         WithExpr with => EmitWith(with),
@@ -2360,6 +2359,18 @@ public static class ExpressionEmitter
     /// rewriter unwraps a constrained alias: `.Value` over an alias-typed
     /// payload.
     /// </summary>
+    /// <summary>
+    /// A zero-argument intrinsic written without parentheses, lowered exactly
+    /// as its call form is. The receiver is emitted ONCE: the intrinsic and
+    /// the passthrough must name the same receiver, and emitting it twice lets
+    /// the two drift apart.
+    /// </summary>
+    private static string EmitZeroArgumentIntrinsic(MemberAccessExpr ma)
+    {
+        var target = $"{EmitReceiver(ma.Object)}.{ma.MemberName}";
+        return TryEmitMemberIntrinsic(target, "", [], null) ?? target;
+    }
+
     private static string EmitReceiver(AstNode receiver) =>
         ReceiverStaysBare(receiver) ? Emit(receiver) : $"({Emit(receiver)})";
 

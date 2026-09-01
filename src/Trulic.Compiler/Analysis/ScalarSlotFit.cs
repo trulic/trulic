@@ -163,10 +163,7 @@ public static class ScalarSlotFit
     /// this answers from a table over the closed vocabulary and DECLINES for
     /// anything else. Null is the decline.
     /// <para>
-    /// Two rules were tried before this and both were wrong, in opposite
-    /// directions, on names outside that vocabulary: vowels minus <c>U</c>
-    /// reads "a Umbrella", and vowels with <c>Uuid</c> excepted reads
-    /// "an User". A caller that can receive a USER-DEFINED name must render a
+    /// A caller that can receive a USER-DEFINED name must therefore render a
     /// phrase that needs no article — see <see cref="Describe"/>.
     /// </para>
     /// </summary>

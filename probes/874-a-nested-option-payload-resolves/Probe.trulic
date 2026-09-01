@@ -5,9 +5,9 @@ module Probe
 // the outer match over a `Boolean` needs no fallback arm.
 //
 // Answering only the TOP level leaves the binder untyped and the emitter adds
-// an arm for a case that cannot occur (CS8510) — the sibling gap recorded at
-// `probes/881-a-nested-some-payload-is-untyped`, where the pattern bottoms out
-// at a variant rather than at a name.
+// an arm for a case that cannot occur (CS8510). The sibling shape, where the
+// pattern bottoms out at a VARIANT rather than at a name, is
+// `probes/874-a-nested-some-payload-takes-the-variants-type`.
 pure Pick(x: Boolean, o: Option<Option<Boolean>>): Integer
   verify "some some" {
     (false, Some(Some(true))) == 1

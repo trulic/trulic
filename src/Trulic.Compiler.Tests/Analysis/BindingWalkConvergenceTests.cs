@@ -178,31 +178,40 @@ public class BindingWalkConvergenceTests
     /// red.
     /// </para>
     /// </summary>
-    public static TheoryData<string, string, string> ArmPatternSpellings()
+    public static TheoryData<string, string, string, string> ArmPatternSpellings()
     {
-        var data = new TheoryData<string, string, string>();
-        // form id, the subject's declared type, the arm pattern
-        data.Add("positional-variant", "Wrapper", "Wrapped(v)");
-        data.Add("named-variant", "Wrapper", "Wrapped { V: v }");
-        data.Add("qualified-variant", "Wrapper", "Wrapper.Wrapped(v)");
-        data.Add("option-some", "Option<Decimal>", "Some(v)");
+        var data = new TheoryData<string, string, string, string>();
+        // form id, the subject's declared type, the arm pattern, the other arm
+        data.Add("positional-variant", "Wrapper", "Wrapped(v)", "Empty");
+        data.Add("named-variant", "Wrapper", "Wrapped { V: v }", "Empty");
+        data.Add("qualified-variant", "Wrapper", "Wrapper.Wrapped(v)", "Empty");
+        data.Add("option-some", "Option<Decimal>", "Some(v)", "None");
+        // NESTED, both ways round. A binder below one layer is bound by the
+        // same readers and typed by walking the pattern and the subject's type
+        // down together; each direction was a live CS8510 until it was
+        // (`probes/874-a-nested-some-payload-takes-the-variants-type`,
+        // `probes/874-a-variant-payload-option-binder-is-typed`).
+        data.Add("variant-under-some", "Option<Wrapper>", "Some(Wrapped(v))", "_");
+        data.Add("some-under-variant", "Boxed", "Holds(Some(v))", "Bare");
         return data;
     }
 
     [Theory]
     [MemberData(nameof(ArmPatternSpellings))]
     public void EveryArmPatternSpelling_BindsItsPayloadWhereBindersAreRead(
-        string form, string subject, string pattern)
+        string form, string subject, string pattern, string other)
     {
-        var other = string.Equals(subject, "Wrapper", StringComparison.Ordinal)
-            ? "Empty"
-            : "None";
         var module = TrulicParser.Parse($$"""
             module Test.ArmBinders
 
             union Wrapper {
               Wrapped(V: Decimal)
               Empty
+            }
+
+            union Boxed {
+              Holds(Inner: Option<Decimal>)
+              Bare
             }
 
             pure Read(w: {{subject}}): Decimal
@@ -246,11 +255,8 @@ public class BindingWalkConvergenceTests
     [Theory]
     [MemberData(nameof(ArmPatternSpellings))]
     public void EveryArmPatternSpelling_RenamesItsBinderWithItsUses(
-        string form, string subject, string pattern)
+        string form, string subject, string pattern, string other)
     {
-        var other = string.Equals(subject, "Wrapper", StringComparison.Ordinal)
-            ? "Empty"
-            : "None";
         // `v` is also a PARAMETER, so the arm binder collides with the emitted
         // method's own C# parameter and the renamer must act.
         var module = TrulicParser.Parse($$"""
@@ -259,6 +265,11 @@ public class BindingWalkConvergenceTests
             union Wrapper {
               Wrapped(V: Decimal)
               Empty
+            }
+
+            union Boxed {
+              Holds(Inner: Option<Decimal>)
+              Bare
             }
 
             pure Read(v: Decimal, w: {{subject}}): Decimal

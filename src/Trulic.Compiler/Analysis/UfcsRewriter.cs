@@ -2155,8 +2155,8 @@ internal static class UfcsRewriter
 
             if (field is not null)
                 armScope[position.Name] = field.Type;
-            else if (OptionPayloadType(pattern, subjectType) is { } payloadType)
-                armScope[position.Name] = payloadType;
+            else if (BinderType(pattern, subjectType, position.Name) is { } nestedType)
+                armScope[position.Name] = nestedType;
             else
                 armScope.Remove(position.Name);
         }
@@ -2164,34 +2164,65 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
-    /// The payload type a <c>Some(…)</c> pattern binds: one <c>Option</c> layer
-    /// peeled per <c>Some</c> layer, so <c>Some(Some(x))</c> over an
-    /// <c>Option&lt;Option&lt;T&gt;&gt;</c> answers <c>T</c>.
+    /// The declared type a NAME takes inside an arm pattern, resolved by
+    /// walking the pattern and the subject's type down together: a variant's
+    /// argument takes that variant's field type, and a <c>Some(…)</c> argument
+    /// takes the option's type argument, at whatever depth the two are nested.
+    /// So <c>Some(Some(x))</c> over an <c>Option&lt;Option&lt;T&gt;&gt;</c>
+    /// answers <c>T</c>, and <c>Holds(Some(x))</c> over a union answers
+    /// <c>Holds</c>'s payload peeled once.
     /// <para>
-    /// Null when the two run out of step — a nested pattern that is not itself
-    /// a <c>Some</c> (<c>Some(Ready(v))</c> binds the VARIANT's payload, not
-    /// the option's), and a subject spelled as an alias over
-    /// <c>Option&lt;T&gt;</c>, whose argument this cannot see. Both are #881,
-    /// each with a probe.
+    /// Null is the DECLINE, and the caller then drops the name rather than
+    /// leaving it carrying an enclosing declaration's type. It is reached where
+    /// the two sides run out of step: a subject spelled as an ALIAS over
+    /// <c>Option&lt;T&gt;</c> hides the argument from this walk, and a subject
+    /// whose type is unknown resolves nothing. Both are #881, each with a probe.
     /// </para>
     /// </summary>
-    private static TypeRef? OptionPayloadType(AstNode pattern, TypeRef? subjectType)
+    private static TypeRef? BinderType(AstNode pattern, TypeRef? type, string name)
     {
-        if (pattern is not SomeExpr) return null;
-
-        var type = subjectType;
-        var inner = pattern;
-        while (inner is SomeExpr some && type is { Name: "Option", TypeArgs.Count: 1 })
+        switch (pattern)
         {
-            type = type.TypeArgs[0];
-            inner = some.Value;
-        }
+            case IdentifierExpr id:
+                return string.Equals(id.Name, name, StringComparison.Ordinal) ? type : null;
 
-        // The peel answers only when the pattern bottoms out at a NAME;
-        // anything else is a sub-pattern with a payload type of its own. Which
-        // name it is need not be checked: a `SomeExpr` binds exactly one, and
-        // the caller's position is derived from the same walk.
-        return inner is IdentifierExpr ? type : null;
+            case SomeExpr some when type is { Name: "Option", TypeArgs.Count: 1 }:
+                return BinderType(some.Value, type.TypeArgs[0], name);
+
+            case CallExpr call when VariantFieldsFor(pattern, type) is { } positional:
+                for (var i = 0; i < call.Arguments.Count && i < positional.Count; i++)
+                    if (BinderType(call.Arguments[i], positional[i].Type, name) is { } found)
+                        return found;
+                return null;
+
+            case ConstructExpr ctor when VariantFieldsFor(pattern, type) is { } named:
+                foreach (var assignment in ctor.Assignments)
+                {
+                    if (assignment is not FieldAssignment { Path.Count: 1 } fa)
+                        continue;
+                    var field = named.FirstOrDefault(
+                        f => string.Equals(f.Name, fa.Path[0], StringComparison.Ordinal));
+                    if (field is not null && BinderType(fa.Value, field.Type, name) is { } found)
+                        return found;
+                }
+                return null;
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// The payload fields of the variant a pattern names, taken from this
+    /// pass's own owner. The union is read off the pattern where it is written
+    /// there (<c>Sig.Ready(v)</c>) and off the subject's type where it is not
+    /// (<c>Ready(v)</c>).
+    /// </summary>
+    private static IReadOnlyList<FieldDecl>? VariantFieldsFor(AstNode pattern, TypeRef? type)
+    {
+        var variant = MatchArmSubsumption.VariantName(pattern);
+        var owner = ExpressionTypes.PatternUnionOwner(pattern) ?? type?.Name;
+        return owner is null || variant is null ? null : LookupVariantFields(owner, variant);
     }
 
     /// <summary>
@@ -2546,14 +2577,17 @@ internal static class UfcsRewriter
             armScope[name] = type ?? UnresolvedArmBindingType;
         }
 
-        // A nested binder (`Holds(Box(r))`) rebinds its name like a top-level
-        // one, but typing it needs the INNER variant's payload, which this
-        // reader does not resolve — bind the sentinel (the honest-refuse
-        // residual: nothing resolves through it, but the name stays a value).
-        void BindNested(AstNode subPattern)
+        // A nested binder (`Holds(Box(r))`, `Holds(Some(x))`) rebinds its name
+        // like a top-level one. Typing it needs the type at the position it
+        // sits in, which is the enclosing field's — so the sub-pattern is
+        // walked down against that field's type. The sentinel is the residual
+        // for what the walk cannot follow: nothing resolves through it, but
+        // the name stays a value, so an absent name never resolves in the
+        // ENCLOSING scope instead.
+        void BindNested(AstNode subPattern, TypeRef? fieldType)
         {
             foreach (var nested in Binding.ExpressionTypes.ArmBoundNames(subPattern))
-                Bind(nested, null);
+                Bind(nested, BinderType(subPattern, fieldType, nested));
         }
 
         switch (pattern)
@@ -2561,10 +2595,11 @@ internal static class UfcsRewriter
             case CallExpr call:
                 for (var i = 0; i < call.Arguments.Count; i++)
                 {
+                    var fieldType = payload is not null && i < payload.Count ? payload[i].Type : null;
                     if (call.Arguments[i] is IdentifierExpr id)
-                        Bind(id.Name, payload is not null && i < payload.Count ? payload[i].Type : null);
+                        Bind(id.Name, fieldType);
                     else
-                        BindNested(call.Arguments[i]);
+                        BindNested(call.Arguments[i], fieldType);
                 }
                 break;
             case ConstructExpr ctor:
@@ -2573,7 +2608,9 @@ internal static class UfcsRewriter
                     if (assignment is FieldAssignment { Path.Count: 1 } fa && fa.Value is IdentifierExpr id)
                         Bind(id.Name, payload?.FirstOrDefault(f => f.Name == fa.Path[0])?.Type);
                     else if (assignment is FieldAssignment nested)
-                        BindNested(nested.Value);
+                        BindNested(nested.Value, nested.Path.Count == 1
+                            ? payload?.FirstOrDefault(f => f.Name == nested.Path[0])?.Type
+                            : null);
                 }
                 break;
             // `Some(x)` is its own node, not a call over `Some`, and this is the
@@ -2588,7 +2625,7 @@ internal static class UfcsRewriter
             // exists to avoid.
             case SomeExpr some:
                 if (some.Value is IdentifierExpr bound) Bind(bound.Name, null);
-                else BindNested(some.Value);
+                else BindNested(some.Value, null);
                 break;
         }
         return armScope;
