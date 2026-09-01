@@ -105,6 +105,12 @@ that decision is judgement and the answer is again an audit table.
 `GateProvenanceAuditTests` holds that table's population against the test
 classes the built assembly declares, in both directions, and asserts the set of
 classes whose claim nothing answers, so that set falls only by a stated edit.
+A row that grades a class against an owner names that owner as a REFERENCE
+rather than in prose, and the gate resolves it and crosses every member of an
+owner that is a set of names against what the row covers or declines: the
+criterion this table applies to other classes, executed against its own rows.
+What is left to judgement, and what a wrong row looks like, is stated beside the
+states.
 
 ### No executable counterpart
 
