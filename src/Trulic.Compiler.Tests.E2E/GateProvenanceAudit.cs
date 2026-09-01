@@ -81,11 +81,13 @@ internal sealed record OutsideScope(string Why, string[] Gates);
 /// <para>
 /// <b>The population is every test class, not every gate.</b> Deciding
 /// mechanically which classes are gates was measured and does not carry the
-/// weight: a strict recognizer over this tree found 47 methods with at least
-/// two false positives while missing whole gate classes, and a loose one found
-/// 400, half of them matching on an exact-count pin alone —
-/// <c>Assert.Equal(2, diagnostics.Count)</c> is indistinguishable from
-/// <c>Assert.Equal(23, written.Count)</c>. So the population is the one set
+/// weight. A strict recognizer over this tree carries false positives and
+/// misses whole gate classes; a loose one is dominated by methods that match on
+/// an exact count alone, and <c>Assert.Equal(2, diagnostics.Count)</c> is
+/// indistinguishable from <c>Assert.Equal(23, written.Count)</c>. A check also
+/// recognises the CLAIM and cannot decide the PROVENANCE: most sites of the
+/// strongest derivation marker in this tree read an enum the test project
+/// declares itself. So the population is the one set
 /// with an owner, and "is this a gate" is a judged state on the row instead.
 /// That also reaches the case a census keyed on ASSERTIONS cannot see: a class
 /// that crosses hand-listed axes and asserts nothing about their membership has
@@ -100,7 +102,7 @@ internal sealed record OutsideScope(string Why, string[] Gates);
 /// <c>InlineData</c> rows, names its own subject once per case and makes no
 /// claim about the set of them, whatever its prose says. That line is judgement
 /// and it decides rows: <see cref="BindingSpaceMatrixTests"/> says it enumerates
-/// a product and writes the product as ten facts, so it is judged
+/// a product and writes the product as separate facts, so it is judged
 /// <see cref="GateProvenance.NoClaim"/> here while its prose claims more. A
 /// coverage claim living only in prose is the taxonomy's "No executable
 /// counterpart" axis, which has its own home.
@@ -260,7 +262,7 @@ internal static class GateProvenanceAudit
                 "the population is every Markdown file under docs/adr/, read from the directory"),
             ["AliasChainCoercionE2ETests"] = new(
                 Unowned, "EveryPositionAndDepth_AnalysesCleanAndCompiles",
-                "the lowered-position axis is three strings inside Grid(). The positions that "
+                "the lowered-position axis is a short array inside Grid(). The positions that "
                 + "coerce belong to ExpressionEmitter.EmitCoerced and nothing asks it, so a "
                 + "fourth coercing position joins the emitter and never joins this grid"),
             ["AliasChainDepthE2ETests"] = new(
@@ -274,7 +276,7 @@ internal static class GateProvenanceAudit
                 "round-trip pins over named fixtures; each asserts the arm one spelling selects"),
             ["AliasVisibilityGridTests"] = new(
                 Unowned, "EveryException_NamesACellTheGridGenerates",
-                "five axes in AliasVisibilityGrid, and the only closure test asks that the "
+                "the axes live in AliasVisibilityGrid, and the only closure test asks that the "
                 + "exceptions are cells the grid generates — the one direction that cannot "
                 + "report an axis going short"),
             ["AmbientZoneDenylistTests"] = new(
@@ -374,9 +376,9 @@ internal static class GateProvenanceAudit
                 "one intrinsic per test, each asserting the value it returns"),
             ["ConstructMatrixTests"] = new(
                 Unowned, "Matrix_MismatchesMatchCommittedBaseline",
-                "the matrix crosses five axes whose values live in MatrixCells, hand-written, "
-                + "and the baseline turnstile holds the CELLS both ways while nothing holds the "
-                + "axis values. A spelling nobody thought of is absent from both sides"),
+                "the axis values live in MatrixCells, hand-written, and the baseline turnstile "
+                + "holds the CELLS both ways while nothing holds the axis values. A spelling "
+                + "nobody thought of is absent from both sides"),
             ["ContextualCapabilityThreadingTests"] = new(
                 Unowned, "EveryCapabilityRelationEmitsItsDeclaredResult",
                 "Cells is the capability-relation axis, hand-kept, and nothing crosses it "
@@ -436,7 +438,7 @@ internal static class GateProvenanceAudit
                 "both polarities of one defect, each on its own module"),
             ["ExplicitTextProjectionTests"] = new(
                 StatedUnowned, "TextProjection_RendersTheSameTextInEveryCulture",
-                "the culture axis is seven names and the reason for each is written at the "
+                "the culture axis is hand-kept and the reason for each name is written at the "
                 + "declaration. No owner enumerates cultures, and the zone axis is crossed by CI "
                 + "rather than in process, which the class says"),
             ["ExpressionEvaluationTests"] = new(
@@ -472,7 +474,7 @@ internal static class GateProvenanceAudit
             ["GeneratedIngressNormalizationTests"] = new(
                 Unowned, "TheCorpus_ProducesEveryIngressShape",
                 "the completeness half is genuinely derived from the shipped corpus, and this "
-                + "one assertion is not: it compares the shape set against three strings that "
+                + "one assertion is not: it compares the shape set against the strings that "
                 + "the reader's own Ingresses() produces, so both sides are the same reading"),
             ["HarnessAltitudeAuditTests"] = new(
                 Derived, "EveryClassThatParsesSource_HasARow",
@@ -498,7 +500,7 @@ internal static class GateProvenanceAudit
                 "over-stripping cases, each pinned by emitted text, build and behaviour"),
             ["ImportSpellingE2ETests"] = new(
                 Unowned, "EverySpellingOfAnImport_AnalysesCleanAndCompiles",
-                "five axes, all hand-kept. The import spellings a language reference section "
+                "the axes are all hand-kept. The import spellings a language reference section "
                 + "defines and the positions each resolver sees are both nameable populations, "
                 + "and neither is crossed, so a fourth spelling never joins the grid"),
             ["IndexRegistryConvergenceTests"] = new(
@@ -642,7 +644,7 @@ internal static class GateProvenanceAudit
                 + "shipped match needs a guard to close it covers whatever is committed"),
             ["TargetTypeResolutionMatrixTests"] = new(
                 Unowned, "TypeShapeAxis_IsADefendedEnumeration",
-                "all three axes are asserted against a second copy of themselves — a string "
+                "every axis is asserted against a second copy of itself — a string "
                 + "array compared against the array the grid crosses, both written in this file. "
                 + "The prose calls the axis defended, which is a false statement about what the "
                 + "assertion's silence means"),
@@ -696,7 +698,7 @@ internal static class GateProvenanceAudit
             ["WorkflowCrashDumpTests"] = new(
                 Unowned, "TheReaderNamesNoSupplierOutsideThatType",
                 "the gate that exists to stop a hand-written supplier population iterates a "
-                + "hand-written member list of three names. Every other population this class "
+                + "hand-written member list. Every other population this class "
                 + "holds is derived, and this one is the reading that says the derivation has "
                 + "the whole set"),
             ["WorkflowDraftGateTests"] = new(
