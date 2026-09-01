@@ -281,9 +281,10 @@ internal static class GateProvenanceAudit
                 + "report an axis going short"),
             ["AmbientZoneDenylistTests"] = new(
                 Unowned, "EveryRoute_IsRefusedByTheIlPredicate",
-                "the route list is written beside AmbientZone.IsRead rather than read from it. "
-                + "That predicate also answers DateTime.Today and DateTimeOffset.Now, which no "
-                + "row carries, so the purity half is not taken over either"),
+                "the route list is written beside AmbientZone.IsRead rather than read from it, "
+                + "and that predicate's own arms are a set reflection can reach. A route the "
+                + "predicate answers can therefore be missing from the sweep, and the purity "
+                + "half is then not taken over it either"),
             ["ArmBindingShadowE2ETests"] = new(
                 NoClaim, "",
                 "nineteen round-trip pins, each over its own fixture function"),
