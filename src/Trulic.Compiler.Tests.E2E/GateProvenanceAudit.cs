@@ -308,10 +308,10 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "boundary-hardening cases, one input shape per test"),
             ["BoundaryParserEquivalenceTests"] = new(
-                NoClaim, "",
-                "a differential against a hand-written reference parser over sample inputs. The "
-                + "population is every boundary input, which no enumeration answers, and the "
-                + "corpus is openly a sample"),
+                Unowned, "GeneratedParser_MatchesHandwrittenReference_AcrossCorpus",
+                "the class states an unqualified equivalence between the generated parser and a "
+                + "reference, and takes it over a corpus the class holds. An input absent from "
+                + "that corpus is an input the equivalence is unproven for, and nothing says so"),
             ["BuiltInNameOwnershipEmitDifferentialTests"] = new(
                 NoClaim, "",
                 "two fixtures differing in one declaration, on the cell two predicates disagree "
@@ -320,9 +320,9 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "three round-trips over one call shape"),
             ["CallSpellingResolutionTests"] = new(
-                NoClaim, "",
-                "three measurements of where an emit-time suppression predicate and the emitter "
-                + "disagree, each on its own module pair"),
+                Derived, "WhereBothOwnersClaimANode_TheEmittedCallNamesTheFunction",
+                "the population is every module under the committed source directories, read "
+                + "recursively from each of them, and the sweep refuses a run that parsed none"),
             ["CalleeEmitsOwnershipTests"] = new(
                 Unowned, "OneEmittingFunctionNeverChangesASameNamedOne",
                 "Cells is the scope-relation axis between a callee and a same-named emitting "
@@ -332,10 +332,11 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "one lowering pinned on one path spelling"),
             ["CheckHostScopeTests"] = new(
-                Derived, "EveryBoundDeclarationKind_HasARejectionCell",
-                "the declaration kinds come from SymbolTable.Register's own IL and the grid's "
-                + "keys are compared against them. The host by claimed-name cross beside it is "
-                + "written as separate facts, so it makes no claim of its own"),
+                Closed, "EveryBoundDeclarationKind_HasARejectionCell",
+                "the grid runs over a spelling table the class keeps, and this test compares its "
+                + "keys against the declaration kinds SymbolTable.Register's own IL dispatches. "
+                + "The host by claimed-name cross beside it is separate facts and claims "
+                + "nothing"),
             ["CitationIntegrityTests"] = new(
                 Derived, "EveryCitedTestTypeExists",
                 "the citations come from every comment-bearing file the repository tracks, and "
@@ -404,12 +405,16 @@ internal static class GateProvenanceAudit
                 "the snippets come from every Markdown file under docs/, and each flagged set is "
                 + "asserted against that population as an exact set rather than by containment"),
             ["DocumentationGenerationTests"] = new(
-                NoClaim, "",
-                "pipeline pins for the living-documentation emitters, one construct per test"),
+                Derived, "AllExamples_EmitJson_WithoutAnalysisErrors",
+                "the population is every module under examples/ and stdlib/, read from those "
+                + "directories and analysed as one set rather than named file by file. A "
+                + "directory that went missing fails loudly; one that went empty would not, "
+                + "which is a vacuity the read does not guard"),
             ["DurationEmitRuleTests"] = new(
-                NoClaim, "",
-                "a differential between the literal rule and the emitted boundary parser over "
-                + "sample texts. The population is every text, which no enumeration answers"),
+                Unowned, "TheBoundaryParser_AcceptsExactlyWhatTheLiteralRuleAccepts",
+                "the claim is that the parser accepts EXACTLY what the rule accepts, taken over "
+                + "a text list the test holds. The population is every text, which no "
+                + "enumeration answers, and the class does not say so"),
             ["EmitsContractTests"] = new(
                 NoClaim, "",
                 "three guarantees about the intents list, each round-tripped on its own program"),
@@ -446,9 +451,10 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "round-trip evaluation pins, one expression form per test"),
             ["ExpressionKindTypingConvergenceTests"] = new(
-                Derived, "EveryExpressionKindTheEmitterLowers_IsTypedOrDeclinedWithAReason",
-                "the expression kinds are read from ExpressionEmitter.Emit's own IL, so teaching "
-                + "the emitter a kind fails this gate until the resolver is taught it too"),
+                Closed, "EveryExpressionKindTheEmitterLowers_IsTypedOrDeclinedWithAReason",
+                "the cells run over a kind table the class keeps, and this test crosses it "
+                + "against the kinds ExpressionEmitter.Emit's own IL lowers, so teaching the "
+                + "emitter a kind fails here until the resolver is taught it too"),
             ["ExpressionPositionMatchE2ETests"] = new(
                 NoClaim, "",
                 "one refusal and its legal twin"),
@@ -469,8 +475,9 @@ internal static class GateProvenanceAudit
                 Derived, "Format_IsIdempotent",
                 "every module under examples/ and stdlib/, read from those directories"),
             ["GateProvenanceAuditTests"] = new(
-                Derived, "EveryTestClass_HasARowAndEveryRowNamesATestClass",
-                "this table's own gate. The population is every test class the built assembly "
+                Closed, "EveryTestClass_HasARowAndEveryRowNamesATestClass",
+                "this table's own gate, and the table is what every other assertion here runs "
+                + "over. This test crosses it against the test classes the built assembly "
                 + "declares, asked of xunit's attribute rather than of a name"),
             ["GeneratedIngressNormalizationTests"] = new(
                 Unowned, "TheCorpus_ProducesEveryIngressShape",
@@ -478,10 +485,11 @@ internal static class GateProvenanceAudit
                 + "one assertion is not: it compares the shape set against the strings that "
                 + "the reader's own Ingresses() produces, so both sides are the same reading"),
             ["HarnessAltitudeAuditTests"] = new(
-                Derived, "EveryClassThatParsesSource_HasARow",
-                "the population is every class in the verification suite referencing a parser "
-                + "facade entry point, with the entry points reflected and the references read "
-                + "from the syntax tree"),
+                Closed, "EveryClassThatParsesSource_HasARow",
+                "the audit's rows are kept in its document, and this test crosses them against "
+                + "every class in the verification suite that references a parser facade entry "
+                + "point, with the entry points reflected and the references read from the "
+                + "syntax tree"),
             ["HiddenBaseUnionChainE2ETests"] = new(
                 NoClaim, "",
                 "one module shape, and what it does downstream"),
@@ -490,8 +498,10 @@ internal static class GateProvenanceAudit
                 "the calls come from the emitted support class's own IL, and the host-kind axis "
                 + "from DateTimeKind, which the BCL owns"),
             ["HostInstantEmitRuleTests"] = new(
-                NoClaim, "",
-                "refusal and silence cases for two rules, each carried to execution"),
+                Unowned, "InstantLiteral_IsRefusedInEveryCoercedPosition",
+                "the coerced-position axis is a table the class holds. The positions that coerce "
+                + "belong to the emitter, which nothing here asks — the same axis and the same "
+                + "gap as AliasChainCoercionE2ETests"),
             ["IfRejectPreconditionE2ETests"] = new(
                 Derived, "Analyzer_IsSilent_OnCanonicalExamplesAndStdlib",
                 "the silence sweep reads every module under the corpus directories rather than "
@@ -505,15 +515,16 @@ internal static class GateProvenanceAudit
                 + "defines and the positions each resolver sees are both nameable populations, "
                 + "and neither is crossed, so a fourth spelling never joins the grid"),
             ["IndexRegistryConvergenceTests"] = new(
-                Derived, "EveryIndexField_IsRegistered",
-                "the indexes are discovered from the audited passes' own field metadata, and "
-                + "what the discovery cannot see — an index held in a local — is written down "
-                + "beside it"),
+                Closed, "EveryIndexField_IsRegistered",
+                "the registry is a table the class keeps, and this test crosses it against the "
+                + "name-keyed fields the audited passes declare. What the discovery cannot see "
+                + "— an index held in a local — is written down beside it"),
             ["InvariantSweepTests"] = new(
-                Derived, "DeclarationKindAxis_CoversEveryTypeDeclaringAstKind",
-                "the declaration-kind axis is crossed against the AST's own declaration types in "
-                + "both directions, and each family's cell count is asserted against the product "
-                + "of its axis lengths"),
+                Closed, "DeclarationKindAxis_CoversEveryTypeDeclaringAstKind",
+                "the sweep runs over a fixture table the class keeps, and this test crosses that "
+                + "table and its exclusions against the AST's own declaration types in both "
+                + "directions. Each family's cell count is asserted against the product of its "
+                + "axis lengths"),
             ["LiteralPatternTypingGridTests"] = new(
                 Closed, "TheGrid_CoversEveryLiteralKindTheParserBuilds",
                 "the literal axis is hand-written and crossed against LiteralKind, and the "
@@ -534,10 +545,10 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "one qualified spelling, its control and its silence case"),
             ["MutationBlindSpotMapTests"] = new(
-                Derived, "MapsOperatorCatalog_IsExactlyTheMutationOpMembers",
-                "every covered block is re-derived from its owner — the operator catalog by "
-                + "reflection, the scope from the config, the triggers and matrix from the "
-                + "workflows — and compared as exact sets"),
+                Closed, "MapsOperatorCatalog_IsExactlyTheMutationOpMembers",
+                "the map's covered blocks are kept in its document, and each is compared as an "
+                + "exact set against its owner — the operator catalog by reflection, the scope "
+                + "from the config, the triggers and matrix from the workflows"),
             ["NestedArmPayloadMatchE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over fixtures chosen so a wrong re-binding changes the answer"),
@@ -546,10 +557,11 @@ internal static class GateProvenanceAudit
                 "the cells are hand-written and the kinds are read from AstWalk.Children's own "
                 + "IL, with every uncrossed kind carrying a reason"),
             ["OperandTypeGridTests"] = new(
-                Derived, "EverySiteTheSlotOwnerWalks_IsCoveredByAPosition",
-                "the name axis is the built-in vocabulary filtered by the scalar ABI, the "
-                + "positions are crossed against the slot owner's own walk read from IL, and "
-                + "each family's size is asserted"),
+                Closed, "EverySiteTheSlotOwnerWalks_IsCoveredByAPosition",
+                "the grid runs over position and feed tables the class keeps, and this test "
+                + "crosses the positions against the slot owner's own walk read from IL. The "
+                + "name axis is the built-in vocabulary filtered by the scalar ABI, and each "
+                + "family's size is asserted"),
             ["OutputValidationInventoryTests"] = new(
                 StatedUnowned, "EveryProducer_IsNamedByARowOrReachedByOneThatIs",
                 "the population is bounded by the producer suffixes a shipped type declares, and "
@@ -575,30 +587,36 @@ internal static class GateProvenanceAudit
                 + "shipping projects' syntax trees, with every decline counted against a census "
                 + "git takes"),
             ["QualifiedCallHeadConvergenceTests"] = new(
-                Derived, "TheHeadKinds_AreExactlyTheDeclarationKindsAModuleCanHold",
-                "the head kinds are derived from the declaration kinds the AST lets a module "
-                + "hold, plus the two heads that are not declarations"),
+                Closed, "TheHeadKinds_AreExactlyTheDeclarationKindsAModuleCanHold",
+                "the fixtures run over a head table the class keeps, and this test compares its "
+                + "keys as an exact set against the declaration kinds the parser produces, plus "
+                + "the two heads that are not declarations"),
             ["QualifiedHeadSilenceE2ETests"] = new(
-                NoClaim, "",
-                "one legal head from every source the resolver consults, written out per case"),
+                Unowned, "LegalQualifiedHeads_ProduceNoDiagnostics",
+                "the corpus carries one legal head from every source the resolver consults, and "
+                + "the sources are a set QualifiedCallHeadConvergenceTests derives. Nothing "
+                + "crosses this corpus against it, so a source it misses is an unswept "
+                + "over-fire of a non-overridable error"),
             ["QualifiedRejectingCallE2ETests"] = new(
                 Unowned, "EveryCallSpelling_EmitsCompilableCSharp",
                 "the import forms and the hosts are hand-kept. A call spelling reaches emit "
                 + "through the rewriter and through the author's own qualifier, and neither "
                 + "route is asked what spellings it can produce"),
             ["QualifiedVariantReferenceE2ETests"] = new(
-                NoClaim, "",
-                "one module exercising each declaration kind that can carry a rejection, with "
-                + "the uncovered spelling named in prose"),
+                Unowned, "QualifiedVariantReference_EmittedCode_Compiles",
+                "the qualifier axis is the import spellings plus the bare form, held as a table "
+                + "here. It is the same axis ImportSpellingE2ETests holds, and neither crosses "
+                + "it against what the resolvers accept"),
             ["QualifierDepthGridTests"] = new(
                 StatedUnowned, "EveryCell_EmitsAndCompiles",
                 "the spellings are hand-kept, and the class names the sub-cube it covers and the "
                 + "combination it does not — depth three or more behind an explicit alias, which "
                 + "cannot be written"),
             ["ReaderSurfaceTests"] = new(
-                Derived, "TheUnpinnedReaders_AreExactlyTheseAndNoMore",
-                "the readers are derived from the shape a disposition table has, over the built "
-                + "assembly, and the unpinned ones are named in both directions"),
+                Closed, "TheUnpinnedReaders_AreExactlyTheseAndNoMore",
+                "the unpinned readers are a table the class keeps, and this test crosses it in "
+                + "both directions against the readers derived from the shape a disposition "
+                + "table has, over the built assembly"),
             ["RowInputTextGateTests"] = new(
                 Derived, "EveryRowKindAFunctionCarries_IsGated",
                 "the row kinds are reflected off the function declaration rather than named, and "
@@ -620,9 +638,10 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "one module shape in which two same-named unions are reachable"),
             ["ScalarEqualityAnalyzerTests"] = new(
-                NoClaim, "",
-                "refusal and silence cases written out as InlineData rows, because a new "
-                + "non-overridable error gets no evidence from the corpus"),
+                Derived, "EqualityAccepts_IsIdentityOfBaseNamesOnly",
+                "the pair axis is every pair of ScalarSlotFit.GovernedNames, crossed against the "
+                + "owner's own answer. The refusal and silence cases beside it are InlineData "
+                + "rows and make no claim of their own"),
             ["ScalarSlotFitTests"] = new(
                 Closed, "TheWrittenSlotTable_IsExactlyWhatTheFitOwnerAccepts",
                 "the written pair table is compared against ScalarSlotFit.AcceptedPairs, and the "
@@ -650,10 +669,11 @@ internal static class GateProvenanceAudit
                 + "The prose calls the axis defended, which is a false statement about what the "
                 + "assertion's silence means"),
             ["TemporalArithmeticGridTests"] = new(
-                Closed, "TheFeedAxis_CoversEveryRouteTheSiblingGridCrosses",
-                "the type axis is the vocabulary filtered by the scalar ABI, the feed axis is "
-                + "crossed against the sibling grid's own feeds, and each family's size is "
-                + "asserted"),
+                Unowned, "Cell_IsEitherDocumentedAndClean_OrRefusedInTrulicVocabulary",
+                "the type axis is derived from the scalar ABI and the feed axis is crossed "
+                + "against the sibling grid, but the OPERATOR axis is a table the class holds. "
+                + "The operators the language has belong to the lexer, which nothing here asks, "
+                + "so an operator it misses is a temporal combination the grid never refuses"),
             ["TemporalMemberTableTests"] = new(
                 Closed, "TheExpectations_CoverTheTableExactly",
                 "the expectations are hand-written and compared as an exact set against "
@@ -671,9 +691,10 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "four emit sites, each pinned by emitted text and by execution"),
             ["UnfalsifiableSurfaceTaxonomyTests"] = new(
-                Derived, "EveryTestingDocument_IsTheHomeOfExactlyOneAxis",
-                "the homes are crossed against the docs/testing/ directory in both directions, "
-                + "and every sentence counting axes is found in the prose rather than listed"),
+                Closed, "EveryTestingDocument_IsTheHomeOfExactlyOneAxis",
+                "the axis table is kept in the taxonomy, and this test crosses its homes against "
+                + "the docs/testing/ directory in both directions. Every sentence counting axes "
+                + "is found in the prose rather than listed"),
             ["UnionPayloadDestructuringE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over one snapshot fixture"),
@@ -681,10 +702,11 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "the pipeline tier for two diagnostics, one program per claim"),
             ["VariantOwnershipRatchetTests"] = new(
-                Closed, "VariantIndexBuilders_AreExactlyTheAllowListedSites",
-                "the sites are counted by a textual sweep over the scanned projects and compared "
-                + "against the allow list exactly, so the list ratchets down and a new site "
-                + "fails"),
+                Unowned, "VariantIndexBuilders_AreExactlyTheAllowListedSites",
+                "the allow list is crossed against a textual sweep, and the sweep's own "
+                + "population is four project paths the class holds. Other shipping projects "
+                + "are outside it, so a re-derivation added in one of those is unfrozen and "
+                + "nothing says which projects are unread"),
             ["VariantValueLetTypingE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins for one typing route, with its silence cases"),
@@ -724,8 +746,9 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "projection and component cases taken to execution, one per test"),
             ["ZoneSurfaceRefusalTests"] = new(
-                Derived, "TheDeclarationAxis_ReadsTheSwitchThatBindsATypeName",
-                "the declaration axis is read from the switch that binds a type name, and the "
-                + "covered spellings are parsed rather than listed"),
+                Closed, "TheDeclarationAxis_ReadsTheSwitchThatBindsATypeName",
+                "the sweep runs over a spelling table the class keeps, and this test crosses the "
+                + "declarations those spellings parse to against the kinds the type-name binder "
+                + "recognises"),
         };
 }

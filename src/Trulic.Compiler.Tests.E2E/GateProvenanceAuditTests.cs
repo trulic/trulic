@@ -47,15 +47,22 @@ public class GateProvenanceAuditTests
         "AliasChainCoercionE2ETests",
         "AliasVisibilityGridTests",
         "AmbientZoneDenylistTests",
+        "BoundaryParserEquivalenceTests",
         "CalleeEmitsOwnershipTests",
         "CivilLiteralTextTests",
         "ConstructMatrixTests",
         "ContextualCapabilityThreadingTests",
+        "DurationEmitRuleTests",
         "GeneratedIngressNormalizationTests",
+        "HostInstantEmitRuleTests",
         "ImportSpellingE2ETests",
+        "QualifiedHeadSilenceE2ETests",
         "QualifiedRejectingCallE2ETests",
+        "QualifiedVariantReferenceE2ETests",
         "TargetTypeResolutionMatrixTests",
+        "TemporalArithmeticGridTests",
         "TransitionFieldPathTests",
+        "VariantOwnershipRatchetTests",
         "WorkflowCrashDumpTests",
     ];
 
@@ -249,11 +256,11 @@ public class GateProvenanceAuditTests
 
         var expected = new SortedDictionary<GateProvenance, int>
         {
-            [GateProvenance.NoClaim] = 57,
-            [GateProvenance.Derived] = 35,
-            [GateProvenance.Closed] = 10,
+            [GateProvenance.NoClaim] = 49,
+            [GateProvenance.Derived] = 26,
+            [GateProvenance.Closed] = 20,
             [GateProvenance.StatedUnowned] = 6,
-            [GateProvenance.Unowned] = 13,
+            [GateProvenance.Unowned] = 20,
         };
 
         var actual = new SortedDictionary<GateProvenance, int>();

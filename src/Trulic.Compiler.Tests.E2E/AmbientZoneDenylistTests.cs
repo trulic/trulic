@@ -99,10 +99,10 @@ public class AmbientZoneDenylistTests : IDisposable
     private sealed record Route(string Name, MethodBase Member, string Body);
 
     /// <summary>
-    /// The seven routes. Six are named symbols the denylist carries; the
-    /// seventh is the PROMOTION of a zone-less value to an instant, which the
-    /// gate owns in tier 2b because the denylist can express neither of its two
-    /// spellings.
+    /// Every route to the machine's zone. Each row names a symbol the denylist
+    /// carries, except the last two: those spell one route — the PROMOTION of a
+    /// zone-less value to an instant — which the gate owns in tier 2b because
+    /// the denylist can express neither spelling.
     /// </summary>
     private static readonly Route[] All =
     [
