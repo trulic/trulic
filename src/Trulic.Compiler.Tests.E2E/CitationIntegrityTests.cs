@@ -295,10 +295,15 @@ public class CitationIntegrityTests
     /// </summary>
     private static Dictionary<string, HashSet<string>> NumberedDocuments()
     {
+        // The corpus comes from AuthoredMarkdown rather than from a walk written
+        // out again here. A fourth answer to "which documents are ours" is not
+        // free: OwningDocument resolves a citation's owner only when exactly ONE
+        // document matches the name beside it, so a second copy of a document in
+        // the working directory makes that count two, drops the resolution to
+        // the file the citation sits in, and reports every cross-document
+        // citation in it as rot.
         var documents = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        foreach (var path in Directory
-                     .EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories)
-                     .Where(InScope)
+        foreach (var path in AuthoredMarkdown()
                      .Where(p => !p.EndsWith("CHANGELOG.md", StringComparison.Ordinal)))
         {
             var sections = SectionsDeclaredBy(path);
