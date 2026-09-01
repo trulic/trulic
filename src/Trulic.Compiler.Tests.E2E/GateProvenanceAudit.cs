@@ -260,12 +260,13 @@ internal sealed record OutsideScope(string Why, string[] Gates);
 /// which read exactly like a row crossing a real owner.
 /// </para>
 /// <para>
-/// The wider hole is the state that claims no owner.
-/// <see cref="GateProvenance.NoClaim"/> is asked for none, so a row moved into
-/// it leaves every gate above except the population and the census, and nothing
-/// outside a reader's judgement says the class does make a claim. That is where
-/// a wrong row is cheapest to write and hardest to see, and naming it here buys
-/// no protection against one written today. The owners that resolve but are not
+/// The wider hole is the state that claims no owner, and it is a row WRITTEN
+/// into that state rather than one MOVED there. Moving one reddens three gates
+/// — the census, the digest and the owner census. Writing one is read by
+/// nothing above the population: <see cref="GateProvenance.NoClaim"/> is asked
+/// for no owner, and nothing outside a reader's judgement says the class does
+/// make a claim. That is where a wrong row is cheapest to write and hardest to
+/// see, and naming it here buys no protection against one written today. The owners that resolve but are not
 /// READ are counted rather than implied, by
 /// <see cref="GateProvenanceAuditTests.TheOwnersThisGateDoesNotRead_AreExactlyThisMany"/>:
 /// for those rows the criterion is still applied by a person.
@@ -507,14 +508,19 @@ internal static class GateProvenanceAudit
                 Owner.Resolving("Trulic.Compiler.Analysis.SymbolTable", "Register")),
             ["CitationIntegrityTests"] = new(
                 Derived, "EveryCitedTestTypeExists",
-                "the file set is git's. TrackedFiles asks ls-files, so no list this class writes "
-                + "decides which files carry a citation, and a rotted citation in a file nobody "
-                + "thought of still reddens this gate. What the class still writes is a "
-                + "SUBTRACTION — five path markers and a dated-record suffix, each with its "
-                + "reason — which can only hide a citation in prose the repository does not "
-                + "author. It was an extension list that decided INCLUSION, and a citation in "
-                + "any file outside it could redden nothing; that list is deleted rather than "
-                + "lengthened",
+                "the claim reads TWO populations and git decides membership in both. "
+                + "TrackedFiles asks ls-files for the source half; AuthoredMarkdown resolves "
+                + "the prose half against TrackedMarkdown, so a file the walk finds and the "
+                + "repository does not have is not prose this gate reads. It was an extension "
+                + "list that decided INCLUSION for the source half, and a citation outside it "
+                + "could redden nothing; that list is deleted rather than lengthened. What the "
+                + "class still writes is a SUBTRACTION, and it does NOT stop at prose the "
+                + "repository fails to author: a dated record is authored, is tracked, carries "
+                + "citations today, and is excluded by name because a record of what was true "
+                + "on one day gets an excuse a live design surface does not. That is a stated "
+                + "decision a reader can disagree with, not an axis nobody answers. This row "
+                + "names ONE owner and the claim has two, which is this table's own limit and "
+                + "not a property of the class",
                 Owner.Resolving(
                     "Trulic.Compiler.Tests.E2E.CitationIntegrityTests", "TrackedFiles")),
             ["CivilConversionE2ETests"] = new(

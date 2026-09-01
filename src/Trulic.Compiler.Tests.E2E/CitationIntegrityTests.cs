@@ -745,16 +745,40 @@ public class CitationIntegrityTests
         CommentsInSource().Concat(LinesInMarkdown());
 
     /// <summary>
-    /// Every Markdown file this repository AUTHORS. Exposed because a second
-    /// prose gate reads the same corpus (<see cref="ProseSeverityClaimTests"/>):
-    /// re-deriving the scope there would give two answers to "which prose is
-    /// ours", and the narrower one would go quiet without saying so.
-    /// <see cref="InScope"/> is the one answer.
+    /// Every Markdown file this repository AUTHORS: a file the repository
+    /// TRACKS, scoped by <see cref="InScope"/>. What the citation gate reads as
+    /// prose.
     /// </summary>
-    internal static IEnumerable<string> AuthoredMarkdown() =>
-        Directory
+    /// <remarks>
+    /// <b>Membership is git's, and the walk only finds candidates.</b> A walk
+    /// alone answers "what is on this disk", which is not the same question: a
+    /// nested checkout, a stray copy, an editor's backup are all prose to a walk
+    /// and none of them is prose this repository has. Such a file reddened this
+    /// gate for citations nobody here can repair.
+    /// <para>
+    /// This is <see cref="TestingDocuments.All"/>'s move, applied to the one
+    /// consumer that had not taken it. Three readers in this assembly ask which
+    /// documents are ours; that one and
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
+    /// already resolve it against <see cref="TrackedMarkdown"/>.
+    /// </para>
+    /// <para>
+    /// This is NOT the walk a prose gate measures its own narrowing against.
+    /// That is <see cref="AllMarkdown"/>, which is filtered by nothing and has
+    /// no caller here — a <c>.Where</c> added THERE moves one side of a census
+    /// and reddens it. This method has one caller,
+    /// <see cref="LinesInMarkdown"/>, so a narrowing here cannot reach that sum.
+    /// </para>
+    /// </remarks>
+    internal static IEnumerable<string> AuthoredMarkdown()
+    {
+        var tracked = TrackedMarkdown();
+
+        return Directory
             .EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories)
+            .Where(path => tracked.Contains(Path.GetFullPath(path)))
             .Where(InScope);
+    }
 
     /// <summary>
     /// Every Markdown file the working directory holds, filtered by nothing.
