@@ -140,6 +140,47 @@ public class GateProvenanceAuditTests
     }
 
     /// <summary>
+    /// The derivation and xunit's own discovery find the same classes.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="GateProvenanceAudit.TestClasses"/> reads an attribute and
+    /// infers what xunit does with it. The inference is the whole population,
+    /// so the case it cannot report is a class the RUNNER drops: a fact whose
+    /// discoverer yields nothing takes its assertion out of the run instead of
+    /// failing it, and a suite that drops a test reports the same green as a
+    /// suite that passes it. So the runner is asked, and the two readings are
+    /// crossed in both directions.
+    /// <para>
+    /// The reverse direction is load-bearing too: a class xunit discovers and
+    /// this reading misses has no row, and the audit would then say nothing
+    /// about a gate that is running.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void TheDerivation_FindsWhatXunitItselfDiscovers()
+    {
+        var byXunit = XunitDiscovery.TestClassNames(typeof(GateProvenanceAuditTests).Assembly);
+
+        var byReflection = GateProvenanceAudit.TestClasses()
+            .Select(type => type.FullName ?? type.Name)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(byXunit);
+
+        var dropped = byXunit.Except(byReflection, StringComparer.Ordinal).ToList();
+        var phantom = byReflection.Except(byXunit, StringComparer.Ordinal).ToList();
+
+        Assert.True(
+            dropped.Count == 0 && phantom.Count == 0,
+            "This audit's population and the set xunit runs have diverged.\n"
+                + "xunit runs, no row: " + string.Join(", ", dropped) + "\n"
+                + "has a row, xunit does not run: " + string.Join(", ", phantom)
+                + "\nA class in the second list is judged here and never executes, which is the "
+                + "shape this audit exists to refuse.");
+    }
+
+    /// <summary>
     /// Every judged row names a test that exists and carries a fact.
     /// </summary>
     /// <remarks>

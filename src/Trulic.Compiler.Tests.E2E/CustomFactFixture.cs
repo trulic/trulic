@@ -37,9 +37,10 @@ public class CustomFactFixture
     /// while it had stopped separating anything. Both halves fail here instead.
     /// <para>
     /// That this method RUNS is the other half, and it is not asserted from
-    /// inside: xunit selected it by the same question the derivation asks, so a
-    /// subclassed fact xunit did not treat as a test would take this assertion
-    /// out of the run rather than fail it.
+    /// inside — an assertion that leaves the run cannot fail. It is asserted
+    /// from outside instead, by
+    /// <see cref="GateProvenanceAuditTests.TheDerivation_FindsWhatXunitItselfDiscovers"/>,
+    /// which asks xunit's own discovery rather than this reading of it.
     /// </para>
     /// </remarks>
     [CustomFact]
