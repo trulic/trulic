@@ -68,6 +68,7 @@ public class GateProvenanceAuditTests
         "TransitionFieldPathTests",
         "VariantOwnershipRatchetTests",
         "WorkflowCrashDumpTests",
+        "ZoneSurfaceRefusalTests",
     ];
 
     /// <summary>
@@ -75,7 +76,7 @@ public class GateProvenanceAuditTests
     /// newlines. One value, and it duplicates no key.
     /// </summary>
     private const string CensusDigest =
-        "a02ca5d0bcf4629f8e81e9411e8f6a2fc97a389e707e020b1cdce6257307f069";
+        "728a4f1ee1a848fdb09487a98d44610bde67c9a58888e02eb1ff0ffcb765a04d";
 
     /// <summary>
     /// Every test class has a row, and every row names a test class.
@@ -297,8 +298,11 @@ public class GateProvenanceAuditTests
     /// and a number nothing re-takes cannot fail — AGENTS.md § Testing
     /// guidelines, "Cite the test that re-takes a measurement".
     /// <para>
-    /// <b>What each of the three assertions over this table carries, and why
-    /// there are three.</b> A count is a SUM, so it says the SHAPE of a change:
+    /// <b>What each of the three assertions over this table's STATES carries,
+    /// and why there are three.</b> They cover the state of every row and
+    /// nothing else about a row — a reason rewritten, or a claim re-pointed at
+    /// another test, passes all three. A count is a SUM, so it says the SHAPE
+    /// of a change:
     /// which state gained and which lost. One misjudgement always reddens it.
     /// A PAIR of judgements moving in opposite directions does not, because the
     /// sums land where they were. <see cref="UnownedRows"/> names the defect
@@ -320,9 +324,9 @@ public class GateProvenanceAuditTests
         {
             [GateProvenance.NoClaim] = 48,
             [GateProvenance.Derived] = 26,
-            [GateProvenance.Closed] = 19,
-            [GateProvenance.StatedUnowned] = 6,
-            [GateProvenance.Unowned] = 22,
+            [GateProvenance.Closed] = 17,
+            [GateProvenance.StatedUnowned] = 7,
+            [GateProvenance.Unowned] = 23,
         };
 
         var actual = new SortedDictionary<GateProvenance, int>();
@@ -361,13 +365,15 @@ public class GateProvenanceAuditTests
 
         Assert.True(
             string.Equals(digest, CensusDigest, StringComparison.Ordinal),
-            "A row's state changed.\n"
-                + "recorded: " + CensusDigest + "\n"
-                + "found:    " + digest
-                + "\nThe counts in TheCensus_IsExactlyThisManyRowsInEachState say the SHAPE of "
-                + "the change, and this says that one happened at all — including the pair that "
-                + "moves two rows in opposite directions and leaves every count where it was. "
-                + "Move the row, then update this constant in the same edit.");
+            "A row's state changed. This assertion cannot say which row, so read the diff "
+                + "of GateProvenanceAudit.Rows in the change you are making: the moved row is "
+                + "the one whose first argument is not the one it was.\n"
+                + "The counts in " + nameof(TheCensus_IsExactlyThisManyRowsInEachState) + " say "
+                + "the SHAPE of the change where they moved at all; this fires even when they "
+                + "did not, which is a pair of rows moving in opposite directions. Move the row, "
+                + "then recompute this constant in the same edit — it is SHA-256 over "
+                + "\"<key>=<state>\" for every row, ordered by key, joined by newlines.\n"
+                + "found: " + digest);
     }
 
     /// <summary>

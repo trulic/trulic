@@ -38,14 +38,25 @@ internal enum GateProvenance
     Closed,
 
     /// <summary>
-    /// The population is hand-kept, no owner answers it, and the reason is
-    /// written where a reader meets it.
+    /// The population is hand-kept, nothing crosses it, and the class says so
+    /// where a reader meets it — that the set is not derived, and what a member
+    /// missing from it costs.
     /// </summary>
+    /// <remarks>
+    /// <b>The line against <see cref="Unowned"/> is what the class SAYS, not
+    /// whether an owner could be reached.</b> Almost any axis has an owner
+    /// somebody could write a derivation for, so reading this state as "no
+    /// owner is reachable" empties it and leaves one state for two different
+    /// things. What separates them is whether a reader meets the limit: a class
+    /// that explains one EXCLUSION has not stated its set is hand-kept, and a
+    /// class that says the set is not derived and what a fourth member would
+    /// cost has.
+    /// </remarks>
     StatedUnowned,
 
     /// <summary>
-    /// The population is hand-kept, nothing outside it answers, and nothing
-    /// says so. This is a known defect rather than an accepted limit.
+    /// The population is hand-kept, nothing crosses it, and nothing says so.
+    /// This is a known defect rather than an accepted limit.
     /// </summary>
     Unowned,
 }
@@ -497,11 +508,13 @@ internal static class GateProvenanceAudit
                 + "one assertion is not: it compares the shape set against the strings that "
                 + "the reader's own Ingresses() produces, so both sides are the same reading"),
             ["HarnessAltitudeAuditTests"] = new(
-                Closed, "EveryClassThatParsesSource_HasARow",
-                "the audit's rows are kept in its document, and this test crosses them against "
-                + "every class in the verification suite that references a parser facade entry "
-                + "point, with the entry points reflected and the references read from the "
-                + "syntax tree"),
+                StatedUnowned, "EveryAnalysisEntryPoint_RunsTheAnalyzerItStandsFor",
+                "the row population is genuinely closed — the document's rows against a census "
+                + "of the verification suite, with the entry points reflected. A SECOND claim is "
+                + "not: the analysis signal every row carries is computed from three driver "
+                + "names the class keeps, and this test walks those three rather than asking "
+                + "what drives analysis. It reports a listed name gone stale and never a driver "
+                + "unlisted, and the class writes that down beside the names"),
             ["HiddenBaseUnionChainE2ETests"] = new(
                 NoClaim, "",
                 "one module shape, and what it does downstream"),
@@ -760,9 +773,11 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "projection and component cases taken to execution, one per test"),
             ["ZoneSurfaceRefusalTests"] = new(
-                Closed, "TheDeclarationAxis_ReadsTheSwitchThatBindsATypeName",
-                "the sweep runs over a spelling table the class keeps, and this test crosses the "
-                + "declarations those spellings parse to against the kinds the type-name binder "
-                + "recognises"),
+                Unowned, "TheDeclarationAxis_ReadsTheSwitchThatBindsATypeName",
+                "the binder is asked, and it is asked about a module the class wrote. The kinds "
+                + "it recognises are read from one hand-written fixture, so the owner adds no "
+                + "kind of its own and a declaration kind absent from that fixture is outside "
+                + "the claim rather than inside and uncovered. The AST answers this question, "
+                + "and InvariantSweepTests asks it that way in this same assembly"),
         };
 }
