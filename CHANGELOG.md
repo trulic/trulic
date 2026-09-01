@@ -167,10 +167,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Diagnostic prose takes the article its type name wants.** `an `Integer``
-  rather than `a `Integer``, across `TRULIC2107`, `TRULIC2111`, `TRULIC2115` and
-  `TRULIC2116`. One owner answers it, enforced by a gate that refuses
-  any other method in the compiler that chooses between `a` and `an`.
+- **Diagnostic prose takes the article its type name wants.** ``an `Integer` ``
+  rather than ``a `Integer` ``, across `TRULIC2107`, `TRULIC2111`, `TRULIC2115`
+  and `TRULIC2116`. One owner answers it, enforced by a gate that refuses any
+  other method in the compiler that chooses between "a" and "an".
+- **`TRULIC2116` no longer offers a slot remedy.** An equality admits none of
+  the numeric widenings a slot admits, so the shared remedy stated the
+  containment backwards for the pairs a slot accepts and offered to widen a
+  slot that is not there. The equality now has its own.
 
 ### Changed (breaking)
 

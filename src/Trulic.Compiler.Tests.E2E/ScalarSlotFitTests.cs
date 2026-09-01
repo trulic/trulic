@@ -877,12 +877,11 @@ public class ScalarSlotFitTests
     /// fragment, across every rule that names a governed type in prose.
     /// <c>TRULIC2115</c> builds one sentence from a lead-in and
     /// <see cref="ScalarSlotFit.Remedy"/>, and a gate reading only the second
-    /// cannot see the first disagreeing with it inside the same sentence —
-    /// which is how one shipped saying "a `Integer` … an `Integer`".
+    /// cannot see the first disagree with it inside the same sentence.
     /// <para>
-    /// The temporal rules are here because they had their own copies of the
-    /// vowel set, spelled <c>"AEIOU"</c>, so the same compiler printed both
-    /// "an `Uuid`" and "a `Uuid`".
+    /// The temporal rules are swept too: they render the same names through
+    /// their own prose, so a gate over one rule leaves the rest free to print
+    /// a different article for the same name.
     /// </para>
     /// </summary>
     [Fact]
@@ -916,11 +915,11 @@ public class ScalarSlotFitTests
     /// <summary>
     /// The rule DECLINES for a name outside the built-in vocabulary, and the
     /// prose then takes its article from "value" rather than guessing one.
-    /// English pronunciation is not derivable from spelling — <c>Uuid</c>
-    /// begins "you" and <c>Umbrella</c> does not — and the user-defined set is
-    /// open, so no rule over letters is right for all of it. Two were tried
-    /// and each was wrong in the opposite direction: vowels minus <c>U</c>
-    /// reads "a Umbrella", vowels with <c>Uuid</c> excepted reads "an User".
+    /// The article follows the first SOUND, and spelling does not determine
+    /// sound: <c>Uuid</c> begins "you" and <c>Umbrella</c> does not, while
+    /// <c>User</c> and <c>Euro</c> disagree with their own first letters. The
+    /// user-defined name set is open, so no rule over letters is right for all
+    /// of it and the answer is declined rather than guessed.
     /// </summary>
     [Theory]
     [InlineData("User")]
@@ -957,13 +956,11 @@ public class ScalarSlotFitTests
     /// rather than asserted: no other method in the compiler may PRODUCE both
     /// articles.
     /// <para>
-    /// Choosing between <c>a</c> and <c>an</c> is what an article rule IS,
-    /// whatever it is called and however it decides — a vowel string, a
-    /// <c>char[]</c>, a <c>switch</c>, a lookup. Two earlier versions of this
-    /// gate keyed on something narrower and were walked past by the obvious
-    /// alternative: one matched the method's NAME, and one matched a set of
-    /// vowel-string SPELLINGS that did not include the four-letter one this
-    /// rule's own owner uses.
+    /// It keys on PRODUCING both words, because that is what an article rule
+    /// is, whatever it is called and however it decides — a vowel string, a
+    /// <c>char[]</c>, a <c>switch</c>, a lookup. Anything narrower (the
+    /// method's name, a set of vowel-string spellings) is a denylist, and one
+    /// is walked past by the next spelling someone reaches for.
     /// </para>
     /// <para>
     /// BEST EFFORT, and the limits are real: a copy that BUILDS <c>"an"</c>
@@ -984,7 +981,6 @@ public class ScalarSlotFitTests
 
         foreach (var type in typeof(ScalarSlotFit).Assembly.GetTypes())
         {
-            if (type == typeof(ScalarSlotFit)) continue;
             foreach (var method in type.GetMethods(
                 BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static
                 | BindingFlags.Instance | BindingFlags.DeclaredOnly))
@@ -993,6 +989,13 @@ public class ScalarSlotFitTests
                 if (body is null) continue;
                 var il = body.GetILAsByteArray();
                 if (il is null) continue;
+
+                // The owner itself is the one exemption, and it is exempted by
+                // NAME rather than by containing type: a second copy added
+                // beside it, on the very type that claims to own the answer,
+                // is the copy this is most likely to be walked past by.
+                if (type == typeof(ScalarSlotFit) && method.Name == nameof(ScalarSlotFit.ArticleFor))
+                    continue;
 
                 var literals = new HashSet<string>(
                     StringLiteralsIn(il, method.Module), StringComparer.Ordinal);

@@ -126,7 +126,7 @@ public static class ScalarSlotFit
         _ when WidthRank(valueBase) is not null && WidthRank(slotBase) is not null =>
             $"{Describe(valueBase)} holds values {Describe(slotBase)} cannot. "
             + "Narrowing is never implicit "
-            + $"here — declare the value {Describe(slotBase)} (a `let` takes an annotation), or widen "
+            + $"here — declare the value as {Describe(slotBase)} (a `let` takes an annotation), or widen "
             + "the slot",
         _ =>
             $"{Describe(valueBase)} is not {Describe(slotBase)}, and this "

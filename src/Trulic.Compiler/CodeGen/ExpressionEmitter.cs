@@ -2352,17 +2352,42 @@ public static class ExpressionEmitter
     };
 
     /// <summary>
-    /// A receiver, parenthesised when what it lowers to is not a C# PRIMARY
-    /// expression. A `match` and a decision table both lower to a `switch`
-    /// expression and a conditional lowers to `?:`; none of the three can
-    /// carry a `.member` directly, and appending one produces source the host
-    /// cannot even parse. Reached when the rewriter unwraps a constrained
-    /// alias — `.Value` on a match over an alias-typed payload.
+    /// A receiver, parenthesised unless it already lowers to something a C#
+    /// `.member` can bind to. `.member` binds to a PRIMARY expression, so a
+    /// receiver lowering to an operator expression — a `switch` from a `match`
+    /// or a decision table, a `?:` from a conditional, `a + b`, `!x`, a
+    /// lambda — produces source the host cannot even parse. Reached when the
+    /// rewriter unwraps a constrained alias: `.Value` over an alias-typed
+    /// payload.
     /// </summary>
     private static string EmitReceiver(AstNode receiver) =>
-        receiver is MatchExpr or TableExpr or IfExpr
-            ? $"({Emit(receiver)})"
-            : Emit(receiver);
+        ReceiverStaysBare(receiver) ? Emit(receiver) : $"({Emit(receiver)})";
+
+    /// <summary>
+    /// The receiver kinds that must NOT be wrapped, which is the closed half
+    /// of the question — so it is the half written down. Parentheses never
+    /// change what a member access means, so a node kind this does not name
+    /// gets them and stays correct; the reverse list would have to be complete
+    /// to be safe, and "a denylist of forbidden shapes can never be total"
+    /// (AGENTS.md).
+    /// <para>
+    /// The name-like forms are why the set is closed rather than a matter of
+    /// taste: a name is not an expression, so `(DateTime).Now` and
+    /// `(Foreign.Kind).Value` do not compile. The rest lower to something a
+    /// `.member` already binds to — `with` brings its own parentheses — and
+    /// stay here so the emitted C# carries no redundant pair.
+    /// </para>
+    /// <para>
+    /// Every kind is classified by
+    /// <c>ReceiverParenthesisationTests.EveryExpressionKind_IsClassifiedAsAReceiver</c>,
+    /// which takes its axis from the AST assembly, so a kind added to the
+    /// language fails there rather than defaulting quietly.
+    /// </para>
+    /// </summary>
+    internal static bool ReceiverStaysBare(AstNode receiver) => receiver is
+        IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr or CallExpr
+        or IndexExpr or LiteralExpr or ConstructExpr or WithExpr or ListExpr
+        or SomeExpr or NoneExpr or RoundedDivisionExpr;
 
     private static string EmitWith(WithExpr with)
     {
