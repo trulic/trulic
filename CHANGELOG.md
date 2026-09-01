@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   considered at all, which turns a missing local feed into a silent fallback to
   nuget.org rather than a failure.
 
+  The fetch stages under a name unique to the invocation, so two restores of one
+  tree no longer delete each other's download and fail both. The version the
+  fetch reads must resolve to exactly one `PackageVersion`, so a missing or
+  duplicated entry stops with that sentence rather than with a 404 on a
+  malformed release URL.
+
   **No call site changed.** The twenty managed members 5.1.0 removes are all
   reference-counting plumbing (`Context.*_DRQ`, `IDecRefQueue`,
   `Tactic.DecRefQueue`, `Deprecated`), which this repository never used. Every
@@ -35,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **The native payload grows 2.26x**, from 70,512,392 bytes over three runtime
   identifiers to 159,286,784 bytes over six — `linux-arm64`, `osx-arm64` and
   `win-arm64` are new. The `no-solver-probe` gate of ADR-0023 is unaffected: it
-  measures the same 2,494,014 bytes either way, because an adopter takes
+  measured byte-identical either way, because an adopter takes
   `Trulic.Verification.Execution`, which carries no solver.
 
 ### Added

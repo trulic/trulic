@@ -35,6 +35,13 @@ asset, through a local feed the build fills at restore time.**
   reaches that project.
 - The root `nuget.config` clears every inherited source and names two: the local
   feed, then nuget.org. A machine's own feeds therefore decide nothing.
+- **A package source mapping sends `Microsoft.Z3` to the local feed and
+  everything else to nuget.org.** It is load-bearing twice. It keeps the solver
+  on the checked feed even if nuget.org later publishes the pinned version. And
+  NuGet reads no source that the restore in hand maps nothing to, so a restore
+  graph without the solver never touches — and never validates — a feed
+  directory the acquisition has not made. Without it such a restore fails
+  `NU1301` as soon as the package cache is cold, which is every clean runner.
 - `Z3PackageAcquisitionTests` drives the checksum gate against a package whose
   bytes are wrong, drives the fetch in both directions, and pins the payload.
 
@@ -82,16 +89,18 @@ which no feed has.
   it is declined: an Apple silicon or arm64 Linux developer is the one who then
   cannot install the tool.
 - **The `verify` execution core is unaffected.** ADR-0023 keeps the solver out of
-  what an adopter deploys, and the `no-solver-probe` gate measures the same
-  2,494,014 bytes under 4.11.2 and 5.1.0. That gate's stated budget does not
-  move.
+  what an adopter deploys, so the payload cannot reach the `no-solver-probe`
+  gate: its output directory measured byte-identical under 4.11.2 and 5.1.0, at
+  2,494,014 bytes on 2026-09-01. That figure moves with the length of the
+  version string MinVer stamps, so the gate holds a budget rather than a size,
+  and the budget does not move.
 - **The managed API is unchanged for this repository.** 4.11.2 to 5.1.0 removes
   twenty members, all of them reference-counting plumbing (`Context.*_DRQ`,
   `IDecRefQueue`, `Tactic.DecRefQueue`, `Deprecated`). No call site here uses
   one, and the solution builds with no warning.
-- **The same jump adds 121 members, and two classes of them reach a surface
-  this toolchain has left open.** The survey, so it does not live in one
-  author's head:
+- **The same jump adds 121 members in three classes worth naming, two of which
+  reach a surface the language has left open.** The survey, so it does not live
+  in one author's head:
   - **A native finite-set sort** (`MkFiniteSetSort`, `MkFiniteSetMember`,
     `MkFiniteSetSubset`, the union / intersect / difference / map / filter /
     size / range family). `SmtTypeMapping` encodes a `Map`, and every collection

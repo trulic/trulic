@@ -160,7 +160,9 @@ public class Z3PackageAcquisitionTests : IClassFixture<Z3PackageAcquisitionTests
             .Select(Path.GetFileNameWithoutExtension)
             .ToArray();
 
-        Assert.Empty(unreached);
+        Assert.True(
+            unreached.Length == 0,
+            "these reference Microsoft.Z3 and reach no import site: " + string.Join(", ", unreached));
     }
 
     private static bool Imports(XDocument project) =>
@@ -261,6 +263,54 @@ public class Z3PackageAcquisitionTests : IClassFixture<Z3PackageAcquisitionTests
         Assert.Contains(Sha256OfBytes(planted), run.Output, StringComparison.Ordinal);
         Assert.Contains(Evaluate("Z3PackageSha256"), run.Output, StringComparison.Ordinal);
         Assert.False(File.Exists(feed.PackagePath));
+    }
+
+    /// <summary>
+    /// Two acquisitions that share a staged path destroy each other: the loser's
+    /// download deletes the path on failure, which takes the winner's file
+    /// mid-write. Both then fail and the feed is left empty, so the staged name
+    /// has to differ per invocation.
+    /// </summary>
+    [Fact]
+    public void TheStagedPath_DiffersBetweenInvocations()
+    {
+        var first = Evaluate("Z3StagedPackagePath");
+        var second = Evaluate("Z3StagedPackagePath");
+
+        Assert.NotEqual(first, second);
+        Assert.EndsWith(".download", first, StringComparison.Ordinal);
+        Assert.Equal(
+            Normalize(Evaluate("Z3FeedDirectory")),
+            Normalize(Path.GetDirectoryName(first)!));
+    }
+
+    /// <summary>
+    /// The pin is read with an item transform, which answers the empty string
+    /// for a missing entry and a joined pair for a duplicated one. Both build a
+    /// URL that cannot resolve, and that failure would arrive before the one
+    /// central package management raises, hiding it.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("""
+        <ItemGroup>
+          <PackageVersion Include="Microsoft.Z3" Version="5.1.0" />
+          <PackageVersion Include="Microsoft.Z3" Version="4.11.2" />
+        </ItemGroup>
+        """)]
+    public void AVersionThatIsNotExactlyOne_StopsBeforeTheFetch(string packageVersions)
+    {
+        using var project = new TemporaryProject($"""
+            <Project>
+              {packageVersions}
+              <Import Project="{AcquisitionTargets}" />
+            </Project>
+            """);
+
+        var run = MSBuild($"\"{project.Path}\" -t:ResolveZ3PackagePin -nologo");
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("exactly one PackageVersion", run.Output, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -428,6 +478,28 @@ public class Z3PackageAcquisitionTests : IClassFixture<Z3PackageAcquisitionTests
         public string Path { get; }
 
         public void Dispose() => Directory.Delete(_directory, recursive: true);
+    }
+
+    /// <summary>
+    /// A one-off project written for a single test, where <c>ProbeProject</c>
+    /// is the shared one every other test evaluates against.
+    /// </summary>
+    private sealed class TemporaryProject : IDisposable
+    {
+        private readonly string _directory;
+
+        public TemporaryProject(string content)
+        {
+            _directory = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(), "trulic-z3-project-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(_directory);
+            Path = System.IO.Path.Combine(_directory, "acquisition.proj");
+            File.WriteAllText(Path, content);
+        }
+
+        public string Path { get; }
+
+        public void Dispose() => System.IO.Directory.Delete(_directory, recursive: true);
     }
 
     private sealed class TemporaryFeed : IDisposable

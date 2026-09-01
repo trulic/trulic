@@ -17,6 +17,16 @@
   <Target Name="ResolveZ3PackagePin">
     <PropertyGroup>
       <Z3PackageVersion>@(PackageVersion->WithMetadataValue('Identity', 'Microsoft.Z3')->'%(Version)')</Z3PackageVersion>
+    </PropertyGroup>
+
+    <!-- An item transform is silent on both bad answers: no Microsoft.Z3 entry
+         gives the empty string, and two give a `;`-joined pair. Either one
+         builds a URL that 404s, and that error arrives before the one central
+         package management would have raised, so it masks the real fault. -->
+    <Error Condition="'$(Z3PackageVersion)' == '' Or $(Z3PackageVersion.Contains(';'))"
+           Text="Microsoft.Z3 must have exactly one PackageVersion in central package management; this resolved to '$(Z3PackageVersion)'. Fix Directory.Packages.props before the fetch reads it." />
+
+    <PropertyGroup>
       <Z3PackageFileName>Microsoft.Z3.$(Z3PackageVersion).nupkg</Z3PackageFileName>
       <!-- A property set inside a target overwrites a global property, so the
            condition is what lets a caller point the fetch somewhere else. -->
@@ -24,6 +34,12 @@
       <!-- A caller that overrides the feed writes a directory, not a prefix. -->
       <_Z3FeedRoot>$([MSBuild]::EnsureTrailingSlash('$(Z3FeedDirectory)'))</_Z3FeedRoot>
       <Z3PackagePath>$(_Z3FeedRoot)$(Z3PackageFileName)</Z3PackagePath>
+      <!-- Unique per invocation, because two writers on one staged path destroy
+           each other: the loser's DownloadFile deletes the path on failure,
+           which takes the winner's file mid-write and fails that one too. The
+           cost of uniqueness is that a fetch killed mid-flight leaves its stage
+           behind, in a directory that is disposable and ignored by git. -->
+      <Z3StagedPackagePath>$(_Z3FeedRoot)$(Z3PackageFileName).$([System.Guid]::NewGuid().ToString('N')).download</Z3StagedPackagePath>
     </PropertyGroup>
   </Target>
 
@@ -34,27 +50,18 @@
   <Target Name="AcquireZ3Package"
           DependsOnTargets="ResolveZ3PackagePin"
           BeforeTargets="CollectPackageReferences;Restore">
-    <PropertyGroup>
-      <!-- The staged name separates PROJECTS, not processes: two restores of
-           the same project in one tree still share it. A torn stage costs one
-           failed restore, because the next fetch overwrites it and only checked
-           bytes are placed. -->
-      <_Z3StagedFileName>$(MSBuildProjectName).$(Z3PackageFileName).download</_Z3StagedFileName>
-      <_Z3StagedPath>$(_Z3FeedRoot)$(_Z3StagedFileName)</_Z3StagedPath>
-    </PropertyGroup>
-
     <MakeDir Directories="$(_Z3FeedRoot)" />
 
     <DownloadFile Condition="!Exists('$(Z3PackagePath)')"
                   SourceUrl="$(Z3PackageUrl)"
                   DestinationFolder="$(_Z3FeedRoot)"
-                  DestinationFileName="$(_Z3StagedFileName)"
+                  DestinationFileName="$([System.IO.Path]::GetFileName('$(Z3StagedPackagePath)'))"
                   Retries="3"
                   RetryDelayMilliseconds="2000" />
 
     <PropertyGroup>
       <_Z3Candidate Condition="Exists('$(Z3PackagePath)')">$(Z3PackagePath)</_Z3Candidate>
-      <_Z3Candidate Condition="'$(_Z3Candidate)' == ''">$(_Z3StagedPath)</_Z3Candidate>
+      <_Z3Candidate Condition="'$(_Z3Candidate)' == ''">$(Z3StagedPackagePath)</_Z3Candidate>
     </PropertyGroup>
 
     <GetFileHash Files="$(_Z3Candidate)" Algorithm="SHA256" HashEncoding="hex">
@@ -76,6 +83,6 @@
     <Move Condition="'$(_Z3Candidate)' != '$(Z3PackagePath)' And !Exists('$(Z3PackagePath)')"
           SourceFiles="$(_Z3Candidate)"
           DestinationFiles="$(Z3PackagePath)" />
-    <Delete Condition="Exists('$(_Z3StagedPath)')" Files="$(_Z3StagedPath)" />
+    <Delete Condition="Exists('$(Z3StagedPackagePath)')" Files="$(Z3StagedPackagePath)" />
   </Target>
 </Project>

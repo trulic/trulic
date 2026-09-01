@@ -40,7 +40,9 @@ public class NuGetConfigMappingTests
             .Select(c => $"{c.Path}: {string.Join(", ", c.Missing)}")
             .ToArray();
 
-        Assert.Empty(unmapped);
+        Assert.True(
+            unmapped.Length == 0,
+            "these sources are declared and never mapped:\n" + string.Join("\n", unmapped));
     }
 
     private static string[] Added(XDocument config) =>
@@ -59,11 +61,18 @@ public class NuGetConfigMappingTests
     /// The population comes from git rather than from a directory scan, so a
     /// build output directory cannot add to it and a file this test forgot to
     /// look for cannot go missing from it.
+    ///
+    /// <para>The pathspecs are case-insensitive because NuGet's own lookup is:
+    /// a file named <c>NuGet.Config</c>, the spelling NuGet's documentation
+    /// uses, is read by NuGet and matched by no case-sensitive glob. It would
+    /// otherwise leave the population short while the guard above still
+    /// passes on the files that were found.</para>
     /// </summary>
     private static string[] TrackedNuGetConfigs()
     {
         var root = Path.GetFullPath(RecordedRepositoryRoot());
-        var info = new ProcessStartInfo("git", "ls-files -z -- **/nuget.config nuget.config")
+        var info = new ProcessStartInfo(
+            "git", "ls-files -z -- \":(icase)**/nuget.config\" \":(icase)nuget.config\"")
         {
             WorkingDirectory = root,
             RedirectStandardOutput = true,
