@@ -110,7 +110,7 @@ public static class TemporalMemberAnalyzer
     private static string Carriers(string name)
     {
         var receivers = TemporalMembers.ReceiversCarrying(name)
-            .Select(r => $"{ScalarSlotFit.Describe(r)}")
+            .Select(ScalarSlotFit.Describe)
             .ToList();
         return receivers.Count == 1
             ? receivers[0]

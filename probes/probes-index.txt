@@ -228,4 +228,5 @@
 881-an-alias-over-option-is-untyped
 881-an-option-payload-fills-a-narrower-slot
 881-an-option-payload-loses-bare-variant-qualification
+881-an-option-payload-loses-qualified-variant-rooting
 887-division-in-a-check-clause

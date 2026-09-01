@@ -2155,7 +2155,7 @@ internal static class UfcsRewriter
 
             if (field is not null)
                 armScope[position.Name] = field.Type;
-            else if (OptionPayloadType(pattern, subjectType, position) is { } payloadType)
+            else if (OptionPayloadType(pattern, subjectType) is { } payloadType)
                 armScope[position.Name] = payloadType;
             else
                 armScope.Remove(position.Name);
@@ -2175,8 +2175,7 @@ internal static class UfcsRewriter
     /// each with a probe.
     /// </para>
     /// </summary>
-    private static TypeRef? OptionPayloadType(
-        AstNode pattern, TypeRef? subjectType, ExpressionTypes.ArmBindingPosition position)
+    private static TypeRef? OptionPayloadType(AstNode pattern, TypeRef? subjectType)
     {
         if (pattern is not SomeExpr) return null;
 
@@ -2189,9 +2188,9 @@ internal static class UfcsRewriter
         }
 
         // The peel answers only when the pattern bottoms out at a NAME;
-        // anything else is a sub-pattern with a payload type of its own. That
-        // name is necessarily this position's — a `SomeExpr`'s positions are
-        // derived from the same walk — so it is not re-checked here.
+        // anything else is a sub-pattern with a payload type of its own. Which
+        // name it is need not be checked: a `SomeExpr` binds exactly one, and
+        // the caller's position is derived from the same walk.
         return inner is IdentifierExpr ? type : null;
     }
 

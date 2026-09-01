@@ -839,8 +839,15 @@ public class ScalarSlotFitTests
             seen.OrderBy(n => n, StringComparer.Ordinal).ToList());
     }
 
+    /// <summary>
+    /// <see cref="RegexOptions.IgnoreCase"/> because a remedy spliced at the
+    /// START of a sentence is capitalised, and a case-sensitive pattern reads
+    /// "An `Int32`" as no article at all. Every
+    /// <see cref="ScalarSlotFit.DescribeCapitalised"/> call site was invisible
+    /// to this gate until it was.
+    /// </summary>
     private static readonly Regex ArticleIntroducingAName =
-        new Regex(@"\b(an?) `([A-Za-z0-9]+)`", RegexOptions.None);
+        new Regex(@"\b(an?) `([A-Za-z0-9]+)`", RegexOptions.IgnoreCase);
 
     /// <summary>
     /// Every article <paramref name="text"/> puts before a governed type name
@@ -855,8 +862,11 @@ public class ScalarSlotFitTests
             var (article, name) = (match.Groups[1].Value, match.Groups[2].Value);
             if (!ArticleByName.TryGetValue(name, out var want)) continue;
 
+            // The NAME is matched exactly — type names are case-sensitive — but
+            // the article is compared loosely, because the same article is
+            // correct capitalised or not depending on where the prose splices it.
             Assert.True(
-                string.Equals(article, want, StringComparison.Ordinal),
+                string.Equals(article, want, StringComparison.OrdinalIgnoreCase),
                 $"{where}: `{name}` takes \"{want}\", printed \"{article}\".\n{text}");
             seen.Add(name);
         }

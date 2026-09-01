@@ -225,7 +225,7 @@ public static class TemporalArithmeticAnalyzer
         // civil ones below, so a pair carrying a span gets the span's advice
         // rather than the label's.
         ("+" or "-", "Date" or "DateTime", "CalendarDuration") =>
-            ScalarSlotFit.DescribeCapitalised((left)) + " shifts by " + CalendarShiftAdvice,
+            ScalarSlotFit.DescribeCapitalised(left) + " shifts by " + CalendarShiftAdvice,
         ("+" or "-", "CalendarDuration", "Date" or "DateTime") =>
             "The label carries the shift, not the other way round — a `" + right + "` shifts by "
             + CalendarShiftAdvice,
@@ -236,7 +236,7 @@ public static class TemporalArithmeticAnalyzer
             when left is "CalendarDuration" || right is "CalendarDuration" =>
             CalendarSpanRemedy(op, left, right),
         ("*" or "/" or "%", _, _) when IsCivil(left) || IsCivil(right) =>
-            $"{ScalarSlotFit.DescribeCapitalised((CivilOf(left, right)))} is a "
+            $"{ScalarSlotFit.DescribeCapitalised(CivilOf(left, right))} is a "
             + "position rather than a quantity, and a position does not scale. Scale a "
             + "`Duration` by a whole count instead",
         ("+" or "-", _, _) when IsCivil(left) || IsCivil(right) =>
@@ -334,13 +334,13 @@ public static class TemporalArithmeticAnalyzer
                         + "Add the `Duration` to an `Instant` instead — this language defines no "
                         + "conversion up from a `Date`. Month and day arithmetic is "
                         + "`a.plus(span)` or `a.plusClamping(span)` over a `CalendarDuration`"
-                    : $"{ScalarSlotFit.DescribeCapitalised((civil))} is not on the timeline, so an "
+                    : $"{ScalarSlotFit.DescribeCapitalised(civil)} is not on the timeline, so an "
                         + "exact window does not shift it. Add the `Duration` to an `Instant` "
                         + $"instead — this language defines no conversion up from a `{civil}`";
         }
         if (IsCivil(other) || string.Equals(other, "Instant", System.StringComparison.Ordinal))
         {
-            return $"{ScalarSlotFit.DescribeCapitalised((civil))} and {ScalarSlotFit.Describe(other)} "
+            return $"{ScalarSlotFit.DescribeCapitalised(civil)} and {ScalarSlotFit.Describe(other)} "
                 + "are positions rather than quantities, and this language defines no arithmetic "
                 + "over two of them. Subtract two `Instant` values for the window between two "
                 + "points on the timeline";
@@ -352,10 +352,10 @@ public static class TemporalArithmeticAnalyzer
                     + "no day count. Count days between two `Date` values with `a.daysUntil(b)`; "
                     + "shifting one is `a.plus(span)` or `a.plusClamping(span)` over a "
                     + "`CalendarDuration`"
-                : $"{ScalarSlotFit.DescribeCapitalised((civil))} does not shift by a bare number, "
+                : $"{ScalarSlotFit.DescribeCapitalised(civil)} does not shift by a bare number, "
                     + "and this language defines no operation over the two";
         }
-        return $"{ScalarSlotFit.DescribeCapitalised((civil))} is a calendar label and "
+        return $"{ScalarSlotFit.DescribeCapitalised(civil)} is a calendar label and "
             + $"{ScalarSlotFit.Describe(other)} is not a quantity it shifts by. This language defines "
             + "no operation over the two";
     }
@@ -376,12 +376,12 @@ public static class TemporalArithmeticAnalyzer
         var leftTemporal = ExpressionTypes.IsTemporalBase(left);
         if (leftTemporal && ExpressionTypes.IsTemporalBase(right))
         {
-            return $"{ScalarSlotFit.DescribeCapitalised((left))} and {ScalarSlotFit.Describe(right)} are "
+            return $"{ScalarSlotFit.DescribeCapitalised(left)} and {ScalarSlotFit.Describe(right)} are "
                 + $"not on one scale. Compare two `{left}` values, or two `{right}` values";
         }
         var temporal = leftTemporal ? left : right;
         var other = leftTemporal ? right : left;
-        return $"{ScalarSlotFit.DescribeCapitalised((temporal))} and {ScalarSlotFit.Describe(other)} "
+        return $"{ScalarSlotFit.DescribeCapitalised(temporal)} and {ScalarSlotFit.Describe(other)} "
             + $"are not on one scale. Compare two `{temporal}` values";
     }
 
