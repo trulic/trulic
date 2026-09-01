@@ -235,12 +235,40 @@ internal sealed record OutsideScope(string Why, string[] Gates);
 /// supplies the population or only answers about members already listed.
 /// </para>
 /// <para>
-/// <b>What this table cannot do.</b> It cannot make a row correct. Every state
-/// and every reason is a person's reading, and no gate re-takes whether a row
-/// says the right thing about the class it names. What the gates in
-/// <see cref="GateProvenanceAuditTests"/> hold is the POPULATION, in both
-/// directions, and the linkage from each judged row to an assertion that
-/// exists.
+/// <b>What holds a row, and what a wrong row looks like.</b> A state is a
+/// person's reading, and this table once said that nothing could re-take one.
+/// That was false, and it was false in the direction that cost: it described
+/// the whole judgement as unreachable when only part of it is, so nobody
+/// looked for the reachable part. Part of it is derived now. A row graded
+/// <see cref="GateProvenance.Derived"/> or <see cref="GateProvenance.Closed"/>
+/// names its owner as a REFERENCE rather than in prose;
+/// <see cref="GateProvenanceAuditTests.EveryRowClaimingAnOwner_NamesOneThatResolves"/>
+/// resolves the type and the member, and where that owner is a set of names
+/// <see cref="GateProvenanceAuditTests.EveryMemberOfACrossedOwner_IsCoveredOrDeclined"/>
+/// crosses every member of it against what the row covers or declines by name
+/// with a reason. That is the criterion this table applies to other classes,
+/// executed against this table's own rows.
+/// </para>
+/// <para>
+/// A wrong row is therefore a narrower thing than it was, and it is worth
+/// saying what one looks like. It is a row whose owner resolves, whose members
+/// are each covered, and whose covering names still do not answer the claim the
+/// class makes — a real owner asked the wrong question. What that no longer
+/// covers is the shape that shipped here: a row graded <c>Closed</c> over a
+/// policy the class handed its own names to, and a row graded <c>Derived</c>
+/// over a walk narrowed by an extension list the class wrote down, each of
+/// which read exactly like a row crossing a real owner.
+/// </para>
+/// <para>
+/// The wider hole is the state that claims no owner.
+/// <see cref="GateProvenance.NoClaim"/> is asked for none, so a row moved into
+/// it leaves every gate above except the population and the census, and nothing
+/// outside a reader's judgement says the class does make a claim. That is where
+/// a wrong row is cheapest to write and hardest to see, and naming it here buys
+/// no protection against one written today. The owners that resolve but are not
+/// READ are counted rather than implied, by
+/// <see cref="GateProvenanceAuditTests.TheOwnersThisGateDoesNotRead_AreExactlyThisMany"/>:
+/// for those rows the criterion is still applied by a person.
 /// </para>
 /// </remarks>
 internal static class GateProvenanceAudit

@@ -17,16 +17,20 @@ namespace Trulic.Compiler.Tests.E2E;
 /// that exists.
 /// <para>
 /// <b>What is gated.</b> The population, the linkage from a row to its claim,
-/// the census in each state, the set of rows in the <c>Unowned</c> state, and
-/// the projects this audit does not read.
+/// the census in each state, the set of rows in the <c>Unowned</c> state, the
+/// projects this audit does not read — and the OWNER a row claims, which is the
+/// half these gates used to leave entirely to prose.
 /// </para>
 /// <para>
-/// <b>What is not, and knowingly so.</b> Every state and every reason is a
-/// person's reading of the class it names. Nothing derives that a row says the
-/// right thing, and nothing can: the question this table answers is the one the
-/// taxonomy sends here BECAUSE no owner answers it. What a gate can do is bound
-/// the population and say which half is which, which is what these assertions
-/// are.
+/// <b>What is not, and knowingly so.</b> This said that nothing derives whether
+/// a row says the right thing and that nothing can. The second half was wrong.
+/// Part of a row is derived here: a row claiming an owner names it as a
+/// reference, <see cref="EveryRowClaimingAnOwner_NamesOneThatResolves"/>
+/// resolves it, and <see cref="EveryMemberOfACrossedOwner_IsCoveredOrDeclined"/>
+/// crosses an owner that is a set of names against what the row covers or
+/// declines. What is left to a reader is stated in
+/// <see cref="GateProvenanceAudit"/> beside the states, together with what a
+/// wrong row looks like now and where one is cheapest to write.
 /// </para>
 /// </remarks>
 public class GateProvenanceAuditTests
