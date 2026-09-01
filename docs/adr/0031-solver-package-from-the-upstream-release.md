@@ -42,6 +42,17 @@ asset, through a local feed the build fills at restore time.**
   graph without the solver never touches — and never validates — a feed
   directory the acquisition has not made. Without it such a restore fails
   `NU1301` as soon as the package cache is cold, which is every clean runner.
+  **A mapping is inherited, and `clear` does not reset it.** `clear` resets the
+  source list only, and mappings merge per source KEY, so a nested
+  `nuget.config` that clears every source still carries this file's
+  `Microsoft.Z3` pattern and still cannot reach the solver: `z3-feed` is not one
+  of its sources, and the pattern it inherited outranks its own `*`. A nested
+  config that needs the solver has to name that pattern again itself. The one
+  the repository has — `src/Trulic.Testing.Probe/nuget.config` — must NOT reach
+  the solver (ADR-0023), so it names no pattern that matches, and
+  `NuGetConfigMappingTests` states the weaker rule that actually catches the
+  defect seen here: every source a config adds is mapped. That rule reads keys
+  and never patterns, so it cannot see an inherited one.
 - `Z3PackageAcquisitionTests` drives the checksum gate against a package whose
   bytes are wrong, drives the fetch in both directions, and pins the payload.
 

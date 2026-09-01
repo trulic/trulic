@@ -5,8 +5,9 @@
        is written down once; the checksum is the one fact this file adds, and
        Z3PackageAcquisitionTests drives it red. -->
   <PropertyGroup>
-    <!-- Microsoft.Z3.5.1.0.nupkg, 64,994,521 bytes, from the z3-5.1.0 release
-         of 2026-08-16 (upstream commit 0b6cdcdb). Measured, not quoted. -->
+    <!-- From the z3-5.1.0 release of 2026-08-16, upstream commit 0b6cdcdb.
+         Measured off the asset rather than quoted from it. The hash fixes the
+         size and the name too, so neither is repeated here. -->
     <Z3PackageSha256>d808e6bd31d96895eca446eceb37e90dd24480b0d9b5f513113f3e2fd312abf2</Z3PackageSha256>
     <Z3FeedDirectory>$(MSBuildThisFileDirectory)../artifacts/z3-feed/</Z3FeedDirectory>
   </PropertyGroup>
@@ -19,10 +20,11 @@
       <Z3PackageVersion>@(PackageVersion->WithMetadataValue('Identity', 'Microsoft.Z3')->'%(Version)')</Z3PackageVersion>
     </PropertyGroup>
 
-    <!-- An item transform is silent on both bad answers: no Microsoft.Z3 entry
-         gives the empty string, and two give a `;`-joined pair. Either one
-         builds a URL that 404s, and that error arrives before the one central
-         package management would have raised, so it masks the real fault. -->
+    <!-- An item transform is silent on every bad answer: a missing Microsoft.Z3
+         entry and an entry carrying no version both give the empty string, and
+         two entries give a `;`-joined pair. Each builds a URL that 404s, and
+         that error arrives before the one central package management would have
+         raised, so it masks the real fault. -->
     <Error Condition="'$(Z3PackageVersion)' == '' Or $(Z3PackageVersion.Contains(';'))"
            Text="Microsoft.Z3 must have exactly one PackageVersion in central package management; this resolved to '$(Z3PackageVersion)'. Fix Directory.Packages.props before the fetch reads it." />
 
@@ -36,9 +38,14 @@
       <Z3PackagePath>$(_Z3FeedRoot)$(Z3PackageFileName)</Z3PackagePath>
       <!-- Unique per invocation, because two writers on one staged path destroy
            each other: the loser's DownloadFile deletes the path on failure,
-           which takes the winner's file mid-write and fails that one too. The
-           cost of uniqueness is that a fetch killed mid-flight leaves its stage
-           behind, in a directory that is disposable and ignored by git. -->
+           which takes the winner's file mid-write and fails that one too. Every
+           failure the task sees still cleans up after itself; the one it cannot
+           see is a killed fetch, and uniqueness makes those ACCUMULATE rather
+           than overwrite — one stage per interruption, on the one machine that
+           keeps interrupting. Nothing sweeps them, because a sweep would take a
+           concurrent fetch's file and restore the defect above. Delete
+           `*.download` from the feed by hand; none is live while no fetch
+           runs. -->
       <Z3StagedPackagePath>$(_Z3FeedRoot)$(Z3PackageFileName).$([System.Guid]::NewGuid().ToString('N')).download</Z3StagedPackagePath>
     </PropertyGroup>
   </Target>

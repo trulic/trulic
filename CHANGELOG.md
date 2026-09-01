@@ -18,19 +18,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   SHA-256, and stops on a mismatch; a root `nuget.config` clears every inherited
   source, names the local feed and nuget.org, and maps `Microsoft.Z3` to the
   local feed alone. A first build in a clean tree therefore needs `github.com`
-  and downloads 62 MiB once. `CONTRIBUTING.md` states it, and
+  and fetches the package once. `CONTRIBUTING.md` states that prerequisite, and
   `Z3PackageAcquisitionTests` drives the checksum gate red.
 
-  **A mapping is inherited and `clear` does not reset it**, so the probe of
-  ADR-0023 now maps its own feed too, and `NuGetConfigMappingTests` holds that
-  rule over every `nuget.config` git tracks. Without a mapping a source is not
-  considered at all, which turns a missing local feed into a silent fallback to
-  nuget.org rather than a failure.
+  **A mapping is what makes a source skippable**: NuGet reads no source that the
+  restore in hand maps nothing to. That is what keeps a solver-free restore off
+  a feed directory the acquisition never made, which otherwise fails `NU1301` on
+  any cold package cache. The same rule cuts the other way once a mapping
+  exists, because a mapping is inherited and `clear` resets sources and not
+  mappings: an unmapped source stops being read at all, which is how the probe
+  of ADR-0023 lost its own feed. It maps that feed now, and
+  `NuGetConfigMappingTests` holds the rule over every `nuget.config` git
+  tracks.
 
   The fetch stages under a name unique to the invocation, so two restores of one
   tree no longer delete each other's download and fail both. The version the
-  fetch reads must resolve to exactly one `PackageVersion`, so a missing or
-  duplicated entry stops with that sentence rather than with a 404 on a
+  fetch reads must resolve to exactly one `PackageVersion`, so a missing, empty
+  or duplicated entry stops with that sentence rather than with a 404 on a
   malformed release URL.
 
   **No call site changed.** The twenty managed members 5.1.0 removes are all

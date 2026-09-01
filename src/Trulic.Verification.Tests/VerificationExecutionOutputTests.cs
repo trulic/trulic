@@ -12,9 +12,9 @@ namespace Trulic.Verification.Tests;
 /// The property ADR-0023 exists for: <c>Trulic.Verification.Execution</c>
 /// carries neither the SMT solver nor Roslyn. One <c>using</c>, or one
 /// <c>ProjectReference</c> that forgets <c>ReferenceOutputAssembly=false</c>,
-/// restores the whole native solver for every adopter — 152 MiB over six
-/// runtime identifiers, the figure <c>Z3PackageAcquisitionTests</c> asserts —
-/// and no review catches that reliably.
+/// restores the whole native solver for every adopter, whose size and runtime
+/// identifiers <c>Z3PackageAcquisitionTests</c> asserts, and no review catches
+/// that reliably.
 /// <para>
 /// The subject is the project's OWN build output, read through the path the
 /// test project records at build time — not the test bin, which collects

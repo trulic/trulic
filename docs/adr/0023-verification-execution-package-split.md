@@ -14,8 +14,9 @@ pays for the solver.
 Measured on an adopter test project that referenced the assembly, at
 Microsoft.Z3 4.11.2: 68 MB of native solver across three RIDs, and 111 MB of
 total output. [ADR-0031](0031-solver-package-from-the-upstream-release.md) moved
-the pin to 5.1.0, which carries 152 MiB across six RIDs, so the figure this
-decision rested on is now larger. The `verify` execution path calls no solver
+the pin to 5.1.0, whose payload is larger and spread across six RIDs — the
+figure `Z3PackageAcquisitionTests` asserts — so the number this decision rested
+on has grown. The `verify` execution path calls no solver
 code. It imports only `System`, `Trulic.Runtime.Verification`, and
 `Trulic.Verification.Internal`.
 

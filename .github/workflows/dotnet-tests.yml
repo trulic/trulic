@@ -568,7 +568,8 @@ jobs:
           # no solver either way. ADR-0023 measured 111 MB for the same shape of
           # project with the solver present, 68 MB of it native Z3 across three
           # RIDs at 4.11.2; ADR-0031 moved the pin to 5.1.0, whose native
-          # payload is 152 MiB across six RIDs. The budget leaves ~3.4x headroom
+          # payload is larger and spread across six RIDs, as
+          # Z3PackageAcquisitionTests asserts. The budget leaves ~3.4x headroom
           # over the measurement and still fails long before a solver could
           # fit.
           BUDGET_BYTES: 8388608

@@ -13,8 +13,8 @@ namespace Trulic.Testing.Tests;
 /// on the execution core alone, so it carries neither the SMT solver nor
 /// Roslyn. One <c>using</c>, or one <c>ProjectReference</c> that forgets
 /// <c>ReferenceOutputAssembly=false</c>, puts the whole native solver in every
-/// adopter's test bin — 152 MiB over six runtime identifiers, the figure
-/// <c>Z3PackageAcquisitionTests</c> asserts — and no review catches that
+/// adopter's test bin, whose size and runtime identifiers
+/// <c>Z3PackageAcquisitionTests</c> asserts, and no review catches that
 /// reliably.
 /// <para>
 /// The subject is the package's OWN build output, read through the path this

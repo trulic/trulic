@@ -209,7 +209,8 @@ public class Z3PackageAcquisitionTests : IClassFixture<Z3PackageAcquisitionTests
     /// The payload ADR-0031 records: one managed assembly over netstandard2.0,
     /// and one native library per pinned runtime identifier. The total and the
     /// per-identifier bounds are asserted rather than described, so the day
-    /// either moves it fails. ADR-0016 states the bounds.
+    /// either moves it fails. ADR-0002, ADR-0016 and ADR-0031 cite this test for
+    /// them rather than carrying the numbers.
     /// </summary>
     [Fact]
     public void TheAcquiredPackage_CarriesOneManagedAssemblyAndSixNativeRuntimes()
@@ -286,12 +287,22 @@ public class Z3PackageAcquisitionTests : IClassFixture<Z3PackageAcquisitionTests
 
     /// <summary>
     /// The pin is read with an item transform, which answers the empty string
-    /// for a missing entry and a joined pair for a duplicated one. Both build a
-    /// URL that cannot resolve, and that failure would arrive before the one
-    /// central package management raises, hiding it.
+    /// for a missing entry and for one carrying no version, and a joined pair
+    /// for a duplicated one. Each builds a URL that cannot resolve, and that
+    /// failure would arrive before the one central package management raises,
+    /// hiding it.
+    ///
+    /// <para>The target driven here is <c>AcquireZ3Package</c>, not the one that
+    /// resolves the pin, so the <c>DependsOnTargets</c> edge between them is
+    /// asserted rather than assumed.</para>
     /// </summary>
     [Theory]
     [InlineData("")]
+    [InlineData("""
+        <ItemGroup>
+          <PackageVersion Include="Microsoft.Z3" Version="" />
+        </ItemGroup>
+        """)]
     [InlineData("""
         <ItemGroup>
           <PackageVersion Include="Microsoft.Z3" Version="5.1.0" />
@@ -307,7 +318,7 @@ public class Z3PackageAcquisitionTests : IClassFixture<Z3PackageAcquisitionTests
             </Project>
             """);
 
-        var run = MSBuild($"\"{project.Path}\" -t:ResolveZ3PackagePin -nologo");
+        var run = MSBuild($"\"{project.Path}\" -t:AcquireZ3Package -nologo");
 
         Assert.NotEqual(0, run.ExitCode);
         Assert.Contains("exactly one PackageVersion", run.Output, StringComparison.Ordinal);
