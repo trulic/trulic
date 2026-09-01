@@ -2164,17 +2164,38 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
-    /// The payload type of a <c>Some(x)</c> pattern: the single type argument
-    /// of the <c>Option&lt;T&gt;</c> being matched. Null for every other
-    /// pattern, and for an <c>Option</c> whose argument is not written.
+    /// The payload type a <c>Some(…)</c> pattern binds: one <c>Option</c> layer
+    /// peeled per <c>Some</c> layer, so <c>Some(Some(x))</c> over an
+    /// <c>Option&lt;Option&lt;T&gt;&gt;</c> answers <c>T</c>.
+    /// <para>
+    /// Null when the two run out of step — a nested pattern that is not itself
+    /// a <c>Some</c> (<c>Some(Ready(v))</c> binds the VARIANT's payload, not
+    /// the option's), and a subject spelled as an alias over
+    /// <c>Option&lt;T&gt;</c>, whose argument this cannot see. Both are #881,
+    /// each with a probe.
+    /// </para>
     /// </summary>
     private static TypeRef? OptionPayloadType(
-        AstNode pattern, TypeRef? subjectType, ExpressionTypes.ArmBindingPosition position) =>
-        pattern is SomeExpr
-        && position.Positional == 0
-        && subjectType is { Name: "Option", TypeArgs.Count: 1 }
-            ? subjectType.TypeArgs[0]
+        AstNode pattern, TypeRef? subjectType, ExpressionTypes.ArmBindingPosition position)
+    {
+        if (pattern is not SomeExpr) return null;
+
+        var type = subjectType;
+        var inner = pattern;
+        while (inner is SomeExpr some && type is { Name: "Option", TypeArgs.Count: 1 })
+        {
+            type = type.TypeArgs[0];
+            inner = some.Value;
+        }
+
+        // The peel answers for THIS binder only when the pattern bottoms out
+        // at the name being bound; anything else is a sub-pattern with a
+        // payload type of its own.
+        return inner is IdentifierExpr id
+               && string.Equals(id.Name, position.Name, StringComparison.Ordinal)
+            ? type
             : null;
+    }
 
     /// <summary>
     /// The same extension for a decision-table row, whose columns each bind

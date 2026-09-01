@@ -135,15 +135,33 @@ public static class ScalarSlotFit
     };
 
     /// <summary>
-    /// The indefinite article a governed name takes — the single owner of that
-    /// question, which every site rendering one of these names in prose must
-    /// read. Vowel-initial except <c>U</c>, which every name here starts a
-    /// consonant SOUND with — <c>Uuid</c> is read letter by letter, so "a
-    /// Uuid". Public because a diagnostic's LEAD-IN spells an article too, and
-    /// a site that hard-codes one contradicts the remedy in the same sentence.
+    /// The indefinite article a name takes — the single owner of that question,
+    /// which every site rendering a type name in prose must read. Public
+    /// because a diagnostic's LEAD-IN spells an article too, and a site that
+    /// hard-codes one contradicts the remedy in the same sentence.
+    /// <para>
+    /// The article follows the first SOUND, not the first letter, and the two
+    /// part company only for a name read letter by letter: <c>Uuid</c> begins
+    /// "you", so "a Uuid". That is a fact about <c>Uuid</c> and not about
+    /// <c>U</c> — the callers here include the temporal rules, which pass
+    /// USER-DEFINED type names, and dropping <c>U</c> from the vowels made
+    /// every one of those read "a Umbrella".
+    /// </para>
     /// </summary>
     public static string ArticleFor(string name) =>
-        name.Length > 0 && "AEIO".IndexOf(name[0]) >= 0 ? "an" : "a";
+        name.Length > 0
+        && "AEIOU".IndexOf(name[0]) >= 0
+        && !ReadLetterByLetter.Contains(name)
+            ? "an"
+            : "a";
+
+    /// <summary>
+    /// Names whose first letter is pronounced as a LETTER, so the article
+    /// follows the letter's own sound rather than the vowel it is written
+    /// with. Written down because nothing about the spelling reveals it.
+    /// </summary>
+    private static readonly HashSet<string> ReadLetterByLetter =
+        new(StringComparer.Ordinal) { "Uuid" };
 
     /// <summary>
     /// <see cref="ArticleFor"/> at the start of a sentence. Here so a site that needs

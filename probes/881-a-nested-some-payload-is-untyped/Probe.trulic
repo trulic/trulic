@@ -1,13 +1,16 @@
 module Probe
 
-// A GAP, committed so it cannot go quiet. `Some(x)` binds its payload from the
-// subject's type argument, but only at the TOP level: a nested destructure
-// `Some(Ready(v))` reports its binder at position -1, so nothing types it, the
-// enclosing join declines, and the outer match emits a fallback arm for a case
-// that cannot occur — "The pattern is unreachable" (CS8510).
+// A GAP, committed so it cannot go quiet. `Some(x)` binds its payload by
+// peeling one `Option` layer per `Some` layer, so `Some(Some(x))` resolves.
+// This is the other shape: `Some(Ready(v))` bottoms out at a VARIANT pattern,
+// whose payload type belongs to `Ready` rather than to the option, and nothing
+// resolves it. The binder goes untyped, the enclosing join declines, and the
+// outer match emits a fallback arm for a case that cannot occur — "The pattern
+// is unreachable" (CS8510).
 //
-// The negative side of a discriminator the payload typing turns on. Tracked as
-// #881, with `881-an-option-payload-fills-a-narrower-slot` for the other half.
+// Tracked as #881, with `881-an-alias-over-option-is-untyped` for the subject
+// spelled as an alias, and `874-an-option-payload-feeds-a-nested-match` for
+// the shapes that do resolve.
 union Sig {
   Ready(On: Boolean)
   Idle

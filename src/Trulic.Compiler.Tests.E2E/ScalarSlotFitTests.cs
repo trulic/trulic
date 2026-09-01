@@ -904,6 +904,24 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
+    /// The article follows the first SOUND. Callers include the temporal
+    /// rules, which pass USER-DEFINED type names — so the rule cannot be
+    /// "vowel letters minus U" without reading "a Umbrella" for every user
+    /// type that starts with one. <c>Uuid</c> is named instead.
+    /// </summary>
+    [Theory]
+    [InlineData("Uuid", "a")]        // read letter by letter: "you-you-eye-dee"
+    [InlineData("Umbrella", "an")]   // a user type, and an ordinary vowel sound
+    [InlineData("Instant", "an")]
+    [InlineData("Order", "an")]      // a user type
+    [InlineData("Decimal", "a")]
+    [InlineData("Zone", "a")]
+    public void TheArticle_FollowsTheSound_ForUserTypesToo(string name, string expected)
+    {
+        Assert.Equal(expected, ScalarSlotFit.ArticleFor(name));
+    }
+
+    /// <summary>
     /// <see cref="ScalarSlotFit.ArticleFor"/> says it is the single owner of
     /// the article a governed name takes. This is what makes that structural
     /// rather than asserted: no other method in the compiler may PRODUCE both
