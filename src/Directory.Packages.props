@@ -22,7 +22,10 @@
     <PackageVersion Include="System.Text.Json" Version="9.0.4" />
     <PackageVersion Include="System.IO.Hashing" Version="9.0.0" />
     <PackageVersion Include="System.Collections.Immutable" Version="8.0.0" />
-    <PackageVersion Include="Microsoft.Z3" Version="4.11.2" />
+    <!-- nuget.org carries no Microsoft.Z3 past 4.12.2, so this version comes
+         from the upstream release asset through the local feed
+         `src/Z3Acquisition.targets` fills. -->
+    <PackageVersion Include="Microsoft.Z3" Version="5.1.0" />
 
     <!-- CLI -->
     <PackageVersion Include="Spectre.Console" Version="0.55.2" />

@@ -1,0 +1,79 @@
+<Project>
+  <!-- Fills the `z3-feed` source of the root nuget.config from the upstream
+       release asset, because nuget.org carries no Microsoft.Z3 past 4.12.2.
+       The version comes from central package management, so the pin is written
+       down once; the checksum is the one fact this file adds, and
+       Z3PackageAcquisitionTests drives it red. -->
+  <PropertyGroup>
+    <!-- Microsoft.Z3.5.1.0.nupkg, 64,994,521 bytes, from the z3-5.1.0 release
+         of 2026-08-16 (upstream commit 0b6cdcdb). Measured, not quoted. -->
+    <Z3PackageSha256>d808e6bd31d96895eca446eceb37e90dd24480b0d9b5f513113f3e2fd312abf2</Z3PackageSha256>
+    <Z3FeedDirectory>$(MSBuildThisFileDirectory)../artifacts/z3-feed/</Z3FeedDirectory>
+  </PropertyGroup>
+
+  <!-- MSBuild evaluates properties before items, so a property that reads
+       @(PackageVersion) keeps its own text until a target runs. The pin is
+       therefore resolved here, and every consumer depends on this target. -->
+  <Target Name="ResolveZ3PackagePin">
+    <PropertyGroup>
+      <Z3PackageVersion>@(PackageVersion->WithMetadataValue('Identity', 'Microsoft.Z3')->'%(Version)')</Z3PackageVersion>
+      <Z3PackageFileName>Microsoft.Z3.$(Z3PackageVersion).nupkg</Z3PackageFileName>
+      <!-- A property set inside a target overwrites a global property, so the
+           condition is what lets a caller point the fetch somewhere else. -->
+      <Z3PackageUrl Condition="'$(Z3PackageUrl)' == ''">https://github.com/Z3Prover/z3/releases/download/z3-$(Z3PackageVersion)/$(Z3PackageFileName)</Z3PackageUrl>
+      <!-- A caller that overrides the feed writes a directory, not a prefix. -->
+      <_Z3FeedRoot>$([MSBuild]::EnsureTrailingSlash('$(Z3FeedDirectory)'))</_Z3FeedRoot>
+      <Z3PackagePath>$(_Z3FeedRoot)$(Z3PackageFileName)</Z3PackagePath>
+    </PropertyGroup>
+  </Target>
+
+  <!-- `Restore` alone does not reach a project inside a solution restore, which
+       reads the graph through CollectPackageReferences instead. Both are named
+       so a solution restore, a project restore and a build all acquire; MSBuild
+       runs the target once per project either way. -->
+  <Target Name="AcquireZ3Package"
+          DependsOnTargets="ResolveZ3PackagePin"
+          BeforeTargets="CollectPackageReferences;Restore">
+    <PropertyGroup>
+      <!-- The staged name carries the project, so a tree that imports this file
+           into more than one project never has two writers on one path. -->
+      <_Z3StagedFileName>$(MSBuildProjectName).$(Z3PackageFileName).download</_Z3StagedFileName>
+      <_Z3StagedPath>$(_Z3FeedRoot)$(_Z3StagedFileName)</_Z3StagedPath>
+    </PropertyGroup>
+
+    <MakeDir Directories="$(_Z3FeedRoot)" />
+
+    <DownloadFile Condition="!Exists('$(Z3PackagePath)')"
+                  SourceUrl="$(Z3PackageUrl)"
+                  DestinationFolder="$(_Z3FeedRoot)"
+                  DestinationFileName="$(_Z3StagedFileName)"
+                  Retries="3"
+                  RetryDelayMilliseconds="2000" />
+
+    <PropertyGroup>
+      <_Z3Candidate Condition="Exists('$(Z3PackagePath)')">$(Z3PackagePath)</_Z3Candidate>
+      <_Z3Candidate Condition="'$(_Z3Candidate)' == ''">$(_Z3StagedPath)</_Z3Candidate>
+    </PropertyGroup>
+
+    <GetFileHash Files="$(_Z3Candidate)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Hash" PropertyName="_Z3ActualSha256" />
+    </GetFileHash>
+
+    <PropertyGroup>
+      <!-- GetFileHash writes upper-case hex. Compare and report in the case the
+           pin is written in, rather than on MSBuild's case-blind string test. -->
+      <_Z3ActualSha256>$(_Z3ActualSha256.ToLowerInvariant())</_Z3ActualSha256>
+      <_Z3ChecksumFailed>false</_Z3ChecksumFailed>
+      <_Z3ChecksumFailed Condition="'$(_Z3ActualSha256)' != '$(Z3PackageSha256)'">true</_Z3ChecksumFailed>
+    </PropertyGroup>
+
+    <Delete Condition="'$(_Z3ChecksumFailed)' == 'true'" Files="$(_Z3Candidate)" />
+    <Error Condition="'$(_Z3ChecksumFailed)' == 'true'"
+           Text="Microsoft.Z3 $(Z3PackageVersion) does not match its pinned checksum, so the file was deleted.%0A  file:     $(_Z3Candidate)%0A  source:   $(Z3PackageUrl)%0A  expected: $(Z3PackageSha256)%0A  actual:   $(_Z3ActualSha256)%0AFetch the package again. Do not raise the pin to whatever arrived." />
+
+    <Move Condition="'$(_Z3Candidate)' != '$(Z3PackagePath)' And !Exists('$(Z3PackagePath)')"
+          SourceFiles="$(_Z3Candidate)"
+          DestinationFiles="$(Z3PackagePath)" />
+    <Delete Condition="Exists('$(_Z3StagedPath)')" Files="$(_Z3StagedPath)" />
+  </Target>
+</Project>
