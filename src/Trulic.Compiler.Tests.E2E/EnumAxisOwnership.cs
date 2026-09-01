@@ -77,42 +77,8 @@ internal enum AxisOwnership
 }
 
 /// <summary>One call that reads an enum's member set, and which enum it reads.</summary>
-/// <param name="NamedAtTheSite">
-/// Whether the call itself names the enum — its own generic token, or a
-/// <c>typeof</c> written at it — rather than the enum merely being one the
-/// method loads a token for somewhere.
-/// </param>
-/// <remarks>
-/// <b>Asking for an answer and retiring one are conservative in opposite
-/// directions, and one population cannot serve both.</b> That is why this flag
-/// exists, and it is the reason not to merge the two readings back together.
-/// <para>
-/// Asking may over-approximate: an enum a method names is one somebody should
-/// answer for even where this site is not what reads it, and an answer asked for
-/// twice is a loud failure a person resolves. Retiring may not: an attribute is
-/// removed when nothing reads its axis, so a token loaded for an unrelated
-/// reason would hold a dead answer open with nothing to say so. The demand
-/// therefore reads every site and the retirement reads only the sites that name
-/// their own axis.
-/// </para>
-/// <para>
-/// A record naming no axis names none AT the site either, so the flag is false
-/// there by construction rather than by what a caller passes. Every consumer
-/// happens to test the ownership first, which would make any value inert today —
-/// and a fact that is right by accident of its readers is the shape these gates
-/// exist to refuse.
-/// </para>
-/// </remarks>
 internal sealed record EnumAxisSite(
-    string Where, string Member, string Call, AxisOwnership Ownership, string? Axis, string? Refusal,
-    bool NamedAtTheSite)
-{
-    /// <summary>
-    /// Whether the call itself names the enum, which is never true where it
-    /// names none.
-    /// </summary>
-    public bool NamedAtTheSite { get; } = Axis is not null && NamedAtTheSite;
-}
+    string Where, string Member, string Call, AxisOwnership Ownership, string? Axis, string? Refusal);
 
 /// <summary>
 /// Every place this project asks an enum for its member set, and which enum
@@ -365,8 +331,7 @@ internal static class EnumAxisSurface
                 yield return new EnumAxisSite(
                     where, target.Name, Called(target), AxisOwnership.Refused, null,
                     "`" + target.DeclaringType!.Name + "." + target.Name
-                        + "` is absent from the table that answers that type's members",
-                    NamedAtTheSite: false);
+                        + "` is absent from the table that answers that type's members");
                 continue;
             }
 
@@ -412,25 +377,24 @@ internal static class EnumAxisSurface
     {
         if (target is MethodInfo { IsGenericMethod: true } generic)
         {
-            yield return About(where, target, method, generic.GetGenericArguments().Single(), true);
+            yield return About(where, target, method, generic.GetGenericArguments().Single());
             yield break;
         }
 
         if (TypeOfAtTheSite(method, instructions, index) is { } named)
         {
-            yield return About(where, target, method, named, true);
+            yield return About(where, target, method, named);
             yield break;
         }
 
         yield return new EnumAxisSite(
-            where, target.Name, Called(target), AxisOwnership.RuntimeChosen, null, null,
-            NamedAtTheSite: false);
+            where, target.Name, Called(target), AxisOwnership.RuntimeChosen, null, null);
 
         foreach (var loaded in IlProbe.LoadedTypeTokens(method)
             .Where(type => type.IsEnum)
             .OrderBy(type => type.Name, StringComparer.Ordinal))
         {
-            yield return About(where, target, method, loaded, false);
+            yield return About(where, target, method, loaded);
         }
     }
 
@@ -438,7 +402,7 @@ internal static class EnumAxisSurface
     /// One answer about one enum: where it is declared, or why it is no answer.
     /// </summary>
     private static EnumAxisSite About(
-        string where, MethodBase target, MethodBase method, Type named, bool atTheSite)
+        string where, MethodBase target, MethodBase method, Type named)
     {
         // A generic method's own parameter reaches here when a helper reads the
         // member set of whatever its callers instantiate it with. No enum is
@@ -447,16 +411,14 @@ internal static class EnumAxisSurface
         if (named.IsGenericParameter)
         {
             return new EnumAxisSite(
-                where, target.Name, Called(target), AxisOwnership.RuntimeChosen, null, null,
-                NamedAtTheSite: false);
+                where, target.Name, Called(target), AxisOwnership.RuntimeChosen, null, null);
         }
 
         if (!named.IsEnum)
         {
             return new EnumAxisSite(
                 where, target.Name, Called(target), AxisOwnership.Refused, null,
-                "the type it reads is `" + named.FullName + "`, which is not an enum",
-                NamedAtTheSite: false);
+                "the type it reads is `" + named.FullName + "`, which is not an enum");
         }
 
         return new EnumAxisSite(
@@ -464,7 +426,7 @@ internal static class EnumAxisSurface
             named.Assembly == method.DeclaringType?.Assembly
                 ? AxisOwnership.DeclaredHere
                 : AxisOwnership.Outside,
-            named.Name, null, atTheSite);
+            named.Name, null);
     }
 
     /// <summary>

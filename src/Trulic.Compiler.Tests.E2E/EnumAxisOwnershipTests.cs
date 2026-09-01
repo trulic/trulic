@@ -186,17 +186,40 @@ public class EnumAxisOwnershipTests
     /// ages silently: the reason stands while the site that needed it is
     /// deleted, and the next reader takes it for a live claim.
     /// <para>
-    /// Only the sites that NAME their axis count here. A <c>typeof</c> loaded
-    /// somewhere in a method that reads a member set off some other
-    /// <c>Type</c> asks for an answer, which is safe in that direction, but it
-    /// must not keep one alive: deleting an axis's real read while an unrelated
-    /// mention of it survives is exactly the ageing this rule exists to catch.
+    /// <b>Asking for an answer and retiring one are conservative in opposite
+    /// directions, and one population cannot serve both.</b> Asking may
+    /// over-approximate: an enum a method names is one somebody should answer
+    /// for even where this site is not what reads it. Retiring may not: a token
+    /// loaded for an unrelated reason then holds a dead answer open.
+    /// </para>
+    /// <para>
+    /// <b>Both directions are not available here, and that is measured rather
+    /// than assumed.</b> The two shapes are indistinguishable in IL: a method
+    /// that loads one enum token and reads a member set off a <c>Type</c> the
+    /// reading cannot trace is the same instructions whether the token is what
+    /// the call reads or something else in the method. So the choice is which
+    /// failure to take, not whether to take one. This rule reads EVERY site,
+    /// which takes the ageing — because the other direction makes
+    /// <c>var t = typeof(X); t.GetEnumNames();</c> unsatisfiable: the demand
+    /// requires an answer and the retirement calls the same answer idle, with no
+    /// annotation in between. <b>A gate that reds on legal code with no way out
+    /// is the one the next person weakens; a stale attribute is visible at the
+    /// declaration, where a reader meets it.</b>
+    /// </para>
+    /// <para>
+    /// <b>What bounds the ageing.</b> A token keeps an answer alive only where
+    /// its method also reads some enum's member set off a <c>Type</c> — a
+    /// <c>typeof</c> anywhere else names nothing and retires as usual. So the
+    /// residue is an axis mentioned in a method that genuinely reads a member
+    /// set it cannot trace, not any mention anywhere.
+    /// <see cref="LocalTypeAxisFixture"/> is the case that holds the direction
+    /// taken.
     /// </para>
     /// </remarks>
     [Fact]
     public void EveryAnsweredAxis_IsOneASiteActuallyReads()
     {
-        var read = AxesDeclaredHere(namedAtTheSite: true)
+        var read = AxesDeclaredHere()
             .Select(entry => entry.Axis.Name)
             .ToHashSet(StringComparer.Ordinal);
 
@@ -386,12 +409,7 @@ public class EnumAxisOwnershipTests
 
         Assert.Contains(readingTheSet, site => site.Ownership == AxisOwnership.DeclaredHere);
         Assert.Contains(readingTheSet, site => site.Ownership == AxisOwnership.Outside);
-
-        // A site naming no axis names none AT the call either. Every rule built
-        // on the flag tests the ownership first, so any value would be inert
-        // today — which is why the record settles it rather than the callers.
         Assert.Contains(sites, site => site.Ownership == AxisOwnership.RuntimeChosen);
-        Assert.All(sites, site => Assert.True(site.Axis is not null || !site.NamedAtTheSite));
     }
 
     /// <summary>
@@ -525,11 +543,11 @@ public class EnumAxisOwnershipTests
             stale.Count == 0,
             "These entries name a member System.Type does not declare: " + string.Join(", ", stale));
 
-        // The DISPOSITION half, which the twin table over `System.Enum` has had
-        // since it was written and this one did not: membership was derived
-        // both ways while what each entry SAYS stayed a hand-written column, so
-        // turning `GetEnumValues` from Reads to Ignores removed every
-        // `typeof(X).GetEnumValues()` site with every assertion green.
+        // The DISPOSITION half, which the twin table over `System.Enum` also
+        // carries: deriving membership both ways while what each entry SAYS
+        // stays a hand-written column lets `GetEnumValues` turn from Reads to
+        // Ignores, removing every `typeof(X).GetEnumValues()` site with every
+        // assertion green.
         var members = typeof(Type)
             .GetMethods(BindingFlags.Public | BindingFlags.Instance)
             .Where(method => method.Name.Contains(EnumAxisSurface.EnumMarker, StringComparison.Ordinal))
@@ -794,12 +812,12 @@ public class EnumAxisOwnershipTests
     /// still says its own type was chosen while the program ran.
     /// </summary>
     /// <remarks>
-    /// <b>Both halves, because only one of them used to hold.</b> Answering a
-    /// site WITH a token the method happens to load replaced the residue with a
-    /// guess: here two sites read two different types and the method loads one
-    /// token, so under that rule both sites claimed the token and the axis the
-    /// second site actually reads was named nowhere — credited in silence, and
-    /// absent from the residue it belonged to.
+    /// <b>Both halves.</b> Answering a site WITH a token the method happens to
+    /// load would replace the residue with a guess: here two sites read two
+    /// different types and the method loads one token, so under that rule both
+    /// sites would claim the token and the axis the second site actually reads
+    /// would be named nowhere — credited in silence, and absent from the residue
+    /// it belongs to.
     /// <para>
     /// So the token is asked for BESIDE the site's own answer rather than
     /// instead of it. <c>Decoy</c> raises an answer somebody must write, and
@@ -836,12 +854,6 @@ public class EnumAxisOwnershipTests
         Assert.Equal(2, sites.Count(site => site.Ownership == AxisOwnership.RuntimeChosen));
 
         Assert.DoesNotContain(sites, site => site.Axis == "Hidden");
-
-        // And asking is all it does. `EveryAnsweredAxis_IsOneASiteActuallyReads`
-        // retires an answer nothing reads; a token loaded for an unrelated
-        // reason must not stand in for the read it is not, or deleting an axis's
-        // real site leaves its attribute alive with nothing to say so.
-        Assert.DoesNotContain(sites, site => site.Axis == "Decoy" && site.NamedAtTheSite);
     }
 
     /// <summary>
@@ -883,19 +895,12 @@ public class EnumAxisOwnershipTests
     /// Every axis a site reads that this assembly also declares, with the sites
     /// that read it.
     /// </summary>
-    /// <param name="namedAtTheSite">
-    /// Whether to count only the sites that name their own axis. Asking for an
-    /// answer counts every site, because an enum a method names is one somebody
-    /// should answer for. Retiring an answer counts only these, because a token
-    /// loaded for an unrelated reason would otherwise keep a dead answer alive.
-    /// </param>
-    private static List<(Type Axis, List<string> Sites)> AxesDeclaredHere(bool namedAtTheSite = false)
+    private static List<(Type Axis, List<string> Sites)> AxesDeclaredHere()
     {
         var declared = EnumAxisSurface.DeclaredEnums();
 
         return EnumAxisSurface.Sites()
             .Where(site => site.Ownership == AxisOwnership.DeclaredHere)
-            .Where(site => !namedAtTheSite || site.NamedAtTheSite)
             .GroupBy(site => site.Axis!, StringComparer.Ordinal)
             .Select(group => (
                 Axis: declared[group.Key].Single(),
