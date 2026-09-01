@@ -119,6 +119,32 @@ internal sealed record OutsideScope(string Why, string[] Gates);
 /// counterpart" axis, which has its own home.
 /// </para>
 /// <para>
+/// <b>How a row is arrived at, and why the sweeps are the instrument.</b> Each
+/// state is reached by applying one criterion to every row before any row's
+/// reason is read, because a reason records what somebody already concluded.
+/// The criterion is scoped the way the state rule is scoped — to EVERY claim a
+/// class makes, not to the one its row names — and twice the defect was in that
+/// scoping rather than in a judgement: a criterion applied to the wrong half of
+/// itself passed a class whose <c>MemberData</c> generated a cross from arrays
+/// the source held, and a sweep scoped to a class's PRINCIPAL claim passed a
+/// class whose second claim carried the unanswered axis.
+/// </para>
+/// <para>
+/// <b>A sweep that returns no survivors is worth what its calibration is
+/// worth, and the calibration names its controls.</b> Each scan was run first
+/// over rows an earlier sweep had already moved on the same criterion and kept
+/// only if it flagged them: <see cref="BoundaryParserEquivalenceTests"/>,
+/// <see cref="DurationEmitRuleTests"/>, <see cref="HostInstantEmitRuleTests"/>
+/// and <see cref="QualifiedHeadSilenceE2ETests"/> for the hand-kept-set
+/// criterion, and <see cref="IndexRegistryConvergenceTests"/> for the axis
+/// criterion. Two scans failed their controls and were rewritten rather than
+/// reported. One flagged none of those four and answered "no survivors". The
+/// other read a held name OCCURRING BESIDE an owner as a crossing, which passes
+/// <see cref="HarnessAltitudeAuditTests"/> — the row that criterion exists to
+/// find, and the row it then found once the reading asked whether the owner
+/// supplies the population or only answers about members already listed.
+/// </para>
+/// <para>
 /// <b>What this table cannot do.</b> It cannot make a row correct. Every state
 /// and every reason is a person's reading, and no gate re-takes whether a row
 /// says the right thing about the class it names. What the gates in
