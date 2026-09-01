@@ -29,6 +29,24 @@ Trulic is in early development. Nothing is set in stone. Type names, diagnostics
 - **Argue from the design, not from compatibility.** "That would be a breaking change" is not a reason to prefer a worse shape. Say what the right shape is, then state the cost of moving to it as a separate number.
 - **An ADR is a record, not a lock.** `docs/adr/` says what was chosen and why at the time it was chosen. When a better solution is viable, reopen the decision: name the ADR you contradict, say what changed, and supersede it in the same PR that changes the behaviour (see `docs/agents/domain.md`). The same holds for anything else already written down in `CONTEXT.md`, the spec, or a prior PR.
 
+## Pull requests
+
+Write the body of a pull request in ASD-STE100 Simplified Technical English. Give the **Problem** first and the **Solution** second. `.github/PULL_REQUEST_TEMPLATE.md` has the two sections in that order.
+
+These STE100 rules change the most text:
+
+- Use the active voice. Write "the binder rejects the alias", not "the alias is rejected".
+- Write one instruction in one sentence. Keep an instruction to 20 words or fewer, and a description to 25 words or fewer.
+- Use the present tense for behaviour. Use the past tense only for the history of the change.
+- Use one word for one meaning. Do not move to a synonym for a word you already used.
+- Do not use an `-ing` word as a verb. Write "the rule fails", not "the rule is failing".
+- Do not build a noun cluster of more than three words. Write "the gate for the crash dump", not "the crash dump judgement gate".
+- Keep the articles. Do not delete "a" or "the" to make a sentence short.
+
+Show the behaviour in Trulic, not in prose alone. The **Problem** section has a `trulic` code block with the module that fails, or that gives the wrong result. The **Solution** section has the same module after the change. Show the `verify` block or the diagnostic that moves.
+
+STE100 applies to the whole body. It applies to the narration a code comment must not hold, to the alternatives you rejected, and to the statement of which claims CI re-checks and which you verified once by hand.
+
 ## Agent skills
 
 Per-repo configuration for the engineering skills, written by `/setup-matt-pocock-skills`.
