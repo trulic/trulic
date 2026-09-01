@@ -46,9 +46,17 @@ internal static class OwnerReading
     /// </summary>
     /// <remarks>
     /// An element contributes its own text where it is a string, its type name where it is a
-    /// <see cref="Type"/>, its key where it is a pair, and its first string-valued property
-    /// otherwise. An element none of those reaches makes the whole read decline, so a partial
-    /// reading never stands in for a complete one.
+    /// <see cref="Type"/>, and its key where it is a pair. An element none of those reaches makes
+    /// the whole READ decline, so a partial reading never stands in for a complete one, and
+    /// declining is not quiet: the gate that asked turns the null into a failure naming the member.
+    /// <para>
+    /// There was a fourth arm, reading an element's first string-valued property. Nothing reached
+    /// it — no owner in the table holds elements of that shape — and what it did when reached was
+    /// guess: the FIRST string property of an arbitrary object is not that object's name. A guess
+    /// that looks like an answer is what this audit exists to refuse, so the arm is deleted rather
+    /// than covered. An owner of that shape now declines loudly, and whoever adds one can add a
+    /// reading with a test beside it.
+    /// </para>
     /// </remarks>
     public static IReadOnlyList<string>? Names(Type declaring, string member)
     {
@@ -89,7 +97,7 @@ internal static class OwnerReading
         null => null,
         string text => text,
         Type type => type.Name,
-        _ => KeyOf(element) ?? FirstStringProperty(element),
+        _ => KeyOf(element),
     };
 
     private static string? KeyOf(object element)
@@ -97,17 +105,5 @@ internal static class OwnerReading
         var type = element.GetType();
         if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(KeyValuePair<,>)) return null;
         return NameOf(type.GetProperty("Key")!.GetValue(element));
-    }
-
-    private static string? FirstStringProperty(object element)
-    {
-        foreach (var property in element.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
-        {
-            if (property.GetIndexParameters().Length != 0) continue;
-            if (property.PropertyType == typeof(string)) return (string?)property.GetValue(element);
-            if (property.PropertyType == typeof(Type)) return ((Type?)property.GetValue(element))?.Name;
-        }
-
-        return null;
     }
 }

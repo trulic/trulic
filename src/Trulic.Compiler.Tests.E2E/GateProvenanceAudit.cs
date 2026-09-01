@@ -787,6 +787,12 @@ internal static class GateProvenanceAudit
                 "the population is bounded by the producer suffixes a shipped type declares, and "
                 + "no further. Output surface has no owner to ask, and the inventory's own "
                 + "§ \"What holds this file\" states that limit where a reader meets it"),
+            ["OwnerReadingTests"] = new(
+                NoClaim, "",
+                "each fact names one reading and the answer it gives. The fixture below them is a "
+                + "sample of the shapes a reading meets and no test asserts it is all of them: a "
+                + "shape absent from it costs a DECLINE, which the gate that asked turns into a "
+                + "failure naming the member, not a wrong name"),
             ["PatternTemplatesTests"] = new(
                 Derived, "PatternTemplate_CompilesWithoutAnyDiagnostics",
                 "the templates are read from patterns/, so a new template is gated on the day it "
