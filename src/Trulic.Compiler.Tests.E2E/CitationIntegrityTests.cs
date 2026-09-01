@@ -188,10 +188,12 @@ public class CitationIntegrityTests
     /// <para>Each citation is resolved against ONE document — the one it
     /// belongs to — rather than against a union of every heading the repository
     /// declares. A union resolves <c>§3</c> from any Markdown that happens to
-    /// number a third section, so renaming the reference's own §3 would leave
-    /// every pointer at it green: eleven of the reference's sections are
-    /// shadowed that way, its whole top level. Keeping the document in the
-    /// lookup key is what makes the rename fail.</para>
+    /// number a third section, and this corpus is full of documents that number
+    /// their own sections from one upward — so a rename of the reference's own
+    /// §3 would leave every pointer at it green, resolved from somewhere else.
+    /// Keeping the document in the lookup key is what makes the rename fail.
+    /// (This sentence carried a count of the shadowed sections, and the count
+    /// named a different set from the one the clause beside it named.)</para>
     ///
     /// <para>The owning document is the one named beside the citation
     /// ("language-reference §5.2", "the usage guide §15.1"); failing that, the
@@ -298,14 +300,15 @@ public class CitationIntegrityTests
         // The corpus comes from AuthoredMarkdown rather than from a walk written
         // out again here, and matching it to the citation SOURCE is a
         // correctness requirement of OwningDocument rather than tidiness.
-        // Citations are read from the authored corpus; owners came from a walk.
-        // So a document the walk finds and that corpus does not hold can never
-        // RESOLVE a citation. It can only make a name ambiguous — OwningDocument
-        // names an owner only where exactly ONE document matches the name
-        // written beside the citation, so a second copy of a document in the
-        // working directory drops the resolution to the file the citation sits
-        // in, and every citation there pointing at another document is reported
-        // as rot.
+        // Comments reads citations from BOTH halves and git bounds both, so
+        // every file a citation can arrive from is one the repository has.
+        // Owners came from a walk, which is bounded by nothing. A document the
+        // walk finds and no citation can arrive from therefore never RESOLVES
+        // one — it can only make a name ambiguous, because OwningDocument names
+        // an owner only where exactly ONE document matches the name written
+        // beside the citation. A second copy in the working directory drops the
+        // resolution to the file the citation sits in, and every citation there
+        // pointing at another document is reported as rot.
         var documents = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var path in AuthoredMarkdown()
                      .Where(p => !p.EndsWith("CHANGELOG.md", StringComparison.Ordinal)))
@@ -781,11 +784,15 @@ public class CitationIntegrityTests
     /// </para>
     /// <para>
     /// That test is written as a relation rather than as a caller count on
-    /// purpose. This paragraph carried the count once — "one caller", "no caller
-    /// here" — and the next commit in the same push added one of each and left
-    /// the sentence false while its conclusion stayed true. A number in a
-    /// comment cannot fail, and a false premise that a reader checks before
-    /// narrowing something is worse than no premise at all.
+    /// purpose. This paragraph carried counts once — "one caller" for this
+    /// method, "no caller here" for that walk — and both were wrong, in the two
+    /// ways a count goes wrong. The next commit in the same push gave this
+    /// method a second caller. The other count was already false in the commit
+    /// that wrote it, because the walk was called in this class at the time.
+    /// A number in a comment cannot fail, and a false premise that a reader
+    /// checks before narrowing something is worse than no premise at all. What
+    /// makes a number in a comment dangerous is a LIVE referent: one about
+    /// something deleted cannot drift, and callers are not deleted.
     /// </para>
     /// </remarks>
     internal static IEnumerable<string> AuthoredMarkdown()

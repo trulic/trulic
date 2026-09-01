@@ -262,9 +262,12 @@ internal sealed record OutsideScope(string Why, string[] Gates);
 /// </para>
 /// <para>
 /// The wider hole is the state that claims no owner, and it is a row WRITTEN
-/// into that state rather than one MOVED there. Moving one reddens three gates
-/// — the census, the digest and the owner census. Writing one is read by
-/// nothing above the population: <see cref="GateProvenance.NoClaim"/> is asked
+/// into that state rather than one MOVED there. A move is caught: the census
+/// and the digest red on any of them, and one out of
+/// <see cref="GateProvenance.Derived"/> or <see cref="GateProvenance.Closed"/>
+/// reds the owner census as well, because it drops an owner — a move between
+/// two states that claim none does not, which is why the two are named rather
+/// than counted. Writing one is read by nothing above the population: <see cref="GateProvenance.NoClaim"/> is asked
 /// for no owner, and nothing outside a reader's judgement says the class does
 /// make a claim. That is where a wrong row is cheapest to write and hardest to
 /// see, and naming it here buys no protection against one written today. The owners that resolve but are not
