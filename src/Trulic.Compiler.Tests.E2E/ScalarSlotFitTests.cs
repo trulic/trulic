@@ -906,18 +906,20 @@ public class ScalarSlotFitTests
     /// <summary>
     /// <see cref="ScalarSlotFit.ArticleFor"/> says it is the single owner of
     /// the article a governed name takes. This is what makes that structural
-    /// rather than asserted: no other type in the compiler may carry a VOWEL
-    /// SET, which is the thing an article rule is made of.
+    /// rather than asserted: no other method in the compiler may PRODUCE both
+    /// articles.
     /// <para>
-    /// A vowel set is recognised by what it CONTAINS, not by its exact
-    /// spelling: any string literal holding every vowel and nothing but
-    /// letters is one, so <c>"AEIOU"</c>, <c>"aeiou"</c>, <c>"AEIOUaeiou"</c>
-    /// and <c>"AaEeIiOoUu"</c> are all caught. Matching literals exactly, or
-    /// matching method names, is a denylist and a denylist is never total.
+    /// Choosing between <c>a</c> and <c>an</c> is what an article rule IS,
+    /// whatever it is called and however it decides — a vowel string, a
+    /// <c>char[]</c>, a <c>switch</c>, a lookup. Two earlier versions of this
+    /// gate keyed on something narrower and were walked past by the obvious
+    /// alternative: one matched the method's NAME, and one matched a set of
+    /// vowel-string SPELLINGS that did not include the four-letter one this
+    /// rule's own owner uses.
     /// </para>
     /// <para>
-    /// What it does NOT reach: a <c>char[]</c>, a <c>switch</c>, and any
-    /// assembly but the compiler's. Named rather than implied.
+    /// What it does not reach: a copy that computes <c>"an"</c> rather than
+    /// loading it, and any assembly but the compiler's.
     /// </para>
     /// </summary>
     [Fact]
@@ -937,36 +939,17 @@ public class ScalarSlotFitTests
                 var il = body.GetILAsByteArray();
                 if (il is null) continue;
 
-                foreach (var literal in StringLiteralsIn(il, method.Module))
-                {
-                    if (!IsAVowelSet(literal)) continue;
-                    copies.Add($"{type.Name}.{method.Name} (\"{literal}\")");
-                    break;
-                }
+                var literals = new HashSet<string>(
+                    StringLiteralsIn(il, method.Module), StringComparer.Ordinal);
+                if (literals.Contains("a") && literals.Contains("an"))
+                    copies.Add($"{type.Name}.{method.Name}");
             }
         }
 
         Assert.True(copies.Count == 0,
             "The article a governed name takes has one owner, `ScalarSlotFit.ArticleFor`. "
-            + "These carry a vowel set of their own: " + string.Join(", ", copies)
-            + ". Two did, both spelling it \"AEIOU\", which contradicts this rule on `Uuid`.");
-    }
-
-    /// <summary>
-    /// Whether a literal is a VOWEL SET: all letters, and every vowel present.
-    /// Recognising the contents rather than a spelling is what stops the
-    /// obvious variants — case-insensitive, interleaved, reordered — from
-    /// walking past.
-    /// </summary>
-    private static bool IsAVowelSet(string literal)
-    {
-        if (literal.Length is < 5 or > 12) return false;
-        foreach (var c in literal)
-            if (!char.IsLetter(c)) return false;
-        foreach (var vowel in "aeiou")
-            if (literal.IndexOf(vowel) < 0
-                && literal.IndexOf(char.ToUpperInvariant(vowel)) < 0) return false;
-        return true;
+            + "These choose between `a` and `an` themselves: " + string.Join(", ", copies)
+            + ".");
     }
 
     /// <summary>

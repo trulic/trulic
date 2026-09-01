@@ -143,9 +143,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   invisible to all of them. A block-bodied `Some(x) => { … x … }` arm reported
   `TRULIC2002` for a name the pattern plainly binds; a `Some(x)` shadowing a
   parameter emitted C# that could not compile (CS0136), the defect the shadow
-  renamer exists to prevent. Five readers now carry the spelling, and
-  `BindingWalkConvergenceTests` crosses every arm-pattern form against each of
-  them.
+  renamer exists to prevent. Five readers now carry the spelling;
+  `BindingWalkConvergenceTests` crosses every arm-pattern form against the two
+  in `ExpressionTypes` and against the shadow renamer, and the two in
+  `UfcsRewriter` are pinned by
+  `probes/874-an-option-payload-feeds-a-nested-match`.
 
 - **A divisor's type is read where it is bound** (`TRULIC2053`). The zero rule
   declines a governed non-numeric divisor, because `check b != 0` over one is
@@ -167,8 +169,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Diagnostic prose takes the article its type name wants.** `an `Integer``
   rather than `a `Integer``, across `TRULIC2107`, `TRULIC2111`, `TRULIC2115` and
-  `TRULIC2116`. One owner answers it, enforced by a gate that reads the compiler
-  for any other vowel set.
+  `TRULIC2116`. One owner answers it, enforced by a gate that refuses
+  any other method in the compiler that chooses between `a` and `an`.
 
 ### Changed (breaking)
 

@@ -1,0 +1,31 @@
+module Probe
+
+// A GAP, committed so it cannot go quiet. `Some(x)` binds its payload from the
+// subject's type argument, but only at the TOP level: a nested destructure
+// `Some(Ready(v))` reports its binder at position -1, so nothing types it, the
+// enclosing join declines, and the outer match emits a fallback arm for a case
+// that cannot occur — "The pattern is unreachable" (CS8510).
+//
+// The negative side of a discriminator the payload typing turns on. Tracked as
+// #881, with `881-an-option-payload-fills-a-narrower-slot` for the other half.
+union Sig {
+  Ready(On: Boolean)
+  Idle
+}
+
+pure Pick(v: Boolean, o: Option<Sig>): Integer
+  verify "ready" {
+    (false, Some(Sig.Ready(true))) == 1
+  }
+  verify "none" {
+    (true, None) == 2
+  }
+{
+  return match match o {
+    Some(Ready(v)) => v
+    _ => false
+  } {
+    true => 1
+    false => 2
+  };
+}

@@ -1248,9 +1248,9 @@ public static class ExpressionEmitter
         // analysis accepted (#729). An intrinsic that TAKES an argument is not
         // routed: parenless, it names no complete operation.
         MemberAccessExpr ma when Analysis.IntrinsicMemberCalls.ZeroArgument(ma.MemberName)
-            => TryEmitMemberIntrinsic($"{Emit(ma.Object)}.{ma.MemberName}", "", [], null)
-               ?? $"{Emit(ma.Object)}.{ma.MemberName}",
-        MemberAccessExpr ma => $"{Emit(ma.Object)}.{ma.MemberName}",
+            => TryEmitMemberIntrinsic($"{EmitReceiver(ma.Object)}.{ma.MemberName}", "", [], null)
+               ?? $"{EmitReceiver(ma.Object)}.{ma.MemberName}",
+        MemberAccessExpr ma => $"{EmitReceiver(ma.Object)}.{ma.MemberName}",
         IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
         WithExpr with => EmitWith(with),
         MatchExpr match => EmitMatch(match),
@@ -2350,6 +2350,19 @@ public static class ExpressionEmitter
         MemberAccessExpr { Object: IdentifierExpr id } => id.Name,
         _ => null,
     };
+
+    /// <summary>
+    /// A receiver, parenthesised when what it lowers to is not a C# PRIMARY
+    /// expression. A `match` and a decision table both lower to a `switch`
+    /// expression and a conditional lowers to `?:`; none of the three can
+    /// carry a `.member` directly, and appending one produces source the host
+    /// cannot even parse. Reached when the rewriter unwraps a constrained
+    /// alias — `.Value` on a match over an alias-typed payload.
+    /// </summary>
+    private static string EmitReceiver(AstNode receiver) =>
+        receiver is MatchExpr or TableExpr or IfExpr
+            ? $"({Emit(receiver)})"
+            : Emit(receiver);
 
     private static string EmitWith(WithExpr with)
     {
