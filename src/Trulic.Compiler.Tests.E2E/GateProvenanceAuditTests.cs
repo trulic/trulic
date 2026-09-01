@@ -60,6 +60,7 @@ public class GateProvenanceAuditTests
         "HostInstantEmitRuleTests",
         "ImportSpellingE2ETests",
         "IndexRegistryConvergenceTests",
+        "LiteralPatternTypingGridTests",
         "QualifiedHeadSilenceE2ETests",
         "QualifiedRejectingCallE2ETests",
         "QualifiedVariantReferenceE2ETests",
@@ -76,7 +77,7 @@ public class GateProvenanceAuditTests
     /// newlines. One value, and it duplicates no key.
     /// </summary>
     private const string CensusDigest =
-        "728a4f1ee1a848fdb09487a98d44610bde67c9a58888e02eb1ff0ffcb765a04d";
+        "0913a4ec73450ae36aa94a0308f7c26a5d68376ec94a1919526b09093ee45b97";
 
     /// <summary>
     /// Every test class has a row, and every row names a test class.
@@ -324,9 +325,9 @@ public class GateProvenanceAuditTests
         {
             [GateProvenance.NoClaim] = 48,
             [GateProvenance.Derived] = 26,
-            [GateProvenance.Closed] = 17,
+            [GateProvenance.Closed] = 16,
             [GateProvenance.StatedUnowned] = 7,
-            [GateProvenance.Unowned] = 23,
+            [GateProvenance.Unowned] = 24,
         };
 
         var actual = new SortedDictionary<GateProvenance, int>();
@@ -374,6 +375,146 @@ public class GateProvenanceAuditTests
                 + "then recompute this constant in the same edit — it is SHA-256 over "
                 + "\"<key>=<state>\" for every row, ordered by key, joined by newlines.\n"
                 + "found: " + digest);
+    }
+
+    /// <summary>
+    /// A row claiming an owner names one, and it resolves.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="GateProvenance.Derived"/> and <see cref="GateProvenance.Closed"/> are claims
+    /// ABOUT an owner. Carried as prose the claim is never executed, and a row whose sibling
+    /// crosses nothing reads exactly like one whose sibling crosses everything — which is how a
+    /// row graded <c>Closed</c> over a policy it hands its own names to, and a row graded
+    /// <c>Derived</c> over a walk narrowed by a written extension list, both shipped here.
+    /// <para>
+    /// The other three states claim no owner, so naming one is a claim the state does not make.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void EveryRowClaimingAnOwner_NamesOneThatResolves()
+    {
+        var missing = new List<string>();
+        var spurious = new List<string>();
+        var resolved = 0;
+
+        foreach (var (key, row) in GateProvenanceAudit.Rows)
+        {
+            var claimsAnOwner =
+                row.Provenance is GateProvenance.Derived or GateProvenance.Closed;
+
+            if (!claimsAnOwner)
+            {
+                if (row.Owner is not null) spurious.Add(key);
+                continue;
+            }
+
+            if (row.Owner is null) { missing.Add(key); continue; }
+
+            if (row.Owner.Reach == OwnerReach.Filled) continue;
+
+            try
+            {
+                OwnerReading.Member(OwnerReading.Resolve(row.Owner.Where), row.Owner.Member!);
+                resolved++;
+            }
+            catch (InvalidOperationException gone)
+            {
+                missing.Add($"{key}: {gone.Message}");
+            }
+        }
+
+        Assert.True(resolved > 0, "No row's owner resolved, so this gate read nothing.");
+
+        Assert.True(
+            missing.Count == 0,
+            "These rows say an owner answers their membership question and do not name it: "
+                + string.Join(", ", missing));
+
+        Assert.True(
+            spurious.Count == 0,
+            "These rows name an owner while claiming a state that has none: "
+                + string.Join(", ", spurious));
+    }
+
+    /// <summary>
+    /// Where a row's owner is a set of names, every member of it is covered or declined.
+    /// </summary>
+    /// <remarks>
+    /// This is docs/testing/output-validation-inventory.md's "named, reached, or declined" one
+    /// altitude down, and it is the criterion EXECUTED rather than applied by hand once. A covering
+    /// name matches an owner member when it is that member, or ends in a dot and that member —
+    /// a key that carries its namespace still names the member it ends with.
+    /// </remarks>
+    [Fact]
+    public void EveryMemberOfACrossedOwner_IsCoveredOrDeclined()
+    {
+        var report = new List<string>();
+        var crossed = 0;
+
+        foreach (var (key, row) in GateProvenanceAudit.Rows)
+        {
+            if (row.Owner is not { Reach: OwnerReach.Enumerable } owner) continue;
+
+            var members = OwnerReading.Names(OwnerReading.Resolve(owner.Where), owner.Member!)
+                ?? throw new InvalidOperationException(
+                    $"{key} names {owner.Where}.{owner.Member} as a set of names, and it reads as "
+                    + "something else. A row cannot claim a crossing this gate cannot run.");
+
+            var covering = OwnerReading.Names(owner.Covering!, owner.CoveringMember!)
+                ?? throw new InvalidOperationException(
+                    $"{key} names {owner.Covering!.Name}.{owner.CoveringMember} as what covers its "
+                    + "owner, and it reads as something else.");
+
+            Assert.NotEmpty(members);
+            crossed++;
+
+            foreach (var member in members)
+            {
+                var covered = covering.Any(name =>
+                    string.Equals(name, member, StringComparison.Ordinal)
+                    || name.EndsWith("." + member, StringComparison.Ordinal));
+
+                if (!covered && !owner.Declined.ContainsKey(member))
+                    report.Add($"  {key}: {owner.Where}.{owner.Member} has '{member}', which "
+                        + $"{owner.Covering!.Name}.{owner.CoveringMember} does not cover");
+            }
+
+            foreach (var declined in owner.Declined.Keys)
+            {
+                if (!members.Contains(declined, StringComparer.Ordinal))
+                    report.Add($"  {key} declines '{declined}', which its owner does not have");
+            }
+        }
+
+        Assert.True(crossed > 0, "No owner was crossed, so this gate read nothing.");
+
+        Assert.True(
+            report.Count == 0,
+            "An owner has members the row neither covers nor declines:\n"
+                + string.Join('\n', report)
+                + "\nCover the member, decline it by name with the reason, or move the row: an "
+                + "owner with an uncovered member is not answering the membership question.");
+    }
+
+    /// <summary>
+    /// How many owners this gate resolves but does not read as a set.
+    /// </summary>
+    /// <remarks>
+    /// The honest residue, asserted rather than implied. An owner that is CODE or a LOCATION has
+    /// its member resolved — a rename fails — and its answer is not read here, so the criterion
+    /// for those rows is applied by a person and not by this gate. The number can only fall by
+    /// making an owner readable, and it fails when it grows.
+    /// </remarks>
+    [Fact]
+    public void TheOwnersThisGateDoesNotRead_AreExactlyThisMany()
+    {
+        var unread = GateProvenanceAudit.Rows.Values
+            .Where(row => row.Owner is { } owner && owner.Reach != OwnerReach.Enumerable)
+            .GroupBy(row => row.Owner!.Reach)
+            .ToDictionary(group => group.Key, group => group.Count());
+
+        Assert.Equal(21, unread.GetValueOrDefault(OwnerReach.Resolved));
+        Assert.Equal(19, unread.GetValueOrDefault(OwnerReach.Filled));
     }
 
     /// <summary>
@@ -483,15 +624,25 @@ public class GateProvenanceAuditTests
 
         Assert.Equal(
             [
+                "Covering",                 // EveryMemberOfACrossedOwner_IsCoveredOrDeclined
+                "CoveringMember",           // EveryMemberOfACrossedOwner_IsCoveredOrDeclined
+                "Crossing",                 // EveryMemberOfACrossedOwner_IsCoveredOrDeclined
+                "Declined",                 // EveryMemberOfACrossedOwner_IsCoveredOrDeclined
+                "Filling",                  // TheOwnersThisGateDoesNotRead_AreExactlyThisMany
                 "Judged.Claim",             // EveryJudgedRow_NamesAClaimThatExists
+                "Judged.Owner",             // EveryRowClaimingAnOwner_NamesOneThatResolves
                 "Judged.Provenance",        // TheCensus_IsExactlyThisManyRowsInEachState
                 "Judged.Why",               // EveryRow_SaysWhy
                 "KeyOf",                    // EveryTestClass_HasARowAndEveryRowNamesATestClass
+                "Member",                   // EveryRowClaimingAnOwner_NamesOneThatResolves
                 "OutsideScope.Gates",       // TheScope_AccountsForEveryTestProjectTheRepositoryDeclares
                 "OutsideScope.Why",         // TheScope_AccountsForEveryTestProjectTheRepositoryDeclares
                 "ProjectsOutsideTheScope",  // TheScope_AccountsForEveryTestProjectTheRepositoryDeclares
+                "Reach",                    // TheOwnersThisGateDoesNotRead_AreExactlyThisMany
+                "Resolving",                // EveryRowClaimingAnOwner_NamesOneThatResolves
                 "Rows",                     // EveryTestClass_HasARowAndEveryRowNamesATestClass
                 "TestClasses",              // TheDerivation_AsksXunitRatherThanMatchingAName
+                "Where",                    // EveryRowClaimingAnOwner_NamesOneThatResolves
                 "_testClasses",             // the cache, answered by nothing on its own
             ],
             WorkflowReaderSurface.DeclaredMembers(typeof(GateProvenanceAudit)));

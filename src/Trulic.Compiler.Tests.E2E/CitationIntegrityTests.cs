@@ -104,19 +104,29 @@ public class CitationIntegrityTests
     public void EveryCitedProbeExists()
     {
         // A probe is a DIRECTORY, because that is what ProbeCorpusTests runs.
-        // A same-named file left behind by a deleted probe would otherwise keep
-        // this green while nothing executes it. The corpus documentation is the
-        // one exception, so every Markdown file beside the probes counts too.
+        // A same-named FILE left behind by a deleted probe would otherwise keep
+        // this green while nothing executes it.
+        //
+        // A path under probes/ that names a FILE is a different citation, and
+        // asking the directories about it reports a correct line as rot:
+        // probes/README.md and probes/probes-index.txt are each cited and each
+        // exist. A citation carrying an extension is therefore resolved against
+        // the files beside the probes. The extension is what separates the two
+        // questions, and it is what holds the leftover-file hazard shut: a
+        // deleted probe that leaves a same-named file behind still reddens,
+        // because a probe name carries no extension and is still asked of the
+        // directories. This replaces a Markdown-only exception, which was one
+        // instance of the same rule.
         var probesDir = Path.Combine(GoldenFile.RepoRoot(), "probes");
         var probes = Directory
             .EnumerateDirectories(probesDir)
             .Select(entry => Path.GetFileName(entry) ?? string.Empty)
             .ToHashSet(StringComparer.Ordinal);
 
-        foreach (var documentation in Directory.EnumerateFiles(probesDir, "*.md"))
-        {
-            probes.Add(Path.GetFileName(documentation));
-        }
+        var beside = Directory
+            .EnumerateFiles(probesDir)
+            .Select(entry => Path.GetFileName(entry) ?? string.Empty)
+            .ToHashSet(StringComparer.Ordinal);
 
         var report = new StringBuilder();
         var cited = 0;
@@ -145,6 +155,14 @@ public class CitationIntegrityTests
                     {
                         report.AppendLine(
                             $"{Show(path)}:{line} cites probe '{name}', which prefixes no probe.");
+                    }
+                }
+                else if (Path.GetExtension(name).Length > 0 && !probes.Contains(name))
+                {
+                    if (!beside.Contains(name))
+                    {
+                        report.AppendLine(
+                            $"{Show(path)}:{line} cites '{name}', which is no file beside the probes.");
                     }
                 }
                 else if (!probes.Contains(name))
@@ -627,21 +645,88 @@ public class CitationIntegrityTests
     {
         var generated = ExcludedFromCompilation();
 
-        foreach (var path in Directory.EnumerateFiles(
-            GoldenFile.RepoRoot(), "*.*", SearchOption.AllDirectories))
+        foreach (var path in TrackedFiles())
         {
             if (IsBuildArtifact(path) || generated.Contains(path) || !InScope(path))
             {
                 continue;
             }
 
-            if (Path.GetExtension(path) is ".cs" or ".trulic" or ".csproj"
-                or ".props" or ".targets" or ".yml" or ".yaml")
+            // Markdown is the OTHER half's corpus and LinesInMarkdown reads it.
+            // This is a routing decision between two halves that both take their
+            // file set from git, not a narrowing: every tracked file reaches one
+            // of them.
+            if (Path.GetExtension(path) != ".md")
             {
                 yield return path;
             }
         }
     }
+
+    /// <summary>
+    /// Every path the repository TRACKS, asked of git.
+    /// </summary>
+    /// <remarks>
+    /// <b>The file set is taken from a party this gate cannot narrow.</b> It was a walk of the
+    /// tree filtered through a list of seven extensions this class wrote down, and nothing
+    /// answered which extensions carry a comment. A citation that rotted in a file outside that
+    /// list could not redden anything — <c>.gitattributes</c> and
+    /// <c>src/Trulic.Verification/Purity/BannedSymbols.txt</c> each carry one today. #870 made the
+    /// same move for the Markdown half; this is the source half, and the extension list is gone
+    /// rather than lengthened.
+    /// <para>
+    /// Built here rather than in a helper shared with <see cref="TrackedMarkdown"/>, for the
+    /// reason stated there: one shared invoker is one place to add an argument that narrows both
+    /// questions at once.
+    /// </para>
+    /// <para>
+    /// Without git this fails rather than falling back to a walk. A fallback would answer the
+    /// question the extension list used to answer, which is the defect.
+    /// </para>
+    /// </remarks>
+    internal static IReadOnlySet<string> TrackedFiles()
+    {
+        if (_trackedFiles is not null)
+        {
+            return _trackedFiles;
+        }
+
+        var invocation = new ProcessStartInfo
+        {
+            FileName = "git",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+
+        invocation.ArgumentList.Add("-C");
+        invocation.ArgumentList.Add(GoldenFile.RepoRoot());
+        invocation.ArgumentList.Add("ls-files");
+        invocation.ArgumentList.Add("-z");
+        PinRepository(invocation.Environment);
+
+        Process started;
+        try
+        {
+            started = Process.Start(invocation)
+                ?? throw new InvalidOperationException("no process was started");
+        }
+        catch (Exception failure) when (failure is System.ComponentModel.Win32Exception
+                                            or InvalidOperationException
+                                            or PlatformNotSupportedException)
+        {
+            throw new Xunit.Sdk.XunitException(
+                NoGit("ls-files", $"could not be run: {failure.Message}"));
+        }
+
+        return _trackedFiles = Drain(started, "ls-files")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(relative => Path.GetFullPath(Path.Combine(GoldenFile.RepoRoot(), relative)))
+            .Where(File.Exists)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    private static IReadOnlySet<string>? _trackedFiles;
 
     private static bool IsBuildArtifact(string path)
     {
