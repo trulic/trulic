@@ -87,7 +87,8 @@ internal enum OwnerReach
 /// <remarks>
 /// A row saying <see cref="GateProvenance.Derived"/> or <see cref="GateProvenance.Closed"/> makes a
 /// claim about an owner. Carried as prose that claim is unexecuted: a row whose sibling crosses
-/// NOTHING reads exactly like a row whose sibling crosses everything, and one shipped that way.
+/// NOTHING reads exactly like a row whose sibling crosses everything, and rows shipped here that
+/// way.
 /// Carried as a member reference it is resolved, and where both sides are name sets it is run.
 /// </remarks>
 internal sealed record Owner

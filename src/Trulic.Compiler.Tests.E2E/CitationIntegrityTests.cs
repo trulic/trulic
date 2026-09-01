@@ -296,12 +296,16 @@ public class CitationIntegrityTests
     private static Dictionary<string, HashSet<string>> NumberedDocuments()
     {
         // The corpus comes from AuthoredMarkdown rather than from a walk written
-        // out again here. A fourth answer to "which documents are ours" is not
-        // free: OwningDocument resolves a citation's owner only when exactly ONE
-        // document matches the name beside it, so a second copy of a document in
-        // the working directory makes that count two, drops the resolution to
-        // the file the citation sits in, and reports every cross-document
-        // citation in it as rot.
+        // out again here, and matching it to the citation SOURCE is a
+        // correctness requirement of OwningDocument rather than tidiness.
+        // Citations are read from the authored corpus; owners came from a walk.
+        // So a document the walk finds and that corpus does not hold can never
+        // RESOLVE a citation. It can only make a name ambiguous — OwningDocument
+        // names an owner only where exactly ONE document matches the name
+        // written beside the citation, so a second copy of a document in the
+        // working directory drops the resolution to the file the citation sits
+        // in, and every citation there pointing at another document is reported
+        // as rot.
         var documents = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var path in AuthoredMarkdown()
                      .Where(p => !p.EndsWith("CHANGELOG.md", StringComparison.Ordinal)))
@@ -676,9 +680,9 @@ public class CitationIntegrityTests
     /// tree filtered through a list of seven extensions this class wrote down, and nothing
     /// answered which extensions carry a comment. A citation that rotted in a file outside that
     /// list could not redden anything — <c>.gitattributes</c> and
-    /// <c>src/Trulic.Verification/Purity/BannedSymbols.txt</c> each carry one today. #870 made the
-    /// same move for the Markdown half; this is the source half, and the extension list is gone
-    /// rather than lengthened.
+    /// <c>src/Trulic.Verification/Purity/BannedSymbols.txt</c> each carry a citation that list
+    /// could not reach. #870 made the same move for the Markdown half; this is the source half,
+    /// and the extension list is gone rather than lengthened.
     /// <para>
     /// Built here rather than in a helper shared with <see cref="TrackedMarkdown"/>, for the
     /// reason stated there: one shared invoker is one place to add an argument that narrows both
@@ -761,18 +765,27 @@ public class CitationIntegrityTests
     /// and none of them is prose this repository has. Such a file reddened this
     /// gate for citations nobody here can repair.
     /// <para>
-    /// This is <see cref="TestingDocuments.All"/>'s move, applied to the one
-    /// consumer that had not taken it. Three readers in this assembly ask which
-    /// documents are ours; that one and
+    /// <see cref="TestingDocuments.All"/> and
     /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
-    /// already resolve it against <see cref="TrackedMarkdown"/>.
+    /// each resolve that same question against <see cref="TrackedMarkdown"/>.
+    /// This is their move, in the reader that had not taken it.
     /// </para>
     /// <para>
-    /// This is NOT the walk a prose gate measures its own narrowing against.
-    /// That is <see cref="AllMarkdown"/>, which is filtered by nothing and has
-    /// no caller here — a <c>.Where</c> added THERE moves one side of a census
-    /// and reddens it. This method has one caller,
-    /// <see cref="LinesInMarkdown"/>, so a narrowing here cannot reach that sum.
+    /// <b>Before adding a narrowing here, the question is not how many callers
+    /// this method has.</b> It is whether the narrowing can reach the census
+    /// that stops a prose gate moving both sides of itself at once. That census
+    /// compares <see cref="AllMarkdown"/> with <see cref="TrackedCodeMentions"/>:
+    /// neither of those IS this method, and neither CALLS it, so nothing added
+    /// here lands on either of its sides. A <c>.Where</c> in
+    /// <see cref="AllMarkdown"/> does land on one, which is what reddens it.
+    /// </para>
+    /// <para>
+    /// That test is written as a relation rather than as a caller count on
+    /// purpose. This paragraph carried the count once — "one caller", "no caller
+    /// here" — and the next commit in the same push added one of each and left
+    /// the sentence false while its conclusion stayed true. A number in a
+    /// comment cannot fail, and a false premise that a reader checks before
+    /// narrowing something is worse than no premise at all.
     /// </para>
     /// </remarks>
     internal static IEnumerable<string> AuthoredMarkdown()
