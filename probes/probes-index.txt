@@ -221,7 +221,11 @@
 874-an-option-payload-feeds-a-nested-match
 874-division-in-an-is-expectation-payload
 874-divisor-in-a-self-taking-function
+880-a-pattern-minus-needs-a-constant
+880-a-pattern-plus-needs-a-constant
+880-a-pattern-times-needs-a-constant
 881-a-nested-some-payload-is-untyped
 881-an-alias-over-option-is-untyped
 881-an-option-payload-fills-a-narrower-slot
+881-an-option-payload-loses-bare-variant-qualification
 887-division-in-a-check-clause

@@ -1003,7 +1003,7 @@ public static class NumericNarrowingAnalyzer
 
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ScalarSlotTypeMismatch,
-            $"{ScalarSlotFit.ArticleFor(declared)} `{declared}` cannot fill the `{slotName}` "
+            $"{ScalarSlotFit.Describe(declared)} cannot fill the `{slotName}` "
             + $"slot required {where}: "
             + ScalarSlotFit.Remedy(declared, slotName) + ".",
             DiagnosticSeverity.Error,

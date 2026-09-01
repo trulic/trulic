@@ -80,7 +80,7 @@ public static class TemporalMemberAnalyzer
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.TemporalMemberReceiver,
                 $"`.{name}` is defined on {Carriers(name)}, and `{subject}` is "
-                + $"{ScalarSlotFit.ArticleFor(receiver)} `{receiver}`. "
+                + $"{ScalarSlotFit.Describe(receiver)}. "
                 + Remedy(name),
                 DiagnosticSeverity.Error,
                 call.Location));
@@ -93,9 +93,9 @@ public static class TemporalMemberAnalyzer
 
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TemporalMemberArgument,
-            $"`.{name}` takes {ScalarSlotFit.ArticleFor(member.Argument)} `{member.Argument}`, and "
+            $"`.{name}` takes {ScalarSlotFit.Describe(member.Argument)}, and "
             + $"`{ExpressionTypes.DescribeInput(call.Arguments[0])}` is "
-            + $"{ScalarSlotFit.ArticleFor(given)} `{given}`.",
+            + $"{ScalarSlotFit.Describe(given)}.",
             DiagnosticSeverity.Error,
             call.Location));
     }
@@ -110,7 +110,7 @@ public static class TemporalMemberAnalyzer
     private static string Carriers(string name)
     {
         var receivers = TemporalMembers.ReceiversCarrying(name)
-            .Select(r => $"{ScalarSlotFit.ArticleFor(r)} `{r}`")
+            .Select(r => $"{ScalarSlotFit.Describe(r)}")
             .ToList();
         return receivers.Count == 1
             ? receivers[0]

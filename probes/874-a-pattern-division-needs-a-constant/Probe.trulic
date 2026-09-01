@@ -6,9 +6,10 @@ module Probe.APatternDivisionNeedsAConstant
 // language says so, so a non-constant operand in a pattern position reaches
 // the host unchallenged.
 //
-// Division is not what is special: the module below carries one function per
-// arithmetic operator, so the claim is re-taken by the corpus rather than
-// asserted here. All four pass `compile check` and fail emit alike.
+// Division is not what is special. `probes/880-a-pattern-plus-needs-a-constant`
+// and its `minus` and `times` siblings are the same shape per operator, each
+// with its own expected.txt — one module could not show all four failing,
+// because a probe records the DISTINCT set of host errors it produces.
 //
 // The zero rule reads a pattern divisor against the parameter list, which is
 // what it read before #874 and is not an answer to this. Whatever refuses the
@@ -34,52 +35,6 @@ pure Classify(s: Signal, a: Decimal, n: Decimal): Integer
 {
   return match s {
     Ready(a / n) => 1
-    _ => 0
-  };
-}
-
-/// The same position with `+`. No guard is possible or needed — the operand is
-/// non-constant, which is the whole of what the host refuses.
-pure ClassifyPlus(s: Signal, a: Decimal, n: Decimal): Integer
-  verify "ready" {
-    (Signal.Ready(2.0), 4.0, 2.0) == 1
-  }
-  verify "idle" {
-    (Signal.Idle, 4.0, 2.0) == 0
-  }
-{
-  return match s {
-    Ready(a + n) => 1
-    _ => 0
-  };
-}
-
-/// The same position with `-`.
-pure ClassifyMinus(s: Signal, a: Decimal, n: Decimal): Integer
-  verify "ready" {
-    (Signal.Ready(2.0), 4.0, 2.0) == 1
-  }
-  verify "idle" {
-    (Signal.Idle, 4.0, 2.0) == 0
-  }
-{
-  return match s {
-    Ready(a - n) => 1
-    _ => 0
-  };
-}
-
-/// The same position with `*`.
-pure ClassifyTimes(s: Signal, a: Decimal, n: Decimal): Integer
-  verify "ready" {
-    (Signal.Ready(2.0), 4.0, 2.0) == 1
-  }
-  verify "idle" {
-    (Signal.Idle, 4.0, 2.0) == 0
-  }
-{
-  return match s {
-    Ready(a * n) => 1
     _ => 0
   };
 }

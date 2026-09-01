@@ -120,57 +120,83 @@ public static class ScalarSlotFit
             + "Write `.in(zone)` with a `Zone` the caller supplies",
         ("Instant" or "Date" or "Time" or "DateTime" or "Duration", _)
             or (_, "Instant" or "Date" or "Time" or "DateTime" or "Duration") =>
-            $"{ArticleFor(valueBase)} `{valueBase}` and {ArticleFor(slotBase)} `{slotBase}` denote different "
+            $"{Describe(valueBase)} and {Describe(slotBase)} denote different "
             + "things, and this language "
             + "defines no conversion between them",
         _ when WidthRank(valueBase) is not null && WidthRank(slotBase) is not null =>
-            $"{ArticleFor(valueBase)} `{valueBase}` holds values {ArticleFor(slotBase)} `{slotBase}` cannot. "
+            $"{Describe(valueBase)} holds values {Describe(slotBase)} cannot. "
             + "Narrowing is never implicit "
-            + $"here — declare the value {ArticleFor(slotBase)} `{slotBase}` (a `let` takes an annotation), or widen "
+            + $"here — declare the value {Describe(slotBase)} (a `let` takes an annotation), or widen "
             + "the slot",
         _ =>
-            $"{ArticleFor(valueBase)} `{valueBase}` is not {ArticleFor(slotBase)} `{slotBase}`, and this "
+            $"{Describe(valueBase)} is not {Describe(slotBase)}, and this "
             + "language defines no conversion "
             + "between them",
     };
 
     /// <summary>
-    /// The indefinite article a name takes — the single owner of that question,
-    /// which every site rendering a type name in prose must read. Public
-    /// because a diagnostic's LEAD-IN spells an article too, and a site that
-    /// hard-codes one contradicts the remedy in the same sentence.
+    /// The article a GOVERNED name takes, written down. English pronunciation
+    /// is not derivable from spelling — <c>Uuid</c> begins "you" and
+    /// <c>Umbrella</c> does not, and nothing in the letters says which — so
+    /// this answers from a table over the closed vocabulary and DECLINES for
+    /// anything else. Null is the decline.
     /// <para>
-    /// The article follows the first SOUND, not the first letter, and the two
-    /// part company only for a name read letter by letter: <c>Uuid</c> begins
-    /// "you", so "a Uuid". That is a fact about <c>Uuid</c> and not about
-    /// <c>U</c> — the callers here include the temporal rules, which pass
-    /// USER-DEFINED type names, and dropping <c>U</c> from the vowels made
-    /// every one of those read "a Umbrella".
+    /// Two rules were tried before this and both were wrong, in opposite
+    /// directions, on names outside that vocabulary: vowels minus <c>U</c>
+    /// reads "a Umbrella", and vowels with <c>Uuid</c> excepted reads
+    /// "an User". A caller that can receive a USER-DEFINED name must render a
+    /// phrase that needs no article — see <see cref="Describe"/>.
     /// </para>
     /// </summary>
-    public static string ArticleFor(string name) =>
-        name.Length > 0
-        && "AEIOU".IndexOf(name[0]) >= 0
-        && !ReadLetterByLetter.Contains(name)
-            ? "an"
-            : "a";
+    public static string? ArticleFor(string name) =>
+        Articles.TryGetValue(name, out var article) ? article : null;
 
     /// <summary>
-    /// Names whose first letter is pronounced as a LETTER, so the article
-    /// follows the letter's own sound rather than the vowel it is written
-    /// with. Written down because nothing about the spelling reveals it.
+    /// A name in prose: <c>an `Integer`</c> for a name this rule can
+    /// pronounce, and <c>a value of type `User`</c> for one it cannot. The
+    /// second form takes its article from "value", so nothing has to be
+    /// guessed about a name whose sound is unknown, and it reads in every
+    /// position the first one does.
     /// </summary>
-    private static readonly HashSet<string> ReadLetterByLetter =
-        new(StringComparer.Ordinal) { "Uuid" };
+    public static string Describe(string name) =>
+        ArticleFor(name) is { } article ? $"{article} `{name}`" : $"a value of type `{name}`";
 
     /// <summary>
-    /// <see cref="ArticleFor"/> at the start of a sentence. Here so a site that needs
-    /// the capital does not keep its own copy of the vowel set — the copies
-    /// that existed spelled it <c>"AEIOU"</c> and printed "an `Uuid`" beside
-    /// this rule's "a `Uuid`".
+    /// <see cref="Describe"/> at the start of a sentence.
     /// </summary>
-    public static string ArticleForCapitalised(string name) =>
-        ArticleFor(name) == "an" ? "An" : "A";
+    public static string DescribeCapitalised(string name)
+    {
+        var described = Describe(name);
+        return described.Length == 0
+            ? described
+            : char.ToUpperInvariant(described[0]) + described.Substring(1);
+    }
+
+    /// <summary>
+    /// The article each name in the built-in vocabulary takes. Written down
+    /// rather than computed: the rule is English, not spelling. <c>Uuid</c> is
+    /// read letter by letter — "you-you-eye-dee" — so it takes <c>a</c>.
+    /// </summary>
+    private static readonly Dictionary<string, string> Articles =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Boolean"] = "a",
+            ["Bytes"] = "a",
+            ["CalendarDuration"] = "a",
+            ["Date"] = "a",
+            ["DateTime"] = "a",
+            ["DayOfWeek"] = "a",
+            ["Decimal"] = "a",
+            ["Duration"] = "a",
+            ["Instant"] = "an",
+            ["Int32"] = "an",
+            ["Int64"] = "an",
+            ["Integer"] = "an",
+            ["String"] = "a",
+            ["Time"] = "a",
+            ["Uuid"] = "a",
+            ["Zone"] = "a",
+        };
 
     /// <summary>
     /// Every accepted pair over the governed names, for a gate that needs the

@@ -2188,13 +2188,11 @@ internal static class UfcsRewriter
             inner = some.Value;
         }
 
-        // The peel answers for THIS binder only when the pattern bottoms out
-        // at the name being bound; anything else is a sub-pattern with a
-        // payload type of its own.
-        return inner is IdentifierExpr id
-               && string.Equals(id.Name, position.Name, StringComparison.Ordinal)
-            ? type
-            : null;
+        // The peel answers only when the pattern bottoms out at a NAME;
+        // anything else is a sub-pattern with a payload type of its own. That
+        // name is necessarily this position's — a `SomeExpr`'s positions are
+        // derived from the same walk — so it is not re-checked here.
+        return inner is IdentifierExpr ? type : null;
     }
 
     /// <summary>

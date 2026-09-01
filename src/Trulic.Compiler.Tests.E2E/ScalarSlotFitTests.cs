@@ -904,21 +904,41 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
-    /// The article follows the first SOUND. Callers include the temporal
-    /// rules, which pass USER-DEFINED type names — so the rule cannot be
-    /// "vowel letters minus U" without reading "a Umbrella" for every user
-    /// type that starts with one. <c>Uuid</c> is named instead.
+    /// The rule DECLINES for a name outside the built-in vocabulary, and the
+    /// prose then takes its article from "value" rather than guessing one.
+    /// English pronunciation is not derivable from spelling — <c>Uuid</c>
+    /// begins "you" and <c>Umbrella</c> does not — and the user-defined set is
+    /// open, so no rule over letters is right for all of it. Two were tried
+    /// and each was wrong in the opposite direction: vowels minus <c>U</c>
+    /// reads "a Umbrella", vowels with <c>Uuid</c> excepted reads "an User".
     /// </summary>
     [Theory]
-    [InlineData("Uuid", "a")]        // read letter by letter: "you-you-eye-dee"
-    [InlineData("Umbrella", "an")]   // a user type, and an ordinary vowel sound
-    [InlineData("Instant", "an")]
-    [InlineData("Order", "an")]      // a user type
-    [InlineData("Decimal", "a")]
-    [InlineData("Zone", "a")]
-    public void TheArticle_FollowsTheSound_ForUserTypesToo(string name, string expected)
+    [InlineData("User")]
+    [InlineData("Umbrella")]
+    [InlineData("URL")]
+    [InlineData("Euro")]
+    [InlineData("Order")]
+    [InlineData("T")]
+    public void AnUngovernedName_TakesNoGuessedArticle(string name)
     {
-        Assert.Equal(expected, ScalarSlotFit.ArticleFor(name));
+        Assert.Null(ScalarSlotFit.ArticleFor(name));
+        Assert.Equal($"a value of type `{name}`", ScalarSlotFit.Describe(name));
+    }
+
+    /// <summary>
+    /// Every governed name IS described with its article, so the decline above
+    /// cannot be reached by the vocabulary going quiet.
+    /// </summary>
+    [Fact]
+    public void EveryGovernedName_IsDescribedWithItsArticle()
+    {
+        foreach (var name in OperandTypeGrid.Names)
+        {
+            var article = ScalarSlotFit.ArticleFor(name);
+            Assert.True(article is not null, $"`{name}` is governed and has no article.");
+            Assert.Equal($"{article} `{name}`", ScalarSlotFit.Describe(name));
+            Assert.Equal(ArticleByName[name], article);
+        }
     }
 
     /// <summary>
@@ -936,8 +956,15 @@ public class ScalarSlotFitTests
     /// rule's own owner uses.
     /// </para>
     /// <para>
-    /// What it does not reach: a copy that computes <c>"an"</c> rather than
-    /// loading it, and any assembly but the compiler's.
+    /// BEST EFFORT, and the limits are real: a copy that BUILDS <c>"an"</c>
+    /// rather than loading it (<c>"a" + "n"</c> compiles to a concat over
+    /// three literals and is invisible here), and any assembly but the
+    /// compiler's. It also fires on a method that merely mentions both words —
+    /// loud and easy to read, which is the safe direction for a best-effort
+    /// check. What actually holds the line is
+    /// <see cref="EveryArticleADiagnosticRenders_MatchesTheOneItsNameTakes"/>,
+    /// which reads the rendered diagnostics and does not care how a wrong
+    /// article was arrived at.
     /// </para>
     /// </summary>
     [Fact]
