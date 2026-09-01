@@ -98,6 +98,14 @@ operator for, and there is nothing to ask but judgement. That answer is an
 **audit table**, and the blind-spot map carries it with a gate under its
 measured half and its judgement half saying so.
 
+The same answer applies to a second catalog this repository owns: which of its
+own test classes make a completeness claim, and where each claim's population
+comes from. A check recognises the claim and cannot decide its provenance, so
+that decision is judgement and the answer is again an audit table.
+`GateProvenanceAuditTests` holds that table's population against the test
+classes the built assembly declares, in both directions, and asserts the set of
+classes whose claim nothing answers, so that set falls only by a stated edit.
+
 ### No executable counterpart
 
 The decision is a **narrow mechanism plus an inventory**, and the narrowness is
