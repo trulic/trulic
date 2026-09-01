@@ -130,6 +130,20 @@ internal sealed record OutsideScope(string Why, string[] Gates);
 /// class whose second claim carried the unanswered axis.
 /// </para>
 /// <para>
+/// <b>The criteria are four, and nothing derives that four is the right
+/// number.</b> A row reaches its state by one of them, applied to every claim
+/// the class makes: a test's input comes from an owner outside the test; a test
+/// takes a set the class holds and a member missing from that set makes the
+/// class's claim untrue for it; the class's tests run over a table it keeps and
+/// a named test crosses that table against an owner; and the owner such a
+/// crossing reads SUPPLIES the population rather than answering about members
+/// the class already listed. The last exists because the other three pass a
+/// class that asks a real owner the wrong question. They are a reading of the
+/// evidence, the way the taxonomy's axes are, and a fifth direction is how this
+/// table is expected to be found wrong — as a row moving, not as a defect in
+/// the four.
+/// </para>
+/// <para>
 /// <b>A sweep that returns no survivors is worth what its calibration is
 /// worth, and the calibration names its controls.</b> Each scan was run first
 /// over rows an earlier sweep had already moved on the same criterion and kept
