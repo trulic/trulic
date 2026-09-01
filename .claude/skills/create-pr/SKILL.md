@@ -105,7 +105,7 @@ Closes #207
 Closes #209
 ```
 
-The summary should reflect what was actually built, not the original plan. Include the test-plan checklist.
+The body follows this repo's PR conventions — see "Pull requests" in `AGENTS.md`: **Problem** first, then **Solution**, both in ASD-STE100 Simplified Technical English, with `trulic` code blocks that show the behaviour. It reflects what was actually built, not the original plan. Include the test-plan checklist.
 
 ## 10. Watch CI to green and resolve merge conflicts
 

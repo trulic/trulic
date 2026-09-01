@@ -2,13 +2,36 @@
 Thanks for the PR. Keep this template short and skip sections that don't apply
 — the goal is to give reviewers the context they need without forcing prose
 where the diff already speaks.
+
+Write the whole body in ASD-STE100 Simplified Technical English: active voice,
+present tense, one instruction per sentence, one word for one meaning, no `-ing`
+word used as a verb, no noun cluster longer than three words, and keep the
+articles. AGENTS.md ("Pull requests") states the rule.
 -->
 
-## Summary
+## Problem
 
 <!--
-What this PR does, in one or two sentences. Focus on the *why*, not a
-restatement of the file list (the diff covers the what).
+What is wrong today, and why it matters. Show it in Trulic — the module that
+fails, or that gives the wrong result:
+
+```trulic
+pure AddItem(order: Order, item: LineItem): Order
+  rejects ItemLimitError
+  verify "Item limit rejects" {
+    (Order.Full, LineItem.Standard) rejects ItemLimitError.TooManyItems { Current: 11, Max: 10 }
+  }
+{
+  return order with { Items: order.Items.add(item) };
+}
+```
+-->
+
+## Solution
+
+<!--
+What the change does. Show the same module after the change, and the `verify`
+block or the diagnostic that moves.
 -->
 
 ## Linked issues

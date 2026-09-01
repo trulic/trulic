@@ -53,9 +53,10 @@ already be fixed.>
    schema, docs).
 5. Open the PR as a DRAFT. Clear title; body = the change, per-item
    disposition, test plan, one `Closes #<N>` line per grouped issue;
-   never review history. Inline self-review comments on load-bearing
-   decisions. Then report back and stop; rounds start when the
-   coordinator resumes you.
+   never review history; body form per "Pull requests" in `AGENTS.md`
+   (Problem, then Solution, in STE100, with `trulic` samples). Inline
+   self-review comments on load-bearing decisions. Then report back
+   and stop; rounds start when the coordinator resumes you.
 
 ## Judgment guardrails
 - Challenge stale premises: if an issue or finding conflicts with an
