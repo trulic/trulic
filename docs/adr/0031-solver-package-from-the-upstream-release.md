@@ -49,10 +49,11 @@ asset, through a local feed the build fills at restore time.**
   of its sources, and the pattern it inherited outranks its own `*`. A nested
   config that needs the solver has to name that pattern again itself. The one
   the repository has — `src/Trulic.Testing.Probe/nuget.config` — must NOT reach
-  the solver (ADR-0023), so it names no pattern that matches, and
-  `NuGetConfigMappingTests` states the weaker rule that actually catches the
-  defect seen here: every source a config adds is mapped. That rule reads keys
-  and never patterns, so it cannot see an inherited one.
+  the solver (ADR-0023), and precedence is what holds that line: its own `*`
+  never wins against the exact pattern it inherits. `NuGetConfigMappingTests`
+  states the weaker rule that actually catches the defect seen here: every
+  source a config adds is mapped. That rule reads keys and never patterns, so it
+  cannot see an inherited one.
 - `Z3PackageAcquisitionTests` drives the checksum gate against a package whose
   bytes are wrong, drives the fetch in both directions, and pins the payload.
 

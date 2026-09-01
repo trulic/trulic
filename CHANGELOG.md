@@ -18,8 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   SHA-256, and stops on a mismatch; a root `nuget.config` clears every inherited
   source, names the local feed and nuget.org, and maps `Microsoft.Z3` to the
   local feed alone. A first build in a clean tree therefore needs `github.com`
-  and fetches the package once. `CONTRIBUTING.md` states that prerequisite, and
-  `Z3PackageAcquisitionTests` drives the checksum gate red.
+  and fetches the package once, 64,994,521 bytes. `CONTRIBUTING.md` states that
+  prerequisite, and `Z3PackageAcquisitionTests` drives the checksum gate red.
 
   **A mapping is what makes a source skippable**: NuGet reads no source that the
   restore in hand maps nothing to. That is what keeps a solver-free restore off

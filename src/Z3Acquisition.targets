@@ -6,8 +6,9 @@
        Z3PackageAcquisitionTests drives it red. -->
   <PropertyGroup>
     <!-- From the z3-5.1.0 release of 2026-08-16, upstream commit 0b6cdcdb.
-         Measured off the asset rather than quoted from it. The hash fixes the
-         size and the name too, so neither is repeated here. -->
+         Measured off the asset rather than quoted from it. The size is not
+         repeated because the hash fixes it; the file name comes from the
+         version pin. -->
     <Z3PackageSha256>d808e6bd31d96895eca446eceb37e90dd24480b0d9b5f513113f3e2fd312abf2</Z3PackageSha256>
     <Z3FeedDirectory>$(MSBuildThisFileDirectory)../artifacts/z3-feed/</Z3FeedDirectory>
   </PropertyGroup>
@@ -36,16 +37,12 @@
       <!-- A caller that overrides the feed writes a directory, not a prefix. -->
       <_Z3FeedRoot>$([MSBuild]::EnsureTrailingSlash('$(Z3FeedDirectory)'))</_Z3FeedRoot>
       <Z3PackagePath>$(_Z3FeedRoot)$(Z3PackageFileName)</Z3PackagePath>
-      <!-- Unique per invocation, because two writers on one staged path destroy
-           each other: the loser's DownloadFile deletes the path on failure,
-           which takes the winner's file mid-write and fails that one too. Every
-           failure the task sees still cleans up after itself; the one it cannot
-           see is a killed fetch, and uniqueness makes those ACCUMULATE rather
-           than overwrite — one stage per interruption, on the one machine that
-           keeps interrupting. Nothing sweeps them, because a sweep would take a
-           concurrent fetch's file and restore the defect above. Delete
-           `*.download` from the feed by hand; none is live while no fetch
-           runs. -->
+      <!-- Unique per invocation: two writers on one staged path destroy each
+           other, because the loser's DownloadFile deletes the path on failure
+           and takes the winner's file mid-write. The cost is that a killed
+           fetch leaves one stage per interruption, and no exact sweep can tell
+           a stale stage from a live one. Delete `*.download` from the feed by
+           hand. -->
       <Z3StagedPackagePath>$(_Z3FeedRoot)$(Z3PackageFileName).$([System.Guid]::NewGuid().ToString('N')).download</Z3StagedPackagePath>
     </PropertyGroup>
   </Target>
