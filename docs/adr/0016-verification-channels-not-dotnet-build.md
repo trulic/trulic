@@ -36,10 +36,11 @@ not one of them:
    the .NET ecosystem, `build` compiles and analyzes; it does not run tests.
    Trulic verifications are the test-equivalent artifact. Putting Z3 in the
    inner build loop breaks the ecosystem's contract about what `build` costs
-   (30–50 MB of native solver per RID, hot-rebuild inflation in IDEs, an SDK
-   floor rise from netstandard2.0 to net10 for merely building), and it
-   duplicates a gate CI already holds with better incrementality (proof cache
-   + `proof-status.json` are designed for CI diffing).
+   (18–35 MB of native solver per RID at Microsoft.Z3 5.1.0, hot-rebuild
+   inflation in IDEs, an SDK floor rise from netstandard2.0 to net10 for merely
+   building), and it duplicates a gate CI already holds with better
+   incrementality (proof cache + `proof-status.json` are designed for CI
+   diffing).
 
 An **opt-in** MSBuild target (`Trulic.Verification.Build`,
 `<TrulicVerifyOnBuild>true</TrulicVerifyOnBuild>`) remains future work, gated

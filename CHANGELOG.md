@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Microsoft.Z3 moves from 4.11.2 to 5.1.0, and the package comes from the
+  upstream release** (#832, [ADR-0031](docs/adr/0031-solver-package-from-the-upstream-release.md)).
+  nuget.org carries no `Microsoft.Z3` past 4.12.2, published 2023-05-12, so the
+  4.16.0 step #832 asked for is on no feed at all. Upstream does release 5.1.0
+  and attaches `Microsoft.Z3.5.1.0.nupkg` to it. The build now fetches that
+  asset into `artifacts/z3-feed/` at restore time, checks it against a pinned
+  SHA-256, and stops on a mismatch; a root `nuget.config` clears every inherited
+  source and names the local feed and nuget.org. A first build in a clean tree
+  therefore needs `github.com` and downloads 62 MiB once. `CONTRIBUTING.md`
+  states it, and `Z3PackageAcquisitionTests` drives the checksum gate red.
+
+  **No call site changed.** The twenty managed members 5.1.0 removes are all
+  reference-counting plumbing (`Context.*_DRQ`, `IDecRefQueue`,
+  `Tactic.DecRefQueue`, `Deprecated`), which this repository never used. Every
+  suite passes and the solution builds with no warning.
+
+  **The native payload grows 2.26x**, from 70,512,392 bytes over three runtime
+  identifiers to 159,286,784 bytes over six — `linux-arm64`, `osx-arm64` and
+  `win-arm64` are new. The `no-solver-probe` gate of ADR-0023 is unaffected: it
+  measures the same 2,494,014 bytes either way, because an adopter takes
+  `Trulic.Verification.Execution`, which carries no solver.
+
 ### Added
 
 - **BREAKING: `CalendarDuration`, and the two answers to "31 January plus one
