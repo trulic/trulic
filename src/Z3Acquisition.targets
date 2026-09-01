@@ -1,8 +1,8 @@
 <Project>
   <!-- Fills the `z3-feed` source of the root nuget.config from the upstream
-       release asset, because nuget.org carries no Microsoft.Z3 past 4.12.2.
-       The version comes from central package management, so the pin is written
-       down once; the checksum is the one fact this file adds, and
+       release asset, because nuget.org carries no Microsoft.Z3 past 4.12.2
+       (ADR-0031). The version comes from central package management, so the pin
+       is written down once; the checksum is the one fact this file adds, and
        Z3PackageAcquisitionTests drives it red. -->
   <PropertyGroup>
     <!-- Microsoft.Z3.5.1.0.nupkg, 64,994,521 bytes, from the z3-5.1.0 release
@@ -35,8 +35,10 @@
           DependsOnTargets="ResolveZ3PackagePin"
           BeforeTargets="CollectPackageReferences;Restore">
     <PropertyGroup>
-      <!-- The staged name carries the project, so a tree that imports this file
-           into more than one project never has two writers on one path. -->
+      <!-- The staged name separates PROJECTS, not processes: two restores of
+           the same project in one tree still share it. A torn stage costs one
+           failed restore, because the next fetch overwrites it and only checked
+           bytes are placed. -->
       <_Z3StagedFileName>$(MSBuildProjectName).$(Z3PackageFileName).download</_Z3StagedFileName>
       <_Z3StagedPath>$(_Z3FeedRoot)$(_Z3StagedFileName)</_Z3StagedPath>
     </PropertyGroup>

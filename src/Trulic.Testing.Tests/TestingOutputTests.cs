@@ -12,8 +12,10 @@ namespace Trulic.Testing.Tests;
 /// The property ADR-0025 inherits from ADR-0023: <c>Trulic.Testing</c> depends
 /// on the execution core alone, so it carries neither the SMT solver nor
 /// Roslyn. One <c>using</c>, or one <c>ProjectReference</c> that forgets
-/// <c>ReferenceOutputAssembly=false</c>, puts 68 MB of native solver in every
-/// adopter's test bin, and no review catches that reliably.
+/// <c>ReferenceOutputAssembly=false</c>, puts the whole native solver in every
+/// adopter's test bin — 152 MiB over six runtime identifiers, the figure
+/// <c>Z3PackageAcquisitionTests</c> asserts — and no review catches that
+/// reliably.
 /// <para>
 /// The subject is the package's OWN build output, read through the path this
 /// project records at build time — not the test bin, which collects every

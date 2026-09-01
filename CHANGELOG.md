@@ -16,9 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and attaches `Microsoft.Z3.5.1.0.nupkg` to it. The build now fetches that
   asset into `artifacts/z3-feed/` at restore time, checks it against a pinned
   SHA-256, and stops on a mismatch; a root `nuget.config` clears every inherited
-  source and names the local feed and nuget.org. A first build in a clean tree
-  therefore needs `github.com` and downloads 62 MiB once. `CONTRIBUTING.md`
-  states it, and `Z3PackageAcquisitionTests` drives the checksum gate red.
+  source, names the local feed and nuget.org, and maps `Microsoft.Z3` to the
+  local feed alone. A first build in a clean tree therefore needs `github.com`
+  and downloads 62 MiB once. `CONTRIBUTING.md` states it, and
+  `Z3PackageAcquisitionTests` drives the checksum gate red.
+
+  **A mapping is inherited and `clear` does not reset it**, so the probe of
+  ADR-0023 now maps its own feed too, and `NuGetConfigMappingTests` holds that
+  rule over every `nuget.config` git tracks. Without a mapping a source is not
+  considered at all, which turns a missing local feed into a silent fallback to
+  nuget.org rather than a failure.
 
   **No call site changed.** The twenty managed members 5.1.0 removes are all
   reference-counting plumbing (`Context.*_DRQ`, `IDecRefQueue`,

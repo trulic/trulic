@@ -14,18 +14,21 @@ using Xunit;
 namespace Trulic.Verification.Tests.Smt;
 
 /// <summary>
-/// The acquisition of the Microsoft.Z3 package. nuget.org stops at 4.12.2, so
-/// the solver tier takes its package from the upstream release asset through a
-/// pinned local feed that <c>src/Z3Acquisition.targets</c> fills at restore
-/// time.
+/// The acquisition of the Microsoft.Z3 package: <c>src/Z3Acquisition.targets</c>
+/// fills a pinned local feed from the upstream release asset at restore time.
+/// ADR-0031 says why the package does not come from nuget.org.
 ///
 /// <para>A checksum gate nobody can make fail is the no-executable-counterpart
 /// axis of <c>docs/testing/unfalsifiable-surface-taxonomy.md</c>, so the gate is
 /// driven here against a package whose bytes are wrong, and against a package
 /// whose bytes are right with the download made impossible.</para>
 /// </summary>
-public class Z3PackageAcquisitionTests
+public class Z3PackageAcquisitionTests : IClassFixture<Z3PackageAcquisitionTests.ProbeProject>
 {
+    private readonly ProbeProject _probe;
+
+    public Z3PackageAcquisitionTests(ProbeProject probe) => _probe = probe;
+
     /// <summary>
     /// A source no fetch can reach, so an acquisition that reaches for the
     /// network reports it.
@@ -111,9 +114,29 @@ public class Z3PackageAcquisitionTests
     }
 
     /// <summary>
+    /// The mapping decides two things a source list alone does not: only the
+    /// solver package may come off the local feed, and a restore that needs no
+    /// solver never reads that feed — so the directory the acquisition makes is
+    /// not a precondition of every other restore in the tree.
+    /// </summary>
+    [Fact]
+    public void TheRootNuGetConfig_MapsOnlyTheSolverPackageToTheLocalFeed()
+    {
+        var mapped = XDocument.Load(RootNuGetConfig).Root!
+            .Element("packageSourceMapping")!
+            .Elements("packageSource")
+            .Select(s => $"{(string?)s.Attribute("key")}="
+                + string.Join(",", s.Elements("package")
+                    .Select(p => (string?)p.Attribute("pattern"))))
+            .ToArray();
+
+        Assert.Equal(new[] { "z3-feed=Microsoft.Z3", "nuget.org=*" }, mapped);
+    }
+
+    /// <summary>
     /// The acquisition is imported by one project, so every other consumer
     /// depends on reaching it. A project that references the package and reaches
-    /// no import site restores against nuget.org, which stops at 4.12.2.
+    /// no import site finds no feed to restore the pinned version from.
     /// </summary>
     [Fact]
     public void EveryProjectThatReferencesTheSolver_ReachesTheAcquisition()
@@ -182,8 +205,9 @@ public class Z3PackageAcquisitionTests
 
     /// <summary>
     /// The payload ADR-0031 records: one managed assembly over netstandard2.0,
-    /// and one native library per pinned runtime identifier. The byte total is
-    /// asserted rather than described, so the day it moves it fails.
+    /// and one native library per pinned runtime identifier. The total and the
+    /// per-identifier bounds are asserted rather than described, so the day
+    /// either moves it fails. ADR-0016 states the bounds.
     /// </summary>
     [Fact]
     public void TheAcquiredPackage_CarriesOneManagedAssemblyAndSixNativeRuntimes()
@@ -210,10 +234,14 @@ public class Z3PackageAcquisitionTests
             },
             payload.Select(e => e.FullName));
 
-        Assert.Equal(
-            159_286_784,
-            payload.Where(e => e.FullName.StartsWith("runtimes/", StringComparison.Ordinal))
-                .Sum(e => e.Length));
+        var native = payload
+            .Where(e => e.FullName.StartsWith("runtimes/", StringComparison.Ordinal))
+            .Select(e => e.Length)
+            .ToArray();
+
+        Assert.Equal(159_286_784, native.Sum());
+        Assert.Equal(18_313_728, native.Min());
+        Assert.Equal(35_899_896, native.Max());
     }
 
     /// <summary>
@@ -267,7 +295,7 @@ public class Z3PackageAcquisitionTests
         Assert.Equal(before, Sha256OfFile(feed.PackagePath));
     }
 
-    private static string AcquiredPackage()
+    private string AcquiredPackage()
     {
         var path = Path.Combine(
             Evaluate("Z3FeedDirectory"),
@@ -300,23 +328,23 @@ public class Z3PackageAcquisitionTests
     /// reused MSBuild node hangs on the redirected pipes, and reading one pipe
     /// to the end first deadlocks on the other.
     /// </remarks>
-    private static string Evaluate(string property)
+    private string Evaluate(string property)
     {
         var run = MSBuild(
-            $"\"{ProbeProject.Path}\" -getProperty:{property} -t:ResolveZ3PackagePin -nologo");
+            $"\"{_probe.Path}\" -getProperty:{property} -t:ResolveZ3PackagePin -nologo");
         Assert.Equal(0, run.ExitCode);
         return run.Output.Trim();
     }
 
-    private static ProcessRun Acquire(TemporaryFeed feed, string url) =>
-        MSBuild($"\"{ProbeProject.Path}\" -t:AcquireZ3Package -nologo "
+    private ProcessRun Acquire(TemporaryFeed feed, string url) =>
+        MSBuild($"\"{_probe.Path}\" -t:AcquireZ3Package -nologo "
             + $"-p:Z3FeedDirectory=\"{feed.Directory}\" -p:Z3PackageUrl={url}");
 
-    private static ProcessRun MSBuild(string arguments)
+    private ProcessRun MSBuild(string arguments)
     {
         var info = new ProcessStartInfo(Muxer(), "msbuild " + arguments)
         {
-            WorkingDirectory = Path.GetDirectoryName(ProbeProject.Path)!,
+            WorkingDirectory = Path.GetDirectoryName(_probe.Path)!,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -377,25 +405,29 @@ public class Z3PackageAcquisitionTests
     /// <summary>
     /// A project that imports the acquisition and nothing else, so a test drives
     /// the real targets file without dragging the toolchain's build state in.
+    /// One per class, and it removes its directory when the class is done.
     /// </summary>
-    private static class ProbeProject
+    public sealed class ProbeProject : IDisposable
     {
-        public static string Path { get; } = Write();
+        private readonly string _directory;
 
-        private static string Write()
+        public ProbeProject()
         {
-            var directory = System.IO.Path.Combine(
+            _directory = System.IO.Path.Combine(
                 System.IO.Path.GetTempPath(), "trulic-z3-acquisition-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(directory);
-            var path = System.IO.Path.Combine(directory, "acquisition.proj");
-            File.WriteAllText(path, $"""
+            Directory.CreateDirectory(_directory);
+            Path = System.IO.Path.Combine(_directory, "acquisition.proj");
+            File.WriteAllText(Path, $"""
                 <Project>
                   <Import Project="{CentralPackagesProps}" />
                   <Import Project="{AcquisitionTargets}" />
                 </Project>
                 """);
-            return path;
         }
+
+        public string Path { get; }
+
+        public void Dispose() => Directory.Delete(_directory, recursive: true);
     }
 
     private sealed class TemporaryFeed : IDisposable

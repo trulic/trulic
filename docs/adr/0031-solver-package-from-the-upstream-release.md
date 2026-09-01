@@ -63,21 +63,59 @@ which no feed has.
 ## Consequences
 
 - **A first build needs `github.com`.** A clean tree fetches 62 MiB before the
-  restore resolves. The fetch is skipped once the file is in the feed, so it
-  costs one download per tree, not one per build. `CONTRIBUTING.md` states it.
-- **The native payload grows 2.26x**, from 70,512,392 bytes over three runtime
-  identifiers to 159,286,784 bytes over six.
+  restore resolves, then skips the fetch, so it costs one download per tree
+  rather than one per build. A CI run is not one tree: each job checks out its
+  own, and no workflow caches `artifacts/`, so a pull request pulls the asset
+  once per job whose restore graph reaches `Trulic.Verification` — five or six
+  times. An outage of the release asset therefore reddens every solver job, with
+  three retries as the whole tolerance. The feed is content-addressed by the
+  pinned checksum, so a cache keyed on it would make the "once" literal.
+  `CONTRIBUTING.md` states the local cost.
+- **The tool ships all six runtime identifiers.** The native payload grows
+  2.26x, from 70,512,392 bytes over three identifiers to 159,286,784 bytes over
+  six.
   `Z3PackageAcquisitionTests.TheAcquiredPackage_CarriesOneManagedAssemblyAndSixNativeRuntimes`
-  asserts both the six identifiers and the total. Three of the six —
-  `linux-arm64`, `osx-arm64`, `win-arm64` — are new, so most of the growth is
-  reach rather than weight. **Whether `Trulic.Cli` ships all six stays open**;
-  it ships all six today so the branch is testable on every host.
+  asserts the six identifiers, the total, and the per-identifier bounds. Three of
+  the six — `linux-arm64`, `osx-arm64`, `win-arm64` — are new, so most of the
+  growth buys reach on hosts the tool could not run on before. Trimming back to
+  the three x64 identifiers 4.11.2 carried would recover most of the size, and
+  it is declined: an Apple silicon or arm64 Linux developer is the one who then
+  cannot install the tool.
 - **The `verify` execution core is unaffected.** ADR-0023 keeps the solver out of
   what an adopter deploys, and the `no-solver-probe` gate measures the same
-  2,494,014 bytes under 4.11.2 and 5.1.0. The gate's budget does not move.
+  2,494,014 bytes under 4.11.2 and 5.1.0. That gate's stated budget does not
+  move.
 - **The managed API is unchanged for this repository.** 4.11.2 to 5.1.0 removes
   twenty members, all of them reference-counting plumbing (`Context.*_DRQ`,
   `IDecRefQueue`, `Tactic.DecRefQueue`, `Deprecated`). No call site here uses
   one, and the solution builds with no warning.
+- **The same jump adds 121 members, and two classes of them reach a surface
+  this toolchain has left open.** The survey, so it does not live in one
+  author's head:
+  - **A native finite-set sort** (`MkFiniteSetSort`, `MkFiniteSetMember`,
+    `MkFiniteSetSubset`, the union / intersect / difference / map / filter /
+    size / range family). `SmtTypeMapping` encodes a `Map`, and every collection
+    that is not a `List`, as a per-name uninterpreted sort, so no proof reasons
+    about membership or size today.
+  - **Higher-order sequence operations** (`MkSeqMap`, `MkSeqMapi`,
+    `MkSeqFoldLeft`, `MkSeqFoldLeftI`). A `List` already encodes as a Z3
+    sequence, but over one opaque element (#729, ADR-0028), so a map or fold
+    over a list is not expressible. `SmtTypeMapping` already names "a sequence
+    carrying its real element type" as the follow-up these operations serve.
+  - **Simplifiers as a first-class stage** and **quantifier elimination**
+    (`MkSimplifier`, `MkSolver(Solver, Simplifier)`, `QeLite`, `QeModelProject`).
+    These reach the discharge path rather than the language: a `proof … forall`
+    builds a quantified goal, and `SolverBounds` meters the search. They are a
+    cost and completeness knob, not a new claim an author can write.
+
+  The rest reach nothing here. Real closed fields (`RCFNum`, 41 members) answer a
+  question ADR-0007 does not ask, and `Decimal` already encodes as an exact Real.
+  Polymorphic datatypes and type variables need generics the language does not
+  have. Solver introspection and theory callbacks (`UserPropagator`, `OnClause`,
+  congruence, `Trail`, `ToDimacs`) are plugin and debugging hooks with no
+  Trulic-side caller.
+
+  Adopting any of the first two is an encoder change with its own proof
+  obligations, so none of it rides here.
 - **The native-init race of #524 still holds.** `Z3ContextGate` serializes
   context construction, and 5.1.0 changes nothing about that.

@@ -137,7 +137,7 @@ A formal JSON schema in `docs/spec/` from day one (mirroring `doc-artifact.schem
 
 - Adopters' v0.1 `dotnet test`-based CI breaks. Migration path is `compile verify` (with optional `--logger trx` / `--logger junit` for existing aggregator integrations). The v0.2 changelog calls out the migration prominently; the v0.x preview banner stays.
 - IDE Test Explorer integration is unavailable until a dedicated Trulic Test Explorer adapter ships. Adopters bridge the gap with `compile verify` watch mode or LSP decorations (#276).
-- `Trulic.Cli` and `Trulic.Lsp` both gain a transitive dependency on Z3. The installed `trulic` tool grows by Z3's native binary size (~30–50 MB per RID).
+- `Trulic.Cli` and `Trulic.Lsp` both gain a transitive dependency on Z3. The installed `trulic` tool grows by Z3's native binary size — 18.3–35.9 MB per RID over six runtime identifiers at Microsoft.Z3 5.1.0 ([ADR-0031](0031-solver-package-from-the-upstream-release.md)), which `Z3PackageAcquisitionTests` asserts.
 - `compile check` stays cheap and Z3-free; the on-save / pre-commit story is unchanged.
 - The runtime becomes the convergence point for the v0.2 verification cluster: #268's Decimal refusal predicate, #42's trace fingerprinting (now bundled into the same PR per the 2026-05-27 grilling), #207's proof discharge + caching, and #276's live LSP feedback all consume or extend the same runtime surface.
 - The pre-1.0 schema-pinning debt (#293) is taken on knowingly.
