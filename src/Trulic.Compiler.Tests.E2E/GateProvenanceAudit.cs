@@ -131,6 +131,14 @@ internal static class GateProvenanceAudit
     /// from a name match, and without it the narrower reading finds every class
     /// here and reverts green.
     /// <para>
+    /// The inference is crossed against the runner rather than trusted:
+    /// <see cref="XunitDiscovery"/> runs xunit's own discovery over the same
+    /// assembly and
+    /// <c>GateProvenanceAuditTests.TheDerivation_FindsWhatXunitItselfDiscovers</c>
+    /// compares the two sets both ways, so a class the runner drops fails here
+    /// rather than leaving the run in silence.
+    /// </para>
+    /// <para>
     /// Three shapes are REFUSED rather than answered, because for each of them
     /// the class this reading would key the row by is not the class xunit runs
     /// the test on: a fact-declaring class that is abstract, an open generic
@@ -478,7 +486,7 @@ internal static class GateProvenanceAudit
                 Closed, "EveryTestClass_HasARowAndEveryRowNamesATestClass",
                 "this table's own gate, and the table is what every other assertion here runs "
                 + "over. This test crosses it against the test classes the built assembly "
-                + "declares, asked of xunit's attribute rather than of a name"),
+                + "declares, and that reading is itself crossed against xunit's own discovery"),
             ["GeneratedIngressNormalizationTests"] = new(
                 Unowned, "TheCorpus_ProducesEveryIngressShape",
                 "the completeness half is genuinely derived from the shipped corpus, and this "
