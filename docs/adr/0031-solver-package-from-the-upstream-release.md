@@ -117,7 +117,7 @@ which no feed has.
     `MkFiniteSetSubset`, the union / intersect / difference / map / filter /
     size / range family). `SmtTypeMapping` encodes a `Map`, and every collection
     that is not a `List`, as a per-name uninterpreted sort, so no proof reasons
-    about membership or size today.
+    about membership or size today (#891).
   - **Higher-order sequence operations** (`MkSeqMap`, `MkSeqMapi`,
     `MkSeqFoldLeft`, `MkSeqFoldLeftI`). A `List` already encodes as a Z3
     sequence, but over one opaque element (#729, ADR-0028), so a map or fold
