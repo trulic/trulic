@@ -22,7 +22,9 @@
     <PackageVersion Include="System.Text.Json" Version="9.0.4" />
     <PackageVersion Include="System.IO.Hashing" Version="9.0.0" />
     <PackageVersion Include="System.Collections.Immutable" Version="8.0.0" />
-    <PackageVersion Include="Microsoft.Z3" Version="4.11.2" />
+    <!-- Not restored from nuget.org: `src/Z3Acquisition.targets` reads this
+         version and fetches that release asset (ADR-0031). -->
+    <PackageVersion Include="Microsoft.Z3" Version="5.1.0" />
 
     <!-- CLI -->
     <PackageVersion Include="Spectre.Console" Version="0.55.2" />

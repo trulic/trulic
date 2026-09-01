@@ -35,6 +35,14 @@ The compiler lives in `src/` with these projects:
 dotnet build src/Trulic.sln
 ```
 
+The first build in a clean tree fetches `Microsoft.Z3` from the upstream GitHub
+release into `artifacts/z3-feed/`, because nuget.org carries no build of it past
+4.12.2 ([ADR-0031](docs/adr/0031-solver-package-from-the-upstream-release.md)).
+It needs `github.com`, it downloads tens of MiB once, and it checks the file
+against a pinned SHA-256. Later builds reuse the file. To move the pin, change the version
+in `src/Directory.Packages.props` and the checksum in `src/Z3Acquisition.targets`
+together; a stale checksum stops the next restore.
+
 ## Running Tests
 
 By default, run one project at a time:

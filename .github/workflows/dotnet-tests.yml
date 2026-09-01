@@ -563,11 +563,15 @@ jobs:
 
       - name: No solver, no Roslyn, and a stated size budget
         env:
-          # Measured 2,381,374 bytes (2.27 MiB) on 2026-08-13, at the commit
-          # that introduced this gate. ADR-0023 measured 111 MB for the same
-          # shape of project with the solver present, 68 MB of it native Z3
-          # across three RIDs. The budget leaves ~3.5x headroom over the
-          # measurement and still fails long before a solver could fit.
+          # Measured 2,494,014 bytes (2.38 MiB) on 2026-09-01, and the same
+          # figure under both Microsoft.Z3 4.11.2 and 5.1.0 — this probe carries
+          # no solver either way. ADR-0023 measured 111 MB for the same shape of
+          # project with the solver present, 68 MB of it native Z3 across three
+          # RIDs at 4.11.2; ADR-0031 moved the pin to 5.1.0, whose native
+          # payload is larger and spread across six RIDs, as
+          # Z3PackageAcquisitionTests asserts. The budget leaves ~3.4x headroom
+          # over the measurement and still fails long before a solver could
+          # fit.
           BUDGET_BYTES: 8388608
         run: |
           set -euo pipefail
