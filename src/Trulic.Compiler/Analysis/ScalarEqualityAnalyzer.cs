@@ -156,7 +156,7 @@ public static class ScalarEqualityAnalyzer
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.MismatchedScalarEquality,
             $"`{left} {op} {right}` is not an equality this language defines. "
-            + ScalarSlotFit.Capitalised(ScalarSlotFit.Remedy(left!, right!)) + ".",
+            + ScalarSlotFit.Capitalised(ScalarSlotFit.EqualityRemedy(left!, right!)) + ".",
             DiagnosticSeverity.Error,
             location));
     }

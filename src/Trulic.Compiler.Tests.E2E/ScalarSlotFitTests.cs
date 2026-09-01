@@ -1017,6 +1017,79 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
+    /// No refusal at an EQUALITY names a slot, and none claims a containment
+    /// the rule's own widths contradict. Both were true of the slot remedy
+    /// spliced here: `Int32 == Int64` read "an `Int32` holds values an
+    /// `Int64` cannot", which is backwards, and offered "or widen the slot"
+    /// at a site that has no slot. The code is not overridable, so a remedy
+    /// false of the program it refuses is worse than none.
+    /// <para>
+    /// Read off the RENDERED diagnostic over every refused pair, not off the
+    /// helper: the defect was the analyzer splicing the wrong helper, which a
+    /// gate that calls the right one directly cannot see. Every pair rather
+    /// than a sample, because the false sentences were exactly the pairs a
+    /// slot ACCEPTS — the ones nothing in the slot suite ever asks about.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void NoEqualityRefusal_NamesASlot_OrReversesAWidening()
+    {
+        var seen = 0;
+
+        foreach (var left in OperandTypeGrid.Names)
+        foreach (var right in OperandTypeGrid.Names)
+        {
+            if (ScalarSlotFit.EqualityAccepts(left, right)) continue;
+
+            foreach (var d in Diagnostics($$"""
+                module Test.Eq
+                pure F(a: {{left}}, b: {{right}}): Boolean { return a == b; }
+                """))
+            {
+                if (d.Code != DiagnosticCodes.MismatchedScalarEquality) continue;
+                seen++;
+
+                Assert.True(
+                    d.Message.IndexOf("slot", StringComparison.OrdinalIgnoreCase) < 0
+                    || d.Message.Contains("not at an equality", StringComparison.Ordinal),
+                    $"`{left} == {right}`: an equality site has no slot to name.\n{d.Message}");
+
+                // "X holds values Y cannot" is a claim about width. It is false
+                // whenever X in fact fits a Y slot, which every widening does.
+                Assert.True(
+                    !d.Message.Contains("holds values", StringComparison.Ordinal)
+                    || !ScalarSlotFit.Accepts(left, right),
+                    $"`{left} == {right}`: `{left}` fits a `{right}` slot, so it does not "
+                    + $"hold values a `{right}` cannot.\n{d.Message}");
+            }
+        }
+
+        // Not vacuous: a rule change that stops the refusal rendering would
+        // otherwise leave an empty loop passing.
+        Assert.True(seen > 100, $"Only {seen} refusals rendered; the sweep found nothing to read.");
+    }
+
+    /// <summary>
+    /// The refusal is one sentence after another, so the remedy starts with a
+    /// capital. Nothing else pins any part of a rendered `TRULIC2116`.
+    /// </summary>
+    [Fact]
+    public void TheEqualityRefusal_StartsItsRemedyWithACapital()
+    {
+        var message = Assert.Single(
+            Diagnostics("""
+                module Test.Eq
+                pure F(a: Date, b: Instant): Boolean { return a == b; }
+                """),
+            d => d.Code == DiagnosticCodes.MismatchedScalarEquality)
+            .Message;
+
+        var remedy = message[(message.IndexOf("defines. ", StringComparison.Ordinal) + 9)..];
+        Assert.True(char.IsUpper(remedy[0]),
+            $"The remedy follows a full stop, so it begins a sentence.\n{message}");
+    }
+
+    /// <summary>
     /// The written guardable-divisor set and the numeric owner agree. Both grids
     /// read the written set — <c>OperandTypeGridTests.GuardableDivisors</c> for
     /// which cells carry a guard, the temporal grid for which ones still draw

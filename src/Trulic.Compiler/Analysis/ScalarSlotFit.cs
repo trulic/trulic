@@ -135,6 +135,28 @@ public static class ScalarSlotFit
     };
 
     /// <summary>
+    /// Why an EQUALITY is refused, completing "… is not an equality this
+    /// language defines. ".
+    /// <para>
+    /// Distinct from <see cref="Remedy"/>, which answers for a SLOT. A slot
+    /// admits the numeric widenings, so its remedy talks about narrowing and
+    /// about widening the slot — and both halves are false at an equality.
+    /// <c>Int32 == Int64</c> is refused even though an <c>Int32</c> fills an
+    /// <c>Int64</c> slot, so "holds values an `Int64` cannot" states the
+    /// containment BACKWARDS, and there is no slot here to widen. This code is
+    /// not overridable, so a remedy false of the program it refuses is worse
+    /// than none.
+    /// </para>
+    /// </summary>
+    public static string EqualityRemedy(string leftBase, string rightBase) =>
+        IsNumeric(leftBase) && IsNumeric(rightBase)
+            ? $"{Describe(leftBase)} and {Describe(rightBase)} are different declared types, "
+              + "and this language compares only identical ones. The numeric widenings apply "
+              + "where a value fills a slot, not at an equality. Bring both sides to one type "
+              + "first — a `let` takes an annotation — then compare"
+            : Remedy(leftBase, rightBase);
+
+    /// <summary>
     /// The article a GOVERNED name takes, written down. English pronunciation
     /// is not derivable from spelling — <c>Uuid</c> begins "you" and
     /// <c>Umbrella</c> does not, and nothing in the letters says which — so
