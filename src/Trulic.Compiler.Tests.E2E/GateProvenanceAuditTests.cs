@@ -358,9 +358,10 @@ public class GateProvenanceAuditTests
     /// which is the shape <see cref="WorkflowReaderSurface"/> reads as a reader —
     /// so this type joins that gate's population by being written, and answering
     /// for its members is owed rather than optional. The type is small enough
-    /// that naming what it declares IS crossing it: each member below is
-    /// answered by a test in this class, and a member added without one shows up
-    /// here as a name nobody expected.
+    /// that naming what it declares IS crossing it: every member below except
+    /// the cache is answered by a test in this class, and a member added without
+    /// one shows up here as a name nobody expected. The cache holds what
+    /// <c>TestClasses</c> computed and answers no question of its own.
     /// </remarks>
     [Fact]
     [PinsTheMembersOf(typeof(GateProvenanceAudit))]
@@ -379,7 +380,7 @@ public class GateProvenanceAuditTests
                 "ProjectsOutsideTheScope",  // TheScope_AccountsForEveryTestProjectTheRepositoryDeclares
                 "Rows",                     // EveryTestClass_HasARowAndEveryRowNamesATestClass
                 "TestClasses",              // TheDerivation_AsksXunitRatherThanMatchingAName
-                "_testClasses",             // the cache TestClasses fills
+                "_testClasses",             // the cache, answered by nothing on its own
             ],
             WorkflowReaderSurface.DeclaredMembers(typeof(GateProvenanceAudit)));
     }
