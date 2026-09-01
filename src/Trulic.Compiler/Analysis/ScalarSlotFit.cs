@@ -164,13 +164,15 @@ public static class ScalarSlotFit
     /// <summary>
     /// <see cref="Describe"/> at the start of a sentence.
     /// </summary>
-    public static string DescribeCapitalised(string name)
-    {
-        var described = Describe(name);
-        return described.Length == 0
-            ? described
-            : char.ToUpperInvariant(described[0]) + described.Substring(1);
-    }
+    public static string DescribeCapitalised(string name) => Capitalised(Describe(name));
+
+    /// <summary>
+    /// <paramref name="text"/> with its first letter upper-cased, for a
+    /// fragment spliced at the start of a sentence. Here so no caller keeps
+    /// its own copy.
+    /// </summary>
+    public static string Capitalised(string text) =>
+        text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text.Substring(1);
 
     /// <summary>
     /// The article each name in the built-in vocabulary takes. Written down
