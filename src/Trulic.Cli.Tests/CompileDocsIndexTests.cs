@@ -13,12 +13,8 @@ namespace Trulic.Cli.Tests;
 /// contract that only exists in <see cref="CompileDocsCommand"/> and cannot
 /// go red from the emitter's side: which file the run writes, whether the
 /// manifest owns it, and whether the links it renders point at files that
-/// same run produced.
-/// <para>
-/// The page is <c>README.md</c>, not <c>index.md</c>: a directory view
-/// renders the former and ignores the latter, and an entry point nothing
-/// renders is the problem the issue opened on.
-/// </para>
+/// same run produced. <c>CompileDocsCommand</c> Phase 4 states why the page
+/// is <c>README.md</c>.
 /// </summary>
 [Collection("CliConsole")]
 public sealed class CompileDocsIndexTests
@@ -75,6 +71,37 @@ public sealed class CompileDocsIndexTests
           }
         {
           return n / 2.0 rounded HalfUp to 2;
+        }
+        """;
+
+    // The only claim this module makes hangs off the shape, not off a
+    // function: IncrementalDriver files a transition verify row under
+    // `Test.Index.Transition.Doc`. The row is wrong on purpose — `Finish`
+    // moves Draft => Done — so the module's one outcome is not `verified`.
+    private const string TransitionModule = """
+        module Test.Index.Transition
+
+        union DocStatus {
+          Draft
+          Done
+        }
+
+        shape Doc {
+          State: DocStatus
+
+          transitions on State {
+            Finish() {
+              Draft => Done
+            }
+
+            verify "lifecycle" {
+              Finish(Doc.Start) is { State: DocStatus.Draft }
+            }
+          }
+
+          example Start {
+            State: DocStatus.Draft
+          }
         }
         """;
 
@@ -165,6 +192,24 @@ public sealed class CompileDocsIndexTests
         Assert.EndsWith("| verified |", alphaRow, StringComparison.Ordinal);
         // First sentence only, from the module's rationale.
         Assert.Contains("| Alpha's stated reason. |", alphaRow, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheStatusColumn_SeesAClaimOwnedByADeclarationRatherThanAFunction()
+    {
+        // The unit fixtures for this hand-build their result rows. This one
+        // takes them from the driver, so the rollup is measured against what
+        // verification actually files rather than against my reading of it.
+        var (input, output) = Workspace(TransitionModule);
+        Assert.Equal(0, RunDocs(input, output, "--format", "markdown"));
+
+        var readme = File.ReadAllText(Path.Combine(output, "README.md"));
+        var row = Assert.Single(
+            readme.Split('\n'), l => l.Contains("Test.Index.Transition`]", StringComparison.Ordinal));
+
+        // Neither `_no claims_` nor `verified`: the module makes exactly one
+        // claim and it did not hold.
+        Assert.EndsWith("| failed |", row, StringComparison.Ordinal);
     }
 
     [Fact]

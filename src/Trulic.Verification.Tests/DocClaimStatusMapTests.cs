@@ -95,36 +95,183 @@ public class DocClaimStatusMapTests
     // #787 — BuildModuleRollup: the same rows folded to one badge per module
     // =========================================================================
 
-    [Fact]
-    public void Rollup_FoldsAModulesClaimsToItsWorstOutcome()
+    [Theory]
+    [InlineData(VerificationState.Refused, VerificationState.Verified)]
+    [InlineData(VerificationState.Verified, VerificationState.Refused)]
+    public void Rollup_FoldsAModulesClaimsToItsWorstOutcome(
+        VerificationState firstDeclared, VerificationState secondDeclared)
     {
         // A module holding one refused proof and one verified proof is not a
         // verified module. The index shows one badge per module, so the fold
         // has to dominate the same way a verify block's does across its
         // assertions — otherwise a refused claim disappears behind a row that
         // reads "verified", which is the rendering #407 exists to prevent.
+        //
+        // Both declaration orders, because with the worst claim declared first
+        // a fold that keeps whatever it saw first agrees with a fold that
+        // keeps the worst, and the surface never goes red.
         var module = TrulicParser.Parse("""
             module T
             pure F(n: Integer): Integer
-              proof "refused one" forall (n) { (n) == n }
-              proof "verified one" forall (n) { (n) == n }
+              proof "one" forall (n) { (n) == n }
+              proof "two" forall (n) { (n) == n }
             { return n; }
             """);
         var blocks = Fn(module).ProofBlocks.ToList();
         var rows = new[]
         {
-            new VerificationResult("proof_F_refused_one", "T.trulic",
+            new VerificationResult("proof_F_one", "T.trulic",
                 blocks[0].Location.Line, blocks[0].Location.Column,
-                VerificationState.Refused, TargetFunction: "T.F"),
-            new VerificationResult("proof_F_verified_one", "T.trulic",
+                firstDeclared, TargetFunction: "T.F"),
+            new VerificationResult("proof_F_two", "T.trulic",
                 blocks[1].Location.Line, blocks[1].Location.Column,
-                VerificationState.Verified, TargetFunction: "T.F"),
+                secondDeclared, TargetFunction: "T.F"),
         };
 
         var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
 
         Assert.Equal("refused", rollup["T"]);
     }
+
+    [Theory]
+    [InlineData(VerificationState.Failed, VerificationState.Verified)]
+    [InlineData(VerificationState.Verified, VerificationState.Failed)]
+    public void Rollup_FoldsAcrossFunctions_NotOnlyWithinOne(
+        VerificationState firstDeclared, VerificationState secondDeclared)
+    {
+        // The fold spans the whole module. Keyed per function it would keep
+        // one function's badge and drop the other's, which no within-function
+        // fixture can tell apart from folding correctly.
+        var module = TrulicParser.Parse("""
+            module T
+            pure F(n: Integer): Integer
+              proof "f" forall (n) { (n) == n }
+            { return n; }
+            pure G(n: Integer): Integer
+              proof "g" forall (n) { (n) == n }
+            { return n; }
+            """);
+        var fns = module.Declarations.OfType<FunctionDecl>().ToList();
+        var f = fns.Single(x => x.Name == "F").ProofBlocks.Single();
+        var g = fns.Single(x => x.Name == "G").ProofBlocks.Single();
+        var rows = new[]
+        {
+            new VerificationResult("proof_F_f", "T.trulic", f.Location.Line, f.Location.Column,
+                firstDeclared, TargetFunction: "T.F"),
+            new VerificationResult("proof_G_g", "T.trulic", g.Location.Line, g.Location.Column,
+                secondDeclared, TargetFunction: "T.G"),
+        };
+
+        var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
+
+        Assert.Equal("failed", rollup["T"]);
+    }
+
+    [Theory]
+    [InlineData("shape")]
+    [InlineData("entity")]
+    public void Rollup_IncludesTransitionClaims_WhoseOwnerIsTheDeclaration(string declKind)
+    {
+        // IncrementalDriver emits a transition verify row under the declaring
+        // shape / entity (TargetFunction = Module.Doc), never under a
+        // function. A walk that reads functions alone drops the row, and the
+        // module then reports the badge of whatever else it holds — here, a
+        // verified proof standing in for a failed transition.
+        var module = TrulicParser.Parse($$"""
+            module T
+
+            union DocStatus {
+              Draft
+              Done
+            }
+
+            {{declKind}} Doc {
+              State: DocStatus
+
+              transitions on State {
+                Finish() {
+                  Draft => Done
+                }
+
+                verify "lifecycle" {
+                  Finish(Doc.Start) is { State: DocStatus.Done }
+                }
+              }
+
+              example Start {
+                State: DocStatus.Draft
+              }
+            }
+
+            pure Id(n: Integer): Integer
+              proof "identity" forall (n) { (n) == n }
+            { return n; }
+            """);
+        var transition = TransitionVerify(module);
+        var proof = module.Declarations.OfType<FunctionDecl>().Single().ProofBlocks.Single();
+        var rows = new[]
+        {
+            new VerificationResult("verify_Doc_lifecycle", "T.trulic",
+                transition.Assertions[0].Location.Line, transition.Assertions[0].Location.Column,
+                VerificationState.Failed, TargetFunction: "T.Doc"),
+            new VerificationResult("proof_Id_identity", "T.trulic",
+                proof.Location.Line, proof.Location.Column,
+                VerificationState.Verified, TargetFunction: "T.Id"),
+        };
+
+        var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
+
+        Assert.Equal("failed", rollup["T"]);
+    }
+
+    [Fact]
+    public void Rollup_IncludesProjectionClaims_WhoseOwnerIsTheProjection()
+    {
+        // The third owner the driver emits rows for, same shape as the
+        // transition case: TargetFunction is the projection, not a function.
+        var module = TrulicParser.Parse("""
+            module T
+
+            union Ev {
+              Added(Amount: Integer)
+            }
+
+            projection Counter handles Ev {
+              init {
+                Total: 0,
+              }
+
+              when Added(evt) {
+                return state with { Total: state.Total + evt.Amount };
+              }
+
+              verify "counts" {
+                [
+                  Ev.Added { Amount: 1 },
+                ] is { Total: 1 }
+              }
+            }
+            """);
+        var block = module.Declarations.OfType<ProjectionDecl>().Single().VerifyBlocks.Single();
+        var row = new VerificationResult("verify_Counter_counts", "T.trulic",
+            block.Assertions[0].Location.Line, block.Assertions[0].Location.Column,
+            VerificationState.Failed, TargetFunction: "T.Counter");
+
+        var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, new[] { row });
+
+        Assert.Equal("failed", rollup["T"]);
+    }
+
+    private static VerifyBlock TransitionVerify(ModuleDecl module) =>
+        module.Declarations
+            .Select(d => d switch
+            {
+                ShapeDecl s => s.Transitions,
+                EntityDecl e => e.Transitions,
+                _ => null,
+            })
+            .Single(t => t is not null)!
+            .VerifyBlocks.Single();
 
     [Fact]
     public void Rollup_OmitsAModuleWithNoClaims()

@@ -156,24 +156,16 @@ public static class DocumentationMarkdownEmitter
     }
 
     /// <summary>
-    /// Render the module index — the output directory's front page. The CLI
-    /// writes it as <c>README.md</c> rather than <c>index.md</c> because a
-    /// directory view (GitHub's included) renders the former and ignores the
-    /// latter, and a front page nothing renders is the problem this solves.
+    /// Render the module index: one row per module, linking the file name
+    /// <see cref="Emit(ModuleDecl)"/> writes, summarized by the rationale's
+    /// first sentence. Always returns a page.
     /// <para>
     /// <paramref name="moduleStatus"/> maps module name to the worst badge
-    /// across that module's claims, as built by
-    /// <c>DocClaimStatusMap.BuildModuleRollup</c>. Passing <c>null</c>
-    /// (<c>--no-verification-status</c>) omits the Status column outright
-    /// rather than blanking its cells: a blank cell under a status header
-    /// reads as "verified", which is the rendering #407 exists to prevent.
-    /// A module absent from a non-null map has no claims at all.
-    /// </para>
-    /// <para>
-    /// Unlike <see cref="EmitRequirements"/> and
-    /// <see cref="EmitTagGovernance"/> this never returns <c>null</c>: those
-    /// pages can be empty of content, whereas a run that writes module pages
-    /// always has an index to write.
+    /// across that module's claims (<c>DocClaimStatusMap.BuildModuleRollup</c>);
+    /// a module absent from a non-null map has no claims. <c>null</c> omits
+    /// the Status column outright rather than blanking its cells, because a
+    /// blank cell under a status header reads as "verified" — the rendering
+    /// #407 exists to prevent.
     /// </para>
     /// </summary>
     public static string EmitIndex(
@@ -1081,11 +1073,20 @@ public static class DocumentationMarkdownEmitter
 
     /// <summary>
     /// The first sentence of already-flattened prose: text up to a
-    /// <c>.</c> / <c>?</c> / <c>!</c> that is followed by a space and then by
-    /// something other than a lowercase letter. The lookahead is what keeps
-    /// "e.g. the parser" from ending the sentence at "e.g."; text with no
-    /// such boundary is returned whole, so the rule fails towards showing
-    /// more rather than towards truncating mid-thought.
+    /// <c>.</c> / <c>?</c> / <c>!</c> followed by a space and then by a
+    /// non-lowercase character. Text with no such boundary is returned whole.
+    /// <para>
+    /// The lookahead is lowercase-follower only, and that is the whole rule:
+    /// it keeps "e.g. the parser" intact, and it cuts "U.S. GAAP" at "U.S.".
+    /// A terminator inside a closing <c>"</c> or <c>)</c> has no space after
+    /// it, so it never cuts. Both limits are pinned by
+    /// <c>EmitIndex_TheSentenceRuleCutsOnlyOnALowercaseFollower</c>.
+    /// </para>
+    /// <para>
+    /// <paramref name="flattened"/> never ends in a space
+    /// (<see cref="FlattenWhitespace"/> over trimmed text), so a space at
+    /// <c>i + 1</c> puts <c>i + 2</c> in range.
+    /// </para>
     /// </summary>
     private static string FirstSentence(string flattened)
     {
@@ -1093,7 +1094,7 @@ public static class DocumentationMarkdownEmitter
         {
             if (flattened[i] is not ('.' or '?' or '!')) continue;
             if (flattened[i + 1] != ' ') continue;
-            if (i + 2 < flattened.Length && char.IsLower(flattened[i + 2])) continue;
+            if (char.IsLower(flattened[i + 2])) continue;
 
             return flattened[..(i + 1)];
         }

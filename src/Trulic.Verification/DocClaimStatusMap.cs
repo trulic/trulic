@@ -43,24 +43,15 @@ public static class DocClaimStatusMap
     }
 
     /// <summary>
-    /// Folds the same claims one altitude up: <c>module name → badge</c>,
-    /// where a module's badge is the worst outcome across every claim it
-    /// declares, by the same <c>failed &gt; unverified &gt; refused &gt;
-    /// verified</c> precedence a verify block uses across its assertions.
-    /// This is the index page's Status column (#787).
+    /// Folds the same claims one altitude up: <c>module name → badge</c>, the
+    /// worst outcome across every claim the module declares, by the dogfooded
+    /// <c>WorstOf</c> precedence a verify block already uses across its
+    /// assertions (#787).
     /// <para>
-    /// A module with no claims at all is <b>absent</b> from the result rather
-    /// than present with a badge — the caller renders that as "no claims",
-    /// which is a different statement from any of the four outcomes and must
-    /// not be collapsed into one of them.
-    /// </para>
-    /// <para>
-    /// The fold lives here rather than in the emitter because this assembly is
-    /// the only one that reaches both <see cref="DocVerificationStatus"/> (in
-    /// <c>Trulic.Compiler</c>) and the dogfooded <c>WorstOf</c> / <c>DocBadge</c>
-    /// precedence (in <c>Trulic.Verification.Execution</c>). Folding on the
-    /// emitter's side would mean a second copy of that precedence written in
-    /// C#, which is exactly what dogfooding it was meant to prevent.
+    /// A module with no claims is <b>absent</b> rather than badged: the
+    /// caller renders that as "no claims", which the #407 rule on
+    /// <see cref="DocumentationMarkdownEmitter.EmitIndex"/> keeps distinct
+    /// from all four outcomes.
     /// </para>
     /// </summary>
     public static IReadOnlyDictionary<string, string> BuildModuleRollup(
@@ -84,8 +75,16 @@ public static class DocClaimStatusMap
     /// <summary>
     /// One entry per <c>verify</c> / <c>proof</c> / <c>conjecture</c> block
     /// that at least one result row matched, carrying that block's folded
-    /// outcome. Both maps above derive from this single walk so the
-    /// claim-to-row matching has exactly one implementation.
+    /// outcome. Both maps above read this, so the claim-to-row matching has
+    /// exactly one implementation.
+    /// <para>
+    /// The owners are the ones <c>IncrementalDriver.BuildEntries</c> emits
+    /// rows for: a function, and the shape / entity / projection that a
+    /// <c>transitions</c> or projection <c>verify</c> block hangs off, whose
+    /// rows carry <c>TargetFunction = Module.Decl</c>. Reading functions
+    /// alone drops those rows, and the module rollup then reports a module
+    /// whose transition verification failed as "verified".
+    /// </para>
     /// </summary>
     private static IEnumerable<Claim> EnumerateClaims(
         IReadOnlyList<ModuleDecl> modules, IReadOnlyList<VerificationResult> results)
@@ -96,27 +95,76 @@ public static class DocClaimStatusMap
 
         foreach (var module in modules)
         {
-            foreach (var f in module.Declarations.OfType<FunctionDecl>())
+            foreach (var decl in module.Declarations)
             {
-                var target = module.Name + "." + f.Name;
-                var rows = byTarget[target].ToList();
-                if (rows.Count == 0) continue;
-
-                foreach (var p in f.ProofBlocks)
-                    if (Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Proof) && At(r, p.Location))) is { } state)
-                        yield return new Claim(module.Name, target, DocVerificationStatus.Proof, p.Location.Line, p.Location.Column, state);
-
-                foreach (var c in f.ConjectureBlocks)
-                    if (Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Conjecture) && At(r, c.Location))) is { } state)
-                        yield return new Claim(module.Name, target, DocVerificationStatus.Conjecture, c.Location.Line, c.Location.Column, state);
-
-                foreach (var v in f.VerifyBlocks)
+                switch (decl)
                 {
-                    var lines = v.Assertions.Select(a => (a.Location.Line, a.Location.Column)).ToHashSet();
-                    if (Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Verify) && lines.Contains((r.Line, r.Column)))) is { } state)
-                        yield return new Claim(module.Name, target, DocVerificationStatus.Verify, v.Location.Line, v.Location.Column, state);
+                    case FunctionDecl f:
+                        foreach (var claim in FunctionClaims(module, byTarget, f))
+                            yield return claim;
+                        break;
+
+                    case ShapeDecl s when s.Transitions is { } st:
+                        foreach (var claim in VerifyClaims(module, byTarget, s.Name, st.VerifyBlocks))
+                            yield return claim;
+                        break;
+
+                    case EntityDecl e when e.Transitions is { } et:
+                        foreach (var claim in VerifyClaims(module, byTarget, e.Name, et.VerifyBlocks))
+                            yield return claim;
+                        break;
+
+                    case ProjectionDecl p:
+                        foreach (var claim in VerifyClaims(module, byTarget, p.Name, p.VerifyBlocks))
+                            yield return claim;
+                        break;
                 }
             }
+        }
+    }
+
+    private static IEnumerable<Claim> FunctionClaims(
+        ModuleDecl module, ILookup<string, VerificationResult> byTarget, FunctionDecl f)
+    {
+        var target = module.Name + "." + f.Name;
+        var rows = byTarget[target].ToList();
+        if (rows.Count == 0) yield break;
+
+        foreach (var p in f.ProofBlocks)
+            if (Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Proof) && At(r, p.Location))) is { } state)
+                yield return new Claim(module.Name, target, DocVerificationStatus.Proof, p.Location.Line, p.Location.Column, state);
+
+        foreach (var c in f.ConjectureBlocks)
+            if (Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Conjecture) && At(r, c.Location))) is { } state)
+                yield return new Claim(module.Name, target, DocVerificationStatus.Conjecture, c.Location.Line, c.Location.Column, state);
+
+        foreach (var claim in VerifyClaimsFrom(module, rows, target, f.VerifyBlocks))
+            yield return claim;
+    }
+
+    private static IEnumerable<Claim> VerifyClaims(
+        ModuleDecl module, ILookup<string, VerificationResult> byTarget,
+        string declName, IReadOnlyList<VerifyBlock> blocks)
+    {
+        if (blocks.Count == 0) yield break;
+
+        var target = module.Name + "." + declName;
+        var rows = byTarget[target].ToList();
+        if (rows.Count == 0) yield break;
+
+        foreach (var claim in VerifyClaimsFrom(module, rows, target, blocks))
+            yield return claim;
+    }
+
+    private static IEnumerable<Claim> VerifyClaimsFrom(
+        ModuleDecl module, List<VerificationResult> rows, string target,
+        IReadOnlyList<VerifyBlock> blocks)
+    {
+        foreach (var v in blocks)
+        {
+            var lines = v.Assertions.Select(a => (a.Location.Line, a.Location.Column)).ToHashSet();
+            if (Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Verify) && lines.Contains((r.Line, r.Column)))) is { } state)
+                yield return new Claim(module.Name, target, DocVerificationStatus.Verify, v.Location.Line, v.Location.Column, state);
         }
     }
 

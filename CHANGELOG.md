@@ -69,7 +69,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the module's claims, by the same `failed > unverified > refused > verified`
   precedence a verify block uses across its assertions, and a module nobody
   made a claim about reads `_no claims_`, which is a different statement from
-  all four. Under `--no-verification-status` the column is **omitted entirely**
+  all four. A claim counts wherever it hangs: a `transitions` verify block on a
+  shape or an entity, and a projection's verify block, file their rows under the
+  declaration rather than under a function, so a module whose transitions fail
+  reads `failed` and not `verified`.
+  Under `--no-verification-status` the column is **omitted entirely**
   rather than blanked: a blank cell under a status header reads as "verified",
   which is the rendering #407 exists to prevent, one altitude up. Links to
   `REQUIREMENTS.md` and `GOVERNANCE.md` appear only when the run writes them.
@@ -81,9 +85,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the only assembly that reaches both the emitters' key scheme and the
   dogfooded `WorstOf`/`DocBadge` precedence; folding on the emitter's side
   would have meant a second copy of that precedence written in C#.
-  Rendering is pinned by nine stated properties plus one 14-line golden, per
-  the "state the property, keep a golden only where the property cannot be
-  stated" rule — including that a `|` inside a rationale is escaped rather than
+  Rendering is pinned by stated properties plus one 14-line golden, per the
+  "state the property, keep a golden only where the property cannot be stated"
+  rule — including that a `|` inside a rationale is escaped rather than
   silently splitting the row into extra columns. A repo-wide index across
   `docs/generated/` is out of reach for any single run and is filed as #922.
 

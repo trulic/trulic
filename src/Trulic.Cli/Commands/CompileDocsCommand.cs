@@ -186,9 +186,9 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         // docs (no Z3, no annotation), leaving verificationStatus null.
         IReadOnlyDictionary<string, string>? verificationStatus = null;
         // The same rows folded one altitude up — module name to worst badge —
-        // for the index page's Status column (#787). Left null alongside
-        // verificationStatus under --no-verification-status, which drops the
-        // column rather than blanking it.
+        // for the index page's Status column (#787). Null under
+        // --no-verification-status, which DocumentationMarkdownEmitter.EmitIndex
+        // renders as no column at all.
         IReadOnlyDictionary<string, string>? moduleStatus = null;
         if (!settings.NoVerificationStatus)
         {
@@ -205,9 +205,9 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         // against the manifest from the previous run so we can delete files
         // that were emitted before but are no longer produced (e.g. a module
         // was renamed or deleted). Crucially, we only delete files recorded
-        // in a prior manifest — files the user places in the output directory
-        // (README.md, notes, etc.) are never tracked and therefore never
-        // deleted. Paths are stored absolute and compared via the
+        // in a prior manifest — a file this run did not generate and no prior
+        // manifest records is never tracked and therefore never deleted.
+        // Paths are stored absolute and compared via the
         // platform-aware comparer exposed by DocumentationManifest so matches
         // between this run's writtenPaths and the previous manifest work
         // reliably on Windows / macOS (case-insensitive) and Linux

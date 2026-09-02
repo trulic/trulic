@@ -847,17 +847,30 @@ public class DocumentationMarkdownEmitterTests
         }
         """;
 
+    // `Alpha.First` is a proper prefix of this name.
+    private const string IndexPrefix = """
+        module Alpha.FirstExtra
+        """;
+
+    // Sorts before `Alpha.First` under OrdinalIgnoreCase and after it under
+    // Ordinal, so the two comparers disagree on this set.
+    private const string IndexLowercase = """
+        module Alpha.aardvark
+        """;
+
     [Fact]
     public void EmitIndex_ListsEveryModuleExactlyOnce()
     {
-        var modules = ParseModules(IndexAlpha, IndexMid, IndexZed);
+        // Counted by the whole link token, not by the bare name: `Alpha.First`
+        // occurs inside `Alpha.FirstExtra`, so a name count reads four for the
+        // shorter module and fails on correct output.
+        var modules = ParseModules(IndexAlpha, IndexPrefix, IndexMid, IndexZed);
         var md = DocumentationMarkdownEmitter.EmitIndex(modules, false, false);
 
         foreach (var module in modules)
         {
-            var occurrences = md.Split(module.Name).Length - 1;
-            // Name appears twice per row — once as link text, once in the href.
-            Assert.Equal(2, occurrences);
+            var token = $"| [`{module.Name}`]({module.Name}.md) |";
+            Assert.Equal(1, md.Split(token).Length - 1);
         }
     }
 
@@ -865,15 +878,18 @@ public class DocumentationMarkdownEmitterTests
     public void EmitIndex_SortsRowsByModuleName()
     {
         // Fed in reverse so a passing assertion cannot be explained by the
-        // caller having sorted already.
+        // caller having sorted already. `Alpha.aardvark` is what separates
+        // Ordinal from OrdinalIgnoreCase: the two comparers put it on
+        // opposite sides of `Alpha.First`.
         var md = DocumentationMarkdownEmitter.EmitIndex(
-            ParseModules(IndexZed, IndexMid, IndexAlpha), false, false);
+            ParseModules(IndexZed, IndexMid, IndexLowercase, IndexAlpha), false, false);
 
         var rows = md.Split('\n').Where(l => l.StartsWith("| [`", StringComparison.Ordinal)).ToList();
-        Assert.Equal(3, rows.Count);
+        Assert.Equal(4, rows.Count);
         Assert.Contains("Alpha.First", rows[0], StringComparison.Ordinal);
-        Assert.Contains("Mid.Second", rows[1], StringComparison.Ordinal);
-        Assert.Contains("Zed.Third", rows[2], StringComparison.Ordinal);
+        Assert.Contains("Alpha.aardvark", rows[1], StringComparison.Ordinal);
+        Assert.Contains("Mid.Second", rows[2], StringComparison.Ordinal);
+        Assert.Contains("Zed.Third", rows[3], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -928,10 +944,12 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
-    public void EmitIndex_AbbreviationIsNotASentenceBoundary()
+    public void EmitIndex_TerminatorFollowedByALowercaseWord_IsNotASentenceBoundary()
     {
         // "e.g." ends with a terminator and a space; the lookahead at the
         // following lowercase letter is what stops the cell at "The rule, e.g."
+        // This is the half of the abbreviation case the rule gets right —
+        // EmitIndex_TheSentenceRuleCutsOnlyOnALowercaseFollower has the other.
         var md = DocumentationMarkdownEmitter.EmitIndex(
             ParseModules("""
                 module Abbrev.Case
@@ -943,6 +961,76 @@ public class DocumentationMarkdownEmitterTests
 
         Assert.Contains("| The rule, e.g. the parser, holds. |", md, StringComparison.Ordinal);
         Assert.DoesNotContain("Dropped", md, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    // An abbreviation whose next word is capitalized or numeric ends the cell.
+    [InlineData("The rule follows U.S. GAAP for rounding. The ledger keeps cents.",
+                "The rule follows U.S.")]
+    [InlineData("Implements the rule from Fig. 2 of the spec. Nothing else.",
+                "Implements the rule from Fig.")]
+    // A terminator inside a closing delimiter has no space after it, so it
+    // never cuts and the cell shows both sentences.
+    [InlineData("Rounds half up (see ADR-0014.) The ledger must not lose a cent.",
+                "Rounds half up (see ADR-0014.) The ledger must not lose a cent.")]
+    public void EmitIndex_TheSentenceRuleCutsOnlyOnALowercaseFollower(string rationale, string expected)
+    {
+        // The rule's two documented limits, asserted rather than described.
+        // Widening the lookahead into an abbreviation heuristic is a decision
+        // this page does not make: the summary is the first sentence by a
+        // stated rule, and these are the cases that rule does not reach.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules($$"""
+                module Limit.Case
+
+                rationale {
+                  {{rationale}}
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal($"| [`Limit.Case`](Limit.Case.md) | {expected} |", row);
+    }
+
+    [Fact]
+    public void EmitIndex_LongFirstSentence_RendersWholeWithNoCapAndNoEllipsis()
+    {
+        // The summary is uncapped. A committed module already renders a
+        // 400-character cell, and every property below the row-equality level
+        // survives a cap because no other fixture is long enough to hit one.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("""
+                module Long.Sentence
+
+                rationale {
+                  This module states one long reason that runs well past any
+                  plausible truncation point, so a cap or an ellipsis anywhere
+                  in the summary path renders a shorter cell than this one and
+                  fails the equality below. A second sentence the index must
+                  not carry.
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal(
+            "| [`Long.Sentence`](Long.Sentence.md) | This module states one long reason that "
+            + "runs well past any plausible truncation point, so a cap or an ellipsis anywhere "
+            + "in the summary path renders a shorter cell than this one and fails the equality "
+            + "below. |",
+            row);
+    }
+
+    [Fact]
+    public void EmitIndex_RationaleEndingInWhitespace_IsTrimmedBeforeTheSentenceRuleReadsIt()
+    {
+        // The sentence rule reads one character past the space it finds, which
+        // is in range only because the flattened text never ends in a space.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("module Trailing.Space\n\nrationale {\n  Ends right here." + " \n}"),
+            false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal("| [`Trailing.Space`](Trailing.Space.md) | Ends right here. |", row);
     }
 
     [Fact]
