@@ -169,7 +169,7 @@ internal static class DecisionTableGenerator
         // not pattern shape: a mixed table whose numeric/string dimension is only
         // `_`-matched still carries an encodable non-Bool column the solver must
         // check, so it MUST get a coverage subject even with no numeric literal
-        // pattern (#394 review — else its `flag = false` slice silent-passes).
+        // pattern (else its `flag = false` slice silent-passes).
         var booleanOnly = true;
         foreach (var c in columns)
             if (c.Kind != ColKind.Bool) { booleanOnly = false; break; }
@@ -186,7 +186,7 @@ internal static class DecisionTableGenerator
         // or guard), the dead row silent-passes on a root the syntactic tier
         // doesn't own (alias-check / transition). Emit the SMT-free post-wildcard
         // result for those rows instead — the encodable-column analog of the
-        // unencodable-path floor above (:257 / :334). On a syntacticExhaustiveness
+        // unencodable-path floor above. On a syntacticExhaustiveness
         // root the TRULIC2013 tier owns the dead-after-catch-all fact, so stay
         // SMT-only there (no double-report).
         var postWildcardFloor = syntacticExhaustiveness ? -1 : FirstAllWildcardRowIndex(table);
@@ -264,7 +264,7 @@ internal static class DecisionTableGenerator
             enc.CollectGuards(columns, guards, lets, scope, constraints);
             // Capture the encoder's accumulated non-negativity / domain axioms
             // (e.g. `items.length >= 0`) AFTER all encoding, so both the solver and
-            // the boundedness region reason over them (:471).
+            // the boundedness region reason over them.
             enc.CollectDomainAxioms(constraints);
             foreach (var c in constraints) solver.Assert(c);
 
@@ -404,7 +404,7 @@ internal static class DecisionTableGenerator
     /// <c>Refused</c> (<c>TableDomainOpen</c>, add a wildcard); UNDECIDED (the
     /// boundedness Optimize returned UNKNOWN — defensive, shouldn't occur in
     /// LIA/LRA) ⇒ <c>Unverified</c> — an undecided classification must never
-    /// assert a build-breaking Failed (:453). Internal so the mapping is pinned.
+    /// assert a build-breaking Failed. Internal so the mapping is pinned.
     /// </summary>
     internal static VerificationResult ClassifyGapBoundedness(
         GapBoundedness boundedness,
@@ -494,7 +494,7 @@ internal static class DecisionTableGenerator
 
             var row = enc.RowConstraint(table.Rows[rowIndex], columns);
             // The prior-row count is known (= rowIndex), so build the exact-size
-            // array directly rather than a resizable list + ToArray (:645).
+            // array directly rather than a resizable list + ToArray.
             var priors = new BoolExpr[rowIndex];
             for (var k = 0; k < rowIndex; k++)
                 priors[k] = enc.RowConstraint(table.Rows[k], columns);
@@ -517,7 +517,7 @@ internal static class DecisionTableGenerator
             enc.CollectGuards(columns, guards, lets, scope, constraints);
             // Capture the encoder's accumulated non-negativity / domain axioms
             // (e.g. `items.length >= 0`) AFTER all encoding, so both the solver and
-            // the boundedness region reason over them (:471).
+            // the boundedness region reason over them.
             enc.CollectDomainAxioms(constraints);
             foreach (var c in constraints) solver.Assert(c);
             solver.Assert(row);
@@ -681,8 +681,8 @@ internal static class DecisionTableGenerator
     /// unencodable table with such a catch-all needs no Refused coverage row) and
     /// at discharge (an encodable table short-circuits to Verified before any
     /// per-kind handling). A wrong-arity all-wildcard row is malformed, not a
-    /// catch-all, so a malformed table without a valid catch-all still Refuses
-    /// (:867 / :288).</summary>
+    /// catch-all, so a malformed table without a valid catch-all still
+    /// Refuses.</summary>
     private static bool HasAllWildcardRow(TableExpr table) =>
         FirstAllWildcardRowIndex(table) >= 0;
 
@@ -692,7 +692,7 @@ internal static class DecisionTableGenerator
     /// first-match; or -1 if none.
     /// <para>Used in BOTH the unencodable-column branch (via
     /// <see cref="HasAllWildcardRow"/> and the syntactic post-wildcard floor
-    /// there) AND the encodable post-wildcard reachability floor (:334). The
+    /// there) AND the encodable post-wildcard reachability floor. The
     /// arity check is load-bearing: a WRONG-ARITY row (pattern count ≠ column
     /// count) is malformed AST, not a catch-all — recognizing a fake catch-all
     /// (e.g. a 1-pattern <c>(_)</c> in a 2-column table) would wrongly certify a
@@ -709,7 +709,7 @@ internal static class DecisionTableGenerator
         {
             var row = table.Rows[i];
             // A genuine catch-all matches every column: wrong arity is malformed,
-            // not a catch-all (align with PlanColumns → Refuse, :867 / :288).
+            // not a catch-all (align with PlanColumns → Refuse).
             if (row.Patterns.Count != table.InputVars.Count) continue;
             var allWild = true;
             foreach (var p in row.Patterns)
@@ -826,7 +826,7 @@ internal static class DecisionTableGenerator
         /// non-negativity of a heuristic size projection (<c>items.length &gt;=
         /// 0</c>, #500). Without them Z3 could make <c>items.length</c> negative and
         /// treat an unreachable <c>length &lt; 0</c> branch as reachable, reporting
-        /// a bounded gap / dead row that can't occur at runtime (:471). Call AFTER
+        /// a bounded gap / dead row that can't occur at runtime. Call AFTER
         /// all other encoding so every accumulated axiom is captured, and assert the
         /// result into the solver AND the boundedness region.
         /// </summary>
@@ -917,14 +917,14 @@ internal static class DecisionTableGenerator
             // UfcsRewriter's code-gen vocabulary) back to the bare field name the
             // transition scope + table columns use, so an arrow `check self.Balance
             // >= 0` narrows a `let bal = Balance; table (bal)` column instead of
-            // being dropped over an unbound `self` → a false open/gap (:209).
+            // being dropped over an unbound `self` → a false open/gap.
             //
             // Gated on `self` NOT being a real in-scope binding — `self` is not a
             // reserved word, so a user function with a genuine `self: Order` param
             // must keep `self.Amount` intact: stripping it would drop the
             // `a == self.Amount` equality and the guard narrowing the column,
             // making a dead row read reachable (silent pass) or the table falsely
-            // Refuse (:1256). In a transition the scope holds the bare field names
+            // Refuse. In a transition the scope holds the bare field names
             // (never a `self` key), so the normalization still fires there.
             if (!scope.ContainsKey("self"))
             {
@@ -963,9 +963,9 @@ internal static class DecisionTableGenerator
             // in-scope let. An unrelated `let unused = email` upstream of the table
             // is unreachable from `table (x)`, so `email`'s (possibly unmodellable)
             // refinement is never asserted and can't spuriously Refuse a table that
-            // doesn't use it (:1339). A let that IS a column stays reachable (seeded
+            // doesn't use it. A let that IS a column stays reachable (seeded
             // by its label), so its own alias chain — and refinement — is still
-            // asserted (:1163 / :1223).
+            // asserted.
             var referenced = new HashSet<string>(System.StringComparer.Ordinal);
             var work = new Stack<string>();
             foreach (var c in columns) work.Push(c.Label);
@@ -998,11 +998,11 @@ internal static class DecisionTableGenerator
                 // binding's inherited refined-alias checks bound to its const, the
                 // same refined-domain handling a table column receives, so the
                 // discharge ranges over the refined domain (`x > 0`) not a free base
-                // value (:1163). An UNENCODABLE inherited check (e.g. a String
+                // value. An UNENCODABLE inherited check (e.g. a String
                 // `value.contains("@")`) PROPAGATES → the table Refuses honestly, the
                 // same encode-or-refuse discipline column checks follow: swallowing
                 // it would drop the refinement, widening the domain so a row dead
-                // only under the check reads as reachable — a silent pass (:1223).
+                // only under the check reads as reachable — a silent pass.
                 var baseType = _analysis.ResolveBaseTypeName(type) ?? type;
                 var bindConst = _ctx.MkConst($"__bind_{name}", SmtTypeMapping.SortFor(_ctx, baseType));
                 bindingEnv[name] = bindConst;
@@ -1016,8 +1016,8 @@ internal static class DecisionTableGenerator
             // `nameConst == encode(initializer)` whenever the initializer encodes
             // and its sort matches. Z3 then resolves ALL aliasing uniformly — a
             // bare identifier (`s == x`, so `(< 0, >= 0)` over `table (s, x)` is
-            // UNSAT → dead row, :1012), a field projection (`amount ==
-            // order.Amount`, so a guard on `order.Amount` narrows `amount`, :1881),
+            // UNSAT → dead row), a field projection (`amount ==
+            // order.Amount`, so a guard on `order.Amount` narrows `amount`),
             // or arithmetic (`s == x + 1`). Asserting a TRUE defining equality only
             // adds correct constraints: it removes spurious gaps and makes
             // impossible rows UNSAT, and can never introduce a silent pass. An
@@ -1031,8 +1031,8 @@ internal static class DecisionTableGenerator
                 // uninterpreted String sort, not the column's id-hybrid Int) leaves
                 // the column FREE. That is sound for coverage (a larger domain), but
                 // for reachability a row dead only via a guard over the initializer's
-                // source (`order.Zone == "def"`) then reads reachable — a silent pass
-                // (:1331). So a column whose own definition can't be faithfully
+                // source (`order.Zone == "def"`) then reads reachable — a silent
+                // pass. So a column whose own definition can't be faithfully
                 // encoded Refuses the table, the same encode-or-refuse discipline the
                 // column's checks/guards follow. A non-column auxiliary binding stays
                 // the honest residual: not asserting its equality only widens the
@@ -1084,7 +1084,7 @@ internal static class DecisionTableGenerator
                         // guard part must reach a table column to constrain this
                         // table; if it doesn't, drop the whole exclusion (asserting
                         // ¬pattern alone would wrongly exclude the pattern ∧ ¬guard
-                        // slice that DOES reach here — :1666). A guard that touches
+                        // slice that DOES reach here). A guard that touches
                         // a column but can't be encoded throws → Refused.
                         if (!FreeIdentifiers.ReferencesAny(companion, env.ContainsKey)) continue;
                         var gbool = EncodeGuardBool(companion, bindingEnv, byLabel); // may throw → Refused
@@ -1099,7 +1099,7 @@ internal static class DecisionTableGenerator
                 // table Refuses (dropping a real column constraint would be a false
                 // Verify). One that references NO column directly may still narrow a
                 // column THROUGH a let-equality it shares a binding with (a guard on
-                // `order.Amount` where `amount == order.Amount`, :1881) — so try to
+                // `order.Amount` where `amount == order.Amount`) — so try to
                 // encode it over the binding env and assert on success; a genuinely
                 // unrelated or unencodable one (`if flag`, an unmodelled projection)
                 // is dropped, never Refused.
@@ -1121,14 +1121,14 @@ internal static class DecisionTableGenerator
         /// <summary>
         /// Encode an enclosing boolean guard over the column consts, routing any
         /// sub-expression that touches a StringHybrid column through the SAME
-        /// modellability gate as string refinements (:882): only equality /
+        /// modellability gate as string refinements: only equality /
         /// inequality against a string LITERAL interned in that column's own space
         /// is modellable. ANY other String-column form — a member projection
-        /// (<c>z.length</c>), an ordering, or a cross-column comparison (the :1066
-        /// case) — is not related to the real string values under the id hybrid, so
+        /// (<c>z.length</c>), an ordering, or a cross-column comparison — is not
+        /// related to the real string values under the id hybrid, so
         /// it throws <see cref="EncoderUnknownException"/> → the table Refuses
-        /// rather than assert a meaningless relation and false-Verify a dead row
-        /// (:1096). Boolean structure (&amp;&amp; / || / !) recurses; a String-free
+        /// rather than assert a meaningless relation and false-Verify a dead row.
+        /// Boolean structure (&amp;&amp; / || / !) recurses; a String-free
         /// leaf (numeric / Boolean) goes through the generic encoder unchanged.
         /// </summary>
         private BoolExpr EncodeGuardBool(
@@ -1374,7 +1374,7 @@ internal static class DecisionTableGenerator
     }
 
     // Escape a witness string's quotes / backslashes / control characters so the
-    // rendered counterexample stays an unambiguous, pasteable literal (:1814).
+    // rendered counterexample stays an unambiguous, pasteable literal.
     private static string EscapeStringLiteral(string s)
     {
         var sb = new System.Text.StringBuilder(s.Length + 2);
@@ -1414,8 +1414,8 @@ internal static class DecisionTableGenerator
     /// roots the syntactic TRULIC2013 tier doesn't cover (alias-check /
     /// transition) both when the columns are unencodable (no predicate can be
     /// built) and when they encode but SMT reachability would Refuse under an
-    /// unmodellable column refinement (the :334 post-wildcard floor); the
-    /// shadowing holds regardless of column modellability.</summary>
+    /// unmodellable column refinement; the shadowing holds regardless of column
+    /// modellability.</summary>
     private static VerificationResult PostWildcardUnreachable(
         ModuleVcSubject subject, string context, int rowIndex) =>
         new(

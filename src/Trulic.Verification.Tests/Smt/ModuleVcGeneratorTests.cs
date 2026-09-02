@@ -294,10 +294,10 @@ shape Bag {
     public void CheckSatisfiability_ProjectsImportedNestedShapeField_InsteadOfRefusing()
     {
         // A shape check that projects a field on a nested shape imported from a
-        // sibling module (`check Inner.Rate > 0.0`) used to refuse — the
-        // dotted name is a QualifiedIdentifierExpr the encoder didn't handle.
-        // It now projects the field, typing Rate through the cross-module member
-        // resolver, and the inhabited type verifies.
+        // sibling module (`check Inner.Rate > 0.0`) is a dotted name, a
+        // QualifiedIdentifierExpr. The encoder projects the field, typing Rate
+        // through the cross-module member resolver, and the inhabited type
+        // verifies.
         var lib = TrulicParser.Parse(@"
 module Lib
 
@@ -863,13 +863,13 @@ pure SignD(x: Decimal): Integer {
     [Fact]
     public void MatchExhaustiveness_ShadowingLambdaParameter_IsNotTypedByTheOuterName()
     {
-        // #601 review, BLOCKING 1. The lambda parameter `n` shadows the
-        // function parameter `n`; the subject is the lambda's value, of a
-        // DIFFERENT type. BoundSites deliberately un-types a shadowing lambda
-        // parameter, so the subject has no positive typing and the site is
-        // skipped. Resolving the subject against `fn.Params` instead typed it
-        // `Integer` — over which the guards ARE total — and proved
-        // exhaustiveness for a match that throws at run time.
+        // The lambda parameter `n` shadows the function parameter `n`; the
+        // subject is the lambda's value, of a DIFFERENT type. BoundSites
+        // deliberately un-types a shadowing lambda parameter, so the subject
+        // has no positive typing and the site is skipped. Resolving the
+        // subject against `fn.Params` instead would type it `Integer` — over
+        // which the guards ARE total — and prove exhaustiveness for a match
+        // that throws at run time.
         var output = Run(@"
 module Test.Match
 
@@ -910,7 +910,7 @@ pure Keep(ns: List<Integer>, n: Integer): List<Integer> {
     [Fact]
     public void MatchExhaustiveness_UnderAPathGuard_RoutesToRefused()
     {
-        // #601 review, BLOCKING 2. `n > 5` implies `n > 3`, so the match cannot
+        // `n > 5` implies `n > 3`, so the match cannot
         // fall through — but the enclosing path guard is an antecedent this
         // tier does not encode, and every unasserted antecedent widens the
         // uncovered-input search. Reporting a gap here would turn a correct
@@ -935,12 +935,13 @@ pure Keep(xs: List<Integer>, n: Integer): List<Integer> {
     [Fact]
     public void MatchExhaustiveness_SubjectNarrowedByAnEarlyExitGuardClause_RoutesToRefused()
     {
-        // #601 re-review. `site.Guards` is LEXICAL. An early-exit guard clause
-        // narrows everything below it — this match runs only under `n > 5`, and
+        // `site.Guards` is LEXICAL. An early-exit guard clause narrows
+        // everything below it — this match runs only under `n > 5`, and
         // `n > 5` implies `n > 3` — but the binder attaches no guard to the
         // statements that follow, while the identical program written with an
         // explicit `else` gets one. Reading "no recorded guard" as "no
-        // narrowing" made the verdict depend on which form the author wrote.
+        // narrowing" would make the verdict depend on which form the author
+        // wrote.
         var output = Run(@"
 module Test.Match
 
@@ -1007,21 +1008,21 @@ pure Sign(n: Integer): Integer
     [Fact]
     public void MatchExhaustiveness_InASelfNormalizedRoot_StillExcludesTheMatchsOwnSubtree()
     {
-        // #608 final review. `BoundSites.Collect` RECONSTRUCTS the tree via
-        // SelfFieldNormalizer for any root mentioning `self` — which the UFCS
-        // rewriter introduces for every field reference inside a transition
-        // entry. `site.Node` then belongs to the normalized tree while the
-        // caller's `CodeRoot.Node` is a stale parallel graph, so a
-        // ReferenceEquals-based subtree exclusion against the latter never
-        // matched: the match's OWN subject reference (and its guard's) counted
-        // as "outside", and every site in this whole root class refused.
+        // `BoundSites.Collect` RECONSTRUCTS the tree via SelfFieldNormalizer
+        // for any root mentioning `self` — which the UFCS rewriter introduces
+        // for every field reference inside a transition entry. `site.Node`
+        // then belongs to the normalized tree while the caller's
+        // `CodeRoot.Node` is a stale parallel graph, so a ReferenceEquals-based
+        // subtree exclusion against the latter would never match: the match's
+        // OWN subject reference (and its guard's) would count as "outside",
+        // and every site in this whole root class would refuse.
         //
         // `Threshold` is a BARE field identifier, which is what the rewriter
         // turns into `self.Threshold` (a dotted `Lines.length` parses as a
-        // qualified name and is left alone — measured, after a first fixture
-        // used one and the mutant survived). `amount` is a parameter mentioned
-        // nowhere in this root except inside the match, so the obligation must
-        // be answered rather than refused.
+        // qualified name and is left alone, so a fixture using one leaves the
+        // mutant alive). `amount` is a parameter mentioned nowhere in this
+        // root except inside the match, so the obligation must be answered
+        // rather than refused.
         var output = Run(@"
 module Test.Match
 
@@ -1075,10 +1076,10 @@ pure Q(n: Integer): Integer {
     public void MatchExhaustiveness_AliasParameter_ResolvesToBaseSort()
     {
         // The parameter is typed `PositiveInt`, an alias for Integer. The
-        // under-guards VC must accept it under the Int sort gate; the prior
-        // code compared the literal alias name and silently skipped. The gap
-        // sits at n == 5, a value the alias admits — inputs the alias
-        // excludes (n <= 0) no longer count as uncovered (#458b).
+        // under-guards VC must accept it under the Int sort gate; comparing
+        // the literal alias name would silently skip it. The gap sits at
+        // n == 5, a value the alias admits — inputs the alias excludes
+        // (n <= 0) do not count as uncovered.
         var output = Run(@"
 module Test.Match
 

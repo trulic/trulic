@@ -168,9 +168,9 @@ public class ExpressionEmitterTests
     {
         var code = EmitRoundedBody("Decimal", $"return x / y rounded {mode} to 2;");
 
-        // The bug this guards: unmapped modes used to emit a `/* Mode */`
-        // comment in place of the rounding argument, producing C# that does
-        // not compile. Every mode must route through the runtime helper.
+        // An unmapped mode would emit a `/* Mode */` comment in place of the
+        // rounding argument, producing C# that does not compile. Every mode
+        // must route through the runtime helper.
         Assert.Contains($"TrulicMath.Round((decimal)(x) / (y), 2, TrulicRounding.{mode})", code);
         Assert.DoesNotContain("/*", code);
     }
@@ -455,9 +455,9 @@ public class ExpressionEmitterTests
     [Fact]
     public void UfcsCall_OnLetBoundResultOfZeroArgFunction_IsRewritten()
     {
-        // Regression: zero-arg pure functions used to be filtered out of the
-        // type-inference lookup, so a `let` bound to their result had no type
-        // in scope and a downstream UFCS call leaked into the emitted C#.
+        // Zero-arg pure functions must be part of the type-inference lookup:
+        // otherwise a `let` bound to their result has no type in scope and a
+        // downstream UFCS call leaks into the emitted C#.
         var source = """
             module Test.Expr
 
@@ -864,8 +864,8 @@ public class ExpressionEmitterTests
     [Fact]
     public void StatementShapedMatch_TrailingMatchWithNonExitingWildcard_OuterCaseStillBreaks()
     {
-        // EmitArmBody used to treat any block with a TrailingExpr as
-        // "always exits", but a trailing statement-shaped match lowers to
+        // EmitArmBody must not treat every block with a TrailingExpr as
+        // "always exits": a trailing statement-shaped match lowers to
         // an inline switch whose unguarded wildcard arm can fall through
         // — when that happens the outer case must still emit `break;`
         // rather than fall through to the next case.

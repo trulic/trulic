@@ -12,30 +12,30 @@ using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// #592 review round 11: the pattern rules compared union identity by NAME.
+/// The pattern rules compare union identity by DECLARATION, never by NAME.
 /// <para>
 /// A qualifier resolves in the CONSUMER's scope; an alias-typed subject
 /// resolves in the module that DECLARED the alias. The two lookups can
 /// therefore reach different declarations that share a simple name — here
 /// <c>Probe.Left.Status</c> (reached through the alias <c>SA</c>) and
 /// <c>Probe.Right.Status</c> (what the consumer's bare <c>Status</c> means).
-/// Comparing names equated them, so TRULIC2098 went silent on exactly the arm
-/// it exists to refuse. Measured at the previous head: analysis reported
-/// nothing, the arm emitted as written, and Roslyn produced
+/// Comparing names equates them, so TRULIC2098 goes silent on exactly the arm
+/// it exists to refuse. Measured under name comparison: analysis reports
+/// nothing, the arm emits as written, and Roslyn produces
 /// <c>CS0029: Cannot implicitly convert type 'Probe.Right.Status' to
-/// 'Probe.Left.SA'</c> — the raw host error over generated code the rule was
-/// added to replace.
+/// 'Probe.Left.SA'</c> — the raw host error over generated code the rule
+/// exists to replace.
 /// </para>
 /// <para>
-/// The same comparison also decided the TRULIC2100 message: an unknown variant
-/// under a foreign qualifier claimed the union was "the declared union of match
-/// subject 's'" when it was a different declaration entirely. Measured at the
-/// previous head: <c>Pattern 'Ghost' is not a variant of 'Status' — the
-/// declared union of match subject 's'</c>. Wrong, and non-overridable.
+/// The same comparison also decides the TRULIC2100 message: an unknown variant
+/// under a foreign qualifier would claim the union is "the declared union of
+/// match subject 's'" when it is a different declaration entirely —
+/// <c>Pattern 'Ghost' is not a variant of 'Status' — the declared union of
+/// match subject 's'</c>. Wrong, and non-overridable.
 /// </para>
 /// <para>
-/// Identity is now <see cref="VariantDomain.SameAs"/> — declaring module plus
-/// name, the comparison the VALUE twin (TRULIC2099) already used.
+/// Identity is <see cref="VariantDomain.SameAs"/> — declaring module plus
+/// name, the comparison the VALUE twin (TRULIC2099) uses.
 /// </para>
 /// </summary>
 public class SameNamedUnionIdentityE2ETests

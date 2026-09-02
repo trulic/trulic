@@ -140,17 +140,16 @@ public class ImportQualifierStrippingTests : IDisposable
         """;
 
     /// <summary>
-    /// The case that makes the strip dangerous rather than merely incomplete
-    /// (#616 review). `Lib.Doc.Level` reads identically whether `Lib` is the
+    /// The case that makes the strip dangerous rather than merely incomplete.
+    /// `Lib.Doc.Level` reads identically whether `Lib` is the
     /// imported module's short name or a value in scope, and `Doc` is a type
     /// that import really does export — so the membership check alone would
     /// strip it and silently re-bind the path.
     /// <para>
     /// Two axes, both required. The binder KIND — including <c>let</c>, which
     /// collides through a lowercase module path rather than through an <c>as</c>
-    /// alias. And the POSITION, which is where the #616 review's blocking defect
-    /// lived, three times over: the binder kinds were covered, but only inside
-    /// executable code. A `match` arm binder in a verify input, in an
+    /// alias. And the POSITION: covering the binder kinds inside executable
+    /// code alone is not enough. A `match` arm binder in a verify input, in an
     /// <c>example</c> value, or in a <c>@Tag(…)</c> argument is the same binder
     /// kind in a position <c>CodeRootEnumerator</c> does not enumerate — and the
     /// emitters lower all three through the same `ExpressionEmitter` that
@@ -408,7 +407,7 @@ public class ImportQualifierStrippingTests : IDisposable
     }
 
     /// <summary>
-    /// The loop's upper bound (#616 review). The qualifier must be followed by
+    /// The loop's upper bound. The qualifier must be followed by
     /// an exported type <b>and</b> at least one more segment: what remains has
     /// to be a `Type.Member` reference, because a bare type is not an
     /// expression. Letting the type be the last segment would strip

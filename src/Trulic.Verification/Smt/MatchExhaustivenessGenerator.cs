@@ -83,11 +83,11 @@ internal static class MatchExhaustivenessGenerator
         // parameter shadowing an outer name (`xs.filter(n => match n { … })`)
         // is a DIFFERENT value of a DIFFERENT type, and BoundSites deliberately
         // UN-TYPES a shadowing lambda parameter so a consumer declines instead
-        // of reasoning over the outer type. Reading `fn.Params` here typed such
-        // a subject `Integer` while the real subject was a `Decimal`, over
+        // of reasoning over the outer type. Reading `fn.Params` here would type
+        // such a subject `Integer` while the real subject is a `Decimal`, over
         // which the same guards are not total — a FALSE `Verified` on a match
-        // that throws at run time (#601 review). No entry in scope means no
-        // positive typing, so the site is skipped.
+        // that throws at run time. No entry in scope means no positive typing,
+        // so the site is skipped.
         if (match.Subject is not IdentifierExpr subjectId) return;
         if (!site.Scope.TryGetValue(subjectId.Name, out var declaredTypeName)) return;
         var subjectType = analysis.ResolveBaseTypeName(declaredTypeName);
@@ -117,8 +117,7 @@ internal static class MatchExhaustivenessGenerator
         // variant helper (ExternContracts.GetEffectiveErrorVariants) — reading
         // `UnionDecl`/`ErrorDecl` variants raw misses extern faults and the
         // injected `InvalidState`, under-reports the domain, and would certify
-        // an open match as covered, suppressing the obligation exactly as the
-        // bug this replaced did (#598 round 3).
+        // an open match as covered, suppressing the obligation.
         if (MatchArmSubsumption.ClosedByUnguardedArms(
                 match, subjectVariants: null, subjectIsBoolean: false))
             return;
@@ -136,7 +135,7 @@ internal static class MatchExhaustivenessGenerator
         // guard"; every antecedent left unasserted widens that search, so an
         // unmodelled narrowing yields a SPURIOUS `Failed` on a correct program
         // — `if (n > 5) { match n { _ when n > 3 => … } }` cannot fall through,
-        // yet reports an uncovered input (#601 review).
+        // yet reports an uncovered input.
         //
         // Three sources, and the third is the reason the first two are not a
         // complete list on their own:

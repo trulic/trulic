@@ -352,9 +352,9 @@ public static class BuiltInConstructorAnalyzer
     /// merely in "distance".
     /// </para>
     /// <para>
-    /// A slashed id used to return null outright, which is the spelling an
-    /// adopter actually mistypes: <c>Europe/Stockholmm</c> and
-    /// <c>America/New York</c> got a bare refusal.
+    /// A slashed id is the spelling an adopter actually mistypes
+    /// (<c>Europe/Stockholmm</c>, <c>America/New York</c>), so it gets a
+    /// suggestion rather than a bare refusal.
     /// </para>
     /// </summary>
     private static string? Nearest(string id)

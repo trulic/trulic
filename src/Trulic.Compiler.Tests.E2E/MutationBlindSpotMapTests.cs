@@ -363,10 +363,7 @@ public class MutationBlindSpotMapTests
     /// <para><b>And a shape on neither side is held by neither.</b> The grid
     /// answers for the arrangements its axis names; this answers for the three
     /// properties above. An arrangement that is on no axis value and violates
-    /// none of these three passes both. That door is not hypothetical: the
-    /// nested pair came through it, read as well formed by a question about
-    /// matched pairs and absent from an axis that modelled the copy beside it,
-    /// and it took a reviewer rather than a gate to find. Adding an axis value
+    /// none of these three passes both. Adding an axis value
     /// closes the instance; nothing here closes the class.</para>
     /// </summary>
     [Fact]
@@ -1011,8 +1008,8 @@ public class MutationBlindSpotMapTests
 
     /// <summary>
     /// The marker pairs the aggregate rewrites, read from the tuple its own
-    /// script declares. A pair of names written here would go on describing the
-    /// markers the aggregate used to write.
+    /// script declares. A pair of names written here would outlive the
+    /// markers the aggregate writes.
     /// </summary>
     private static List<string> AggregateMarkers()
     {

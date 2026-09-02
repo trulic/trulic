@@ -125,8 +125,8 @@ public static class VerifyRunner
             var source = File.ReadAllText(path);
             var (module, fileDiagnostics) = TrulicParser.TryParse(source);
             // A file that fails to parse has no module name to attribute its
-            // diagnostics to, which used to leave them file-less — a bare
-            // (line,col) that is ambiguous across a multi-file project (#481).
+            // diagnostics to, and a file-less diagnostic is a bare (line,col)
+            // that is ambiguous across a multi-file project.
             // The attribution key is opaque to consumers (they only use it to
             // look up ModuleFiles), so key the parse diagnostics by the file
             // path itself and map that key to the file.

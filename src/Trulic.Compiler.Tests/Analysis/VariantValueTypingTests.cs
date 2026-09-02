@@ -307,7 +307,7 @@ public class VariantValueTypingTests
     [Fact]
     public void ImportedReturnTypeName_MeaningADifferentDeclarationHere_Declines()
     {
-        // Codex review round 4 (PR #640): the index stores a return type's
+        // The index stores a return type's
         // SPELLING, and every consumer re-resolves that spelling in ITS OWN
         // scope. Where the two scopes bind the name to different declarations
         // the answer is about a type the callee never returns. Both faces:
@@ -381,8 +381,8 @@ public class VariantValueTypingTests
         // The silence twin: the consumer imports the library unfiltered, so
         // `Status` here IS the library's `Status` — one declaration, two
         // spellings of the same thing. Identity is preserved, and the call
-        // types exactly as before. Without this the fix would have been a
-        // blanket decline on every imported callee.
+        // types exactly as before. Without this the decline would be a
+        // blanket one on every imported callee.
         var consumer = TrulicParser.Parse("""
             module Z.Consumer
 

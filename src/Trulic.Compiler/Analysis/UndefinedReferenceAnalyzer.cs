@@ -75,9 +75,8 @@ public static class UndefinedReferenceAnalyzer
         // `verify` rows are expected rather than merely legal (a vector-less
         // `public extern` warns, TRULIC3014) and `ManifestEmitter` lowers them
         // through the same emitter as any other row, and a `check` clause
-        // guards the emitted wrapper. Exempting the module wholesale let an
-        // unresolvable head in either position reach Roslyn as a raw CS0103
-        // (#641 round 3).
+        // guards the emitted wrapper. Exempting the module wholesale would let
+        // an unresolvable head in either position reach Roslyn as a raw CS0103.
         var context = new Context(
             module, symbols, UfcsRewriter.BuildModuleLookup(allModules), diagnostics);
 
@@ -243,8 +242,7 @@ public static class UndefinedReferenceAnalyzer
             // from the alias OWNER (`VariantDomains.DomainThroughAliases`),
             // whose walk owns termination and continues each hop in the scope
             // of the module that DECLARED the alias (#620). One hop off each
-            // visible alias is NOT the whole answer, and shipping it as one was
-            // a review-caught false fire (#641): under `import A.Lib { Public }`
+            // visible alias is NOT the whole answer: under `import A.Lib { Public }`
             // over `type Public: Mid; type Mid: Status`, the hidden `Mid` has
             // no `AllTypes` entry here, so a table-local hop never reaches the
             // terminal `Status` — while the emitted `using` resolves
@@ -254,8 +252,8 @@ public static class UndefinedReferenceAnalyzer
             // A hop's spellable names are EVERY COMPONENT of its TypeRef, not
             // its head: `type Mid: List<Foo>` imported alone puts no `Foo` in
             // this table and its head is the built-in `List`, yet the emitted
-            // `using` is namespace-wide, so `Foo.Low` lowers and compiles
-            // (#641 round 3). The components come from the ONE recursion the
+            // `using` is namespace-wide, so `Foo.Low` lowers and compiles.
+            // The components come from the ONE recursion the
             // emitter already walks for the same chain — `ResolveType`'s
             // structural descent through type arguments — driven here as a
             // pure traversal: the visitor collects each user-typed component

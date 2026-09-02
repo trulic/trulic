@@ -203,11 +203,10 @@ public class RowInputTextGateTests
     }
 
     /// <summary>
-    /// The half #853's review had right, kept measured. A comparison operand
-    /// inside a <c>where</c> filter reaches <c>ScalarLiteralOperands.Collect</c>
-    /// and was already refused, so the hole was never the <c>where</c> clause.
-    /// Without this row the fix above could be credited with coverage it did
-    /// not add.
+    /// A comparison operand inside a <c>where</c> filter reaches
+    /// <c>ScalarLiteralOperands.Collect</c> and is refused there, so the
+    /// <c>where</c> clause is not the hole. Without this row the rule above
+    /// could be credited with coverage it does not add.
     /// </summary>
     [Theory]
     [MemberData(nameof(ClaimRowKinds))]

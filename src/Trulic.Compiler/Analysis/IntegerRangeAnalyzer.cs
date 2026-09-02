@@ -113,7 +113,7 @@ public static class IntegerRangeAnalyzer
         // parser recovers rather than dropping it) and this analyzer runs over
         // modules that already hold parse errors. It names nothing, and the
         // empty spelling matches no alias and no integer type, so every caller
-        // below declines on it (#638 round 31).
+        // below declines on it.
         if (string.IsNullOrEmpty(typeName)) return "";
         var dot = typeName.LastIndexOf('.');
         return dot < 0 ? typeName : typeName.Substring(dot + 1);

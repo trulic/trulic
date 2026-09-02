@@ -361,8 +361,7 @@ public class UnknownVariantPatternTests
         // ALL SIX spellings, split across functions because one match cannot
         // hold two arms for the same variant — the second would be an
         // unreachable duplicate, so a single body can never carry the set the
-        // name quantifies over. Three of the six were missing until #592 review
-        // round 15 counted them.
+        // name quantifies over.
         Assert.Empty(Analyze("""
             module Q
             union Shape {
@@ -481,11 +480,11 @@ public class UnknownVariantPatternTests
     [Fact]
     public void RejectingCalleeSubject_StaysSilent_OkErrorAreNotItsSuccessVariants()
     {
-        // Codex review round 2 (PR #640): a match over a REJECTING call is the
+        // A match over a REJECTING call is the
         // sanctioned handling form — its value there is Result<T, E> and
         // `Ok`/`Error` arms are exactly how it is consumed. Pinning the
-        // subject to the declared SUCCESS union judged those arms against the
-        // wrong domain and refused every one of them as unknown variants. The
+        // subject to the declared SUCCESS union would judge those arms against
+        // the wrong domain and refuse every one of them as unknown variants. The
         // call's value is position-dependent, so the spelling declines and
         // this analyzer says nothing.
         Assert.Empty(Analyze("""
@@ -570,7 +569,7 @@ public class UnknownVariantPatternTests
     }
 
     // -----------------------------------------------------------------------
-    // A FOREIGN MODULE PREFIX (Codex review, P2). `PatternUnionOwner` reads
+    // A FOREIGN MODULE PREFIX. `PatternUnionOwner` reads
     // `Gamma.Other.Ev.Missing` as owner `Ev` and drops `Gamma.Other`, so the
     // bare name resolves to whatever `Ev` THIS module sees — a different
     // declaration from the one the author spelled. Reporting on it would name a
@@ -702,8 +701,8 @@ public class UnknownVariantPatternTests
     }
 
     // -----------------------------------------------------------------------
-    // An alias chain continues in the ALIAS DECLARATION's scope (#620 review
-    // round 5). An import filter says what the consumer may SPELL; it has no
+    // An alias chain continues in the ALIAS DECLARATION's scope. An import
+    // filter says what the consumer may SPELL; it has no
     // vote on how a type it can already name unfolds.
     // -----------------------------------------------------------------------
 
@@ -723,8 +722,8 @@ public class UnknownVariantPatternTests
     public void SelectivelyImportedAlias_WhoseBaseUnionIsHidden_StillResolves()
     {
         // `Status` is not imported, so resolving the chain in the CONSUMER's
-        // scope found nothing and the rule declined — while the emitter, once
-        // fixed, resolved it. Both must reach the same union.
+        // scope finds nothing and the rule would decline — while the emitter
+        // resolves it. Both must reach the same union.
         var diag = Assert.Single(AnalyzeTwoModules("""
             module Z.Consumer
             import A.Lib { SA }

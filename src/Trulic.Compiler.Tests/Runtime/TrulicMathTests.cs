@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Tests.Runtime;
 /// <summary>
 /// Behavioral coverage for <see cref="TrulicMath.Round"/>, the single
 /// implementation behind decorated division (<c>a / b rounded &lt;Mode&gt; to
-/// &lt;n&gt;</c>). The matrix targets exactly what the review flagged: tie
+/// &lt;n&gt;</c>). The matrix covers tie
 /// behavior (HalfUp vs HalfEven vs HalfDown vs Away), directed-mode sign
 /// handling (Floor vs Ceiling vs Truncate), off-by-one boundaries at exact
 /// multiples, and scale/argument limits. All math is over <see cref="decimal"/>,
@@ -245,10 +245,10 @@ public class TrulicMathTests
 
     // A value whose scale is already <= the requested decimals is unchanged by
     // rounding under EVERY mode — it is already representable at that precision.
-    // The directed modes (Truncate/Floor/Ceiling/HalfDown/Away) used to scale the
-    // value up by a power of ten before truncating, which overflows near the
-    // decimal range and threw OverflowException, whereas HalfUp/HalfEven route
-    // through BCL Math.Round and returned the value. Same input, divergent
+    // A directed mode (Truncate/Floor/Ceiling/HalfDown/Away) that scales the
+    // value up by a power of ten before truncating overflows near the decimal
+    // range and throws OverflowException, whereas HalfUp/HalfEven route
+    // through BCL Math.Round and return the value: same input, divergent
     // outcome across modes. A no-op round must never throw.
     [Theory]
     [InlineData(TrulicRounding.HalfUp)]

@@ -13,15 +13,14 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// Inside a transition, a subject field reaches the generated method's
-/// <c>self</c> whatever the path is spelled like (#652, fixed in #602 review
-/// round 26).
+/// <c>self</c> whatever the path is spelled like (#652).
 /// <para>
-/// The <c>self.</c> rewrite had a case for a bare identifier and none for a
-/// dotted path — a capitalized head parses as a
-/// <c>QualifiedIdentifierExpr</c>, and the walk simply had no case for that
-/// node. A dotted path was rewritten only as a side effect of the
-/// qualified-call UFCS branch, and only when that lowering SUCCEEDED, which
-/// makes a lowering-eligibility test stand in for a scoping question.
+/// The <c>self.</c> rewrite needs a case for a dotted path as well as for a
+/// bare identifier — a capitalized head parses as a
+/// <c>QualifiedIdentifierExpr</c>, its own node. A walk without that case
+/// rewrites a dotted path only as a side effect of the qualified-call UFCS
+/// branch, and only when that lowering SUCCEEDS, which makes a
+/// lowering-eligibility test stand in for a scoping question.
 /// </para>
 /// <para>
 /// The reported instance was an intrinsic on a field path. The axis is the

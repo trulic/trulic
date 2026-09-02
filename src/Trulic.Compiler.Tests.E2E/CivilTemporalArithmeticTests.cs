@@ -12,13 +12,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>DateTime</c> — is refused under TRULIC2107, the code that already refuses
 /// it over <c>Instant</c> and <c>Duration</c> (#793 item 2, #835).
 /// <para>
-/// The worst cell is <c>Time - Time</c>, and it is worst because it was
-/// ACCEPTED. The host's <c>TimeOnly - TimeOnly</c> yields a <c>TimeSpan</c>, so
-/// the subtraction succeeded into a type §3.1 never named and no Trulic rule
-/// governed. <c>DateTime - DateTime</c> is the same cell one name over. The
+/// The worst cell is <c>Time - Time</c>, and it is worst because the host
+/// ACCEPTS it. The host's <c>TimeOnly - TimeOnly</c> yields a <c>TimeSpan</c>,
+/// so the subtraction succeeds into a type §3.1 never names and no Trulic rule
+/// governs. <c>DateTime - DateTime</c> is the same cell one name over. The
 /// other three refusals replace a host diagnostic naming a C# type the source
 /// never spelled; these two replace SILENCE, which is why they are pinned by
-/// the refusal AND by the value the accepted form used to produce.
+/// the refusal AND by the value the host form produces.
 /// </para>
 /// <para>
 /// Ordering is the other answer, and it stays. §3.1 defines <c>&lt;</c> over two
@@ -35,10 +35,10 @@ public class CivilTemporalArithmeticTests
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// The two cells no host diagnostic caught. Pinned by the ACCEPTANCE they
-    /// used to be, not by the absence of a code: an assertion that merely
-    /// looked for TRULIC2107 could not tell these from a pair the host refuses
-    /// anyway, and the whole point of these two is that nothing refused them.
+    /// The two cells no host diagnostic catches. Pinned by the host's
+    /// ACCEPTANCE, not by the absence of a code: an assertion that merely
+    /// looks for TRULIC2107 cannot tell these from a pair the host refuses
+    /// anyway, and the whole point of these two is that nothing else refuses them.
     /// </summary>
     [Theory]
     [InlineData("Time", "\"12:00:00\"")]

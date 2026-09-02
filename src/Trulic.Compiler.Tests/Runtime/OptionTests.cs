@@ -187,10 +187,9 @@ public class OptionTests
     [Fact]
     public void Map_NullReturningSelector_ThrowsInvalidOperation()
     {
-        // #511 corollary: a selector returning null previously threw a confusing
-        // ArgumentNullException about "value" (an internal parameter). Map's
-        // contract is now explicit: the selector must return a non-null value;
-        // use Bind returning None to represent absence.
+        // #511 corollary: Map's selector must return a non-null value; use Bind
+        // returning None to represent absence. A null must not surface as a
+        // confusing ArgumentNullException about "value" (an internal parameter).
         // Pinned exactly so a Contains("Map") can't silently match another
         // combinator's message.
         var ex = Assert.Throws<InvalidOperationException>(

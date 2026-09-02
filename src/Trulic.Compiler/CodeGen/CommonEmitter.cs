@@ -147,10 +147,10 @@ public static class CommonEmitter
     /// <para>
     /// One table, two consumers. <c>ExpressionEmitter</c> builds the value.
     /// <c>ManifestEmitter</c> casts both sides of a verify comparison through
-    /// <see cref="StringLiteralHostType"/>. Each used to carry its own row
-    /// list. A scalar could then gain a literal spelling in one and not the
-    /// other. The HOST TYPE is never spelled here. It is read from
-    /// <see cref="MapType"/>, the scalar ABI.
+    /// <see cref="StringLiteralHostType"/>. One row list, so a scalar cannot
+    /// gain a literal spelling in one and not the other. The HOST TYPE is
+    /// never spelled here. It is read from <see cref="MapType"/>, the scalar
+    /// ABI.
     /// </para>
     /// </summary>
     private static readonly System.Collections.Generic.Dictionary<string, string> StringLiteralScalars =
@@ -289,7 +289,7 @@ public static class CommonEmitter
     /// <c>Map</c>, primitives) are offered too; a scope-driven qualifier
     /// naturally declines them because no module declares the name. The one
     /// case list lives here so a qualified spelling can never disagree with
-    /// the unqualified one about what a TypeRef means (#641 round 2).
+    /// the unqualified one about what a TypeRef means.
     /// </summary>
     public static string ResolveType(
         TypeRef typeRef, EmitContext? context, Func<string, string?>? qualifyUserHead)
@@ -944,11 +944,10 @@ public static class CommonEmitter
 
     /// <summary>
     /// Emits C# attribute syntax for a list of Trulic tags applied to a
-    /// <b>function/transition parameter</b> (#417). Governance-relevant tags
-    /// (e.g. <c>@PII</c>) were previously surfaced only on shape fields, so a
-    /// host enforcing PII handling could reflect over field attributes but not
-    /// over parameter attributes — the "surface in host artifacts" contract was
-    /// half-met. This emits the <b>same</b> attribute payload as
+    /// <b>function/transition parameter</b>. Governance-relevant tags
+    /// (e.g. <c>@PII</c>) must surface on parameters as well as shape fields,
+    /// so a host enforcing PII handling can reflect over both — the "surface
+    /// in host artifacts" contract. This emits the <b>same</b> attribute payload as
     /// <see cref="EmitFieldTagAttributes"/>, differing only in the attribute
     /// target (<c>param:</c> — a method parameter is not a positional record
     /// property), so field and parameter governance metadata stay byte-for-byte

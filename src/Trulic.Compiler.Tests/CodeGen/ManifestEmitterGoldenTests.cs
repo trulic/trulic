@@ -81,10 +81,9 @@ public class ManifestEmitterGoldenTests
     /// side — the parameter's type, its camel-cased name, and the
     /// <c>ToUniversalTime</c> normalization — and stops there, because
     /// <c>CSharpEmitter</c> does not emit the manifest. So the argument a verify
-    /// row's <c>moment:</c> becomes was pinned by nothing, and a divergence
+    /// row's <c>moment:</c> becomes is pinned only here: a divergence
     /// between the type analysis binds that input into and the type codegen
-    /// coerced it to lived in the emitted C# of two shipped examples until a
-    /// review found it (#839).
+    /// coerces it to would otherwise reach the emitted C# unnoticed.
     /// <para>
     /// Two facts only this golden carries: the argument is the coercion for the
     /// capability's DECLARED Trulic type (<c>Instant</c>, whose C# mapping is

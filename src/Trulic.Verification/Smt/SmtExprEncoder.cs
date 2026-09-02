@@ -182,12 +182,9 @@ internal sealed class SmtExprEncoder
     // on the other. `Ite` is reached from a `where` clause, from an
     // if-statement in a BODY, and from an inlined callee.
     //
-    // Two earlier answers were both wrong, and the second is why this reads the
-    // way it does.
-    //
-    // Comparing host RANGES and keeping the narrower dropped the `Duration`
+    // Comparing host RANGES and keeping the narrower drops the `Duration`
     // tag, because `Duration` has no range row. `at + (if (c) { w } else { n })`
-    // then found no arithmetic row and the obligation fell back to `Int64`.
+    // then finds no arithmetic row and the obligation falls back to `Int64`.
     //
     // Preferring the "tighter" tag by a total order is not sound either.
     // TIGHTNESS IS A PROPERTY OF THE PAIR, NOT OF THE TAG: for `at + tag` the
@@ -196,16 +193,15 @@ internal sealed class SmtExprEncoder
     // reason. No total order over the two is tight in both, so any ordering
     // just moves the hole.
     //
-    // So the merge keeps NO tag when two timeline names disagree. A third
-    // answer was tried and was also wrong: `{Instant, DateTime}` was exempted,
-    // because C# converts a `System.DateTime` to a `DateTimeOffset` implicitly
-    // and no other host pair converts at all. That reasoning read "the host
-    // compiles it" as "the host preserves it". The conversion reads
-    // `TimeZoneInfo.Local`: it shifts the ticks by the machine offset, and it
-    // throws at the top of the range. `SortFamily` now keeps `DateTime` off the
-    // Int sort entirely, so the pair can no longer arrive here (#831).
+    // So the merge keeps NO tag when two timeline names disagree. The pair
+    // `{Instant, DateTime}` gets no exemption either, although C# converts a
+    // `System.DateTime` to a `DateTimeOffset` implicitly: the host compiles it
+    // without preserving it. The conversion reads `TimeZoneInfo.Local`: it
+    // shifts the ticks by the machine offset, and it throws at the top of the
+    // range. `SortFamily` keeps `DateTime` off the Int sort entirely, so the
+    // pair cannot arrive here (#831).
     //
-    // A third path reaches this merge and the host unifies nothing there: two
+    // Another path reaches this merge and the host unifies nothing there: two
     // `forall` bindings may share a name, which `compile check` accepts, and
     // both seed one hash-consed const. Refusing is the conservative answer, and
     // the duplicate binding is its own latent defect.
@@ -500,8 +496,8 @@ internal sealed class SmtExprEncoder
         // unit, so the position is the only source left. It changes no measured
         // outcome — a comparison of two literals types both as `String` in the
         // language too, and the analyzer target-types a literal operand only
-        // against a sibling that names a type — but this is the one arm that
-        // dropped an answer it had been handed.
+        // against a sibling that names a type — but without it this arm drops
+        // an answer it was handed.
         return (Encode(b.Left, env, expectedBaseType), Encode(b.Right, env, expectedBaseType));
     }
 

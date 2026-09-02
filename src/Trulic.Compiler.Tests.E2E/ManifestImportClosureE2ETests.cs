@@ -8,25 +8,24 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// The MANIFEST path must rewrite each module against its import closure, not
-/// against the module alone (#638 review G1).
+/// against the module alone.
 /// <para>
 /// <c>ManifestEmitter.Emit</c> receives <c>importedModules</c> and builds every
 /// other index from it — the construct-field registry, the variant scope, the
 /// import-qualifier registry, the callee-parameter registry, the emits
-/// inference — but called <c>UfcsRewriter.RewriteModule(module)</c> with no
-/// module set at all. That starves the rewrite's OWN indexes on the one path
-/// every emitted verify row is lowered through, and the rewrite is where two
-/// of this PR's core answers are computed:
+/// inference — and must hand the same set to <c>UfcsRewriter.RewriteModule</c>.
+/// Calling it with no module set starves the rewrite's OWN indexes on the one
+/// path every emitted verify row is lowered through, and the rewrite is where
+/// two core answers are computed:
 /// </para>
 /// <list type="bullet">
 ///   <item><c>SubjectIsBoolean</c> — resolved through the visible-alias index,
 ///   which module-locally cannot see an imported <c>type Flag: Boolean</c>. A
-///   row whose expression matches such a value on <c>true</c>/<c>false</c> got
+///   row whose expression matches such a value on <c>true</c>/<c>false</c> gets
 ///   the wildcard fallback appended to an already-exhausted switch: CS8510,
-///   the exact defect #602 exists to remove, on the one emission path the PR
-///   had not covered.</item>
+///   the exact defect #602 exists to remove.</item>
 ///   <item>variant qualification — <c>_unionVariants</c> is built from the
-///   same starved scope, so a row matching an IMPORTED union emitted bare
+///   same starved scope, so a row matching an IMPORTED union emits bare
 ///   <c>Draft</c> / <c>Sent</c> patterns instead of
 ///   <c>Status.Variants.Draft</c> (CS0103).</item>
 /// </list>
@@ -119,8 +118,8 @@ public class ManifestImportClosureE2ETests
     [Fact]
     public void VerifyRow_CallingAnImportedFunction_CoercesToThatFunctionsParameters()
     {
-        // #638 review G3. The callee-parameter registry the row's arguments
-        // coerce through must be the module's VISIBLE scope, not the project.
+        // The callee-parameter registry the row's arguments coerce through
+        // must be the module's VISIBLE scope, not the project.
         // `Mic.Aaa` is never imported by `Mic.G3App`, but it declares a
         // same-named `Take` and sorts first in canonical module order — a
         // project-wide first-wins map hands the row `Take([1, 2])` the WRONG

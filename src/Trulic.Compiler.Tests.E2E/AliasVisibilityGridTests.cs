@@ -23,7 +23,7 @@ public class AliasVisibilityGridTests
 {
     /// <summary>
     /// Cells that are NOT clean, each with the issue that accounts for it. One
-    /// family is left, and it is not about this PR's fix: <c>TRULIC2003</c> —
+    /// family is left: <c>TRULIC2003</c> —
     /// the consumer declares an alias whose simple name its import also
     /// exposes. A genuine collision, correctly refused before codegen, and the
     /// reason the poison branch in the alias index is defensive rather than
@@ -89,11 +89,11 @@ public class AliasVisibilityGridTests
         ["imported|chain|names-alias|same|index"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|same|call"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|same|ufcs"] = "rejected TRULIC2003",
-        // TRULIC2003 for the AGGREGATE hop (#602 round 15). Identical family:
+        // TRULIC2003 for the AGGREGATE hop. Identical family:
         // the consumer declares `shape Info` while its import also exposes one.
         // The `hides-alias` rows are deliberately ABSENT — a hidden intermediate
-        // is not a collision, and those twelve cells (every collision value ×
-        // every route) are exactly what round 15 fixed, so they must be clean.
+        // is not a collision, so those twelve cells (every collision value ×
+        // every route) must be clean.
         ["imported|nested|unfiltered|diff|member"] = "rejected TRULIC2003",
         ["imported|nested|unfiltered|diff|let"] = "rejected TRULIC2003",
         ["imported|nested|unfiltered|diff|index"] = "rejected TRULIC2003",
@@ -161,11 +161,11 @@ public class AliasVisibilityGridTests
         string where, string typing, string import, string collision, string route)
     {
         // The ROUTE the subject takes to the field's type is an axis because a
-        // fix once turned on it: round 12 keyed field resolution on the subject
-        // still being a direct member access, so `let e = s.Enabled; match e`
-        // was the same defect one indirection away. A discriminator a fix
+        // fix can turn on it: field resolution keyed on the subject still
+        // being a direct member access leaves `let e = s.Enabled; match e`
+        // the same defect one indirection away. A discriminator a fix
         // depends on has to be a dimension here, or the fix is conditional on
-        // something the grid cannot see (#602 review round 13).
+        // something the grid cannot see.
         var id = $"{where}|{typing}|{import}|{collision}|{route}";
         var expected = Exceptions.TryGetValue(id, out var e) ? e : "clean";
 

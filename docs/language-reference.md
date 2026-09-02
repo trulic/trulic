@@ -3497,7 +3497,7 @@ pure Half(a: Integer): Integer {
 | field of a projection's `init { … }` | always — the head names the projection's state type | — |
 | field of a projection handler's `state with { … }` | *not checked* | always: the `with` door is driven from a declaration-side list of updates, which a handler has none of |
 
-A declined position is not checked by anything else, so a narrowing there still reaches the C# compiler. Each decline is recorded as a probe under `probes/`.
+A declined position is not checked by anything else, so a narrowing there still reaches the C# compiler. Each decline is recorded as a probe under `src/Trulic.Compiler.Tests.E2E/probes/`.
 
 One known gap is not a decline but a disagreement, and it predates this rule. Where a qualifier names both an import and a local union, the two brace-form owners part company: the emitter builds the local union's variant, while the record door reads the imported declaration. Depending on which way the payload types fall this is a refusal the host would have accepted, or a narrowing the check never sees. Both directions are pinned under `probes/763-a-qualified-brace-form-*`.
 

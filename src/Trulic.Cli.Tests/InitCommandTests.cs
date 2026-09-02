@@ -109,8 +109,7 @@ public sealed class InitCommandTests : IDisposable
     {
         // The config `trulic init` writes references the shipped schema by URL;
         // it must actually validate against that schema, or the editor flags the
-        // very file the tool just scaffolded (#479 — the schema previously had no
-        // `formatting` property under additionalProperties:false).
+        // very file the tool just scaffolded.
         var (exit, _) = RunInit(_dir);
         Assert.Equal(0, exit);
 
@@ -178,8 +177,8 @@ public sealed class InitCommandTests : IDisposable
         var (exit, output) = RunInit(_dir);
 
         Assert.Equal(0, exit);
-        // ADR-0002 removed `compile run`; stale guidance was the original #342
-        // complaint. The current surface is check/verify/docs.
+        // ADR-0002 removed `compile run`. The current surface is
+        // check/verify/docs.
         Assert.DoesNotContain("compile run", output);
         Assert.Contains("compile check", output);
         Assert.Contains("compile verify", output);

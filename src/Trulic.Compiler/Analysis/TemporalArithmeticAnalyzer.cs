@@ -184,18 +184,16 @@ public static class TemporalArithmeticAnalyzer
     /// Where a defined row does the job the remedy names it, and following it
     /// lands on a program that compiles.
     /// <para>
-    /// Every remedy names a spelling that COMPILES, and #798 closed the last
-    /// one that did not: shifting a calendar label by months or days is
-    /// <c>a.plus(span)</c> or <c>a.plusClamping(span)</c> over a
-    /// <c>CalendarDuration</c>, so the remedies that used to say the language
-    /// had no such type now name the members it has.
+    /// Every remedy names a spelling that COMPILES: shifting a calendar label
+    /// by months or days is <c>a.plus(span)</c> or <c>a.plusClamping(span)</c>
+    /// over a <c>CalendarDuration</c>, and the remedies name those members.
     /// <c>CivilTemporalArithmeticTests.EveryRemedyNamesASpellingThatCompiles</c>
     /// runs each named form rather than reading the sentence.
     /// </para>
     /// <para>
-    /// Reaching the timeline FROM a zoneless <c>DateTime</c> is a defined row
-    /// since #797, so the remedy for shifting one names it. A <c>Date</c> and a
-    /// <c>Time</c> still have no way up, and their remedy still says so.
+    /// Reaching the timeline FROM a zoneless <c>DateTime</c> is a defined row,
+    /// so the remedy for shifting one names it. A <c>Date</c> and a
+    /// <c>Time</c> have no way up, and their remedy says so.
     /// </para>
     /// </summary>
     private static string Remedy(string op, string left, string right) => (op, left, right) switch

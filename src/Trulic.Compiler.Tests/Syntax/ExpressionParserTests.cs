@@ -473,9 +473,9 @@ public class ExpressionParserTests
     // A PascalCase name followed by `<` is ambiguous: generic arguments
     // (`Type<Arg> { ... }`) or a comparison (`A < B`). In expression position
     // generic args are committed only when a constructor block follows the `>`;
-    // otherwise the `<` must parse as a comparison. Before the fix, a shape like
-    // `A < B, C > x` was misread as generic arguments on `A` and rejected, so
-    // the bug surfaced only when a PascalCase field was compared.
+    // otherwise the `<` must parse as a comparison. A shape like
+    // `A < B, C > x` must not be misread as generic arguments on `A`, which
+    // would surface only when a PascalCase field is compared.
     // -----------------------------------------------------------------------
 
     [Fact]

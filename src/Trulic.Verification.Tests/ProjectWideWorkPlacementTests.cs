@@ -11,31 +11,27 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// Project-wide work must not be written where per-item work goes (#602 review
-/// round 22).
+/// Project-wide work must not be written where per-item work goes.
 /// <para>
-/// <c>TraceCoverageChecker.Check</c>'s one <c>Select</c> has now produced two
-/// defects of exactly this kind: round 9's <c>allModules: modules</c> read the
-/// pre-dedupe list, and round 21's <c>BuildCalleeEmits(canonical)</c> ran a
-/// whole-project inference once per module — measured at 90 ms versus 8 ms for a
-/// 32-module project. Both are the same mistake, because a lambda makes
-/// per-item and per-project work look identical at the call site, and both were
-/// found by a reviewer rather than by anything in the suite.
+/// A lambda makes per-item and per-project work look identical at the call
+/// site, and the cost is real: <c>BuildCalleeEmits</c> run once per module
+/// instead of once per project measures 90 ms versus 8 ms for a 32-module
+/// project.
 /// </para>
 /// <para>
 /// So the property is derived rather than trusted: the build-once helpers are
 /// enumerated from <see cref="UfcsRewriter"/> itself, and no compiler-generated
 /// closure in any orchestrator may call one. A closure body is exactly "code
 /// that runs per item", so a call to a whole-project builder inside one is the
-/// defect by construction — no judgement, and no third instance.
+/// defect by construction — no judgement.
 /// </para>
 /// <para>
-/// Round 28 produced the N+1th instance in an ORDINARY METHOD BODY, which that
-/// rule cannot reach: <c>CSharpEmitter.Emit</c> computed the lookup, then passed
-/// <c>moduleLookup: null</c> to the visibility walk, and the walk rebuilt it —
-/// so the helper call is not in the offending method at all. Widening the type
-/// filter would not have found it either; it would have named the callee's own
-/// fallback. <see cref="NoCallSiteDeclinesTheLookupWhilePassingTheModuleSet"/>
+/// That rule cannot reach an ORDINARY METHOD BODY that computes the lookup,
+/// then passes <c>moduleLookup: null</c> to the visibility walk and lets the
+/// walk rebuild it: the helper call is not in the offending method at all.
+/// Widening the type filter would not find it either; it would name the
+/// callee's own fallback.
+/// <see cref="NoCallSiteDeclinesTheLookupWhilePassingTheModuleSet"/>
 /// therefore asks the caller-side question — who hands over the module set and
 /// declines a lookup over it — which is the defect's cause rather than its
 /// location.
@@ -75,9 +71,9 @@ public class ProjectWideWorkPlacementTests
     /// is unique only within one metadata module — both assemblies here number
     /// their methods from <c>0x06000001</c> — so comparing tokens alone lets a
     /// <c>Trulic.Verification</c> method be mistaken for a compiler API that
-    /// happens to share its number. That produced two failure modes in the gate
-    /// below: a phantom call-graph edge, and an argument array indexed at a
-    /// position taken from the WRONG signature (#602 review round 29).
+    /// happens to share its number, which gives the gate below a phantom
+    /// call-graph edge and an argument array indexed at a position taken from
+    /// the WRONG signature.
     /// </summary>
     private static (Module Module, int Token) Id(MethodBase m) => (m.Module, m.MetadataToken);
 
@@ -135,7 +131,7 @@ public class ProjectWideWorkPlacementTests
     }
 
     // =========================================================================
-    // Round 28: the same rule, one indirection away from the helper call.
+    // The same rule, one indirection away from the helper call.
     // =========================================================================
 
     /// <summary>
@@ -235,14 +231,12 @@ public class ProjectWideWorkPlacementTests
     /// <summary>
     /// The keying itself, pinned — because a token COLLISION cannot be forced
     /// deterministically (the compiler assigns tokens in metadata order, so a
-    /// mutation cannot manufacture one), and an instrument that is only
-    /// accidentally right today is the failure this PR has now hit three times.
+    /// mutation cannot manufacture one).
     /// <para>
     /// Non-vacuous by construction: it first asserts that the two scanned
     /// assemblies DO share method tokens — they both number from
-    /// <c>0x06000001</c>, so the collision the old code could not survive is
-    /// present, not hypothetical — and then that <see cref="Id"/> separates
-    /// every colliding pair.
+    /// <c>0x06000001</c>, so the collision is present, not hypothetical — and
+    /// then that <see cref="Id"/> separates every colliding pair.
     /// </para>
     /// </summary>
     [Fact]
@@ -285,7 +279,7 @@ public class ProjectWideWorkPlacementTests
     {
         // Non-vacuity, and the list a reader can check: every API below rebuilds
         // the module lookup when its own is null, so passing null at a per-item
-        // call site is the round-21 defect one indirection removed.
+        // call site is the per-item rebuild one indirection removed.
         Assert.Equal(
             new[]
             {
@@ -307,12 +301,11 @@ public class ProjectWideWorkPlacementTests
     }
 
     /// <summary>
-    /// Round 22's rule reached a site of a different shape: an ordinary method
-    /// body (<c>CSharpEmitter.Emit</c>) that had already computed the lookup and
-    /// then passed <c>moduleLookup: null</c> to the visibility walk, which
-    /// rebuilt it — once per module over the module set (#602 review round 28).
-    /// The closure gate above cannot see that: the helper call is not in the
-    /// caller at all, it is inside the callee's own fallback.
+    /// An ordinary method body that has already computed the lookup and then
+    /// passes <c>moduleLookup: null</c> to the visibility walk makes the walk
+    /// rebuild it — once per module over the module set. The closure gate
+    /// above cannot see that: the helper call is not in the caller at all, it
+    /// is inside the callee's own fallback.
     /// <para>
     /// So this asks the caller-side question instead — who DECLINES a lookup
     /// while handing over a module set — by abstract-interpreting each method's
@@ -351,8 +344,7 @@ public class ProjectWideWorkPlacementTests
                         // EVERY precomputed-artifact slot must be filled once
                         // the module set is handed over — declining any one of
                         // them makes the callee rebuild that artifact from the
-                        // set (the lookup was round 28's instance; calleeEmits
-                        // was the next, one parameter over).
+                        // set.
                         var declined = ArtifactParameters(target)
                             .Where(p => args[p] == Arg.NullLiteral)
                             .Select(p => target.GetParameters()[p].Name)
@@ -381,12 +373,12 @@ public class ProjectWideWorkPlacementTests
     /// set entirely. Its guard — "a null module set is proof no rebuild happens"
     /// — is true about cost and false about correctness, because the callee then
     /// falls back to <em>this module alone</em>. That is not cheaper work, it is
-    /// a DIFFERENT, STARVED ANSWER: <c>ManifestEmitter.Emit</c> received
-    /// <c>importedModules</c>, built every other index from it, and called
-    /// <c>RewriteModule(module)</c> — so every emitted verify row was lowered
-    /// against a scope with no imports in it. A row matching an imported Boolean
-    /// alias got the fallback #602 exists to remove, and a row matching an
-    /// imported union emitted bare patterns (#638 review G1).
+    /// a DIFFERENT, STARVED ANSWER: a caller that receives
+    /// <c>importedModules</c>, builds every other index from it, and calls
+    /// <c>RewriteModule(module)</c> lowers every emitted verify row against a
+    /// scope with no imports in it, so a row matching an imported Boolean alias
+    /// gets the single-module fallback and a row matching an imported union
+    /// emits bare patterns.
     /// <para>
     /// DERIVED, not enumerated, on both sides: the callers are every method in
     /// the two scanned assemblies that takes a module set of its own, and the

@@ -14,8 +14,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// The operand-type grid: <b>position x name pair x feed</b>, crossed
 /// mechanically (#793 item 1, #836).
 /// <para>
-/// #831 shipped after twelve soundness reviews, nine of whose defects were ONE
-/// missing question met at nine sites, every one found by hand. A grid over
+/// The defect class here is ONE missing question met at many sites, found by
+/// hand one site at a time. A grid over
 /// these three axes finds that class; a fourth hand-written case does not. The
 /// axes are crossed here so a new value on any of them crosses every value of
 /// the other two without an edit — see <see cref="OperandTypeGrid"/> for the
@@ -950,8 +950,8 @@ public class OperandTypeGridTests
         // ONE position is left. #835's slot rule refuses `DateTime|Instant` at
         // every declared slot now, so the only cells that still invent a zone
         // are the merge's — where the host's common-type rule, not a
-        // declaration, decides. That is the half of #835 this PR does not
-        // close, and its population is exactly this.
+        // declaration, decides. That is the half of #835 left open, and its
+        // population is exactly this.
         Assert.Equal(
             new[] { "branch-merge" }.ToList(),
             annotated.Select(x => x.c.Position).Distinct(StringComparer.Ordinal)
@@ -995,12 +995,11 @@ public class OperandTypeGridTests
     }
 
     /// <summary>
-    /// Every name spelled by a construction. The <c>slot-value-untypeable</c>
-    /// carve-out this theory used to take is gone: the binder reads the
-    /// emitter's own compile-time-constructor table now, so
-    /// <c>Bytes.FromHex(…)</c>, <c>Zone.Utc</c> and
-    /// <c>CalendarDuration.Months(n)</c> all resolve and the slot rule answers
-    /// for them (#798). This theory is what says so — each one's literal feed
+    /// Every name spelled by a construction. The binder reads the emitter's
+    /// own compile-time-constructor table, so <c>Bytes.FromHex(…)</c>,
+    /// <c>Zone.Utc</c> and <c>CalendarDuration.Months(n)</c> all resolve and
+    /// the slot rule answers for them, with no <c>slot-value-untypeable</c>
+    /// carve-out. This theory is what says so — each one's literal feed
     /// must classify exactly like its call feed.
     /// </summary>
     public static TheoryData<string, string, string> ConstructionSpelledCells()
@@ -1463,7 +1462,7 @@ public class OperandTypeGridTests
     }
 
     // ---------------------------------------------------------------------
-    // The operator cells this PR measured and nothing else re-takes
+    // The operator cells measured here and nowhere else
     // ---------------------------------------------------------------------
 
     /// <summary>

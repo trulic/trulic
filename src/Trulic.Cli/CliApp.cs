@@ -21,11 +21,10 @@ public sealed record CommandRegistration(IReadOnlyList<string> Path, Type Comman
 
 /// <summary>
 /// The CLI's command tree, in one place so the shipped program and the tests
-/// configure the SAME app. <c>Program</c> used to register every command inline
-/// in a top-level statement, which put the real tree out of reach of any test:
-/// <c>CliCommandHarness</c> builds a fresh single-command app, so nothing
-/// exercised the registrations themselves — and a description that crashed help
-/// rendering for a whole branch shipped unnoticed.
+/// configure the SAME app. <c>CliCommandHarness</c> builds a fresh
+/// single-command app, so it exercises none of the registrations themselves;
+/// a description that crashes help rendering for a whole branch only shows up
+/// against this tree.
 /// </summary>
 public static class CliApp
 {

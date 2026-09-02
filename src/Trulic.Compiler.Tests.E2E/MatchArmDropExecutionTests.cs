@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// What the <c>SubjectIsBoolean</c> annotation DOES, asserted by RUNNING the
-/// emitted code and comparing values (#602 review round 17).
+/// emitted code and comparing values.
 /// <para>
 /// Every other test in this area asks whether a program compiles. That is the
 /// wrong instrument for this consequence: the annotation feeds
@@ -104,7 +104,7 @@ public class MatchArmDropExecutionTests
           };
         }
 
-        // A Boolean-valued INTRINSIC as the subject — the round-16 case whose
+        // A Boolean-valued INTRINSIC as the subject — the case whose
         // classification is by NAME. Its arms must behave exactly as the plain
         // Boolean one does.
         pure IntrinsicSubject(ns: List<Integer>): Integer
@@ -119,9 +119,9 @@ public class MatchArmDropExecutionTests
           };
         }
 
-        // A nested join whose arm body reads a PAYLOAD BINDING — round 17's
-        // defect. Executed rather than merely compiled, so "it types" and "it
-        // computes the right thing" are separate assertions.
+        // A nested join whose arm body reads a PAYLOAD BINDING. Executed
+        // rather than merely compiled, so "it types" and "it computes the
+        // right thing" are separate assertions.
         union Toggle {
           Set(Enabled: Boolean)
           Unset

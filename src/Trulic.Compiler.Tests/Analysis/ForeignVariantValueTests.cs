@@ -9,10 +9,9 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// #612: a variant of one union used as a VALUE where another union's type is
 /// required — a <c>with</c>-update field, a <c>return</c>, a construction
 /// field, a call argument against a union-typed parameter, a variant payload
-/// field. Analysis used to accept it and the author saw only a raw Roslyn
-/// CS0029/CS1503 over generated C#. TRULIC2099 turns that into one located
-/// compile-time error naming the variant, its owning union, and the required
-/// union.
+/// field. TRULIC2099 reports it as one located compile-time error naming the
+/// variant, its owning union, and the required union, instead of a raw Roslyn
+/// CS0029/CS1503 over generated C#.
 /// </summary>
 public class ForeignVariantValueTests
 {
@@ -326,7 +325,7 @@ public class ForeignVariantValueTests
     }
 
     // -----------------------------------------------------------------------
-    // Indexed with-paths and constructed with-bases (PR #624 review, round 6)
+    // Indexed with-paths and constructed with-bases
     // -----------------------------------------------------------------------
 
     private const string IndexedPreamble = """
@@ -354,8 +353,7 @@ public class ForeignVariantValueTests
     public void IndexedWithPath_ListElement_ForeignVariant_IsDiagnosed()
     {
         // `Items[0]: …` lowers to `.SetItem(0, …)`, so the value answers to
-        // the LIST's element type. This declined until round 5 threaded the
-        // full TypeRef through; the justification expired with it.
+        // the LIST's element type.
         var diag = Assert.Single(Foreign(IndexedPreamble + """
 
             pure Set(b: Box): Box {
@@ -452,7 +450,7 @@ public class ForeignVariantValueTests
     }
 
     // -----------------------------------------------------------------------
-    // Selective imports and generic instantiation (PR #624 review, round 7)
+    // Selective imports and generic instantiation
     // -----------------------------------------------------------------------
 
     private const string LibModule = """
@@ -511,12 +509,12 @@ public class ForeignVariantValueTests
     }
 
     // -----------------------------------------------------------------------
-    // Resolution happens in the DECLARING module (PR #624 review, round 10).
+    // Resolution happens in the DECLARING module.
     // A dependency's declared type name means whatever ITS import closure says
-    // it means. Round 8 resolved such a name through a global, name-only index
-    // over the analysis set, which a same-named declaration in any unrelated
-    // module made undecidable — so the rule went quiet on a program that still
-    // could not build. Keeping the callee's declaring module removes the
+    // it means. Resolving such a name through a global, name-only index over
+    // the analysis set lets a same-named declaration in any unrelated module
+    // make it undecidable — and the rule goes quiet on a program that still
+    // cannot build. Keeping the callee's declaring module removes the
     // question instead of answering it.
     // -----------------------------------------------------------------------
 
@@ -669,7 +667,7 @@ public class ForeignVariantValueTests
     [Fact]
     public void LocalShapeSharingAForeignUnionName_StaysSilent()
     {
-        // The round-8 over-fire, pinned: the required type resolves HERE, to a
+        // Pinned: the required type resolves HERE, to a
         // shape. A same-named union in an unrelated module must not be reached
         // for — that would refuse valid-looking code while naming a union the
         // author never mentioned. Origin resolution keeps this answer: the
@@ -696,12 +694,11 @@ public class ForeignVariantValueTests
     }
 
     /// <summary>The origin module's own scope is ambiguous, WITH a downstream
-    /// value site. Round 11 argued no such residual could reach this rule
-    /// because TRULIC2082 is reported first — but reported is not halted:
+    /// value site. TRULIC2082 is reported first, but reported is not halted:
     /// <c>SemanticAnalyzer.Analyze</c> has a single exit and runs type checking
     /// regardless, and both the symbol table and <c>VariantDomainIndex</c> are
     /// first-wins. Taking the first would state an ownership claim that was
-    /// never determined, on a non-overridable error (PR #624 review, round 12).
+    /// never determined, on a non-overridable error.
     /// </summary>
     private static (List<Diagnostic> All, List<Diagnostic> Foreign) AmbiguousOriginAnalysis(string value)
     {
@@ -811,7 +808,7 @@ public class ForeignVariantValueTests
     }
 
     // -----------------------------------------------------------------------
-    // Domain identity is (declaring module, name), not name (round 12).
+    // Domain identity is (declaring module, name), not name.
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -1028,12 +1025,9 @@ public class ForeignVariantValueTests
     [Fact]
     public void AliasTypedTarget_ForeignVariant_IsDiagnosed()
     {
-        // ROUND 6: this position used to DECLINE, on the stated grounds that
-        // "the alias name is not a union entry". That reason expired — an
-        // alias RENAMES the union, so the position accepts exactly its
-        // variants. Verified both ways before the change: the same-union
-        // spelling (below) compiles clean, while this one emitted a raw
-        // CS0029, so the decline was hiding a real leak.
+        // An alias RENAMES the union, so the position accepts exactly its
+        // variants: the same-union spelling (below) compiles clean, while this
+        // one would emit a raw CS0029.
         var diag = Assert.Single(Foreign(Preamble + """
 
             type StatusAlias: Status
@@ -1072,10 +1066,10 @@ public class ForeignVariantValueTests
     [Fact]
     public void AliasQualifiedValue_NeverFires_TheOwnershipClaimWouldBeFalse()
     {
-        // ROUND 7 OVER-FIRE REGRESSION. Round 6 shared one resolver for the
-        // required TARGET and the value OWNER, so an alias-qualified VALUE was
-        // attributed to the aliased union and TRULIC2099 fired claiming
-        // "'Draft' is a variant of 'Status'". That claim is FALSE: an alias
+        // Sharing one resolver for the required TARGET and the value OWNER
+        // attributes an alias-qualified VALUE to the aliased union and fires
+        // TRULIC2099 claiming "'Draft' is a variant of 'Status'". That claim
+        // is FALSE: an alias
         // emits as a wrapper with no static variant members, so `SA.Draft`
         // denotes nothing — it is CS0117 whatever the target is (asserted by
         // the sibling test below). A non-overridable error may not say it.
@@ -1133,11 +1127,11 @@ public class ForeignVariantValueTests
     [Fact]
     public void AliasOverAContainer_ForeignElement_IsDiagnosed()
     {
-        // ROUND 9: the element unwrap keyed on the literal name `List`, so a
-        // position typed by an alias over a container (`type Amounts:
-        // List<Status>`) never reached it. Round 6 taught the TARGET side to
-        // follow alias chains to a union and round 8 taught the cross-module
-        // index to follow them too — this is the same capability, one shape on.
+        // An element unwrap keyed on the literal name `List` is never reached
+        // by a position typed by an alias over a container (`type Amounts:
+        // List<Status>`). The TARGET side and the cross-module index both
+        // follow alias chains to a union; this is the same capability, one
+        // shape on.
         var diag = Assert.Single(Foreign(Preamble + """
 
             type Amounts: List<Status>
@@ -1319,7 +1313,7 @@ public class ForeignVariantValueTests
     [Fact]
     public void SameUnionMatchArmResults_StaySilent()
     {
-        // Arm results FLOW to the return type (the round-2 expansion), so the
+        // Arm results FLOW to the return type, so the
         // load-bearing pin here is that legal same-union arms stay silent.
         Assert.Empty(Foreign(Preamble + """
 
@@ -1396,7 +1390,7 @@ public class ForeignVariantValueTests
     }
 
     // -----------------------------------------------------------------------
-    // Transition-arrow with-updates (PR #624 review, finding 1)
+    // Transition-arrow with-updates
     // -----------------------------------------------------------------------
 
     private const string TransitionPreamble = """
@@ -1465,7 +1459,7 @@ public class ForeignVariantValueTests
     }
 
     // -----------------------------------------------------------------------
-    // Verify-row inputs (PR #624 review, finding 2)
+    // Verify-row inputs
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -1522,8 +1516,7 @@ public class ForeignVariantValueTests
         // index on a NAMED capability input — capabilities are moved AFTER the
         // positional arguments — so `Other.Nix` is the emitted call's first
         // argument and pairs with parameter 's'. A raw index over Inputs pairs
-        // the capability with 's' instead and never checks the variant at all
-        // (PR #624 review, round 4).
+        // the capability with 's' instead and never checks the variant at all.
         var diag = Assert.Single(Foreign(Preamble + """
 
             contextual Weight(s: Status): Integer
@@ -1585,7 +1578,7 @@ public class ForeignVariantValueTests
     }
 
     // -----------------------------------------------------------------------
-    // Implicit returns and annotated lets (PR #624 review, round 2)
+    // Implicit returns and annotated lets
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -1643,7 +1636,7 @@ public class ForeignVariantValueTests
     }
 
     // -----------------------------------------------------------------------
-    // Example blocks and projection init (PR #624 review, round 2)
+    // Example blocks and projection init
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -1749,7 +1742,7 @@ public class ForeignVariantValueTests
 
     // -----------------------------------------------------------------------
     // Result flow: match arms, if branches, table rows feeding a paired
-    // position (PR #624 review, round 2)
+    // position
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -1830,8 +1823,8 @@ public class ForeignVariantValueTests
     public void IfStatementBranches_ImplicitReturns_AreDiagnosed()
     {
         // An if STATEMENT's branch blocks lower via EmitBlock, so each
-        // branch's trailing expression is an early `return` (PR #624 review,
-        // round 3). Both branches report — all errors, not just the first.
+        // branch's trailing expression is an early `return`. Both branches
+        // report — all errors, not just the first.
         var diags = Foreign(Preamble + """
 
             pure Make(flag: Boolean): Status {
@@ -1912,7 +1905,7 @@ public class ForeignVariantValueTests
     }
 
     // -----------------------------------------------------------------------
-    // Transition and projection verification inputs (PR #624 review, round 3)
+    // Transition and projection verification inputs
     // -----------------------------------------------------------------------
 
     private const string TransitionVerifyPreamble = """
@@ -2107,7 +2100,7 @@ public class ForeignVariantValueTests
     }
 
     // -----------------------------------------------------------------------
-    // Container element positions (PR #624 review, round 5)
+    // Container element positions
     //
     // The emitter COERCES a literal into its declared ELEMENT type
     // (`EmitCoerced`: `[…]` against `List<T>` → `TrulicList.Of<T>(…)`,

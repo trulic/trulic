@@ -15,7 +15,7 @@ namespace Trulic.Compiler.Tests.Runtime;
 /// one that picked up a live <c>/usr/share/zoneinfo</c> would ship
 /// <c>localtime</c> — an identifier meaning "whatever the packing machine was
 /// set to", in a feature whose whole purpose is that the machine never
-/// supplies the zone. Both happened, and neither was visible.
+/// supplies the zone.
 /// </para>
 /// <para>
 /// A GOLDEN rather than a stated property, deliberately. The property is "this

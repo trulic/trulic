@@ -13,11 +13,11 @@ namespace Trulic.Lsp.Tests.Verification;
 /// per-import-closure sharding, the global SMT cap, and superseded-shard
 /// disposal can be exercised deterministically without real solver time.
 ///
-/// <para>These cover the review-round findings that the pool routed edits
-/// without serialising its shard maps (concurrent edits across files could
-/// corrupt them), that <c>maxParallelSmt</c> was enforced per shard instead of
-/// workspace-wide, and that superseded shards were disposed synchronously on
-/// the edit path.</para>
+/// <para>These pin that the pool serialises its shard maps while routing
+/// edits (concurrent edits across files must not corrupt them), that
+/// <c>maxParallelSmt</c> is enforced workspace-wide rather than per shard, and
+/// that superseded shards are not disposed synchronously on the edit
+/// path.</para>
 /// </summary>
 public class DriverPoolConcurrencyTests
 {

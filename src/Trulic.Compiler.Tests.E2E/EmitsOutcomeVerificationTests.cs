@@ -12,10 +12,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// Round-trip proof for #501: an emitting function returns
 /// <c>DomainOutcome&lt;T&gt;</c> (or <c>Result&lt;DomainOutcome&lt;T&gt;, E&gt;</c>),
 /// and the emitted verify manifest must peel those wrappers before checking a
-/// result. Before the fix the manifest was DomainOutcome-unaware: rows either
-/// failed to compile (<c>(decimal)(__actual)</c> on a <c>DomainOutcome</c>) or
-/// compiled and always failed (comparing the whole outcome to the bare
-/// expected value). Here every verify row across the emit-only / return-only /
+/// result. A DomainOutcome-unaware manifest either fails to compile a row
+/// (<c>(decimal)(__actual)</c> on a <c>DomainOutcome</c>) or compiles it and
+/// always fails (comparing the whole outcome to the bare expected value). Here
+/// every verify row across the emit-only / return-only /
 /// return+emit / rejects+emit kitchen-sink is compiled and <em>executed</em>,
 /// and each must report <c>Pass</c> — not merely build.
 /// </summary>
@@ -65,8 +65,8 @@ public class EmitsOutcomeVerificationTests
     {
         // A verify row whose emits clause asserts the WRONG field value. The
         // function actually emits Total = 10, but the row expects Total = 99.
-        // Bug #501.3: the mismatch used to render `expected=events[0].Total`
-        // (the field path) instead of `99`. The path now travels in the message.
+        // The mismatch must render `expected=99`, not the field path
+        // `expected=events[0].Total`; the path travels in the message.
         var entries = CompileManifest("""
             module Snapshot.FieldMismatch
 

@@ -185,7 +185,7 @@ public class ImportGraphTests
         // Located at the later (second) import.
         Assert.Equal(4, diag.Location.Line);
 
-        // A cross-import collision is no longer a generic duplicate declaration.
+        // A cross-import collision is not a generic duplicate declaration.
         Assert.Empty(ByCode(result, DiagnosticCodes.DuplicateDeclaration));
     }
 

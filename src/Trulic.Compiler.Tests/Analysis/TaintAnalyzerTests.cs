@@ -2470,8 +2470,8 @@ public class TaintAnalyzerTests
               return xs.map(x => Publick { Value: email });
             }
             """);
-        // The issue #497 reproduction: the direct construct leaks, but wrapping
-        // it in a .map lambda used to silence the check entirely.
+        // The #497 reproduction: the direct construct leaks, and wrapping it
+        // in a .map lambda must not silence the check.
         var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
         Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
         Assert.Contains("PII", diag.Message);

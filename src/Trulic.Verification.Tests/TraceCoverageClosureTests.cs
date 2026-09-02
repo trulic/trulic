@@ -5,7 +5,7 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// #602 review round 6: <see cref="TraceCoverageChecker.Check"/> computes the
+/// <see cref="TraceCoverageChecker.Check"/> computes the
 /// required-trace count over the AST the emitter lowered, which means resolving
 /// each module's imports. When that resolution CANNOT be completed it must
 /// report nothing rather than a number computed from arms codegen removes.

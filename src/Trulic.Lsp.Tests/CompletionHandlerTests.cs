@@ -97,10 +97,10 @@ public class CompletionHandlerTests
     [Fact]
     public void Handle_AfterDot_UfcsCompletionMatchesGenericTypeArgs()
     {
-        // Regression: completion previously matched only on Type.Name, so a
-        // function taking `List<Integer>` would be suggested for a
-        // `List<String>` receiver. Lowering would then refuse the call,
-        // producing a "phantom" completion.
+        // UFCS completion must match on the full generic type, not Type.Name
+        // alone: a function taking `List<Integer>` suggested for a
+        // `List<String>` receiver is a "phantom" completion, since lowering
+        // then refuses the call.
         var source = """
             module Test.Generic
 

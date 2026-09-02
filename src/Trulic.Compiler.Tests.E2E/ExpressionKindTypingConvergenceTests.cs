@@ -9,13 +9,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// The convergence gate for <c>UfcsRewriter.TryResolveExprType</c> — the one
 /// resolver that types a <c>match</c> subject, a <c>let</c> value and a UFCS
-/// receiver (#602 review round 16).
+/// receiver.
 /// <para>
-/// That resolver <b>enumerates</b> the expression kinds it can type, and four
-/// consecutive review rounds each found a different kind it did not: a
-/// <c>let</c>-bound subject, a UFCS call, a nested aggregate hop, and finally an
-/// indexed element. Every round fixed the kind in front of it and left the rest
-/// of an enumeration nobody had written down. Declining is legitimate — the
+/// That resolver <b>enumerates</b> the expression kinds it can type, and a
+/// kind it omits — a <c>let</c>-bound subject, a UFCS call, a nested aggregate
+/// hop, an indexed element — gets fixed one at a time, leaving the rest of an
+/// enumeration nobody has written down. Declining is legitimate — the
 /// repo's "determine positively, or decline" rule — but declining <b>by
 /// omission</b> is not, because an omission is indistinguishable from an
 /// oversight and its symptom is a broken emit rather than a diagnostic.
@@ -55,18 +54,17 @@ public class ExpressionKindTypingConvergenceTests
     /// cell that gains or loses a failure mode drifts visibly.
     /// </param>
     /// <param name="Binding">
-    /// The BINDING axis (#602 review round 17). A probe whose subject contains a
+    /// The BINDING axis. A probe whose subject contains a
     /// node of this kind in its <b>binding-establishing</b> form — a
     /// <c>match</c> arm destructuring a payload, a decision-table row with a
     /// bound column, a call carrying a lambda — or <see langword="null"/> when
     /// the kind has no such form.
     /// <para>
-    /// Round 16's gate proved "is this kind typed" and was SILENT on "typed in
-    /// the right scope", which is precisely the hole round 17's P1 fell through:
-    /// every arm body was resolved in the ENCLOSING scope, so
-    /// <c>match t { Set(enabled) =&gt; enabled, _ =&gt; false }</c> declined and
-    /// the surrounding Boolean match lost its annotation — while the round-16
-    /// fixture, whose arm bodies were bare literals, stayed green. A fixture
+    /// The plain probe proves "is this kind typed" and is SILENT on "typed in
+    /// the right scope": an arm body resolved in the ENCLOSING scope makes
+    /// <c>match t { Set(enabled) =&gt; enabled, _ =&gt; false }</c> decline and
+    /// the surrounding Boolean match lose its annotation — while a fixture
+    /// whose arm bodies are bare literals stays green. A fixture
     /// with only simple bodies proves typed-ness and says nothing about scope.
     /// </para>
     /// </param>
@@ -471,10 +469,9 @@ public class ExpressionKindTypingConvergenceTests
     }
 
     /// <summary>
-    /// The second axis (#602 review round 17). Round 16's gate proved a kind is
-    /// TYPED; it could not see whether the kind is typed in the right SCOPE,
-    /// because every fixture's branches were simple expressions. Both of round
-    /// 17's P1s lived in that gap.
+    /// The second axis. The plain probes prove a kind is TYPED; they cannot
+    /// see whether the kind is typed in the right SCOPE, because every plain
+    /// fixture's branches are simple expressions.
     /// <para>
     /// So every kind that has a binding-establishing form carries a probe in
     /// that form, and it must emit just as cleanly. A kind with no such form
@@ -543,9 +540,9 @@ public class ExpressionKindTypingConvergenceTests
     /// <c>TypeIdentifier</c> — a capitalized name — and every intrinsic is
     /// lower-case, so <c>pure contains(…)</c> does not parse at all.
     /// <para>
-    /// This is what a review round claimed was a live defect (an imported user
-    /// function named <c>contains</c> classified Boolean from its last segment).
-    /// It was measured instead: the program cannot be written. The premise is
+    /// An imported user function named <c>contains</c>, classified Boolean
+    /// from its last segment, is not a live defect: the program cannot be
+    /// written. The premise is
     /// asserted here so that if the grammar ever admits a lower-case declared
     /// name, this fails before the classification silently becomes a guess.
     /// </para>
@@ -572,31 +569,20 @@ public class ExpressionKindTypingConvergenceTests
         }
     }
 
-    // ---- the index FILTER audit -----------------------------------------------
-
-    // MOVED to IndexRegistryConvergenceTests (#602 review round 24). The audit
-    // lived here as a hand-written list of ten indexes, which is exactly why
-    // round 23 could add an eleventh — `directEmits` — without joining it, and
-    // round 24 then found two defects in that index, one of each column's kind.
-    // The replacement DISCOVERS the indexes from the passes that build them and
-    // states what it can and cannot see; a list that looks complete is worse
-    // than one that says where it stops.
-
     // ---- the declared-TypeRef position axis ----------------------------------
 
     /// <summary>
     /// Every AST position where a declared <c>TypeRef</c> literally occurs, and
     /// whether the provenance seeding in <c>UfcsRewriter.BuildVisibleAliasIndex</c>
-    /// reaches it (#602 review round 18).
+    /// reaches it.
     /// <para>
-    /// Round 13 replaced a node-shape discriminator with occurrence keying,
-    /// which is why provenance survives <c>let</c>, calls and UFCS. But the
-    /// SEEDING of those occurrences was enumerated by hand — fields, then
-    /// return types, then type arguments, then examples — each added when a
-    /// round needed it. Union and error variant PAYLOADS were never on the
-    /// list, so a payload typed by a library-private alias had no owner entry
-    /// and fell back to the consumer's visible names, where the name is absent
-    /// by design (CS9135). That is the enumeration problem inside the mechanism
+    /// Provenance is keyed by occurrence rather than by node shape, which is
+    /// why it survives <c>let</c>, calls and UFCS. But the SEEDING of those
+    /// occurrences — fields, return types, type arguments, examples, union and
+    /// error variant PAYLOADS — is an enumeration, and a position left off it
+    /// (a payload typed by a library-private alias) has no owner entry and
+    /// falls back to the consumer's visible names, where the name is absent by
+    /// design (CS9135). That is the enumeration problem inside the mechanism
     /// built to solve the enumeration problem.
     /// </para>
     /// <para>

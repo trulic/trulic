@@ -4,9 +4,8 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.CodeGen;
 
 /// <summary>
-/// Unit tests for the valid-input miscompiles fixed in the emitter
-/// correctness sweep (#465, #502, #359, codegen half of #471): each test
-/// pins the emitted C# fragment that used to be uncompilable or wrong.
+/// Unit tests for the valid-input miscompiles of #465, #502, #359 and the
+/// codegen half of #471: each test pins the emitted C# fragment.
 /// The E2E companions in <c>CodeGenCompilationTests</c> feed the same
 /// sources through Roslyn; the round-trip companions in
 /// <c>EmittedCodeExecutionTests</c> execute them.

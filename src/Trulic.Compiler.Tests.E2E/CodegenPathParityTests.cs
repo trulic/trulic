@@ -227,11 +227,6 @@ public class CodegenPathParityTests
         AssertSourcesEqual("dot-vs-underscore", sourceGenerator: sg, cli: cli);
     }
 
-    // The built-in-DivisionError synthesis-owner determinism test was removed
-    // with the built-in itself (ADR-0009 / #355): division by zero is a defect,
-    // DivisionError is no longer synthesised, and a user error is declared in
-    // exactly one module — there is no cross-module synthesis owner to pin.
-
     [Fact]
     public void Generator_Attaches_Source_File_To_Parse_Diagnostics()
     {

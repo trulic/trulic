@@ -323,7 +323,7 @@ public class EmittedCodeExecutionTests
     /// #531: <c>Integer / Integer</c> narrowed to an <c>Integer</c> return via the
     /// explicit <c>rounded Floor to 0</c> conversion compiles through Roslyn and
     /// executes to the truncating-toward-negative-infinity result — the shape that
-    /// replaces the previously-uncompilable implicit narrowing.
+    /// replaces the refused implicit narrowing.
     /// </summary>
     [Fact]
     public void IntegerDivision_ExplicitRoundedToZero_CompilesAndExecutes()
@@ -343,7 +343,7 @@ public class EmittedCodeExecutionTests
     /// <summary>
     /// #531: the narrowing is refused in the analyzer (TRULIC2076), so an implicit
     /// <c>Integer / Integer</c> narrowed to <c>Integer</c> never reaches codegen —
-    /// it can no longer emit the uncompilable <c>decimal</c> → <c>long</c> return.
+    /// so the uncompilable <c>decimal</c> → <c>long</c> return is never emitted.
     /// </summary>
     [Fact]
     public void IntegerDivision_WithoutExplicitRounding_IsRefusedBeforeCodegen()
@@ -610,10 +610,10 @@ public class EmittedCodeExecutionTests
     }
 
     /// <summary>
-    /// #602 round 14: the SAME match, reached by a direct call and by the UFCS
+    /// The SAME match, reached by a direct call and by the UFCS
     /// spelling of that call. Compiling both is only half the claim — the pair
-    /// must also compute the same values, because the fix moved WHEN the
-    /// subject's type is resolved (after lowering, not before) and a resolution
+    /// must also compute the same values, because the subject's type is
+    /// resolved after lowering, not before, and a resolution
     /// that fires at the wrong phase can just as easily mis-unwrap an alias as
     /// fail to unwrap it. Every function is exercised over its whole Boolean
     /// domain and the two spellings are asserted equal input by input, so a

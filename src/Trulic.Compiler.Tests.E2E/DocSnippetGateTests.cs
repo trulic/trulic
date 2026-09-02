@@ -175,12 +175,12 @@ public class DocSnippetGateTests
     [Fact]
     public void Check_NoLongerForgivesAnUndemonstratedRejection()
     {
-        // #859: TRULIC3002 used to sit in the allowed set beside the rest of
-        // the obligation family, which is how a snippet declaring a rejection
-        // kind and demonstrating none passed the docs gate while four
-        // documents said such a program does not build. Unlike its siblings it
-        // cannot fire on a fragment — the snippet has to have declared the
-        // contract first — so carrying it is a claim, not an omission.
+        // TRULIC3002 must not sit in the allowed set beside the rest of the
+        // obligation family: there, a snippet declaring a rejection kind and
+        // demonstrating none passes the docs gate while the documents say such
+        // a program does not build. Unlike its siblings it cannot fire on a
+        // fragment — the snippet has to have declared the contract first — so
+        // carrying it is a claim, not an omission.
         const string owed = """
             module M
 
@@ -233,10 +233,10 @@ public class DocSnippetGateTests
     public void Prepare_WrapsHeaderlessSnippet_AndLeavesAHeadedOneAlone()
     {
         // The emit gate must compile the SAME source the checker validated.
-        // Exposing the wrap as one method is what makes that structural: the
-        // gate previously parsed the raw block, so a headerless flagged block
-        // would have thrown an unhandled ParseException instead of producing
-        // the gate's actionable failure report (#586).
+        // Exposing the wrap as one method is what makes that structural: a
+        // gate that parsed the raw block would throw an unhandled
+        // ParseException on a headerless flagged block instead of producing
+        // the gate's actionable failure report.
         const string headerless = "type WeightKg: Decimal\n";
         Assert.Equal("module Docs.Snippet\n\n" + headerless, DocSnippetChecker.Prepare(headerless));
 

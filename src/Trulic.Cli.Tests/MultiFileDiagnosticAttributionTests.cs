@@ -109,9 +109,9 @@ public sealed class MultiFileDiagnosticAttributionTests : IDisposable
     [Fact]
     public void Verify_ParseError_IsAttributedToItsFile()
     {
-        // #481: an unparseable file has no module name, which used to leave its
-        // parse diagnostics file-less in `compile verify` output. They must be
-        // attributed to the offending file like semantic diagnostics are.
+        // An unparseable file has no module name. Its parse diagnostics must
+        // still be attributed to the offending file in `compile verify` output,
+        // like semantic diagnostics are.
         Write("clean.trulic", CleanModule);
         Write("broken.trulic", "module Broken {{{ nope");
 

@@ -9,15 +9,15 @@ namespace Trulic.Verification.Tests;
 /// One cell for each verify-expectation site that COMPARES a value, carrying a
 /// <c>Bytes</c> below its top level.
 ///
-/// <para>The comparison is no longer written per site: each emitted record
+/// <para>The comparison is not written per site: each emitted record
 /// compares itself, so every site inherits the same answer. These cells pin
-/// that inheritance — a site that grows its own comparison again fails
+/// that inheritance — a site that grows its own comparison fails
 /// here.</para>
 ///
-/// <para>Each cell reproduces a defect that had no issue: an <c>emits</c> event
+/// <para>Each cell guards a defect that has no issue: an <c>emits</c> event
 /// field, an <c>==</c> expectation, an <c>is { }</c> pattern and a list
-/// membership test each compared a <c>Bytes</c> by REFERENCE, so a correct row
-/// failed. Nothing but these cells records them.</para>
+/// membership test comparing a <c>Bytes</c> by REFERENCE fails a correct row.
+/// Nothing but these cells records them.</para>
 ///
 /// <para>The <c>rejects</c> site is NOT covered here. It compares a payload
 /// only once the expectation classifier lands (#589), so a cell written now

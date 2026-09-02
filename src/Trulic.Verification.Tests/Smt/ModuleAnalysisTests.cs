@@ -26,7 +26,7 @@ public class ModuleAnalysisTests
     [Fact]
     public void VariantFieldIndexing_DoesNotClobberACollidingShapeField()
     {
-        // #394 review: variant fields index add-if-absent, so a variant whose
+        // Variant fields index add-if-absent, so a variant whose
         // name collides with a shape (both `Paid`, both field `Amount`, but
         // different types) must not overwrite the shape's declared field type —
         // otherwise a downstream VC would reason over the wrong sort.
@@ -43,8 +43,8 @@ public class ModuleAnalysisTests
     [Fact]
     public void VariantFieldIndexing_ResolvesANonCollidingVariantField()
     {
-        // The round-6 fix still works: a variant field whose name collides with
-        // nothing resolves to the variant's declared payload type.
+        // A variant field whose name collides with nothing resolves to the
+        // variant's declared payload type.
         var module = TrulicParser.Parse(
             "module M\nunion Ev {\n  Bumped(Amount: Integer)\n}\n");
         var analysis = ModuleAnalysis.Build(module);
@@ -56,7 +56,7 @@ public class ModuleAnalysisTests
     [Fact]
     public void VariantFieldIndexing_CrossUnionSameNameDifferentType_IsPoisonedToNull()
     {
-        // #394 review: two `Bumped` variants in different unions with the same
+        // Two `Bumped` variants in different unions with the same
         // field name but DIFFERENT types are ambiguous — the key is poisoned so
         // the resolver returns null (column un-types → table Refuses honestly),
         // never a silent wrong sort from an unrelated variant.
@@ -150,7 +150,7 @@ public class ModuleAnalysisTests
     [Fact]
     public void VariantIndexing_UnrelatedNonImportedModule_DoesNotPoison()
     {
-        // #394 review: a same-named variant in a DIFFERENT, non-imported module
+        // A same-named variant in a DIFFERENT, non-imported module
         // must not poison this module's variant payload type. Only `module` and
         // its import closure are visible for variant indexing, so an unrelated
         // sibling merely parsed in the same run cannot make A's `Bumped`
@@ -179,11 +179,10 @@ public class ModuleAnalysisTests
     [Fact]
     public void ShapeIndexing_UnrelatedNonImportedShape_DoesNotOccupyVariantKey()
     {
-        // #394 review: pass-1 shape/entity indexing is scoped to the import
-        // closure too, so an unrelated non-imported module's shape named like a
-        // visible variant no longer occupies the (variant, field) key and shadow
-        // the real variant field with a wrong sort (the pass-1 twin of the
-        // round-13 pass-2 poison leak).
+        // Pass-1 shape/entity indexing is scoped to the import closure too, so
+        // an unrelated non-imported module's shape named like a visible variant
+        // cannot occupy the (variant, field) key and shadow the real variant
+        // field with a wrong sort.
         var a = TrulicParser.Parse("module A\nunion Ev {\n  Bumped(Amount: String)\n}");
         var b = TrulicParser.Parse("module B\nshape Bumped {\n  Amount: Decimal\n}");
 
@@ -225,7 +224,7 @@ public class ModuleAnalysisTests
     [Fact]
     public void ShapeIndexing_SelectiveImport_HiddenAggregateDoesNotOverwriteEntry()
     {
-        // Codex #394 review: aggregate field-type ENTRIES honor selective
+        // Aggregate field-type ENTRIES honor selective
         // imports. A imports only `Visible` from B, but B ALSO declares a
         // non-selected shape `Local`; that hidden `B.Local` must not overwrite
         // A's own `Local` entry (last-wins pass-1 leak → a false Failed/Refused).
@@ -259,8 +258,8 @@ public class ModuleAnalysisTests
     [Fact]
     public void VariantNamedFieldType_CollidingVisibleShape_ResolvesVariantField_NotAggregate()
     {
-        // Codex #394 review (named sibling of the positional fix): a NAMED variant
-        // field lookup resolves the VARIANT's own payload even when a same-named
+        // A NAMED variant field lookup resolves the VARIANT's own payload even
+        // when a same-named
         // (visible) shape OWNS the aggregate (name, field) key. The aggregate
         // lookup keeps returning the shape's type (shapes win pass-1).
         var a = TrulicParser.Parse("module A\nimport B\nunion Ev {\n  Bumped(Amount: Integer)\n}");
@@ -299,7 +298,7 @@ public class ModuleAnalysisTests
     [Fact]
     public void OwnerQualifiedPayload_BypassesBareNamePoison()
     {
-        // Codex #394 :1449: two visible unions each declare a `Bumped` of differing
+        // Two visible unions each declare a `Bumped` of differing
         // payload → the BARE-name index is poisoned (ambiguous). The OWNER-keyed
         // lookup disambiguates, so a qualified pattern types from its own union.
         var module = TrulicParser.Parse(
@@ -339,7 +338,7 @@ public class ModuleAnalysisTests
     [Fact]
     public void VariantIndexing_SelectiveImport_NonSelectedUnionDoesNotPoison()
     {
-        // Codex #394 review: selective imports are honored. A imports only union
+        // Selective imports are honored. A imports only union
         // `Helper` from B, so B's OTHER (non-imported) union `Other` — which also
         // declares a `Bumped` — is invisible to A and cannot poison A's own
         // `Bumped(Integer)`.
@@ -473,7 +472,7 @@ public class ModuleAnalysisTests
     [Fact]
     public void AggregateEquality_SameFieldNamesButDifferentFieldTypes_ArePoisoned()
     {
-        // :583 review — the poison must key on the whole field SIGNATURE. Both
+        // The poison must key on the whole field SIGNATURE. Both
         // `W`s are shapes with fields {Inner, K}, but `Inner` is an entity in
         // one and a String in the other: different declared equalities.
         var a = TrulicParser.Parse("module A\nimport B { W }\nimport C { W }");
@@ -490,7 +489,7 @@ public class ModuleAnalysisTests
     public void MemberBaseTypeName_CollidingVisibleDeclarations_UnTypeTheField()
     {
         // The field-type index poisons the same conflict instead of taking the
-        // last writer, so member typing no longer depends on import ORDER — and
+        // last writer, so member typing does not depend on import ORDER — and
         // an equality plan can never run against another declaration's types.
         var b = TrulicParser.Parse("module B\nshape W {\n  Inner: Integer\n  K: String\n}");
         var c = TrulicParser.Parse("module C\nshape W {\n  Inner: Decimal\n  K: String\n}");

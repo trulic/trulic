@@ -3,12 +3,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// Fixture generator for the alias-visibility grid (#602). The axes are crossed
 /// mechanically rather than hand-written, so a NEW axis crosses with every
-/// existing one automatically. Rounds 10 and 11 each missed a cell because the
-/// rows were hand-picked from the axes of the round being fixed: round 1 tested
-/// a LOCAL owner with a DIRECTLY typed field, round 10 fixed the imported owner
-/// but still tested only the direct typing, and round 11's composition — an
-/// imported owner whose field is typed by an alias the import does not expose —
-/// was the hole.
+/// existing one automatically. Hand-picked rows miss a composition the product
+/// contains — an imported owner whose field is typed by an alias the import
+/// does not expose.
 /// </summary>
 internal static class AliasVisibilityGrid
 {
@@ -17,12 +14,12 @@ internal static class AliasVisibilityGrid
 
     /// <summary>
     /// How the field's type reaches a primitive. <c>nested</c> is the AGGREGATE
-    /// hop (#602 round 15): the subject travels through a second shape rather
+    /// hop: the subject travels through a second shape rather
     /// than an alias chain, so the import can hide the intermediate TYPE the
     /// same way it hides an intermediate alias. Both indexes that answer "what
     /// type is this field" — this pass's and <c>ModuleAnalysis</c>'s — scope
-    /// themselves to visible declarations, so the hop resolved to nothing and
-    /// the subject un-typed.
+    /// themselves to visible declarations, so a hop resolved there resolves to
+    /// nothing and the subject goes un-typed.
     /// </summary>
     public static readonly string[] Typing = ["direct", "alias", "chain", "nested"];
 
@@ -34,31 +31,28 @@ internal static class AliasVisibilityGrid
     public static readonly string[] Collision = ["none", "diff", "same"];
 
     /// <summary>
-    /// How the subject REACHES the field's declared type. Round 12 fixed the
-    /// member-access route and left the others resolving in the consumer's
+    /// How the subject REACHES the field's declared type. A fix to the
+    /// member-access route can leave the others resolving in the consumer's
     /// scope — the same defect mirrored — so the route is an axis, not a
-    /// spelling detail (#602 review round 13).
+    /// spelling detail.
     /// </summary>
     /// <para>
-    /// The two CALL routes are the SUBJECT-SPELLING axis (#602 review round 14).
-    /// A round-13 note logged the call route as inexpressible, but that was
-    /// about a helper written in the CONSUMER over a hidden alias; putting the
-    /// helper in the DECLARING module and exposing only its name makes every
-    /// cell expressible — including the hidden-alias one, which is now the
-    /// strongest cell rather than a logged gap. The distinction matters because
-    /// <c>ufcs</c> is where the fix was: <c>s.Read()</c> parses as a call whose
+    /// The two CALL routes are the SUBJECT-SPELLING axis. A helper written in
+    /// the CONSUMER over a hidden alias would be inexpressible; the helper
+    /// lives in the DECLARING module with only its name exposed, which makes
+    /// every cell expressible — including the hidden-alias one, the strongest
+    /// cell. The distinction matters because <c>ufcs</c> is where the two
+    /// spellings part: <c>s.Read()</c> parses as a call whose
     /// target is a member access, so a resolver reading the pre-lowering node
     /// cannot type it while <c>Read(s)</c> types fine — the same program,
     /// two spellings, two answers.
     /// </para>
     /// <para>
-    /// <c>index</c> is the ELEMENT route (#602 review round 16): the owner
+    /// <c>index</c> is the ELEMENT route: the owner
     /// arrives as an element of a <c>List&lt;Settings&gt;</c> rather than as a
     /// parameter, so the path's head is a subscript. Nothing else in the
-    /// resolver descends into a type ARGUMENT, which is why this was the route
-    /// still undetermined after the member, <c>let</c> and both call routes
-    /// were fixed — and it starved all three consumers, exactly as round 14's
-    /// did.
+    /// resolver descends into a type ARGUMENT, so this route stands or falls
+    /// on its own — and an undetermined element starves all three consumers.
     /// </para>
     public static readonly string[] Route = ["member", "let", "call", "ufcs", "index"];
 
@@ -70,8 +64,7 @@ internal static class AliasVisibilityGrid
 
         // The nested shape carries `example`s so the consumer can name INPUTS
         // without naming the intermediate type — otherwise the hidden-hop cells
-        // would be inexpressible for the same reason round 13's call route
-        // looked inexpressible: the fixture, not the language, was the limit.
+        // would be inexpressible for a fixture reason, not a language one.
         var decls = typing switch
         {
             "direct" => "shape Settings {\n  Enabled: Boolean\n}\n",

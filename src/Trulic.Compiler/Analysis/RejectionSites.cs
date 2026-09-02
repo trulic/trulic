@@ -55,17 +55,14 @@ internal static class RejectionSites
     /// <summary>
     /// Yields every resolvable call site in an expression tree: calls whose
     /// target is a bare identifier (<c>Fn(x)</c>) or a qualified identifier
-    /// (<c>E1.Fn(x)</c> — an import alias or module path). Qualified targets
-    /// were previously invisible, so an alias-qualified rejecter escaped the
-    /// call-graph obligations entirely (#468(b)). UFCS member calls are lowered
-    /// to bare static calls before this runs, so member-access targets carry no
-    /// resolvable rejection callee.
+    /// (<c>E1.Fn(x)</c> — an import alias or module path). UFCS member calls
+    /// are lowered to bare static calls before this runs, so member-access
+    /// targets carry no resolvable rejection callee.
     /// <para>
     /// The walk recurses through the shared <see cref="AstWalk.Children"/>
     /// surface — including the call's own children (target and arguments) — so
     /// a rejecter reached through any expression form (if-expression branch,
-    /// list element, unary/index/table position, …) is seen, closing the
-    /// hand-enumerated-node-kinds hole in the #468 follow-up.
+    /// list element, unary/index/table position, …) is seen.
     /// </para>
     /// </summary>
     public static IEnumerable<RejectionCallSite> FindCallSites(AstNode node)
@@ -149,8 +146,8 @@ internal static class RejectionSites
     /// (<c>null</c> when nothing resolves). The declaring module is what a
     /// caller needs to read the callee's signature in the vocabulary it was
     /// written in — a parameter's type name means whatever THAT module's
-    /// import closure says it means, not whatever the calling module can see
-    /// (PR #624 review, round 10). Kept here so the declaring module and the
+    /// import closure says it means, not whatever the calling module can see.
+    /// Kept here so the declaring module and the
     /// declaration itself always come from one resolution order.
     /// </summary>
     public static FunctionDecl? ResolveCallee(

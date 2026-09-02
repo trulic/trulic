@@ -76,7 +76,7 @@ public class QualifiedHeadResolutionTests
         Assert.Contains("'Nonsense.Marker.Level'", error.Message);
         Assert.Contains("'Nonsense'", error.Message);
         // The category list names every source the admission set consults —
-        // "variant" included (#641 review): a head can root on a union/error
+        // "variant" included: a head can root on a union/error
         // variant name, and a message that omits a consulted source sends the
         // author hunting in the wrong places.
         Assert.Contains(
@@ -202,11 +202,11 @@ public class QualifiedHeadResolutionTests
     }
 
     /// <summary>
-    /// The suggestion pool is the ADMISSION set (#641 review): a candidate the
+    /// The suggestion pool is the ADMISSION set: a candidate the
     /// resolver would accept must be offerable, and an import's spellings are
     /// heads the resolver accepts that no symbol table registers. Deriving the
-    /// pool separately from the admission set left the two to drift — a typo
-    /// one letter off a legal import alias got no suggestion at all.
+    /// pool separately from the admission set lets the two drift — a typo
+    /// one letter off a legal import alias gets no suggestion at all.
     /// </summary>
     [Fact]
     public void UndefinedHead_NearAnImportSpelling_SuggestsIt()
@@ -280,7 +280,7 @@ public class QualifiedHeadResolutionTests
     }
 
     /// <summary>
-    /// #641 review: the terminal union of a VISIBLE alias's chain is a legal
+    /// The terminal union of a VISIBLE alias's chain is a legal
     /// head even when every intermediate hop is hidden by the consumer's
     /// import filter. `Public: Mid: Status` under `import A.Lib { Public }`
     /// leaves `Mid` with no entry in the consumer's table, so one hop off each
@@ -436,8 +436,7 @@ public class QualifiedHeadResolutionTests
     /// walk never reaches, so the head resolver has no per-position scope to
     /// consult there and depends entirely on the binder's module-wide
     /// <see cref="Compiler.Analysis.Binding.BoundNames"/> answer. Dropping that
-    /// source raises a false TRULIC2002 on all three — the same blind spot that
-    /// mangled a shipped example in the #616 review, read from the other side.
+    /// source raises a false TRULIC2002 on all three.
     /// </summary>
     [Fact]
     public void BinderInsideANonExecutableRoot_IsSilent()
@@ -693,7 +692,7 @@ public class QualifiedHeadResolutionTests
     }
 
     /// <summary>
-    /// #641 round 3: an EXTERN module's exemption covers host-implemented
+    /// An EXTERN module's exemption covers host-implemented
     /// BODIES — which do not exist in the AST at all — never the Trulic
     /// expressions the module still carries. An extern's <c>verify</c> rows are
     /// not merely legal but expected (a vector-less <c>public extern</c> warns,
@@ -749,18 +748,18 @@ public class QualifiedHeadResolutionTests
         // The WHOLE diagnostic list, not the TRULIC2002 subset: this harness
         // runs only `UndefinedReferenceAnalyzer`, so "silent" means it produced
         // nothing at all, and filtering first would make the assertion weaker
-        // than the name claims (round 4).
+        // than the name claims.
         Assert.Empty(diags);
     }
 
     /// <summary>
-    /// #641 round 3: the admission set must reach every COMPONENT of a
+    /// The admission set must reach every COMPONENT of a
     /// reachable alias base, not only its head. <c>type Mid: List&lt;Foo&gt;</c>
     /// imported alone leaves <c>Foo</c> out of the consumer's table and the
     /// chain's head is the built-in <c>List</c> — but the emitted file's
     /// <c>using</c> for the declaring module is namespace-wide, so
     /// <c>Foo.Low</c> lowers and compiles exactly as it does when <c>Foo</c> is
-    /// also named in the import list. Measured both ways before the fix.
+    /// also named in the import list.
     /// </summary>
     [Fact]
     public void HeadNamedOnlyInsideAReachableAliasArgument_IsSilent()

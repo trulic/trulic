@@ -44,7 +44,7 @@ public static class CSharpEmitter
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null)
     {
         // Deterministic per-emit temp naming (`__seqN`) — reset so golden output
-        // does not depend on how many emits ran earlier on this thread (#465).
+        // does not depend on how many emits ran earlier on this thread.
         ExpressionEmitter.ResetSeqCounter();
         var lookupForNamespaces = moduleLookup
             ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
@@ -211,8 +211,8 @@ public static class CSharpEmitter
         // the hop's OWNER scope and spelled `global::`-qualified unless it
         // lands in this module's own namespace. Never bare-through-a-using: a
         // using is not a binding — a same-named local declaration outranks it
-        // and silently changes which type the conversion converts (round 2,
-        // measured CS0030); and a built-in generic head reports no declaring
+        // and silently changes which type the conversion converts (measured
+        // CS0030); and a built-in generic head reports no declaring
         // module while its foreign ARGUMENT still needs the owner's answer
         // (measured CS0246).
         var aliasChainLookup = lookupForNamespaces
@@ -354,8 +354,8 @@ public static class CSharpEmitter
         // an imported same-named one.
         // The walk is handed `lookupForNamespaces` — the lookup this method
         // already computed and every other index here reads. Passing `null`
-        // instead made the walk rebuild it, which is a whole-project build run
-        // once per module (#602 review round 28).
+        // instead makes the walk rebuild it, which is a whole-project build run
+        // once per module.
         var calleeCapabilities = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         foreach (var (decl, _) in UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces))
         {
@@ -554,9 +554,9 @@ public static class CSharpEmitter
             var functionsClass = $"{EmitNamespaceResolver.Resolve(source, config)}.{EmittedTypeNames.FunctionsClass(import.ModulePath)}";
             // The same spellings the symbol table binds, from the same owner.
             // A qualifier the analyzer resolves and the emitter does not is a
-            // program `compile check` accepts and no C# compiler does (#714
-            // review): `Lib.Risky(n)` under `import Rq.Lib as Vendor` reached
-            // emit as written and named a namespace, not the functions class.
+            // program `compile check` accepts and no C# compiler does:
+            // `Lib.Risky(n)` under `import Rq.Lib as Vendor` would reach
+            // emit as written and name a namespace, not the functions class.
             var qualifiers = Analysis.ImportBindings.QualifiersOf(import);
 
             // An import with an explicit `{ ... }` list only brings in the

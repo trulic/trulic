@@ -210,9 +210,9 @@ public sealed class IncrementalDriver : IIncrementalDriver
         // `ModuleOf` there yields a bogus `Module.Shape`. That bogus name
         // narrows both this set and `requestedVcModules` below to a module that
         // doesn't exist; for a module-VC-only batch it would leave phase D with
-        // no real module and starve proofs-as-axioms (#311 review). The file map
-        // is exact for every kind, so use it uniformly (falling back to ModuleOf
-        // only if a descriptor's file is somehow unknown to the driver).
+        // no real module and starve proofs-as-axioms. The file map is exact for
+        // every kind, so use it uniformly (falling back to ModuleOf only if a
+        // descriptor's file is somehow unknown to the driver).
         var moduleByFile = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var snapshot in _modules)
             moduleByFile[snapshot.FilePath] = snapshot.Module.Name;
@@ -442,7 +442,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     // Transition verifies group under the declaring shape /
                     // entity (TargetFunction = Module.Decl), and projection
                     // verifies under the projection — both emitted by
-                    // ManifestEmitter but previously invisible to the driver.
+                    // ManifestEmitter.
                     case ShapeDecl s when s.Transitions is { VerifyBlocks.Count: > 0 } st:
                         AddVerifyEntries(entries, snapshot.FilePath, module.Name, s.Name, st.VerifyBlocks, targetHashes);
                         break;
