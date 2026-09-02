@@ -46,14 +46,19 @@ public class DocClaimStatusMapTests
     /// </summary>
     private static ModuleDecl ParseAnalyzed(string source)
     {
-        var module = TrulicParser.Parse(source);
-        var errors = SemanticAnalyzer.Analyze(new[] { module }).Diagnostics
+        var analysis = SemanticAnalyzer.Analyze(new[] { TrulicParser.Parse(source) });
+        var errors = analysis.Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
         Assert.True(errors.Count == 0,
             "Analysis rejected a fixture that must stay legal:\n"
             + string.Join(Environment.NewLine, errors.Select(d => $"  {d.Code}: {d.Message}")));
-        return module;
+
+        // The analysed module, not the parsed one: CompileDocsCommand feeds
+        // `result.Modules` to this map, so folder mode's name rewrite
+        // (ADR-0014) reaches production and would not reach a fixture that
+        // kept the parser's output.
+        return analysis.Modules[0];
     }
 
     [Fact]

@@ -131,6 +131,24 @@ public sealed class CompileDocsIndexTests : IDisposable
         }
         """;
 
+    // An empty verify block is legal and produces no result row, so this
+    // module carries one answered claim and one unanswered one at the same
+    // time. That is the mixed case, and it is reachable from source — no
+    // emit failure or partial run needed.
+    private const string MixedModule = """
+        module Test.Index.Mixed
+
+        pure Twice(n: Integer): Integer
+          verify "pending" {
+          }
+          verify "doubles" {
+            (2) == 4
+          }
+        {
+          return n * 2;
+        }
+        """;
+
     private (string input, string output) Workspace(params string[] modules)
     {
         var root = Path.Combine(Path.GetTempPath(), "trulic-index-" + Guid.NewGuid().ToString("N"));
@@ -237,6 +255,23 @@ public sealed class CompileDocsIndexTests : IDisposable
         // Neither `_no claims_` nor `verified`: the module makes exactly one
         // claim and it did not hold.
         Assert.EndsWith("| failed |", row, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AModuleWithAnAnsweredAndAnUnansweredClaim_DoesNotReadVerified()
+    {
+        // The badge summarizes every claim the module declares. With the fold
+        // running over the answered ones only, this row read `verified` while
+        // an unanswered claim sat on the module — a summary saying more than
+        // the run established.
+        var (input, output) = Workspace(MixedModule);
+        Assert.Equal(0, RunDocs(input, output, "--format", "markdown"));
+
+        var readme = File.ReadAllText(Path.Combine(output, "README.md"));
+        var row = Assert.Single(
+            readme.Split('\n'), l => l.Contains("Test.Index.Mixed`]", StringComparison.Ordinal));
+
+        Assert.EndsWith("| unverified |", row, StringComparison.Ordinal);
     }
 
     [Fact]
