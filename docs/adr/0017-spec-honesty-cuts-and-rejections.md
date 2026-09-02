@@ -13,8 +13,10 @@ amended: 2026-09-02
 > held around thirty deferred language constructs the appendix never listed
 > while four of its six entries had no issue at all. Futures now live in the
 > issue tracker, one issue per construct under the `deferred` label. The
-> reference states an absence in present tense, names the idiom to use, and
-> links the issue. The dispositions below keep their issue numbers so nothing
+> reference documents the shipping language and does not mention a deferred
+> construct, not even to say it is absent: an absence sentence goes stale the
+> day the construct lands, which is how the appendix drifted. The
+> dispositions below keep their issue numbers so nothing
 > the appendix held is lost: `foreach` #917, `Map.entries` #918, tuple
 > destructuring #919, `List.range` #920, the aggregates #750, physical units
 > #368, the pipe #921. ADR-0027's references to §A.2 and §A.3 name entries of
@@ -58,10 +60,9 @@ policy for futures.
 - Futures live in exactly one place: the **issue tracker**, one issue per
   construct under the `deferred` label (amended 2026-09-02; the original
   policy was a "Planned constructs" appendix in the reference). The reference
-  is present tense and true throughout: where a construct is absent it says
-  so, names the idiom to use instead, and links the issue. A reserved keyword
-  is documented as a fact of the lexer, pinned by a lexer test, not as a
-  promise.
+  documents what ships and says nothing about a deferred construct; a reader
+  who wants the futures reads the tracker. A reserved keyword is documented
+  as a fact of the lexer, pinned by a lexer test, not as a promise.
 
 ## Dispositions
 
