@@ -992,19 +992,45 @@ public class DocumentationMarkdownEmitterTests
         Assert.Equal($"| [`Limit.Case`](Limit.Case.md) | {expected} |", row);
     }
 
+    [Fact]
+    public void EmitIndex_ACutIsRefusedInsideALink_BecauseItWouldDropTheTarget()
+    {
+        // The one inline construct a cut damages rather than blemishes.
+        // Measured through cmark-gfm: the truncated prefix renders
+        // `Rounding follows [ISO 80000-1.` — the URL is gone, not merely
+        // shown literally.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("""
+                module Link.Cut
+
+                rationale {
+                  Rounding follows [ISO 80000-1. Part 2](https://example.com) here. Dropped.
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal(
+            "| [`Link.Cut`](Link.Cut.md) | Rounding follows [ISO 80000-1. Part 2](https://example.com) here. |",
+            row);
+    }
+
     [Theory]
-    // A terminator inside link text, a code span, or emphasis is not a
-    // sentence boundary. Cutting there truncates the construct itself: the
-    // link loses its URL and the cell renders a dangling `[`.
-    [InlineData("Rounding follows [ISO 80000-1. Part 2](https://example.com) here. Dropped.",
-                "Rounding follows [ISO 80000-1. Part 2](https://example.com) here.")]
-    [InlineData("Call `a.b. C(x)` to round. Dropped.", "Call `a.b. C(x)` to round.")]
-    [InlineData("It is *not. Ever* allowed. Dropped.", "It is *not. Ever* allowed.")]
-    public void EmitIndex_ASentenceCutNeverLandsInsideAMarkdownInline(string rationale, string expected)
+    // Delimiters that pair only ACROSS the boundary. Suppressing the cut for
+    // these is what put a whole paragraph in the summary cell; two of them
+    // (`*`, `` ` ``) do build a real construct in GFM, and cutting it costs a
+    // stray literal character and no information — measured, see the limit
+    // test below.
+    [InlineData("The cap is max_size for every caller. Then min_size also.",
+                "The cap is max_size for every caller.")]
+    [InlineData("Compute a*b first. Then c*d also.", "Compute a*b first.")]
+    [InlineData("Costs 5` per unit. Then 3` more.", "Costs 5` per unit.")]
+    [InlineData("The range is [0, n) here. Then see [the docs].", "The range is [0, n) here.")]
+    public void EmitIndex_DelimitersPairingAcrossTheBoundary_DoNotSuppressTheCut(
+        string rationale, string expected)
     {
         var md = DocumentationMarkdownEmitter.EmitIndex(
             ParseModules($$"""
-                module Inline.Cut
+                module Cross.Sentence
 
                 rationale {
                   {{rationale}}
@@ -1012,7 +1038,33 @@ public class DocumentationMarkdownEmitterTests
                 """), false, false);
 
         var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
-        Assert.Equal($"| [`Inline.Cut`](Inline.Cut.md) | {expected} |", row);
+        Assert.Equal($"| [`Cross.Sentence`](Cross.Sentence.md) | {expected} |", row);
+    }
+
+    [Theory]
+    // The accepted cost of protecting only the link. A cut inside a code span
+    // or an emphasis run leaves a stray delimiter, which cmark-gfm renders
+    // literally: `The ledger key is `Account.` and `The rule is *mandatory.`
+    // Nothing is lost. Predicting these needs CommonMark's flanking and
+    // run-length rules, and approximating them is what suppressed the cuts
+    // above.
+    [InlineData("The ledger key is `Account. Currency` and never else. Dropped.",
+                "The ledger key is `Account.")]
+    [InlineData("The rule is *mandatory. Always* for every caller. Dropped.",
+                "The rule is *mandatory.")]
+    public void EmitIndex_ACutMayLeaveAStrayDelimiter_AKnownLimit(string rationale, string expected)
+    {
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules($$"""
+                module Stray.Delimiter
+
+                rationale {
+                  {{rationale}}
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal($"| [`Stray.Delimiter`](Stray.Delimiter.md) | {expected} |", row);
     }
 
     [Theory]
@@ -1040,11 +1092,17 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
-    public void EmitIndex_ATrackerUrlContainingAnUnderscore_DoesNotSteerTheCut()
+    public void EmitIndex_ATrackerReferenceInTheFirstSentence_IsLinked()
     {
-        // The cut is a fact about the authored text. Substituting first
-        // computes it over a URL the emitter injected, so one `_` in a
-        // tracker template reaches every module that cites a tracker.
+        // The reference is substituted and the cut still lands correctly.
+        //
+        // This does NOT discriminate the ORDER of the two. Now that only the
+        // link is protected, an injected `[PREFIX-id](url)` can never span a
+        // boundary — neither half holds a terminator followed by a space — so
+        // substituting first would give the same cell. The emitter still cuts
+        // first, because a boundary is a fact about what the author wrote,
+        // but no fixture can tell; claiming otherwise in a name is what this
+        // rename removes.
         var config = TrulicProjectConfig.Empty with
         {
             Trackers = new Dictionary<string, string> { ["ISSUE"] = "https://example.com/my_project/{id}" },

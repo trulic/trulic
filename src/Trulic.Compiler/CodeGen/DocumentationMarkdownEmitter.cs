@@ -1143,57 +1143,45 @@ public static class DocumentationMarkdownEmitter
     /// </summary>
     private static string FirstSentence(string flattened)
     {
-        var inCode = false;
-        var inLinkText = false;
-        var inLinkTarget = false;
-        var emphasisOpen = false;
-
         for (var i = 0; i < flattened.Length - 1; i++)
         {
-            var c = flattened[i];
-
-            // A terminator inside an inline construct is not a boundary:
-            // cutting there truncates the construct itself, so a link loses
-            // its target and the cell renders a dangling `[`.
-            // An UNPAIRED delimiter opens nothing. Treating one as an open
-            // construct latches the state for the rest of the string and the
-            // cell then holds the whole rationale — `max_size`, `a*b` and
-            // `[0, n)` are all ordinary prose that would do it.
-            if (c == '`')
-            {
-                if (inCode) inCode = false;
-                else if (flattened.IndexOf('`', i + 1) >= 0) inCode = true;
-                continue;
-            }
-            if (inCode) continue;
-            if (c == '[')
-            {
-                if (flattened.IndexOf(']', i + 1) >= 0) inLinkText = true;
-                continue;
-            }
-            if (c == ']') { inLinkText = false; continue; }
-            if (c == '(' && i > 0 && flattened[i - 1] == ']')
-            {
-                if (flattened.IndexOf(')', i + 1) >= 0) inLinkTarget = true;
-                continue;
-            }
-            if (c == ')' && inLinkTarget) { inLinkTarget = false; continue; }
-            if (c is '*' or '_')
-            {
-                if (emphasisOpen) emphasisOpen = false;
-                else if (flattened.IndexOf(c, i + 1) >= 0) emphasisOpen = true;
-                continue;
-            }
-
-            if (c is not ('.' or '?' or '!')) continue;
-            if (inLinkText || inLinkTarget || emphasisOpen) continue;
+            if (flattened[i] is not ('.' or '?' or '!')) continue;
             if (flattened[i + 1] != ' ') continue;
             if (i + 2 < flattened.Length && char.IsLower(flattened[i + 2])) continue;
+            if (InsideLink(flattened, i)) continue;
 
             return flattened[..(i + 1)];
         }
 
         return flattened;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="index"/> falls inside a <c>[text](target)</c>
+    /// link, the one inline construct a cut damages rather than blemishes:
+    /// the target is lost outright, while every other construct survives as a
+    /// stray literal delimiter that costs a character and no information.
+    /// <para>
+    /// A <c>[</c> opens a link only when its <c>]</c> is followed immediately
+    /// by <c>(</c>, so <c>[0, n)</c> beside a later <c>[the docs]</c> opens
+    /// nothing — which is what GFM does with it. An escaped <c>\[</c> is read
+    /// as an opener, which can only decline a cut, and this rule fails towards
+    /// showing more.
+    /// </para>
+    /// </summary>
+    private static bool InsideLink(string s, int index)
+    {
+        for (var open = s.IndexOf('['); open >= 0 && open < index; open = s.IndexOf('[', open + 1))
+        {
+            var close = s.IndexOf(']', open + 1);
+            if (close < 0) break;
+            if (close + 1 >= s.Length || s[close + 1] != '(') continue;
+
+            var end = s.IndexOf(')', close + 1);
+            if (end >= 0 && index < end) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1207,9 +1195,10 @@ public static class DocumentationMarkdownEmitter
     /// <b>Normalizing an already-escaped pipe first does not remove that
     /// limit, it moves it</b>: a backslash RUN before a pipe is decidable only
     /// by parity, which a replace cannot do, so the same rendering then
-    /// appears for <c>\\|</c> instead. Whichever input hits it, the pipe
-    /// ends the cell early. A rule that escapes the run as well as the pipe
-    /// would close it, and is the owner's call rather than this method's.
+    /// appears for <c>\\|</c> instead. Whichever input hits it, the row
+    /// survives and one authored backslash is dropped. A rule that escapes
+    /// the run as well as the pipe would close it, and is the owner's call
+    /// rather than this method's.
     /// </para>
     /// <para>
     /// The pipe is the only character touched. Authored prose IS Markdown here
