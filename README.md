@@ -11,86 +11,88 @@ Trulic (from Truth + Logic) is a small language for the rules at the core of a b
 
 One module, three kinds of logic: a state machine on an entity, a pure function, and a contextual function that reads the clock as a declared capability.
 
-```trulic
+```trulic emit
 module Commerce.Orders
 
 type Money: Decimal
-    check value >= 0.0 rejects InvalidMoney
+  check value >= 0.0 rejects InvalidMoney
 
 union OrderStatus {
-    Draft
-    Paid
-    Shipped
-    Cancelled(Reason: String)
+  Draft
+  Paid
+  Shipped
+  Cancelled(Reason: String)
 }
 
 error OrderError {
-    InvalidMoney
-    InvalidPayment(Expected: Money, Received: Money)
+  InvalidMoney
+  InvalidPayment(Expected: Money, Received: Money)
 }
 
 entity Order {
-    Id: Uuid
-    Total: Money
-    DueAt: Instant
-    Status: OrderStatus
+  Id: Uuid
+  Total: Money
+  DueAt: Instant
+  Status: OrderStatus
 
-    transitions on Status {
-        Pay(amount: Money) {
-            Draft => Paid
-                check amount == Total
-                    rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
-        }
-
-        Ship() {
-            Paid => Shipped
-        }
-
-        Cancel(reason: String) {
-            [Draft, Paid] => Cancelled(reason)
-        }
-
-        forbidden {
-            Shipped => Draft because "A shipped order cannot return to draft"
-        }
-
-        verify "lifecycle" {
-            Pay(Order.Draft, 20.00) is { Status: OrderStatus.Paid }
-            Pay(Order.Draft, 19.99) rejects OrderError.InvalidPayment
-            Ship(Order.Draft with { Status: OrderStatus.Paid }) is { Status: OrderStatus.Shipped }
-        }
+  transitions on Status {
+    Pay(amount: Money) {
+      Draft => Paid
+        check amount == Total
+          rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
     }
 
-    example Draft {
-        Id: "11111111-1111-1111-1111-111111111111"
-        Total: 20.00
-        DueAt: "2026-03-01T00:00:00Z"
-        Status: OrderStatus.Draft
+    Ship() {
+      Paid => Shipped
     }
+
+    Cancel(reason: String) {
+      [Draft, Paid] => Cancelled(reason)
+    }
+
+    forbidden {
+      Shipped => Draft because "A shipped order cannot return to draft"
+    }
+
+    verify "lifecycle" {
+      Pay(Order.Draft, 20.00) is { Status: OrderStatus.Paid }
+      Pay(Order.Draft, 19.99) rejects OrderError.InvalidPayment
+      Ship(Order.Draft with { Status: OrderStatus.Paid }) is { Status: OrderStatus.Shipped }
+    }
+  }
+
+  example Draft {
+    Id: "11111111-1111-1111-1111-111111111111"
+    Total: 20.00
+    DueAt: "2026-03-01T00:00:00Z"
+    Status: OrderStatus.Draft
+  }
 }
 
 pure AmountDue(order: Order, discount: Decimal): Money
-    verify "discount applies to the total" {
-        (Order.Draft, 0.10) == 18.00
-        (Order.Draft, 0.00) == 20.00
-    }
+  verify "discount applies to the total" {
+    (Order.Draft, 0.10) == 18.00
+    (Order.Draft, 0.00) == 20.00
+  }
 {
-    return order.Total * (1.0 - discount);
+  return order.Total * (1.0 - discount);
 }
 
 contextual IsOverdue(order: Order): Boolean
-    using [Moment]
-    verify "overdue is judged against the supplied clock" {
-        (Order.Draft, moment: "2026-03-02T00:00:00Z") == true
-        (Order.Draft, moment: "2026-02-01T00:00:00Z") == false
-        (Order.Draft with { Status: OrderStatus.Paid }, moment: "2026-03-02T00:00:00Z") == false
-    }
+  using [Moment]
+  verify "overdue is judged against the supplied clock" {
+    (Order.Draft, moment: "2026-03-02T00:00:00Z") == true
+    (Order.Draft, moment: "2026-02-01T00:00:00Z") == false
+    (Order.Draft with { Status: OrderStatus.Paid }, moment: "2026-03-02T00:00:00Z") == false
+  }
 {
-    return order.Status == OrderStatus.Draft && Moment > order.DueAt;
+  return order.Status == OrderStatus.Draft && Moment > order.DueAt;
 }
 ```
 
 Every block runs. `trulic compile verify` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `forbidden` path is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. `proof` and `conjecture` blocks add SMT-checked and sampled tiers on top; see the [usage guide](docs/usage-guide.md#7a-beyond-verify-proof-and-conjecture).
+
+The module is [`examples/Orders.trulic`](examples/Orders.trulic), quoted here verbatim, and `ReadmeExampleTests` holds the two equal. The documentation Trulic renders from it is [`docs/generated/examples/Commerce.Orders.md`](docs/generated/examples/Commerce.Orders.md), with the state diagram in [`Commerce.Orders.Order.mmd`](docs/generated/examples/Commerce.Orders.Order.mmd). The same test compiles and runs the host program below and compares its output with the lines quoted under it.
 
 ### From the host
 
@@ -118,8 +120,10 @@ Console.WriteLine(paid.Match(
 // Pure functions are extension methods over the generated types.
 Console.WriteLine(order.AmountDue(0.10m));
 
-// A contextual function takes its capability as a parameter. The clock belongs to the shell.
-Console.WriteLine(order.IsOverdue(DateTimeOffset.UtcNow));
+// A contextual function takes its capability as a parameter. The shell chooses the
+// instant; in production that is the real clock.
+var now = new DateTimeOffset(2026, 3, 2, 0, 0, 0, TimeSpan.Zero);
+Console.WriteLine(order.IsOverdue(now));
 ```
 
 ```
@@ -174,7 +178,7 @@ public static class OrdersFunctions
 }
 ```
 
-The bodies are plain C#. This is `Pay` as emitted, with only the `#line` directives removed:
+The bodies are plain C#. This is `Pay` exactly as emitted:
 
 ```csharp
 public static Result<Order, OrderError> Pay(Order self, Money amount)
@@ -182,9 +186,10 @@ public static Result<Order, OrderError> Pay(Order self, Money amount)
     return self.Status switch
     {
         OrderStatus.Variants.Draft =>
-            !(TrulicEquality.AreEqual(amount, self.Total))
+            !((global::Trulic.Runtime.TrulicEquality.AreEqual(amount, self.Total)))
                 ? Result.Error<Order, OrderError>(OrderError.InvalidPayment(self.Total, amount))
-                : Result.Ok<Order, OrderError>(self with { Status = OrderStatus.Paid }),
+                :
+            Result.Ok<Order, OrderError>(self with { Status = OrderStatus.Paid }),
         _ => Result.Error<Order, OrderError>(OrderError.InvalidState),
     };
 }

@@ -1,0 +1,95 @@
+# Module: Commerce.Orders
+
+## Types
+
+### `Money`
+
+**Base type:** `Decimal`
+
+**Constraints:**
+
+- `value >= 0.0` rejects `InvalidMoney`
+
+## Unions
+
+### `OrderStatus`
+
+- **`Draft`**
+- **`Paid`**
+- **`Shipped`**
+- **`Cancelled`(Reason: String)**
+
+## Errors
+
+### `OrderError`
+
+- **`InvalidMoney`**
+- **`InvalidPayment`(Expected: Money, Received: Money)**
+- **`InvalidState`** _(injected)_
+
+## Entities
+
+### `Order`
+
+**Identity:** `Id`
+
+| Field | Type | Tags | Description |
+|-------|------|------|-------------|
+| `Id` | `Uuid` | — | — |
+| `Total` | `Money` | — | — |
+| `DueAt` | `Instant` | — | — |
+| `Status` | `OrderStatus` | — | — |
+
+**Example `Draft`**
+
+```trulic
+Id: "11111111-1111-1111-1111-111111111111"
+Total: 20.00
+DueAt: "2026-03-01T00:00:00Z"
+Status: OrderStatus.Draft
+```
+
+**State transitions:**
+
+```mermaid
+stateDiagram-v2
+    state Draft
+    state Paid
+    state Shipped
+    state Cancelled
+    Draft --> Paid : Pay
+    Paid --> Shipped : Ship
+    Draft --> Cancelled : Cancel
+    Paid --> Cancelled : Cancel
+    Shipped --> Draft : [forbidden] A shipped order cannot return to draft
+    linkStyle 4 stroke:red,stroke-dasharray: 5 5
+```
+
+**Verified transitions:**
+
+- **lifecycle**
+  - `Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid }
+  - `Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment
+  - `Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped }
+
+## Functions
+
+### `pure AmountDue(order: Order, discount: Decimal): Money`
+
+**Verified behaviors:**
+
+- **discount applies to the total** _[verified]_
+  - `(Order.Draft, 0.10)` == 18.00
+  - `(Order.Draft, 0.00)` == 20.00
+
+### `contextual IsOverdue(order: Order): Boolean`
+
+**Uses capabilities:** `Moment`
+
+**Verified behaviors:**
+
+- **overdue is judged against the supplied clock** _[verified]_
+  - `(Order.Draft, moment: "2026-03-02T00:00:00Z")` == true
+  - `(Order.Draft, moment: "2026-02-01T00:00:00Z")` == false
+  - `(Order.Draft with { Status: OrderStatus.Paid }, moment: "2026-03-02T00:00:00Z")` == false
+

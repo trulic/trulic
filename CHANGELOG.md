@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The README example is a gated module, not prose.** `examples/Orders.trulic`
+  holds the module the README shows: an entity with a transitions block, a
+  pure function, and a contextual function. `ReadmeExampleTests` holds the
+  README's quotation equal to the file, compares the quoted `Pay` body with
+  the emitter's output, checks every member the abridged surface names against
+  the emitted C#, and compiles and runs the host program against that C#,
+  comparing its output with the lines the README quotes. The block carries the
+  `emit` flag, so the docs-snippet gate runs its eight verify rows, and the
+  docs-drift gate renders `docs/generated/examples/Commerce.Orders.md` from
+  it. The README links to both.
+
 - **The probe corpus moves from `probes/` to
   `src/Trulic.Compiler.Tests.E2E/probes/`**, beside `ProbeCorpusTests`, which
   is its only gate. A probe is still cited as `probes/<id>`, and

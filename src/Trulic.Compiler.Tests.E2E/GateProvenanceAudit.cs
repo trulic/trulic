@@ -843,6 +843,9 @@ internal static class GateProvenanceAudit
                 + "both directions against the readers derived from the shape a disposition "
                 + "table has, over the built assembly",
                 Owner.Resolving("Trulic.Compiler.Tests.E2E.WorkflowReaderSurface", "Readers")),
+            ["ReadmeExampleTests"] = new(
+                NoClaim, "",
+                "four quotations in one README, each compared with the surface it quotes"),
             ["RowInputTextGateTests"] = new(
                 Derived, "EveryRowKindAFunctionCarries_IsGated",
                 "the row kinds are reflected off the function declaration rather than named, and "
