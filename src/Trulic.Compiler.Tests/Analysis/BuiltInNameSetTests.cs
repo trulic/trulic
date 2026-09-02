@@ -4,20 +4,19 @@ using Trulic.Compiler.Analysis;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// #592 review round 25 — the enumerated-axis failure in its smallest form.
+/// The enumerated-axis failure in its smallest form.
 ///
 /// <para>Built-in type names live in THREE sets: scalars and domain primitives
 /// (<c>BuiltInTypeNames</c>), the generic containers (<c>BuiltInGenericNames</c>
 /// — <c>List</c>, <c>Map</c>, <c>Option</c>, <c>Result</c>), and the
 /// rejects-context error names (<c>BuiltInErrorNames</c>). A predicate asking
-/// "is this a built-in" read ONE of them, so it was right about <c>Integer</c>
-/// and wrong about <c>List</c>. Round 24 had just removed the retry that used to
-/// mask the gap, which turned a harmless omission into a production false
-/// negative: an alias over <c>List&lt;Integer&gt;</c> left the alias-walk
-/// terminal unset, the subject went untyped, and TRULIC2097 was skipped on a
-/// guarded non-total match.</para>
+/// "is this a built-in" that reads ONE of them is right about <c>Integer</c>
+/// and wrong about <c>List</c>, and with no retry to mask the gap that is a
+/// production false negative: an alias over <c>List&lt;Integer&gt;</c> leaves
+/// the alias-walk terminal unset, the subject goes untyped, and TRULIC2097 is
+/// skipped on a guarded non-total match.</para>
 ///
-/// <para>The repair is one predicate over all three sets. These tests DERIVE
+/// <para>One predicate covers all three sets. These tests DERIVE
 /// their axis from the sets by reflection rather than listing names, so a set
 /// gaining a member cannot leave a consumer behind — which is the whole failure
 /// mode, and listing the names here would reproduce it exactly one level up.</para>
@@ -84,13 +83,12 @@ public class BuiltInNameSetTests
     }
 
     /// <summary>
-    /// ARITY IS NO LONGER A MIRROR. <c>BuiltInGenericNames</c> is now derived
+    /// ARITY IS NOT A MIRROR. <c>BuiltInGenericNames</c> is derived
     /// from <c>BuiltInGenericArities</c>' keys and <c>TypeChecker</c> reads that
     /// table, so "the set and the switch agree" is true by construction rather
-    /// than by assertion — which is the only way to close the hole round 26
-    /// found. Round 25's version swept the CURRENT set names, so a case left
-    /// behind in the switch for a removed or renamed container was never probed:
-    /// the test could not observe the drift it existed to catch.
+    /// than by assertion. A sweep over the CURRENT set names would never probe
+    /// a case left behind in a switch for a removed or renamed container: such
+    /// a test could not observe the drift it exists to catch.
     /// <para>
     /// What remains testable is that <c>TypeChecker</c> really reads the table
     /// rather than having reacquired a private opinion. The names come from the
@@ -102,16 +100,15 @@ public class BuiltInNameSetTests
     /// branch for a name NO SET HOLDS — <c>name == "Seq" ? 1 : …</c> — passes
     /// every test here, and that is not an oversight: a sweep whose axis is the
     /// sets cannot probe a name outside them, and enumerating candidate stale
-    /// names would be the hand-maintained list this whole round is about.
+    /// names would be the hand-maintained list these tests exist to avoid.
     /// </para>
     /// <para>
     /// Verified by mutation, twice. It is narrowed instead: the arity lives with
     /// its table as a two-line lookup, and <c>TypeChecker</c> holds only the call
     /// site, so the surviving hole is "someone adds a branch to a two-line
     /// accessor sitting directly beneath the table it reads" — visible in review
-    /// in a way a six-case switch in another file was not. Round 25's version
-    /// missed a stale case in that switch; this one cannot be reached without
-    /// editing the lookup itself.
+    /// in a way a six-case switch in another file is not, and unreachable
+    /// without editing the lookup itself.
     /// </para>
     /// <para>
     /// Widening further means reading the accessor's IL for string literals,
@@ -150,13 +147,13 @@ public class BuiltInNameSetTests
     }
 
     /// <summary>
-    /// BOTH SIDES MUST NOT COME FROM ONE DERIVATION. Round 25's version read
-    /// <c>expected</c> from <c>AllBuiltInTypeNames</c> and <c>offered</c> from
-    /// <c>TypeNameCandidates</c>, which calls it — so an accessor that dropped a
-    /// set shrank both sides together and the test stayed green while the
-    /// suggestions stopped offering names the resolver accepts.
+    /// BOTH SIDES MUST NOT COME FROM ONE DERIVATION. Reading <c>expected</c>
+    /// from <c>AllBuiltInTypeNames</c> and <c>offered</c> from
+    /// <c>TypeNameCandidates</c>, which calls it, means an accessor that drops a
+    /// set shrinks both sides together and the test stays green while the
+    /// suggestions stop offering names the resolver accepts.
     /// <para>
-    /// The expectation now comes from the SETS THEMSELVES, reflected, and the
+    /// The expectation comes from the SETS THEMSELVES, reflected, and the
     /// actual from the subject. Reflection is the right source for one side of a
     /// correspondence and never for both.
     /// </para>

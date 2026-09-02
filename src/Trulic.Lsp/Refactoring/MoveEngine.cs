@@ -280,7 +280,7 @@ public static class MoveEngine
                 // Selective import, no existing target import: split the moved
                 // name out into its own import kept next to the source import.
                 // The source import keeps its `as <Alias>` so the remaining
-                // names' alias-qualified references keep resolving (#529 review).
+                // names' alias-qualified references keep resolving.
                 var remaining = sourceImport!.TypeList.Where(n => n != declName).ToList();
                 var newImportText = $"import {targetModuleName} {{ {declName} }}";
                 var rewritten = remaining.Count > 0
@@ -546,7 +546,7 @@ public static class MoveEngine
             // merged line: an aliased selective import registers both the bare
             // and the alias-qualified name, so the newly merged (bare-referenced)
             // name still resolves while existing `Alias.Name` references keep
-            // working. Dropping the alias would break them (#529 review).
+            // working. Dropping the alias would break them.
             return new RangeEdit(
                 uri, existing.Location.Line, 1, existing.Location.Line + 1, 1,
                 FormatSelectiveImport(moduleName, existing.Alias, merged) + "\n");
@@ -561,8 +561,7 @@ public static class MoveEngine
     /// <summary>
     /// Rewrites a selective import with one name removed — deleting the whole
     /// line when it was the only name. Preserves any <c>as &lt;Alias&gt;</c>
-    /// clause so the remaining names' alias-qualified references keep resolving
-    /// (#529 review).
+    /// clause so the remaining names' alias-qualified references keep resolving.
     /// </summary>
     private static RangeEdit RewriteWithout(string uri, ImportDecl import, string name)
     {

@@ -99,10 +99,10 @@ public class AmbientZoneDenylistTests : IDisposable
     private sealed record Route(string Name, MethodBase Member, string Body);
 
     /// <summary>
-    /// The seven routes. Six are named symbols the denylist carries; the
-    /// seventh is the PROMOTION of a zone-less value to an instant, which the
-    /// gate owns in tier 2b because the denylist can express neither of its two
-    /// spellings.
+    /// Every route to the machine's zone. Each row names a symbol the denylist
+    /// carries, except the last two: those spell one route — the PROMOTION of a
+    /// zone-less value to an instant — which the gate owns in tier 2b because
+    /// the denylist can express neither spelling.
     /// </summary>
     private static readonly Route[] All =
     [
@@ -110,6 +110,10 @@ public class AmbientZoneDenylistTests : IDisposable
             "return System.Text.Encoding.UTF8.GetBytes(System.TimeZoneInfo.Local.Id);"),
         new("DateTime.Now", Method(typeof(DateTime), "get_Now"),
             "return System.BitConverter.GetBytes(System.DateTime.Now.Ticks);"),
+        new("DateTime.Today", Method(typeof(DateTime), "get_Today"),
+            "return System.BitConverter.GetBytes(System.DateTime.Today.Ticks);"),
+        new("DateTimeOffset.Now", Method(typeof(DateTimeOffset), "get_Now"),
+            "return System.BitConverter.GetBytes(System.DateTimeOffset.Now.Ticks);"),
         new("DateTime.ToLocalTime", Method(typeof(DateTime), "ToLocalTime"),
             "return System.BitConverter.GetBytes(new System.DateTime(2026, 1, 1).ToLocalTime().Ticks);"),
         new("DateTime.ToUniversalTime", Method(typeof(DateTime), "ToUniversalTime"),

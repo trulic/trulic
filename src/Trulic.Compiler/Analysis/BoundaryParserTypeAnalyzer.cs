@@ -101,7 +101,7 @@ public static class BoundaryParserTypeAnalyzer
         // over every module, including ones already holding parse errors. It
         // names no type, so it cannot name an UNSUPPORTED one. The guard is
         // load-bearing on the NULL side: `arity` below is a Dictionary, which
-        // THROWS on a null key rather than missing (#638 round 31).
+        // THROWS on a null key rather than missing.
         if (string.IsNullOrEmpty(type.Name)) return null;
         if (typeParams.Contains(type.Name)) return null; // threaded element parser
         switch (type.Name)

@@ -387,6 +387,44 @@ public class BindingWalkConvergenceTests
     }
 
     /// <summary>
+    /// Every <c>.trulic</c> file in the repository's corpus, which is what the
+    /// three sweeps below take their axis from. One owner: the corpus moved
+    /// once (<c>probes/</c> to the E2E project) and three copies of the list
+    /// would have been three silent 145-file walks past a floor written for
+    /// 300.
+    /// <para>
+    /// The floor is asserted HERE rather than at each caller, so a directory
+    /// that disappears fails loudly instead of shrinking the population a
+    /// sweep believes it covered.
+    /// </para>
+    /// </summary>
+    private static List<string> CorpusFiles()
+    {
+        var roots = new[]
+        {
+            "examples",
+            "stdlib",
+            Path.Combine("src", "Trulic.Compiler.Tests.E2E", "probes"),
+            "samples",
+        };
+
+        var missing = roots
+            .Where(d => !Directory.Exists(Path.Combine(GoldenFile.RepoRoot(), d)))
+            .ToList();
+        Assert.True(missing.Count == 0,
+            "These corpus directories do not exist, so every sweep over them is reading less "
+            + "than it thinks: " + string.Join(", ", missing) + ".");
+
+        var files = roots
+            .SelectMany(d => Directory.GetFiles(
+                Path.Combine(GoldenFile.RepoRoot(), d), "*.trulic", SearchOption.AllDirectories))
+            .ToList();
+
+        Assert.True(files.Count > 300, $"the corpus walk found {files.Count} files");
+        return files;
+    }
+
+    /// <summary>
     /// Every node kind that REACHES a pattern position in the corpus is one the
     /// arm-binder readers dispatch, or is named as binding nothing.
     /// <para>
@@ -414,12 +452,7 @@ public class BindingWalkConvergenceTests
     [Fact]
     public void EveryPatternPositionKind_IsReadByTheArmBinderReaders()
     {
-        var files = new[] { "examples", "stdlib", "probes", "samples" }
-            .Select(d => Path.Combine(GoldenFile.RepoRoot(), d))
-            .Where(Directory.Exists)
-            .SelectMany(d => Directory.GetFiles(d, "*.trulic", SearchOption.AllDirectories))
-            .ToList();
-        Assert.True(files.Count > 300, $"the corpus walk found {files.Count} files");
+        var files = CorpusFiles();
 
         var axis = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var file in files)
@@ -525,12 +558,7 @@ public class BindingWalkConvergenceTests
     [Fact]
     public void EveryDivision_TheReflectionWalkReaches_IsCollectedByTheBinderWalk()
     {
-        var files = new[] { "examples", "stdlib", "probes", "samples" }
-            .Select(d => Path.Combine(GoldenFile.RepoRoot(), d))
-            .Where(Directory.Exists)
-            .SelectMany(d => Directory.GetFiles(d, "*.trulic", SearchOption.AllDirectories))
-            .ToList();
-        Assert.True(files.Count > 300, $"the corpus walk found {files.Count} files");
+        var files = CorpusFiles();
 
         var divisions = 0;
         var missed = new List<string>();
@@ -602,12 +630,7 @@ public class BindingWalkConvergenceTests
     [Fact]
     public void TheEvaluatedAndPatternWalks_PartitionTheChildWalk()
     {
-        var files = new[] { "examples", "stdlib", "probes", "samples" }
-            .Select(d => Path.Combine(GoldenFile.RepoRoot(), d))
-            .Where(Directory.Exists)
-            .SelectMany(d => Directory.GetFiles(d, "*.trulic", SearchOption.AllDirectories))
-            .ToList();
-        Assert.True(files.Count > 300, $"the corpus walk found {files.Count} files");
+        var files = CorpusFiles();
 
         var nodes = 0;
         var splitters = 0;
@@ -770,12 +793,10 @@ public class BindingWalkConvergenceTests
         };
 
     /// <summary>
-    /// The wide convergence axis, and the one that would have caught all three
-    /// rounds of the #616 review's defect instead of only the round in front of
-    /// it. The earlier gates asked a question about the AST's SHAPE ("does this
-    /// node hold a specification block?"), so each new lowered position had to
-    /// be predicted and hand-added; this one asks a question about the
-    /// EMITTERS, and derives the answer from their IL:
+    /// The wide convergence axis. A gate that asks a question about the AST's
+    /// SHAPE ("does this node hold a specification block?") needs each new
+    /// lowered position predicted and hand-added; this one asks a question
+    /// about the EMITTERS, and derives the answer from their IL:
     /// <list type="number">
     ///   <item>walk the compiler's call graph BACKWARDS from
     ///   <c>ExpressionEmitter</c>'s lowering entry points (<c>Emit</c>,
@@ -952,10 +973,9 @@ public class BindingWalkConvergenceTests
     /// <see cref="BoundNames"/> must own NO traversal of its own: it reads
     /// roots from <see cref="ExpressionRootEnumerator"/> and interior binders
     /// from <see cref="BoundSites"/>, so a new binder kind is inherited rather
-    /// than re-implemented. It previously hand-coded a switch over the
-    /// binder-introducing node kinds, which drifted from
-    /// <see cref="BoundSites"/> — the two even disagreed on how to read a
-    /// match arm's bindings. The only AST types it may type-test are the
+    /// than re-implemented. A hand-coded switch over the binder-introducing
+    /// node kinds drifts from <see cref="BoundSites"/>. The only AST types it
+    /// may type-test are the
     /// field-owning declarations, whose fields are bindings whether or not the
     /// declaration carries any expression at all.
     /// </summary>
@@ -998,11 +1018,10 @@ public class BindingWalkConvergenceTests
 
     /// <summary>
     /// The emits inference decides a function's emitted SIGNATURE and the intent
-    /// its manifest advertises, and it answered that from a hand-maintained
-    /// switch of its own — which fell off its end for seven node kinds, so an
-    /// emitting callee nested in an `if` expression, a `table`, an index, a
-    /// list, a `Some`, a unary or a rounded division left the caller unwrapped
-    /// (#602 review round 27). Both of its walks now ride
+    /// its manifest advertises. A hand-maintained switch of its own falls off
+    /// its end for the node kinds it forgets, so an emitting callee nested in
+    /// an `if` expression, a `table`, an index, a list, a `Some`, a unary or a
+    /// rounded division leaves the caller unwrapped. Both of its walks ride
     /// <see cref="AstWalk"/>, so the only AST kinds either may type-test are the
     /// ones it CLASSIFIES — a call site, an emit site, and the braced form of an
     /// emit's event.

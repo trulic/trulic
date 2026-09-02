@@ -103,9 +103,8 @@ pure F(b: Integer): Integer
         // The prefix filter on `proof_`/`conjecture_` entry names is unnecessary:
         // the join keys strictly on verify-derived entry names, so a proof/
         // conjecture result (Claim None, `proof_`-prefixed name) never matches a
-        // verify assertion and cannot witness. Removing the filter is therefore
-        // safe — and it no longer risks excluding a verify row that legitimately
-        // shares such an entry name.
+        // verify assertion and cannot witness. Without the filter, a verify row
+        // that legitimately shares such an entry name is not excluded either.
         var module = TrulicParser.Parse(Source);
         var proofRow = new VerificationResult(
             EntryName: "proof_F_holds", SourceFile: "m.trulic", Line: 1, Column: 1,

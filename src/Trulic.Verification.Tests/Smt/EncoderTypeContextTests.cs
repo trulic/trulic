@@ -420,14 +420,13 @@ public class EncoderTypeContextTests : IDisposable
     }
 
     /// <summary>
-    /// The same claim at the pipeline, one tier EARLIER than it used to be.
-    /// A proof row's tuple input was typed by its parameter slot and gated by no
-    /// analyzer walk, so the bare date encoded as the midnight
-    /// <c>AssumeUniversal</c> invents and the proof reported <c>Verified</c>
-    /// over an instant TRULIC2105 refuses at every other position in the
-    /// language. #853 stopped the bleeding inside the encoder; #793 closed the
-    /// analyzer-side cause, so the module no longer reaches the proof tier at
-    /// all and the whole run is aborted.
+    /// The same claim at the pipeline, one tier EARLIER. A proof row's tuple
+    /// input typed by its parameter slot alone, gated by no analyzer walk,
+    /// encodes a bare date as the midnight <c>AssumeUniversal</c> invents and
+    /// reports <c>Verified</c> over an instant TRULIC2105 refuses at every
+    /// other position in the language. The analyzer owns the site, so the
+    /// module does not reach the proof tier at all and the whole run is
+    /// aborted.
     /// <para>
     /// Asserted as the diagnostic AND an empty result set, because the claim is
     /// that no verification outcome exists any more. The encoder's own guard
@@ -853,10 +852,10 @@ public class EncoderTypeContextTests : IDisposable
     /// value. The exception must not widen: a value written at a DIFFERENT
     /// timeline name still refuses.
     /// <para>
-    /// Both arms now stop at ANALYSIS, one tier earlier, and each for its own
-    /// reason: #793 widened the row-input walk to <c>proof</c> rows, so a TEXT
-    /// naming no value of its slot is refused there, and #835's slot rule
-    /// refuses a BINDING whose type the slot does not take. The encoder's guard
+    /// Both arms stop at ANALYSIS, one tier earlier, and each for its own
+    /// reason: the row-input walk covers <c>proof</c> rows, so a TEXT naming
+    /// no value of its slot is refused there, and #835's slot rule refuses a
+    /// BINDING whose type the slot does not take. The encoder's guard
     /// is kept measured through the route that has no analyzer in it —
     /// <c>SmtEquivalenceProver</c> — which is what
     /// <see cref="AnInstantBindingInAWindowSlot_IsRefusedAtBothTiers"/> takes.
@@ -922,7 +921,7 @@ public class EncoderTypeContextTests : IDisposable
     /// <summary>
     /// The literal arm of the row above, one tier earlier. An <c>Instant</c>
     /// text in a <c>Duration</c> slot names no window, and the row-input walk
-    /// now reads a <c>proof</c> row's tuple — so the module is refused at
+    /// reads a <c>proof</c> row's tuple — so the module is refused at
     /// analysis and no obligation is built. The encoder's own guard for this
     /// shape keeps its coverage through the binding arm above.
     /// </summary>

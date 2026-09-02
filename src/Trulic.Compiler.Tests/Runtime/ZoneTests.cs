@@ -64,7 +64,7 @@ public class ZoneTests
 
     /// <summary>
     /// `minutes` is the MINUTES PART, so it stays inside an hour. A caller who
-    /// wrote 90 meaning ninety minutes used to get +01:30 — a plausible wrong
+    /// writes 90 meaning ninety minutes must not get +01:30 — a plausible wrong
     /// answer, which is worse than a refusal.
     /// </summary>
     [Theory]
@@ -82,8 +82,8 @@ public class ZoneTests
     }
 
     /// <summary>
-    /// A zone behind UTC states both parts negative. Mixed signs used to mean
-    /// something the documentation never promised: `(-3, 30)` was -02:30.
+    /// A zone behind UTC states both parts negative. Mixed signs would mean
+    /// something the documentation never promised: `(-3, 30)` as -02:30.
     /// </summary>
     [Theory]
     [InlineData(-3, 30)]
@@ -123,10 +123,9 @@ public class ZoneTests
 
     /// <summary>
     /// Every point on the timeline has one label in every zone, and the two
-    /// ENDS are where that claim used to fail. A host `DateTimeOffset` reaches
+    /// ENDS are where that claim is hardest. A host `DateTimeOffset` reaches
     /// `MaxValue` — brownfield code writes it as a "no expiry" sentinel — and
-    /// the label east of it does not exist, so the offset threw through a rule
-    /// that passed every gate.
+    /// the label east of it does not exist, so a naive offset throws.
     /// </summary>
     [Theory]
     [InlineData("Pacific/Kiritimati")]
@@ -167,7 +166,7 @@ public class ZoneTests
 
     /// <summary>
     /// Saturation applies ONLY where the label leaves the range. An instant one
-    /// day inside each end still shifts by the whole offset, so the fix did not
+    /// day inside each end still shifts by the whole offset, so saturation does not
     /// quietly clamp the ordinary case.
     /// </summary>
     [Fact]

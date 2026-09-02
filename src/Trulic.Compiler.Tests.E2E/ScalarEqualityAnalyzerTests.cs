@@ -30,8 +30,8 @@ public class ScalarEqualityAnalyzerTests
     [InlineData("Integer", "String", "42", "\"42\"")]
     [InlineData("Boolean", "Integer", "true", "42")]
     [InlineData("Instant", "Duration", "\"2026-01-20T12:00:00Z\"", "\"180.00:00:00\"")]
-    // Cross-numeric: previously emit-clean via host `long` / widening; owner A
-    // refuses at equality — widen into one declared base first.
+    // Cross-numeric: the host would widen `long`, but owner A refuses at
+    // equality — widen into one declared base first.
     [InlineData("Integer", "Int64", "42", "42")]
     [InlineData("Int64", "Integer", "42", "42")]
     [InlineData("Integer", "Decimal", "42", "1.50")]
@@ -225,7 +225,7 @@ public class ScalarEqualityAnalyzerTests
         data.Add("same-zone", "a: Zone, b: Zone", "a == b");
         data.Add("same-dayofweek", "a: DayOfWeek, b: DayOfWeek", "a == b");
         data.Add("same-calendarduration", "a: CalendarDuration, b: CalendarDuration", "a == b");
-        // Numeric literal target-typing at ==/!= (#789 owner review).
+        // Numeric literal target-typing at ==/!=.
         data.Add("decimal-zero-literal", "a: Decimal", "a == 0");
         data.Add("int32-zero-guard", "a: Int32", "a != 0");
         data.Add("int64-zero-literal", "a: Int64", "a == 0");

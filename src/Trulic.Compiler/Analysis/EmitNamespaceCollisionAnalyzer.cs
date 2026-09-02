@@ -18,7 +18,7 @@ public static class EmitNamespaceCollisionAnalyzer
     /// One emitted top-level C# type: its emitted name, the module that emits
     /// it, and the source location of the declaration responsible for it.
     /// Internal so the full declaration-kind → emitted-name mapping can be
-    /// asserted directly (post-ADR-0014 two non-extern modules can no longer
+    /// asserted directly (under ADR-0014 two non-extern modules cannot
     /// share an emit namespace, so the mapping can't be exercised purely
     /// through cross-module collisions).
     /// </summary>

@@ -1,14 +1,138 @@
-# Trulic: Domain Logic DSL
+# Trulic
 
 <img src="logo.png" alt="Trulic logo" width="96" align="left" />
+
+Trulic (from Truth + Logic) is a small language for the rules at the core of a business application: what is valid, which state transitions are allowed, and how decisions follow from inputs. You write `.trulic` modules. The toolchain compiles them to C# through a .NET source generator, runs the verifications written beside each function, and renders documentation from the same model. The host application keeps I/O, persistence, and orchestration.
+
+> [!IMPORTANT]
+> Trulic 0.x is an early preview. The generated C# ABI, the `Trulic.Runtime` ABI, the `trulic.json` schema, and `.trulic` source compatibility may change between 0.x releases without a migration path.
+
+## Example
+
+```trulic
+module Commerce.Orders
+
+union OrderStatus {
+  Draft
+  Submitted
+  Paid
+}
+
+error OrderError {
+  InvalidStateTransition
+}
+
+shape Order {
+  Id: Uuid
+  Status: OrderStatus
+
+  example Standard {
+    Id: "11111111-1111-1111-1111-111111111111"
+    Status: OrderStatus.Draft
+  }
+}
+
+pure Submit(order: Order): Order rejects OrderError
+  verify "Order submission" {
+    (Order.Standard) == Order.Standard with { Status: OrderStatus.Submitted }
+    (Order.Standard with { Status: OrderStatus.Paid }) rejects OrderError.InvalidStateTransition
+  }
+{
+  match order.Status {
+    Draft => return order with { Status: OrderStatus.Submitted }
+    _     => reject OrderError.InvalidStateTransition
+  };
+}
+```
+
+The `verify` block is executable. `trulic compile verify` runs each row, and the build fails when a public function lacks the verifications its contract requires. `proof` and `conjecture` blocks add SMT-checked and sampled tiers on top; see the [usage guide](docs/usage-guide.md#7a-beyond-verify-proof-and-conjecture).
+
+## Try it
+
+Nothing is published to NuGet or the VS Code Marketplace yet. Build the toolchain from this repository. It needs the .NET 10 SDK, and the first build downloads the Z3 solver package from GitHub once ([CONTRIBUTING](CONTRIBUTING.md#building)).
+
+```bash
+git clone https://github.com/trulic/trulic.git
+cd trulic
+dotnet build src/Trulic.sln -c Release
+dotnet run --project src/Trulic.Cli -c Release --no-build -- compile verify --input examples
+```
+
+[Getting Started](docs/getting-started.md) covers the source generator setup for your own project, the CLI, and the VS Code extension.
+
+## How Trulic is built
+
+Trulic is written with AI coding agents, directed and reviewed by one maintainer, with adversarial review rounds run by other agents. Nothing merges on the strength of who wrote it. Every change passes the same gates in CI:
+
+- Unit, end-to-end, language server, and CLI test suites, with a crash-dump gate so an aborted test host cannot read as a pass.
+- Every example, standard library module, and documentation snippet is parsed, analysed, emitted to C#, and compiled by Roslyn.
+- A corpus of captured defect repros (`src/Trulic.Compiler.Tests.E2E/probes/`) whose classification must hold in both directions: a fixed defect fails the gate until its entry is updated, and a regression fails it again.
+- Mutation testing of the compiler with Stryker, and mutation analysis of the toolchain's own `.trulic` modules with `trulic compile mutate`.
+- A docs-drift gate that regenerates the committed documentation and fails on any difference.
+
+Trulic is also built with Trulic. The toolchain's own decision logic, such as verification outcome folding, diagnostic severity policy, and CLI and language server surface rules, is written in `.trulic` modules compiled into the compiler, verification runtime, CLI, and language server. Their verifications run in CI at full source coverage, and their [rendered documentation](docs/generated/README.md) is committed.
+
+## What Trulic guarantees
+
+- Every function terminates. Recursion is rejected.
+- Every function is deterministic. Time and identity arrive only as declared capabilities, never ambiently.
+- A value that exists is valid.
+- A function exits only through the rejections it declares.
+- A forbidden transition is unreachable, directly and transitively.
+- Accepted source compiles. Trulic never emits C# that fails to build or means something other than the source.
+- Every public function carries the verifications its contract requires, or the build fails.
+- A verdict is Verified, Failed, Unverified, or Refused. Trulic refuses out loud rather than reporting a weaker check as green.
+- Verified means the claim holds and no defect is reachable.
+- The verifications are themselves checked. `compile mutate` rewrites the logic and reports every edit it derives that the verifications fail to catch.
+- The documentation is rendered from the same model as the code.
+
+Not guaranteed, on purpose:
+
+- Defects throw. Overflow, division by zero, and out-of-bounds indexing are programmer errors, not domain outcomes.
+- I/O, persistence, retries, and raw input validation belong to the host.
+
+0.x does not meet all of this yet. A gap between this list and the shipped behaviour is a bug, not a scope decision.
+
+## Where Trulic sits
+
+Trulic enforces a functional core inside an imperative shell.
+
+- **Domain core (Trulic):** business rules, domain invariants, state transitions.
+- **Application shell (host code):** I/O, persistence, APIs, validation of raw input, error recovery and retries.
+
+The shell feeds validated data into the core and reacts to the explicit domain outcomes it produces.
+
+## Documentation
+
+| Document | Description |
+|----------|-------------|
+| [Getting Started](docs/getting-started.md) | Setup, first example, CLI, and IDE integration |
+| [Usage Guide](docs/usage-guide.md) | Practical walkthrough of modeling domains with Trulic |
+| [Language Reference](docs/language-reference.md) | Full syntax, type system, functions, verification, events, and tags |
+| [Diagnostic Codes](docs/diagnostics.md) | `TRULICnnnn` code ranges and the no-renumber stability contract |
+| [Design Philosophy](docs/design-philosophy.md) | Core philosophy and design principles |
+| [Architecture & Tooling](docs/architecture.md) | Compiler pipeline, interoperability, and host integration |
+| [Generated Docs](docs/generated/README.md) | Living documentation rendered from `examples/`, `stdlib/`, and the toolchain's own policy modules |
+| [Contributing](CONTRIBUTING.md) | Build from source, run tests, project structure |
+| [VS Code Extension](vscode-extension/README.md) | Syntax highlighting and language server client for `.trulic` files |
+
+## Examples
+
+- `examples/Shared.trulic`: shared aliases used by other example modules via imports
+- `examples/Core.trulic`: core modeling patterns (traits, transitions, deep updates, decision table, division/rounding)
+- `examples/EventsAndProjections.trulic`: write-side event emission and read-side projections
+- `examples/Governance.trulic`: typed tags, governance metadata, and sanitization boundaries
+- `examples/AdvancedPatterns.trulic`: contextual capabilities, generic envelopes, and bytes usage
+
+## Mutation score
 
 <!-- mutation-score:start -->
 [![Mutation score](https://img.shields.io/badge/mutation-69.2%25-yellow)](https://github.com/trulic/trulic/actions/workflows/mutation.yml)
 <!-- mutation-score:end -->
 
-<sub>Weekly mutation-test coverage — targets are aspirational (🟢 at/above target); see [CONTRIBUTING](CONTRIBUTING.md#mutation-testing).</sub>
+The badge scores `Trulic.Compiler`'s C# against the unit suite `Trulic.Compiler.Tests` alone, so it is a floor on assertion quality rather than a measure of how much of the repo is pinned. See [the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md) for what neither mutation mechanism can reach.
 
-<sub>The badge scores `Trulic.Compiler`'s C# against the unit suite alone, so it is a floor on assertion quality rather than a measure of how much of the repo is pinned. See [the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md).</sub>
+A weekly job refreshes the badge and the table below, and only a run that measured every shard writes them (`WorkflowMutationHonestyTests`). Targets are aspirational; see [CONTRIBUTING](CONTRIBUTING.md#mutation-testing).
 
 <!-- mutation-shards:start -->
 **All shards: 69%** · **Semantic core (analysis + syntax + codegen-core): 69%**
@@ -23,214 +147,7 @@
 | `misc` | 75% | 80% | 🔴 |
 <!-- mutation-shards:end -->
 
-> [!IMPORTANT]
-> **Trulic 0.x is an early preview.** The generated C# ABI, the `Trulic.Runtime`
-> ABI, the `trulic.json` schema, and `.trulic` source compatibility may change
-> between 0.x releases without a migration path. Pin a single Trulic toolchain
-> version across producers and consumers of `.trulic` packages; expect breaking
-> changes between preview releases.
-
-**Trulic** (from _Truth + Logic_) is a **domain-focused specification language** for expressing business rules and invariants as executable, verifiable logic.
-
-Trulic is **not** a general-purpose programming language. It is designed to implement the **domain core / kernel** of an application: the part that defines what is valid, what transitions are allowed, and how business decisions are derived from inputs.
-
-The intended output is host-language code (for example, C#), embedded inside a larger application that provides infrastructure, I/O, persistence, and orchestration.
-
-Trulic is built with Trulic: the toolchain's own business rules — verification outcome folding, diagnostic severity policy, obligation arithmetic, CLI and LSP surface decisions — are written as `.trulic` modules compiled into the compiler, verification runtime, CLI, and language server, held at 100% source coverage in CI. Their [rendered documentation](docs/generated/README.md) is committed in the repo.
-
----
-
-## What is Trulic?
-
-Trulic is a **developer-authored domain specification language**. Developers write `.trulic` source; stakeholders (analysts, product owners, compliance reviewers) read the generated living documentation. The language design centres on making the source rigorous for one audience and the output legible for the other.
-
-Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. Verification blocks are executable assertions that prevent business-logic drift.
-
-Write critical rules in `.trulic` files, and tooling translates them into host-language artifacts (for example, C#) to execute them.
-
-Most business logic is expressed as `pure` functions. When controlled access to system data is required (such as a frozen "now" time, a correlation ID, or deterministic randomness), Trulic provides `contextual` functions with explicitly declared capabilities.
-
-### Syntax Philosophy
-
-Trulic's surface syntax follows C# conventions wherever possible — semicolons terminate statements, `if` conditions require parentheses, curly braces delimit blocks, and newlines are insignificant inside function bodies.
-
-Where Trulic diverges from C#, it does so because the domain demands it:
-
-- **`pure` / `contextual`** function modifiers replace access modifiers — purity and capability tracking are the relevant distinctions in a specification language
-- **`check ... rejects`** constraints on types — data validity is a first-class language concept, not a runtime concern
-- **`match` expressions with `=>`** — exhaustive pattern matching is essential for domain completeness
-- **`verify` blocks** alongside functions — specifications and their proofs live together
-- **`with { field: value }`** immutable updates — domain state is always immutable
-- **`table` expressions** — decision tables are a natural domain modeling tool
-- **`:` for type annotations and field bindings** — consistent declarative syntax throughout (`field: Type`, `field: value`)
-
----
-
-## Key Classifications
-
-| Category               | Description                                                                                                                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Language**           | Trulic is a small, standalone **domain-specific language** with its own syntax, type system, and semantics, focused exclusively on modeling business rules and invariants.                                                                  |
-| **Tooling**            | Trulic is translated by a .NET Source Generator into explicit, predictable C# artifacts that live inside a larger application.                                                                                                                  |
-| **Domain Guardrails**  | Trulic prevents _domain bugs_ (invalid states, missing data, illegal transitions) by construction. It does **not** attempt to mask low-level runtime defects, which remain the responsibility of the host language and surrounding tooling. |
-
----
-
-## What Trulic Guarantees
-
-- Every function terminates. Recursion is rejected.
-- Every function is deterministic. Time and identity arrive only as declared
-  capabilities, never ambiently.
-- A value that exists is valid.
-- A function exits only through the rejections it declares.
-- A forbidden transition is unreachable, directly and transitively.
-- Accepted source compiles. Trulic never emits C# that fails to build or means
-  something other than the source.
-- Every public function carries the verifications its contract requires, or the
-  build fails.
-- A verdict is Verified, Failed, Unverified, or Refused. Trulic refuses out loud
-  rather than reporting a weaker check as green.
-- Verified means the claim holds and no defect is reachable.
-- The verifications are themselves checked. `compile mutate` rewrites the logic
-  and reports every edit it derives that the verifications fail to catch.
-- The documentation is rendered from the same model as the code.
-- Nothing documented as shipped is missing, and nothing shipped contradicts the
-  spec.
-
-Not guaranteed:
-
-- Defects throw. Overflow, division by zero, and out-of-bounds indexing are
-  programmer errors, not domain outcomes.
-- I/O, persistence, retries, and raw input validation belong to the host.
-
-Both omissions are deliberate. They keep the language small, honest, and
-suitable for long-lived domain cores.
-
-0.x does not meet all of this yet. The mutation badges above are the current
-honest number for what they measure, which is one input to this list rather
-than a slice of it — the sentence beside them says what, and
-[the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md) says what
-neither mutation mechanism can reach. A gap between this list and the shipped
-behavior is a bug, not a scope decision.
-
----
-
-## How Trulic Fits into an Architecture
-
-Trulic enforces a **Functional Core / Imperative Shell** architecture.
-
-1. **Domain Core (Trulic)**
-   - Business rules
-   - Domain invariants
-   - State transitions
-
-2. **Application Shell (Host Code)**
-   - I/O
-   - Persistence
-   - APIs
-   - Validation of raw input
-   - Error recovery and retries
-
-The shell feeds validated data into the Trulic core and reacts to the explicit domain outcomes it produces.
-
----
-
-## Example
-
-```trulic
-module Commerce.Orders
-
-rationale {
-  Order submission follows a strict state machine to ensure
-  payment is collected before fulfillment. Draft orders can
-  be submitted once all validation passes.
-}
-
-type Email: String
-  check value.contains("@")
-  rejects InvalidEmail
-
-union OrderStatus {
-  Draft
-  Submitted
-  Paid
-}
-
-error OrderError {
-  InvalidStateTransition
-}
-
-shape Order {
-  Id: Uuid
-  Email: Email
-  Status: OrderStatus
-
-  example Standard {
-    Id: "11111111-1111-1111-1111-111111111111"
-    Email: "test@example.com"
-    Status: OrderStatus.Draft
-  }
-}
-
-shape User {
-  Id: Uuid
-  Role: String
-
-  example Standard {
-    Id: "22222222-2222-2222-2222-222222222222"
-    Role: "Customer"
-  }
-}
-
-pure Submit(order: Order, actor: User): Order rejects OrderError
-  verify "Order Submission" {
-    // Success case - implicit Ok() unwrapping
-    (Order.Standard, User.Standard) == Order.Standard with { Status: OrderStatus.Submitted }
-
-    // Error case - using rejects operator
-    (Order.Standard with { Status: OrderStatus.Submitted }, User.Standard) rejects OrderError.InvalidStateTransition
-  }
-{
-  match order.Status {
-    Draft => return order with { Status: OrderStatus.Submitted }
-    _     => reject OrderError.InvalidStateTransition
-  };
-}
-```
-
----
-
-## Curated Examples
-
-The repository keeps a small, non-exhaustive set of examples focused on practical value:
-
-- `examples/Shared.trulic` — shared aliases used by other example modules via imports
-- `examples/Core.trulic` — core modeling patterns (traits, transitions, deep updates, decision table, division/rounding)
-- `examples/EventsAndProjections.trulic` — write-side event emission and read-side projections
-- `examples/Governance.trulic` — typed tags, governance metadata, and sanitization boundaries
-- `examples/AdvancedPatterns.trulic` — contextual capabilities, generic envelopes, and bytes usage
-
----
-
-## Documentation
-
-| Document | Description |
-|----------|-------------|
-| [Getting Started](docs/getting-started.md) | Quick-start guide, setup, and first example walkthrough |
-| [Usage Guide](docs/usage-guide.md) | Practical walkthrough of modeling domains with Trulic |
-| [Language Reference](docs/language-reference.md) | Full syntax, type system, functions, verification, events, and tags |
-| [Diagnostic Codes](docs/diagnostics.md) | `TRULICnnnn` code ranges and the no-renumber stability contract |
-| [Design Philosophy](docs/design-philosophy.md) | Core philosophy and design principles |
-| [Architecture & Tooling](docs/architecture.md) | Compiler pipeline, interoperability, and host integration |
-| [Generated Docs](docs/generated/README.md) | Living documentation rendered from `examples/`, `stdlib/`, and the toolchain's own dogfooded policy modules |
-| [Contributing](CONTRIBUTING.md) | Build from source, run tests, project structure |
-| [VS Code Extension](vscode-extension/README.md) | Syntax highlighting for `.trulic` files |
-
----
-
 ## Branding
-
-### Color Palette
 
 | Color Name      | Hex Code | Usage                                                                                                                                                                  |
 | --------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -240,8 +157,6 @@ The repository keeps a small, non-exhaustive set of examples focused on practica
 | Deep Slate      | #0F172A  | The framing color. Applied to primary narrative typography, dark-mode code backgrounds, IDE window bounds, and structural layout borders.                              |
 | Explicit Rose   | #E11D48  | The semantic color of rejection. Applied exclusively to compiler errors, unmet verification obligations, rejected domain transitions, and invalid inputs.              |
 
----
-
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).

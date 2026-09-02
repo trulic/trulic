@@ -885,11 +885,11 @@ public static class DocumentationJsonEmitter
         }
         w.WriteEndArray();
 
-        // Transition-level verify blocks (#504): `transitions { … verify "…" { … } }`
-        // generate real verify entries, but a shape verified exclusively through
-        // transition verifies previously documented zero verified behavior.
-        // Emitted only when the block declares any so existing artifacts without
-        // transition verifies stay byte-identical.
+        // Transition-level verify blocks (`transitions { … verify "…" { … } }`)
+        // generate real verify entries, so a shape verified exclusively through
+        // transition verifies documents that behavior. Emitted only when the
+        // block declares any, so artifacts without transition verifies carry
+        // no empty array.
         if (transitions.VerifyBlocks.Count > 0)
         {
             w.WriteStartArray("verifications");

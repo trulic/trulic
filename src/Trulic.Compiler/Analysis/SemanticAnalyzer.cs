@@ -218,23 +218,23 @@ public sealed class SemanticAnalyzer
         // rather than as a downstream C# #error from the emitter.
         AddAttributedDiagnostics(BoundaryParserTypeAnalyzer.Analyze(modules));
 
-        // The module set goes in alongside the symbol table (#602 review round
-        // 6). The rewrite records each match subject's resolved type, and
+        // The module set goes in alongside the symbol table. The rewrite
+        // records each match subject's resolved type, and
         // `MatchArmSubsumption.ClosingArmIndex` reads it — so without the set,
-        // a subject typed by an IMPORTED alias over Boolean stayed unresolved
-        // and `ContractValidator` computed `RequiredDistinctTraces` over arms
+        // a subject typed by an IMPORTED alias over Boolean stays unresolved
+        // and `ContractValidator` computes `RequiredDistinctTraces` over arms
         // codegen removes. Measured: the same function demanding 4 traces for 2
         // rows when the alias is imported, and passing when it is local. It is
         // read for the alias scope only; the variant-domain index below stays
-        // module-local on this path, unchanged.
+        // module-local on this path.
         // The lookup is precomputed rather than rebuilt per module: without it
         // `RewriteModule` calls `BuildModuleLookup` once for each, which is
-        // O(n^2) over the module set (#602 review round 9, Copilot). Same
+        // O(n^2) over the module set. Same
         // function over the same list, so it is the identical map.
         var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
         // Once per project, not once per module: this is a WHOLE-PROJECT
         // inference, and running it per rewrite is quadratic in the module
-        // count (#602 review round 21).
+        // count.
         var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
         var rewrittenModules = modules
             .Select(m => UfcsRewriter.RewriteModule(
@@ -336,18 +336,17 @@ public sealed class SemanticAnalyzer
                 AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckProjectionExhaustiveness(projection, table));
         }
 
-        // Phase 10: match expression exhaustiveness. #498: like phase 6 this
+        // Phase 10: match expression exhaustiveness. Like phase 6 this
         // reaches function bodies and their check clauses, projection
-        // init/handler bodies, and shape/entity check expressions — a
-        // non-exhaustive match in any of those positions previously shipped
-        // without TRULIC2030 because only top-level function bodies were walked.
+        // init/handler bodies, and shape/entity check expressions, so a
+        // non-exhaustive match in any of those positions gets TRULIC2030.
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
-            // #587: driven by CodeRootEnumerator so refined-alias checks and
-            // transition-arrow checks / payloads / with-updates are walked too —
-            // positions the per-declaration walk missed, where a guarded closing
-            // arm shipped undiagnosed and threw at runtime.
+            // Driven by CodeRootEnumerator so refined-alias checks and
+            // transition-arrow checks / payloads / with-updates are walked too;
+            // a guarded closing arm in one of those positions would otherwise
+            // ship undiagnosed and throw at runtime.
             // #603: the analysis set is passed so a subject typed across the
             // import boundary (a call to an imported function, a field of an
             // imported shape) resolves rather than declining — and so the alias

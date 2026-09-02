@@ -27,7 +27,7 @@ internal sealed record VariantDomain(
     /// Nominal identity is not enough once two lookups can reach DIFFERENT
     /// modules: a consumer's own <c>Status</c> and a dependency's hidden
     /// <c>Status</c> are distinct types that share a name, and comparing names
-    /// alone silently equates them (PR #624 review, round 12). Module + name is
+    /// alone silently equates them. Module + name is
     /// the identity, not the AST reference — analyses run over UFCS-rewritten
     /// copies while symbol tables hold the originals, so reference equality is
     /// not stable across the two.
@@ -357,18 +357,18 @@ internal static class VariantDomains
     /// returns or adds a new <c>(name, scope)</c> pair to <c>visited</c>, and
     /// both components are drawn from the finite set of declarations in the
     /// analysis set — so the walk halts on every input, including a chain that
-    /// is pathologically long but acyclic. A hop cap is not belt-and-braces
-    /// here: past one, an ACYCLIC chain truncates silently, and a 33-hop chain
-    /// measured that as `compile check` passing and the emitted C# failing with
-    /// CS0103 — the union stopped resolving, so the arms went unqualified while
-    /// the subject was still unwrapped (#592 review round 19). Silently
-    /// miscompiling past a limit is the invariant this rule exists to protect.
+    /// is pathologically long but acyclic. A hop cap is a defect rather than
+    /// belt-and-braces: past it an ACYCLIC chain silently truncates — measured,
+    /// a 33-hop chain passes `compile check` and emits C# that fails with
+    /// CS0103, because the union stops resolving and the arms go unqualified
+    /// while the subject is still unwrapped. A depth limit is defensible;
+    /// silently miscompiling past it is not.
     /// </para>
     /// <para>
-    /// THE SCOPE IS NOT A PARAMETER A CONSUMER MAY DISCARD. It used to be: one
-    /// <c>step(name, scopeModule)</c>, and a lambda that wrote <c>_</c> for the
-    /// second argument silently resolved every hop in the CONSUMER's table.
-    /// Measured (#592 review round 21), that is a live correctness divergence,
+    /// THE SCOPE IS NOT A PARAMETER A CONSUMER MAY DISCARD. With one
+    /// <c>step(name, scopeModule)</c>, a lambda that writes <c>_</c> for the
+    /// second argument silently resolves every hop in the CONSUMER's table.
+    /// Measured, that is a live correctness divergence,
     /// not a theoretical one — see the remarks on
     /// <c>TransitionAnalyzer.ResolveAliasChain</c> for the two faces and the
     /// module shape that reaches them. So the walk takes TWO lookups:
@@ -377,12 +377,11 @@ internal static class VariantDomains
     /// left it, which is handed a NON-NULL module name it cannot mistake for
     /// home. A consumer with no cross-scope lookup passes null and the walk
     /// DECLINES at the boundary. Declining is correct; silently re-resolving
-    /// somewhere else is not, and that option no longer exists.
+    /// somewhere else is not.
     /// </para>
     /// <para>
-    /// Scope continuation lives here because it did not, and the same defect
-    /// then appeared in four consumers one at a time: an import filter answers
-    /// "what may the consumer SPELL", and each consumer independently let it
+    /// Scope continuation lives here because an import filter answers
+    /// "what may the consumer SPELL", and a consumer left to itself lets it
     /// gate "how does a visible type UNFOLD". Once <c>SA</c> is visible, the
     /// union it renames is an internal property of <c>SA</c> and the consumer's
     /// import list has no vote on it. Threading the scope through the owner
@@ -481,9 +480,7 @@ internal static class VariantDomains
             // It ends HERE and not in a step function because this loop is the
             // one place that decides what the next hop is CALLED — the step
             // functions only answer about a name they are handed. Keeping the
-            // rule in a consumer made it a rule one edit from gone: it was
-            // added to `UfcsRewriter`'s step in round 29 and dropped from that
-            // same method in round 30, both times reported by one test.
+            // rule in a consumer makes it a rule one edit from gone.
             //
             // Measured, not assumed: with this line removed the walk hands the
             // null on and `UfcsRewriter`'s scope lookup throws
@@ -736,9 +733,8 @@ internal static class VariantDomains
     /// with its extern/exception/detail payload. Exposed so module-scoped
     /// consumers that enumerate visible domains themselves (the payload
     /// indexing in <see cref="ModuleAnalysis"/>) include the built-in — it has
-    /// no AST declaration to enumerate, and skipping it left
-    /// <c>ExternFault.Unexpected</c> match-arm bindings untypeable (PR #626
-    /// review).</summary>
+    /// no AST declaration to enumerate, and skipping it leaves
+    /// <c>ExternFault.Unexpected</c> match-arm bindings untypeable.</summary>
     internal static VariantDomain ExternFaultDomain(InjectionScope scope) =>
         new(
             "ExternFault",
@@ -779,13 +775,12 @@ internal static class VariantDomains
     /// chain resolves but does not end at a variant domain — <c>Integer</c> for
     /// <c>type Flag: Boolean</c> over a module-private <c>type Boolean: Integer</c>.
     /// <para>
-    /// THE TERMINAL IS AN ANSWER, NOT AN ABSENCE, and losing that distinction
-    /// was a production defect (#592 review round 24). A caller that reads only
+    /// THE TERMINAL IS AN ANSWER, NOT AN ABSENCE. A caller that reads only
     /// the domain sees null for two very different situations — "the chain ends
     /// somewhere that is not a union" and "the chain could not be followed" —
-    /// and the caller that then restarted the walk in the CONSUMER's table
-    /// re-derived, in a scope that cannot see the declaring module's own
-    /// bindings, something this walk had already resolved correctly. Reporting
+    /// and a caller that then restarts the walk in the CONSUMER's table
+    /// re-derives, in a scope that cannot see the declaring module's own
+    /// bindings, something this walk has already resolved correctly. Reporting
     /// the terminal means a caller can refine or confirm what the scoped walk
     /// found instead of computing it again somewhere weaker.
     /// </para>
@@ -850,11 +845,10 @@ internal static class VariantDomains
                 // so is what stops a caller re-resolving it against a table that
                 // cannot see this scope.
                 // "Is this a built-in" goes through the ONE predicate. Reading
-                // the primitive set alone answered correctly for `Integer` and
+                // the primitive set alone answers correctly for `Integer` and
                 // wrongly for `List` / `Map` / `Option` / `Result`, which live
-                // in a sibling set — and round 24 had just removed the retry
-                // that used to mask it, so the gap became a production false
-                // negative rather than a harmless omission.
+                // in a sibling set — a production false negative rather than
+                // a harmless omission.
                 // Order is the precedence: a declaration in that scope wins over
                 // a same-named built-in, as SymbolTable.ResolveType orders them
                 // at home. Two branches, so the caller can tell them apart.
@@ -924,7 +918,7 @@ internal static class VariantDomains
     /// <para>
     /// So the built-in is accepted only where this returns false, and a caller
     /// without the declaring module's declarations cannot ask at all and must
-    /// decline (#592 review round 23).
+    /// decline.
     /// </para>
     /// </summary>
     internal static bool BindsTypeName(

@@ -1,0 +1,1013 @@
+using System.Reflection;
+using static Trulic.Compiler.Tests.E2E.GateProvenance;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Where a completeness claim's population comes from.
+/// </summary>
+/// <remarks>
+/// The five states are a reading of the evidence, and nothing derives that
+/// these are the right cuts. What they do carry is one ordering: each state
+/// below the one before it answers the membership question less, and
+/// <see cref="Unowned"/> does not answer it at all. A class carrying more than
+/// one claim takes the LOWEST state any of its claims reaches, and its row
+/// names that claim, so a strong class with one unanswered axis is not read as
+/// answered.
+/// </remarks>
+internal enum GateProvenance
+{
+    /// <summary>
+    /// No test in the class takes a population. Each test names its own
+    /// subject, so nothing here reads as covering a set.
+    /// </summary>
+    NoClaim,
+
+    /// <summary>
+    /// An owner outside the test answers the membership question: the built
+    /// assembly, a shipped type asked by reflection, a committed corpus read
+    /// from its directory.
+    /// </summary>
+    Derived,
+
+    /// <summary>
+    /// The population is hand-kept, and a named test crosses it against an
+    /// owner. AGENTS.md § Testing guidelines, "Derive one side of a comparison,
+    /// not both", working.
+    /// </summary>
+    Closed,
+
+    /// <summary>
+    /// The population is hand-kept, nothing crosses it, and the class says so
+    /// where a reader meets it — that the set is not derived, and what a member
+    /// missing from it costs.
+    /// </summary>
+    /// <remarks>
+    /// <b>The line against <see cref="Unowned"/> is what the class SAYS, not
+    /// whether an owner could be reached.</b> Almost any axis has an owner
+    /// somebody could write a derivation for, so reading this state as "no
+    /// owner is reachable" empties it and leaves one state for two different
+    /// things. What separates them is whether a reader meets the limit: a class
+    /// that explains one EXCLUSION has not stated its set is hand-kept, and a
+    /// class that says the set is not derived and what a fourth member would
+    /// cost has.
+    /// </remarks>
+    StatedUnowned,
+
+    /// <summary>
+    /// The population is hand-kept, nothing crosses it, and nothing says so.
+    /// This is a known defect rather than an accepted limit.
+    /// </summary>
+    Unowned,
+}
+
+/// <summary>How a row's owner can be reached, and how far this gate can follow it.</summary>
+internal enum OwnerReach
+{
+    /// <summary>The owner is a member whose value is a set of names. It is read and crossed.</summary>
+    Enumerable,
+
+    /// <summary>
+    /// The member resolves, so a rename fails, and this gate does not cross it. Either the owner
+    /// is CODE whose answer is a walk, or the tests consume the owner's answer directly and there
+    /// is no set of this project's own to cross it against.
+    /// </summary>
+    Resolved,
+
+    /// <summary>
+    /// The owner is a location the filesystem or the repository fills. Nothing here resolves it
+    /// to members.
+    /// </summary>
+    Filled,
+}
+
+/// <summary>
+/// What answers a row's membership question, as data rather than as a sentence.
+/// </summary>
+/// <remarks>
+/// A row saying <see cref="GateProvenance.Derived"/> or <see cref="GateProvenance.Closed"/> makes a
+/// claim about an owner. Carried as prose that claim is unexecuted: a row whose sibling crosses
+/// NOTHING reads exactly like a row whose sibling crosses everything, and rows shipped here that
+/// way.
+/// Carried as a member reference it is resolved, and where both sides are name sets it is run.
+/// </remarks>
+internal sealed record Owner
+{
+    private Owner() { }
+
+    public OwnerReach Reach { get; private init; }
+
+    /// <summary>The full name of the type declaring the owner, or the location it is filled from.</summary>
+    public string Where { get; private init; } = string.Empty;
+
+    /// <summary>The owner's member name, for a reach that resolves one.</summary>
+    public string? Member { get; private init; }
+
+    /// <summary>The set this project keeps against the owner, for an enumerable reach.</summary>
+    public Type? Covering { get; private init; }
+
+    public string? CoveringMember { get; private init; }
+
+    /// <summary>Owner members this row does not cover, each against the reason.</summary>
+    public IReadOnlyDictionary<string, string> Declined { get; private init; } =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>An owner whose members are read and crossed against a set this project keeps.</summary>
+    public static Owner Crossing(
+        string declaringFullName,
+        string member,
+        Type covering,
+        string coveringMember,
+        IReadOnlyDictionary<string, string>? declined = null) =>
+        new()
+        {
+            Reach = OwnerReach.Enumerable,
+            Where = declaringFullName,
+            Member = member,
+            Covering = covering,
+            CoveringMember = coveringMember,
+            Declined = declined ?? new Dictionary<string, string>(StringComparer.Ordinal),
+        };
+
+    /// <summary>An owner whose member resolves and whose answer this gate does not cross.</summary>
+    public static Owner Resolving(string declaringFullName, string member) =>
+        new() { Reach = OwnerReach.Resolved, Where = declaringFullName, Member = member };
+
+    /// <summary>An owner that is a location something else fills.</summary>
+    public static Owner Filling(string location) =>
+        new() { Reach = OwnerReach.Filled, Where = location };
+}
+
+/// <summary>One judged row of the audit.</summary>
+/// <remarks>
+/// <c>Claim</c> is the test method whose completeness claim the row judges,
+/// spelled bare for a method of the row's own class and <c>Class.Method</c>
+/// otherwise. It is empty for <see cref="GateProvenance.NoClaim"/> and required
+/// for every other state, so a judgement always points at the assertion it is
+/// about and a rename fails rather than leaving the row pointing at nothing.
+/// </remarks>
+internal sealed record Judged(GateProvenance Provenance, string Claim, string Why, Owner? Owner = null);
+
+/// <summary>Why a test project outside this one is not audited here.</summary>
+internal sealed record OutsideScope(string Why, string[] Gates);
+
+/// <summary>
+/// The audit table over every test class this assembly declares, and the scope
+/// it governs.
+/// </summary>
+/// <remarks>
+/// <b>The defect.</b> <c>docs/testing/unfalsifiable-surface-taxonomy.md</c>
+/// § "Cannot generate the input" names it and decides which of two answers
+/// applies. A gate whose population is a list the gate itself keeps passes
+/// everything absent from the list, and it reads as coverage while it does so.
+/// Where the input space has an owner, the answer is a mechanism that refuses
+/// what it cannot prove it reads; <see cref="EnumAxisOwnershipTests"/> and
+/// <see cref="ReaderSurfaceTests"/> are that. Where the input space is a
+/// catalog this repository owns and nothing above it answers "are these the
+/// right values", there is nothing to ask but judgement, and the answer is an
+/// audit table. This is that table for the gates in this project.
+/// <para>
+/// <b>The population is every test class, not every gate.</b> Deciding
+/// mechanically which classes are gates was measured and does not carry the
+/// weight. A strict recognizer over this tree carries false positives and
+/// misses whole gate classes; a loose one is dominated by methods that match on
+/// an exact count alone, and <c>Assert.Equal(2, diagnostics.Count)</c> is
+/// indistinguishable from <c>Assert.Equal(23, written.Count)</c>. A check also
+/// recognises the CLAIM and cannot decide the PROVENANCE: most sites of the
+/// strongest derivation marker in this tree read an enum the test project
+/// declares itself. So the population is the one set
+/// with an owner, and "is this a gate" is a judged state on the row instead.
+/// That also reaches the case a census keyed on ASSERTIONS cannot see: a class
+/// that crosses hand-listed axes and asserts nothing about their membership has
+/// no claim to inspect, and it still has a row here.
+/// </para>
+/// <para>
+/// <b>What a claim is, and it is the audit's own boundary.</b> A class carries
+/// a completeness claim when one of its tests takes a POPULATION as input — a
+/// set the class holds or computes, a directory it reads, a member set it
+/// reflects over — and asserts something of every member or compares it against
+/// another set. A class whose cases are separate facts, or separate
+/// <c>InlineData</c> rows, names its own subject once per case and makes no
+/// claim about the set of them, whatever its prose says. That line is judgement
+/// and it decides rows: <see cref="BindingSpaceMatrixTests"/> says it enumerates
+/// a product and writes the product as separate facts, so it is judged
+/// <see cref="GateProvenance.NoClaim"/> here while its prose claims more. A
+/// coverage claim living only in prose is the taxonomy's "No executable
+/// counterpart" axis, which has its own home.
+/// </para>
+/// <para>
+/// <b>How a row is arrived at, and why the sweeps are the instrument.</b> Each
+/// state is reached by applying one criterion to every row before any row's
+/// reason is read, because a reason records what somebody already concluded.
+/// The criterion is scoped the way the state rule is scoped — to EVERY claim a
+/// class makes, not to the one its row names — and twice the defect was in that
+/// scoping rather than in a judgement: a criterion applied to the wrong half of
+/// itself passed a class whose <c>MemberData</c> generated a cross from arrays
+/// the source held, and a sweep scoped to a class's PRINCIPAL claim passed a
+/// class whose second claim carried the unanswered axis.
+/// </para>
+/// <para>
+/// <b>The criteria are four, and nothing derives that four is the right
+/// number.</b> A row reaches its state by one of them, applied to every claim
+/// the class makes: a test's input comes from an owner outside the test; a test
+/// takes a set the class holds and a member missing from that set makes the
+/// class's claim untrue for it; the class's tests run over a table it keeps and
+/// a named test crosses that table against an owner; and the owner such a
+/// crossing reads SUPPLIES the population rather than answering about members
+/// the class already listed. The last exists because the other three pass a
+/// class that asks a real owner the wrong question. They are a reading of the
+/// evidence, the way the taxonomy's axes are, and a fifth direction is how this
+/// table is expected to be found wrong — as a row moving, not as a defect in
+/// the four.
+/// </para>
+/// <para>
+/// <b>A sweep that returns no survivors is worth what its calibration is
+/// worth, and the calibration names its controls.</b> Each scan is calibrated
+/// over rows already moved on the same criterion and kept only if it flags
+/// them: <see cref="BoundaryParserEquivalenceTests"/>,
+/// <see cref="DurationEmitRuleTests"/>, <see cref="HostInstantEmitRuleTests"/>
+/// and <see cref="QualifiedHeadSilenceE2ETests"/> for the hand-kept-set
+/// criterion, and <see cref="IndexRegistryConvergenceTests"/> for the axis
+/// criterion. A scan that reads a held name OCCURRING BESIDE an owner as a
+/// crossing passes <see cref="HarnessAltitudeAuditTests"/> — the row that
+/// criterion exists to find — so the reading asks whether the owner supplies
+/// the population or only answers about members already listed.
+/// </para>
+/// <para>
+/// <b>What holds a row, and what a wrong row looks like.</b> A state is a
+/// person's reading, and part of it is derived. A row graded
+/// <see cref="GateProvenance.Derived"/> or <see cref="GateProvenance.Closed"/>
+/// names its owner as a REFERENCE rather than in prose;
+/// <see cref="GateProvenanceAuditTests.EveryRowClaimingAnOwner_NamesOneThatResolves"/>
+/// resolves the type and the member, and where that owner is a set of names
+/// <see cref="GateProvenanceAuditTests.EveryMemberOfACrossedOwner_IsCoveredOrDeclined"/>
+/// crosses every member of it against what the row covers or declines by name
+/// with a reason. That is the criterion this table applies to other classes,
+/// executed against this table's own rows.
+/// </para>
+/// <para>
+/// A wrong row is therefore a narrow thing, and it is worth
+/// saying what one looks like. It is a row whose owner resolves, whose members
+/// are each covered, and whose covering names still do not answer the claim the
+/// class makes — a real owner asked the wrong question. What that excludes: a
+/// row graded <c>Closed</c> over a policy the class handed its own names to,
+/// and a row graded <c>Derived</c> over a walk narrowed by an extension list
+/// the class wrote down, each of which reads exactly like a row crossing a
+/// real owner.
+/// </para>
+/// <para>
+/// The wider hole is the state that claims no owner, and it is a row WRITTEN
+/// into that state rather than one MOVED there. A move is caught: the census
+/// and the digest red on any of them, and one out of
+/// <see cref="GateProvenance.Derived"/> or <see cref="GateProvenance.Closed"/>
+/// reds the owner census as well, because it drops an owner — a move between
+/// two states that claim none does not, which is why the two are named rather
+/// than counted. Writing one is read by nothing above the population: <see cref="GateProvenance.NoClaim"/> is asked
+/// for no owner, and nothing outside a reader's judgement says the class does
+/// make a claim. That is where a wrong row is cheapest to write and hardest to
+/// see, and naming it here buys no protection against one written today. The owners that resolve but are not
+/// READ are counted rather than implied, by
+/// <see cref="GateProvenanceAuditTests.TheOwnersThisGateDoesNotRead_AreExactlyThisMany"/>:
+/// for those rows the criterion is still applied by a person.
+/// </para>
+/// </remarks>
+internal static class GateProvenanceAudit
+{
+    /// <summary>
+    /// Every test class this assembly declares, keyed the way
+    /// <see cref="Rows"/> keys them.
+    /// </summary>
+    /// <remarks>
+    /// <b>xunit is asked, rather than a name matched.</b> A test method is one
+    /// carrying an attribute ASSIGNABLE to <see cref="FactAttribute"/>, which is
+    /// the same question xunit's own discovery asks, so a fact spelled with a
+    /// subclassed attribute counts and a class not named <c>…Tests</c> counts.
+    /// <see cref="CustomFactFixture"/> is the input that separates that reading
+    /// from a name match, and without it the narrower reading finds every class
+    /// here and reverts green.
+    /// <para>
+    /// The inference is crossed against the runner rather than trusted:
+    /// <see cref="XunitDiscovery"/> runs xunit's own discovery over the same
+    /// assembly and
+    /// <c>GateProvenanceAuditTests.TheDerivation_FindsWhatXunitItselfDiscovers</c>
+    /// compares the two sets both ways, so a class the runner drops fails here
+    /// rather than leaving the run in silence.
+    /// </para>
+    /// <para>
+    /// Three shapes are REFUSED rather than answered, because for each of them
+    /// the class this reading would key the row by is not the class xunit runs
+    /// the test on: a fact-declaring class that is abstract, an open generic
+    /// one, and a class that INHERITS a fact without declaring one. None exists
+    /// in this tree, so the refusal is what keeps the reading honest on the day
+    /// one arrives instead of putting the row on the wrong name.
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<Type> TestClasses()
+    {
+        if (_testClasses is not null) return _testClasses;
+
+        const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic
+            | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic
+            | BindingFlags.Static | BindingFlags.Instance;
+
+        var found = new List<Type>();
+
+        foreach (var type in typeof(GateProvenanceAudit).Assembly.GetTypes())
+        {
+            var declares = type.GetMethods(Declared).Any(IsATest);
+
+            if (!declares)
+            {
+                if (type.GetMethods(Any).Any(IsATest))
+                {
+                    throw new InvalidOperationException(
+                        type.FullName + " inherits a test it does not declare. xunit runs that "
+                        + "test on this class, and this reading would key its row by the base. "
+                        + "Declare the fact here, or teach this reading which name to use.");
+                }
+
+                continue;
+            }
+
+            if (type.IsAbstract || type.IsGenericTypeDefinition)
+            {
+                throw new InvalidOperationException(
+                    type.FullName + " declares a test and is abstract or an open generic. xunit "
+                    + "runs such a test on the closed subclasses, so the population is those "
+                    + "subclasses and this reading would name the wrong class.");
+            }
+
+            found.Add(type);
+        }
+
+        return _testClasses = found.OrderBy(KeyOf, StringComparer.Ordinal).ToList();
+
+        static bool IsATest(MethodInfo method) =>
+            method.GetCustomAttributes(typeof(FactAttribute), inherit: true).Length > 0;
+    }
+
+    private static IReadOnlyList<Type>? _testClasses;
+
+    /// <summary>
+    /// A class's row key: its full name with this project's root namespace
+    /// removed, so a class in a sub-namespace keeps it.
+    /// </summary>
+    /// <remarks>
+    /// A class outside the root namespace throws rather than being keyed by a
+    /// name that reads like a class in it.
+    /// </remarks>
+    public static string KeyOf(Type type)
+    {
+        const string Root = "Trulic.Compiler.Tests.E2E.";
+        var name = type.FullName ?? type.Name;
+
+        return name.StartsWith(Root, StringComparison.Ordinal)
+            ? name[Root.Length..]
+            : throw new InvalidOperationException(
+                name + " is a test class outside this project's root namespace, so its row key "
+                + "would collide with a class inside it.");
+    }
+
+    /// <summary>
+    /// The test projects this audit does not read, and why.
+    /// </summary>
+    /// <remarks>
+    /// The scope is one project, and a scope stated only in prose is the shape
+    /// this table exists to refuse. So the projects are crossed against what the
+    /// repository declares as a test project, and each row names the gates of
+    /// the same kind that live there — the ones this audit therefore says
+    /// nothing about.
+    /// <c>GateProvenanceAuditTests.TheScope_AccountsForEveryTestProjectTheRepositoryDeclares</c>
+    /// holds both halves.
+    /// </remarks>
+    public static readonly IReadOnlyDictionary<string, OutsideScope> ProjectsOutsideTheScope =
+        new Dictionary<string, OutsideScope>(StringComparer.Ordinal)
+        {
+            ["Trulic.Compiler.Tests"] = new(
+                "the compiler's unit suite, and it holds the convergence gate for the binder's "
+                + "own traversals. That gate derives its axis from the emitters' IL, so it is "
+                + "the shape this audit would judge derived — unread here all the same",
+                ["BindingWalkConvergenceTests"]),
+            ["Trulic.Verification.Tests"] = new(
+                "the verification suite. It holds the corpus sweep asserting every corpus table "
+                + "still yields a verification condition, and the harness-altitude audit's own "
+                + "population lives against it",
+                ["TableSiteCoverageConvergenceTests"]),
+            ["Trulic.Analyzers.Tests"] = new(
+                "the analyzer package's suite. Nothing here has read it, so whether it carries a "
+                + "completeness claim is unknown rather than answered",
+                []),
+            ["Trulic.Cli.Tests"] = new(
+                "the CLI suite. Nothing here has read it",
+                []),
+            ["Trulic.Lsp.Tests"] = new(
+                "the language-server suite. Nothing here has read it",
+                []),
+            ["Trulic.Testing.Tests"] = new(
+                "the testing harness's own suite. Nothing here has read it",
+                []),
+        };
+
+    /// <summary>
+    /// One judged row for every test class this assembly declares.
+    /// </summary>
+    /// <remarks>
+    /// Keyed by <see cref="KeyOf"/> and asserted against
+    /// <see cref="TestClasses"/> in both directions, so a class arriving without
+    /// a row fails and a row naming no class fails too.
+    /// </remarks>
+    public static readonly IReadOnlyDictionary<string, Judged> Rows =
+        new Dictionary<string, Judged>(StringComparer.Ordinal)
+        {
+            ["AdrNumberingTests"] = new(
+                Derived, "CommittedAdrs_EachClaimTheirOwnNumber",
+                "the population is every Markdown file under docs/adr/, read from the directory",
+                Owner.Filling("docs/adr/")),
+            ["AliasChainCoercionE2ETests"] = new(
+                Unowned, "EveryPositionAndDepth_AnalysesCleanAndCompiles",
+                "the lowered-position axis is a short array inside Grid(). The positions that "
+                + "coerce belong to ExpressionEmitter.EmitCoerced and nothing asks it, so a "
+                + "fourth coercing position joins the emitter and never joins this grid"),
+            ["AliasChainDepthE2ETests"] = new(
+                NoClaim, "",
+                "one property over the chain lengths the defect was measured at"),
+            ["AliasChainForeignHopE2ETests"] = new(
+                NoClaim, "",
+                "two named fixtures for one defect, each asserting its own emitted text"),
+            ["AliasSubjectPatternE2ETests"] = new(
+                NoClaim, "",
+                "round-trip pins over named fixtures; each asserts the arm one spelling selects"),
+            ["AliasVisibilityGridTests"] = new(
+                Unowned, "EveryException_NamesACellTheGridGenerates",
+                "the axes live in AliasVisibilityGrid, and the only closure test asks that the "
+                + "exceptions are cells the grid generates — the one direction that cannot "
+                + "report an axis going short"),
+            ["AmbientZoneDenylistTests"] = new(
+                Unowned, "EveryRoute_IsRefusedByTheIlPredicate",
+                "the route list is written beside AmbientZone.IsRead rather than read from it, "
+                + "and that predicate's own arms are a set reflection can reach. A route the "
+                + "predicate answers can therefore be missing from the sweep, and the purity "
+                + "half is then not taken over it either"),
+            ["ArmBindingShadowE2ETests"] = new(
+                NoClaim, "",
+                "nineteen round-trip pins, each over its own fixture function"),
+            ["AstSpanInvariantTests"] = new(
+                Derived, "EveryParsedNode_HasAConsistentSpan",
+                "every node of every module under examples/ and stdlib/, walked from the parsed "
+                + "tree rather than from a list of node kinds",
+                Owner.Filling("examples/ and stdlib/")),
+            ["BadSamplesDiagnosticTests"] = new(
+                Derived, "NoOrphanedGoldens",
+                "the corpus comes from samples/bad/ and is crossed against samples/bad/expected/ "
+                + "in both directions",
+                Owner.Filling("samples/bad/ and samples/bad/expected/")),
+            ["BindingSpaceMatrixTests"] = new(
+                NoClaim, "",
+                "the class says it enumerates a product and writes that product as ten separate "
+                + "facts, so no test takes a population. The prose claims more than the "
+                + "assertions do, which is a different axis of the taxonomy"),
+            ["BooleanSubjectEmitTests"] = new(
+                NoClaim, "",
+                "two emit-backed twins for one annotation, each over its own program"),
+            ["BoundaryParserCoercionTests"] = new(
+                NoClaim, "",
+                "boundary-hardening cases, one input shape per test"),
+            ["BoundaryParserEquivalenceTests"] = new(
+                Unowned, "GeneratedParser_MatchesHandwrittenReference_AcrossCorpus",
+                "the class states an unqualified equivalence between the generated parser and a "
+                + "reference, and takes it over a corpus the class holds. An input absent from "
+                + "that corpus is an input the equivalence is unproven for, and nothing says so"),
+            ["BuiltInNameOwnershipEmitDifferentialTests"] = new(
+                NoClaim, "",
+                "two fixtures differing in one declaration, on the cell two predicates disagree "
+                + "about"),
+            ["CallArgumentCoercionE2ETests"] = new(
+                NoClaim, "",
+                "three round-trips over one call shape"),
+            ["CallSpellingResolutionTests"] = new(
+                Derived, "WhereBothOwnersClaimANode_TheEmittedCallNamesTheFunction",
+                "the population is every module under the committed source directories, read "
+                + "recursively from each of them, and the sweep refuses a run that parsed none",
+                Owner.Filling("the committed source directories")),
+            ["CalleeEmitsOwnershipTests"] = new(
+                Unowned, "OneEmittingFunctionNeverChangesASameNamedOne",
+                "Cells is the scope-relation axis between a callee and a same-named emitting "
+                + "collider, hand-kept, and nothing crosses it against the scope relations the "
+                + "callee-emits index can actually see"),
+            ["CapitalisedComponentPathTests"] = new(
+                NoClaim, "",
+                "one lowering pinned on one path spelling"),
+            ["CheckHostScopeTests"] = new(
+                Closed, "EveryBoundDeclarationKind_HasARejectionCell",
+                "the grid runs over a spelling table the class keeps, and this test compares its "
+                + "keys against the declaration kinds SymbolTable.Register's own IL dispatches. "
+                + "The host by claimed-name cross beside it is separate facts and claims "
+                + "nothing",
+                Owner.Resolving("Trulic.Compiler.Analysis.SymbolTable", "Register")),
+            ["CitationIntegrityTests"] = new(
+                Derived, "EveryCitedTestTypeExists",
+                "the claim reads TWO populations and git decides membership in both. "
+                + "TrackedFiles asks ls-files for the source half; AuthoredMarkdown resolves "
+                + "the prose half against TrackedMarkdown, so a file the walk finds and the "
+                + "repository does not have is not prose this gate reads. It was an extension "
+                + "list that decided INCLUSION for the source half, and a citation outside it "
+                + "could redden nothing; that list is deleted rather than lengthened. What the "
+                + "class still writes is a SUBTRACTION, and it does NOT stop at prose the "
+                + "repository fails to author: a dated record is authored, is tracked, carries "
+                + "citations today, and is excluded by name because a record of what was true "
+                + "on one day gets an excuse a live design surface does not. That is a stated "
+                + "decision a reader can disagree with, not an axis nobody answers. This row "
+                + "names ONE owner and the claim has two, which is this table's own limit and "
+                + "not a property of the class",
+                Owner.Resolving(
+                    "Trulic.Compiler.Tests.E2E.CitationIntegrityTests", "TrackedFiles")),
+            ["CivilConversionE2ETests"] = new(
+                NoClaim, "",
+                "conversion cases taken to execution, each naming its own zone and answer"),
+            ["CivilLiteralTextTests"] = new(
+                Unowned, "ATextNamingNoValue_IsRefusedAtEveryRoute",
+                "ValueNamingNames is the three built-in scalar names the rule judges, written "
+                + "beside ScalarLiteralTextRules rather than read from it. The text corpus below "
+                + "it is openly a sample and its residual is pinned, but the NAME axis is not"),
+            ["CivilTemporalArithmeticTests"] = new(
+                Unowned, "TheSilenceCorpus",
+                "the silence corpus is not written one case at a time. Its rows come from a "
+                + "cross of two arrays the source holds — the civil names against the ordering "
+                + "operators — and nothing crosses either against an owner. The names belong to "
+                + "the scalar vocabulary and the operators to the lexer, so a name or an "
+                + "operator this cross misses is an over-fire of an error the author cannot "
+                + "suppress, and no test can report it"),
+            ["CodeGenCompilationTests"] = new(
+                Derived, "MultiModule_FullExamplesCorpus_EmittedCode_Compiles",
+                "the whole examples/ directory is emitted as one compilation, so a module added "
+                + "there enters this gate with no edit",
+                Owner.Filling("examples/")),
+            ["CodeGenExecutionTests"] = new(
+                NoClaim, "",
+                "execution pins, one generated method per test"),
+            ["CodegenPathParityTests"] = new(
+                Derived, "Codegen_Is_Identical_Across_Paths",
+                "the corpus is the snapshot fixtures plus examples/ and stdlib/, read from those "
+                + "directories, and every module in it is driven through both emit paths",
+                Owner.Filling("the snapshot fixtures, examples/ and stdlib/")),
+            ["CodegenSnapshotCompilationTests"] = new(
+                Derived, "SnapshotFixture_EmittedCode_Compiles",
+                "the fixtures are read from the snapshot directory, so a new snapshot is "
+                + "compiled here without an edit",
+                Owner.Filling("the codegen snapshot directory")),
+            ["CollectionIntrinsicReceiverGridTests"] = new(
+                Closed, "Grid_CoversEveryListIntrinsic",
+                "the axes are hand-authored and the requirement is read from "
+                + "IntrinsicMemberCalls.All, with the exclusions taken from TemporalMembers "
+                + "rather than spelled here",
+                Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["CollectionMapIntrinsicsE2ETests"] = new(
+                NoClaim, "",
+                "one intrinsic per test, each asserting the value it returns"),
+            ["ConstructMatrixTests"] = new(
+                Unowned, "Matrix_MismatchesMatchCommittedBaseline",
+                "the axis values live in MatrixCells, hand-written, and the baseline turnstile "
+                + "holds the CELLS both ways while nothing holds the axis values. A spelling "
+                + "nobody thought of is absent from both sides"),
+            ["ContextualCapabilityThreadingTests"] = new(
+                Unowned, "EveryCapabilityRelationEmitsItsDeclaredResult",
+                "Cells is the capability-relation axis, hand-kept, and nothing crosses it "
+                + "against the relations FunctionEmitter can actually emit"),
+            ["CustomFactFixture"] = new(
+                NoClaim, "",
+                "the fixture that separates asking xunit from matching a name. Its one fact "
+                + "asserts its own shape"),
+            ["DecimalSemanticsE2ETests"] = new(
+                NoClaim, "",
+                "ratification pins for one equality model, each over its own emitted program"),
+            ["DocExampleCompilationTests"] = new(
+                NoClaim, "",
+                "two named onboarding documents, one InlineData row each"),
+            ["DocCommentOwnershipTests"] = new(
+                Derived, "EveryDocumentedMember_HasExactlyOneSummary",
+                "the population is every project src/Trulic.sln declares, and each project's "
+                + "documented members are read from the XML the compiler generated for it. "
+                + "Neither half is a list the class keeps: a project added to the solution is "
+                + "swept, and a member is judged by what its documentation ended up saying "
+                + "rather than by how its comment was written. The class asserts a built "
+                + "project with no doc file rather than skipping it, so the one accepted limit "
+                + "— a project not built at all — cannot pass as coverage",
+                Owner.Filling("src/Trulic.sln")),
+            ["DocSnippetGateTests"] = new(
+                Closed, "EveryRowKindAFunctionCarries_HasASpelledRow",
+                "the row spellings are hand-written and their keys are compared against "
+                + "RowBearingBlocks.Keywords, which reads the kinds a function declaration "
+                + "carries",
+                Owner.Crossing(
+                    "Trulic.Compiler.Tests.E2E.RowBearingBlocks", "Keywords",
+                    typeof(DocSnippetGateTests), "RowSpellings")),
+            ["DocsSnippetsCompilationTests"] = new(
+                Derived, "EveryDocTrulicSnippet_PassesCompileCheck",
+                "the snippets come from every Markdown file under docs/, and each flagged set is "
+                + "asserted against that population as an exact set rather than by containment",
+                Owner.Filling("docs/ and README.md")),
+            ["DocumentationGenerationTests"] = new(
+                Derived, "AllExamples_EmitJson_WithoutAnalysisErrors",
+                "the population is every module under examples/ and stdlib/, read from those "
+                + "directories and analysed as one set rather than named file by file. A "
+                + "directory that went missing fails loudly; one that went empty would not, "
+                + "which is a vacuity the read does not guard",
+                Owner.Filling("examples/ and stdlib/")),
+            ["DurationEmitRuleTests"] = new(
+                Unowned, "TheBoundaryParser_AcceptsExactlyWhatTheLiteralRuleAccepts",
+                "the claim is that the parser accepts EXACTLY what the rule accepts, taken over "
+                + "a text list the test holds. The population is every text, which no "
+                + "enumeration answers, and the class does not say so"),
+            ["EmitsContractTests"] = new(
+                NoClaim, "",
+                "three guarantees about the intents list, each round-tripped on its own program"),
+            ["EmitsOutcomeVerificationTests"] = new(
+                NoClaim, "",
+                "every verify row of ONE kitchen-sink fixture, with the row count pinned. That "
+                + "is a claim about the fixture, not about a population"),
+            ["EmittedCodeExecutionTests"] = new(
+                NoClaim, "",
+                "full-pipeline execution pins, one generated function per test"),
+            ["EmitterCoercionTableTests"] = new(
+                Closed, "CoercionTable_HasExactlyTheEnumeratedTargetShapes",
+                "the table is hand-written and its target shapes are compared against the "
+                + "target-type tests inside ExpressionEmitter.EmitCoerced, read from that file",
+                Owner.Filling("src/Trulic.Compiler/CodeGen/ExpressionEmitter.cs")),
+            ["EndToEndTests"] = new(
+                NoClaim, "",
+                "pipeline smoke pins over named modules"),
+            ["EnumAxisOwnershipTests"] = new(
+                Derived, "EveryAxisThisAssemblyDeclares_IsOwnedOrStatedUnowned",
+                "the sites come from every call in every method body every type in the built "
+                + "assembly declares, and the member vocabulary is closed against the BCL",
+                Owner.Resolving("Trulic.Compiler.Tests.E2E.EnumAxisSurface", "Reading")),
+            ["EqualityCompositionTests"] = new(
+                NoClaim, "",
+                "ratification pins for composed equality, one composite per test"),
+            ["ExampleBlockQualifierShadowingE2ETests"] = new(
+                NoClaim, "",
+                "both polarities of one defect, each on its own module"),
+            ["ExplicitTextProjectionTests"] = new(
+                StatedUnowned, "TextProjection_RendersTheSameTextInEveryCulture",
+                "the culture axis is hand-kept and the reason for each name is written at the "
+                + "declaration. No owner enumerates cultures, and the zone axis is crossed by CI "
+                + "rather than in process, which the class says"),
+            ["ExpressionEvaluationTests"] = new(
+                NoClaim, "",
+                "round-trip evaluation pins, one expression form per test"),
+            ["ExpressionKindTypingConvergenceTests"] = new(
+                Closed, "EveryExpressionKindTheEmitterLowers_IsTypedOrDeclinedWithAReason",
+                "the cells run over a kind table the class keeps, and this test crosses it "
+                + "against the kinds ExpressionEmitter.Emit's own IL lowers, so teaching the "
+                + "emitter a kind fails here until the resolver is taught it too",
+                Owner.Resolving("Trulic.Compiler.CodeGen.ExpressionEmitter", "Emit")),
+            ["ExpressionPositionMatchE2ETests"] = new(
+                NoClaim, "",
+                "one refusal and its legal twin"),
+            ["ExtensionReceiverCorrespondenceTests"] = new(
+                Derived, "Predicate_AgreesWithEveryEmittedSignature",
+                "the population is every function the examples, stdlib and snapshot corpora "
+                + "declare, and the two sides are the predicate and the emitted signature",
+                Owner.Filling("examples/, stdlib/ and the snapshot fixtures")),
+            ["ForeignModulePrefixE2ETests"] = new(
+                NoClaim, "",
+                "one defect and its legal twin, both executed"),
+            ["ForeignVariantPatternE2ETests"] = new(
+                NoClaim, "",
+                "the corrected module and the offending one, for one diagnostic"),
+            ["ForeignVariantValueE2ETests"] = new(
+                NoClaim, "",
+                "the corrected module and the offending one, for one diagnostic"),
+            ["FormatterIdempotenceTests"] = new(
+                Derived, "Format_IsIdempotent",
+                "every module under examples/ and stdlib/, read from those directories",
+                Owner.Filling("examples/ and stdlib/")),
+            ["GateProvenanceAuditTests"] = new(
+                Closed, "EveryTestClass_HasARowAndEveryRowNamesATestClass",
+                "this table's own gate, and the table is what every other assertion here runs "
+                + "over. This test crosses it against the test classes the built assembly "
+                + "declares, and that reading is itself crossed against xunit's own discovery",
+                Owner.Crossing(
+                    "Trulic.Compiler.Tests.E2E.GateProvenanceAudit", "TestClasses",
+                    typeof(GateProvenanceAudit), "Rows")),
+            ["GeneratedIngressNormalizationTests"] = new(
+                Unowned, "TheCorpus_ProducesEveryIngressShape",
+                "the completeness half is genuinely derived from the shipped corpus, and this "
+                + "one assertion is not: it compares the shape set against the strings that "
+                + "the reader's own Ingresses() produces, so both sides are the same reading"),
+            ["HarnessAltitudeAuditTests"] = new(
+                StatedUnowned, "EveryAnalysisEntryPoint_RunsTheAnalyzerItStandsFor",
+                "the row population is genuinely closed — the document's rows against a census "
+                + "of the verification suite, with the entry points reflected. A SECOND claim is "
+                + "not: the analysis signal every row carries is computed from three driver "
+                + "names the class keeps, and this test walks those three rather than asking "
+                + "what drives analysis. It reports a listed name gone stale and never a driver "
+                + "unlisted, and the class writes that down beside the names"),
+            ["HiddenBaseUnionChainE2ETests"] = new(
+                NoClaim, "",
+                "one module shape, and what it does downstream"),
+            ["HostInstantAcceptanceTests"] = new(
+                Derived, "EmittedSupportClass_CallsNothingThatReadsTheMachineZone",
+                "the calls come from the emitted support class's own IL, and the host-kind axis "
+                + "from DateTimeKind, which the BCL owns",
+                Owner.Resolving("Trulic.Compiler.Tests.E2E.IlProbe", "DeclaredMethodsDeep")),
+            ["HostInstantEmitRuleTests"] = new(
+                Unowned, "InstantLiteral_IsRefusedInEveryCoercedPosition",
+                "the coerced-position axis is a table the class holds. The positions that coerce "
+                + "belong to the emitter, which nothing here asks — the same axis and the same "
+                + "gap as AliasChainCoercionE2ETests"),
+            ["IfRejectPreconditionE2ETests"] = new(
+                Derived, "Analyzer_IsSilent_OnCanonicalExamplesAndStdlib",
+                "the silence sweep reads every module under the corpus directories rather than "
+                + "naming files",
+                Owner.Filling("examples/ and stdlib/")),
+            ["ImportQualifierShadowingE2ETests"] = new(
+                NoClaim, "",
+                "over-stripping cases, each pinned by emitted text, build and behaviour"),
+            ["ImportSpellingE2ETests"] = new(
+                Unowned, "EverySpellingOfAnImport_AnalysesCleanAndCompiles",
+                "the axes are all hand-kept. The import spellings a language reference section "
+                + "defines and the positions each resolver sees are both nameable populations, "
+                + "and neither is crossed, so a fourth spelling never joins the grid"),
+            ["IndexRegistryConvergenceTests"] = new(
+                Unowned, "EveryIndexField_IsRegistered",
+                "the claim rests on two hand-kept axes and only one is crossed. The registry is "
+                + "crossed against the fields the audited passes declare, and the AUDITED PASSES "
+                + "are two types the class names. That owner adds no pass of its own — it "
+                + "answers about members already listed — so a pass that builds an index and is "
+                + "not named here is outside the claim rather than inside and unregistered"),
+            ["InvariantSweepTests"] = new(
+                Closed, "DeclarationKindAxis_CoversEveryTypeDeclaringAstKind",
+                "the sweep runs over a fixture table the class keeps, and this test crosses that "
+                + "table and its exclusions against the AST's own declaration types in both "
+                + "directions. Each family's cell count is asserted against the product of its "
+                + "axis lengths",
+                Owner.Resolving("Trulic.Compiler.Tests.E2E.InvariantSweep.SweepAxes", "AstDeclarationTypes")),
+            ["LiteralPatternTypingGridTests"] = new(
+                Unowned, "ClassifiedExactlyWhenTheSubjectCompiles",
+                "the literal axis is crossed against LiteralKind. The SUBJECT axis is not: the "
+                + "vocabulary cells hand the policy the names this class wrote and read its "
+                + "answers back, so a built-in name in neither the axis nor its exclusion list "
+                + "is outside the biconditional rather than inside and failing it. The class "
+                + "says the list cannot drift from the policy's, and nothing holds that"),
+            ["ManifestClaimDescriptorE2ETests"] = new(
+                NoClaim, "",
+                "one fixture read back through reflection"),
+            ["ManifestImportClosureE2ETests"] = new(
+                NoClaim, "",
+                "one module pair, compiled whole"),
+            ["MatchArmDropExecutionTests"] = new(
+                NoClaim, "",
+                "both directions of one annotation's consequence, executed"),
+            ["MatchGuardSemanticsE2ETests"] = new(
+                NoClaim, "",
+                "two guarantees, each on its own program"),
+            ["ModulePathQualifiedCallE2ETests"] = new(
+                NoClaim, "",
+                "one qualified spelling, its control and its silence case"),
+            ["MutationBlindSpotMapTests"] = new(
+                Closed, "MapsOperatorCatalog_IsExactlyTheMutationOpMembers",
+                "the map's covered blocks are kept in its document, and each is compared as an "
+                + "exact set against its owner — the operator catalog by reflection, the scope "
+                + "from the config, the triggers and matrix from the workflows",
+                Owner.Resolving("Trulic.Compiler.Analysis.Mutation.MutationOp", "ToString")),
+            ["NestedArmPayloadMatchE2ETests"] = new(
+                NoClaim, "",
+                "round-trip pins over fixtures chosen so a wrong re-binding changes the answer"),
+            ["NestedCalleeKindGridTests"] = new(
+                Closed, "EveryKindTheSharedWalkDescendsInto_IsCrossedOrReasoned",
+                "the cells are hand-written and the kinds are read from AstWalk.Children's own "
+                + "IL, with every uncrossed kind carrying a reason",
+                Owner.Resolving("Trulic.Compiler.Analysis.AstWalk", "Children")),
+            ["OperandTypeGridTests"] = new(
+                Closed, "EverySiteTheSlotOwnerWalks_IsCoveredByAPosition",
+                "the grid runs over position and feed tables the class keeps, and this test "
+                + "crosses the positions against the slot owner's own walk read from IL. The "
+                + "name axis is the built-in vocabulary filtered by the scalar ABI, and each "
+                + "family's size is asserted",
+                Owner.Resolving("Trulic.Compiler.Analysis.NumericNarrowingAnalyzer", "Analyze")),
+            ["OutputValidationInventoryTests"] = new(
+                StatedUnowned, "EveryProducer_IsNamedByARowOrReachedByOneThatIs",
+                "the population is bounded by the producer suffixes a shipped type declares, and "
+                + "no further. Output surface has no owner to ask, and the inventory's own "
+                + "§ \"What holds this file\" states that limit where a reader meets it"),
+            ["OwnerReadingTests"] = new(
+                NoClaim, "",
+                "each fact names one reading and the answer it gives. The fixture below them is a "
+                + "sample of the shapes a reading meets and no test asserts it is all of them: a "
+                + "shape absent from it costs a DECLINE, which the gate that asked turns into a "
+                + "failure naming the member, not a wrong name"),
+            ["PatternTemplatesTests"] = new(
+                Derived, "PatternTemplate_CompilesWithoutAnyDiagnostics",
+                "the templates are read from patterns/, so a new template is gated on the day it "
+                + "is committed",
+                Owner.Filling("patterns/")),
+            ["ProbeCorpusTests"] = new(
+                Derived, "Probe_MatchesCommittedClassification",
+                "the probes are read from src/Trulic.Compiler.Tests.E2E/probes/ and each is "
+                + "classified against its committed expected.txt in both directions",
+                Owner.Filling("src/Trulic.Compiler.Tests.E2E/probes/")),
+            ["ProjectionHandlerPatternE2ETests"] = new(
+                NoClaim, "",
+                "round-trip pins over one snapshot fixture"),
+            ["ProofSurfaceNarrowingE2ETests"] = new(
+                NoClaim, "",
+                "the specification surfaces one rule reaches, written out one at a time"),
+            ["ProseSeverityClaimTests"] = new(
+                Derived, "TheHarvestedClaims_AreExactlyTheProseThisTreeCarries",
+                "the claim side comes from the tracked Markdown and the declared side from the "
+                + "shipping projects' syntax trees, with every decline counted against a census "
+                + "git takes",
+                Owner.Filling("the Markdown this repository tracks")),
+            ["QualifiedCallHeadConvergenceTests"] = new(
+                Closed, "TheHeadKinds_AreExactlyTheDeclarationKindsAModuleCanHold",
+                "the fixtures run over a head table the class keeps, and this test compares its "
+                + "keys as an exact set against the declaration kinds the parser produces, plus "
+                + "the two heads that are not declarations",
+                Owner.Resolving("Trulic.Compiler.Syntax.Parsing.Parser", "ParseDeclaration")),
+            ["QualifiedHeadSilenceE2ETests"] = new(
+                Unowned, "LegalQualifiedHeads_ProduceNoDiagnostics",
+                "the corpus carries one legal head from every source the resolver consults, and "
+                + "the sources are a set QualifiedCallHeadConvergenceTests derives. Nothing "
+                + "crosses this corpus against it, so a source it misses is an unswept "
+                + "over-fire of a non-overridable error"),
+            ["QualifiedRejectingCallE2ETests"] = new(
+                Unowned, "EveryCallSpelling_EmitsCompilableCSharp",
+                "the import forms and the hosts are hand-kept. A call spelling reaches emit "
+                + "through the rewriter and through the author's own qualifier, and neither "
+                + "route is asked what spellings it can produce"),
+            ["QualifiedVariantReferenceE2ETests"] = new(
+                Unowned, "QualifiedVariantReference_EmittedCode_Compiles",
+                "the qualifier axis is the import spellings plus the bare form, held as a table "
+                + "here. It is the same axis ImportSpellingE2ETests holds, and neither crosses "
+                + "it against what the resolvers accept"),
+            ["QualifierDepthGridTests"] = new(
+                StatedUnowned, "EveryCell_EmitsAndCompiles",
+                "the spellings are hand-kept, and the class names the sub-cube it covers and the "
+                + "combination it does not — depth three or more behind an explicit alias, which "
+                + "cannot be written"),
+            ["ReceiverParenthesisationTests"] = new(
+                Derived, "EveryExpressionKind_IsClassifiedAsAReceiver",
+                "the axis is every non-abstract AstNode subtype the compiler assembly declares "
+                + "whose name ends Expr, read by reflection, and the class's representative "
+                + "table is crossed against it — so a kind added to the language fails here "
+                + "rather than defaulting to whichever branch the emitter happens to take. The "
+                + "sibling claim then reads the emitted C# back with the host parser, which is "
+                + "a second source rather than the emitter's own answer",
+                Owner.Resolving("Trulic.Compiler.CodeGen.ExpressionEmitter", "ReceiverStaysBare")),
+            ["ReaderSurfaceTests"] = new(
+                Closed, "TheUnpinnedReaders_AreExactlyTheseAndNoMore",
+                "the unpinned readers are a table the class keeps, and this test crosses it in "
+                + "both directions against the readers derived from the shape a disposition "
+                + "table has, over the built assembly",
+                Owner.Resolving("Trulic.Compiler.Tests.E2E.WorkflowReaderSurface", "Readers")),
+            ["RowInputTextGateTests"] = new(
+                Derived, "EveryRowKindAFunctionCarries_IsGated",
+                "the row kinds are reflected off the function declaration rather than named, and "
+                + "a derivation returning fewer than three fails before the sweep runs",
+                Owner.Resolving("Trulic.Compiler.Ast.FunctionDecl", "VerifyBlocks")),
+            ["Runtime.CalendarShiftLawTests"] = new(
+                StatedUnowned, "EverySpanBetweenTwoLabels_TakesTheFirstToTheSecondsDay",
+                "the swept domain is hand-chosen and the class says what it spans — a leap year "
+                + "and its neighbours, so 29 February is an ordinary member. No owner "
+                + "enumerates labels"),
+            ["Runtime.ZoneProbeBracketTests"] = new(
+                Derived, "EveryZoneInTheRelease_ContributesRowsToTheSweeps",
+                "the population is every zone in the bundled release, and the data half of the "
+                + "bracket argument is measured against the release that ships",
+                Owner.Resolving("Trulic.Runtime.Tzdb.ZoneDatabase", "Ids")),
+            ["Runtime.ZoneRoundTripLawTests"] = new(
+                Derived, "AnOrdinaryLabel_ReadsBackAsItself_InEveryZone",
+                "the law is measured over the whole bundled release rather than over sampled "
+                + "zones",
+                Owner.Resolving("Trulic.Runtime.Tzdb.ZoneDatabase", "Ids")),
+            ["SameNamedUnionIdentityE2ETests"] = new(
+                NoClaim, "",
+                "one module shape in which two same-named unions are reachable"),
+            ["ScalarEqualityAnalyzerTests"] = new(
+                Derived, "EqualityAccepts_IsIdentityOfBaseNamesOnly",
+                "the pair axis is every pair of ScalarSlotFit.GovernedNames, crossed against the "
+                + "owner's own answer. The refusal and silence cases beside it are InlineData "
+                + "rows and make no claim of their own",
+                Owner.Resolving("Trulic.Compiler.Analysis.ScalarSlotFit", "GovernedNames")),
+            ["ScalarSlotFitTests"] = new(
+                Closed, "TheWrittenSlotTable_IsExactlyWhatTheFitOwnerAccepts",
+                "the written pair table is compared against ScalarSlotFit.AcceptedPairs, and the "
+                + "numeric names against the slots a whole-number constant target-types to",
+                Owner.Resolving("Trulic.Compiler.Analysis.ScalarSlotFit", "AcceptedPairs")),
+            ["ShadowedAliasTerminalE2ETests"] = new(
+                NoClaim, "",
+                "one module shape, with the hazard executed on the fixture that emits"),
+            ["SiblingCallManifestE2ETests"] = new(
+                NoClaim, "",
+                "manifest round-trips over named fixtures, each asserting its row's outcome"),
+            ["StdlibEncodingErrorPayloadTests"] = new(
+                NoClaim, "",
+                "one payload per failure branch, plus a sweep over that function's own inputs"),
+            ["StringSemanticsE2ETests"] = new(
+                NoClaim, "",
+                "round-trip pins for the string model, one operation per test"),
+            ["SwitchFallThroughGateTests"] = new(
+                Derived, "CorpusModule_HasNoGuardedArmLeftToCloseAMatch",
+                "the corpus modules are read from their directories, so the claim that no "
+                + "shipped match needs a guard to close it covers whatever is committed",
+                Owner.Filling("examples/ and stdlib/")),
+            ["TargetTypeResolutionMatrixTests"] = new(
+                Unowned, "TypeShapeAxis_IsADefendedEnumeration",
+                "every axis is asserted against a second copy of itself — a string "
+                + "array compared against the array the grid crosses, both written in this file. "
+                + "The prose calls the axis defended, which is a false statement about what the "
+                + "assertion's silence means"),
+            ["TemporalArithmeticGridTests"] = new(
+                Unowned, "Cell_IsEitherDocumentedAndClean_OrRefusedInTrulicVocabulary",
+                "the type axis is derived from the scalar ABI and the feed axis is crossed "
+                + "against the sibling grid, but the OPERATOR axis is a table the class holds. "
+                + "The operators the language has belong to the lexer, which nothing here asks, "
+                + "so an operator it misses is a temporal combination the grid never refuses"),
+            ["TemporalMemberTableTests"] = new(
+                Closed, "TheExpectations_CoverTheTableExactly",
+                "the expectations are hand-written and compared as an exact set against "
+                + "TemporalMembers.All, so a row added there is executed here with no edit",
+                Owner.Resolving("Trulic.Compiler.Analysis.TemporalMembers", "All")),
+            ["TimeTypeSetTests"] = new(
+                Closed, "EveryNamedDeclarationKind_HasAFixtureOrAStatedReason",
+                "the declaration kinds come from the AST and are crossed against the fixtures "
+                + "and the stated reasons in both directions",
+                Owner.Resolving("Trulic.Compiler.Ast.ModuleDecl", "Declarations")),
+            ["TransitionFieldPathTests"] = new(
+                Unowned, "EveryFieldPathPositionReachesSelf",
+                "Positions is the axis the fix turns on — where a field path appears — and it is "
+                + "hand-kept. The positions a transition body can hold belong to the self "
+                + "rewrite's own walk, which nothing here asks"),
+            ["UfcsEmitTargetE2ETests"] = new(
+                NoClaim, "",
+                "four emit sites, each pinned by emitted text and by execution"),
+            ["UnfalsifiableSurfaceTaxonomyTests"] = new(
+                Closed, "EveryTestingDocument_IsTheHomeOfExactlyOneAxis",
+                "the axis table is kept in the taxonomy, and this test crosses its homes against "
+                + "the docs/testing/ directory in both directions. Every sentence counting axes "
+                + "is found in the prose rather than listed",
+                Owner.Filling("docs/testing/")),
+            ["UnionPayloadDestructuringE2ETests"] = new(
+                NoClaim, "",
+                "round-trip pins over one snapshot fixture"),
+            ["ValueMatchExhaustivenessE2ETests"] = new(
+                NoClaim, "",
+                "the pipeline tier for two diagnostics, one program per claim"),
+            ["VariantOwnershipRatchetTests"] = new(
+                Unowned, "VariantIndexBuilders_AreExactlyTheAllowListedSites",
+                "the allow list is crossed against a textual sweep, and the sweep's own "
+                + "population is four project paths the class holds. Other shipping projects "
+                + "are outside it, so a re-derivation added in one of those is unfrozen and "
+                + "nothing says which projects are unread"),
+            ["VariantValueLetTypingE2ETests"] = new(
+                NoClaim, "",
+                "round-trip pins for one typing route, with its silence cases"),
+            ["VerifyPredicateEmitGridTests"] = new(
+                StatedUnowned, "ASubjectKind_LowersEveryPredicateForm",
+                "the subject-kind and predicate-form axes are enums this assembly declares, each "
+                + "carrying the reason nothing outside answers for its members; the verify "
+                + "context axis is closed against the specification-root owner"),
+            ["WithExpressionTargetTypingE2ETests"] = new(
+                NoClaim, "",
+                "two shapes that did not compile, each asserted by building"),
+            ["WorkflowCrashDumpTests"] = new(
+                Unowned, "TheReaderNamesNoSupplierOutsideThatType",
+                "the gate that exists to stop a hand-written supplier population iterates a "
+                + "hand-written member list. Every other population this class "
+                + "holds is derived, and this one is the reading that says the derivation has "
+                + "the whole set"),
+            ["WorkflowDraftGateTests"] = new(
+                Derived, "EverySelectedClass_PinsItsOwnMembership",
+                "the selected classes are crossed between the committed filter and the "
+                + "assembly, and every key the workflows declare is read or dismissed by name",
+                Owner.Resolving("Trulic.Compiler.Tests.E2E.DraftProofJob", "SelectedTypes")),
+            ["WorkflowMutationHonestyTests"] = new(
+                StatedUnowned, "TheCross_CoversEveryCombinationOfItsAxes",
+                "the fault-mode axes are enums this assembly declares, each carrying the reason "
+                + "nothing outside answers for its members, and the cross's exact size is "
+                + "asserted so a value arriving cannot be absorbed"),
+            ["WorkflowMutationThresholdTests"] = new(
+                Derived, "TheScoreDoesNotGate_IsStillTrueOfTheWorkflow",
+                "the arguments come from the scheduled run's own expanded command line and the "
+                + "reading refuses any flag outside the permitted set, so an unknown flag fails "
+                + "by name instead of being credited",
+                Owner.Filling(".github/workflows/mutation.yml")),
+            ["ZoneDataProvenanceTests"] = new(
+                Derived, "TheRuntime_ReachesNoHostZoneData",
+                "the calls come from every method the runtime assembly declares, read from IL, "
+                + "and the sweep is kept honest by a method that does read the machine zone",
+                Owner.Resolving("Trulic.Runtime.TrulicList", "Of")),
+            ["ZoneProjectionE2ETests"] = new(
+                NoClaim, "",
+                "projection and component cases taken to execution, one per test"),
+            ["ZoneSurfaceRefusalTests"] = new(
+                Unowned, "TheDeclarationAxis_ReadsTheSwitchThatBindsATypeName",
+                "the binder is asked, and it is asked about a module the class wrote. The kinds "
+                + "it recognises are read from one hand-written fixture, so the owner adds no "
+                + "kind of its own and a declaration kind absent from that fixture is outside "
+                + "the claim rather than inside and uncovered. The AST answers this question, "
+                + "and InvariantSweepTests asks it that way in this same assembly"),
+        };
+}

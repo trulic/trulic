@@ -30,6 +30,12 @@
       <_Parameter1>VerificationExecutionOutputDirectory</_Parameter1>
       <_Parameter2>$(MSBuildThisFileDirectory)..\Trulic.Verification.Execution\bin\$(Configuration)\$(TargetFramework)</_Parameter2>
     </AssemblyAttribute>
+    <!-- Z3PackageAcquisitionTests drives the real nuget.config and the real
+         acquisition target, which live above src/. -->
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TrulicRepositoryRoot</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)..\..</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
   <ItemGroup>
     <!-- The canonical VerificationResult schema, read from the test bin via

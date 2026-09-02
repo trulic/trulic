@@ -27,17 +27,15 @@ public static class BlockReturnSemantics
     /// The set is the complete statement enumeration of the AST
     /// (<c>Statements.cs</c>) minus <see cref="ExprStatement"/>, which is
     /// transparent — it wraps an expression and stays expression-emittable.
-    /// It previously listed only <see cref="Block"/> /
-    /// <see cref="ReturnStatement"/> / <see cref="RejectStatement"/>, so a
-    /// TRAILING match whose arms were all <c>if</c> statements was classified
-    /// expression-shaped and <c>EmitBlock</c> emitted a switch EXPRESSION over
-    /// them — at which point <c>ExpressionEmitter.Emit</c> threw
-    /// "cannot lower IfStatement as a C# expression" and codegen died on a
-    /// program that had passed <c>compile check</c> (Copilot review, PR #624
-    /// round 8; the gap pre-dates that PR). A mid-block statement match was
+    /// A list short of a statement kind classifies a
+    /// TRAILING match whose arms are all that kind as
+    /// expression-shaped, and <c>EmitBlock</c> emits a switch EXPRESSION over
+    /// them — at which point <c>ExpressionEmitter.Emit</c> throws
+    /// "cannot lower IfStatement as a C# expression" and codegen dies on a
+    /// program that passed <c>compile check</c>. A mid-block statement match is
     /// unaffected, because <c>EmitStatement</c> routes an
     /// <c>ExprStatement(MatchExpr)</c> to the statement lowering regardless of
-    /// this predicate — which is why the defect only ever surfaced in trailing
+    /// this predicate — which is why the defect only surfaces in trailing
     /// position.
     /// </para>
     /// <para>
@@ -63,8 +61,7 @@ public static class BlockReturnSemantics
     /// <summary>
     /// Every EXPRESSION this block returns — the full enumeration behind
     /// <see cref="TrailingExpressionReturns"/>, in exact parity with the
-    /// emitter's block lowering (PR #624 review, round 3: sampling this set
-    /// one statement kind at a time missed the if-statement branches):
+    /// emitter's block lowering:
     /// <list type="bullet">
     ///   <item>the block's own trailing expression, when it returns
     ///   (<c>EmitBlock</c> wraps it in <c>return …;</c>);</item>

@@ -137,7 +137,7 @@ public class ForeignVariantPatternE2ETests
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
         Assert.Equal(16, diag.Location.Line);
 
-        // 2. …and this is what the author used to be shown instead: a raw
+        // 2. …and this is what the author would be shown without it: a raw
         // Roslyn pattern-type error over generated C#. Pinning it here is what
         // makes the diagnostic a REPLACEMENT rather than an addition — if
         // codegen ever started accepting this shape, the premise of the rule

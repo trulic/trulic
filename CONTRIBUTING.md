@@ -35,6 +35,14 @@ The compiler lives in `src/` with these projects:
 dotnet build src/Trulic.sln
 ```
 
+The first build in a clean tree fetches `Microsoft.Z3` from the upstream GitHub
+release into `artifacts/z3-feed/`, because nuget.org carries no build of it past
+4.12.2 ([ADR-0031](docs/adr/0031-solver-package-from-the-upstream-release.md)).
+It needs `github.com`, it downloads tens of MiB once, and it checks the file
+against a pinned SHA-256. Later builds reuse the file. To move the pin, change the version
+in `src/Directory.Packages.props` and the checksum in `src/Z3Acquisition.targets`
+together; a stale checksum stops the next restore.
+
 ## Running Tests
 
 By default, run one project at a time:
@@ -155,10 +163,10 @@ to `Trulic.Compiler` mutated by the fast unit suite):
 ```bash
 dotnet tool restore
 
-# Mutate only files changed vs main — minutes, what PR CI runs:
+# Mutate only files changed vs main — minutes:
 dotnet stryker --since:origin/main
 
-# Full project against the unit suite — the weekly baseline:
+# Full project against the unit suite — the sweep the scheduled baseline shards:
 dotnet stryker
 
 # Iterate on one area while writing assertions:
@@ -190,13 +198,15 @@ can't-happen defensive guard, by annotating the site with a justified
 `// Stryker disable once <mutator> : <reason>` comment so the score reflects
 real gaps rather than unreachable branches.
 
-CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml) as a
-**scheduled** job — there is deliberately no per-PR or per-merge
-run, since a non-blocking sweep on every push only spends Actions minutes without
-gating anything. Run a changed-files sweep locally instead
-(`dotnet stryker --since:origin/main`, above).
+CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml).
+Which triggers fire it, and the cadence its schedule sets, are derived from that
+workflow into [the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md)'s
+`derived:stryker-triggers` and `derived:stryker-schedule` blocks, and the
+workflow's own header comment carries the decision behind that set and its
+reason. None of it is restated here. What follows for you is the changed-files
+sweep above: run it yourself (`dotnet stryker --since:origin/main`).
 
-An aggregation job runs **weekly** (and on `workflow_dispatch`): the full project
+An aggregation job runs on that schedule: the full project
 against the unit suite, but **sharded by source subtree** (a matrix), because a
 single full-project job does not fit GitHub's hard 6h job limit. It sums the
 per-shard reports into one project-wide baseline score and, when the run
@@ -210,7 +220,7 @@ before its number reaches the badge, and what the badge does and does not claim
 once it is there, is stated once in
 [the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md), whose
 fault modes are derived from the workflow and whose publish rule is held by
-`MutationWorkflowHonestyTests`.
+`WorkflowMutationHonestyTests`.
 
 In that table, **targets are aspirational** — the `break` gate is `0` and the
 decision below is that it stays there, so they are not enforced; they mark where
@@ -226,9 +236,23 @@ many-core machine.
 The `thresholds.break` gate is `0`, and the decision is that it stays there:
 the **run** may fail and does, the score may not, and there is no threshold.
 [The unfalsifiable-surface taxonomy](docs/testing/unfalsifiable-surface-taxonomy.md)
-records that answer and the reason, and holds it against this repository's two
-Stryker command surfaces. The full unit-suite
-sweep scores **~64%** as of June 2026 (the documented baseline to beat).
+records that answer and the reason, and holds it against this repository's
+Stryker command surfaces. What the full unit-suite sweep currently scores is the
+README badge, which the aggregation job re-takes. What that number does and
+does not claim is the sentence beside the badge, which the blind-spot map
+owns in its `derived:badge-sentence` block; `MutationBlindSpotMapTests` holds the
+README's copy identical to that block, and holds the names the sentence states —
+the mutated project and the suites judging it — as an exact set against
+`stryker-config.json`.
+
+This file holds none of it. The only things a gate reads out of this file are
+tokens it can resolve: cited `*Tests` type names, `probes/` paths, numbered `§`
+references, and a `TRULICNNNN` code beside a severity word. No claim stated in
+prose here is read at all, so a sentence that was never true is exactly as
+invisible as one that went stale — which is why the paragraphs above cite the
+badge and the derived blocks instead of restating them.
+`CitationIntegrityTests.EveryRuleIsStatedVerbatimInOnePlaceOnly` is skipped
+pending #829 and is the record of what would hold the rest.
 
 ## Doc-Emitter Golden Tests
 

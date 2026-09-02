@@ -14,10 +14,10 @@ namespace Trulic.Verification.Tests;
 /// <para>The unit corpus in <c>ModuleVcGeneratorTests</c> calls
 /// <c>TrulicParser.Parse</c> only — no semantic analysis, no binder scope from
 /// a real declaration, no codegen — so every fixture there is a hand-typed AST
-/// with the subject conveniently at function-parameter level. Two soundness
-/// defects lived entirely in the gap that harness leaves (#601 review), and
-/// neither was observable from it. These tests close it: they are the only
-/// place the claim is exercised the way a user meets it.</para>
+/// with the subject conveniently at function-parameter level. A soundness
+/// defect can live entirely in the gap that harness leaves, unobservable from
+/// it. These tests close it: they are the only place the claim is exercised
+/// the way a user meets it.</para>
 ///
 /// <para>The shapes here matter for a second reason. <c>TransitionAnalyzer</c>'s
 /// own match collector has no <c>LambdaExpr</c> case while

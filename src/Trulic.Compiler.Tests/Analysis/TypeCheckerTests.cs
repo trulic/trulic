@@ -336,7 +336,7 @@ public class TypeCheckerTests
 
     // =========================================================================
     // Built-in error scoping — the built-in error ExternFault is valid in a
-    // rejects clause; DivisionError is no longer a built-in (ADR-0009 / #355)
+    // rejects clause; DivisionError is not a built-in (ADR-0009 / #355)
     // =========================================================================
 
     [Fact]
@@ -917,9 +917,9 @@ public class TypeCheckerTests
     [Fact]
     public void Function_CallReachedThroughIfExpr_IsAnalyzedForRejection()
     {
-        // #468 (follow-up): the call-graph walk must reach every expression
-        // form. A rejecter reached only through an if-expression branch
-        // `if (x > 0) Risky(x) else 0` previously escaped TRULIC2027.
+        // #468: the call-graph walk must reach every expression form,
+        // including a rejecter reached only through an if-expression branch
+        // `if (x > 0) Risky(x) else 0`.
         var error = MakeError("OrderError",
             new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
 
@@ -1078,8 +1078,8 @@ public class TypeCheckerTests
     [Fact]
     public void Shape_WithDuplicateFieldName_DoesNotCrashTraitConformance()
     {
-        // Regression: fields.ToDictionary used to throw on duplicate names,
-        // terminating semantic analysis instead of reporting diagnostics.
+        // Duplicate field names must surface as diagnostics rather than a
+        // ToDictionary throw that terminates semantic analysis.
         var trait = MakeTrait("Identifiable", MakeField("Id", "Uuid"));
         var shape = MakeShapeWithTraits("Order",
             [TypeRef.Simple("Identifiable")],
@@ -1246,7 +1246,7 @@ public class TypeCheckerTests
     public void TraitField_AliasMapped_TypeMismatch_ProducesTRULIC2005()
     {
         // The implement block maps the trait field to an existing shape field of
-        // the wrong type — existence used to be the only check.
+        // the wrong type.
         var diagnostics = CheckParsed("""
             module Test.Traits
             trait Billable {

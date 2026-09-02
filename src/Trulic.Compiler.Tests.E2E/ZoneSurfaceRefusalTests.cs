@@ -207,7 +207,7 @@ public class ZoneSurfaceRefusalTests
 
     /// <summary>
     /// The WHOLE intrinsic vocabulary, crossed against both zone spellings and
-    /// carried to Roslyn (#795 round 6).
+    /// carried to Roslyn.
     /// <para>
     /// The exemption reads
     /// <see cref="IntrinsicMemberCalls.UniversalProjectionNames"/>, which

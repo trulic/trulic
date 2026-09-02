@@ -7,8 +7,8 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Sweeps the <c>probes/</c> corpus — verbatim repro modules captured from
-/// adversarial review rounds (#615) — and classifies each probe against the
+/// Sweeps the <c>probes/</c> corpus — verbatim repro modules, one defect
+/// each (#615) — and classifies each probe against the
 /// core invariant <em>"if <c>compile check</c> passes, the emitted C#
 /// compiles"</em>. The classification is asserted against the probe's
 /// committed <c>expected.txt</c> <b>exactly, in both directions</b>
@@ -19,7 +19,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class ProbeCorpusTests : IDisposable
 {
-    private static string ProbesDir => Path.Combine(GoldenFile.RepoRoot(), "probes");
+    private static string ProbesDir =>
+        Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes");
 
     // Fixtures this class writes live under one root per test. xUnit disposes
     // the instance after the test method returns, and after a failure too. A
@@ -45,9 +46,9 @@ public class ProbeCorpusTests : IDisposable
     [Fact]
     public void ProbeIndex_MatchesCommittedList()
     {
-        // Pins probe IDENTITIES, not a count (Codex review, PR #623): a
+        // Pins probe IDENTITIES, not a count: a
         // count-only floor lets a probe be deleted once the corpus grows past
-        // it, silently dropping the regression it pinned. Removing a probe now
+        // it, silently dropping the regression it pinned. Removing a probe
         // requires regenerating this golden — a reviewable act, allowed per
         // probes/README.md only when the construct leaves the language.
         var actual = string.Join("\n",
@@ -826,7 +827,7 @@ internal static class ProbeProgramRoots
 /// refusing Trulic diagnostic that must be among the errors (a bare
 /// <c>rejected</c> would be satisfiable by any error); <c>invariant-violation</c>
 /// MUST pin its Roslyn failure fingerprint — the exact sorted distinct CS ids
-/// (Codex review, PR #623) — so a probe whose bug is fixed but which a
+/// — so a probe whose bug is fixed but which a
 /// different codegen regression re-breaks drifts visibly instead of staying
 /// green under the same status word; <c>clean</c> takes no codes.
 /// </summary>
@@ -895,7 +896,7 @@ internal sealed record ProbeManifest(
             case "rejected":
                 // Exactly one pinned code: a bare 'rejected' would be
                 // satisfiable by ANY semantic error, so removing the intended
-                // diagnostic could not drift (Codex review, PR #623). The
+                // diagnostic could not drift. The
                 // pinned code is contains-matched — NOT exact-set like the
                 // Roslyn fingerprint — because the diagnostic SET on an
                 // invalid program legitimately grows as other analyzers
@@ -971,7 +972,7 @@ internal static class InvariantClassifier
     public static InvariantOutcome ClassifySources(IReadOnlyList<(string Name, string Source)> sources)
     {
         // Zero sources would analyse an empty set and compile an empty
-        // assembly — a vacuous "clean" (Codex review, PR #623): a probe whose
+        // assembly — a vacuous "clean": a probe whose
         // .trulic files were deleted (but whose directory survives in the
         // index) must fail loudly, not classify as clean.
         Assert.True(sources.Count > 0,
@@ -1017,7 +1018,7 @@ internal static class InvariantClassifier
                 warningCodes);
         }
 
-        // Emit through the canonical project pipeline (Codex review, PR #623):
+        // Emit through the canonical project pipeline:
         // production compiles CodeGenPipeline.EmitProject output — domain code
         // AND verification manifests, with project-wide ordering and hint
         // names — so classifying against CSharpEmitter alone would let a
@@ -1041,7 +1042,7 @@ internal static class InvariantClassifier
         var detail = string.Join(Environment.NewLine,
             roslynErrors.Take(10).Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}"));
         // The violation carries its failure identity — the sorted distinct
-        // Roslyn IDs (Codex review, PR #623) — so a baselined broken cell whose
+        // Roslyn IDs — so a baselined broken cell whose
         // failure MODE changes (original defect fixed, a different regression
         // introduced) drifts visibly instead of staying green under the same
         // status word. IDs, not full messages: spans and wording churn.

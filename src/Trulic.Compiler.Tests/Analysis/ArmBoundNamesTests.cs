@@ -12,8 +12,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// (<c>ExpressionTypes.ArmBoundNames</c>) and the scope it produces. Both
 /// consumers ride on it — <see cref="BoundSites"/> shadow-dropping and the
 /// emit-time <c>MatchBindingShadowRenamer</c> — so an under-reported binder
-/// is a silent wrong-narrowing in one and uncompilable C# in the other
-/// (#596 review round 4).
+/// is a silent wrong-narrowing in one and uncompilable C# in the other.
 /// <para>
 /// Asserted as WHOLE SEQUENCES, in source order: the order is load-bearing
 /// (it decides which occurrence of a repeated name is authoritative), so a
@@ -86,9 +85,9 @@ public class ArmBoundNamesTests
     [Fact]
     public void NestedPositionalBinder_IsRead()
     {
-        // Round 4: a reader that stopped at the top level missed this, so the
-        // emitter left the binder un-renamed (CS0136) and shadow-dropping
-        // kept a guard the arm had rebound.
+        // A reader that stops at the top level misses this: the emitter
+        // leaves the binder un-renamed (CS0136) and shadow-dropping keeps a
+        // guard the arm has rebound.
         Assert.Equal(["r"], BoundNames("Holds(One(r))"));
     }
 

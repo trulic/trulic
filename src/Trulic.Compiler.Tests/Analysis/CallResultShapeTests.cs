@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// A call denotes the shape the EMITTER gives it, not the return type the author
-/// wrote (#602 review round 19).
+/// wrote.
 /// <para>
 /// This is the one place in this area where asserting on
 /// <c>MatchExpr.SubjectIsBoolean</c> is the right instrument rather than the
@@ -111,13 +111,13 @@ public class CallResultShapeTests
         """;
 
     /// <summary>
-    /// A same-named function in another module answers for ITSELF (#602 review
-    /// round 26). The callee-emits index was keyed by simple name and ORed
-    /// across the project, so <c>Lib.Read</c> — in a module <c>App</c> does not
-    /// import — made <c>App.Read</c> look like it wraps.
+    /// A same-named function in another module answers for ITSELF. A
+    /// callee-emits index keyed by simple name and ORed across the project
+    /// lets <c>Lib.Read</c> — in a module <c>App</c> does not import — make
+    /// <c>App.Read</c> look like it wraps.
     /// <para>
-    /// Here the consequence is the arm count, the same instrument rounds 20 and
-    /// 23 used, and it moves in the SAFE direction: the subject stops being
+    /// Here the consequence is the arm count, the same instrument as the
+    /// wrapper sweep, and it moves in the SAFE direction: the subject stops being
     /// Boolean, so a dead arm survives rather than a live one dying. That is why
     /// this cell alone is not the pin — <c>CalleeEmitsOwnershipTests</c> carries
     /// the same defect on a match with NO wildcard, where the emitter appends
@@ -240,8 +240,7 @@ public class CallResultShapeTests
 
     /// <summary>
     /// A payload variant construction is not a call, so its type is the union —
-    /// never the return type of a function that shares the final segment
-    /// (#602 review round 23).
+    /// never the return type of a function that shares the final segment.
     /// <para>
     /// This is the same instrument as the wrapper sweep and for the same reason:
     /// a literal pattern against a `Status` is not type-checked (#642), so the
@@ -286,7 +285,7 @@ public class CallResultShapeTests
     }
 
     /// <summary>
-    /// The same rule at qualifier DEPTH 2 (#602 review round 24). The domain is
+    /// The same rule at qualifier DEPTH 2. The domain is
     /// named by the segment before the variant; reading the first segment finds
     /// the module qualifier and falls through to the visible `Ready`.
     /// </summary>
@@ -382,15 +381,14 @@ public class CallResultShapeTests
 
     /// <summary>
     /// Every wrapper `FunctionEmitter.BuildReturnType` can produce, crossed
-    /// against what `CallResultType` reports (#602 review round 20).
+    /// against what `CallResultType` reports.
     /// <para>
-    /// Round 19 handled `Result&lt;T, E&gt;` and left `DomainOutcome&lt;T&gt;`
-    /// "declined" — implemented as RETURNING THE DECLARED TYPE ANYWAY. That is
-    /// not a decline; it is a positive claim wearing a decline's name, and it is
-    /// strictly worse than the CS8510 the widening was fixing: the annotation is
+    /// A "decline" on `DomainOutcome&lt;T&gt;` implemented as RETURNING THE
+    /// DECLARED TYPE ANYWAY is not a decline; it is a positive claim wearing a
+    /// decline's name, and it is strictly worse than a CS8510: the annotation is
     /// set, the match closes on the literal pair, and a live wildcard is dropped
-    /// from the emitted switch AND flagged dead by TRULIC2049 — round 4's defect
-    /// arriving by a different route, on a program that compiles.
+    /// from the emitted switch AND flagged dead by TRULIC2049, on a program that
+    /// compiles.
     /// </para>
     /// <para>
     /// The arm COUNT is the instrument, not a diagnostic: a literal pattern
@@ -507,12 +505,12 @@ public class CallResultShapeTests
                 {{ThreeArms}}
                 }
                 """),
-            // Round 21: the transitive edge is spelled UFCS. `IntentInferrer`
+            // The transitive edge is spelled UFCS. `IntentInferrer`
             // runs BEFORE the rewrite lowers `n.Inner()` to `Inner(n)`, so a
-            // call-graph reader that only sees bare identifiers answered
-            // "does not emit" here and "emits" when the emitter re-ran it on the
-            // lowered tree — the rewriter annotated Boolean and the emitter
-            // wrapped. Round 14's rule, in a mechanism that did not inherit it.
+            // call-graph reader that only sees bare identifiers answers
+            // "does not emit" here and "emits" when the emitter re-runs it on
+            // the lowered tree — the rewriter annotating Boolean while the
+            // emitter wraps.
             ["emits transitively through UFCS"] = new("DomainOutcome<T>", false, $$"""
                 module App
 
@@ -607,8 +605,8 @@ public class CallResultShapeTests
                 }
                 """, Function: "Caller"),
 
-            // The route round 19's widening opened: a contextual callee reaches
-            // the resolver at all now, so it reaches this hazard too.
+            // A contextual callee reaches the resolver, so it reaches this
+            // hazard too.
             ["contextual that emits"] = new("DomainOutcome<T>", false, $$"""
                 module App
 
@@ -652,8 +650,8 @@ public class CallResultShapeTests
         // …and the claim is checked against what the EMITTER actually produced,
         // not just against the table. The two run the same inference on
         // different trees — the rewriter's before lowering, the emitter's after
-        // — and round 21 was exactly that pair disagreeing. Asserting the
-        // annotation alone could not see it; asserting the emitted signature
+        // — and that pair can disagree. Asserting the
+        // annotation alone cannot see it; asserting the emitted signature
         // beside it makes the agreement the property under test.
         var emittedSignature = EmittedSignatureOf(cell.Source, cell.Function);
         var expected = cell.Emitted

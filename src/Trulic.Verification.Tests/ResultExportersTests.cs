@@ -58,9 +58,10 @@ public class ResultExportersTests
     [Fact]
     public void Trx_Summary_Counters_Match_Per_Test_Outcomes()
     {
-        // Regression: previously the per-test outcome marked Refused as
-        // Failed, but the summary counted Refused as notExecuted — TRX
-        // was internally inconsistent and broke CI builds on refusals.
+        // The per-test outcome and the summary must agree on Refused:
+        // marking it Failed per test while counting it notExecuted in the
+        // summary leaves the TRX internally inconsistent and breaks CI
+        // builds on refusals.
         var trx = TrxExporter.ToTrx(SampleResults);
         var doc = XDocument.Parse(trx);
         var ns = doc.Root!.Name.Namespace;

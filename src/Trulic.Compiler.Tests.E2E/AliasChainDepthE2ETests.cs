@@ -9,39 +9,26 @@ using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// #592 review round 19. <c>AliasUnwrapDepth</c> was cycle-detected and
-/// UNBOUNDED; unifying it onto <c>VariantDomains.ResolveThroughAliases</c>
-/// imported that walk's 32-hop cap, and past the cap an ACYCLIC chain truncated
-/// silently — the union stopped resolving, the arms emitted unqualified, and the
-/// subject was unwrapped anyway.
+/// Alias unwrapping has no hop cap. An ACYCLIC chain of any length resolves its
+/// union, emits its arms qualified, and unwraps its subject; a chain that
+/// truncated silently past a cap would pass <c>compile check</c> and emit C#
+/// that does not compile, which is the exact invariant this suite exists to
+/// protect.
 /// <para>
-/// Measured at the regressed head, through <c>EmitProject</c> → Roslyn:
-/// </para>
-/// <list type="table">
-///   <item><term>2 and 32 hops</term><description>analysis clean, Roslyn
-///   <c>CS1503</c></description></item>
-///   <item><term>33 and 40 hops</term><description>analysis clean, Roslyn
-///   <c>CS0103</c> AND <c>CS1503</c></description></item>
-/// </list>
-/// <para>
-/// The <c>CS1503</c> was the two-hop construction limit (#630): C# does not
-/// chain user-defined implicit conversions, so the verify manifest could not
-/// build the subject. Closed from both ends: <c>EmitCoerced</c> writes the
-/// chain's hops out at the coercing positions (#645) — an alias chain over a
-/// UNION is the same relation as one over a primitive — and each alias struct
-/// now emits one conversion per deeper chain type (owner-walked, #641), so the
-/// id set is EMPTY at every length. The <c>CS0103</c> was the regression — a
-/// program that passed
-/// <c>compile check</c> and emitted C# that does not compile, which is the exact
-/// invariant this suite exists to protect. A depth limit is defensible; silently
-/// miscompiling past it is not, so the cap is gone and termination rests on
-/// cycle detection, which halts on every input because each step adds a new
-/// <c>(name, scope)</c> pair drawn from finitely many declarations.
+/// C# does not chain user-defined implicit conversions, so the verify manifest
+/// cannot build the subject on its own (#630). Closed from both ends:
+/// <c>EmitCoerced</c> writes the chain's hops out at the coercing positions —
+/// an alias chain over a UNION is the same relation as one over a primitive —
+/// and each alias struct emits one conversion per deeper chain type
+/// (owner-walked), so the Roslyn id set is EMPTY at every length. A depth
+/// limit is defensible; silently miscompiling past it is not, so termination
+/// rests on cycle detection, which halts on every input because each step adds
+/// a new <c>(name, scope)</c> pair drawn from finitely many declarations.
 /// </para>
 /// <para>
 /// This suite asserts the PROPERTY rather than a boundary: chain length does not
-/// change the answer. A boundary test would follow the constant, which is how
-/// the old cap tests stayed green through this regression.
+/// change the answer. A boundary test would follow the constant and stay green
+/// through exactly this miscompile.
 /// </para>
 /// </summary>
 public class AliasChainDepthE2ETests

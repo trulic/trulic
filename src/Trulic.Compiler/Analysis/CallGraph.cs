@@ -6,12 +6,11 @@ namespace Trulic.Compiler.Analysis;
 /// A shared, cross-module directed call graph keyed on fully-qualified
 /// function names (<c>"Module.Function"</c>), with edges pointing from caller
 /// to callee. Consolidates the graph construction, AST call-target extraction,
-/// and import-aware callee resolution that were previously inlined in
-/// <see cref="RecursionAnalyzer"/>, so every reachability analysis
+/// and import-aware callee resolution, so every reachability analysis
 /// (recursion-cycle detection, extern-taint propagation) builds on one
 /// traversal and one resolver instead of a bespoke copy each.
 /// <para>
-/// Unlike the old per-analysis graph, <c>extern</c> declarations are kept as
+/// <c>extern</c> declarations are kept as
 /// <em>sink nodes</em>: they are registered (and recorded in
 /// <see cref="ExternNodes"/>) so a call can resolve to them, but they have no
 /// outgoing edges because they have no body the spec can see through. A sink

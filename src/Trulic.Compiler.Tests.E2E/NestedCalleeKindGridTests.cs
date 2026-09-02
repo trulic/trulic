@@ -12,9 +12,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// The emits inference decides a function's <b>emitted signature</b> and the
 /// intent its manifest and facade advertise. It answers that by walking the
-/// body for call targets, and that walk used to be a switch of its own which
-/// fell off its end for seven node kinds — so an emitting callee nested in any
-/// of them left the caller UNWRAPPED (#602 review round 27).
+/// body for call targets, and a walk that falls off its end for a node kind
+/// leaves a caller whose emitting callee is nested in that kind UNWRAPPED.
 /// <para>
 /// The instrument is the emitted signature, not <c>emit → Roslyn</c>: a caller
 /// that genuinely inherits an emit edge does not compile at all today, in EVERY
@@ -213,9 +212,8 @@ public class NestedCalleeKindGridTests
     /// <c>Children</c>: a bare variant pattern `Ready(v) =&gt;` parses as a
     /// <see cref="CallExpr"/> over `Ready`, textually identical to a call. A
     /// walk that descends into pattern positions reports an edge to the
-    /// same-named emitting FUNCTION and wraps a function that emits nothing —
-    /// round 23's defect arriving through the traversal instead of the
-    /// classifier. Measured: with <c>Children</c>, `Classify` emits
+    /// same-named emitting FUNCTION and wraps a function that emits nothing.
+    /// Measured: with <c>Children</c>, `Classify` emits
     /// <c>DomainOutcome&lt;long&gt;</c>; the program compiles clean either way,
     /// so the signature is again the only instrument.
     /// </summary>

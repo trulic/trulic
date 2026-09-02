@@ -15,16 +15,16 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// <c>docs/language-reference.md</c> §"Qualified names" gives an import three
 /// spellings: the <c>as</c> alias when one is written, the module path's last
-/// segment, and the full dotted path. Writing an alias used to unbind the other
-/// two. The analyzer then saw no reference at all, and the emitter left the
-/// qualifier as the author wrote it — so <c>compile check</c> passed and the
-/// emitted C# named something that is never emitted (#714 review).
+/// segment, and the full dotted path. If writing an alias unbound the other
+/// two, the analyzer would see no reference at all, and the emitter would leave
+/// the qualifier as the author wrote it — so <c>compile check</c> would pass
+/// and the emitted C# would name something that is never emitted.
 /// </para>
 /// <para>
 /// Five axes, all derived: import form, written spelling, the POSITION the
 /// qualifier appears in, WHICH head a module-wide binder carries, and whether
 /// the consumer's namespace encloses the library's. Each position reaches a
-/// different resolver, and each was broken on its own. Clean is the default —
+/// different resolver. Clean is the default —
 /// every cell must analyse clean AND compile under Roslyn — and
 /// <see cref="KnownDeclines"/> lists the whole of the exception.
 /// </para>

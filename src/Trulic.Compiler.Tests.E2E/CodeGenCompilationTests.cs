@@ -236,10 +236,10 @@ public class CodeGenCompilationTests
 
     /// <summary>
     /// Every rounding-mode keyword the parser accepts must emit C# that
-    /// compiles. Three modes (HalfDown, Truncate, Away) previously emitted a
-    /// `/* Mode */` comment in place of the rounding argument and never
-    /// compiled; this exercises all seven through the full pipeline, in both
-    /// the Decimal (`to N`) and Integer (`to 0`) result shapes.
+    /// compiles; a mode emitted as a `/* Mode */` comment in place of the
+    /// rounding argument never compiles. This exercises all seven through the
+    /// full pipeline, in both the Decimal (`to N`) and Integer (`to 0`) result
+    /// shapes.
     /// </summary>
     [Fact]
     public void DecoratedDivision_AllRoundingModes_Compile()
@@ -376,9 +376,9 @@ public class CodeGenCompilationTests
     // #495: a same-line `with { … }` on a transition arrow is the transition's
     // update clause. It must emit compilable C# (the qualified target variant plus
     // the field update applied to the shape, not to the union variant), matching
-    // the next-line form. Before the fix the target parsed as a WithExpr and the
-    // emitter produced `self with { Status = Submitted with { … } }` — CS0103 on
-    // an unqualified `Submitted` and a field update on the wrong subject.
+    // the next-line form. A target parsed as a WithExpr has the emitter produce
+    // `self with { Status = Submitted with { … } }` — CS0103 on an unqualified
+    // `Submitted` and a field update on the wrong subject.
     [Fact]
     public void TransitionArrow_SameLineWith_EmitsCompilableCSharp()
     {
@@ -412,9 +412,9 @@ public class CodeGenCompilationTests
 
     // #495: the same-line with-update must be visible to ContractValidator so the
     // TRULIC3001 happy-path obligation fires (the transition has with-update logic
-    // but no verify). Before the fix the update folded into the target as a
-    // WithExpr, `WithUpdates` stayed empty, and a line break silently disabled the
-    // enforcement gate.
+    // but no verify). An update folded into the target as a WithExpr leaves
+    // `WithUpdates` empty, and a line break silently disables the enforcement
+    // gate.
     [Fact]
     public void TransitionArrow_SameLineWith_TriggersHappyPathObligation()
     {
@@ -1372,9 +1372,8 @@ public class CodeGenCompilationTests
     /// <summary>
     /// Emits every module of a multi-module example set together (so
     /// cross-module function and type references are resolved against the
-    /// real declaring modules) and feeds the combined output to Roslyn. This
-    /// is the coverage <see cref="CodeGenCompilationTests"/> previously
-    /// lacked — every other case here compiles a single module standalone.
+    /// real declaring modules) and feeds the combined output to Roslyn. Every
+    /// other case here compiles a single module standalone.
     /// </summary>
     private static void AssertExampleSetCompiles(string targetFile, params string[] dependencyFiles)
     {

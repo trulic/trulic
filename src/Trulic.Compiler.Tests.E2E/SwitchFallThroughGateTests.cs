@@ -127,10 +127,10 @@ public class SwitchFallThroughGateTests
     }
 
     /// <summary>
-    /// The statement-shaped half of the same claim. Copilot's review of #598
-    /// suggested a statement-shaped match falls through rather than throwing;
-    /// it does not — <c>EmitMatchStatement</c> synthesises a <c>default:</c>
-    /// label throwing the same exception. Pinned so that stays true, and so the
+    /// The statement-shaped half of the same claim. A statement-shaped match
+    /// does not fall through: <c>EmitMatchStatement</c> synthesises a
+    /// <c>default:</c> label throwing the same exception. Pinned so that stays
+    /// true, and so the
     /// two lowerings cannot drift apart.
     /// </summary>
     [Fact]
@@ -165,14 +165,14 @@ public class SwitchFallThroughGateTests
     /// <summary>
     /// The fix the diagnostic asks for — an unguarded catch-all after the
     /// guarded arm — removes the throwing fallback entirely and, round-tripped
-    /// through Roslyn, returns the catch-all's value for exactly the input that
-    /// used to crash. Emit → compile → execute, not a substring assertion about
+    /// through Roslyn, returns the catch-all's value for exactly the input the
+    /// fallback throws on. Emit → compile → execute, not a substring assertion about
     /// the source text.
     /// </summary>
     [Theory]
     [InlineData(true, true, 1L)]    // first arm
     [InlineData(false, true, 0L)]   // guard holds
-    [InlineData(false, false, 2L)]  // guard vetoed — this input used to throw
+    [InlineData(false, false, 2L)]  // guard vetoed — the fallback's input
     public void UnguardedCatchAll_AfterGuardedArm_ExecutesInsteadOfThrowing(bool n, bool p, long expected)
     {
         const string source = """
@@ -211,17 +211,14 @@ public class SwitchFallThroughGateTests
             .Select(e => e.SourceText.ReplaceLineEndings("\n")));
 
     /// <summary>
-    /// The class of test that was missing, and the only kind that would have
-    /// caught the round-2 false negative (#598 review): emit → Roslyn → EXECUTE,
-    /// asserting the actual runtime behaviour rather than a diagnostic count.
+    /// The only kind of test that catches a false negative here: emit → Roslyn
+    /// → EXECUTE, asserting the actual runtime behaviour rather than a
+    /// diagnostic count.
     /// <para>
-    /// This shape WAS the documented residual gap, and this test asserted the
-    /// runtime throw with no diagnostic behind it. #603 closed it: the subject is
-    /// a call whose callee declares its return type, so the binder types it and
-    /// TRULIC2097 fires. The test is kept and INVERTED rather than deleted —
-    /// both tiers still run, so the diagnostic is pinned to the exact runtime
-    /// defect it claims (the same program still throws when emitted past the
-    /// error), not merely to a count.
+    /// The subject is a call whose callee declares its return type, so the
+    /// binder types it and TRULIC2097 fires (#603). Both tiers run, so the
+    /// diagnostic is pinned to the exact runtime defect it claims (the same
+    /// program throws when emitted past the error), not merely to a count.
     /// </para>
     /// </summary>
     [Fact]

@@ -393,7 +393,7 @@ internal static class MatchBindingShadowRenamer
                     // A row's columns lower to ONE C# tuple pattern, so all of
                     // its patterns share a single declaration space — two
                     // columns binding the same name are a repeat exactly as
-                    // two slots of one pattern are (#596 review round 4).
+                    // two slots of one pattern are.
                     var patterns = BindDeclarationSpace(
                         row.Patterns, guard: null, row.Result, bound, rowBound, rowRenames, counter);
                     rows.Add(row with
@@ -628,8 +628,8 @@ internal static class MatchBindingShadowRenamer
     // nothing is shadowed at the match itself. Lambda parameters are
     // deliberately NOT collision causes in this direction: C# permits a
     // lambda parameter to shadow an enclosing pattern variable or local
-    // (verified empirically under this repo's LangVersion in the #625
-    // review round 2), so `Circle(r) when xs.any(r => r > 0)` is emittable
+    // (verified empirically under this repo's LangVersion), so
+    // `Circle(r) when xs.any(r => r > 0)` is emittable
     // verbatim. The reverse direction — an arm binder INSIDE a lambda body
     // re-using the lambda's parameter — is still CS0136 and is handled by
     // the walk claiming the parameter in `bound`.

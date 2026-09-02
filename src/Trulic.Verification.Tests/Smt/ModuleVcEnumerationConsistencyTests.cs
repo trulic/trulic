@@ -166,7 +166,7 @@ shape Account {
     [Fact]
     public void CollectSubjects_NullBaseTypeName_DoesNotThrow_EnumeratesBackground()
     {
-        // #311 review: a null base-type name (a malformed TypeRef reaching the
+        // A null base-type name (a malformed TypeRef reaching the
         // enumerator) must not throw — ResolveBaseTypeName would fault on a null
         // dictionary key, and CollectSubjects runs UNGUARDED on the async
         // discharge lane. It falls to the conservative Background sort instead.
@@ -187,7 +187,7 @@ shape Account {
     [Fact]
     public void CollectSubjects_ObservesCancellation()
     {
-        // #311 review: enumeration runs under the driver lock, so a superseded
+        // Enumeration runs under the driver lock, so a superseded
         // background cycle must be able to bail during CollectSubjects too.
         using var cts = new System.Threading.CancellationTokenSource();
         cts.Cancel();
@@ -200,7 +200,7 @@ shape Account {
     [Fact]
     public void RefusedDischarge_OverBackgroundSubject_KeepsEnumeratedTier()
     {
-        // #311 review: RefusedResult / EncoderErrorResult must carry the
+        // RefusedResult / EncoderErrorResult must carry the
         // subject's enumerated tier, not a hardcoded Fast. A String refined
         // alias is enumerated Background (uninterpreted sort); a check the
         // encoder refuses (`value / 2` over that sort) must still discharge at

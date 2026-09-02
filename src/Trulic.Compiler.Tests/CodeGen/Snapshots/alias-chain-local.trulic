@@ -9,7 +9,7 @@ module Snapshot.AliasChainLocal
 // LOCAL, so each conversion must be spelled BARE — no `global::` anywhere.
 // A substring assertion could not carry that claim, and the extra operator
 // per hop is exactly the drift a Contains-shaped pin would miss, so the whole
-// emitted text is the assertion here (round 4).
+// emitted text is the assertion here.
 
 union Status {
     Draft

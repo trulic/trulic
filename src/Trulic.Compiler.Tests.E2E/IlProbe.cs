@@ -165,6 +165,111 @@ internal static class IlProbe
     }
 
     /// <summary>
+    /// The types a method loads with <c>ldtoken</c> — what <c>typeof(T)</c>
+    /// compiles to. Reading the operand answers WHICH type an assertion is
+    /// about, where the method's name only answers that one was mentioned.
+    /// </summary>
+    public static HashSet<Type> LoadedTypeTokens(MethodBase method)
+    {
+        var types = new HashSet<Type>();
+
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { return types; }
+        if (il.Length == 0) return types;
+
+        var module = method.Module;
+        var typeArgs = method.DeclaringType?.IsGenericType == true
+            ? method.DeclaringType.GetGenericArguments() : null;
+        var methodArgs = method.IsGenericMethodDefinition ? method.GetGenericArguments() : null;
+
+        foreach (var (opcode, operand) in WalkIl(il))
+        {
+            if (opcode != OpCodes.Ldtoken) continue;
+            try { types.Add(module.ResolveType(operand, typeArgs, methodArgs)); }
+            catch (ArgumentException) { }
+        }
+
+        return types;
+    }
+
+    /// <summary>
+    /// Every string a method loads with <c>ldstr</c>. What a reader NAMES is a
+    /// fact about its IL; a table saying which names it reads is a claim about
+    /// that fact, and this is the side that can contradict it.
+    /// </summary>
+    public static HashSet<string> LoadedStrings(MethodBase method)
+    {
+        var loaded = new HashSet<string>(StringComparer.Ordinal);
+
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { return loaded; }
+        if (il.Length == 0) return loaded;
+
+        foreach (var (opcode, operand) in WalkIl(il))
+        {
+            if (opcode != OpCodes.Ldstr) continue;
+            try { loaded.Add(method.Module.ResolveString(operand)); }
+            catch (ArgumentException) { }
+        }
+
+        return loaded;
+    }
+
+    /// <summary>
+    /// The literal string handed to each call of a named method: for every
+    /// <c>call</c> whose target carries <paramref name="callee"/>, the
+    /// <c>ldstr</c> most recently loaded before it, paired with that name.
+    /// </summary>
+    /// <remarks>
+    /// The literal must be the IMMEDIATELY preceding instruction, not merely the
+    /// most recent one. A call whose key came from a field or a local then
+    /// yields a null argument rather than whichever string happened to precede
+    /// it — the difference between "this call names that key" and "some earlier
+    /// line did". A caller that credits only non-null pairs and refuses the rest
+    /// cannot be fooled by moving a key into a constant.
+    /// </remarks>
+    public static IEnumerable<(string Callee, string? Argument)> LiteralArgumentsToCalls(
+        MethodBase method, Func<MethodBase, bool> callee)
+    {
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { yield break; }
+        if (il.Length == 0) yield break;
+
+        var module = method.Module;
+        var typeArgs = method.DeclaringType?.IsGenericType == true
+            ? method.DeclaringType.GetGenericArguments() : null;
+        var methodArgs = method.IsGenericMethodDefinition ? method.GetGenericArguments() : null;
+        string? last = null;
+
+        foreach (var (opcode, operand) in WalkIl(il))
+        {
+            if (opcode == OpCodes.Ldstr)
+            {
+                try { last = module.ResolveString(operand); }
+                catch (ArgumentException) { last = null; }
+                continue;
+            }
+
+            var precededByLiteral = last;
+            last = null;
+
+            if (opcode != OpCodes.Call && opcode != OpCodes.Callvirt) continue;
+
+            MethodBase? target;
+            try { target = module.ResolveMethod(operand, typeArgs, methodArgs); }
+            catch (ArgumentException) { continue; }
+
+            if (target is not null && callee(target))
+            {
+                yield return (target.Name, precededByLiteral);
+            }
+        }
+    }
+
+    /// <summary>
     /// Every method declared by a type, including the compiler-generated nested
     /// types that hold iterator state machines and lambda display classes.
     /// </summary>
@@ -210,6 +315,17 @@ internal static class IlProbe
     }
 
     /// <summary>
+    /// One instruction: where it starts, what it is, its metadata token where it
+    /// carries one, and its local or argument index where it names one.
+    /// </summary>
+    /// <remarks>
+    /// The offset is what a portable PDB's sequence points are keyed by, so a
+    /// gate that reports WHERE it found something needs it; the variable index
+    /// is what makes a load followable to the store that filled it.
+    /// </remarks>
+    public readonly record struct Instruction(int Offset, OpCode Op, int Token, int Variable);
+
+    /// <summary>
     /// Minimal but sound IL walk: each instruction's opcode and (for
     /// 4-byte-token instructions) its operand token, skipping every operand by
     /// the exact width the runtime's <see cref="OpCode"/> metadata reports so a
@@ -217,20 +333,82 @@ internal static class IlProbe
     /// </summary>
     public static IEnumerable<(OpCode Op, int Token)> WalkIl(byte[] il)
     {
+        foreach (var instruction in Instructions(il)) yield return (instruction.Op, instruction.Token);
+    }
+
+    /// <summary>The same walk, keeping each instruction's offset and variable index.</summary>
+    public static IEnumerable<Instruction> Instructions(byte[] il)
+    {
         var pos = 0;
         while (pos < il.Length)
         {
+            var offset = pos;
             OpCode op;
             var first = il[pos++];
             op = first == 0xFE ? TwoByteOps[il[pos++]] : OneByteOps[first];
 
             var operandToken = 0;
+            var variable = ShortFormVariable(op);
             var size = OperandSize(op.OperandType, il, pos);
+
             if (size == 4 && Emits4ByteToken(op.OperandType))
+            {
                 operandToken = BitConverter.ToInt32(il, pos);
+            }
+            else if (op.OperandType == OperandType.ShortInlineVar)
+            {
+                variable = il[pos];
+            }
+            else if (op.OperandType == OperandType.InlineVar)
+            {
+                variable = BitConverter.ToUInt16(il, pos);
+            }
+
             pos += size;
-            yield return (op, operandToken);
+            yield return new Instruction(offset, op, operandToken, variable);
         }
+    }
+
+    /// <summary>
+    /// The index a numbered short form carries in its own name — <c>ldloc.2</c>
+    /// names slot two — or -1 where the opcode names no variable.
+    /// </summary>
+    /// <remarks>
+    /// Read off the name rather than tabulated, so the numbered forms of a
+    /// family this does not know about are still answered.
+    /// </remarks>
+    private static int ShortFormVariable(OpCode op)
+    {
+        var name = op.Name ?? string.Empty;
+
+        if (!name.StartsWith("ldloc.", StringComparison.Ordinal)
+            && !name.StartsWith("stloc.", StringComparison.Ordinal)
+            && !name.StartsWith("ldarg.", StringComparison.Ordinal)
+            && !name.StartsWith("starg.", StringComparison.Ordinal)
+            && !name.StartsWith("ldarga.", StringComparison.Ordinal)
+            && !name.StartsWith("ldloca.", StringComparison.Ordinal))
+        {
+            return -1;
+        }
+
+        return int.TryParse(name[(name.LastIndexOf('.') + 1)..], out var index) ? index : -1;
+    }
+
+    /// <summary>
+    /// An opcode's family: its name with the numbered or short-form suffix the
+    /// CLR spells an encoding with removed, so <c>ldloc.0</c>, <c>ldloc.s</c>
+    /// and <c>ldloc</c> are one answer rather than three rows in a table.
+    /// </summary>
+    public static string Family(OpCode op)
+    {
+        var name = op.Name ?? string.Empty;
+        var dot = name.LastIndexOf('.');
+
+        if (dot < 0) return name;
+
+        var suffix = name[(dot + 1)..];
+
+        return suffix == "s" || int.TryParse(suffix, out _) ? name[..dot] : name;
     }
 
     private static bool Emits4ByteToken(OperandType t) => t is

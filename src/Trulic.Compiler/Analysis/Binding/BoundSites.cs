@@ -17,10 +17,10 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// object: <c>SelfFieldNormalizer.Normalize</c> RECONSTRUCTS the tree for any
 /// root mentioning <c>self</c> (transition arrows, shape / entity
 /// <c>Validate</c>), so the caller's node is a stale parallel graph. Any
-/// reference-identity comparison against it silently never matches — which is
-/// exactly what happened to a consumer excluding a site's own subtree from a
-/// containment query (#601 review): the exclusion never fired and the consumer
-/// refused every site in that whole root class, silently and systematically.
+/// reference-identity comparison against it silently never matches: a consumer
+/// excluding a site's own subtree from a containment query that way never
+/// fires the exclusion and refuses every site in that whole root class,
+/// silently and systematically.
 /// </para>
 /// <para>
 /// <see cref="Binders"/> is the SYNTACTIC name set in scope AT this position.
@@ -29,8 +29,7 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// It answers "is this name bound HERE". <see cref="BoundSites.BindersUnder"/> answers "is
 /// this name bound ANYWHERE under the root", which is wider. A sibling match
 /// arm binds a name the other arm cannot see, so the two answers differ. A
-/// consumer whose declining branch makes a positive claim must read this one
-/// (#795 round 6).
+/// consumer whose declining branch makes a positive claim must read this one.
 /// </para></summary>
 internal readonly record struct BoundSite(
     AstNode Node,
@@ -67,7 +66,7 @@ internal readonly record struct BoundSite(
 /// of the fact is making that error, and for a verification consumer it
 /// produces a false alarm on a correct program. Ask
 /// <see cref="FreeIdentifiers.ReferencesNameOutside"/> when the answer depends
-/// on a value not having been narrowed (#601 review).
+/// on a value not having been narrowed.
 /// </para>
 /// </summary>
 internal static class BoundSites

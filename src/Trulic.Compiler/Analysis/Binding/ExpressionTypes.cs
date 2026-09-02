@@ -188,10 +188,10 @@ internal static class ExpressionTypes
                 // is unambiguous, so a named-record VARIANT construction
                 // (`Status.Draft { … }`, whose value type is the UNION, not the
                 // written `Status.Draft`) and an ambiguity-poisoned name both
-                // stay null and consumers refuse honestly, exactly as before.
-                // PR #624 review, round 6: without this, a `with`-update over a
-                // constructed base (`Doc { … } with { S: … }`) could not type
-                // its base and every field of the update went unchecked.
+                // stay null and consumers refuse honestly. Without this, a
+                // `with`-update over a constructed base (`Doc { … } with
+                // { S: … }`) cannot type its base and every field of the
+                // update goes unchecked.
                 return analysis.AggregateEqualityFor(ctor.Type.Name) is not null
                        && !analysis.IsAmbiguousAggregate(ctor.Type.Name)
                     ? ctor.Type.Name
@@ -226,8 +226,8 @@ internal static class ExpressionTypes
     /// non-overridable TRULIC2097, and <c>match 1</c> drew TRULIC2077 naming a
     /// variant of the module's <c>union Integer</c>. Identity cannot be carried
     /// through a bare name, so where it cannot be preserved this declines —
-    /// declining only un-types, while answering asserts a domain (#640 round 5,
-    /// the same rule the imported-return-type index applies).
+    /// declining only un-types, while answering asserts a domain (the same
+    /// rule the imported-return-type index applies).
     /// </para>
     /// </summary>
     private static string? Synthesised(string? builtIn, ModuleAnalysis analysis) =>
@@ -344,7 +344,7 @@ internal static class ExpressionTypes
     /// Two consumers read the <c>IsTemporal</c> half rather than
     /// <c>Result</c>, and neither moves. <see cref="ResolveDeclaredType"/>
     /// itself returns <c>Result</c> once the flag is set, so an added name
-    /// DECLINES where the fallthrough below used to answer
+    /// DECLINES where the fallthrough below would answer
     /// <c>leftBase ?? rightBase</c> — strictly more declines, and a decline is
     /// the safe direction for every consumer.
     /// <c>MutationVariantGenerator.SwapKeepsTheType</c> reads it on the
@@ -774,11 +774,11 @@ internal static class ExpressionTypes
     /// and supplies only its own payload resolver.
     /// <para>
     /// <c>UfcsRewriter</c> is the second consumer: it types a nested
-    /// <c>match</c> / <c>table</c> used as an expression, and resolved every arm
-    /// body in the ENCLOSING scope — so <c>match t { Set(enabled) =&gt; enabled,
-    /// _ =&gt; false }</c> declined, the surrounding Boolean match went
-    /// unannotated, and the synthesised fallback came back on a legal program
-    /// (CS8510, #602 review round 17). It resolves payload types through
+    /// <c>match</c> / <c>table</c> used as an expression. Resolving an arm
+    /// body in the ENCLOSING scope would decline <c>match t { Set(enabled) =&gt;
+    /// enabled, _ =&gt; false }</c>, leave the surrounding Boolean match
+    /// unannotated, and bring the synthesised fallback back on a legal program
+    /// (CS8510). It resolves payload types through
     /// <c>VariantDomains</c> rather than <see cref="ModuleAnalysis"/>; what it
     /// must NOT own is a second reading of what a pattern binds.
     /// </para>
@@ -919,10 +919,10 @@ internal static class ExpressionTypes
     /// <para>
     /// Recurses into NESTED sub-patterns (<c>Holds(Box(r))</c>,
     /// <c>Holds { Slot: Box { X: r } }</c>): those positions bind names too,
-    /// and a reader that stopped at the top level under-reported them — a
-    /// guard referencing the outer <c>r</c> then survived a rebind
-    /// (<see cref="BoundSites"/> shadow-dropping) and the emitter left the
-    /// nested binder un-renamed (CS0136, #596 review round 4). Over-reporting
+    /// and a reader that stops at the top level under-reports them — a
+    /// guard referencing the outer <c>r</c> then survives a rebind
+    /// (<see cref="BoundSites"/> shadow-dropping) and the emitter leaves the
+    /// nested binder un-renamed (CS0136). Over-reporting
     /// is the sound direction for every consumer: more guards dropped, more
     /// binders renamed.
     /// </para>

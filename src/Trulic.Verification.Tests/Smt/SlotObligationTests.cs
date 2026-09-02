@@ -55,11 +55,10 @@ public class SlotObligationTests
             is SmtEncodingPolicy.SmtSort.Variants.IntSort;
 
     /// <summary>
-    /// The SECOND author-tier route, added by #835's slot rule. A term that is
-    /// a bare BINDING carries a declared type, and a declared scalar slot now
-    /// refuses one it does not fit — so `d: Decimal` written into an `Integer`
-    /// slot is refused at <c>compile check</c> where it used to reach the
-    /// encoder alone.
+    /// The SECOND author-tier route, #835's slot rule. A term that is a bare
+    /// BINDING carries a declared type, and a declared scalar slot refuses one
+    /// it does not fit — so `d: Decimal` written into an `Integer` slot is
+    /// refused at <c>compile check</c> before it reaches the encoder.
     /// <para>
     /// Read from <see cref="ScalarSlotFit"/> rather than listed, so the two
     /// sides of every cell still come from different places. A term whose

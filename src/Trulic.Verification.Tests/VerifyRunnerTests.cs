@@ -215,11 +215,11 @@ public class VerifyRunnerTests : IDisposable
     [Fact]
     public void Negative_Expected_Literal_Yields_Verified_Result()
     {
-        // Regression: a negated numeric literal on the expected side parses
-        // as UnaryExpr("-", literal), which used to fall outside the
-        // LiteralCastType width coercion — the boxed `long` actual never
-        // equalled the boxed `int` expected, failing a row whose rendered
-        // actual and expected were identical ("-3" vs "-3").
+        // A negated numeric literal on the expected side parses as
+        // UnaryExpr("-", literal) and must go through the LiteralCastType
+        // width coercion — otherwise the boxed `long` actual never equals
+        // the boxed `int` expected, failing a row whose rendered actual and
+        // expected are identical ("-3" vs "-3").
         WriteSource("test.trulic", """
             module Test.Neg
 
@@ -875,11 +875,10 @@ public class VerifyRunnerTests : IDisposable
     [Fact]
     public void Result_SourceFile_Is_Populated_From_Originating_Trulic_Path()
     {
-        // Regression for the previously-empty SourceFile field. The
-        // VerifyRunner reads the file path itself, so it stamps the
+        // The VerifyRunner reads the file path itself, so it stamps the
         // originating .trulic path onto every VerifyEntry — failure
-        // renderers, TRX descriptions, and JUnit `file` attrs now carry
-        // a navigable path.
+        // renderers, TRX descriptions, and JUnit `file` attrs carry a
+        // navigable path.
         var path = Path.Combine(_tempDir, "navigable.trulic");
         File.WriteAllText(path, """
             module Test.SF

@@ -8,10 +8,10 @@ using Xunit;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Round 23 fixed "a dotted target may be a construction, not a call" and varied
-/// the CONSTRUCT KIND while holding QUALIFIER DEPTH fixed at one. `Lib.Status.Ready(n)`
-/// and `L.Status.Ready(n)` are legal spellings of the same construction, and both
-/// were classified as calls (#602 review round 24).
+/// A dotted target may be a construction, not a call, at any QUALIFIER DEPTH.
+/// `Lib.Status.Ready(n)` and `L.Status.Ready(n)` are legal spellings of the same
+/// construction, and a classifier that holds depth fixed at one reads both as
+/// calls.
 /// <para>
 /// So depth is a grid dimension, crossed against the two spellings that share the
 /// syntax — a construction, which must yield no emit edge, and a genuine qualified
@@ -218,8 +218,8 @@ public class QualifierDepthGridTests
     /// <summary>
     /// The import-filter axis: a declaration the import's TYPE LIST excludes is
     /// out of scope, so it cannot contribute an emit edge even though its module
-    /// is imported. Round 23's narrowing reduced visibility to module NAMES and
-    /// admitted every function in the module (#602 review round 24).
+    /// is imported. Visibility reduced to module NAMES admits every function
+    /// in the module.
     /// </summary>
     [Fact]
     public void ATypeListExcludedFunction_ContributesNoEdge()

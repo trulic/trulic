@@ -8,14 +8,13 @@ using Xunit;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// The index audit (round 10 gave it a SCOPE column, round 19 a FILTER column)
-/// was a hand-written list. Round 23 added an index — <c>directEmits</c>, the
-/// callee map <c>IntentInferrer</c> builds — and did not register it. Round 24
-/// then found two defects in that index, one of each column's kind: its scope
-/// ignored the import type list, and its key resolution ignored qualifier depth.
+/// The index audit carries a SCOPE column and a FILTER column per index, and a
+/// hand-written list of indexes cannot catch one that never joins it — such as
+/// <c>directEmits</c>, the callee map <c>IntentInferrer</c> builds, which can
+/// carry a defect of each column's kind: a scope that ignores the import type
+/// list, and a key resolution that ignores qualifier depth.
 /// <para>
-/// An enumerated audit cannot catch an index that never joins it, so this gate
-/// DISCOVERS them instead.
+/// So this gate DISCOVERS the indexes instead.
 /// </para>
 /// <para><b>What the gate can see.</b> Every field on the two passes whose type
 /// is a name-keyed collection — a dictionary, set or lookup. Field names come
@@ -25,16 +24,15 @@ namespace Trulic.Compiler.Tests.E2E;
 /// Local variable NAMES are not in metadata (only their types are), so a local
 /// index cannot be discovered by name and the gate can only report that a NUMBER
 /// changed, never which index changed it. That is strictly weaker than the
-/// derived gates elsewhere in this PR, which name their subject.</para>
-/// <para><b>And the number is not the local count.</b> The first version of this
-/// gate counted name-keyed collection LOCALS, which measured 7 in Debug and 6 in
-/// Release — the optimizer elides local slots, so an exact count of them is a
-/// property of the build configuration rather than of the code. It passed here
-/// and failed in CI on the very commit that introduced it. The instrument is now
+/// derived gates elsewhere in this assembly, which name their subject.</para>
+/// <para><b>And the number is not the local count.</b> Counting name-keyed
+/// collection LOCALS measures 7 in Debug and 6 in Release — the optimizer
+/// elides local slots, so an exact count of them is a property of the build
+/// configuration rather than of the code. The instrument is
 /// ACQUISITION SITES: every `newobj` of a name-keyed collection plus every call
 /// returning one, which is what "this pass builds or fetches an index" actually
 /// means and which measures identically in both configurations (verified in
-/// both). Counting storage was measuring the compiler; counting acquisition
+/// both). Counting storage measures the compiler; counting acquisition
 /// measures the method.</para>
 /// </summary>
 public class IndexRegistryConvergenceTests

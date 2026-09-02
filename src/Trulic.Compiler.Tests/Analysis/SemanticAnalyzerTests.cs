@@ -13,9 +13,8 @@ public class SemanticAnalyzerTests
     [Fact]
     public void Analyze_Empty_Module_List_Returns_Empty_Result_Without_Throwing()
     {
-        // Regression: SemanticAnalyzer.Analyze previously threw
-        // ArgumentOutOfRangeException on an empty modules list when it
-        // tried to index tables[modules[0].Name] for the "primary"
+        // SemanticAnalyzer.Analyze must accept an empty modules list
+        // without indexing tables[modules[0].Name] for the "primary"
         // symbol table. Callers like VerifyRunner pass empty lists when
         // the input directory has no .trulic files.
         var result = SemanticAnalyzer.Analyze(System.Array.Empty<ModuleDecl>());

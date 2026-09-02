@@ -57,11 +57,60 @@ arrival checked against a vendored schema copy bounded by a digest, a key pin
 and an age bound (#846). The residual is bounded and stated on `WorkflowSchema`
 rather than implied — the copy is not GitHub's, and no refresh makes it so.
 
+That mechanism refuses keys, and a key was not the only way in. Which jobs the
+gate judges is taken from a walk of the job's own node graph rather than from
+the step keys the reader knows, and a `run:` value is matched as written AND
+with every reference the file spells substituted in — a matrix cell, an `env:`
+value, a literal assignment the script already made. The two are a union, so
+substitution can only add a command and never rewrite one away, which is the
+answer to a defect that arrived twice: a widening that narrowed. A `dotnet test`
+nested inside a step, or carried in behind `${{ matrix.cmd }}`, `$SUITE` or
+`${FLAG:+…}`, is therefore read or refused by name (#847), and the claim is
+about a `run:` value rather than about every way a job can run a command.
+
+What stays outside is not summarised, and that is the decision rather than an
+omission. Two summaries were tried and neither discriminated: "the command text
+is not in this file" is a property the refused class shares, and "who supplies
+the value" does not separate a shell-produced name from one a later step writes.
+`WorkflowCrashDumps.RecognizedCarriers` holds it as one entry per carrier arm
+and supplier instead, each saying what the gate does and why — the fifth
+population this gate has, and the one every carrier defect landed in while the
+other four, each pinned, were quiet. All three of its sides are derived: the
+arms from the reader's own patterns, the suppliers from the type that declares
+them, and what each pairing does from running the reader on a fixture that
+reaches it. The spellings each arm admits are derived too, from the operator
+sets the patterns are built out of, because a fixture that spells an arm one
+way witnesses one operator while the arm admits a dozen — which is how a pattern
+replacement sat in the set whose rule says the operator cannot add text.
+
+The step's `uses:` is the case with no owner to ask: an action writes
+`GITHUB_ENV` from code this repository does not hold, and refusing every action
+step would refuse every committed workflow, so the gate carries an account of
+the references a job may run before its last test step and reports any other as
+unaccounted-for. That account is the weakest claim either half makes, because no
+gate re-takes it — it was read once from each action's shipped bundle — and
+`WorkflowCrashDumps.AccountedActions` says so where a reader meets it, along
+with the three bounds a reader would otherwise assume away.
+
 Where the input space is a catalog this repository owns, no such refusal
 exists: a mutation operator cannot derive an edit for a fault class it has no
 operator for, and there is nothing to ask but judgement. That answer is an
 **audit table**, and the blind-spot map carries it with a gate under its
 measured half and its judgement half saying so.
+
+The same answer applies to a second catalog this repository owns: which of its
+own test classes make a completeness claim, and where each claim's population
+comes from. A check recognises the claim and cannot decide its provenance, so
+that decision is judgement and the answer is again an audit table.
+`GateProvenanceAuditTests` holds that table's population against the test
+classes the built assembly declares, in both directions, and asserts the set of
+classes whose claim nothing answers, so that set falls only by a stated edit.
+A row that grades a class against an owner names that owner as a REFERENCE
+rather than in prose, and the gate resolves it and crosses every member of an
+owner that is a set of names against what the row covers or declines: the
+criterion this table applies to other classes, executed against its own rows.
+What is left to judgement, and what a wrong row looks like, is stated beside the
+states.
 
 ### No executable counterpart
 
@@ -91,7 +140,7 @@ separately.
 
 **The run may fail. The score may not, and there is no threshold.**
 
-The weekly baseline refuses to publish under a set of fault modes, each one
+The scheduled baseline refuses to publish under a set of fault modes, each one
 failing the aggregate job, annotating the mode it raised, and leaving the badge
 at its previous value. Which modes those are is derived from the aggregate's own
 script by
@@ -100,9 +149,9 @@ printed in the blind-spot map's `derived:stryker-fail-modes` block; naming them
 again here would be a second copy that no script re-takes.
 
 The percentage gates nothing, deliberately, and a threshold can arrive from
-either of two places: `stryker-config.json`, and the weekly run's own command
+either of two places: `stryker-config.json`, and the scheduled run's own command
 line, which beats it.
-`MutationThresholdWorkflowTests` holds the decision against both — the workflow
+`WorkflowMutationThresholdTests` holds the decision against both — the workflow
 half as an allowlist over the arguments the run passes, rather than a search for
 the flag whose name is known today. A threshold set by either route fails naming
 this section instead of moving the policy quietly. What that reader takes as an
@@ -110,11 +159,19 @@ invocation is every command whose head is a name the tool manifest declares,
 plus any command naming the tool by package or bare suffix — so moving the run
 behind a wrapper script fails loudly, and a second step running one beside it is
 outside the reading. That class is named so that a job which runs on a
-draft pull request selects it, and it derives that set from `dotnet-tests.yml`
-rather than naming a job: a guard the reader cannot classify fails rather than
-counting as one that runs, and the filter is read from inside those jobs. So
-this decision is the part of the taxonomy that holds on every push, and a draft
-guard added to the job holding it fails by name.
+draft pull request selects it, and `WorkflowDraftGateTests` owns which jobs
+those are: the set is derived over every workflow that a pull request triggers,
+rather than named, and every reading it rests on — the job guards, the `needs`
+closure, and the commands a draft-reachable step runs — refuses a shape it has
+not proven it reads rather than reading it partially. The refusal covers the SET
+OF THINGS READ as well as the values they carry: a disposition table in the shape
+of `WorkflowCrashDumps.RecognizedKeys` answers every workflow, job and step key
+and every argument the command passes, and anything absent fails by name. Refusing
+only unknown values leaves the enumeration one level up, where each shape somebody
+thinks of gets an arm and everything nobody thought of is credited. So this
+decision is the part of the taxonomy that holds on every push, and a draft guard,
+a one-line dependency, an exclusion clause, a step guard or a runsettings file
+added to the job holding it fails by name.
 
 The reason is that the score does not measure what a threshold on it would
 claim to hold. What it does measure is the sentence beside the badge, derived
@@ -141,13 +198,23 @@ than listed: the gate reads the axis table, then reads this file and AGENTS.md
 for any sentence counting axes, and fails naming each one that disagrees. So an
 axis arriving moves every sentence that counts them, including one written in
 the same commit as the gate. The mutation answer is held by
-`MutationThresholdWorkflowTests` against both surfaces named in that section —
+`WorkflowMutationThresholdTests` against both surfaces named in that section —
 and the workflow half is asserted to have EXECUTED, because every Stryker
-argument the weekly run passes arrives through a matrix reference and a reader
-that never expands one reports on an empty command line. That class also pins
-its own membership of the draft-proof CI job, deriving which jobs those are from
-their guards rather than naming one, so neither a rename nor a new draft guard
-can drop it out in silence. Every test type named
+argument the scheduled run passes arrives through a matrix reference and a
+reader that never expands one reports on an empty command line. That class also pins
+its own membership of the draft-proof CI job, against a filter anchored to a
+namespace prefix, so neither a rename nor a new draft guard can drop it out in
+silence. That every OTHER selected class does the same is derived rather than
+remembered: `WorkflowDraftGateTests` crosses the committed filter with the
+assembly and names a selected class carrying no pin, and re-takes over the whole
+assembly that nothing enters that job by a METHOD name — which is how a claim
+used to leave it on a rename with every suite still green. That class holds the
+other half of the same mitigation too: a guarded job is skipped on a draft, so
+the trigger list must keep the event that ends the draft. What no offline test
+can take is what a merge then DOES with those checks, and which of them a
+ruleset requires; that class's `What it does not hold` states each such fact
+beside the half of it the workflows do supply, rather than reasoning from it.
+Every test type named
 anywhere in this file resolves to a type the projects compile
 (`CitationIntegrityTests.EveryCitedTestTypeExists`), so a mechanism cited here
 cannot be renamed away.
@@ -165,4 +232,4 @@ inside, because the judgement half of a taxonomy has no owner above it to ask.
 What a gate can do is bound the POPULATION and say which half is which, and
 that is what the gate and these three paragraphs are.
 
-Refs #864, #865, #866, #846, #867, #755, #615, #608, #793.
+Refs #864, #865, #866, #846, #847, #867, #755, #615, #608, #793.

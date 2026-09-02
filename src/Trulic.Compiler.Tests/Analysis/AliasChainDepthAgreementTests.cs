@@ -7,32 +7,22 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// #592 review round 20. Round 19 removed the alias-walk owner's depth cap but
-/// did not re-read the walks that had kept their own, so
 /// <c>TransitionAnalyzer.ResolveAliasChain</c> — the fallback used by the
 /// STANDALONE overloads and by the module overload called without
-/// <c>allModules</c> — stayed bounded at 32 while the module pipeline became
-/// unbounded.
+/// <c>allModules</c> — must agree with the module pipeline on alias-chain
+/// depth.
 /// <para>
-/// The consequence was not a truncation but a FALSE REFUSAL. Past the bound the
-/// chain stopped at an alias, <c>DomainOf</c> returned null, the match was
-/// treated as open-domain, and a legal program — a guarded arm followed by
-/// unguarded arms covering every variant — took a <b>non-overridable</b>
-/// TRULIC2097. Measured at the regressed head:
+/// A bounded fallback beside an unbounded pipeline is not a truncation but a
+/// FALSE REFUSAL. Past the bound the chain stops at an alias, <c>DomainOf</c>
+/// returns null, the match is treated as open-domain, and a legal program — a
+/// guarded arm followed by unguarded arms covering every variant — takes a
+/// <b>non-overridable</b> TRULIC2097.
 /// </para>
-/// <list type="table">
-///   <item><term>2 and 32 hops</term><description>all three paths
-///   clean</description></item>
-///   <item><term>33 and 40 hops</term><description>standalone
-///   <b>TRULIC2097</b>, module-without-module-set <b>TRULIC2097</b>, module
-///   pipeline clean</description></item>
-/// </list>
 /// <para>
 /// A false unsuppressable diagnostic on legal code is the failure mode
-/// AGENTS.md singles out, and this PR is what introduced the diagnostic. The
-/// suite asserts AGREEMENT ACROSS ENTRY POINTS rather than a boundary, because
-/// a boundary test would follow whatever bound survives — the mistake round 19
-/// already made once.
+/// AGENTS.md singles out. The suite asserts AGREEMENT ACROSS ENTRY POINTS
+/// rather than a boundary, because a boundary test would follow whatever
+/// bound survives.
 /// </para>
 /// </summary>
 public class AliasChainDepthAgreementTests
@@ -82,7 +72,7 @@ public class AliasChainDepthAgreementTests
     }
 
     // ------------------------------------------------------------------
-    // Round 21 — THE AXIS THE FIXTURES ABOVE NEVER VARY.
+    // THE AXIS THE FIXTURES ABOVE NEVER VARY.
     //
     // Every chain above lives in ONE module, so no hop ever leaves the
     // consumer's scope and the fallback's scope handling is never exercised.
@@ -97,16 +87,6 @@ public class AliasChainDepthAgreementTests
     // `import P.Chain` brings the alias chain and NOT its base, leaving
     // `Status` free for an unrelated module with no TRULIC2003/2082 to report.
     // Both tables are asserted clean below so that stays a fact, not a belief.
-    //
-    // Measured before the fix, at 2, 32, 33 AND 64 hops — the divergence never
-    // depended on chain length, so round 20's cap removal neither caused nor
-    // unmasked it:
-    //
-    //   base union wider    standalone (none) | no-allModules (none) | pipeline TRULIC2097
-    //   consumer's wider    standalone 2097   | no-allModules 2097   | pipeline (none)
-    //
-    // The second row is the serious one: a false, NON-OVERRIDABLE refusal of a
-    // legal program, from the diagnostic this PR adds.
     // ------------------------------------------------------------------
 
     /// <summary>A four-module set: the real union, a chain that renames it
@@ -200,8 +180,7 @@ public class AliasChainDepthAgreementTests
     /// So the entry points are not equal in POWER; they are ordered. The claim
     /// asserted here — and the one worth having — is that the weaker paths
     /// never CONTRADICT the pipeline: what they report is a subset of what it
-    /// reports. Before the fix this failed in both directions at once, reporting
-    /// a code the pipeline did not and missing the one it did.
+    /// reports.
     /// </para>
     /// </summary>
     [Theory]
@@ -226,7 +205,7 @@ public class AliasChainDepthAgreementTests
     }
 
     /// <summary>
-    /// The fallback must not have been fixed by making it decline on
+    /// The fallback must not simply decline on
     /// EVERYTHING. When the consumer can see the base union itself — the entry
     /// its own table binds was declared in the very module the chain continues
     /// in — the foreign hop is answerable, and the fallback still agrees with

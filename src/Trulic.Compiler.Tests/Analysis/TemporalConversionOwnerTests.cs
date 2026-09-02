@@ -132,11 +132,10 @@ public class TemporalConversionOwnerTests
     /// it names the member as an author spells it, the receiver it hangs off,
     /// the channel it rejects with, and every TOTAL sibling the table offers.
     /// <para>
-    /// The wording used to be hard-coded from #797 — "converts a `Date` upward"
-    /// — which a calendar shift does not do, and it printed the argument type
-    /// in lower case, a spelling the language does not have. It also never
-    /// named the total sibling, which is offered nowhere else an author who
-    /// wrote the MEMBER would reach.
+    /// Hard-coded wording goes wrong: "converts a `Date` upward" is not what a
+    /// calendar shift does, an argument type printed in lower case is a
+    /// spelling the language does not have, and the total sibling is offered
+    /// nowhere else an author who wrote the MEMBER would reach.
     /// </para>
     /// <para>
     /// Derived on both axes: the population is the table's rejecting rows, and

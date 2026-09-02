@@ -66,15 +66,12 @@ public sealed class SymbolTable
     /// their arity — one table, because the arity is the only thing that made
     /// them a separate set in the first place.
     /// <para>
-    /// <c>TypeChecker</c> used to keep its own <c>name switch { "List" => 1, … }</c>
-    /// beside a comment reading "Mirrors SymbolTable.BuiltInGenericNames". A
-    /// mirror is a correspondence, and a correspondence needs either enforcement
-    /// or a test that can observe it breaking; that one had neither, and the
-    /// test round 25 added to defend it could only probe names still present in
-    /// the set — so a case left behind for a removed container was unreachable
-    /// (#592 review round 26). Deriving the names FROM the arity table removes
-    /// the correspondence instead of asserting it: there is nothing left to
-    /// drift.
+    /// A mirror of this table elsewhere is a correspondence, and a
+    /// correspondence needs either enforcement or a test that can observe it
+    /// breaking; a test can only probe names still present in the set, so a
+    /// case left behind for a removed container is unreachable. Deriving the
+    /// names FROM the arity table removes the correspondence instead of
+    /// asserting it: there is nothing left to drift.
     /// </para>
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, int> BuiltInGenericArities =
@@ -90,12 +87,12 @@ public sealed class SymbolTable
     /// The declared arity of <paramref name="name"/>, or 0 when it is not a
     /// built-in generic container.
     /// <para>
-    /// This lives HERE, beside the table, because <c>TypeChecker</c>'s copy
-    /// could not be defended. A mirror became a lookup in round 26, and a
-    /// lookup still left a private method that could reacquire a stale case for
-    /// a renamed container — verified: adding <c>name == "Seq" ? 1 : …</c> to it
-    /// passed every test, because a name no set holds is a name no derived sweep
-    /// can think to probe. There is no method left to hold one.
+    /// This lives HERE, beside the table, because a copy elsewhere cannot be
+    /// defended: even a lookup in a private method could reacquire a stale
+    /// case for a renamed container — verified: adding <c>name == "Seq" ? 1 :
+    /// …</c> to such a method passes every test, because a name no set holds
+    /// is a name no derived sweep can think to probe. There is no method left
+    /// to hold one.
     /// </para>
     /// </summary>
     internal static int BuiltInGenericArityOf(string name) =>
@@ -129,10 +126,10 @@ public sealed class SymbolTable
     /// <para>
     /// Recorded at exactly the points that raise the collision diagnostic, so
     /// the two cannot drift. This exists because re-deriving "is this name
-    /// contested" from module declarations plus selection lists diverged from
-    /// <see cref="ImportFrom"/> three review rounds running (PR #624, rounds
-    /// 14-16): the reconstruction has to model the alias, the member, and the
-    /// type/function partition, and it got each of them wrong in turn.
+    /// contested" from module declarations plus selection lists diverges from
+    /// <see cref="ImportFrom"/>: the reconstruction has to model the alias,
+    /// the member, and the type/function partition, and each is a place to
+    /// go wrong.
     /// </para>
     /// </summary>
     public IReadOnlyCollection<string> ContestedTypeNames => _contestedTypeNames;
@@ -195,9 +192,9 @@ public sealed class SymbolTable
     {
         // Every spelling that names this import, from the one owner — an `as`
         // alias ADDS a spelling rather than replacing the module path's last
-        // segment. Registering the alias alone left `Lib.Risky(n)` under
-        // `import Rq.Lib as Vendor` bound to nothing, so the call carried no
-        // rejection obligation and the emitted C# named nothing (#714 review).
+        // segment. Registering the alias alone would leave `Lib.Risky(n)` under
+        // `import Rq.Lib as Vendor` bound to nothing, so the call would carry
+        // no rejection obligation and the emitted C# would name nothing.
         var qualifiers = ImportBindings.QualifiersOf(import);
 
         if (import.TypeList.Count == 0)
@@ -273,8 +270,8 @@ public sealed class SymbolTable
                 // this import's `{qualifier}.{name}` forms, so `Shared.Status`
                 // silently denotes whichever module was imported first.
                 // Reachable — a CONSTRUCT type is the one type position whose
-                // name may carry a qualifier, and TRULIC2099 fired there on an
-                // undetermined declaration (Copilot, round 17). The eight
+                // name may carry a qualifier, so TRULIC2099 can fire there on an
+                // undetermined declaration. The eight
                 // declared-type positions are parse errors, so this is the whole
                 // of it.
                 foreach (var qualifier in qualifiers)
@@ -384,8 +381,8 @@ public sealed class SymbolTable
         // analyzer runs over modules that already hold parse errors. It names
         // nothing, so it resolves to nothing — and saying so HERE is what keeps
         // the rule out of the callers. `_types` is a Dictionary, which THROWS on
-        // a null key rather than missing, so each caller that did not guard was
-        // an ArgumentNullException out of the middle of analysis (#638 round 31).
+        // a null key rather than missing, so a caller that does not guard is
+        // an ArgumentNullException out of the middle of analysis.
         if (string.IsNullOrEmpty(name))
             return null;
 
@@ -410,10 +407,10 @@ public sealed class SymbolTable
     /// none, and the error names are only nameable in a <c>rejects</c> clause.
     /// Membership is not one of those questions. Asking it against a single set
     /// is how a predicate comes to be right about <c>Integer</c> and wrong about
-    /// <c>List</c> — measured (#592 review round 25): an alias over
-    /// <c>List&lt;Integer&gt;</c> left an alias-walk terminal unset, the subject
-    /// went untyped, and TRULIC2097 was skipped on a guarded non-total match, so
-    /// a false guard reached the generated non-exhaustive-match throw.
+    /// <c>List</c> — measured: an alias over
+    /// <c>List&lt;Integer&gt;</c> leaves an alias-walk terminal unset, the subject
+    /// goes untyped, and TRULIC2097 is skipped on a guarded non-total match, so
+    /// a false guard reaches the generated non-exhaustive-match throw.
     /// </para>
     /// <para>
     /// So new call sites ask HERE. A site that genuinely needs one set — arity,
@@ -434,10 +431,8 @@ public sealed class SymbolTable
     /// <para>
     /// DISTINCT, because the sets overlap: <c>ExternFault</c> is both a
     /// primitive-table name and the sole rejects-context error name, so a plain
-    /// concat offered it twice and the undefined-type diagnostic listed it twice
-    /// as a suggestion. Round 25's test could not see that — it compared this
-    /// accessor against itself through two <c>ToHashSet</c> calls, which erased
-    /// the duplicate on both sides (#592 review round 26).
+    /// concat offers it twice and the undefined-type diagnostic lists it twice
+    /// as a suggestion.
     /// </para>
     /// </summary>
     internal static IEnumerable<string> AllBuiltInTypeNames(bool includeErrorTypes = false) =>

@@ -168,7 +168,7 @@ public class TypeEmitterTests
               check value >= 0.0 rejects InvalidMoney("negative")
             """);
 
-        // The from-base conversion is no longer a bare `new`; it guards on
+        // The from-base conversion is not a bare `new`; it guards on
         // Validate and throws on violation.
         Assert.DoesNotContain("implicit operator Money(decimal value) => new Money(value);", code);
         Assert.Contains("public static implicit operator Money(decimal value)", code);

@@ -4,11 +4,10 @@ using Xunit;
 namespace Trulic.Verification.Tests.Smt;
 
 /// <summary>
-/// The Z3 <c>reason-unknown</c> classifier (#482): a resource / time / cancel
+/// The Z3 <c>reason-unknown</c> classifier: a resource / time / cancel
 /// abort is a transient <see cref="VerificationFailureReason.TimeoutInDischarge"/>
 /// a retry may clear; anything else is a genuine
-/// <see cref="VerificationFailureReason.SolverIncomplete"/>. Both were
-/// previously flattened onto a hard-coded timeout label.
+/// <see cref="VerificationFailureReason.SolverIncomplete"/>.
 /// </summary>
 public class SolverUnknownTests
 {

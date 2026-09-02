@@ -158,6 +158,13 @@ public class ProseSeverityClaimTests
     /// mention between members keeps the total and has to get past
     /// <see cref="Floor"/> instead.</para>
     /// </summary>
+    [AxisWithNoOwner(
+        "these are this classifier's own reasons for not reading a mention, so the classifier is "
+        + "the only thing that could be asked and asking it would put both sides of the comparison "
+        + "in one hand. What holds the set instead is arithmetic outside it: "
+        + "EveryCodeMentionInTheTree_IsClassified sorts every mention git counts into a member and "
+        + "fails if the members do not sum, so a member that went missing is caught by the total "
+        + "rather than by this list")]
     internal enum Decline
     {
         /// <summary>

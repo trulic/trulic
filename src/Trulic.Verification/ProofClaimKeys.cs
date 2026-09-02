@@ -106,9 +106,9 @@ public static class ProofClaimKeys
     /// <para>
     /// The closure is not optional. A module-local rewrite starves the alias
     /// index and the variant domains, so a proof row over an imported alias or
-    /// union lowers differently from the program the runtime executes (#638
-    /// review G1, same class); the scope substitutes the LOWERED module for its
-    /// original so the two halves agree.
+    /// union lowers differently from the program the runtime executes; the
+    /// scope substitutes the LOWERED module for its original so the two halves
+    /// agree.
     /// </para>
     /// </summary>
     /// <param name="calleeEmits">

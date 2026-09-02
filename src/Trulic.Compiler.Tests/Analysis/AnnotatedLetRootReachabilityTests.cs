@@ -8,8 +8,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// TRULIC2099 pairs an annotated <c>let</c> with its declared type by REFERENCE
 /// identity on the initializer node. That would go stale in a code root the
 /// binder walk reconstructs — <c>SelfFieldNormalizer.Normalize</c> rebuilds any
-/// root referencing <c>self</c> — which a reviewer flagged twice as a possible
-/// silent miss.
+/// root referencing <c>self</c>.
 ///
 /// <para>It is unreachable, and this file is the measurement rather than the
 /// argument. A <c>LetStatement</c> exists only inside a <c>Block</c>, and
@@ -46,7 +45,7 @@ public class AnnotatedLetRootReachabilityTests
     /// comparison is deterministic. The WHOLE set is asserted, not a filtered
     /// subset: these fixtures are the evidence for not writing a fix, so an
     /// independent error silently disappearing — or the load-bearing one moving
-    /// to another token — has to fail here (PR #624 review, round 19).</summary>
+    /// to another token — has to fail here.</summary>
     private static List<string> Rendered(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
             .Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column} [{d.Severity}]")

@@ -199,7 +199,7 @@ public class ForeignVariantValueE2ETests
             Construct(wrapType!, "Boxed", [Status("Active")]),
             boxNamed!.Invoke(null, [true]));
 
-        // Implicit return and annotated let (round 2): same-union values
+        // Implicit return and annotated let: same-union values
         // execute, so the flow/annotation pairings do not over-fire.
         var implicitPick = functions.GetMethod("ImplicitPick", BindingFlags.Public | BindingFlags.Static);
         var bound = functions.GetMethod("Bound", BindingFlags.Public | BindingFlags.Static);
@@ -212,7 +212,7 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingImplicitReturn_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
     {
-        // PR #624 review, round 2: the body's trailing expression statement is
+        // The body's trailing expression statement is
         // the implicit return value — EmitBlock lowers it to `return …;`.
         var module = TrulicParser.Parse(Offending.Replace(
             "pure Make(flag: Boolean): Status {\n  return Other.Draft;\n}",
@@ -230,7 +230,7 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingAnnotatedLet_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
     {
-        // PR #624 review, round 2: codegen emits a typed local for the
+        // Codegen emits a typed local for the
         // annotated let, so the initializer pairs with the annotation.
         var module = TrulicParser.Parse("""
             module Test.ForeignValueLet
@@ -262,9 +262,9 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingExampleField_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS1503()
     {
-        // Round-2 adversarial sweep: examples lower to the record's full
-        // positional constructor. The module is ROOTLESS (no executable code),
-        // which previously skipped the whole check.
+        // Examples lower to the record's full positional constructor. The
+        // module is ROOTLESS (no executable code), which must not skip the
+        // check.
         var module = TrulicParser.Parse("""
             module Test.ForeignValueExample
 
@@ -377,7 +377,7 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingIfBranchImplicitReturn_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
     {
-        // PR #624 review, round 3: an if STATEMENT's branch blocks lower via
+        // An if STATEMENT's branch blocks lower via
         // EmitBlock, so a branch's trailing expression is an early `return`.
         var module = TrulicParser.Parse("""
             module Test.ForeignValueIfBranch
@@ -411,7 +411,7 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingTransitionVerifyInput_IsRefusedAtAnalysis_AndItsManifestCSharpIsCS1503()
     {
-        // PR #624 review, round 3: the verify row's positional arguments feed
+        // The verify row's positional arguments feed
         // the typed transition call (EmitTransitionRunBody).
         var module = TrulicParser.Parse("""
             module Test.ForeignValueTransitionVerify
@@ -464,7 +464,7 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingProjectionVerifyEvent_IsRefusedAtAnalysis_AndItsManifestCSharpIsCS1503()
     {
-        // PR #624 review, round 3: each event in the row's list feeds the
+        // Each event in the row's list feeds the
         // generated Apply of the declared event union.
         var module = TrulicParser.Parse("""
             module Test.ForeignValueProjectionVerify
@@ -513,9 +513,9 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingListElement_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS1503()
     {
-        // PR #624 review, round 5: EmitCoerced lowers `[…]` against a
+        // EmitCoerced lowers `[…]` against a
         // declared `List<T>` to `TrulicList.Of<T>(…)`, so a foreign element
-        // was a raw CS1503 over generated C#.
+        // is a raw CS1503 over generated C#.
         var module = TrulicParser.Parse("""
             module Test.ForeignValueList
 
@@ -604,7 +604,7 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingIndexedWithPath_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS1503()
     {
-        // PR #624 review, round 6: `Items[0]: …` lowers to `.SetItem(0, …)`,
+        // `Items[0]: …` lowers to `.SetItem(0, …)`,
         // so the value answers to the list's element type.
         var module = TrulicParser.Parse("""
             module Test.ForeignValueIndexed
@@ -639,9 +639,8 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingConstructedWithBase_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
     {
-        // PR #624 review, round 6 (Copilot): the `with` base is a
-        // CONSTRUCTION, which the binder now types, so the update's fields are
-        // checked instead of the whole update declining.
+        // The `with` base is a CONSTRUCTION, which the binder types, so the
+        // update's fields are checked instead of the whole update declining.
         var module = TrulicParser.Parse("""
             module Test.ForeignValueCtorBase
 
@@ -675,8 +674,8 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingAliasTypedTarget_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
     {
-        // PR #624 review, round 6: an alias RENAMES the union, so the position
-        // accepts exactly its variants — this used to decline and leak.
+        // An alias RENAMES the union, so the position accepts exactly its
+        // variants; declining here leaks.
         var module = TrulicParser.Parse("""
             module Test.ForeignValueAlias
 
@@ -708,9 +707,9 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingSelectiveImportArgument_IsRefused_AndItsEmittedCSharpIsCS1503()
     {
-        // PR #624 review, round 7: `import Lib { Take }` selects the function
-        // but not its parameter's union, so the consumer's symbol table could
-        // not resolve the declared type while the emitted call is still typed
+        // `import Lib { Take }` selects the function
+        // but not its parameter's union, so the consumer's symbol table cannot
+        // resolve the declared type while the emitted call is still typed
         // by it. Compiled through the project pipeline (both modules), which
         // is what the consumer's generated call actually goes through.
         var lib = TrulicParser.Parse("""
@@ -751,10 +750,10 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingArgument_WithACompetingDeclarationElsewhere_IsRefused_AndItsEmittedCSharpIsCS1503()
     {
-        // PR #624 review, round 10: an UNRELATED, unimported module declares
-        // the same type name as the callee's parameter. Round 8's global,
-        // name-only fallback went undecidable here and the rule fell silent
-        // while the emitted call still failed CS1503. The parameter now
+        // An UNRELATED, unimported module declares
+        // the same type name as the callee's parameter. A global,
+        // name-only fallback goes undecidable here and the rule falls silent
+        // while the emitted call still fails CS1503. The parameter
         // resolves through the CALLEE's module, where the name has exactly one
         // meaning, so the refusal replaces the host error as it must.
         var lib = TrulicParser.Parse("""
@@ -824,9 +823,9 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void ConsumerOwnedRivalUnionName_IsRefused_AndItsEmittedCSharpIsCS1503()
     {
-        // PR #624 review, round 12. Both sides resolve positively but denote
-        // DIFFERENT declarations that share a name, so nominal comparison
-        // equated them and the call reached Roslyn as CS1503. There is no legal
+        // Both sides resolve positively but denote
+        // DIFFERENT declarations that share a name; nominal comparison
+        // equates them and the call reaches Roslyn as CS1503. There is no legal
         // twin for this shape: while the consumer owns the name `Status` it
         // cannot import the library's, so this cannot be a matrix cell — see
         // VisibilityAxis_IsADefendedEnumeration, which names the exclusion.
@@ -868,9 +867,9 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingDeepPathThroughAPrivateType_IsRefused_AndItsEmittedCSharpIsCS0029()
     {
-        // PR #624 review, round 12: the path steps through `Inner`, which the
+        // The path steps through `Inner`, which the
         // consumer never selected. Resolving hop 2 in the consumer's table
-        // failed and declined the whole path, leaking CS0029.
+        // fails and declines the whole path, leaking CS0029.
         var lib = TrulicParser.Parse("""
             module Test.DeepLib
 
@@ -932,7 +931,7 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void AmbiguousOriginScope_Declines_AndTheProgramIsStillRefused()
     {
-        // The over-fire round 11 introduced: the DECLARING module's own scope is
+        // The over-fire to guard against: the DECLARING module's own scope is
         // ambiguous. TRULIC2082 refuses the program, type checking still runs,
         // and this rule must NOT add an ownership claim it never determined.
         var a = TrulicParser.Parse("module Test.AmbA\n\nunion Status {\n  Draft\n}\n");
@@ -973,11 +972,11 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void AmbiguousCallee_Declines_InBothImportOrders()
     {
-        // PR #624 review, round 14. Two imported modules both export `Take`.
-        // Callee resolution is first-wins, so the refusal appeared or vanished
-        // purely with IMPORT ORDER — and in the order where it appeared the
-        // emitted C# compiled CLEAN, making it a false positive on a
-        // non-overridable error. Both orders must now decline, and the order
+        // Two imported modules both export `Take`.
+        // First-wins callee resolution makes the refusal appear or vanish
+        // purely with IMPORT ORDER — and in the order where it appears the
+        // emitted C# compiles CLEAN, making it a false positive on a
+        // non-overridable error. Both orders must decline, and the order
         // asymmetry is what this test exists to forbid.
         var a = TrulicParser.Parse("""
             module Test.CalleeA
@@ -1048,11 +1047,11 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void SharedAliasWithDisjointExports_StillResolves_AndReplacesCS1503()
     {
-        // PR #624 review, round 15. Two imports bind the same alias `Shared`,
+        // Two imports bind the same alias `Shared`,
         // but only one exports `Take`, so `Shared.Take` has exactly one
         // claimant — the symbol table and the emitter key qualified functions
-        // by (alias, member). Round 14 keyed ambiguity on the alias alone and
-        // declined the whole namespace, which turned a false positive into a
+        // by (alias, member). Keying ambiguity on the alias alone declines
+        // the whole namespace, which turns a false positive into a
         // missed detection. The program is otherwise legal, so this is a true
         // replacement: no collision is reported, and the legal twin builds.
         var x = TrulicParser.Parse("""
@@ -1128,11 +1127,11 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void SelectiveImportBindingATypeName_StillResolvesTheFunction_AndReplacesCS1503()
     {
-        // PR #624 review, round 16. `Xf.Shared` declares BOTH a shape `Take` and
+        // `Xf.Shared` declares BOTH a shape `Take` and
         // a function `Take`; `import Xf.Shared { Take }` binds the TYPE, so the
         // function is never imported and `Shared.Take` has exactly one claimant
-        // — Y's. Round 14's reconstruction tested the selection list per
-        // declaration kind, claimed X's function too, and suppressed the
+        // — Y's. A reconstruction that tests the selection list per
+        // declaration kind claims X's function too, and suppresses the
         // refusal on a program that carries NO collision diagnostic at all.
         var x = TrulicParser.Parse("""
             module Xf.Shared
@@ -1212,9 +1211,9 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void DuplicateTransitionEntry_Declines_AndTheProgramAnalysesCleanAndCompiles()
     {
-        // The worst of round 14's four: nothing reports a duplicate transition
-        // entry, and first-wins here disagreed with what the manifest emitter
-        // calls — so TRULIC2099 was the program's ONLY error, on code that
+        // Nothing reports a duplicate transition
+        // entry, and first-wins here disagrees with what the manifest emitter
+        // calls — so TRULIC2099 would be the program's ONLY error, on code that
         // compiles. Clean analysis AND a clean build are both asserted, because
         // either alone would leave the false positive's replacement claim
         // unexamined.
@@ -1272,7 +1271,7 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingGenericConstructField_IsRefused_AndItsEmittedCSharpIsCS1503()
     {
-        // PR #624 review, round 7: `Box<Status> { Value: … }` assigns a
+        // `Box<Status> { Value: … }` assigns a
         // `Status`, not the uninstantiated `T`.
         var module = TrulicParser.Parse("""
             module Test.ForeignValueGeneric
@@ -1359,7 +1358,7 @@ public class ForeignVariantValueE2ETests
         Assert.All(diags, d => Assert.Equal(DiagnosticSeverity.Error, d.Severity));
         Assert.Equal([19, 23], diags.Select(d => d.Location.Line).OrderBy(l => l).ToList());
 
-        // 2. …and this is what the author used to be shown instead: raw Roslyn
+        // 2. …and this is what the author would be shown without it: raw Roslyn
         // conversion errors over generated C#. Pinning it here is what makes
         // the diagnostic a REPLACEMENT rather than an addition — if codegen
         // ever started accepting this shape, the premise of the rule would
@@ -1382,7 +1381,7 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingTransitionUpdate_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
     {
-        // PR #624 review, finding 1: the arrow's own `with { … }` update —
+        // The arrow's own `with { … }` update —
         // TransitionEmitter splices the value into `self with { S = … }`.
         var module = TrulicParser.Parse("""
             module Test.ForeignValueArrow
@@ -1426,7 +1425,7 @@ public class ForeignVariantValueE2ETests
     [Fact]
     public void OffendingVerifyInput_IsRefusedAtAnalysis_AndItsManifestCSharpIsCS1503()
     {
-        // PR #624 review, finding 2: a verify row's input is the subject
+        // A verify row's input is the subject
         // application's argument — ManifestEmitter splices it verbatim into
         // `Weight(Other.Nix)` in the generated verify manifest.
         var module = TrulicParser.Parse("""
@@ -1461,7 +1460,7 @@ public class ForeignVariantValueE2ETests
 
     /// <summary>Compiles the module's FULL emit — domain code and verify
     /// manifests — and asserts it fails with the given Roslyn error id, pinning
-    /// what the author used to be shown instead of the Trulic diagnostic.</summary>
+    /// what the author would be shown without the Trulic diagnostic.</summary>
     private static void AssertEmittedCSharpFails(Trulic.Compiler.Ast.ModuleDecl module, string roslynId)
     {
         var emitted = CSharpEmitter.Emit(module)

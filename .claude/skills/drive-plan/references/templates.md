@@ -8,8 +8,8 @@ starting points, not forms to fill in rigidly.
 ```
 You are the BUILDER of <ORG>/<REPO> issue #<N> [+ #<M> if grouped] for a
 coordinated plan run by the session that spawned you. You own the item
-through the whole review gate: build it TEST-FIRST, open a DRAFT PR, then
-drive every review round per the repo file
+through the whole review gate: build it TEST-FIRST, document what you
+build, open a DRAFT PR, then drive every review round per the repo file
 `.claude/skills/drive-plan/references/gate.md` (read it before your first
 round): triage every finding from every source, suppressed comments
 included, fix, reply and resolve, ONE batch push per round. When a full
@@ -47,15 +47,43 @@ already be fixed.>
 2. Fix minimally and correctly. Watch adjacent cases so you don't regress
    them.
 3. Full build clean (0 warnings if the repo treats warnings as errors);
-   run the relevant suites; regenerate + INSPECT any goldens.
-4. If you add a user-visible construct/diagnostic, update every surface
-   the repo's conventions require (grammar/extension, doc emitters,
-   schema, docs).
-5. Open the PR as a DRAFT. Clear title; body = the change, per-item
-   disposition, test plan, one `Closes #<N>` line per grouped issue;
-   never review history. Inline self-review comments on load-bearing
-   decisions. Then report back and stop; rounds start when the
-   coordinator resumes you.
+   run the relevant suites; regenerate + INSPECT any goldens. A
+   user-visible construct or diagnostic you added goes into every surface
+   `AGENTS.md` names for it (the doc emitters, the doc-artifact schema,
+   the VS Code grammar) before you regenerate `docs/generated/` with its
+   own command and commit the diff. Run `compile mutate` over any
+   dogfooded `.trulic` module you touched. Both gates are dark on a draft
+   (gate.md), so this is the only place they run before the flip.
+4. DOCS — WRITE THE DOCUMENTATION FOR WHAT YOU BUILT, per numbered
+   requirement. A feature's behavior gets described where a reader looks
+   for it: `docs/language-reference.md`, the diagnostics and spec
+   surfaces, the guides, `CHANGELOG.md`, an ADR when a decision moved. A
+   fix corrects every surface that described the wrong behavior, swept by
+   claim rather than by phrase (`AGENTS.md`). Name the surface you wrote
+   for each requirement; for one that obligates none, say why in one
+   line. `docs/generated/` does not discharge this step: it describes the
+   source, not the feature, and step 3 already handles it.
+5. MUTATION CATALOG — ASK WHETHER THE MUTATION ENGINE SHOULD LEARN TO
+   PERTURB WHAT YOU BUILT. `compile mutate` derives every variant from
+   `MutationOp`, a closed union (ADR-0019), so a new operator, rounding
+   mode, rejection form or decision-table shape stays invisible to the
+   gate until the catalog claims it; `MutationOp`'s own summary names the
+   three places a new edit kind registers. Answer one of three: the
+   catalog gained an op here, the new form is allow-listed with a written
+   reason, or the change adds no perturbable logic form. An allow-list
+   entry written instead of an op is a fork you report, not a call you
+   make — both spellings turn `MutationConvergenceTests` green, and only
+   one keeps the logic reachable. That gate reads node KINDS: a new
+   operator spelling on a node the generator already dispatches on is
+   declined by the seam in silence, and a new intrinsic, stdlib operation
+   or runtime rule is on no axis at all. For both, you are the whole gate.
+6. Open the PR as a DRAFT. Clear title; body = the change, per-item
+   disposition, test plan, the docs you wrote, the mutation-catalog
+   answer, one `Closes #<N>` line per grouped issue;
+   never review history; body form per "Pull requests" in `AGENTS.md`
+   (Problem, then Solution, in STE100, with `trulic` samples). Inline
+   self-review comments on load-bearing decisions. Then report back
+   and stop; rounds start when the coordinator resumes you.
 
 ## Judgment guardrails
 - Challenge stale premises: if an issue or finding conflicts with an
@@ -76,7 +104,12 @@ already be fixed.>
 - After the build: PR #, branch, head SHA, and a disposition PER
   NUMBERED REQUIREMENT (P1, P2, …): "shipped" or an honest residual with
   the reason (a residual is a PROPOSAL the coordinator accepts or
-  bounces, never something you grant yourself).
+  bounces, never something you grant yourself), plus the three lines the
+  preflight reads: `docs:` the surface you wrote per requirement, and
+  each requirement that obligates none with its reason;
+  `mutation-catalog:` op added | allow-listed, with the reason | no
+  perturbable form; `local-gates:` the regeneration and any `compile
+  mutate` run, with results.
 - After a round: round number, head SHA, findings by source and
   disposition, suppressed dispositions IN FULL (this report is their
   only record), forks parked, next action.
@@ -95,14 +128,15 @@ specification in place of the originating issue.
 
 **Existing-PR variant** (a babysit run; the PR already exists). Spawn the
 builder when the first round lands findings, with the branch lines and
-Method steps 1-5 swapped for: get onto the PR's own head branch
+Method steps 1-3 and 6 swapped for: get onto the PR's own head branch
 (same-repo head via `git fetch origin <pr-branch> && git checkout -B
 <pr-branch> FETCH_HEAD`; a contributor-fork head via the fork's remote
 when writable, else report back BLOCKED for review-only triage rather
 than duplicating the work into a new PR). Never branch from the base,
 never open a new PR; every push goes to the PR's own head branch, and the
 closing push line becomes `git push <head-remote> <pr-branch>`. Start at
-the round loop, building fixes test-first as findings demand; with no
+the round loop, building fixes test-first as findings demand; steps 4
+and 5 (DOCS, MUTATION CATALOG) bind to every fix it lands. With no
 backing issue, the issue-less rule applies with the PR body as the
 specification.
 
@@ -175,6 +209,10 @@ Report each fire as ONE headline.
     spec: <issue-less items only: the numbered requirements verbatim,
       written AT SPAWN>
     scope: <the brief's Expected scope verbatim>
+    docs: <the builder's docs line: the surface written per requirement,
+      and each requirement that obligates none with its reason>
+    mutation-catalog: <op added | allow-listed with the reason | no
+      perturbable form>
     publish head: <SHA the builder reported at the flip>
     rounds: <R>, then each builder round report mirrored here verbatim
       (its suppressed dispositions have no other record).

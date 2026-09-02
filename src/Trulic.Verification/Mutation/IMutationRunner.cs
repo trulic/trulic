@@ -118,7 +118,7 @@ internal sealed record MutationRunReport(
 /// <c>MutationPolicy.trulic</c> outcomes. An interface per the concurrency
 /// test-seam rule — the lifecycle contract (cancel-mid-run propagates,
 /// dispose drains in-flight variants, no stall) is pinned against a gated
-/// fake stage, not discovered in review.
+/// fake stage.
 /// </summary>
 internal interface IMutationRunner : IDisposable
 {

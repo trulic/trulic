@@ -1,0 +1,41 @@
+// A type declaration may bind a BUILT-IN's name — nothing
+// refuses `union Boolean { Yes No }`, and `compile check` passes — so a built-in
+// name does NOT denote the built-in in every scope. `SymbolTable.ResolveType`
+// synthesises the built-in entry only for a name its own table does not hold, so
+// a consumer that never imported this union gets `bool` for `Boolean` while the
+// declaring module means the union.
+//
+// That is why TransitionAnalyzer's alias walk does not take a synthesised
+// built-in at face value inside another module's scope: it accepts one only
+// where it can prove the declaring module binds no such name, and declines
+// otherwise. Taken at face value, a LEGAL union-exhaustive match over `Flag`
+// — guarded arm, then unguarded Yes and No — takes a false, NON-OVERRIDABLE
+// TRULIC2097 from the standalone entry points while the module pipeline
+// accepts it.
+//
+// The emit half below is #653: the emitter writes the union's simple name and
+// it collides with the host's `bool`.
+module P.Lib
+
+union Boolean {
+  Yes
+  No
+}
+
+type Flag: Boolean
+
+pure MakeYes(): Flag
+  verify "yes" {
+    () == Flag(Boolean.Yes)
+  }
+{
+  return Boolean.Yes;
+}
+
+pure MakeNo(): Flag
+  verify "no" {
+    () == Flag(Boolean.No)
+  }
+{
+  return Boolean.No;
+}

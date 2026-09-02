@@ -97,19 +97,19 @@ public static class ModuleVcGenerator
 
         var subjects = new List<ModuleVcSubject>();
         // Build the first-wins module-name lookup ONCE and reuse it across every
-        // per-module rewrite, instead of letting RewriteModule rebuild it each call
-        // (Copilot :117). Same semantics RewriteModule builds internally.
+        // per-module rewrite, instead of letting RewriteModule rebuild it each
+        // call. Same semantics RewriteModule builds internally.
         var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
         // Once per project, not once per module: this is a WHOLE-PROJECT
         // inference, and running it per rewrite is quadratic in the module
-        // count (#602 review round 21).
+        // count.
         var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
         for (int i = 0; i < modules.Count; i++)
         {
             // Enumeration runs under the driver lock, so observe cancellation
             // between modules — a superseded background cycle bails here instead
             // of building every module's analysis before the discharge loop can
-            // see the token (#311 review).
+            // see the token.
             cancellationToken.ThrowIfCancellationRequested();
             // Skip enumeration for modules outside the requested subset. The
             // analysis below is still built over the full `modules` set, so an
@@ -121,7 +121,7 @@ public static class ModuleVcGenerator
             // owner-qualified (`Union.Variants.Variant`) — without cross-module
             // context an imported `Bumped` pattern stays bare, hits the poisoned
             // bare-name payload index, and a nested `table(payload)` Refuses
-            // instead of typing against the importing union's field (:1480).
+            // instead of typing against the importing union's field.
             var module = UfcsRewriter.RewriteModule(
                 modules[i], allModules: modules, moduleLookup: moduleLookup, calleeEmits: calleeEmits);
             var sourceFile = modulePaths[i];

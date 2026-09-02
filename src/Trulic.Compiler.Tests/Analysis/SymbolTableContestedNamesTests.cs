@@ -7,8 +7,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// <see cref="SymbolTable.ContestedTypeNames"/> / <see cref="SymbolTable.ContestedFunctionNames"/>
 /// exist so a consumer can ask the table which bindings were undetermined
-/// instead of re-deriving import resolution beside it — three review rounds of
-/// PR #624 found a different divergence in that reconstruction each time.
+/// instead of re-deriving import resolution beside it.
 ///
 /// <para>The invariant this file pins is the one that makes derivation safe:
 /// a name is contested EXACTLY when the table raised a collision diagnostic for
@@ -65,13 +64,12 @@ public class SymbolTableContestedNamesTests
     [Fact]
     public void CollidingImportedType_IsAlsoContestedAliasQualified()
     {
-        // Copilot, round 17. The function path recorded `{alias}.{name}` on a
-        // bare collision and the type path did not — an asymmetry round 15
-        // justified as unreachable. Re-probed across all nine type positions:
-        // eight are parse errors, but a CONSTRUCT type carries a qualifier, and
-        // TRULIC2099 fired there on an undetermined declaration. Both
-        // namespaces now record it, and the contract is stated as "cannot be
-        // relied on to denote one declaration".
+        // Both the function path and the type path record `{alias}.{name}` on
+        // a bare collision. The qualified type spelling is reachable: across
+        // all nine type positions eight are parse errors, but a CONSTRUCT type
+        // carries a qualifier, and TRULIC2099 can fire there on an undetermined
+        // declaration. The contract is stated as "cannot be relied on to denote
+        // one declaration".
         var (table, diagnostics) = Build(
             "module Qa.Shared\nunion Status {\n  Draft\n}\n",
             "module Qb.Shared\nunion Status {\n  Zip\n}\n",

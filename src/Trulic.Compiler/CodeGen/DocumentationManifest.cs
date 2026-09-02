@@ -238,8 +238,8 @@ public static class DocumentationManifest
     /// is not a descendant of <paramref name="baseDir"/>. This is a
     /// programmer-error guard: the CLI only ever tracks files it wrote
     /// under its own output directory, so an out-of-base path indicates
-    /// a bug (and previously allowed a crafted manifest to leak absolute
-    /// paths, making cleanup delete arbitrary files).
+    /// a bug; without the guard a crafted manifest could leak absolute
+    /// paths and make cleanup delete arbitrary files.
     /// </para>
     /// <para>
     /// Hand-written because <c>Path.GetRelativePath</c> is not

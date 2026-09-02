@@ -6,11 +6,9 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// <summary>
 /// Fail-closed guard for <see cref="ManifestEmitter.RootSubjectMembers"/> (#340).
 /// The rewriter switches over every AST node it can meet in a verify predicate
-/// and roots bare member accesses at the subject. Its old <c>default: return
-/// node</c> turned "forgot a case" into a node that silently passed through
-/// unrooted — the exact way <c>ConstructExpr</c>, <c>MatchExpr</c>,
-/// <c>WithExpr</c>, and <c>RoundedDivisionExpr</c> each shipped broken before
-/// review caught them in #334.
+/// and roots bare member accesses at the subject. A <c>default: return
+/// node</c> would turn "forgot a case" into a node that silently passes through
+/// unrooted.
 /// <para>
 /// This test enumerates every concrete <see cref="AstNode"/> subtype, skips the
 /// maintained <see cref="NonPredicateNodes"/> denylist (nodes that cannot appear

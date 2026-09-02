@@ -13,13 +13,10 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// lookup is first-wins, so resolving would state an ownership claim that was
 /// never determined, on a non-overridable error.
 ///
-/// <para>Three review rounds found that guard missing one place at a time:
-/// round 12 the required-type paths, round 13 the value-owner path, round 14
-/// the callee. The third is why this file is organised by SYMBOL KIND rather
-/// than by call site — round 13's enumeration was over type-resolution entry
-/// points, so a resolution that is not of a type walked straight past it. The
-/// set of symbols this rule looks up is small and finite, so enumerating the
-/// kinds closes the class.</para>
+/// <para>This file is organised by SYMBOL KIND rather than by call site: an
+/// enumeration over type-resolution entry points lets a resolution that is not
+/// of a type walk straight past it. The set of symbols this rule looks up is
+/// small and finite, so enumerating the kinds closes the class.</para>
 ///
 /// <para>Each row pairs an AMBIGUOUS program, which must not fire, with an
 /// UNAMBIGUOUS control that must — so no row can pass because nothing fires
@@ -271,7 +268,7 @@ public class AmbiguityGuardConvergenceTests
                 }
                 """]),
 
-        // ---- Round 14: kinds that are not types. ----
+        // ---- Kinds that are not types. ----
 
         new Row(
             "function: callee — bare name",
@@ -346,10 +343,10 @@ public class AmbiguityGuardConvergenceTests
                 """],
             // Control: still two `Shared` imports — the ALIAS collides exactly
             // as above — but only X exports `Take`, so `Shared.Take` has one
-            // claimant and must resolve. Round 14 keyed ambiguity on the alias
-            // alone and declined this, a model coarser than the lowering and so
-            // a missed detection (round 15). A control that simply dropped the
-            // second import would pass while the over-decline survived.
+            // claimant and must resolve. Keying ambiguity on the alias alone
+            // would decline this, a model coarser than the lowering and so a
+            // missed detection. A control that simply dropped the second import
+            // would pass while that over-decline survived.
             [AliasedX, DisjointY, """
                 module P.C
                 import X.Shared
@@ -367,10 +364,10 @@ public class AmbiguityGuardConvergenceTests
             "a callee whose name a selective import bound in the TYPE namespace, so the function was never imported",
             // "Ambiguous" here is a misnomer on purpose: NOTHING is contested.
             // `import Xc.Shared { Take }` binds the shape, not the function, so
-            // `Shared.Take` has one claimant — Y's — and must fire. Round 14's
-            // reconstruction tested the raw selection list per declaration kind
-            // and claimed X's function too, suppressing the refusal on a program
-            // with no collision diagnostic at all (round 16).
+            // `Shared.Take` has one claimant — Y's — and must fire. Testing the
+            // raw selection list per declaration kind would claim X's function
+            // too, suppressing the refusal on a program with no collision
+            // diagnostic at all.
             [PartitionX, PartitionY, """
                 module P.C
                 import Xc.Shared { Take }
@@ -645,8 +642,8 @@ public class AmbiguityGuardConvergenceTests
     {
         // Every SYMBOL this rule resolves by name, on both the local and the
         // declaring-module path where both exist. The axis is the kind, not the
-        // call site: round 13 enumerated type-resolution entry points and a
-        // callee — which is not a type — slipped past it.
+        // call site: an enumeration of type-resolution entry points lets a
+        // callee — which is not a type — slip past.
         string[] declared =
         [
             "type: union / error — local scope",
@@ -684,13 +681,12 @@ public class AmbiguityGuardConvergenceTests
         //   collide, but only per (alias, member): two `Shared` modules make
         //   `Shared.Take` undecidable ONLY when both export `Take`, which is
         //   why that row is keyed on the pair rather than on the alias.
-        //   The same holds for TYPES, which is a correction: round 15 recorded
-        //   qualified type names as unreachable because `V: Shared.Status` does
-        //   not parse. Re-probed in round 17 across all nine type positions —
-        //   eight are parse errors, but a CONSTRUCT type carries a qualifier,
-        //   and TRULIC2099 fired there on an undetermined declaration. "Broken
-        //   for another reason (CS0246)" was the wrong test; the question is
-        //   whether the CLAIM is determined. It is now a row.
+        //   The same holds for TYPES: `V: Shared.Status` does not parse, and
+        //   across all nine type positions eight are parse errors, but a
+        //   CONSTRUCT type carries a qualifier, and TRULIC2099 can fire there
+        //   on an undetermined declaration. "Broken for another reason
+        //   (CS0246)" is the wrong test; the question is whether the CLAIM is
+        //   determined. It is a row.
         // * CAPABILITY names — a fixed built-in set, never user-declared, and
         //   never a union.
         // * ExpressionTypes.ResolveMember / ResolveDeclaredType — the binder's

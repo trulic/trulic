@@ -11,20 +11,20 @@ using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// The #616 review's blocking defect: the import-qualifier strip's shadowing
-/// guard asked <c>Binding.BoundNames</c>, which sourced its roots from
-/// <c>CodeRootEnumerator</c> — the VC roots. But <c>ManifestEmitter</c> lowers
-/// every <c>verify</c> row through the same <c>ExpressionEmitter</c> that
-/// performs the strip, so a binder introduced inside a verify block was
-/// invisible to the guard, the qualifier was registered, and the member path
-/// rooted at that binder was mangled.
+/// The import-qualifier strip's shadowing guard must see binders introduced
+/// inside <c>verify</c> blocks. <c>ManifestEmitter</c> lowers every
+/// <c>verify</c> row through the same <c>ExpressionEmitter</c> that performs
+/// the strip, so a guard that sources its roots from
+/// <c>CodeRootEnumerator</c> alone (the VC roots) misses such a binder, the
+/// qualifier is registered, and the member path rooted at that binder is
+/// mangled.
 /// <para>
 /// The defect has two shapes and only one of them is loud. Where the mangled
-/// path lands on an instance member the emitted C# fails to build (#593's own
-/// symptom, in a new position). Where it lands on a STATIC member it compiles
-/// clean and silently constant-folds the claim — a false claim then reports
-/// <c>Verified</c>. A compile-only assertion cannot see the second, so these
-/// tests pin the emitted text AND the verification outcome, in both polarities.
+/// path lands on an instance member the emitted C# fails to build. Where it
+/// lands on a STATIC member it compiles clean and silently constant-folds the
+/// claim — a false claim then reports <c>Verified</c>. A compile-only
+/// assertion cannot see the second, so these tests pin the emitted text AND
+/// the verification outcome, in both polarities.
 /// </para>
 /// <para>
 /// <c>proof</c> and <c>conjecture</c> rows are enumerated by
@@ -144,8 +144,8 @@ public class ImportQualifierSpecificationBlockTests : IDisposable
 
     /// <summary>
     /// The loud shape of the same defect: the mangled path lands on an INSTANCE
-    /// member, so the manifest no longer builds — #593's own <c>CS0120</c>-class
-    /// symptom reintroduced in a position <c>compile check</c> still passes.
+    /// member, so the manifest does not build — a <c>CS0120</c>-class symptom
+    /// in a position <c>compile check</c> still passes.
     /// The run must report no compilation error and discharge the claim.
     /// </summary>
     [Fact]

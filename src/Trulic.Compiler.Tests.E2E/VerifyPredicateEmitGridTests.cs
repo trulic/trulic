@@ -71,6 +71,15 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class VerifyPredicateEmitGridTests
 {
+    /// <summary>
+    /// The forms a verify row's predicate can take.
+    /// </summary>
+    [AxisWithNoOwner(
+        "no owner answers which predicate SPELLINGS are worth crossing. The compiler has one "
+        + "expression grammar and every form below parses through it, so an owner asked for the "
+        + "population would hand back every expression kind the language has rather than the four "
+        + "shapes a verify row is written in. These four are a reading of the defects: each one "
+        + "shipped broken once, and the class doc names which")]
     public enum PredicateForm
     {
         /// <summary>A field bound to a literal — the common cell every fixture had.</summary>
@@ -90,6 +99,16 @@ public class VerifyPredicateEmitGridTests
         UfcsBareBoolean,
     }
 
+    /// <summary>
+    /// Where a verify row can be written. The values are the fixture
+    /// vocabulary — each carries program text no owner can supply — and the
+    /// MEMBERSHIP comes from
+    /// <c>ExpressionRootEnumerator.SpecificationRoots</c>, the compiler's one
+    /// answer to which declaration kinds carry a specification block.
+    /// </summary>
+    [AxisClosedAgainst(
+        "Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.SpecificationRoots",
+        nameof(TheVerifyContexts_AreTheDeclarationKindsTheSpecificationOwnerCarries))]
     public enum VerifyContext
     {
         Function,
@@ -97,6 +116,93 @@ public class VerifyPredicateEmitGridTests
         Projection,
     }
 
+    /// <summary>
+    /// Which declaration kind each context is written on. The seam between the
+    /// compiler's vocabulary and this grid's, and the only hand-written part:
+    /// its keys are crossed against the owner and its values against the enum,
+    /// in both directions, so neither side can move alone.
+    /// </summary>
+    /// <remarks>
+    /// A shape and an entity both reach a verify row through a transition, so
+    /// they are one context here and two declaration kinds there. That folding
+    /// is the reason the table exists rather than the enum being derived
+    /// outright.
+    /// </remarks>
+    private static readonly IReadOnlyDictionary<string, VerifyContext> ContextOfDeclarationKind =
+        new Dictionary<string, VerifyContext>(StringComparer.Ordinal)
+        {
+            ["FunctionDecl"] = VerifyContext.Function,
+            ["ShapeDecl"] = VerifyContext.Transition,
+            ["EntityDecl"] = VerifyContext.Transition,
+            ["ProjectionDecl"] = VerifyContext.Projection,
+        };
+
+    /// <summary>
+    /// Every declaration kind the specification owner carries a block for is a
+    /// context this grid crosses, and every context is one it carries.
+    /// </summary>
+    /// <remarks>
+    /// <c>ExpressionRootEnumerator</c> is internal to the compiler and this
+    /// assembly is not a friend, so the owner is resolved by name from the
+    /// compiler's metadata and its dispatch is read out of the IL. Reading IL
+    /// needs no accessibility, and a rename fails loudly here rather than
+    /// shrinking the derived set to nothing. AGENTS.md names that method as the
+    /// place a new specification-block owner gets its case; this is where a new
+    /// one reaches the grid.
+    /// </remarks>
+    [Fact]
+    public void TheVerifyContexts_AreTheDeclarationKindsTheSpecificationOwnerCarries()
+    {
+        var owner = typeof(TrulicParser).Assembly
+            .GetType("Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator")
+            ?? throw new InvalidOperationException(
+                "Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator not found — "
+                + "the derived axis has no subject.");
+
+        var dispatched = IlProbe
+            .DispatchedAstTypes(IlProbe.IteratorMoveNext(owner, "SpecificationRoots"))
+            .Select(type => type.Name)
+            .Where(name => name.EndsWith("Decl", StringComparison.Ordinal))
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.NotEmpty(dispatched);
+
+        var unmapped = dispatched
+            .Where(name => !ContextOfDeclarationKind.ContainsKey(name))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            unmapped.Count == 0,
+            "The specification owner carries a block for declaration kind(s) this grid does not "
+                + "cross: " + string.Join(", ", unmapped)
+                + ". Add the kind to ContextOfDeclarationKind, and a VerifyContext for it if "
+                + "its rows are written differently.");
+
+        var stale = ContextOfDeclarationKind.Keys
+            .Where(name => !dispatched.Contains(name))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(
+            stale.Count == 0,
+            "This grid maps declaration kind(s) the specification owner no longer carries a "
+                + "block for: " + string.Join(", ", stale));
+
+        Assert.Equal(
+            Enum.GetValues<VerifyContext>().OrderBy(context => context).ToList(),
+            ContextOfDeclarationKind.Values.Distinct().OrderBy(context => context).ToList());
+    }
+
+    /// <summary>
+    /// What a verify row's members root on.
+    /// </summary>
+    [AxisWithNoOwner(
+        "the language has no declaration kind for `what a row's members root on` — an entity, a "
+        + "trait and a rejecting function's success type are three arrangements of the same "
+        + "declaration kinds, so the compiler's own vocabulary cannot be asked for this set. The "
+        + "sub-cube these values do NOT cross is named in the class doc rather than left to a "
+        + "reader to notice")]
     public enum SubjectKind
     {
         Entity,

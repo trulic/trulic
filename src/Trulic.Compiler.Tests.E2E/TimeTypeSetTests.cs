@@ -295,15 +295,12 @@ public class TimeTypeSetTests
     /// the <c>Duration</c> row promises that TIMELINE arithmetic discharges,
     /// and a <c>DateTime</c> is not on the timeline (#831), so the promise does
     /// not reach the pair and the <c>DateTime</c> row's "arithmetic refuses"
-    /// stands. The ADR now says which tier each column of that table speaks
-    /// for, which is what let the two rows read as a contradiction.
+    /// stands. The ADR says which tier each column of that table speaks for.
     /// <para>
-    /// Ordering is a different answer, and it stays clean — but for a different
-    /// reason than before. <c>DateTime</c> IS a temporal base now, and
-    /// <c>ClassifyTemporalArithmetic</c> carries a defined row for two values
-    /// of one civil name. The rule reaches this expression and permits it,
-    /// where it used to decline to look. The proof tier still refuses the same
-    /// ordering, which
+    /// Ordering is a different answer, and it stays clean. <c>DateTime</c> IS
+    /// a temporal base, and <c>ClassifyTemporalArithmetic</c> carries a defined
+    /// row for two values of one civil name. The rule reaches this expression
+    /// and permits it. The proof tier still refuses the same ordering, which
     /// <c>ProofRowTypeTests.AnOrderingOverAnUninterpretedName_NamesTheOrdering</c>
     /// holds.
     /// </para>

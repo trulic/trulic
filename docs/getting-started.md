@@ -136,13 +136,17 @@ The VS Code extension provides language server support for `.trulic` files:
 
 ## Standalone CLI
 
-Trulic also provides a standalone CLI for compiling `.trulic` files outside of a .NET project. Requires .NET 10 SDK.
+Trulic also provides a standalone CLI for compiling `.trulic` files outside of a .NET project. It requires the .NET 10 SDK.
 
-Install globally via:
+The CLI is not published to NuGet. Pack it from a clone of this repository and install the package as a global tool from that folder:
 
 ```bash
-dotnet tool install --global Trulic.Cli
+git clone https://github.com/trulic/trulic.git
+dotnet pack trulic/src/Trulic.Cli -c Release -o trulic/artifacts/packages
+dotnet tool install --global Trulic.Cli --add-source trulic/artifacts/packages --prerelease
 ```
+
+`trulic` is then on your PATH. To run it without installing, replace `trulic <command>` below with `dotnet run --project trulic/src/Trulic.Cli -c Release -- <command>`.
 
 ```bash
 # Run all verifications through the unified runtime (ADR-0002)
@@ -181,7 +185,17 @@ Cross-module merge behaviour — requirements coverage, governance views, transi
 
 ### Pin the CLI version with `dotnet-tools.json`
 
-Commit `.config/dotnet-tools.json` to the repo so the CLI version is reproducible across local machines and CI (substitute the release you want to pin):
+The packed `.nupkg` also works through a tool manifest, which pins one version for every machine. Add the folder that holds the package as a NuGet source in your repo's `nuget.config`:
+
+```xml
+<configuration>
+  <packageSources>
+    <add key="trulic-local" value="path/to/packed/packages" />
+  </packageSources>
+</configuration>
+```
+
+Then commit `.config/dotnet-tools.json` with the version `dotnet pack` printed:
 
 ```json
 {
@@ -189,27 +203,35 @@ Commit `.config/dotnet-tools.json` to the repo so the CLI version is reproducibl
   "isRoot": true,
   "tools": {
     "trulic.cli": {
-      "version": "<release-to-pin>",
+      "version": "<packed-version>",
       "commands": ["trulic"]
     }
   }
 }
 ```
 
-Then `dotnet tool restore` installs the pinned version on any machine, and `dotnet trulic ...` invokes it. This is the canonical .NET pattern for tool pinning — same shape as `csharpier`, `dotnet-coverage`, `paket`, and other team-shared CLI tools.
+`dotnet tool restore` installs that version on any machine, and `dotnet trulic ...` invokes it.
 
 ### CI pattern
 
+CI builds the CLI from a checkout of this repository:
+
 ```yaml
-- name: Restore .NET tools
-  run: dotnet tool restore
+- name: Check out Trulic
+  uses: actions/checkout@v4
+  with:
+    repository: trulic/trulic
+    path: trulic
+
+- name: Build the Trulic CLI
+  run: dotnet build trulic/src/Trulic.Cli -c Release
 
 - name: Compile check on every push
-  run: dotnet trulic compile check --input src
+  run: dotnet run --project trulic/src/Trulic.Cli -c Release --no-build -- compile check --input src
 
 - name: Generate merged documentation (release stage only)
   if: github.ref == 'refs/heads/main'
-  run: dotnet trulic compile docs --input src --output docs-out --deterministic
+  run: dotnet run --project trulic/src/Trulic.Cli -c Release --no-build -- compile docs --input src --output docs-out --deterministic
 ```
 
 Notes:
