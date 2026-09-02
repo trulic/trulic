@@ -89,14 +89,18 @@ The primary way to use Trulic is as a **.NET Source Generator**. Add it to your 
 
 ### Project Setup
 
-1. Reference `Trulic.SourceGenerator` and `Trulic.Runtime` in your `.csproj`:
+1. Reference `Trulic.SourceGenerator`, `Trulic.Runtime`, and `Trulic.Compiler` in your `.csproj`. The generator runs inside the C# compiler and needs the other two loaded into the same analyzer context, so each carries `OutputItemType="Analyzer"`. Only `Trulic.Runtime` is also an ordinary reference: the generated code uses it, and your code never calls the compiler.
 
 ```xml
 <ItemGroup>
   <ProjectReference Include="path/to/Trulic.SourceGenerator.csproj"
                     OutputItemType="Analyzer"
                     ReferenceOutputAssembly="false" />
-  <ProjectReference Include="path/to/Trulic.Runtime.csproj" />
+  <ProjectReference Include="path/to/Trulic.Compiler.csproj"
+                    OutputItemType="Analyzer"
+                    ReferenceOutputAssembly="false" />
+  <ProjectReference Include="path/to/Trulic.Runtime.csproj"
+                    OutputItemType="Analyzer" />
 </ItemGroup>
 ```
 
