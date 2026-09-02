@@ -1,5 +1,5 @@
 {
-  "version": "0.13",
+  "version": "0.14",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -743,6 +743,7 @@
             "verifications": [
               {
                 "name": "lifecycle transitions",
+                "status": "verified",
                 "assertions": [
                   {
                     "inputs": [
@@ -1588,6 +1589,7 @@
           "verifications": [
             {
               "name": "counts submissions and accumulates payments",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1645,6 +1647,7 @@
           "verifications": [
             {
               "name": "accumulates captures made after submission",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1664,6 +1667,7 @@
             },
             {
               "name": "a capture before submission aborts the replay; the later submission never rescues it",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [

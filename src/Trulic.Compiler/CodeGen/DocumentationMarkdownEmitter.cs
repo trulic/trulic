@@ -176,7 +176,8 @@ public static class DocumentationMarkdownEmitter
         IReadOnlyList<ModuleDecl> modules,
         bool hasRequirements,
         bool hasGovernance,
-        IReadOnlyDictionary<string, string?>? moduleStatus = null)
+        IReadOnlyDictionary<string, string?>? moduleStatus = null,
+        TrulicProjectConfig? config = null)
     {
         var withStatus = moduleStatus is not null;
         var sb = new StringBuilder();
@@ -197,7 +198,7 @@ public static class DocumentationMarkdownEmitter
             // per-module `Emit` writes.
             sb.Append("| [`").Append(module.Name).Append("`](")
               .Append(module.Name).Append(".md) | ")
-              .Append(SummarizeRationale(module.Rationale));
+              .Append(SummarizeRationale(module.Rationale, config ?? TrulicProjectConfig.Empty));
 
             if (withStatus)
             {
@@ -331,11 +332,11 @@ public static class DocumentationMarkdownEmitter
 
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         if (shapes.Count > 0)
-            WriteShapesSection(sb, shapes, unions, diagnostics, config, redactingTagNames);
+            WriteShapesSection(sb, shapes, unions, diagnostics, config, redactingTagNames, module.Name, verificationStatus);
 
         var entities = module.Declarations.OfType<EntityDecl>().ToList();
         if (entities.Count > 0)
-            WriteEntitiesSection(sb, entities, unions, diagnostics, config, redactingTagNames);
+            WriteEntitiesSection(sb, entities, unions, diagnostics, config, redactingTagNames, module.Name, verificationStatus);
 
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         if (functions.Count > 0)
@@ -343,7 +344,7 @@ public static class DocumentationMarkdownEmitter
 
         var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
         if (projections.Count > 0)
-            WriteProjectionsSection(sb, projections);
+            WriteProjectionsSection(sb, projections, module.Name, verificationStatus);
 
         return sb.ToString();
     }
@@ -475,7 +476,7 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static void WriteShapesSection(StringBuilder sb, List<ShapeDecl> shapes, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames)
+    private static void WriteShapesSection(StringBuilder sb, List<ShapeDecl> shapes, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
     {
         sb.Append("## Shapes\n\n");
         foreach (var s in shapes)
@@ -493,11 +494,11 @@ public static class DocumentationMarkdownEmitter
             if (s.Examples.Count > 0)
                 WriteExamplesSection(sb, s.Examples, s.Fields, redactingTagNames);
             if (s.Transitions is not null)
-                WriteTransitionDiagram(sb, s.Transitions, s.Fields, unionsInModule, diagnostics);
+                WriteTransitionDiagram(sb, s.Transitions, s.Fields, unionsInModule, diagnostics, TargetOf(moduleName, s.Name), verificationStatus);
         }
     }
 
-    private static void WriteEntitiesSection(StringBuilder sb, List<EntityDecl> entities, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames)
+    private static void WriteEntitiesSection(StringBuilder sb, List<EntityDecl> entities, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
     {
         sb.Append("## Entities\n\n");
         foreach (var e in entities)
@@ -520,7 +521,7 @@ public static class DocumentationMarkdownEmitter
             if (e.Examples.Count > 0)
                 WriteExamplesSection(sb, e.Examples, e.Fields, redactingTagNames);
             if (e.Transitions is not null)
-                WriteTransitionDiagram(sb, e.Transitions, e.Fields, unionsInModule, diagnostics);
+                WriteTransitionDiagram(sb, e.Transitions, e.Fields, unionsInModule, diagnostics, TargetOf(moduleName, e.Name), verificationStatus);
         }
     }
 
@@ -737,6 +738,16 @@ public static class DocumentationMarkdownEmitter
     /// entry for this claim. Omitted entirely when no verification was run, so
     /// an AST-only <c>compile docs</c> renders exactly as before (#407).
     /// </summary>
+    /// <summary>
+    /// The status-map key's owner for a claim that hangs off a declaration
+    /// rather than a function. The verification driver files those rows under
+    /// <c>Module.Decl</c> (<c>IncrementalDriver.BuildEntries</c>), so the
+    /// renderers and <c>DocClaimStatusMap</c> have to spell it the same way or
+    /// the module summary badges a claim no page can show.
+    /// </summary>
+    private static string TargetOf(string moduleName, string declName) =>
+        moduleName.Length == 0 ? declName : moduleName + "." + declName;
+
     private static void AppendStatus(
         StringBuilder sb,
         IReadOnlyDictionary<string, string>? verificationStatus,
@@ -787,7 +798,7 @@ public static class DocumentationMarkdownEmitter
         return $"`{id}`";
     }
 
-    private static void WriteProjectionsSection(StringBuilder sb, List<ProjectionDecl> projections)
+    private static void WriteProjectionsSection(StringBuilder sb, List<ProjectionDecl> projections, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
     {
         sb.Append("## Projections\n\n");
         foreach (var p in projections)
@@ -848,7 +859,9 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("**Verified behaviors:**\n\n");
                 foreach (var v in p.VerifyBlocks)
                 {
-                    sb.Append("- **").Append(v.Name).Append("**\n");
+                    sb.Append("- **").Append(v.Name).Append("**");
+                    AppendStatus(sb, verificationStatus, TargetOf(moduleName, p.Name), DocVerificationStatus.Verify, v.Location);
+                    sb.Append('\n');
                     foreach (var assertion in v.Assertions)
                         sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
                 }
@@ -961,7 +974,9 @@ public static class DocumentationMarkdownEmitter
         TransitionsBlock transitions,
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<UnionDecl> unionsInModule,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        string targetDeclaration,
+        IReadOnlyDictionary<string, string>? verificationStatus)
     {
         if (transitions.Entries.Count == 0 && transitions.Forbidden.Count == 0)
             return;
@@ -1014,6 +1029,7 @@ public static class DocumentationMarkdownEmitter
             foreach (var v in transitions.VerifyBlocks)
             {
                 sb.Append("- **").Append(v.Name).Append("**");
+                AppendStatus(sb, verificationStatus, targetDeclaration, DocVerificationStatus.Verify, v.Location);
                 if (v.Fulfills.Count > 0)
                     sb.Append(" — fulfills ")
                       .Append(string.Join(", ", v.Fulfills.Select(f => $"`{f}`")));
@@ -1071,12 +1087,24 @@ public static class DocumentationMarkdownEmitter
     /// reader cannot reach from this page. A long cell is the honest
     /// rendering of a long opening sentence.
     /// </summary>
-    private static string SummarizeRationale(RationaleBlock? rationale)
+    /// <summary>
+    /// The index cell for a module's rationale: its first sentence, with the
+    /// same tracker substitution the page applies to the body, so an issue
+    /// reference is a link in both artifacts or in neither.
+    /// <para>
+    /// A module with no <c>rationale</c> block and one whose block is empty
+    /// are different facts, and the page shows the difference — it renders a
+    /// Rationale section whenever the block exists. The summary says which.
+    /// </para>
+    /// </summary>
+    private static string SummarizeRationale(RationaleBlock? rationale, TrulicProjectConfig config)
     {
         if (rationale is null) return "_no rationale_";
 
         var flattened = FlattenWhitespace(rationale.Text.Trim());
-        return flattened.Length == 0 ? "_no rationale_" : EscapePipe(FirstSentence(flattened));
+        if (flattened.Length == 0) return "_empty rationale_";
+
+        return EscapePipe(FirstSentence(TrackerLinkSubstitution.Apply(flattened, config.Trackers)));
     }
 
     /// <summary>
@@ -1093,9 +1121,28 @@ public static class DocumentationMarkdownEmitter
     /// </summary>
     private static string FirstSentence(string flattened)
     {
+        var inCode = false;
+        var inLinkText = false;
+        var inLinkTarget = false;
+        var emphasisOpen = false;
+
         for (var i = 0; i < flattened.Length - 1; i++)
         {
-            if (flattened[i] is not ('.' or '?' or '!')) continue;
+            var c = flattened[i];
+
+            // A terminator inside an inline construct is not a boundary:
+            // cutting there truncates the construct itself, so a link loses
+            // its target and the cell renders a dangling `[`.
+            if (c == '`') { inCode = !inCode; continue; }
+            if (inCode) continue;
+            if (c == '[') { inLinkText = true; continue; }
+            if (c == ']') { inLinkText = false; continue; }
+            if (c == '(' && i > 0 && flattened[i - 1] == ']') { inLinkTarget = true; continue; }
+            if (c == ')' && inLinkTarget) { inLinkTarget = false; continue; }
+            if (c is '*' or '_') { emphasisOpen = !emphasisOpen; continue; }
+
+            if (c is not ('.' or '?' or '!')) continue;
+            if (inLinkText || inLinkTarget || emphasisOpen) continue;
             if (flattened[i + 1] != ' ') continue;
             if (i + 2 < flattened.Length && char.IsLower(flattened[i + 2])) continue;
 
@@ -1106,8 +1153,19 @@ public static class DocumentationMarkdownEmitter
     }
 
     /// <summary>
-    /// Escape the <c>|</c> so it cannot split a table row, normalizing one the
-    /// author already escaped so it is never escaped twice.
+    /// Escape every <c>|</c> so it cannot split a table row.
+    /// <para>
+    /// Unconditionally, so the rule can be stated. A backslash the author
+    /// wrote immediately before a pipe joins the added escape as
+    /// <c>\\|</c>, where the backslash renders and the pipe still splits the
+    /// cell — a known limit, and the behaviour at the base of this change.
+    /// <b>Normalizing an already-escaped pipe first does not remove that
+    /// limit, it moves it</b>: a backslash RUN before a pipe is decidable only
+    /// by parity, which a replace cannot do, so the same rendering then
+    /// appears for <c>\\|</c> instead. Whichever input hits it, the pipe
+    /// ends the cell early. A rule that escapes the run as well as the pipe
+    /// would close it, and is the owner's call rather than this method's.
+    /// </para>
     /// <para>
     /// The pipe is the only character touched. Authored prose IS Markdown here
     /// — <see cref="DocCommentNormalizer"/> preserves relative indentation for
@@ -1120,7 +1178,7 @@ public static class DocumentationMarkdownEmitter
     /// </para>
     /// </summary>
     private static string EscapePipe(string s) =>
-        s.Replace("\\|", "|").Replace("|", "\\|");
+        s.Replace("|", "\\|");
 
     /// <summary>
     /// Renders a <see cref="VerifyAssertion"/> as a single-line Markdown

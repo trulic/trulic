@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.13";
+    internal const string ArtifactVersion = "0.14";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -290,14 +290,14 @@ public static class DocumentationJsonEmitter
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         w.WriteStartArray("shapes");
         foreach (var s in shapes)
-            WriteShape(w, s, redactingTagNames);
+            WriteShape(w, s, redactingTagNames, module.Name, verificationStatus);
         w.WriteEndArray();
 
         // Entities
         var entities = module.Declarations.OfType<EntityDecl>().ToList();
         w.WriteStartArray("entities");
         foreach (var e in entities)
-            WriteEntity(w, e, redactingTagNames);
+            WriteEntity(w, e, redactingTagNames, module.Name, verificationStatus);
         w.WriteEndArray();
 
         // Functions
@@ -311,7 +311,7 @@ public static class DocumentationJsonEmitter
         var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
         w.WriteStartArray("projections");
         foreach (var p in projections)
-            WriteProjection(w, p);
+            WriteProjection(w, p, TargetOf(module.Name, p.Name), verificationStatus);
         w.WriteEndArray();
 
         w.WriteEndObject();
@@ -415,7 +415,7 @@ public static class DocumentationJsonEmitter
     /// would require a full block-to-source formatter that is out of scope
     /// for this slice.
     /// </summary>
-    private static void WriteProjection(Utf8JsonWriter w, ProjectionDecl projection)
+    private static void WriteProjection(Utf8JsonWriter w, ProjectionDecl projection, string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus)
     {
         w.WriteStartObject();
         w.WriteString("name", projection.Name);
@@ -467,6 +467,7 @@ public static class DocumentationJsonEmitter
         {
             w.WriteStartObject();
             w.WriteString("name", v.Name);
+            WriteStatus(w, verificationStatus, targetDeclaration, DocVerificationStatus.Verify, v.Location);
             w.WriteStartArray("assertions");
             foreach (var a in v.Assertions)
                 WriteVerifyAssertion(w, a);
@@ -655,7 +656,8 @@ public static class DocumentationJsonEmitter
     }
 
     private static void WriteShape(
-        Utf8JsonWriter w, ShapeDecl shape, IReadOnlyCollection<string> redactingTagNames)
+        Utf8JsonWriter w, ShapeDecl shape, IReadOnlyCollection<string> redactingTagNames,
+        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
     {
         w.WriteStartObject();
         w.WriteString("name", shape.Name);
@@ -699,7 +701,7 @@ public static class DocumentationJsonEmitter
 
         // Transition graph
         if (shape.Transitions is not null)
-            WriteTransitionGraph(w, shape.Transitions, "/shapes/" + shape.Name);
+            WriteTransitionGraph(w, shape.Transitions, "/shapes/" + shape.Name, TargetOf(moduleName, shape.Name), verificationStatus);
         else
             w.WriteNull("transitionGraph");
 
@@ -707,7 +709,8 @@ public static class DocumentationJsonEmitter
     }
 
     private static void WriteEntity(
-        Utf8JsonWriter w, EntityDecl entity, IReadOnlyCollection<string> redactingTagNames)
+        Utf8JsonWriter w, EntityDecl entity, IReadOnlyCollection<string> redactingTagNames,
+        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
     {
         w.WriteStartObject();
         w.WriteString("name", entity.Name);
@@ -755,7 +758,7 @@ public static class DocumentationJsonEmitter
 
         // Transition graph
         if (entity.Transitions is not null)
-            WriteTransitionGraph(w, entity.Transitions, "/entities/" + entity.Name);
+            WriteTransitionGraph(w, entity.Transitions, "/entities/" + entity.Name, TargetOf(moduleName, entity.Name), verificationStatus);
         else
             w.WriteNull("transitionGraph");
 
@@ -819,7 +822,7 @@ public static class DocumentationJsonEmitter
         w.WriteEndArray();
     }
 
-    private static void WriteTransitionGraph(Utf8JsonWriter w, TransitionsBlock transitions, string anchorOwnerBase)
+    private static void WriteTransitionGraph(Utf8JsonWriter w, TransitionsBlock transitions, string anchorOwnerBase, string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus)
     {
         w.WriteStartObject("transitionGraph");
 
@@ -897,6 +900,7 @@ public static class DocumentationJsonEmitter
             {
                 w.WriteStartObject();
                 w.WriteString("name", v.Name);
+                WriteStatus(w, verificationStatus, targetDeclaration, DocVerificationStatus.Verify, v.Location);
                 w.WriteStartArray("assertions");
                 foreach (var a in v.Assertions)
                     WriteVerifyAssertion(w, a);
@@ -1134,6 +1138,14 @@ public static class DocumentationJsonEmitter
     /// supplied or it has no entry — so an AST-only artifact omits the field
     /// and stays byte-identical to before (#407).
     /// </summary>
+    /// <summary>
+    /// The status-map key's owner for a claim hanging off a declaration
+    /// rather than a function: the verification driver files those rows under
+    /// <c>Module.Decl</c>, so every renderer must spell it that way.
+    /// </summary>
+    private static string TargetOf(string moduleName, string declName) =>
+        moduleName.Length == 0 ? declName : moduleName + "." + declName;
+
     private static string? StatusFor(
         IReadOnlyDictionary<string, string>? verificationStatus,
         string targetFunction, string claimKind, SourceLocation location)

@@ -14,7 +14,26 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.13 — 2026-07 (current)
+## 0.14 — 2026-09 (current)
+
+### 2026-09 — Per-claim status for transition and projection claims (#787, #504)
+
+- The `verifications` objects under `transitionGraph` and under `projection`
+  gain an optional `status`, the same `verificationStatus` enum the function
+  tier already carried. #504 deferred this because there was no doc-artifact
+  anchor to attach a status to; #519 shipped the anchor (names and rows) and
+  left the status out. This fills it.
+- **Why it had to land:** the module index folds every claim the verification
+  driver files rows for, including these two tiers, so an artifact could
+  report a module as `failed` while carrying no status on the claim that
+  earned the verdict. ADR-0024's rule is to widen the per-claim surface rather
+  than silence the summary.
+- **Version bump 0.13 → 0.14.** Both objects are `additionalProperties: false`,
+  so a `0.13` validator rejects an artifact carrying the new property. The
+  change is not backwards-compatible under the schema, and the header rule
+  ("Any change MUST bump the top-level `version` field") is unconditional.
+
+## 0.13 — 2026-07
 
 ### 2026-07 — Decision-table module-VC claims (#394)
 

@@ -99,6 +99,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shape or an entity, and a projection's verify block, file their rows under the
   declaration rather than under a function, so a module whose transitions fail
   reads `failed` and not `verified`.
+  **Those two claim tiers now carry their own outcome** on the module page and
+  in `docs.json` (#504, doc-artifact schema 0.14). #504 deferred this for want
+  of an artifact anchor to attach a status to, and #519 shipped the anchor
+  without the status, so a module could read `failed` in the index while the
+  page listed the offending claim unmarked and the artifact carried no status
+  for it at all — a verdict discoverable in one surface and contradicted by
+  the other two. ADR-0024 sets the rule the fix follows: widen the per-claim
+  surface, never silence the summary.
   Under `--no-verification-status` the column is **omitted entirely**
   rather than blanked: a blank cell under a status header reads as "verified",
   which is the rendering #407 exists to prevent, one altitude up. Links to

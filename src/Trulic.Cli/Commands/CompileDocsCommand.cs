@@ -281,7 +281,8 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 parsedModules,
                 hasRequirements: requirements is not null,
                 hasGovernance: governance is not null,
-                moduleStatus: moduleStatus);
+                moduleStatus: moduleStatus,
+                config: config);
             var indexPath = Path.Combine(settings.OutputDir, "README.md");
             File.WriteAllText(indexPath, index);
             writtenPaths.Add(Path.GetFullPath(indexPath));

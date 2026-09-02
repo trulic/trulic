@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Trulic.Cli.Commands;
 using Trulic.Compiler.CodeGen;
@@ -209,11 +210,26 @@ public sealed class CompileDocsIndexTests : IDisposable
         var readme = File.ReadAllText(Path.Combine(output, "README.md"));
         var targets = Regex.Matches(readme, @"\]\(([^)]+)\)").Select(m => m.Groups[1].Value).ToList();
 
-        // Two module pages plus GOVERNANCE.md — assert the count so a link
-        // silently disappearing fails too.
+        // Two-sided. "Every link resolves" alone is satisfied by the defect it
+        // should catch: a module named `README` has its page overwritten by
+        // the index, and the resulting self-link still resolves. So the pages
+        // on disk are checked against the links too, and the count is asserted
+        // from both directions.
+        var pages = Directory.GetFiles(output, "*.md")
+            .Select(Path.GetFileName)
+            .Where(f => f is not null)
+            .Select(f => f!)
+            .ToHashSet(StringComparer.Ordinal);
+
+        // Two module pages, GOVERNANCE.md, and the index itself.
+        Assert.Equal(4, pages.Count);
         Assert.Equal(3, targets.Count);
+
         foreach (var target in targets)
             Assert.True(File.Exists(Path.Combine(output, target)), $"Index links '{target}', which no file matches.");
+
+        foreach (var page in pages.Where(f => !string.Equals(f, "README.md", StringComparison.Ordinal)))
+            Assert.True(targets.Contains(page), $"The run wrote '{page}', which the index does not link.");
     }
 
     [Fact]
@@ -272,6 +288,36 @@ public sealed class CompileDocsIndexTests : IDisposable
             readme.Split('\n'), l => l.Contains("Test.Index.Mixed`]", StringComparison.Ordinal));
 
         Assert.EndsWith("| unverified |", row, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AStatusTheIndexShows_IsCarriedByThePageAndTheArtifact()
+    {
+        // Every other property this PR states about the index reads
+        // README.md's own text, so a verdict the index shows and no other
+        // surface carries satisfies all of them. This one crosses the
+        // artifacts: the index summarizes, the page is where a reader goes
+        // next, and docs.json is what a tool reads. A claim the summary
+        // condemns has to be findable in both.
+        var (input, output) = Workspace(TransitionModule);
+        Assert.Equal(0, RunDocs(input, output, "--format", "all"));
+
+        var row = Assert.Single(
+            File.ReadAllText(Path.Combine(output, "README.md")).Split('\n'),
+            l => l.Contains("Test.Index.Transition`]", StringComparison.Ordinal));
+        Assert.EndsWith("| failed |", row, StringComparison.Ordinal);
+
+        var page = File.ReadAllText(Path.Combine(output, "Test.Index.Transition.md"));
+        Assert.Contains("- **lifecycle** _[failed]_", page, StringComparison.Ordinal);
+
+        using var artifact = JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(output, "docs.json")));
+        var verification = artifact.RootElement
+            .GetProperty("modules")[0]
+            .GetProperty("shapes")[0]
+            .GetProperty("transitionGraph")
+            .GetProperty("verifications")[0];
+        Assert.Equal("failed", verification.GetProperty("status").GetString());
     }
 
     [Fact]

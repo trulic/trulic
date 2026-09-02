@@ -992,6 +992,63 @@ public class DocumentationMarkdownEmitterTests
         Assert.Equal($"| [`Limit.Case`](Limit.Case.md) | {expected} |", row);
     }
 
+    [Theory]
+    // A terminator inside link text, a code span, or emphasis is not a
+    // sentence boundary. Cutting there truncates the construct itself: the
+    // link loses its URL and the cell renders a dangling `[`.
+    [InlineData("Rounding follows [ISO 80000-1. Part 2](https://example.com) here. Dropped.",
+                "Rounding follows [ISO 80000-1. Part 2](https://example.com) here.")]
+    [InlineData("Call `a.b. C(x)` to round. Dropped.", "Call `a.b. C(x)` to round.")]
+    [InlineData("It is *not. Ever* allowed. Dropped.", "It is *not. Ever* allowed.")]
+    public void EmitIndex_ASentenceCutNeverLandsInsideAMarkdownInline(string rationale, string expected)
+    {
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules($$"""
+                module Inline.Cut
+
+                rationale {
+                  {{rationale}}
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal($"| [`Inline.Cut`](Inline.Cut.md) | {expected} |", row);
+    }
+
+    [Fact]
+    public void EmitIndex_DeclaredButEmptyRationale_IsNotReportedAsAbsent()
+    {
+        // The same distinction the Status column makes. The page renders a
+        // Rationale section for this module, because the block is there; the
+        // summary saying `_no rationale_` contradicts it and states something
+        // false about the source.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("module Empty.Rationale\n\nrationale {\n}"), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal("| [`Empty.Rationale`](Empty.Rationale.md) | _empty rationale_ |", row);
+    }
+
+    [Fact]
+    public void EmitIndex_AppliesTrackerLinkSubstitution_AsThePageDoes()
+    {
+        // The page substitutes trackers in the rationale body. An index that
+        // does not renders the same text as bare prose, so one artifact links
+        // an issue and its neighbour does not.
+        var config = TrulicProjectConfig.Empty with
+        {
+            Trackers = new Dictionary<string, string> { ["ISSUE"] = "https://example.com/issues/{id}" },
+        };
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("module Tracker.Index\n\nrationale {\n  Closes ISSUE-407 for the index.\n}"),
+            false, false, moduleStatus: null, config: config);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal(
+            "| [`Tracker.Index`](Tracker.Index.md) | Closes [ISSUE-407](https://example.com/issues/407) for the index. |",
+            row);
+    }
+
     [Fact]
     public void EmitIndex_LongFirstSentence_RendersWholeWithNoCapAndNoEllipsis()
     {
@@ -1095,17 +1152,45 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
-    public void EmitIndex_AlreadyEscapedPipeInRationale_IsNotDoubleEscaped()
+    public void EmitIndex_ABackslashRunBeforeAPipe_KeepsTheRestOfTheCell()
     {
-        // An author who already escaped the pipe gets it back unchanged.
-        // Escaping the backslash in front of it renders `\\|`: a backslash
-        // nobody wrote, on a cell that still splits.
+        // TWO backslashes then a pipe — the input that separates the two
+        // candidate rules. A rule that normalizes an already-escaped pipe
+        // first cannot tell an escaped pipe from an escaped BACKSLASH
+        // followed by a live pipe, because a backslash run is decidable only
+        // by parity. It emits `\\|`: a rendered backslash, then a delimiter
+        // that ends the cell and silently drops the rest of the sentence.
+        // Escaping unconditionally emits `\\\|`, which renders `\|`.
+        //
+        // Every other escaping case here uses ONE backslash, where both rules
+        // render identically and neither is under test.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("module Pipe.Run\n\nrationale {\n  A path like C:\\\\| and more.\n}"),
+            false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal(@"| [`Pipe.Run`](Pipe.Run.md) | A path like C:\\\| and more. |", row);
+    }
+
+    [Fact]
+    public void EmitIndex_AnAuthoredEscapedPipe_StillEndsTheCell_AKnownLimit()
+    {
+        // The cost of escaping unconditionally, asserted rather than
+        // described: an authored `\|` becomes `\\|`, where the backslash
+        // renders and the pipe is still a live delimiter, so the cell ends
+        // here. This is the behaviour at the base of this change.
+        //
+        // Normalizing the authored escape away does not remove this — it
+        // moves it onto the backslash-run input above, where the same
+        // rendering drops the rest of the sentence. Closing it properly means
+        // escaping the run as well as the pipe, which is a rule change nobody
+        // has asked for; pinned as a limit so the next reader sees it.
         var md = DocumentationMarkdownEmitter.EmitIndex(
             ParseModules("module Pipe.Escaped\n\nrationale {\n  Folds A \\| B into one outcome.\n}"),
             false, false);
 
         var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
-        Assert.Equal(@"| [`Pipe.Escaped`](Pipe.Escaped.md) | Folds A \| B into one outcome. |", row);
+        Assert.Equal(@"| [`Pipe.Escaped`](Pipe.Escaped.md) | Folds A \\| B into one outcome. |", row);
     }
 
     [Fact]
