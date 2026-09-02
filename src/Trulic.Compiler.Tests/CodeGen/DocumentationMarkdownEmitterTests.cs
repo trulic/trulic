@@ -1061,6 +1061,9 @@ public class DocumentationMarkdownEmitterTests
     [InlineData("Compute a*b first. Then c*d also.", "Compute a*b first.")]
     [InlineData("Costs 5` per unit. Then 3` more.", "Costs 5` per unit.")]
     [InlineData("The range is [0, n) here. Then see [the docs].", "The range is [0, n) here.")]
+    // An escaped `\[` opens nothing, so it must not borrow the `]` of the real
+    // link after the boundary and make the boundary read as inside a link.
+    [InlineData(@"See \[a. Then [b](https://example.com) here.", @"See \[a.")]
     public void EmitIndex_DelimitersPairingAcrossTheBoundary_DoNotSuppressTheCut(
         string rationale, string expected)
     {

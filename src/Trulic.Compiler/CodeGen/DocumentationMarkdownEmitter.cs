@@ -1192,10 +1192,15 @@ public static class DocumentationMarkdownEmitter
     /// there is no link — so the cut it was meant to refuse is allowed and the
     /// target is lost. Counting an escaped bracket loses the same target:
     /// <c>[a [b] c](url)</c>, <c>[a \] b](url)</c> and <c>[a \[ b](url)</c>
-    /// are all real links in GFM.
+    /// are all real links in GFM. An escaped <c>\[</c> opens nothing, so it
+    /// has no close: without that, the scan runs on and returns a LATER
+    /// bracket's <c>]</c>, and a boundary outside every link reads as inside
+    /// one.
     /// </summary>
     private static int MatchingBracket(string s, int open)
     {
+        if (IsEscaped(s, open)) return -1;
+
         var depth = 0;
         for (var i = open; i < s.Length; i++)
         {
