@@ -31,7 +31,7 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [4.2 Signature & Return Types](#42-signature--return-types)
   - [4.3 Operators See Plain Values](#43-operators-see-plain-values)
   - [4.4 Capability Access](#44-capability-access-in-contextual-functions)
-  - [4.5 Pipe Operator](#45-the-pipe-operator-)
+  - [4.5 Composition](#45-composition-no-pipe-operator)
   - [4.6 Implicit Input Binding (The Facade)](#46-implicit-input-binding-the-facade)
   - [4.7 Decision Tables](#47-decision-tables-combinatorial-logic)
   - [4.8 Arithmetic Division](#48-arithmetic-division-safe--decorated-strategies)
@@ -44,7 +44,6 @@ A pure, contract-driven specification language designed for narrative readabilit
 - [8. Attached Examples](#8-attached-examples)
 - [9. Typed Tags & Governance Metadata](#9-typed-tags--governance-metadata)
 - [10. Standard Library Modules](#10-standard-library-modules)
-- [Appendix A: Planned Constructs](#appendix-a-planned-constructs)
 
 ---
 
@@ -627,7 +626,9 @@ one canonical spelling. Type and value constructors are PascalCase (`Option`,
 `Result`, `List`, `Map`, `Some`, `None`); the boolean literals are lowercase
 (`true`, `false`). An off-casing such as `option` or `True` is an ordinary
 identifier, not a reserved word. Case-based classification means a script
-without case (Hangul, CJK) yields identifiers, not type names.
+without case (Hangul, CJK) yields identifiers, not type names. `foreach` is a
+reserved word for a statement the language does not have (§3.13, #917), so a
+value cannot take the name.
 
 ## 3. Type System & Host Mapping (Illustrative)
 
@@ -1503,8 +1504,8 @@ type WeightKg: Decimal
   check value > 0.0 rejects InvalidWeight("weight must be positive")
 ```
 
-A dedicated physical-units type system (dimensional analysis, unit literals) is
-a planned future — see [Appendix A: Planned Constructs](#appendix-a-planned-constructs).
+There is no dedicated physical-units type system (dimensional analysis, unit
+literals); its design is parked in #368.
 
 ## 3.3 Constrained Aliases (Validated Types)
 
@@ -2485,7 +2486,8 @@ verify "Process Order" {
 ```
 
 **List<T> (Collections):** the operations are the intrinsic members of §3.12.
-`fold` is the aggregation idiom; there are no `sum`/`count` shortcuts.
+`fold` is the aggregation idiom; there are no `sum`/`count` shortcuts (#750
+argues the case for them).
 
 ```trulic ignore
 let orders: List<Order> = [Order.Draft, Order.Confirmed]
@@ -2504,9 +2506,14 @@ let third = orders[2]       // Direct access — out-of-bounds throws (a defect,
 while `[]` is the checked-throw path for an index that is already provably in
 range.
 
-**Map<K, V> (Dictionaries):** maps are supplied by the host boundary and read
-inside the domain — `get`/`contains` are the intrinsic reads. In-source map
-construction is a [planned construct](#appendix-a-planned-constructs).
+**Map<K, V> (Dictionaries):** a map arrives from the host boundary or is
+written in source as a literal, `Map<K, V> { "a": 1 }`. The empty literal
+`Map<K, V> { }` seeds a `fold`. `get`/`contains`/`containsKey` read a map,
+`set` returns a copy with one key replaced or inserted, and `keys`/`values`
+read it back as a `List` each, in ascending key order (§3.12). There is no
+`entries`. An entry is a key beside a value, and Trulic has no tuple type to
+carry the pair (#918, #919). `keys` and `values` share one order, so a key and
+its value stay aligned when read as two projections.
 
 ```trulic ignore
 // `inventory` is a Map<Sku, Integer> parameter supplied by the host
@@ -2542,9 +2549,8 @@ not by method-style factories:
   clause and a plain success return produce it (an explicit `Result<...>` return is
   extern-only, `TRULIC2044`). Only an `extern`'s host implementation builds the
   `Result` value.
-
-`Map<K, V>` is supplied by the host boundary (§3.9.6); in-source map construction
-is a [planned construct](#appendix-a-planned-constructs).
+- `Map<K, V>` — the `Map<K, V> { key: value }` literal. The empty form seeds a
+  `fold` (§3.9.6).
 
 ## 3.10 Optionality (The "Air Lock")
 
@@ -2656,7 +2662,7 @@ Aliases share one implementation: `exists`/`some`/`any` are the same existential
 check, `forall`/`every`/`all` the same universal one, and `head`/`firstOrNone`
 both return the first element as an `Option`.
 
-**Count-driven construction**: `List.Repeat(item, count)` builds a list of `count` copies of `item` (empty for a non-positive count) — the bounded companion to the `[...]` literal when the length is a runtime value, e.g. equal allocation weights. `List.Repeat(item, 0)` also serves as the typed empty seed for a `.fold`, since a bare `[]` cannot infer its element type.
+**Count-driven construction**: `List.Repeat(item, count)` builds a list of `count` copies of `item` (empty for a non-positive count) — the bounded companion to the `[...]` literal when the length is a runtime value, e.g. equal allocation weights. `List.Repeat(item, 0)` also serves as the typed empty seed for a `.fold`, since a bare `[]` cannot infer its element type. There is no `List.range` (#920); a run of consecutive integers comes from the host.
 
 ## 3.13 Iteration (Bounded)
 
@@ -2673,8 +2679,9 @@ defect, so both fit the termination argument above with no new proof obligation.
 They take a `List` receiver only — a `String` carries neither, and widening
 §3.1.2 to hold them is its own decision.
 
-A `foreach` statement is a [planned construct](#appendix-a-planned-constructs);
-until it lands, `fold`/`reduce` are the forms for collection-scoped logic.
+There is no `foreach` statement; `fold`/`reduce` are the forms for
+collection-scoped logic. The word is a reserved keyword (§2.3) while #917 decides
+whether the statement joins the language or the word is released.
 
 ## 3.14 Projections (Verified Read Models)
 
@@ -2970,12 +2977,12 @@ Each capability provides specific functionality:
 - **Moment**: Current UTC time as `DateTimeOffset`
 - **CauseId**: Correlation/causality ID as `Guid`
 
-## 4.5 The Pipe Operator (`|>`)
+## 4.5 Composition (No Pipe Operator)
 
-A `|>` pipe operator, together with its Result-aware lifting semantics, is a
-[planned construct](#appendix-a-planned-constructs) — the two are designed as
-one piece so the lifting has a visible marker. It is not yet part of the
-language; compose functions with nested calls and `let` bindings.
+Trulic has no `|>` pipe operator; compose functions with nested calls and `let`
+bindings. A pipe is designed together with its Result-aware lifting, so the lift
+carries a visible marker rather than being ambient (§4.3, ADR-0017); #921 holds
+that decision.
 
 ## 4.6 Implicit Input Binding (The Facade)
 
@@ -5219,60 +5226,3 @@ Conversions between `Bytes` and `String`: `Encoding.ToHex`/`Encoding.FromHex`, `
 The stdlib contains only what an adopter cannot author: extern modules (ADR-0015). Pure-Trulic domain modules — Money first — ship as maintained **templates** under `patterns/` instead. Copy `patterns/money.trulic` into your domain, rename the module, and adjust the decision points marked in the file (signedness, remainder rule, minor-unit scale). Copying is a supported distribution mode, not drift risk: the verification travels with the source — the copied file carries its `check`s, verify rows, and allocation-conservation verifies, and your own build discharges them from the moment of copy.
 
 The Money template provides currency-guarded `Add`/`Subtract`/`Multiply` and comparisons (`LessThan`/`GreaterThan` reject `CurrencyMismatch` rather than answering `false`), plus `Allocate`/`AllocateEvenly` — largest-remainder distribution at the minor-unit scale that never loses or invents a unit. There is deliberately no scalar `Divide`: dividing money is almost always allocation.
-
----
-
-## Appendix A: Planned Constructs
-
-This appendix is the **single home for futures**. Everything in the body of this
-reference is present-tense and true of the shipping language; a construct listed
-here is *not yet* part of the language and must not be written in `.trulic`
-source. Each entry names the construct, its intent, and any reserved keywords.
-
-### A.1 `foreach` iteration
-
-A bounded `foreach item in collection { … }` statement, as an imperative-looking
-alternative to the collection folds. It waits on a rebinding/mutability decision
-(an honest `foreach` needs an accumulator story), so `fold`/`reduce` (§3.12)
-remain the supported forms for collection-scoped logic. **Reserved keyword:**
-`foreach`. A standalone existential/`exists` quantifier statement is deferred with
-it — the `.exists()`/`.some()` collection members (§3.12) already cover the method
-form.
-
-### A.2 Map `entries`
-
-Map literals, construction and key/value read-back have landed (§3.12): a map is
-written `Map<K, V> { "a": 1 }`, the empty form seeds a `fold`, and `keys` and
-`values` read one back as a `List`.
-
-**`entries` is what remains deferred**, and its blocker is named: an entry is a
-key *beside* a value, and Trulic has no tuple type to carry the pair (§A.3). A
-`groupBy` returning key-and-members fails on the same point. Until a pair type
-exists, read the two projections separately — they share one key order, so a key
-and its value stay aligned.
-
-### A.3 Tuple destructuring in `let`
-
-Binding several names from a tuple in one `let` (`let (a, b) = …`). Until it
-lands, bind the aggregate and project its fields individually.
-
-### A.4 `List.range` and convenience aggregates
-
-A `List.range(start, end)` generator and the aggregate shortcuts `sum`, `min`,
-`max`, and `count`. `fold` is the idiom meanwhile — `xs.fold(0, (acc, n) => acc + n)`
-sums, and the same shape covers the others. `List.Repeat(item, count)` (§3.12)
-already covers count-driven construction.
-
-### A.5 Physical units
-
-A dimensional-analysis unit system (unit-typed quantities such as `Weight`,
-`Length`, `Volume`, unit literals like `10.kg`, and conversion checking). Parked
-with the constrained-alias approach (§3.2), which is what a units feature would
-desugar to and is the recommended way to model typed quantities today.
-
-### A.6 The pipe operator `|>`
-
-An F#-style `|>` pipe for chaining functions, returning together with its
-Result-aware lifting semantics — the two are designed as one piece so the lift
-carries a visible marker rather than being ambient (§4.3). **Reserved
-token:** `|>`.
