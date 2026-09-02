@@ -104,19 +104,29 @@ public class CitationIntegrityTests
     public void EveryCitedProbeExists()
     {
         // A probe is a DIRECTORY, because that is what ProbeCorpusTests runs.
-        // A same-named file left behind by a deleted probe would otherwise keep
-        // this green while nothing executes it. The corpus documentation is the
-        // one exception, so every Markdown file beside the probes counts too.
+        // A same-named FILE left behind by a deleted probe would otherwise keep
+        // this green while nothing executes it.
+        //
+        // A path under probes/ that names a FILE is a different citation, and
+        // asking the directories about it reports a correct line as rot:
+        // probes/README.md and probes/probes-index.txt are each cited and each
+        // exist. A citation carrying an extension is therefore resolved against
+        // the files beside the probes. The extension is what separates the two
+        // questions, and it is what holds the leftover-file hazard shut: a
+        // deleted probe that leaves a same-named file behind still reddens,
+        // because a probe name carries no extension and is still asked of the
+        // directories. This replaces a Markdown-only exception, which was one
+        // instance of the same rule.
         var probesDir = Path.Combine(GoldenFile.RepoRoot(), "probes");
         var probes = Directory
             .EnumerateDirectories(probesDir)
             .Select(entry => Path.GetFileName(entry) ?? string.Empty)
             .ToHashSet(StringComparer.Ordinal);
 
-        foreach (var documentation in Directory.EnumerateFiles(probesDir, "*.md"))
-        {
-            probes.Add(Path.GetFileName(documentation));
-        }
+        var beside = Directory
+            .EnumerateFiles(probesDir)
+            .Select(entry => Path.GetFileName(entry) ?? string.Empty)
+            .ToHashSet(StringComparer.Ordinal);
 
         var report = new StringBuilder();
         var cited = 0;
@@ -147,6 +157,14 @@ public class CitationIntegrityTests
                             $"{Show(path)}:{line} cites probe '{name}', which prefixes no probe.");
                     }
                 }
+                else if (Path.GetExtension(name).Length > 0 && !probes.Contains(name))
+                {
+                    if (!beside.Contains(name))
+                    {
+                        report.AppendLine(
+                            $"{Show(path)}:{line} cites '{name}', which is no file beside the probes.");
+                    }
+                }
                 else if (!probes.Contains(name))
                 {
                     report.AppendLine($"{Show(path)}:{line} cites probe '{name}', which does not exist.");
@@ -170,10 +188,12 @@ public class CitationIntegrityTests
     /// <para>Each citation is resolved against ONE document — the one it
     /// belongs to — rather than against a union of every heading the repository
     /// declares. A union resolves <c>§3</c> from any Markdown that happens to
-    /// number a third section, so renaming the reference's own §3 would leave
-    /// every pointer at it green: eleven of the reference's sections are
-    /// shadowed that way, its whole top level. Keeping the document in the
-    /// lookup key is what makes the rename fail.</para>
+    /// number a third section, and this corpus is full of documents that number
+    /// their own sections from one upward — so a rename of the reference's own
+    /// §3 would leave every pointer at it green, resolved from somewhere else.
+    /// Keeping the document in the lookup key is what makes the rename fail.
+    /// (This sentence carried a count of the shadowed sections, and the count
+    /// named a different set from the one the clause beside it named.)</para>
     ///
     /// <para>The owning document is the one named beside the citation
     /// ("language-reference §5.2", "the usage guide §15.1"); failing that, the
@@ -277,10 +297,20 @@ public class CitationIntegrityTests
     /// </summary>
     private static Dictionary<string, HashSet<string>> NumberedDocuments()
     {
+        // The corpus comes from AuthoredMarkdown rather than from a walk written
+        // out again here, and matching it to the citation SOURCE is a
+        // correctness requirement of OwningDocument rather than tidiness.
+        // Comments reads citations from BOTH halves and git bounds both, so
+        // every file a citation can arrive from is one the repository has.
+        // Owners came from a walk, which is bounded by nothing. A document the
+        // walk finds and no citation can arrive from therefore never RESOLVES
+        // one — it can only make a name ambiguous, because OwningDocument names
+        // an owner only where exactly ONE document matches the name written
+        // beside the citation. A second copy in the working directory drops the
+        // resolution to the file the citation sits in, and every citation there
+        // pointing at another document is reported as rot.
         var documents = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        foreach (var path in Directory
-                     .EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories)
-                     .Where(InScope)
+        foreach (var path in AuthoredMarkdown()
                      .Where(p => !p.EndsWith("CHANGELOG.md", StringComparison.Ordinal)))
         {
             var sections = SectionsDeclaredBy(path);
@@ -627,21 +657,88 @@ public class CitationIntegrityTests
     {
         var generated = ExcludedFromCompilation();
 
-        foreach (var path in Directory.EnumerateFiles(
-            GoldenFile.RepoRoot(), "*.*", SearchOption.AllDirectories))
+        foreach (var path in TrackedFiles())
         {
             if (IsBuildArtifact(path) || generated.Contains(path) || !InScope(path))
             {
                 continue;
             }
 
-            if (Path.GetExtension(path) is ".cs" or ".trulic" or ".csproj"
-                or ".props" or ".targets" or ".yml" or ".yaml")
+            // Markdown is the OTHER half's corpus and LinesInMarkdown reads it.
+            // This is a routing decision between two halves that both take their
+            // file set from git, not a narrowing: every tracked file reaches one
+            // of them.
+            if (Path.GetExtension(path) != ".md")
             {
                 yield return path;
             }
         }
     }
+
+    /// <summary>
+    /// Every path the repository TRACKS, asked of git.
+    /// </summary>
+    /// <remarks>
+    /// <b>The file set is taken from a party this gate cannot narrow.</b> It was a walk of the
+    /// tree filtered through a list of seven extensions this class wrote down, and nothing
+    /// answered which extensions carry a comment. A citation that rotted in a file outside that
+    /// list could not redden anything — <c>.gitattributes</c> and
+    /// <c>src/Trulic.Verification/Purity/BannedSymbols.txt</c> each carry a citation that list
+    /// could not reach. #870 made the same move for the Markdown half; this is the source half,
+    /// and the extension list is gone rather than lengthened.
+    /// <para>
+    /// Built here rather than in a helper shared with <see cref="TrackedMarkdown"/>, for the
+    /// reason stated there: one shared invoker is one place to add an argument that narrows both
+    /// questions at once.
+    /// </para>
+    /// <para>
+    /// Without git this fails rather than falling back to a walk. A fallback would answer the
+    /// question the extension list used to answer, which is the defect.
+    /// </para>
+    /// </remarks>
+    internal static IReadOnlySet<string> TrackedFiles()
+    {
+        if (_trackedFiles is not null)
+        {
+            return _trackedFiles;
+        }
+
+        var invocation = new ProcessStartInfo
+        {
+            FileName = "git",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+
+        invocation.ArgumentList.Add("-C");
+        invocation.ArgumentList.Add(GoldenFile.RepoRoot());
+        invocation.ArgumentList.Add("ls-files");
+        invocation.ArgumentList.Add("-z");
+        PinRepository(invocation.Environment);
+
+        Process started;
+        try
+        {
+            started = Process.Start(invocation)
+                ?? throw new InvalidOperationException("no process was started");
+        }
+        catch (Exception failure) when (failure is System.ComponentModel.Win32Exception
+                                            or InvalidOperationException
+                                            or PlatformNotSupportedException)
+        {
+            throw new Xunit.Sdk.XunitException(
+                NoGit("ls-files", $"could not be run: {failure.Message}"));
+        }
+
+        return _trackedFiles = Drain(started, "ls-files")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(relative => Path.GetFullPath(Path.Combine(GoldenFile.RepoRoot(), relative)))
+            .Where(File.Exists)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    private static IReadOnlySet<string>? _trackedFiles;
 
     private static bool IsBuildArtifact(string path)
     {
@@ -660,16 +757,53 @@ public class CitationIntegrityTests
         CommentsInSource().Concat(LinesInMarkdown());
 
     /// <summary>
-    /// Every Markdown file this repository AUTHORS. Exposed because a second
-    /// prose gate reads the same corpus (<see cref="ProseSeverityClaimTests"/>):
-    /// re-deriving the scope there would give two answers to "which prose is
-    /// ours", and the narrower one would go quiet without saying so.
-    /// <see cref="InScope"/> is the one answer.
+    /// Every Markdown file this repository AUTHORS: a file the repository
+    /// TRACKS, scoped by <see cref="InScope"/>. What the citation gate reads as
+    /// prose.
     /// </summary>
-    internal static IEnumerable<string> AuthoredMarkdown() =>
-        Directory
+    /// <remarks>
+    /// <b>Membership is git's, and the walk only finds candidates.</b> A walk
+    /// alone answers "what is on this disk", which is not the same question: a
+    /// nested checkout, a stray copy, an editor's backup are all prose to a walk
+    /// and none of them is prose this repository has. Such a file reddened this
+    /// gate for citations nobody here can repair.
+    /// <para>
+    /// <see cref="TestingDocuments.All"/> and
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
+    /// each resolve that same question against <see cref="TrackedMarkdown"/>.
+    /// This is their move, in the reader that had not taken it.
+    /// </para>
+    /// <para>
+    /// <b>Before adding a narrowing here, the question is not how many callers
+    /// this method has.</b> It is whether the narrowing can reach the census
+    /// that stops a prose gate moving both sides of itself at once. That census
+    /// compares <see cref="AllMarkdown"/> with <see cref="TrackedCodeMentions"/>:
+    /// neither of those IS this method, and neither CALLS it, so nothing added
+    /// here lands on either of its sides. A <c>.Where</c> in
+    /// <see cref="AllMarkdown"/> does land on one, which is what reddens it.
+    /// </para>
+    /// <para>
+    /// That test is written as a relation rather than as a caller count on
+    /// purpose. This paragraph carried counts once — "one caller" for this
+    /// method, "no caller here" for that walk — and both were wrong, in the two
+    /// ways a count goes wrong. The next commit in the same push gave this
+    /// method a second caller. The other count was already false in the commit
+    /// that wrote it, because the walk was called in this class at the time.
+    /// A number in a comment cannot fail, and a false premise that a reader
+    /// checks before narrowing something is worse than no premise at all. What
+    /// makes a number in a comment dangerous is a LIVE referent: one about
+    /// something deleted cannot drift, and callers are not deleted.
+    /// </para>
+    /// </remarks>
+    internal static IEnumerable<string> AuthoredMarkdown()
+    {
+        var tracked = TrackedMarkdown();
+
+        return Directory
             .EnumerateFiles(GoldenFile.RepoRoot(), "*.md", SearchOption.AllDirectories)
+            .Where(path => tracked.Contains(Path.GetFullPath(path)))
             .Where(InScope);
+    }
 
     /// <summary>
     /// Every Markdown file the working directory holds, filtered by nothing.
