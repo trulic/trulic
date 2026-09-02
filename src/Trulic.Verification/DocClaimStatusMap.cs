@@ -31,11 +31,68 @@ public static class DocClaimStatusMap
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(results);
 
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var claim in EnumerateClaims(modules, results))
+        {
+            map[DocVerificationStatus.KeyFor(claim.Target, claim.Kind, claim.Line, claim.Column)] =
+                StatusString(claim.State);
+        }
+
+        return map;
+    }
+
+    /// <summary>
+    /// Folds the same claims one altitude up: <c>module name → badge</c>,
+    /// where a module's badge is the worst outcome across every claim it
+    /// declares, by the same <c>failed &gt; unverified &gt; refused &gt;
+    /// verified</c> precedence a verify block uses across its assertions.
+    /// This is the index page's Status column (#787).
+    /// <para>
+    /// A module with no claims at all is <b>absent</b> from the result rather
+    /// than present with a badge — the caller renders that as "no claims",
+    /// which is a different statement from any of the four outcomes and must
+    /// not be collapsed into one of them.
+    /// </para>
+    /// <para>
+    /// The fold lives here rather than in the emitter because this assembly is
+    /// the only one that reaches both <see cref="DocVerificationStatus"/> (in
+    /// <c>Trulic.Compiler</c>) and the dogfooded <c>WorstOf</c> / <c>DocBadge</c>
+    /// precedence (in <c>Trulic.Verification.Execution</c>). Folding on the
+    /// emitter's side would mean a second copy of that precedence written in
+    /// C#, which is exactly what dogfooding it was meant to prevent.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> BuildModuleRollup(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<VerificationResult> results)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(results);
+
+        var worstByModule = new Dictionary<string, VerificationState>(StringComparer.Ordinal);
+
+        foreach (var claim in EnumerateClaims(modules, results))
+        {
+            worstByModule[claim.Module] = worstByModule.TryGetValue(claim.Module, out var seen)
+                ? Worse(seen, claim.State)
+                : claim.State;
+        }
+
+        return worstByModule.ToDictionary(e => e.Key, e => StatusString(e.Value), StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// One entry per <c>verify</c> / <c>proof</c> / <c>conjecture</c> block
+    /// that at least one result row matched, carrying that block's folded
+    /// outcome. Both maps above derive from this single walk so the
+    /// claim-to-row matching has exactly one implementation.
+    /// </summary>
+    private static IEnumerable<Claim> EnumerateClaims(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<VerificationResult> results)
+    {
         var byTarget = results
             .Where(r => r.Claim == ModuleVcClaim.None)
             .ToLookup(r => r.TargetFunction, StringComparer.Ordinal);
-
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
 
         foreach (var module in modules)
         {
@@ -46,24 +103,25 @@ public static class DocClaimStatusMap
                 if (rows.Count == 0) continue;
 
                 foreach (var p in f.ProofBlocks)
-                    Record(map, target, DocVerificationStatus.Proof, p.Location,
-                        rows.Where(r => IsKind(r, DocVerificationStatus.Proof) && At(r, p.Location)));
+                    if (Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Proof) && At(r, p.Location))) is { } state)
+                        yield return new Claim(module.Name, target, DocVerificationStatus.Proof, p.Location.Line, p.Location.Column, state);
+
                 foreach (var c in f.ConjectureBlocks)
-                    Record(map, target, DocVerificationStatus.Conjecture, c.Location,
-                        rows.Where(r => IsKind(r, DocVerificationStatus.Conjecture) && At(r, c.Location)));
+                    if (Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Conjecture) && At(r, c.Location))) is { } state)
+                        yield return new Claim(module.Name, target, DocVerificationStatus.Conjecture, c.Location.Line, c.Location.Column, state);
 
                 foreach (var v in f.VerifyBlocks)
                 {
                     var lines = v.Assertions.Select(a => (a.Location.Line, a.Location.Column)).ToHashSet();
-                    Record(map, target, DocVerificationStatus.Verify, v.Location,
-                        rows.Where(r => IsKind(r, DocVerificationStatus.Verify)
-                            && lines.Contains((r.Line, r.Column))));
+                    if (Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Verify) && lines.Contains((r.Line, r.Column)))) is { } state)
+                        yield return new Claim(module.Name, target, DocVerificationStatus.Verify, v.Location.Line, v.Location.Column, state);
                 }
             }
         }
-
-        return map;
     }
+
+    private readonly record struct Claim(
+        string Module, string Target, string Kind, int Line, int Column, VerificationState State);
 
     private static bool IsKind(VerificationResult r, string kind)
     {
@@ -76,15 +134,17 @@ public static class DocClaimStatusMap
     private static bool At(VerificationResult r, SourceLocation loc) =>
         r.Line == loc.Line && r.Column == loc.Column;
 
-    private static void Record(
-        Dictionary<string, string> map, string target, string kind, SourceLocation loc,
-        IEnumerable<VerificationResult> matches)
+    /// <summary>
+    /// Folds a claim block's matching rows into one outcome, or <c>null</c>
+    /// when nothing matched — an unmatched block has no status to report and
+    /// must not be given one.
+    /// </summary>
+    private static VerificationState? Fold(IEnumerable<VerificationResult> matches)
     {
         VerificationState? worst = null;
         foreach (var r in matches)
             worst = worst is null ? r.State : Worse(worst.Value, r.State);
-        if (worst is null) return;
-        map[DocVerificationStatus.KeyFor(target, kind, loc.Line, loc.Column)] = StatusString(worst.Value);
+        return worst;
     }
 
     // Precedence for folding a verify block's per-assertion outcomes into one

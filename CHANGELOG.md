@@ -50,6 +50,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`compile docs` writes a `README.md` indexing the modules it rendered**
+  (#787). A Markdown run wrote one page per module and nothing naming the entry
+  point, so a reader who opened the output directory got a flat list of file
+  names and had to open every page to find the one they wanted. On a directory
+  view the situation was worse than flat: `README.md` is the file such a view
+  renders, and no run wrote one, so the directory rendered nothing at all.
+  That is why the page is `README.md` and not `index.md` — an entry point
+  nothing renders is not an entry point.
+  **The page is one sorted table**, `Module | Summary | Status`. The summary is
+  the module rationale's first sentence, flattened to a line and neither capped
+  nor elided: a cap invents a width, and an ellipsis hides prose the reader
+  cannot reach from that page, so a long opening sentence renders long and the
+  cost lands on whoever wrote it. A module with no rationale reads
+  `_no rationale_` rather than an empty cell or a declaration count — a count
+  answers a question nobody asked and lets an undocumented module skim past as
+  though it were documented. The status column carries the worst outcome across
+  the module's claims, by the same `failed > unverified > refused > verified`
+  precedence a verify block uses across its assertions, and a module nobody
+  made a claim about reads `_no claims_`, which is a different statement from
+  all four. Under `--no-verification-status` the column is **omitted entirely**
+  rather than blanked: a blank cell under a status header reads as "verified",
+  which is the rendering #407 exists to prevent, one altitude up. Links to
+  `REQUIREMENTS.md` and `GOVERNANCE.md` appear only when the run writes them.
+  The manifest records the page, so a stale index is deleted like any other
+  artifact the tool stops producing, and an existing `README.md` in the output
+  directory is overwritten like every other file the tool generates there —
+  `--output` and `docs/getting-started.md` both now say so.
+  The per-module fold lives beside `DocClaimStatusMap` in `Trulic.Verification`,
+  the only assembly that reaches both the emitters' key scheme and the
+  dogfooded `WorstOf`/`DocBadge` precedence; folding on the emitter's side
+  would have meant a second copy of that precedence written in C#.
+  Rendering is pinned by nine stated properties plus one 14-line golden, per
+  the "state the property, keep a golden only where the property cannot be
+  stated" rule — including that a `|` inside a rationale is escaped rather than
+  silently splitting the row into extra columns. A repo-wide index across
+  `docs/generated/` is out of reach for any single run and is filed as #922.
+
 - **BREAKING: `CalendarDuration`, and the two answers to "31 January plus one
   month"** (#798, ADR-0029). The last tier of the time model. A `Duration` is an
   exact count of ticks, so "90 minutes" means the same thing wherever it is

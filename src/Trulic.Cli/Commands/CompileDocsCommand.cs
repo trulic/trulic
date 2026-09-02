@@ -29,7 +29,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         public required string InputDir { get; init; }
 
         [CommandOption("-o|--output <DIR>")]
-        [Description("Directory for generated documentation artifacts")]
+        [Description("Directory for generated documentation artifacts. The directory is owned by the tool: each run overwrites the files it generates there, README.md included, and deletes the ones a previous run generated and this one no longer does")]
         public string OutputDir { get; init; } = "./docs-out";
 
         [CommandOption("-f|--format <FORMAT>")]
@@ -185,6 +185,11 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         // Rather Than Pretend". `--no-verification-status` opts out to AST-only
         // docs (no Z3, no annotation), leaving verificationStatus null.
         IReadOnlyDictionary<string, string>? verificationStatus = null;
+        // The same rows folded one altitude up — module name to worst badge —
+        // for the index page's Status column (#787). Left null alongside
+        // verificationStatus under --no-verification-status, which drops the
+        // column rather than blanking it.
+        IReadOnlyDictionary<string, string>? moduleStatus = null;
         if (!settings.NoVerificationStatus)
         {
             var run = VerifyRunner.Run(
@@ -193,6 +198,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 config: config,
                 cancellationToken: cancellationToken);
             verificationStatus = DocClaimStatusMap.Build(parsedModules, run.Results);
+            moduleStatus = DocClaimStatusMap.BuildModuleRollup(parsedModules, run.Results);
         }
 
         // Track every file we write this run. At the end, we compare this
@@ -228,7 +234,8 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
         // Phase 4 — Markdown (one file per module, plus top-level
         // REQUIREMENTS.md and GOVERNANCE.md when the corresponding
-        // derived views have at least one entry)
+        // derived views have at least one entry, then README.md indexing
+        // whatever this run wrote)
         if (emitMarkdown)
         {
             // One taint analysis over the whole set so cross-module extern
@@ -263,6 +270,22 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 writtenPaths.Add(Path.GetFullPath(govPath));
                 artifactCount++;
             }
+
+            // Written last so it can link exactly the derived views this run
+            // produced. README.md rather than index.md because a directory
+            // view renders the former and ignores the latter, and an entry
+            // point nothing renders is no entry point (#787). An existing
+            // README.md here is overwritten, like every other file the tool
+            // generates in its own output directory.
+            var index = DocumentationMarkdownEmitter.EmitIndex(
+                parsedModules,
+                hasRequirements: requirements is not null,
+                hasGovernance: governance is not null,
+                moduleStatus: moduleStatus);
+            var indexPath = Path.Combine(settings.OutputDir, "README.md");
+            File.WriteAllText(indexPath, index);
+            writtenPaths.Add(Path.GetFullPath(indexPath));
+            artifactCount++;
         }
 
         // Phase 5 — Mermaid state diagrams (optional)

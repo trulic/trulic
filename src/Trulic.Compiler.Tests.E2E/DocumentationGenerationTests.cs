@@ -163,6 +163,18 @@ public class DocumentationGenerationTests
             var committedMd = NormalizeLineEndings(File.ReadAllText(committedMdPath));
             AssertEqualWithRegenHint(committedMd, freshMd, committedMdPath, regenInputArg, regenOutputArg);
         }
+
+        // The index page (#787). Without this the committed README.md drifts
+        // silently until the docs-drift CI job diffs the directories, which is
+        // one round trip later than this test would have caught it.
+        var committedIndexPath = Path.Combine(generatedDir, "README.md");
+        var freshIndex = NormalizeLineEndings(DocumentationMarkdownEmitter.EmitIndex(
+            modules,
+            hasRequirements: DocumentationMarkdownEmitter.EmitRequirements(modules) is not null,
+            hasGovernance: DocumentationMarkdownEmitter.EmitTagGovernance(modules) is not null,
+            moduleStatus: DocClaimStatusMap.BuildModuleRollup(modules, run.Results)));
+        var committedIndex = NormalizeLineEndings(File.ReadAllText(committedIndexPath));
+        AssertEqualWithRegenHint(committedIndex, freshIndex, committedIndexPath, regenInputArg, regenOutputArg);
     }
 
     private static void AssertEqualWithRegenHint(

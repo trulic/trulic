@@ -75,7 +75,8 @@ EXAMPLES:
 OPTIONS:
     -h, --help                      Prints help information
     -i, --input <DIR>               Directory containing .trulic source files
-    -o, --output <DIR>              Directory for generated documentation artifacts
+    -o, --output <DIR>              Directory for generated documentation artifacts. The directory is owned by the tool: each run overwrites the files it generates there, README.md included, and
+                                    deletes the ones a previous run generated and this one no longer does
     -f, --format <FORMAT>           Output format(s): json, markdown, or all (default: all)
         --include-mermaid           Also emit standalone .mmd state diagrams alongside the primary format(s)
         --config <PATH>             Path to trulic.json project config (default: auto-discovered from --input)

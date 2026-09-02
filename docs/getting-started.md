@@ -179,6 +179,12 @@ For teams running Trulic across multiple `.csproj` files in one solution, `truli
 
 Cross-module merge behaviour — requirements coverage, governance views, transition diagrams — only works when all modules are seen in a single invocation. Per-project invocations produce N disconnected outputs.
 
+### What a run writes, and what it overwrites
+
+A Markdown run writes one `.md` per module, `REQUIREMENTS.md` and `GOVERNANCE.md` when those views have entries, and a `README.md` indexing the modules it wrote — `README.md` rather than `index.md` because that is the file a directory view renders. A JSON run writes `docs.json`. `--include-mermaid` adds a `.mmd` per shape or entity with transitions.
+
+**The output directory belongs to the tool.** Every run overwrites the files it generates there, `README.md` included, and deletes the ones a previous run generated and this one no longer does (a renamed module leaves no orphan page). Files the tool never generated are left alone. Point `--output` at a directory you keep generated docs in — the default `./docs-out` — not at a hand-maintained one.
+
 ### Pin the CLI version with `dotnet-tools.json`
 
 Commit `.config/dotnet-tools.json` to the repo so the CLI version is reproducible across local machines and CI (substitute the release you want to pin):

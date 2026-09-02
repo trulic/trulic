@@ -815,4 +815,234 @@ public class DocumentationMarkdownEmitterTests
         Assert.DoesNotContain("<a id=", md);
         Assert.Contains("- `value >= 18` rejects `InvalidAge`", md);
     }
+
+    // =========================================================================
+    // #787 — EmitIndex: the output directory's front page (written as README.md)
+    //
+    // Pinned by stated properties rather than by a golden alone, per the
+    // "state the property, keep a golden only where the property cannot be
+    // stated" rule in AGENTS.md. The golden at the end of this section pins
+    // rendered shape — column padding, blank lines, the exact marker
+    // spellings — and nothing else; every contract that can fail with a
+    // sentence does so above it.
+    // =========================================================================
+
+    private const string IndexAlpha = """
+        module Alpha.First
+        """;
+
+    private const string IndexMid = """
+        module Mid.Second
+
+        rationale {
+          The second module. A sentence that must not reach the index cell.
+        }
+        """;
+
+    private const string IndexZed = """
+        module Zed.Third
+
+        rationale {
+          The third module.
+        }
+        """;
+
+    [Fact]
+    public void EmitIndex_ListsEveryModuleExactlyOnce()
+    {
+        var modules = ParseModules(IndexAlpha, IndexMid, IndexZed);
+        var md = DocumentationMarkdownEmitter.EmitIndex(modules, false, false);
+
+        foreach (var module in modules)
+        {
+            var occurrences = md.Split(module.Name).Length - 1;
+            // Name appears twice per row — once as link text, once in the href.
+            Assert.Equal(2, occurrences);
+        }
+    }
+
+    [Fact]
+    public void EmitIndex_SortsRowsByModuleName()
+    {
+        // Fed in reverse so a passing assertion cannot be explained by the
+        // caller having sorted already.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules(IndexZed, IndexMid, IndexAlpha), false, false);
+
+        var rows = md.Split('\n').Where(l => l.StartsWith("| [`", StringComparison.Ordinal)).ToList();
+        Assert.Equal(3, rows.Count);
+        Assert.Contains("Alpha.First", rows[0], StringComparison.Ordinal);
+        Assert.Contains("Mid.Second", rows[1], StringComparison.Ordinal);
+        Assert.Contains("Zed.Third", rows[2], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_LinksTheFileNameThePerModuleEmitWrites()
+    {
+        var modules = ParseModules(IndexAlpha, IndexMid);
+        var md = DocumentationMarkdownEmitter.EmitIndex(modules, false, false);
+
+        foreach (var module in modules)
+            Assert.Contains($"[`{module.Name}`]({module.Name}.md)", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_RendersEveryRowOnExactlyOneLine()
+    {
+        // A Markdown cell cannot hold a newline: a rationale spanning
+        // paragraphs must still occupy one row, or the table ends early and
+        // every module below it disappears from the page.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("""
+                module Multi.Paragraph
+
+                rationale {
+                  First line
+                  continues here.
+
+                  A second paragraph entirely.
+                }
+                """), false, false);
+
+        var rows = md.Split('\n').Where(l => l.StartsWith("| [`", StringComparison.Ordinal)).ToList();
+        var row = Assert.Single(rows);
+        Assert.Equal("| [`Multi.Paragraph`](Multi.Paragraph.md) | First line continues here. |", row);
+    }
+
+    [Fact]
+    public void EmitIndex_ModuleWithoutRationale_RendersTheMissingMarker()
+    {
+        var md = DocumentationMarkdownEmitter.EmitIndex(ParseModules(IndexAlpha), false, false);
+
+        // Not an empty cell and not a declaration count: absence is stated.
+        Assert.Contains("| [`Alpha.First`](Alpha.First.md) | _no rationale_ |", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_TakesOnlyTheFirstSentenceOfTheRationale()
+    {
+        var md = DocumentationMarkdownEmitter.EmitIndex(ParseModules(IndexMid), false, false);
+
+        Assert.Contains("| The second module. |", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("must not reach", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_AbbreviationIsNotASentenceBoundary()
+    {
+        // "e.g." ends with a terminator and a space; the lookahead at the
+        // following lowercase letter is what stops the cell at "The rule, e.g."
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("""
+                module Abbrev.Case
+
+                rationale {
+                  The rule, e.g. the parser, holds. Dropped.
+                }
+                """), false, false);
+
+        Assert.Contains("| The rule, e.g. the parser, holds. |", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dropped", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_RationaleWithNoSentenceTerminator_ShowsTheWholeText()
+    {
+        // Fails towards showing more: there is no boundary to cut at, and a
+        // length cap would invent one.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("""
+                module No.Terminator
+
+                rationale {
+                  A rationale with no terminating punctuation at all
+                }
+                """), false, false);
+
+        Assert.Contains("| A rationale with no terminating punctuation at all |", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_PipeInRationale_IsEscapedRatherThanSplittingTheCell()
+    {
+        // A union written `A | B` in prose is entirely legal rationale text,
+        // and an unescaped pipe silently splits the row into extra columns —
+        // the one-line and appears-once properties both still pass.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("""
+                module Pipe.Hazard
+
+                rationale {
+                  Folds A | B into one outcome.
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal(@"| [`Pipe.Hazard`](Pipe.Hazard.md) | Folds A \| B into one outcome. |", row);
+    }
+
+    [Fact]
+    public void EmitIndex_WithoutStatusMap_OmitsTheStatusColumnEntirely()
+    {
+        // #407 at the index altitude: a blank cell under a "Status" header
+        // reads as "verified". Under --no-verification-status there is no
+        // status to report, so there is no column.
+        var md = DocumentationMarkdownEmitter.EmitIndex(ParseModules(IndexMid), false, false, moduleStatus: null);
+
+        Assert.DoesNotContain("Status", md, StringComparison.Ordinal);
+        Assert.Contains("| Module | Summary |\n", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_WithStatusMap_RendersTheBadgeAndMarksModulesWithNoClaims()
+    {
+        var status = new Dictionary<string, string> { ["Mid.Second"] = "refused" };
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules(IndexAlpha, IndexMid), false, false, status);
+
+        Assert.Contains("| Module | Summary | Status |\n", md, StringComparison.Ordinal);
+        Assert.Contains("| The second module. | refused |", md, StringComparison.Ordinal);
+        // Absent from the map means no claims — a statement distinct from all
+        // four outcomes, and never collapsed into "verified".
+        Assert.Contains("| _no rationale_ | _no claims_ |", md, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void EmitIndex_LinksEachDerivedViewExactlyWhenTheRunWritesIt(bool requirements, bool governance)
+    {
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules(IndexMid), requirements, governance);
+
+        Assert.Equal(requirements, md.Contains("REQUIREMENTS.md", StringComparison.Ordinal));
+        Assert.Equal(governance, md.Contains("GOVERNANCE.md", StringComparison.Ordinal));
+        // Neither written means no section at all, matching EmitRequirements
+        // returning null rather than rendering an empty page.
+        Assert.Equal(requirements || governance, md.Contains("## Derived views", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EmitIndex_MatchesGolden()
+    {
+        // What only this golden pins, over the properties above: the column
+        // padding of the header separator row, the blank line between the
+        // banner and the table, and the single trailing newline.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules(IndexAlpha, IndexMid, IndexZed),
+            hasRequirements: true,
+            hasGovernance: true,
+            moduleStatus: new Dictionary<string, string>
+            {
+                ["Mid.Second"] = "verified",
+                ["Zed.Third"] = "refused",
+            });
+
+        GoldenFile.AssertMatches(
+            Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "CodeGen", "Snapshots", "docs-index.md"),
+            md,
+            "Index page rendering drift — a column, marker, banner line, or row format changed.");
+    }
 }
