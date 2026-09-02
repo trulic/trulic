@@ -114,14 +114,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Rendering is pinned by stated properties plus one 14-line golden, per the
   "state the property, keep a golden only where the property cannot be stated"
   rule — including that a `|` inside a rationale is escaped rather than
-  silently splitting the row into extra columns. Table-cell escaping now
-  escapes the backslash first: escaping only the pipe turned an author's
-  `\|` into `\\|`, which rendered a stray backslash and split the cell
-  anyway. The pipe is the only character the emitter escapes: the prose it
-  renders is Markdown the author wrote, so touching any other metacharacter
-  shows a backslash nobody typed.
-  A repo-wide index across
-  `docs/generated/` is out of reach for any single run and is filed as #922.
+  silently splitting the row into extra columns. A pipe the author already
+  escaped is normalized before it is escaped again, so an authored `\|`
+  stays `\|` rather than becoming `\\|`, which rendered a stray backslash
+  and split the cell anyway. The pipe is the only character the emitter
+  escapes: the prose it renders is Markdown the author wrote, so touching
+  any other metacharacter shows a backslash nobody typed. A repo-wide index
+  across `docs/generated/` is out of reach for any single run and is filed
+  as #922.
 
 - **BREAKING: `CalendarDuration`, and the two answers to "31 January plus one
   month"** (#798, ADR-0029). The last tier of the time model. A `Duration` is an

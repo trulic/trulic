@@ -426,8 +426,7 @@ public class DocClaimStatusMapTests
     {
         // The third carrier axis. The two gates above derive verify-block and
         // transitions carriers; a proof-carrying owner added anywhere but
-        // FunctionDecl would be dropped in silence, which is round 1's defect
-        // with no gate firing.
+        // FunctionDecl would be dropped in silence, with no gate firing.
         var carriers = typeof(ModuleDecl).Assembly.GetTypes()
             .Where(t => t.GetProperties().Any(pr =>
                 pr.PropertyType == typeof(IReadOnlyList<ProofBlock>)

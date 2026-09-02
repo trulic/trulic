@@ -84,7 +84,7 @@ public static class DocClaimStatusMap
         // reaches the map as soon as it declares one, and every declared
         // claim contributes — an unanswered claim included. Folding only the
         // answered subset and presenting the result as a statement about the
-        // module is what let a badge outrun its evidence three times over.
+        // whole module is how a badge outruns its evidence.
         var answered = new Dictionary<string, VerificationState?>(StringComparer.Ordinal);
         var unanswered = new HashSet<string>(StringComparer.Ordinal);
 

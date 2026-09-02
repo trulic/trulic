@@ -1097,9 +1097,9 @@ public class DocumentationMarkdownEmitterTests
     [Fact]
     public void EmitIndex_AlreadyEscapedPipeInRationale_IsNotDoubleEscaped()
     {
-        // An author who already escaped the pipe gets it back unchanged. The
-        // round-2 rule escaped the backslash in front of it and rendered `\\|`
-        // — a backslash nobody wrote, on a cell that still split.
+        // An author who already escaped the pipe gets it back unchanged.
+        // Escaping the backslash in front of it renders `\\|`: a backslash
+        // nobody wrote, on a cell that still splits.
         var md = DocumentationMarkdownEmitter.EmitIndex(
             ParseModules("module Pipe.Escaped\n\nrationale {\n  Folds A \\| B into one outcome.\n}"),
             false, false);
