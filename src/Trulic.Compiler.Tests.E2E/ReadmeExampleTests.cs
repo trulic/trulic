@@ -51,7 +51,9 @@ public class ReadmeExampleTests
         var order = Emitted().Single(e => e.HintName == "Order.g.cs").SourceText.Replace("\r\n", "\n");
         var start = order.IndexOf("    public static Result<Order, OrderError> Pay(", StringComparison.Ordinal);
         Assert.True(start >= 0, "Order.g.cs no longer declares OrderTransitions.Pay.");
-        var end = order.IndexOf("\n    }\n", start, StringComparison.Ordinal) + "\n    }\n".Length;
+        var close = order.IndexOf("\n    }\n", start, StringComparison.Ordinal);
+        Assert.True(close >= 0, "Order.g.cs no longer closes OrderTransitions.Pay at four-space indentation.");
+        var end = close + "\n    }\n".Length;
         var method = string.Join("\n", order[start..end].Split('\n').Select(line => line.StartsWith("    ", StringComparison.Ordinal) ? line[4..] : line));
 
         Assert.Equal(method.TrimEnd('\n'), quoted.TrimEnd('\n'));
@@ -66,11 +68,21 @@ public class ReadmeExampleTests
         var quoted = FencedBlock(readme, "csharp", anchor);
         var emitted = string.Join("\n", Emitted().Select(e => e.SourceText));
 
-        var names = Regex.Matches(quoted, @"^\s*public .*?\b(\w+)\s*[(;]", RegexOptions.Multiline)
-            .Select(m => m.Groups[1].Value)
+        // Every `public` line names one member or type: the identifier before
+        // its parameter list, or the last identifier when it has none (a type
+        // header, a field). A trailing comment is not part of the declaration.
+        var names = quoted.Split('\n')
+            .Select(line => Regex.Replace(line, @"//.*$", string.Empty).Trim().TrimEnd(';'))
+            .Where(line => line.StartsWith("public ", StringComparison.Ordinal))
+            .Select(line =>
+            {
+                var call = Regex.Match(line, @"\b(\w+)\s*\(");
+                return call.Success ? call.Groups[1].Value : Regex.Matches(line, @"\w+")[^1].Value;
+            })
             .Distinct(StringComparer.Ordinal)
             .ToList();
         Assert.NotEmpty(names);
+        Assert.Contains("OrderTransitions", names);
 
         var missing = names.Where(name => !Regex.IsMatch(emitted, $@"\b{Regex.Escape(name)}\b")).ToList();
         Assert.True(missing.Count == 0,
