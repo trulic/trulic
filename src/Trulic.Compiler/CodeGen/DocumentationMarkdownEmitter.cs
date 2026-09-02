@@ -733,12 +733,6 @@ public static class DocumentationMarkdownEmitter
     }
 
     /// <summary>
-    /// Append a per-claim verification status badge (<c> _[verified]_</c>,
-    /// <c> _[refused]_</c>, …) when a status map is supplied and carries an
-    /// entry for this claim. Omitted entirely when no verification was run, so
-    /// an AST-only <c>compile docs</c> renders exactly as before (#407).
-    /// </summary>
-    /// <summary>
     /// The status-map key's owner for a claim that hangs off a declaration
     /// rather than a function. The verification driver files those rows under
     /// <c>Module.Decl</c> (<c>IncrementalDriver.BuildEntries</c>), so the
@@ -748,6 +742,12 @@ public static class DocumentationMarkdownEmitter
     private static string TargetOf(string moduleName, string declName) =>
         moduleName.Length == 0 ? declName : moduleName + "." + declName;
 
+    /// <summary>
+    /// Append a per-claim verification status badge (<c> _[verified]_</c>,
+    /// <c> _[refused]_</c>, …) when a status map is supplied and carries an
+    /// entry for this claim. Omitted entirely when no verification was run, so
+    /// an AST-only <c>compile docs</c> renders exactly as before (#407).
+    /// </summary>
     private static void AppendStatus(
         StringBuilder sb,
         IReadOnlyDictionary<string, string>? verificationStatus,
@@ -978,9 +978,23 @@ public static class DocumentationMarkdownEmitter
         string targetDeclaration,
         IReadOnlyDictionary<string, string>? verificationStatus)
     {
-        if (transitions.Entries.Count == 0 && transitions.Forbidden.Count == 0)
-            return;
+        // Only the DIAGRAM depends on there being edges to draw. A block that
+        // declares nothing but a `verify` still owns a claim the rollup folds
+        // into the module badge, so returning here would badge a claim with
+        // no page to explain it — the same disagreement one tier down.
+        if (transitions.Entries.Count > 0 || transitions.Forbidden.Count > 0)
+            WriteTransitionStateDiagram(sb, transitions, fields, unionsInModule, diagnostics);
 
+        WriteTransitionVerifications(sb, transitions, targetDeclaration, verificationStatus);
+    }
+
+    private static void WriteTransitionStateDiagram(
+        StringBuilder sb,
+        TransitionsBlock transitions,
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<UnionDecl> unionsInModule,
+        List<Diagnostic> diagnostics)
+    {
         var statusUnion = MermaidEmitter.ResolveStatusUnion(transitions, fields, unionsInModule);
 
         var result = MermaidEmitter.Emit(
@@ -1018,11 +1032,21 @@ public static class DocumentationMarkdownEmitter
         // ensure the closing fence sits on its own line.
         if (mermaid[mermaid.Length - 1] != '\n') sb.Append('\n');
         sb.Append("```\n\n");
+    }
 
-        // Transition-level verify blocks generate real verify entries, so a
-        // shape whose rules are verified exclusively through them documents
-        // that behavior. Rendered in the same shape as the function-level
-        // "Verified behaviors" list.
+    /// <summary>
+    /// Transition-level <c>verify</c> blocks, in the same shape as the
+    /// function-level "Verified behaviors" list. They generate real verify
+    /// entries, so a shape verified exclusively through them documents that
+    /// behavior — and carries the outcome, since the module rollup folds
+    /// these claims too.
+    /// </summary>
+    private static void WriteTransitionVerifications(
+        StringBuilder sb,
+        TransitionsBlock transitions,
+        string targetDeclaration,
+        IReadOnlyDictionary<string, string>? verificationStatus)
+    {
         if (transitions.VerifyBlocks.Count > 0)
         {
             sb.Append("**Verified transitions:**\n\n");
@@ -1081,13 +1105,6 @@ public static class DocumentationMarkdownEmitter
     }
 
     /// <summary>
-    /// The index cell for a module's rationale: its first sentence, flattened
-    /// to one line and escaped for a table cell. Deliberately uncapped and
-    /// never elided — a cap invents a width, and an ellipsis hides prose the
-    /// reader cannot reach from this page. A long cell is the honest
-    /// rendering of a long opening sentence.
-    /// </summary>
-    /// <summary>
     /// The index cell for a module's rationale: its first sentence, with the
     /// same tracker substitution the page applies to the body, so an issue
     /// reference is a link in both artifacts or in neither.
@@ -1104,7 +1121,12 @@ public static class DocumentationMarkdownEmitter
         var flattened = FlattenWhitespace(rationale.Text.Trim());
         if (flattened.Length == 0) return "_empty rationale_";
 
-        return EscapePipe(FirstSentence(TrackerLinkSubstitution.Apply(flattened, config.Trackers)));
+        // Cut first, substitute second. The sentence boundary is a fact about
+        // the authored text, and substituting first computes it over a URL the
+        // emitter injected — one containing `_` or `*` then steers the cut.
+        // Safe in this order: a cut lands after `.`/`?`/`!` plus a space, and
+        // a `PREFIX-id` token holds none of those, so it cannot be split.
+        return EscapePipe(TrackerLinkSubstitution.Apply(FirstSentence(flattened), config.Trackers));
     }
 
     /// <summary>
@@ -1133,13 +1155,35 @@ public static class DocumentationMarkdownEmitter
             // A terminator inside an inline construct is not a boundary:
             // cutting there truncates the construct itself, so a link loses
             // its target and the cell renders a dangling `[`.
-            if (c == '`') { inCode = !inCode; continue; }
+            // An UNPAIRED delimiter opens nothing. Treating one as an open
+            // construct latches the state for the rest of the string and the
+            // cell then holds the whole rationale — `max_size`, `a*b` and
+            // `[0, n)` are all ordinary prose that would do it.
+            if (c == '`')
+            {
+                if (inCode) inCode = false;
+                else if (flattened.IndexOf('`', i + 1) >= 0) inCode = true;
+                continue;
+            }
             if (inCode) continue;
-            if (c == '[') { inLinkText = true; continue; }
+            if (c == '[')
+            {
+                if (flattened.IndexOf(']', i + 1) >= 0) inLinkText = true;
+                continue;
+            }
             if (c == ']') { inLinkText = false; continue; }
-            if (c == '(' && i > 0 && flattened[i - 1] == ']') { inLinkTarget = true; continue; }
+            if (c == '(' && i > 0 && flattened[i - 1] == ']')
+            {
+                if (flattened.IndexOf(')', i + 1) >= 0) inLinkTarget = true;
+                continue;
+            }
             if (c == ')' && inLinkTarget) { inLinkTarget = false; continue; }
-            if (c is '*' or '_') { emphasisOpen = !emphasisOpen; continue; }
+            if (c is '*' or '_')
+            {
+                if (emphasisOpen) emphasisOpen = false;
+                else if (flattened.IndexOf(c, i + 1) >= 0) emphasisOpen = true;
+                continue;
+            }
 
             if (c is not ('.' or '?' or '!')) continue;
             if (inLinkText || inLinkTarget || emphasisOpen) continue;
@@ -1157,8 +1201,9 @@ public static class DocumentationMarkdownEmitter
     /// <para>
     /// Unconditionally, so the rule can be stated. A backslash the author
     /// wrote immediately before a pipe joins the added escape as
-    /// <c>\\|</c>, where the backslash renders and the pipe still splits the
-    /// cell — a known limit, and the behaviour at the base of this change.
+    /// <c>\\|</c>; GFM unescapes twice, so the row survives and the authored
+    /// backslash is silently dropped from the cell — a known limit, and the
+    /// behaviour at the base of this change.
     /// <b>Normalizing an already-escaped pipe first does not remove that
     /// limit, it moves it</b>: a backslash RUN before a pipe is decidable only
     /// by parity, which a replace cannot do, so the same rendering then

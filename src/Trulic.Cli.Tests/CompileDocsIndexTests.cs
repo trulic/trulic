@@ -210,11 +210,16 @@ public sealed class CompileDocsIndexTests : IDisposable
         var readme = File.ReadAllText(Path.Combine(output, "README.md"));
         var targets = Regex.Matches(readme, @"\]\(([^)]+)\)").Select(m => m.Groups[1].Value).ToList();
 
-        // Two-sided. "Every link resolves" alone is satisfied by the defect it
-        // should catch: a module named `README` has its page overwritten by
-        // the index, and the resulting self-link still resolves. So the pages
-        // on disk are checked against the links too, and the count is asserted
-        // from both directions.
+        // Two-sided: every link resolves to a file the run wrote, and every
+        // page the run wrote is linked. The second direction catches a page
+        // emitted and left unreachable, which the first cannot see.
+        //
+        // It does NOT catch the `module README` collision. The index is
+        // excluded by name below because it cannot link itself, and that is
+        // exactly the file the collision destroys, so both directions pass
+        // while the module page is gone. Separating them needs the artifact
+        // count the run REPORTS against the files on disk — it reports two
+        // and writes one — and the collision is unfixed by owner ruling.
         var pages = Directory.GetFiles(output, "*.md")
             .Select(Path.GetFileName)
             .Where(f => f is not null)

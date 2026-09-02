@@ -81,7 +81,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cost lands on whoever wrote it. A module with no rationale reads
   `_no rationale_` rather than an empty cell or a declaration count — a count
   answers a question nobody asked and lets an undocumented module skim past as
-  though it were documented. The status column carries the worst outcome across
+  though it were documented. A module that declares a `rationale` block and
+  leaves it empty reads `_empty rationale_`, because the page renders a
+  Rationale section for it and "no rationale" would contradict that. The status column carries the worst outcome across
   the module's claims, by the same `failed > unverified > refused > verified`
   precedence a verify block uses across its assertions, and a module nobody
   made a claim about reads `_no claims_`, which is a different statement from
@@ -122,12 +124,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Rendering is pinned by stated properties plus one 14-line golden, per the
   "state the property, keep a golden only where the property cannot be stated"
   rule — including that a `|` inside a rationale is escaped rather than
-  silently splitting the row into extra columns. A pipe the author already
-  escaped is normalized before it is escaped again, so an authored `\|`
-  stays `\|` rather than becoming `\\|`, which rendered a stray backslash
-  and split the cell anyway. The pipe is the only character the emitter
-  escapes: the prose it renders is Markdown the author wrote, so touching
-  any other metacharacter shows a backslash nobody typed. A repo-wide index
+  silently splitting the row into extra columns. Every pipe is escaped, and
+  only the pipe: the prose the emitter renders is Markdown the author wrote,
+  so touching any other metacharacter shows a backslash nobody typed. One
+  limit follows and is pinned rather than described — a backslash the author
+  wrote immediately before a pipe is dropped from the rendered cell, and
+  normalizing it away is not implementable, because a backslash run is
+  decidable only by parity and the same loss then lands on `\\|` instead. A repo-wide index
   across `docs/generated/` is out of reach for any single run and is filed
   as #922.
 

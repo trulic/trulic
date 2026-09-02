@@ -1134,11 +1134,6 @@ public static class DocumentationJsonEmitter
     }
 
     /// <summary>
-    /// The verification status for a claim, or null when no status map is
-    /// supplied or it has no entry — so an AST-only artifact omits the field
-    /// and stays byte-identical to before (#407).
-    /// </summary>
-    /// <summary>
     /// The status-map key's owner for a claim hanging off a declaration
     /// rather than a function: the verification driver files those rows under
     /// <c>Module.Decl</c>, so every renderer must spell it that way.
@@ -1146,6 +1141,11 @@ public static class DocumentationJsonEmitter
     private static string TargetOf(string moduleName, string declName) =>
         moduleName.Length == 0 ? declName : moduleName + "." + declName;
 
+    /// <summary>
+    /// The verification status for a claim, or null when no status map is
+    /// supplied or it has no entry — so an AST-only artifact omits the field
+    /// and stays byte-identical to before (#407).
+    /// </summary>
     private static string? StatusFor(
         IReadOnlyDictionary<string, string>? verificationStatus,
         string targetFunction, string claimKind, SourceLocation location)

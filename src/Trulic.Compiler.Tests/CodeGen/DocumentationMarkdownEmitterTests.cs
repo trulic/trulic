@@ -1015,6 +1015,84 @@ public class DocumentationMarkdownEmitterTests
         Assert.Equal($"| [`Inline.Cut`](Inline.Cut.md) | {expected} |", row);
     }
 
+    [Theory]
+    // An UNPAIRED delimiter is ordinary prose, not an open construct. Reading
+    // it as one latches the state and the cell holds the whole rationale, so
+    // the summary silently stops being a summary.
+    [InlineData("The cap is max_size for every caller. Dropped.", "The cap is max_size for every caller.")]
+    [InlineData("Compute a*b first. Dropped.", "Compute a*b first.")]
+    [InlineData("The range is [0, n) here. Dropped.", "The range is [0, n) here.")]
+    [InlineData("Costs 5` per unit. Dropped.", "Costs 5` per unit.")]
+    public void EmitIndex_AnUnpairedDelimiter_DoesNotSwallowTheWholeRationale(
+        string rationale, string expected)
+    {
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules($$"""
+                module Unpaired.Delimiter
+
+                rationale {
+                  {{rationale}}
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal($"| [`Unpaired.Delimiter`](Unpaired.Delimiter.md) | {expected} |", row);
+    }
+
+    [Fact]
+    public void EmitIndex_ATrackerUrlContainingAnUnderscore_DoesNotSteerTheCut()
+    {
+        // The cut is a fact about the authored text. Substituting first
+        // computes it over a URL the emitter injected, so one `_` in a
+        // tracker template reaches every module that cites a tracker.
+        var config = TrulicProjectConfig.Empty with
+        {
+            Trackers = new Dictionary<string, string> { ["ISSUE"] = "https://example.com/my_project/{id}" },
+        };
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("module Tracker.Underscore\n\nrationale {\n  Closes ISSUE-407 today. Dropped.\n}"),
+            false, false, moduleStatus: null, config: config);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal(
+            "| [`Tracker.Underscore`](Tracker.Underscore.md) | Closes [ISSUE-407](https://example.com/my_project/407) today. |",
+            row);
+    }
+
+    [Fact]
+    public void ATransitionsBlockWithOnlyAVerify_StillRendersTheClaim()
+    {
+        // No arrows and nothing forbidden, so there is no diagram to draw —
+        // but the block still owns a claim the module rollup folds into the
+        // index badge. Skipping the whole section here would badge a claim
+        // with no page to explain it, which is the disagreement one tier up.
+        var md = DocumentationMarkdownEmitter.Emit(ParseModules("""
+            module Transitions.VerifyOnly
+
+            union DocStatus {
+              Draft
+              Done
+            }
+
+            shape Doc {
+              State: DocStatus
+
+              transitions on State {
+                verify "lifecycle" {
+                  Finish(Doc.Start) is { State: DocStatus.Done }
+                }
+              }
+
+              example Start {
+                State: DocStatus.Draft
+              }
+            }
+            """)[0]);
+
+        Assert.Contains("**Verified transitions:**", md, StringComparison.Ordinal);
+        Assert.Contains("- **lifecycle**", md, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void EmitIndex_DeclaredButEmptyRationale_IsNotReportedAsAbsent()
     {
@@ -1173,12 +1251,12 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
-    public void EmitIndex_AnAuthoredEscapedPipe_StillEndsTheCell_AKnownLimit()
+    public void EmitIndex_AnAuthoredEscapedPipe_LosesTheBackslash_AKnownLimit()
     {
         // The cost of escaping unconditionally, asserted rather than
-        // described: an authored `\|` becomes `\\|`, where the backslash
-        // renders and the pipe is still a live delimiter, so the cell ends
-        // here. This is the behaviour at the base of this change.
+        // described: an authored `\|` becomes `\\|`. GFM unescapes twice, so
+        // the row survives and the author's backslash is dropped from the
+        // rendered cell. This is the behaviour at the base of this change.
         //
         // Normalizing the authored escape away does not remove this — it
         // moves it onto the backslash-run input above, where the same
