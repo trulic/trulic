@@ -9,43 +9,88 @@ Trulic (from Truth + Logic) is a small language for the rules at the core of a b
 
 ## Example
 
+One module, three kinds of logic: a state machine on an entity, a pure function, and a contextual function that reads the clock as a declared capability.
+
 ```trulic
 module Commerce.Orders
 
+type Money: Decimal
+    check value >= 0.0 rejects InvalidMoney
+
 union OrderStatus {
-  Draft
-  Submitted
-  Paid
+    Draft
+    Paid
+    Shipped
+    Cancelled(Reason: String)
 }
 
 error OrderError {
-  InvalidStateTransition
+    InvalidMoney
+    InvalidPayment(Expected: Money, Received: Money)
 }
 
-shape Order {
-  Id: Uuid
-  Status: OrderStatus
+entity Order {
+    Id: Uuid
+    Total: Money
+    DueAt: Instant
+    Status: OrderStatus
 
-  example Standard {
-    Id: "11111111-1111-1111-1111-111111111111"
-    Status: OrderStatus.Draft
-  }
+    transitions on Status {
+        Pay(amount: Money) {
+            Draft => Paid
+                check amount == Total
+                    rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
+        }
+
+        Ship() {
+            Paid => Shipped
+        }
+
+        Cancel(reason: String) {
+            [Draft, Paid] => Cancelled(reason)
+        }
+
+        forbidden {
+            Shipped => Draft because "A shipped order cannot return to draft"
+        }
+
+        verify "lifecycle" {
+            Pay(Order.Draft, 20.00) is { Status: OrderStatus.Paid }
+            Pay(Order.Draft, 19.99) rejects OrderError.InvalidPayment
+            Ship(Order.Draft with { Status: OrderStatus.Paid }) is { Status: OrderStatus.Shipped }
+        }
+    }
+
+    example Draft {
+        Id: "11111111-1111-1111-1111-111111111111"
+        Total: 20.00
+        DueAt: "2026-03-01T00:00:00Z"
+        Status: OrderStatus.Draft
+    }
 }
 
-pure Submit(order: Order): Order rejects OrderError
-  verify "Order submission" {
-    (Order.Standard) == Order.Standard with { Status: OrderStatus.Submitted }
-    (Order.Standard with { Status: OrderStatus.Paid }) rejects OrderError.InvalidStateTransition
-  }
+pure AmountDue(order: Order, discount: Decimal): Money
+    verify "discount applies to the total" {
+        (Order.Draft, 0.10) == 18.00
+        (Order.Draft, 0.00) == 20.00
+    }
 {
-  match order.Status {
-    Draft => return order with { Status: OrderStatus.Submitted }
-    _     => reject OrderError.InvalidStateTransition
-  };
+    return order.Total * (1.0 - discount);
+}
+
+contextual IsOverdue(order: Order): Boolean
+    using [Moment]
+    verify "overdue is judged against the supplied clock" {
+        (Order.Draft, moment: "2026-03-02T00:00:00Z") == true
+        (Order.Draft, moment: "2026-02-01T00:00:00Z") == false
+        (Order.Draft with { Status: OrderStatus.Paid }, moment: "2026-03-02T00:00:00Z") == false
+    }
+{
+    return order.Status == OrderStatus.Draft && Moment > order.DueAt;
 }
 ```
 
-The `verify` block is executable. `trulic compile verify` runs each row, and the build fails when a public function lacks the verifications its contract requires. `proof` and `conjecture` blocks add SMT-checked and sampled tiers on top; see the [usage guide](docs/usage-guide.md#7a-beyond-verify-proof-and-conjecture).
+Every block runs. `trulic compile verify` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `forbidden` path is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. `proof` and `conjecture` blocks add SMT-checked and sampled tiers on top; see the [usage guide](docs/usage-guide.md#7a-beyond-verify-proof-and-conjecture).
 
 ## Try it
 
