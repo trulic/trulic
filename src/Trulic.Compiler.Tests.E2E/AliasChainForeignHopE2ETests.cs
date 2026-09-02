@@ -144,8 +144,8 @@ public class AliasChainForeignHopE2ETests
     /// The generic-terminal face: the chain ends at <c>List&lt;Foo&gt;</c>
     /// where <c>Foo</c> is foreign to the emitting module and only the OWNER's
     /// scope (A, which wrote the TypeRef) can say whose it is. The head is a
-    /// built-in, so a head-only lookup reports no declaring module and used to
-    /// leave the whole spelling bare — CS0246 in C, with no call needed. The
+    /// built-in, so a head-only lookup reports no declaring module and leaves
+    /// the whole spelling bare — CS0246 in C, with no call needed. The
     /// golden pins the qualified argument inside the generic, which is where
     /// the recursion has to reach.
     /// </summary>

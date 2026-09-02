@@ -634,8 +634,8 @@ public class TargetTypeResolutionMatrixTests
 
     /// <summary>Every type NAME a shape's declarations introduce, so an
     /// importing consumer can name them. Derived from the declarations rather
-    /// than hardcoded — a hardcoded list is what silently under-imported the
-    /// round-9 shapes and reported TRULIC2009 as if it were a product defect.</summary>
+    /// than hardcoded — a hardcoded list silently under-imports a new shape
+    /// and reports TRULIC2009 as if it were a product defect.</summary>
     private static IEnumerable<string> DeclaredNames(Shape shape)
     {
         foreach (var line in shape.Decls.Split('\n'))
@@ -661,8 +661,8 @@ public class TargetTypeResolutionMatrixTests
     /// <summary>
     /// The type-shape axis, defended. A coverage gate can prove the cross
     /// product of the DECLARED axes is complete; only this can say the axis
-    /// carries the right VALUES. Round 9's leak lived in a shape the axis did
-    /// not enumerate, so the enumeration is asserted here and every deliberate
+    /// carries the right VALUES. A leak can live in a shape the axis does not
+    /// enumerate, so the enumeration is asserted here and every deliberate
     /// exclusion is named.
     /// </summary>
     [Fact]
@@ -678,7 +678,7 @@ public class TargetTypeResolutionMatrixTests
             "alias-to-union",               // depth 1, unwrapped
             "alias-to-alias-to-union",      // depth 2, unwrapped
             "container-element",            // depth 0, container
-            "alias-to-container",           // depth 1, container   (round-9 leak)
+            "alias-to-container",           // depth 1, container
             "alias-to-alias-to-container",  // depth 2, container
             "container-of-alias",           // depth 0, aliased element
             "alias-to-container-of-alias",  // depth 1, aliased element
@@ -812,7 +812,7 @@ public class TargetTypeResolutionMatrixTests
         //   defended enumeration of SYMBOL KINDS instead, in
         //   AmbiguityGuardConvergenceTests, where each kind is asserted to
         //   decline AND paired with an unambiguous control that must still
-        //   fire. Round 14 widened that enumeration past types (an ambiguous
+        //   fire. That enumeration reaches past types (an ambiguous
         //   CALLEE, a colliding module alias, a duplicate transition entry),
         //   which is a further reason the family does not belong on this
         //   matrix's three axes: its axis is the symbol kind, not the position,

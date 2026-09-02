@@ -493,7 +493,7 @@ public class CitationIntegrityTests
     /// <summary>
     /// The second limit, as committed evidence rather than an intention.
     /// Cross-surface VERBATIM duplication is detectable, unlike a paraphrase,
-    /// and this PR does not detect it.
+    /// and nothing here detects it.
     ///
     /// <para>The corpus below is SYNTHETIC on purpose. A duplication the tree
     /// happens to hold today can be repaired by any unrelated change, and this

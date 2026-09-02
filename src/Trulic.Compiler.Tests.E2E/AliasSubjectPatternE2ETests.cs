@@ -337,7 +337,7 @@ public class AliasSubjectPatternE2ETests
             [],
             wholeErrors.Select(d => d.Id).Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList());
 
-        // The DOMAIN half — the code this PR lowers — compiles and executes.
+        // The DOMAIN half compiles and executes.
         // Two hops means `s.Value.Value`: one unwrap too few is CS8121, one too
         // many does not compile either, and a chain resolved to the WRONG union
         // would compile and answer wrongly — which the per-variant assertions

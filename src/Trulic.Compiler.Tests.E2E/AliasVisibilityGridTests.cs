@@ -23,7 +23,7 @@ public class AliasVisibilityGridTests
 {
     /// <summary>
     /// Cells that are NOT clean, each with the issue that accounts for it. One
-    /// family is left, and it is not about this PR's fix: <c>TRULIC2003</c> —
+    /// family is left: <c>TRULIC2003</c> —
     /// the consumer declares an alias whose simple name its import also
     /// exposes. A genuine collision, correctly refused before codegen, and the
     /// reason the poison branch in the alias index is defensive rather than

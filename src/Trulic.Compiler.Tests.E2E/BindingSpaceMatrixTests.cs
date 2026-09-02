@@ -152,7 +152,7 @@ public class BindingSpaceMatrixTests
     [InlineData(true)]
     public void TableRow_RepeatAcrossColumns(bool shadowing)
     {
-        // The round-4 finding: two columns, one name — last occurrence wins,
+        // Two columns, one name — last occurrence wins,
         // so the RIGHT column's payload (5) is the answer, not the left's (3).
         AssertClean(Cell(shadowing, "a: Side, b: Side", "Side.Missing, Side.Missing",
             "Side.Left(3), Side.Right(5)", "5", """

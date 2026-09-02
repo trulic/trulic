@@ -104,7 +104,7 @@ public class MatchArmDropExecutionTests
           };
         }
 
-        // A Boolean-valued INTRINSIC as the subject — the round-16 case whose
+        // A Boolean-valued INTRINSIC as the subject — the case whose
         // classification is by NAME. Its arms must behave exactly as the plain
         // Boolean one does.
         pure IntrinsicSubject(ns: List<Integer>): Integer

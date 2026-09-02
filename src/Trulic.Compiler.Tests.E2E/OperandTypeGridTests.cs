@@ -950,8 +950,8 @@ public class OperandTypeGridTests
         // ONE position is left. #835's slot rule refuses `DateTime|Instant` at
         // every declared slot now, so the only cells that still invent a zone
         // are the merge's — where the host's common-type rule, not a
-        // declaration, decides. That is the half of #835 this PR does not
-        // close, and its population is exactly this.
+        // declaration, decides. That is the half of #835 left open, and its
+        // population is exactly this.
         Assert.Equal(
             new[] { "branch-merge" }.ToList(),
             annotated.Select(x => x.c.Position).Distinct(StringComparer.Ordinal)
@@ -1462,7 +1462,7 @@ public class OperandTypeGridTests
     }
 
     // ---------------------------------------------------------------------
-    // The operator cells this PR measured and nothing else re-takes
+    // The operator cells measured here and nowhere else
     // ---------------------------------------------------------------------
 
     /// <summary>
