@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// #391 — undefined function/value references are diagnosed during semantic
-/// analysis (TRULIC2002, previously emitted only by the LSP move refactor),
+/// analysis (TRULIC2002),
 /// with Damerau-Levenshtein "did you mean?" suggestions; unknown member calls
 /// (not intrinsics, not UFCS-resolvable) are diagnosed instead of passing
 /// through to uncompilable C#.

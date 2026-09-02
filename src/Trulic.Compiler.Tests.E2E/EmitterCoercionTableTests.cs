@@ -17,8 +17,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>Every row of that table is a place where the emitter rewrites a value
 /// using its DECLARED target type — which is exactly where a name-only view of
 /// the target ("List" without its element) loses the information the refusal
-/// needs. Four review rounds in a row found one such shape at a time
-/// (PR #624), so the table is pinned here as a cross product rather than
+/// needs. Sampling finds such shapes one at a time,
+/// so the table is pinned here as a cross product rather than
 /// sampled: each row declares whether a foreign variant in that position is
 /// REFUSED by TRULIC2099 or DECLINED with a recorded reason, and a textual
 /// gate asserts the emitter still has exactly the rows enumerated below. A new

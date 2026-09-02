@@ -150,8 +150,7 @@ public class ProofStatusSidecarSchemaTests : IDisposable
 
     /// <summary>
     /// A POPULATED sidecar validates, so the claim subschema is exercised. An
-    /// empty cache validates the root and nothing else, which is what this
-    /// gate used to do.
+    /// empty cache validates the root and nothing else.
     /// </summary>
     [Fact]
     public void APopulatedSidecar_ValidatesAndNamesTheBundledRelease()

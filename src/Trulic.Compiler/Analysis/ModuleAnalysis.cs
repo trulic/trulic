@@ -105,7 +105,7 @@ internal sealed class ModuleAnalysis
 
     // Ordered declared payload-field types per union variant name, so a
     // POSITIONAL match-arm binding (`Bumped(amount)` → amount is field 0) types
-    // its column (#394 review). Complements the by-name _fieldTypes lookup that
+    // its column. Complements the by-name _fieldTypes lookup that
     // covers named destructuring (`Bumped(Amount: amount)`). A variant name
     // declared by two unions with a DIFFERENT ordered payload shape is poisoned
     // (entry removed) so a positional bind un-types honestly rather than reason
@@ -115,8 +115,8 @@ internal sealed class ModuleAnalysis
     // Named declared payload-field types per union variant name (variant →
     // {field → declared type}), so a NAMED match-arm binding
     // (`Bumped { Amount: a }`) types its column against the VARIANT, never a
-    // same-named shape/entity that owns the aggregate `(name, field)` key (#394
-    // review — the named sibling of the positional index). Same visibility and
+    // same-named shape/entity that owns the aggregate `(name, field)` key (the
+    // named sibling of the positional index). Same visibility and
     // poison rules: two visible variants declaring a same-named field with a
     // differing type poison that (variant, field) so the bind un-types honestly.
     private readonly IReadOnlyDictionary<string, Dictionary<string, string>> _variantNamedFieldTypes;
@@ -155,7 +155,7 @@ internal sealed class ModuleAnalysis
     // its own (or one an import brings). A resolver that SYNTHESISES such a
     // name — a comparison's `Boolean`, a literal's `Integer`, arithmetic's
     // widened base — must decline here, because the name it would hand a
-    // consumer resolves to the union rather than the built-in (#640 round 5).
+    // consumer resolves to the union rather than the built-in.
     private readonly IReadOnlyCollection<string> _reboundBuiltInNames;
 
     // The built-in names a DECLARATION of ANY kind claims here, a function
@@ -255,7 +255,7 @@ internal sealed class ModuleAnalysis
     /// non-transitive and own-only (#469): a module cannot name a variant of a
     /// union it does not itself import, so a non-imported same-named variant in
     /// a sibling (or a merely-transitively-reachable) module must not poison it
-    /// (#394 review — selective-import isolation). Reuses the
+    /// (selective-import isolation). Reuses the
     /// <c>UfcsRewriter</c> import-filter idiom, not a new visibility resolver.
     /// </summary>
     private static IEnumerable<UnionDecl> VisibleUnions(
@@ -338,7 +338,7 @@ internal sealed class ModuleAnalysis
     /// its own aggregates plus those it DIRECTLY imports, honoring selective
     /// imports (same rule as <see cref="VisibleUnions"/>). A non-imported (or
     /// non-selected) same-named aggregate must not overwrite a visible one's key
-    /// with a hidden field type (#394 review — a false Failed/Refused otherwise).
+    /// with a hidden field type (a false Failed/Refused otherwise).
     /// This governs only WHICH aggregate owns a key; a selected type's field
     /// alias still resolves its base through the transitive
     /// <see cref="ImportClosure"/> (that loop stays transitive for #364 chains).
@@ -467,16 +467,16 @@ internal sealed class ModuleAnalysis
         // DIRECT selective imports), NOT the transitive module closure: a hidden
         // (non-imported / non-selected) same-named aggregate must not overwrite a
         // visible one's `(name, field)` key with a field type the module cannot
-        // reference — that produced a false Failed/Refused (#394 review). Alias
+        // reference — that is a false Failed/Refused. Alias
         // chains still resolve transitively (the alias loop below), so a selected
         // type's field alias defined in a transitively-imported module resolves.
         //
         // A `(type, field)` key two visible aggregates claim with DIFFERENT
         // declared types is POISONED (entry removed), not last-write-wins: the
         // bare name cannot say which declaration it meant, and silently taking
-        // the last one made member typing depend on import ORDER — and let an
+        // the last one makes member typing depend on import ORDER — and lets an
         // equality plan built from one declaration run against the other's
-        // field types (:583 review). Same rule as _ambiguousFieldAliases.
+        // field types. Same rule as _ambiguousFieldAliases.
         var ambiguousFields = new HashSet<(string, string)>();
         foreach (var (name, fields, _) in VisibleAggregates(module, byName))
         {
@@ -519,13 +519,13 @@ internal sealed class ModuleAnalysis
             equalityModels[name] = model;
         }
 
-        // #367 (:583 review) — every type name DECLARED anywhere in the parsed
+        // Every type name DECLARED anywhere in the parsed
         // set, whatever its kind and wherever it lives. The equality classifier
         // may only fall back to the built-in scalar table for a name nothing
         // declares: a name that IS declared but is not a visible shape/entity
         // (a union, trait, error, unresolved alias, or an aggregate hidden
         // behind a selective import) has a declared equality this module cannot
-        // read, and granting it the built-in `=` discharged false claims.
+        // read, and granting it the built-in `=` discharges false claims.
         var declaredAggregates = new HashSet<string>(StringComparer.Ordinal);
         var declaredNonAggregates = new HashSet<string>(StringComparer.Ordinal);
         foreach (var m in allModules)
@@ -562,7 +562,7 @@ internal sealed class ModuleAnalysis
         // a match arm can only name a variant of a union the module itself
         // imports, so a non-imported same-named variant — in an unrelated
         // sibling, a merely-transitive module, or a non-selected union of a
-        // selectively-imported module — must not poison it (#394 review).
+        // selectively-imported module — must not poison it.
         // Ordered payload-field declared types per variant name carry the same
         // poison-on-conflict rule as the by-name index: two unions declaring a
         // same-named variant with a DIFFERENT ordered payload shape (arity or
@@ -945,8 +945,8 @@ internal sealed class ModuleAnalysis
         // a type the callee never returns: measured, a library returning the
         // BUILT-IN `Boolean` read as the consumer's own `union Boolean`, and a
         // library's `Status` read as the consumer's wider same-named `Status`
-        // — a false, non-overridable TRULIC2097 on legal code in both faces
-        // (Codex review round 4, PR #640). Asks the ownership owner
+        // — a false, non-overridable TRULIC2097 on legal code in both faces.
+        // Asks the ownership owner
         // (`VariantDomains.TypeDeclaringModule`, which honours selective
         // imports and answers null for a built-in) rather than re-deriving
         // visibility here; null on both sides means both scopes mean the same
@@ -982,12 +982,11 @@ internal sealed class ModuleAnalysis
             // same reason with a sharper edge: its call denotes the unwrapped
             // success type under rejection propagation but Result<T, E> at a
             // handling `match` (the sanctioned form, where `Ok`/`Error` arms
-            // exhaust it), and a position-free resolver that answered the
-            // success type checked those arms against the wrong domain and
-            // fired non-overridable TRULIC2097/2100 on total, legal matches
-            // (Codex review round 2, PR #640). A directly or TRANSITIVELY
-            // emitting callee poisons too (round 3, adjudicated against the
-            // emitter): FunctionEmitter wraps its return in DomainOutcome<T>
+            // exhaust it), and a position-free resolver that answers the
+            // success type checks those arms against the wrong domain and
+            // fires non-overridable TRULIC2097/2100 on total, legal matches.
+            // A directly or TRANSITIVELY emitting callee poisons too, for the
+            // emitter's reason: FunctionEmitter wraps its return in DomainOutcome<T>
             // via the same InferEmits map read here, and a call site lowers
             // verbatim — measured, `Send(n) switch` is a switch over
             // DomainOutcome<Status> (CS8121 per arm) — so the declared T is
@@ -1036,7 +1035,7 @@ internal sealed class ModuleAnalysis
             // list does not name is not visible under ANY spelling, so it must
             // neither answer for a call nor poison a spelling a visible
             // function (the consumer's own, say) legitimately claims — hidden
-            // poison silently un-typed a LOCAL call (Codex review, PR #640).
+            // poison would silently un-type a LOCAL call.
             var selected = import.TypeList.Count > 0
                 ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                 : null;

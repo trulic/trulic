@@ -36,7 +36,7 @@ internal static class MatchArmSubsumption
     /// (TRULIC2087, fail-closed). That stays true across the Boolean closer:
     /// TRULIC2087 admits String and Decimal literals only, so a Boolean
     /// subject's arms are outside its domain by construction, and
-    /// <see cref="ReachablePrefix"/> no longer reads the emission closer at
+    /// <see cref="ReachablePrefix"/> does not read the emission closer at
     /// all — its boundary is the unguarded wildcard.
     /// </summary>
     public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
@@ -226,15 +226,14 @@ internal static class MatchArmSubsumption
     /// Indices are the arms' positions in the full match.
     /// <para>
     /// THE BOUNDARY IS THE WILDCARD, NOT <see cref="ClosingArmIndex"/>. The two
-    /// answer different questions and only coincided until the Boolean domain
-    /// became a closer: `ClosingArmIndex` governs EMISSION — which arms the C#
-    /// switch can still reach — and `match flag { true => 1  false => 2  true
-    /// => 3 }` is closed at arm 2 there. Reading that as a DIAGNOSTIC boundary
-    /// silently stopped TRULIC2087's literal-collision scan before the
-    /// duplicate `true`, degrading a fail-closed error to a TRULIC2049 warning
-    /// on the very shape the error exists for (#638 review). A widening made
-    /// for the emitter must not move a diagnostic's scope; the two boundaries
-    /// are now separate by construction.
+    /// answer different questions: `ClosingArmIndex` governs EMISSION — which
+    /// arms the C# switch can still reach — and `match flag { true => 1
+    /// false => 2  true => 3 }` is closed at arm 2 there. Reading that as a
+    /// DIAGNOSTIC boundary would silently stop TRULIC2087's literal-collision
+    /// scan before the duplicate `true`, degrading a fail-closed error to a
+    /// TRULIC2049 warning on the very shape the error exists for. A widening
+    /// made for the emitter must not move a diagnostic's scope; the two
+    /// boundaries are separate by construction.
     /// </para>
     /// </summary>
     public static IEnumerable<(MatchArm Arm, int Index)> ReachablePrefix(MatchExpr match)
@@ -311,7 +310,7 @@ internal static class MatchArmSubsumption
     /// no approximation exists: two modules identical but for one type name can
     /// present identical arm names over an identical set of visible unions while
     /// one match is total and the other is not, so no predicate over inferred
-    /// candidates can separate them (#598 review).
+    /// candidates can separate them.
     /// </para>
     /// <para>
     /// This is the single owner of "what closes a match": TransitionAnalyzer's
@@ -328,11 +327,11 @@ internal static class MatchArmSubsumption
     {
         // ONE pass, and deliberately allocation-free on the path that matters.
         // TransitionAnalyzer asks this for EVERY match in the codebase — the
-        // reordering that made the `_` closer authoritative put it on a compile
-        // hot path — and almost always with no domain at all, where the answer
-        // is decided by the wildcard alone. Materializing the unguarded arms
-        // first allocated a list (and a closure) per match to serve three
-        // separate scans (Copilot, PR #608). Indexed access, not `foreach`:
+        // `_` closer sits on a compile hot path — and almost always with no
+        // domain at all, where the answer is decided by the wildcard alone.
+        // Materializing the unguarded arms first would allocate a list (and a
+        // closure) per match to serve three separate scans. Indexed access,
+        // not `foreach`:
         // `Arms` is an IReadOnlyList, so an enumerator would box.
 
         // Two positive determinations of the same fact, unioned in ONE place so

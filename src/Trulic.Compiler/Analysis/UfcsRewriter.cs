@@ -89,7 +89,7 @@ internal static class UfcsRewriter
     private static VariantDomainIndex? _variantDomains;
 
     /// <summary>
-    /// What each spellable module prefix BINDS in this module (#592 review).
+    /// What each spellable module prefix BINDS in this module.
     /// A qualified pattern may be re-rooted only when its prefix binds the
     /// module that DECLARED the subject's union; anything else names something
     /// this module cannot legally see and is left exactly as written, so the
@@ -433,21 +433,16 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
     {
         // Every function this module can CALL, whatever its kind — one
-        // derivation, two questions (#602).
+        // derivation, two questions.
         //
-        // This map used to admit `FunctionKind.Pure` only. That is exactly right
-        // for one of its two consumers — purity IS the UFCS eligibility rule,
-        // and `TryRewriteUfcsCall` re-applies it below — and simply wrong for
-        // the other: "what does this call RETURN" does not care whether the
-        // callee is pure. A `contextual` callee then types as null, and an
+        // Not `FunctionKind.Pure` only. Purity IS the UFCS eligibility rule,
+        // and `TryRewriteUfcsCall` applies it below — but "what does this call
+        // RETURN" does not care whether the callee is pure. A map admitting
+        // only pure callees types a `contextual` callee as null, and an
         // unannotated subject starves all three consumers at once: the Boolean
         // annotation (CS8510), the alias `.Value` depth (CS9135) and the
-        // variant qualification (CS0103).
-        //
-        // One index answering two questions is the defect this PR was opened to
-        // fix; six earlier instances were separated by SCOPE, and this is the
-        // first by KIND FILTER. The filter is not deleted — it moves to the
-        // consumer whose question it belongs to.
+        // variant qualification (CS0103). The kind filter belongs to the
+        // consumer whose question it is.
         //
         // Zero-arg functions are included: they can never be UFCS *targets*
         // (TryRewriteUfcsCall enforces Params.Count > 0), but TryResolveExprType
@@ -559,7 +554,7 @@ internal static class UfcsRewriter
         // exhaustiveness analyzer keeps seeing variant names directly.
         //
         // On the analysis path this index holds the module's OWN declarations
-        // only, and DELIBERATELY still does. A projection whose event union is
+        // only, DELIBERATELY. A projection whose event union is
         // IMPORTED therefore does not type its payload binding during analysis,
         // and a UFCS call on that payload (`evt.G.Risky()`) is left un-lowered —
         // measured: TRULIC2095 fires for a local event union and is missed for
@@ -568,11 +563,11 @@ internal static class UfcsRewriter
         // separately — do not "fix" it by assuming this index is complete on
         // the analysis path.
         //
-        // SemanticAnalyzer now DOES pass the module set (#602),
-        // because the alias scope needs it, so the narrowing that used to fall
-        // out of an absent `allModules` is made explicit here instead. Widening
+        // SemanticAnalyzer passes the module set because the alias scope needs
+        // it, so the narrowing is made explicit here rather than falling out
+        // of an absent `allModules`. Widening
         // this index is a separate change with its own measurement burden; it
-        // must not ride in on an unrelated parameter suddenly being populated.
+        // must not ride in on an unrelated parameter being populated.
         var variantDomains = symbols is null
             ? VariantDomains.BuildIndex(module, allModules, moduleLookup)
             : VariantDomains.BuildIndex(module, allModules: null, moduleLookup: null);
@@ -3084,8 +3079,8 @@ internal static class UfcsRewriter
             // one folds in `Location` (always different across two modules) and
             // compares `TypeArgs` with the default comparer, which is REFERENCE
             // equality for a list. Both make two identical bases compare unequal
-            // and poison a name that nothing is actually ambiguous about
-            // (Copilot, #602). The structural helper exists for
+            // and poison a name that nothing is actually ambiguous about.
+            // The structural helper exists for
             // exactly this, and the alias-comparison lowering further down this
             // file already uses it.
             if (!TypeRef.StructurallyEquals(existing.Base, alias.BaseType))
@@ -3362,14 +3357,14 @@ internal static class UfcsRewriter
     /// may be re-rooted to <c>Union.Variants.Variant</c>. An unqualified
     /// <c>Union.Variant</c> carries no prefix and is always fine.
     /// <para>
-    /// Matching the prefix against a set of visible module NAMES was not
-    /// enough, and the gap was silent rather than loud (#592 review). With
+    /// Matching the prefix against a set of visible module NAMES is not
+    /// enough, and the gap is silent rather than loud. With
     /// <c>import Gamma.Other { Helper }</c> the string <c>Gamma.Other</c> is a
-    /// real import, so <c>Gamma.Other.Ev.Started</c> passed — and since the
-    /// owner segment was only compared to the subject union's NAME, a local
-    /// <c>Ev</c> matched it. The pattern was re-rooted onto the local union:
-    /// clean C#, no diagnostic, and the arm FIRED on a local value the author
-    /// had spelled a foreign variant for. Measured by execution, not inference.
+    /// real import, so <c>Gamma.Other.Ev.Started</c> passes — and with the
+    /// owner segment compared only to the subject union's NAME, a local
+    /// <c>Ev</c> matches it. The pattern is re-rooted onto the local union:
+    /// clean C#, no diagnostic, and the arm FIRES on a local value the author
+    /// spelled a foreign variant for. Measured by execution, not inference.
     /// </para>
     /// <para>
     /// Comparing declaring MODULES instead makes the prefix and the owner one

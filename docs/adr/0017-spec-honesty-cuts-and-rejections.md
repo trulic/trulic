@@ -1,9 +1,26 @@
 ---
 status: accepted
 date: 2026-07-15
+amended: 2026-09-02
 ---
 
 # Spec honesty: cut-by-default, the Planned appendix, and deliberate rejections
+
+> **Amendment 2026-09-02.** The "Planned constructs" appendix is removed. It was
+> the one surface for futures with no gate behind it: its `fold` example did
+> not parse for three weeks after #732 reported it, the body's §3.9 still
+> called map construction planned after ADR-0027 shipped it, and the tracker
+> held around thirty deferred language constructs the appendix never listed
+> while four of its six entries had no issue at all. Futures now live in the
+> issue tracker, one issue per construct under the `deferred` label. The
+> reference documents the shipping language and does not mention a deferred
+> construct, not even to say it is absent: an absence sentence goes stale the
+> day the construct lands, which is how the appendix drifted. The
+> dispositions below keep their issue numbers so nothing
+> the appendix held is lost: `foreach` #917, `Map.entries` #918, tuple
+> destructuring #919, `List.range` #920, the aggregates #750, physical units
+> #368, the pipe #921. ADR-0027's references to §A.2 and §A.3 name entries of
+> the removed appendix and now resolve to #918 and #919.
 
 The language reference documented multiple constructs as shipped that do not
 exist (#476, #477, #387) — several fail codegen after passing `compile check`,
@@ -40,28 +57,31 @@ policy for futures.
   a `no-verify` flag and is enumerated in the gate, because an opt-out inferred
   from absence is the same silent skip in a different place; carrying no rows
   is not a reason to take it, since a block can always be given rows.
-- Futures live in exactly one place: a **"Planned constructs" appendix**
-  (name, one-paragraph intent, reserved keywords noted). Everything else in
-  the reference is present tense and true.
+- Futures live in exactly one place: the **issue tracker**, one issue per
+  construct under the `deferred` label (amended 2026-09-02; the original
+  policy was a "Planned constructs" appendix in the reference). The reference
+  documents what ships and says nothing about a deferred construct; a reader
+  who wants the futures reads the tracker. A reserved keyword is documented
+  as a fact of the lexer, pinned by a lexer test, not as a promise.
 
 ## Dispositions
 
-**To the appendix (planned):**
+**Deferred (formerly the appendix; each now a tracked issue):**
 - `foreach` / `exists` — `fold`/`reduce` are the supported forms; an honest
-  `foreach` also drags in a rebinding/mutability decision, so it waits.
+  `foreach` also drags in a rebinding/mutability decision, so it waits (#917).
 - Map literals and in-source map construction — maps are **boundary-supplied**
   for now (host constructs; domain reads/transforms via the real intrinsic
   set). One post-launch "map story" issue covers literals + constructors +
-  `keys`/`values`/`entries` coherently.
-- Tuple destructuring in `let`.
+  `keys`/`values`/`entries` coherently (landed by ADR-0027 except `entries`, #918).
+- Tuple destructuring in `let` (#919).
 - `List.range`; convenience aggregates (`sum`, `min`, `max`, `count`) —
-  `fold` is the idiom meanwhile.
+  `fold` is the idiom meanwhile (#920; #750 questions the aggregate deferral).
 - Physical units (§3.2) — design parked with #368; the dead codes
   TRULIC2017/2018 are deleted. Examples rewrite to **constrained aliases**
   (`type WeightKg: Decimal check value > 0.0`), which is the language's own
   answer to domain-typed quantities and what units would desugar to anyway.
 - Pipe `|>` — returns only together with its lifting semantics, designed as
-  one piece.
+  one piece (#921).
 
 **Rejected (recorded so they are not proposed again):**
 - **Dual LINQ naming** (`.Select` alias of `map`, …): two spellings of one

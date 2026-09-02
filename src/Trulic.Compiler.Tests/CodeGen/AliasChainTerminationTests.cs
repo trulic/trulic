@@ -4,21 +4,21 @@ using Trulic.Compiler.CodeGen;
 namespace Trulic.Compiler.Tests.CodeGen;
 
 /// <summary>
-/// <c>ExpressionEmitter.AliasChain</c>'s termination contract (#638 review).
+/// <c>ExpressionEmitter.AliasChain</c>'s termination contract.
 /// <para>
-/// The walk stops on a name it has already visited, which bounds the WALK —
-/// but it still APPENDED the repeat before stopping, so a malformed
-/// <c>type A: B; type B: A</c> yielded <c>[A, B, A]</c>. That is not a chain
+/// The walk stops on a name it has already visited, which bounds the WALK.
+/// If it appended the repeat before stopping, a malformed
+/// <c>type A: B; type B: A</c> would yield <c>[A, B, A]</c>. That is not a chain
 /// to a terminal: its last element is the head. <c>EmitCoerced</c> consumes
 /// exactly that element (<c>chain[^1]</c>) and re-enters itself with it, so
-/// the bounded walk fed an UNBOUNDED recursion — a StackOverflowException,
+/// the bounded walk would feed an UNBOUNDED recursion — a StackOverflowException,
 /// which .NET makes uncatchable, killing the source generator, the CLI or the
 /// language server outright.
 /// </para>
 /// <para>
 /// A StackOverflow cannot be observed from inside the process it kills, so the
 /// pin is the walk's own contract instead: <b>no element repeats</b>. That is
-/// the property the consumer depends on and the one that was false — asserted
+/// the property the consumer depends on, asserted
 /// directly, and independently of which consumer happens to read the terminal
 /// today.
 /// </para>
@@ -70,7 +70,7 @@ public class AliasChainTerminationTests
     [Fact]
     public void AcyclicChain_StillEndsAtItsTerminal()
     {
-        // The silence half: the fix must not shorten a legitimate chain, whose
+        // The silence half: the walk must not shorten a legitimate chain, whose
         // terminal is exactly what EmitCoerced recurses on.
         var bases = new Dictionary<string, TypeRef>(StringComparer.Ordinal)
         {

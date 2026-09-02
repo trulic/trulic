@@ -395,12 +395,10 @@ public class TransitionAnalyzerTests
     public void Match_AllVariantsGuarded_DoesNotSuppressWarning()
     {
         // Every variant is syntactically present but each arm is guarded.
-        // The structural pass previously counted all of them as covered
-        // and emitted no TRULIC2077, leaving the under-guards VC blind for
-        // union subjects (it only fires on Integer / Decimal). Now a
-        // guarded arm doesn't satisfy the cover, so the diagnostic
-        // surfaces the inputs that may fall through when every guard is
-        // false.
+        // A guarded arm doesn't satisfy the cover, so TRULIC2077 surfaces
+        // the inputs that may fall through when every guard is false;
+        // counting guarded arms as covered would leave the under-guards VC
+        // blind for union subjects (it only fires on Integer / Decimal).
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
             union Status { Draft, Active }
@@ -1158,15 +1156,15 @@ public class TransitionAnalyzerTests
     }
 
     // -----------------------------------------------------------------
-    // TRULIC2103 (#628 review): the rejection channel must be a declared
+    // TRULIC2103: the rejection channel must be a declared
     // `error`. The emitter writes `Result<Self, U>` and `U.InvalidState`,
     // and only an `error` receives the injected fallback.
     // -----------------------------------------------------------------
 
     /// <summary>
     /// What a rejection target can RESOLVE to, with the emitted break each
-    /// kind produced before this rule. Only <c>error</c> is a legal channel.
-    /// A generic <c>union</c> is the case #628's review found, and it breaks
+    /// kind produces without this rule. Only <c>error</c> is a legal channel.
+    /// A generic <c>union</c> breaks
     /// on a NON-generic host, which is why the host is not an axis here.
     /// </summary>
     public static TheoryData<string, string> NonErrorRejectionTargets()
@@ -1332,7 +1330,7 @@ public class TransitionAnalyzerTests
     }
 
     // -----------------------------------------------------------------
-    // TRULIC2104 (#628 review): the entry method spells the state union
+    // TRULIC2104: the entry method spells the state union
     // and the rejection channel in MEMBER position, so a same-named
     // parameter or type parameter captures them.
     // -----------------------------------------------------------------
@@ -2005,8 +2003,7 @@ public class TransitionAnalyzerTests
         // owner-mismatch message must NOT also fire: two diagnostics for one
         // defect at one location make the author fix something already being
         // fixed, and the second actively misleads by implying the name would be
-        // fine under a different qualifier. The count is what regressed, so the
-        // count is what is pinned.
+        // fine under a different qualifier. The count is what is pinned.
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Trans
             union Governed { Draft, Active }
@@ -2178,19 +2175,15 @@ public class TransitionAnalyzerTests
     }
 
     /// <summary>
-    /// #592 review round 21. The message above NAMES A UNION, which is an
-    /// ownership claim, and the walk behind it resolved every hop in the
-    /// consumer's table. Here the alias chain leaves the module and the
+    /// The message above NAMES A UNION, which is an
+    /// ownership claim. Here the alias chain leaves the module and the
     /// consumer binds the base's simple name to somebody ELSE's union — the
     /// shape <c>probes/644-hidden-base-same-named-union</c> holds — so the walk
     /// refuses that hop and the message falls back to the plain form.
     /// <para>
-    /// Round 22 RENAMED this test. It was
-    /// <c>…AliasWhoseChainLeavesTheModule_DoesNotNameAForeignUnion</c>, and
-    /// leaving the module is not what decides it — the twin below leaves the
+    /// Leaving the module is not what decides it — the twin below leaves the
     /// module and IS named. What decides it is that the base's name binds to a
     /// declaration from a different module than the one the chain continues in.
-    /// A test name is a claim, and that one was falsified by its own sibling.
     /// </para>
     /// </summary>
     [Fact]
@@ -2244,11 +2237,10 @@ public class TransitionAnalyzerTests
     }
 
     /// <summary>
-    /// #592 review round 22 — the regression round 21 introduced and its own
-    /// reasoning missed. Passing <c>null</c> for the cross-scope lookup declines
+    /// Passing <c>null</c> for the cross-scope lookup declines
     /// on EVERY cross-module alias, not only the ambiguous one: this is an
     /// ordinary unfiltered <c>import P.Lib</c> with the base union plainly
-    /// visible and nothing whatsoever contested, and the message still lost its
+    /// visible and nothing whatsoever contested, and the message must keep its
     /// union name.
     /// <para>
     /// That is not merely terser. "which is not a union; transitions require a
@@ -2840,7 +2832,7 @@ public class TransitionAnalyzerTests
         // #373 (ratified): Decimal equality is value-based and
         // scale-insignificant, so `1.0` and `1.00` are the SAME pattern — the
         // second arm is a duplicate that can never match. The message states
-        // the decided rule (it no longer hedges on "unspecified" equality) and
+        // the decided rule (it does not hedge on "unspecified" equality) and
         // names both literals so the author can locate the pair.
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
@@ -3552,9 +3544,9 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_CallExprBase_GovernedWrite_ProducesTRULIC2092()
     {
-        // Review finding 1: a call-expression base was unresolvable, so
-        // `MakeOrder() with { Status: ... }` silently bypassed the diagnostic
-        // even though the callee's declared return type is statically known.
+        // A call-expression base resolves: the callee's declared return type
+        // is statically known, so `MakeOrder() with { Status: ... }` must not
+        // bypass the diagnostic.
         var module = TrulicParser.Parse("""
             module Test.With
             union OrderStatus { Draft, Shipped }
@@ -3588,7 +3580,7 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_LetBoundCallBase_GovernedWrite_ProducesTRULIC2092()
     {
-        // Review finding 1, let-bound variant: the let's type comes from the
+        // The let-bound variant: the let's type comes from the
         // callee's declared return type and must not launder the write.
         var module = TrulicParser.Parse("""
             module Test.With
@@ -3623,7 +3615,7 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_OptionMatchArmBinding_GovernedWrite_ProducesTRULIC2092()
     {
-        // Review finding 2: `Some(o)` binds the payload of an Option<Order>
+        // `Some(o)` binds the payload of an Option<Order>
         // subject — statically known from the subject's declared type argument
         // — so a governed write through the binding must be flagged.
         var module = TrulicParser.Parse("""
@@ -3658,7 +3650,7 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_UnionMatchArmPositionalBinding_GovernedWrite_ProducesTRULIC2092()
     {
-        // Review finding 2: a positional payload binding of a declared union
+        // A positional payload binding of a declared union
         // variant (`Loaded(o)`) is typed by the variant's declared field.
         var module = TrulicParser.Parse("""
             module Test.With
@@ -3728,7 +3720,7 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_LambdaParamFromListMap_GovernedWrite_ProducesTRULIC2092()
     {
-        // Review finding 2: a unary lambda passed to a List element method
+        // A unary lambda passed to a List element method
         // (`map`/`filter`) binds its parameter to the list's element type, so a
         // governed write inside the lambda body must be flagged. Exactly one
         // diagnostic: the outer `Items:` write is an ungoverned field.
@@ -3800,7 +3792,7 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_QualifiedBase_InShapeCheckClause_ProducesTRULIC2092()
     {
-        // Review B1: fields are PascalCase, so a dotted base in a check clause
+        // Fields are PascalCase, so a dotted base in a check clause
         // parses as QualifiedIdentifierExpr (uppercase-rooted), not
         // MemberAccessExpr — the resolver must walk it through field types.
         var module = TrulicParser.Parse("""
@@ -3838,7 +3830,7 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_IndexedBase_GovernedWrite_ProducesTRULIC2092()
     {
-        // Review B2: the indexed-BASE respelling of the covered deep-path form
+        // The indexed-BASE respelling of the covered deep-path form
         // — `c.Items[0] with { Status: X }` — peels the element type exactly
         // like `c with { Items[0].Status: X }` does.
         var module = TrulicParser.Parse("""
@@ -3873,7 +3865,7 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_IfExpressionBase_BothBranchesAgree_ProducesTRULIC2092()
     {
-        // Review B2: an if-expression base resolves when both branches resolve
+        // An if-expression base resolves when both branches resolve
         // to the same declared type.
         var module = TrulicParser.Parse("""
             module Test.With
@@ -3935,7 +3927,7 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_QualifiedVariantConstruction_NotMisattributedToFunction_NoTRULIC2092()
     {
-        // Review B3: `Extra.Cancelled("x")` is a union variant construction. A
+        // `Extra.Cancelled("x")` is a union variant construction. A
         // bare-name fallback to a user function that happens to be named
         // `Cancelled` would misattribute the value's type to that function's
         // return shape and emit a WRONG hard error on a union-typed value.
@@ -3969,7 +3961,7 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_AliasQualifiedImportedCallBase_GovernedWrite_ProducesTRULIC2092()
     {
-        // Review B3 companion pin: an alias-qualified imported function call
+        // Companion pin: an alias-qualified imported function call
         // (`Shared.MakeOrder()`) resolves through the joined qualified name the
         // import registered — dropping the bare-name fallback must not lose it.
         var sharedModule = TrulicParser.Parse("""
@@ -4012,7 +4004,7 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_OptionValueBase_GovernedWrite_ProducesTRULIC2092()
     {
-        // Review M1: `.Value` on an Option<T> field peels to T (mirroring the
+        // `.Value` on an Option<T> field peels to T (mirroring the
         // binder's .Value peeling), so the unwrapped write is attributed.
         var module = TrulicParser.Parse("""
             module Test.With
@@ -4046,7 +4038,7 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_FilterChainLambda_GovernedWrite_ProducesTRULIC2092()
     {
-        // Review M2: a same-shape intrinsic (`filter`) keeps the receiver's
+        // A same-shape intrinsic (`filter`) keeps the receiver's
         // type, so the chained `map` lambda still binds the element type.
         var module = TrulicParser.Parse("""
             module Test.With
@@ -4080,7 +4072,7 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_GovernedWrite_InTypeAliasCheck_ProducesTRULIC2092()
     {
-        // Review M3: a refined alias's check clauses are executable code roots
+        // A refined alias's check clauses are executable code roots
         // (CodeRootEnumerator's contract) and must be walked like shape checks.
         var module = TrulicParser.Parse("""
             module Test.With
@@ -4115,7 +4107,7 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_ResultMatchArmBindings_GovernedWrite_ProducesTRULIC2092()
     {
-        // Review M5c pin: Ok/Error bindings type from the subject's declared
+        // Pin: Ok/Error bindings type from the subject's declared
         // Result<T, E> arguments.
         var module = TrulicParser.Parse("""
             module Test.With

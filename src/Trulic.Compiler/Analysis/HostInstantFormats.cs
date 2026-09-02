@@ -129,12 +129,9 @@ public static class HostInstantFormats
     /// <see cref="Styles"/> rendered as a C# expression, DERIVED from the
     /// constant itself rather than spelled out again.
     /// <para>
-    /// Every emitter that parses an instant renders its styles from here. The
-    /// two that used to write the flags by hand had already drifted —
-    /// <c>ExpressionEmitter</c>'s copy omitted <c>AllowWhiteSpaces</c> — which
-    /// is the evidence that a hand-restated fact is the wrong shape, not that
-    /// the copies needed more care. A drift is now unspellable: both sides read
-    /// this constant.
+    /// Every emitter that parses an instant renders its styles from here, so a
+    /// drift between hand-written copies of the flags is unspellable: both
+    /// sides read this constant.
     /// </para>
     /// </summary>
     public static string RenderCSharpStyles() =>

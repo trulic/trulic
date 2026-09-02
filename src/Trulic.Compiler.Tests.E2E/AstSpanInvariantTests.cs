@@ -17,8 +17,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="AstNode.End"/> on a less-common node kind is invisible to
 /// behavioural tests because nothing consumes that node's span yet. This walks
 /// every node of every file and checks structural invariants plus a leaf-text
-/// round-trip, so a mis-stamped span on <em>any</em> node kind fails here — the
-/// class of bug review kept catching that hand-picked span tests missed.
+/// round-trip, so a mis-stamped span on <em>any</em> node kind fails here.
 /// </para>
 /// </summary>
 public class AstSpanInvariantTests

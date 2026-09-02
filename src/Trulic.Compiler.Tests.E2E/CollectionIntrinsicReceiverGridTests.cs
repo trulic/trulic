@@ -21,14 +21,14 @@ public class CollectionIntrinsicReceiverGridTests
     /// <summary>
     /// Cells that are NOT clean, each with the issue that accounts for it.
     /// <para>
-    /// EMPTY, and that is the claim #728 asks for. Before the fix this held the
-    /// twelve <c>length</c>/<c>get</c>/<c>set</c> cells over a
-    /// <c>filter</c>/<c>map</c>/<c>sort</c>/<c>chain</c> receiver: the list-
-    /// producing intrinsics emitted <c>ImmutableList</c>, so
-    /// <c>TrulicString.Length</c> lost its <c>TrulicList</c> overload to
+    /// EMPTY, and that is the claim #728 asks for. The twelve
+    /// <c>length</c>/<c>get</c>/<c>set</c> cells over a
+    /// <c>filter</c>/<c>map</c>/<c>sort</c>/<c>chain</c> receiver would sit
+    /// here if the list-producing intrinsics emitted <c>ImmutableList</c>:
+    /// <c>TrulicString.Length</c> would lose its <c>TrulicList</c> overload to
     /// generic inference (CS1503) and the runtime instance members
-    /// <c>Get</c>/<c>Set</c> were absent altogether (CS1061). One list type in
-    /// the emitted surface closes all twelve.
+    /// <c>Get</c>/<c>Set</c> would be absent altogether (CS1061). One list type
+    /// in the emitted surface closes all twelve.
     /// </para>
     /// </summary>
     private static readonly Dictionary<string, string> Exceptions =

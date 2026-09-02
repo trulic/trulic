@@ -10,8 +10,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// <c>X.Y(args)</c> is one syntax and several constructs. Any consumer that
 /// classifies it from the final segment is claiming every construct matching the
-/// shape belongs to one class — which is falsifiable by listing the constructs,
-/// and it was false three times in four rounds of this PR (#602 review round 23).
+/// shape belongs to one class — which is falsifiable by listing the constructs.
 /// <para>
 /// The axis is what the HEAD denotes, because that is the discriminator the
 /// language actually uses: a dotted name is a member path exactly when its head

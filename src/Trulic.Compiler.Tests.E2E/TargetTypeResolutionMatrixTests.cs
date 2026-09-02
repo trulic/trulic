@@ -11,9 +11,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// The TARGET-TYPE RESOLUTION matrix for TRULIC2099 (#612).
 ///
-/// <para>Rounds 5–12 of PR #624's review each found one more way for a single
-/// capability to fail — "turn the declared type of a value POSITION into a
-/// variant domain": container elements, indexed paths, constructed bases,
+/// <para>A single capability — "turn the declared type of a value POSITION
+/// into a variant domain" — fails one way at a time when sampled by hand:
+/// container elements, indexed paths, constructed bases,
 /// alias targets, selective imports, generic parameters, cross-module aliases,
 /// a same-named declaration elsewhere in the analysis set, a deep path through
 /// a dependency-private type. That is one capability sampled nine times, not
@@ -22,7 +22,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>EmitterCoercionTableTests</c> closed the coercion table: by enumerating
 /// the axes as a CROSS PRODUCT and asserting every cell.</para>
 ///
-/// <para>Four of those rounds were a missing axis VALUE rather than a missing
+/// <para>Some of those are a missing axis VALUE rather than a missing
 /// axis, which a coverage gate over the declared axes cannot detect. Each axis
 /// is therefore also asserted as a DEFENDED ENUMERATION — its values listed
 /// with the dimensions they span and every exclusion named — in
@@ -116,11 +116,10 @@ public class TargetTypeResolutionMatrixTests
     private static readonly Shape GenericParam =
         new("generic-type-parameter", "shape Box<T> {\n  Value: T\n}", "Box<Status>", "Status.Draft", "Other.Nix");
 
-    // ---- Round-9 additions. ----
-    // The axis previously carried only shapes whose chain ends in a UNION plus
-    // a bare container, so "typed by an alias whose chain ends in a CONTAINER"
-    // was not a cell anywhere — and that is exactly the shape round 9's leak
-    // lived in. The coverage gate proves the cross product of the DECLARED
+    // ---- Alias-to-container shapes. ----
+    // An axis carrying only shapes whose chain ends in a UNION plus a bare
+    // container has no cell for "typed by an alias whose chain ends in a
+    // CONTAINER". The coverage gate proves the cross product of the DECLARED
     // axes is complete; it cannot tell you an axis is missing a VALUE, so the
     // values are enumerated deliberately below and defended in
     // <see cref="TypeShapeAxis_IsADefendedEnumeration"/>.
@@ -153,13 +152,13 @@ public class TargetTypeResolutionMatrixTests
     private const string FullImport = "full-import";
     private const string SelectiveImport = "selective-import-excluding-type";
 
-    // ---- Round-10 addition. ----
-    // The axis distinguished only WHERE the declared type lives relative to the
-    // code. It could not express the case round 10's leak lived in: the type is
+    // ---- The competing-declaration value. ----
+    // An axis distinguishing only WHERE the declared type lives relative to the
+    // code cannot express this case: the type is
     // hidden by a selective import AND an unrelated module in the analysis set
-    // declares the same NAME. Round 8's global name-only fallback went
-    // undecidable there and the rule fell silent on a program that still could
-    // not build. Defended in <see cref="VisibilityAxis_IsADefendedEnumeration"/>.
+    // declares the same NAME. A global name-only fallback goes
+    // undecidable there and the rule falls silent on a program that still
+    // cannot build. Defended in <see cref="VisibilityAxis_IsADefendedEnumeration"/>.
     private const string CompetingImport = "selective-import-with-a-competing-declaration";
 
     private static readonly string[] AllVisibilities =
@@ -184,11 +183,10 @@ public class TargetTypeResolutionMatrixTests
         "with-update", "indexed-with-update", "verify-input", "example-field",
         "projection-init", "container-element-of-return",
         "transition-arrow-with-update", "transition-verify-input", "projection-verify-event",
-        // ---- Round-12 addition. ----
+        // ---- The deep-path position. ----
         // Every position above writes a ONE-segment path. A deep path
         // (`o with { In.V: … }`) steps through an intermediate type that may be
-        // private to the dependency, and the origin has to survive the hop —
-        // which is exactly where round 12's third leak lived.
+        // private to the dependency, and the origin has to survive the hop.
         "nested-with-update",
     ];
 
@@ -248,7 +246,7 @@ public class TargetTypeResolutionMatrixTests
         }
 
         // A payload field of a GENERIC union cannot be written: `Wrap<Status>.Boxed(…)`
-        // does not parse (verified, PR #624 review round 7).
+        // does not parse (verified).
         if (position == "payload-field" && shape.Name == GenericParam.Name)
         {
             return new Cell(position, shape.Name, visibility, Verdict.NotApplicable,
@@ -322,10 +320,10 @@ public class TargetTypeResolutionMatrixTests
         // that do not route through EmitCoerced (payload field, with-update),
         // while return / annotated-let compile. Resolution is correct in all
         // of them — the foreign element is refused — so the cells are recorded
-        // against the emit defect. A call ARGUMENT left this set when call
-        // arguments started routing through EmitCoerced against the callee's
-        // declared parameter type (#638 review): the targeted List path pins
-        // the aliased element type, and the cell compiles at every visibility.
+        // against the emit defect. A call ARGUMENT is not in this set: call
+        // arguments route through EmitCoerced against the callee's declared
+        // parameter type, so the targeted List path pins the aliased element
+        // type, and the cell compiles at every visibility.
         if (shape.Name == ContainerOfAlias.Name
             && position is "payload-field" or "with-update"
                 or "transition-arrow-with-update" or "nested-with-update")
@@ -339,12 +337,10 @@ public class TargetTypeResolutionMatrixTests
 
         // #632: a projection's `handles` clause naming an ALIAS emits handler
         // dispatch through `SA.Variants.<Case>`, and the alias wrapper carries
-        // no nested `Variants` (CS0426). Found by adding the projection-verify
-        // position in round 10. Resolution is correct — a foreign event is
-        // still refused — so the cell is baselined against the emit defect.
-        // The two-hop chain hits the same wrapper gap now that its own
-        // conversion defect is fixed — the chain shapes behave exactly like
-        // the one-hop alias, per position.
+        // no nested `Variants` (CS0426). Resolution is correct — a foreign
+        // event is still refused — so the cell is baselined against the emit
+        // defect. The two-hop chain hits the same wrapper gap — the chain
+        // shapes behave exactly like the one-hop alias, per position.
         if (position == "projection-verify-event"
             && (shape.Name == AliasToUnion.Name || shape.Name == AliasChain.Name))
         {
@@ -373,7 +369,7 @@ public class TargetTypeResolutionMatrixTests
         // An alias over a container OF AN ALIAS is the same alias-lowering
         // defect one shape further on: the one-hop alias resolves, but the
         // emitted element conversion is missing, so the LEGAL twin fails while
-        // the foreign one is correctly refused (round 9 evidence on #630).
+        // the foreign one is correctly refused (#630).
         if (shape.Name == AliasToContainerOfAlias.Name)
         {
             return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
@@ -468,7 +464,7 @@ public class TargetTypeResolutionMatrixTests
                     [("Cell.trulic", GenericModule(shape.Legal))]);
         }
 
-        // ---- Positions written inside the declaring module (round 10). ----
+        // ---- Positions written inside the declaring module. ----
         if (position is "transition-arrow-with-update" or "transition-verify-input"
             or "projection-verify-event")
         {
@@ -581,7 +577,7 @@ public class TargetTypeResolutionMatrixTests
     /// <summary>A module imported by NOBODY that re-declares the union and every
     /// alias name the shape under test introduces, over an unrelated union. It
     /// is the competitor a global, name-only cross-module index cannot tell
-    /// apart from the real declaration (PR #624 review, round 10).</summary>
+    /// apart from the real declaration.</summary>
     private static string RivalModule(Shape shape)
     {
         var rival = new StringBuilder(
@@ -638,8 +634,8 @@ public class TargetTypeResolutionMatrixTests
 
     /// <summary>Every type NAME a shape's declarations introduce, so an
     /// importing consumer can name them. Derived from the declarations rather
-    /// than hardcoded — a hardcoded list is what silently under-imported the
-    /// round-9 shapes and reported TRULIC2009 as if it were a product defect.</summary>
+    /// than hardcoded — a hardcoded list silently under-imports a new shape
+    /// and reports TRULIC2009 as if it were a product defect.</summary>
     private static IEnumerable<string> DeclaredNames(Shape shape)
     {
         foreach (var line in shape.Decls.Split('\n'))
@@ -665,8 +661,8 @@ public class TargetTypeResolutionMatrixTests
     /// <summary>
     /// The type-shape axis, defended. A coverage gate can prove the cross
     /// product of the DECLARED axes is complete; only this can say the axis
-    /// carries the right VALUES. Round 9's leak lived in a shape the axis did
-    /// not enumerate, so the enumeration is asserted here and every deliberate
+    /// carries the right VALUES. A leak can live in a shape the axis does not
+    /// enumerate, so the enumeration is asserted here and every deliberate
     /// exclusion is named.
     /// </summary>
     [Fact]
@@ -682,7 +678,7 @@ public class TargetTypeResolutionMatrixTests
             "alias-to-union",               // depth 1, unwrapped
             "alias-to-alias-to-union",      // depth 2, unwrapped
             "container-element",            // depth 0, container
-            "alias-to-container",           // depth 1, container   (round-9 leak)
+            "alias-to-container",           // depth 1, container
             "alias-to-alias-to-container",  // depth 2, container
             "container-of-alias",           // depth 0, aliased element
             "alias-to-container-of-alias",  // depth 1, aliased element
@@ -730,9 +726,9 @@ public class TargetTypeResolutionMatrixTests
             "with-update", "indexed-with-update", "container-element-of-return",
             // Declaration surfaces the walk cannot see.
             "verify-input", "example-field", "projection-init",
-            // Transition / projection surfaces (round 10).
+            // Transition / projection surfaces.
             "transition-arrow-with-update", "transition-verify-input", "projection-verify-event",
-            // Deep path (round 12).
+            // Deep path.
             "nested-with-update",
         ];
         Assert.Equal(
@@ -763,10 +759,9 @@ public class TargetTypeResolutionMatrixTests
     }
 
     /// <summary>
-    /// The visibility axis, defended. Rounds 7, 8 and 10 each found the same
-    /// capability failing one step further from the consumer's own scope, and
-    /// round 10's case was a missing axis VALUE rather than a missing axis —
-    /// the third time in this matrix's life. The values are enumerated here as
+    /// The visibility axis, defended. The same capability can fail one step
+    /// further from the consumer's own scope each time, and a missing axis
+    /// VALUE is not a missing axis. The values are enumerated here as
     /// two independent facts: can the consumer NAME the type, and does another
     /// declaration of that NAME exist in the analysis set.
     /// </summary>
@@ -788,8 +783,7 @@ public class TargetTypeResolutionMatrixTests
         // because every live cell must have a legal twin that analyses clean
         // and compiles (EveryLiveCell_HasALegalTwinThatAnalysesCleanAndCompiles)
         // and neither condition has one. Both are pinned as dedicated tests
-        // instead — named here so the exclusion is checkable, not a shrug
-        // (PR #624 review, round 12):
+        // instead — named here so the exclusion is checkable, not a shrug:
         //
         // * The CONSUMER declares a rival of the dependency's type NAME. The
         //   foreign half is writable and must fire — nominal identity is not
@@ -811,14 +805,14 @@ public class TargetTypeResolutionMatrixTests
         //
         // * The VALUE side of that same condition — the module being CHECKED
         //   sees two unions of one name and writes `Status.Draft` in a position
-        //   requiring another union (PR #624 review, round 13). Inexpressible
+        //   requiring another union. Inexpressible
         //   for the same reason: TRULIC2082 in every spelling, so no legal twin
         //   exists. It is also not a single cell — the same ambiguous owner can
         //   appear in EVERY position — so the whole family is pinned as a
         //   defended enumeration of SYMBOL KINDS instead, in
         //   AmbiguityGuardConvergenceTests, where each kind is asserted to
         //   decline AND paired with an unambiguous control that must still
-        //   fire. Round 14 widened that enumeration past types (an ambiguous
+        //   fire. That enumeration reaches past types (an ambiguous
         //   CALLEE, a colliding module alias, a duplicate transition entry),
         //   which is a further reason the family does not belong on this
         //   matrix's three axes: its axis is the symbol kind, not the position,

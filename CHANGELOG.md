@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The probe corpus moves from `probes/` to
+  `src/Trulic.Compiler.Tests.E2E/probes/`**, beside `ProbeCorpusTests`, which
+  is its only gate. A probe is still cited as `probes/<id>`, and
+  `CitationIntegrityTests` resolves that form against the new directory. The
+  repository root now shows the product, not a test corpus.
+- **The README and Getting Started no longer describe an install that does not
+  exist.** No package is on NuGet and no extension is on the VS Code
+  Marketplace, so both documents build the toolchain from a clone: `dotnet
+  build` for the source generator, `dotnet pack` plus `dotnet tool install
+  --add-source` for the CLI. The README opens with what the language is, one
+  example, the build commands, and a statement of how the toolchain is built
+  and gated. The mutation badge and shard table keep their markers and move to
+  the end of the file; the weekly job rewrites them in place.
+- **Code comments state constraints, not review history.** Comments that
+  recorded which review round, reviewer, or earlier revision produced a rule
+  now state the rule alone. Citations to tests, probes, ADRs, and the issues
+  that hold a decision stay.
+
 - **Microsoft.Z3 moves from 4.11.2 to 5.1.0, and the package comes from the
   upstream release** (#832, [ADR-0031](docs/adr/0031-solver-package-from-the-upstream-release.md)).
   nuget.org carries no `Microsoft.Z3` past 4.12.2, published 2023-05-12, so the

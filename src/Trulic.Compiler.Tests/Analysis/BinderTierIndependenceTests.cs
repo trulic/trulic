@@ -189,11 +189,11 @@ public class BinderTierIndependenceTests
     }
 
     /// <summary>
-    /// The MODULE-SET axis of the same question. `IntentInferrer` used to build
-    /// its analysis from `[module]` alone — the single-module overload whose own
-    /// doc names the hazard: it reports a legally-imported sibling's
-    /// `entity`/`shape` as undeclared. It now passes the full set, and this
-    /// records what that changed: nothing, on every gated directory. A future
+    /// The MODULE-SET axis of the same question. `IntentInferrer` passes the
+    /// full module set rather than `[module]` alone — the single-module overload
+    /// whose own doc names the hazard: it reports a legally-imported sibling's
+    /// `entity`/`shape` as undeclared. This records that the two agree on every
+    /// gated directory. A future
     /// divergence here is a real behaviour change in the emits graph and must be
     /// explained rather than absorbed.
     /// </summary>

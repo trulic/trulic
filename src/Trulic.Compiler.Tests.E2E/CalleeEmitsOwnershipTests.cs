@@ -13,20 +13,20 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// The emitted shape of a call is a property of the DECLARATION it resolves to,
-/// never of the name it is spelled with (#602 review round 26).
+/// never of the name it is spelled with.
 /// <para>
-/// The callee-emits index was keyed by simple name and ORed across the project,
-/// so one emitting <c>Read</c> anywhere marked every <c>Read</c> as emitting. A
-/// module calling its own non-emitting <c>Read(): Boolean</c> was then told the
-/// call returns <c>DomainOutcome&lt;Boolean&gt;</c>; its exhaustive
-/// <c>true</c>/<c>false</c> match went unannotated, the emitter appended the
-/// wildcard fallback, and the local <c>Read</c> still emitted as bare
-/// <c>bool</c> — so the fallback was unreachable and Roslyn refused the switch
+/// A callee-emits index keyed by simple name and ORed across the project marks
+/// every <c>Read</c> as emitting once one emitting <c>Read</c> exists anywhere.
+/// A module calling its own non-emitting <c>Read(): Boolean</c> is then told
+/// the call returns <c>DomainOutcome&lt;Boolean&gt;</c>; its exhaustive
+/// <c>true</c>/<c>false</c> match goes unannotated, the emitter appends the
+/// wildcard fallback, and the local <c>Read</c> still emits as bare
+/// <c>bool</c> — so the fallback is unreachable and Roslyn refuses the switch
 /// with CS8510, on an analysis-clean program.
 /// </para>
 /// <para>
-/// The instrument is emit → Roslyn and nothing else. The arm COUNT that pins
-/// rounds 20 and 23 cannot see this one: the defect is the emitter APPENDING an
+/// The instrument is emit → Roslyn and nothing else. An arm COUNT cannot see
+/// this one: the defect is the emitter APPENDING an
 /// arm the source never wrote, which no property of the source match moves. And
 /// the annotation alone would not separate a correct decline from this wrong
 /// one, because on a callee whose emitted type really is <c>bool</c> a decline
@@ -130,9 +130,8 @@ public class CalleeEmitsOwnershipTests
             [],
             ["public static DomainOutcome<bool> Read(long n)", "public static bool Read(long n)"]),
 
-        // Imported, but the type list hides the function — round 24's rule
-        // applied to this index: visibility is by the import's FILTER, not by
-        // module name.
+        // Imported, but the type list hides the function: visibility is by
+        // the import's FILTER, not by module name.
         ["collider hidden behind an import filter"] = new(
             [EmittingLib, Caller("import Lib { Ev }", OwnPlainRead)],
             ["Lib.trulic", "App.trulic"],

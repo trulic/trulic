@@ -10,24 +10,23 @@ using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// #592 review round 24 — a regression from round 23, on the MODULE PIPELINE.
+/// A shadowing ALIAS on the MODULE PIPELINE.
 /// <para>
-/// Round 23 stopped trusting a synthesised built-in entry inside another
-/// module's scope unless it could prove that module binds no such name. That is
-/// correct, and it was reasoned about a shadowing UNION. The defect needs a
-/// shadowing ALIAS: <c>type Boolean: Integer</c> private to a dependency, plus
-/// <c>type Flag: Boolean</c>, with <c>Boolean</c> hidden from the consumer. The
-/// matrix that made round 23 right had one axis pinned to a single value.
+/// The scoped walk does not trust a synthesised built-in entry inside another
+/// module's scope unless it can prove that module binds no such name. That is
+/// correct for a shadowing UNION, and the shape here is a shadowing ALIAS:
+/// <c>type Boolean: Integer</c> private to a dependency, plus
+/// <c>type Flag: Boolean</c>, with <c>Boolean</c> hidden from the consumer.
 /// </para>
 /// <para>
 /// The scoped walk resolves that chain correctly, all the way to
-/// <c>Integer</c> — and then reports no UNION domain, which the caller read as
-/// "nothing", discarded, and re-derived by restarting in the consumer's table.
-/// There <c>Boolean</c> is unbound, so it resolved to the BUILT-IN, round 23's
-/// shadowing check saw the dependency's own <c>Boolean</c>, and declined the
-/// lot. The subject came back untyped and TRULIC2097 was lost for an open
-/// guarded numeric match — a false negative in PRODUCTION. The defect is in the
-/// RESTART, not the decline: a stronger scope had already answered.
+/// <c>Integer</c> — and then reports no UNION domain. A caller that reads that
+/// as "nothing", discards it, and re-derives by restarting in the consumer's
+/// table finds <c>Boolean</c> unbound there and resolves it to the BUILT-IN;
+/// the shadowing check then sees the dependency's own <c>Boolean</c> and
+/// declines the lot. The subject comes back untyped and TRULIC2097 is lost for
+/// an open guarded numeric match — a false negative in PRODUCTION. The defect
+/// is in the RESTART, not the decline: a stronger scope has already answered.
 /// </para>
 /// <para>
 /// WHAT IS AND IS NOT DEMONSTRATED BY EXECUTION. The hazard — an open guarded
@@ -121,7 +120,7 @@ public class ShadowedAliasTerminalE2ETests
     /// THE FIX. The module pipeline — the only overload production calls — types
     /// the subject through the scoped walk's TERMINAL and refuses the open
     /// guarded match. The exact code set, so a different refusal cannot pass for
-    /// a fix. Before round 24 this was empty.
+    /// a fix.
     /// </summary>
     [Fact]
     public void ThePipeline_RefusesTheOpenGuardedMatch_ThroughAShadowingAlias()
@@ -227,14 +226,13 @@ public class ShadowedAliasTerminalE2ETests
     }
 
     /// <summary>
-    /// Round 25 — the chain ends at a GENERIC container. <c>List</c> lives in a
-    /// sibling built-in set the terminal predicate did not read, so the subject
-    /// went untyped and the guarded non-total match was accepted on the
-    /// pipeline.
+    /// The chain ends at a GENERIC container. <c>List</c> lives in a sibling
+    /// built-in set the terminal predicate must read; unread, the subject goes
+    /// untyped and the guarded non-total match is accepted on the pipeline.
     /// <para>
     /// The refusal is asserted here; the THROW is not executed on this fixture,
     /// because it does not emit — a list/`Option` pattern over an alias hits the
-    /// pre-existing <c>CS0103</c>/<c>CS0426</c> gap this PR records as untouched
+    /// <c>CS0103</c>/<c>CS0426</c> gap recorded as untouched
     /// (the `match o { Some(v) => … }` silence control). Its id set is pinned so
     /// that stays a measured fact. The runtime hazard itself is executed above
     /// on the primitive twin, where the emit is clean — same missing terminal,
@@ -280,8 +278,7 @@ public class ShadowedAliasTerminalE2ETests
     /// WHOLE Roslyn id set rather than left as prose: a type declaration that
     /// shadows a built-in name analyses clean and cannot emit. That is #653,
     /// already on record for the UNION flavour; this is the ALIAS flavour, and
-    /// it is untouched by round 24 — the fix is an analyzer fix, and the emit
-    /// was broken before and after it.
+    /// the terminal typing above is an analyzer rule that does not reach it.
     /// </summary>
     [Fact]
     public void TheShadowingFixture_AnalysesButDoesNotEmit_WhichIsIssue653()

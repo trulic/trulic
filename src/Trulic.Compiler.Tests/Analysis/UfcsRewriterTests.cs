@@ -421,12 +421,12 @@ public class UfcsRewriterTests
     /// subject, silently re-root it onto the subject's own union, and produce
     /// code that compiles and matches the wrong thing.
     /// <para>
-    /// Matching the prefix against the set of visible module NAMES was not
-    /// enough either (#592 review round 3). `Beta.App.Ev.Started` below names
+    /// Matching the prefix against the set of visible module NAMES is not
+    /// enough either. `Beta.App.Ev.Started` below names
     /// the consuming module — a perfectly visible name — but `Ev` is declared
     /// in `Alpha.Lib`, so the prefix and the owner disagree and the claim is
-    /// false. It is left verbatim, and the implicit import alias `Lib` (which
-    /// the earlier registry did not know at all) now qualifies.
+    /// false. It is left verbatim, and the implicit import alias `Lib`
+    /// qualifies.
     /// </para>
     /// </summary>
     [Theory]
@@ -445,8 +445,8 @@ public class UfcsRewriterTests
     [InlineData("import Alpha.Lib", "Beta.App.Ev.Started", "Beta.App.Ev.Started")]
     // An `as` alias ADDS a spelling; it does not replace the module path's last
     // segment, which still names the same import (§"Qualified names"). Left
-    // verbatim, this pattern passed `compile check` and emitted C# that does
-    // not compile — CS9135, measured (#714 review).
+    // verbatim, this pattern passes `compile check` and emits C# that does
+    // not compile — CS9135.
     [InlineData("import Alpha.Lib as L", "Lib.Ev.Started", "Ev.Variants.Started")]
     [InlineData("import Alpha.Lib as L", "Alpha.Lib.Ev.Started", "Ev.Variants.Started")]
     public void VariantPattern_IsQualified_OnlyThroughAPrefixBindingTheOwner(

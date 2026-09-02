@@ -330,12 +330,11 @@ public class ProofRowTypeTests : IDisposable
     }
 
     /// <summary>
-    /// An ordering across two HOST RANGES no longer reaches this tier at all,
-    /// and this is the differential twin that measures the move. The fixture is
-    /// the one that used to exercise the encoder's ordering arm through a
-    /// `where` clause: #793 widened `IsTemporalBase` to the civil names, so
-    /// TRULIC2107 answers `Integer &lt; Date` at ANALYSIS and the pipeline aborts
-    /// before any verify phase runs.
+    /// An ordering across two HOST RANGES does not reach this tier at all. The
+    /// fixture puts the ordering in a `where` clause, where the encoder's
+    /// ordering arm would otherwise see it: `IsTemporalBase` covers the civil
+    /// names, so TRULIC2107 answers `Integer &lt; Date` at ANALYSIS and the
+    /// pipeline aborts before any verify phase runs.
     /// <para>
     /// Asserted as an analysis diagnostic AND an empty result set, because the
     /// claim is that no verification outcome exists any more. A test asserting
@@ -583,15 +582,15 @@ public class ProofRowTypeTests : IDisposable
 
     /// <summary>
     /// The THIRD consumer of "which name does this term carry".
-    /// `SmtExprEncoder.Ite` seeds its result from BOTH branches, and the merge
-    /// compared host RANGES. `Duration` is on the timeline and has no range
-    /// row, so its tag was discarded for the other branch's name, the shift
-    /// found no arithmetic row, and the obligation fell back to `Int64`.
+    /// `SmtExprEncoder.Ite` seeds its result from BOTH branches. A merge that
+    /// compares host RANGES discards the `Duration` tag, which is on the
+    /// timeline and has no range row, for the other branch's name; the shift
+    /// then finds no arithmetic row and the obligation falls back to `Int64`.
     /// <para>
-    /// Branch ORDER decided the answer: this module reported `Verified`, and
-    /// the same module with the two branches swapped reported `Refused`. Both
-    /// spellings are held, because a fix that read one side only would pass
-    /// one of them.
+    /// Branch ORDER would then decide the answer: this module reports
+    /// `Verified`, and the same module with the two branches swapped reports
+    /// `Refused`. Both spellings are held, because a merge that reads one side
+    /// only passes one of them.
     /// </para>
     /// <para>
     /// The `q` rows carry `{Duration, Instant}`, which is why no "keep the
@@ -599,16 +598,16 @@ public class ProofRowTypeTests : IDisposable
     /// `at + tag` the tight answer is `Duration`, because `Instant + Duration`
     /// is an arithmetic row and `Instant + Instant` is not; for `tag - w` it is
     /// `Instant`. A total order is loose in one column whichever way it runs,
-    /// and preferring `Instant` here discharged this very shift.
+    /// and preferring `Instant` here discharges this very shift.
     /// </para>
     /// <para>
-    /// So the merge keeps NO tag when two timeline names disagree. A third
-    /// answer exempted `{Instant, DateTime}`, because C# converts a
-    /// `System.DateTime` to a `DateTimeOffset` implicitly and no other host
-    /// pair converts at all. That read "the host compiles it" as "the host
-    /// preserves it": the conversion reads `TimeZoneInfo.Local`, shifts the
-    /// ticks, and throws at the top of the range. `SortFamily` now keeps
-    /// `DateTime` off the Int sort, so the pair cannot reach this merge —
+    /// So the merge keeps NO tag when two timeline names disagree. The pair
+    /// `{Instant, DateTime}` gets no exemption either, although C# converts a
+    /// `System.DateTime` to a `DateTimeOffset` implicitly: the host compiles
+    /// it without preserving it, because the conversion reads
+    /// `TimeZoneInfo.Local`, shifts the ticks, and throws at the top of the
+    /// range. `SortFamily` keeps `DateTime` off the Int sort, so the pair
+    /// cannot reach this merge —
     /// <see cref="AMergedInstantAndDateTime_IsRefusedWithItsOwnReason"/>.
     /// </para>
     /// </summary>
@@ -980,9 +979,9 @@ public class ProofRowTypeTests : IDisposable
 
     /// <summary>
     /// An equality across two sorts that do not meet refuses, naming both
-    /// types. This route used to hand Z3 two incompatible sorts, and the author
-    /// read `Sorts DateTime and Int are incompatible` — a solver error, not a
-    /// reason. The tier now gives ONE answer for such a pair, at the merge, at
+    /// types. Handing Z3 two incompatible sorts would show the author
+    /// `Sorts DateTime and Int are incompatible` — a solver error, not a
+    /// reason. The tier gives ONE answer for such a pair, at the merge, at
     /// an ordering, and here.
     /// <para>
     /// Analysis owns the site under #789; the encoder guard stays measured via

@@ -3360,9 +3360,7 @@ public class WorkflowCrashDumpTests
     /// <remarks>
     /// The left side is read from the regexes, so an arm added without an entry
     /// fails here on the day it is written rather than on the day a reviewer
-    /// plants its shape. That is the difference between this population and the
-    /// four already pinned: those produced one finding apiece and never
-    /// recurred, and every carrier defect since has landed in this one.
+    /// plants its shape.
     /// </remarks>
     [Fact]
     public void EveryArmTheReaderMatches_HasADisposition()
@@ -3402,9 +3400,9 @@ public class WorkflowCrashDumpTests
     /// and a label that changed would change an outcome.
     /// </summary>
     /// <remarks>
-    /// This pins membership only. Pinning the action here too was a mirror —
-    /// a copy of the table compared against the table, with no other consumer —
-    /// and half the labels could be changed with the mirror updated and nothing
+    /// This pins membership only. Pinning the action here too would be a mirror
+    /// — a copy of the table compared against the table, with no other consumer
+    /// — and half the labels could change with the mirror updated and nothing
     /// noticed. <see cref="EveryCarrierFormActsAsTheTableSays"/> is the action
     /// half, and it reads the outcome off the running reader.
     /// </remarks>
@@ -3479,11 +3477,10 @@ public class WorkflowCrashDumpTests
     /// type that declares them rather than from the table that consumes them.
     /// </summary>
     /// <remarks>
-    /// Both sides of this comparison used to be hand-written — an array here
-    /// against a projection of the table — so a supplier added in the reader
-    /// left it green while the runtime quietly refused every carrier that
-    /// reached it. The left side now comes from the reader's own
-    /// <c>Suppliers</c>, and
+    /// A hand-written left side — an array here against a projection of the
+    /// table — lets a supplier added in the reader leave it green while the
+    /// runtime quietly refuses every carrier that reaches it. The left side
+    /// comes from the reader's own <c>Suppliers</c>, and
     /// <see cref="TheReaderNamesNoSupplierOutsideThatType"/> holds that nothing
     /// reaches a carrier any other way.
     /// </remarks>
@@ -3938,9 +3935,9 @@ public class WorkflowCrashDumpTests
     }
 
     /// <summary>
-    /// A binding and its use on one line. The value used to run to the end of
-    /// the line, so it swallowed the command that followed it, carried a
-    /// <c>$</c>, and was declined — with the command unread.
+    /// A binding and its use on one line. A value that ran to the end of the
+    /// line would swallow the command that follows it, carry a <c>$</c>, and
+    /// be declined — with the command unread.
     /// </summary>
     [Theory]
     [InlineData("VERB=test; dotnet $VERB src/A/A.csproj")]
@@ -4152,10 +4149,10 @@ public class WorkflowCrashDumpTests
     /// than assumed.
     /// </summary>
     /// <remarks>
-    /// Spelling an operated arm one way was the hole that let <c>/</c> sit in
-    /// the stripping set: the probe and the rule both witnessed <c>#</c>, so
-    /// both agreed while the arm admitted an operator that broke the rule. The
-    /// spellings come from the reader's own sets now, and
+    /// Spelling an operated arm one way is a hole: with the probe and the rule
+    /// both witnessing <c>#</c>, both agree while the arm admits an operator
+    /// (<c>/</c> in the stripping set) that breaks the rule. The
+    /// spellings come from the reader's own sets, and
     /// <see cref="EveryOperatorAnArmAdmits_FollowsThatArmsRule"/> crosses every
     /// one of them.
     /// </remarks>
@@ -4521,16 +4518,15 @@ public class WorkflowCrashDumpTests
     /// </para>
     /// <para>
     /// The measurement is the point: a form whose probe leaves no gated job
-    /// hides a command whether or not any label says so. Had this pin existed
-    /// while <c>/</c> was in the stripping set, <c>stripped:runner</c> would
-    /// have been on it, and a reviewer would have had to answer why a declining
-    /// runner name was allowed to swallow a command.
+    /// hides a command whether or not any label says so. With <c>/</c> in the
+    /// stripping set, <c>stripped:runner</c> lands on this pin, and a reviewer
+    /// has to answer why a declining runner name is allowed to swallow a
+    /// command.
     /// </para>
     /// <para>
-    /// A flag on <c>CarrierDisposition</c> was the other way to hold this, and
-    /// it was measured before it was declined: the set is EXACTLY the declining
-    /// forms, so the flag would have been a copy of <c>Action</c> — the inert
-    /// second encoding this class has twice removed. The relation is asserted
+    /// A flag on <c>CarrierDisposition</c> would not hold this: the set is
+    /// EXACTLY the declining forms, so the flag would be a copy of
+    /// <c>Action</c> — an inert second encoding. The relation is asserted
     /// below instead, so it fails if it ever stops being true.
     /// </para>
     /// </remarks>
@@ -4626,10 +4622,9 @@ public class WorkflowCrashDumpTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The reason used to be reached only where the site had nothing more
-    /// specific to say — a handful of the thirty-eight refusing entries — so
-    /// most of them could be blanked, or left describing a rule the reader no
-    /// longer had, and no report moved.
+    /// A reason reached only where the site has nothing more specific to say
+    /// — a handful of the refusing entries — could be blanked in most of them,
+    /// or left describing a rule the reader lacks, and no report would move.
     /// </para>
     /// <para>
     /// Both sides of THIS test come from the table, so it holds that each

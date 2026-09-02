@@ -278,8 +278,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         // Valid JSON, right schema version, but a value that is not a
         // 16-lowercase-hex Logic Hash: the ratchet must reject the file
         // (exit 1) rather than treat the declaration as changed and fail the
-        // gate (exit 3) — gating against garbage misattributes the failure
-        // (PR #665 review finding).
+        // gate (exit 3) — gating against garbage misattributes the failure.
         WriteFixture("MutationUnderConstrained.trulic", WeakSource);
         var baselinePath = WriteFixture("bad-hash.json", """
             { "SchemaVersion": "0.1", "Declarations": { "Examples.MutationUnderConstrained.ParcelFee": "not-a-hash" } }
@@ -299,7 +298,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         // A valid trulic.json that produces a WARNING (unknown diagnostic
         // code in an override) must not break the --format json contract:
         // stdout carries exactly the parseable artifact, the warning goes to
-        // stderr (PR #665 review finding).
+        // stderr.
         WriteFixture("MutationUnderConstrained.trulic", WeakSource);
         WriteFixture("trulic.json", """
             { "diagnostics": { "TRULIC9999": "error" } }

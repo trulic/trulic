@@ -230,7 +230,7 @@ public class QualifiedHeadSilenceE2ETests
         """;
 
     /// <summary>
-    /// #641 review: a visible alias whose chain runs through a HIDDEN hop.
+    /// A visible alias whose chain runs through a HIDDEN hop.
     /// `import Probe.Chain.Lib { Public }` gives the consumer's table `Public`
     /// but not `Mid`, so a head collection that takes one hop off each visible
     /// alias never reaches the terminal `Status` — that name must come from
@@ -270,7 +270,7 @@ public class QualifiedHeadSilenceE2ETests
         """;
 
     /// <summary>
-    /// #641 round 3: a head named only inside a reachable alias base's TYPE
+    /// A head named only inside a reachable alias base's TYPE
     /// ARGUMENT. `import A.GenLib { Mid }` over `type Mid: List&lt;Foo&gt;`
     /// leaves `Foo` out of the consumer's table, and the chain's head is the
     /// built-in `List`, so a head-only admission never sees `Foo` — yet the

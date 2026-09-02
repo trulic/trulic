@@ -306,17 +306,15 @@ public class VariantDomainsTests
     }
 
     /// <summary>
-    /// There is no cap any more, so there is no boundary to derive lengths
+    /// There is no cap, so there is no boundary to derive lengths
     /// from - the walk terminates by CYCLE DETECTION and resolves an acyclic
     /// chain of any length. These lengths therefore sample rather than bracket:
-    /// two small ones for readability, and two well past the cap that used to
-    /// exist, because that is where the regression lived.
+    /// two small ones for readability, and two large ones.
     /// <para>
-    /// Round 19: unifying the emitter's previously uncapped walk onto this one
-    /// imported a 32-hop cap, and past it an acyclic chain truncated silently -
-    /// <c>compile check</c> clean, emitted C# failing with CS0103. The old
-    /// boundary tests derived their lengths from the constant and so followed it
-    /// out of relevance rather than catching that; these assert the property
+    /// A capped walk truncates an acyclic chain past the cap silently -
+    /// <c>compile check</c> clean, emitted C# failing with CS0103. Boundary
+    /// tests that derive their lengths from the constant follow it out of
+    /// relevance rather than catching that; these assert the property
     /// that actually matters, which is that length does not change the answer.
     /// </para>
     /// </summary>
@@ -449,8 +447,8 @@ public class VariantDomainsTests
     /// do with aliases — <c>BoundaryParserTypeAnalyzer.FindUnsupported</c>,
     /// <c>SymbolTable.ResolveType</c> and <c>IntegerRangeAnalyzer.ShortName</c>
     /// each keyed a lookup by a name it never checked. They are the same defect
-    /// as the alias one and were reached BEFORE it, which is why a fixture
-    /// aimed only at the walk would have reported the walk fixed and the
+    /// as the alias one and are reached BEFORE it, which is why a fixture
+    /// aimed only at the walk would report the walk clean and the
     /// pipeline still crashing.
     /// <para>
     /// The order matters to what this can prove: <c>UfcsRewriter</c>'s alias
@@ -501,7 +499,7 @@ public class VariantDomainsTests
     }
 
     /// <summary>
-    /// #592 review round 21. The scope is no longer a parameter a consumer may
+    /// The scope is not a parameter a consumer may
     /// discard: a hop that has LEFT the consuming module is routed to the
     /// foreign lookup, and a consumer that has none stops there. Asserted by
     /// giving the home lookup an answer the walk must NOT use — if the owner

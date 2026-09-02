@@ -226,9 +226,9 @@ public class DebouncedPerKeySchedulerTests
     [Fact]
     public async Task Cancel_does_not_dispose_token_while_callback_is_running()
     {
-        // Regression guard: Cancel previously disposed the CTS synchronously,
-        // which could throw ObjectDisposedException inside the callback that
-        // still held the token.
+        // Cancel must not dispose the CTS synchronously: that would throw
+        // ObjectDisposedException inside a callback that still holds the
+        // token.
         var time = new FakeTimeProvider();
         using var scheduler = new DebouncedPerKeyScheduler(FakeDelayMs, time);
         var entered = NewTcs();

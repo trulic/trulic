@@ -259,9 +259,9 @@ public class RejectionChannelIdentityTests
 
     /// <summary>
     /// A call through any spelling of its import is one call, and the rejection
-    /// obligation follows it. Writing an <c>as</c> alias used to switch the
-    /// obligation off for the other two spellings (#714 review). The caller then
-    /// carried an unhandled rejection with no diagnostic.
+    /// obligation follows it. An <c>as</c> alias must not switch the
+    /// obligation off for the other two spellings: the caller would then
+    /// carry an unhandled rejection with no diagnostic.
     /// <para>
     /// Each spelling is measured TWICE, because silence proves nothing on its
     /// own. A call the resolver never binds is silent too. With the caller's

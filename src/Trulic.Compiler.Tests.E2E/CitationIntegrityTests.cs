@@ -117,7 +117,8 @@ public class CitationIntegrityTests
         // because a probe name carries no extension and is still asked of the
         // directories. This replaces a Markdown-only exception, which was one
         // instance of the same rule.
-        var probesDir = Path.Combine(GoldenFile.RepoRoot(), "probes");
+        var probesDir = Path.Combine(
+            GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes");
         var probes = Directory
             .EnumerateDirectories(probesDir)
             .Select(entry => Path.GetFileName(entry) ?? string.Empty)
@@ -492,7 +493,7 @@ public class CitationIntegrityTests
     /// <summary>
     /// The second limit, as committed evidence rather than an intention.
     /// Cross-surface VERBATIM duplication is detectable, unlike a paraphrase,
-    /// and this PR does not detect it.
+    /// and nothing here detects it.
     ///
     /// <para>The corpus below is SYNTHETIC on purpose. A duplication the tree
     /// happens to hold today can be repaired by any unrelated change, and this
@@ -693,7 +694,7 @@ public class CitationIntegrityTests
     /// </para>
     /// <para>
     /// Without git this fails rather than falling back to a walk. A fallback would answer the
-    /// question the extension list used to answer, which is the defect.
+    /// question an extension list answers, which is the defect.
     /// </para>
     /// </remarks>
     internal static IReadOnlySet<string> TrackedFiles()
@@ -1250,7 +1251,17 @@ public class CitationIntegrityTests
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static bool InsideATestProject(string path) =>
-        TestProjectTrees().Any(tree => path.StartsWith(tree, StringComparison.Ordinal));
+        !InsideTheProbeCorpus(path)
+        && TestProjectTrees().Any(tree => path.StartsWith(tree, StringComparison.Ordinal));
+
+    /// <summary>
+    /// The probe corpus lives inside the E2E test project, but its Markdown is
+    /// authored prose about captured defects, not a regenerated golden. It
+    /// stays in the authored scope.
+    /// </summary>
+    private static bool InsideTheProbeCorpus(string path) =>
+        path.Replace('\\', '/').Contains(
+            "/src/Trulic.Compiler.Tests.E2E/probes/", StringComparison.Ordinal);
 
     /// <summary>
     /// Every type name a compiled file declares, read from the syntax tree

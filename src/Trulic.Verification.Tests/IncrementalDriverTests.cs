@@ -1125,7 +1125,7 @@ public class IncrementalDriverTests : IDisposable
     [Fact]
     public void ExecuteEntries_ModuleVcOnlyBatch_ScopesProofDischargeToOwningModule()
     {
-        // #311 review: for a module-VC-ONLY batch, phase D must scope to the
+        // For a module-VC-ONLY batch, phase D must scope to the
         // VC's REAL owning module so the module's verified proofs are available
         // as axioms (proofs-as-axioms). The owning module is resolved by source
         // file — ModuleOf on a 3-segment invariant target (Module.Shape.Transformer)
@@ -1182,7 +1182,7 @@ public class IncrementalDriverTests : IDisposable
     [Fact]
     public void ApplyEdit_MovesRejectionVcHash_WhenOnlyWitnessVerifyChanges()
     {
-        // #311 review: a rejection VC discharges witness-first — a passing
+        // A rejection VC discharges witness-first — a passing
         // `(args) rejects E.V` verify row on the target function witnesses the
         // variant (Instant) vs the symbolic solver (Fast). Verify blocks are
         // excluded from the function's transitive Logic Hash, so editing only a

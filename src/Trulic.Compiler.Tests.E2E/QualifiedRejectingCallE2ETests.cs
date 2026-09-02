@@ -16,8 +16,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// Same-type rejection auto-propagation (#370) follows the call target through
 /// every spelling it can have at emit time (#634).
 /// <para>
-/// The propagation used to require a bare <c>IdentifierExpr</c> target, so a
-/// call the lowering had QUALIFIED missed it and spliced a
+/// A propagation that requires a bare <c>IdentifierExpr</c> target misses a
+/// call the lowering has QUALIFIED and splices a
 /// <c>Result&lt;T,E&gt;</c> where the unwrapped value belongs — C# that does not
 /// compile after a clean <c>compile check</c>. A qualified target reaches emit
 /// two ways: the author writes the import qualifier
@@ -129,9 +129,9 @@ public class QualifiedRejectingCallE2ETests
     /// <para>
     /// Derived from that rule rather than from a hand list of cells, so the
     /// grid states the documented contract and the pipeline is measured against
-    /// it. Writing an alias used to switch the other two spellings off in both
-    /// the analyzer and the emitter (#714 review): `compile check` passed and
-    /// the emitted C# named a class that is not emitted anywhere.
+    /// it. An alias that switched the other two spellings off in the analyzer
+    /// and the emitter would pass `compile check` and emit C# naming a class
+    /// that is not emitted anywhere.
     /// </para>
     /// </summary>
     private static IEnumerable<string> Qualifiers(string modulePath, string? alias)
@@ -548,8 +548,7 @@ public class QualifiedRejectingCallE2ETests
     // Both the ANALYSIS and the EMIT answer are cells here, and the two must
     // agree. A foreign channel has no compiling form in either direction. So
     // `compile check` refuses it (#714) and the emitter declines the
-    // propagation. The grid used to assert a clean analysis as a PREMISE, which
-    // pinned the missing refusal. It now asserts the refusal itself.
+    // propagation.
     //
     // The two directions are one `import` line apart. A name-collision test
     // cannot separate them. The first three cells all have two visible domains
@@ -775,7 +774,7 @@ public class QualifiedRejectingCallE2ETests
         //
         // Measured: with `honorSelectiveImports: false` in TypeChecker.DomainsOf
         // — a one-argument slip — every other cell in this grid and both full
-        // suites stay green, and only this cell fails (PR #718 review).
+        // suites stay green, and only this cell fails.
         yield return new ChannelCell("same-channel/an-earlier-import-hides-a-namesake",
             [SharedErrorSource, NoiseSource, """
                 module Cx.Lib
@@ -822,8 +821,8 @@ public class QualifiedRejectingCallE2ETests
             + "in C#. Probe 718-namespace-using-ignores-import-list holds that classification");
 
         // The channel neither side declares. Both name Cx.Err.E, so the
-        // declaring module is a THIRD one — the shape round 5's under-fire
-        // hypothesis lived in, and the one a caller-scope test cannot reach.
+        // declaring module is a THIRD one — the shape a caller-scope test
+        // cannot reach.
         yield return new ChannelCell("same-channel/both-sides-import-a-third-modules-error",
             [SharedErrorSource, """
                 module Cx.Lib

@@ -75,10 +75,9 @@ public class ConstructMatrixTests
             // diagnostic. A null-code cell (refusal not implemented yet) can
             // never match intent — otherwise any unrelated analyzer error
             // would "fix" it, its baseline entry would retire, and the
-            // construct-specific refusal would still not exist (Codex review,
-            // PR #623, rounds 1 and 5). Retiring such an entry therefore
-            // mechanically requires pinning the code of the diagnostic that
-            // closed it.
+            // construct-specific refusal would still not exist. Retiring such
+            // an entry therefore mechanically requires pinning the code of the
+            // diagnostic that closed it.
             // A legal-intent cell may additionally pin a WARNING code. That is
             // the only way the matrix can express an advisory rule: the program
             // stays legal (TRULIC2102 is band-2 overridable, #599), so
@@ -185,8 +184,8 @@ public class ConstructMatrixTests
             var key = line[..lastSep];
             var issue = line[(lastSep + 3)..].Trim();
             var id = key.Split(" | ")[0];
-            // Duplicates must fail, not last-win (Codex review, PR #623): a
-            // bad merge resolution leaving two lines for one cell would
+            // Duplicates must fail, not last-win: a bad merge resolution
+            // leaving two lines for one cell would
             // otherwise let a stale or conflicting entry sit committed while
             // every check inspects only the survivor.
             Assert.False(result.ContainsKey(id),

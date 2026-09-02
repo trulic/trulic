@@ -139,7 +139,8 @@ public class ExtensionReceiverCorrespondenceTests
         // it is `IInteger` and eligible. This is the cell that made the two
         // statements of the rule disagree.
         yield return Directory.GetFiles(
-            CorpusDir(Path.Combine("probes", "658-trait-shadows-scalar")), "*.trulic");
+            CorpusDir(Path.Combine("src", "Trulic.Compiler.Tests.E2E", "probes", "658-trait-shadows-scalar")),
+            "*.trulic");
         yield return [Path.Combine(AppContext.BaseDirectory, "snapshots", "extension-receiver.trulic")];
         // The cell that separates the KIND guard from the TYPE guard: an
         // extern whose first parameter is a user-declared union. Every stdlib

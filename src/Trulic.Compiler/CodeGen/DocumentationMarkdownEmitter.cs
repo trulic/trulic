@@ -1006,10 +1006,10 @@ public static class DocumentationMarkdownEmitter
         if (mermaid[mermaid.Length - 1] != '\n') sb.Append('\n');
         sb.Append("```\n\n");
 
-        // #504: transition-level verify blocks generate real verify entries; a
-        // shape whose rules are verified exclusively through them previously
-        // documented zero verified behavior. Rendered in the same shape as the
-        // function-level "Verified behaviors" list.
+        // Transition-level verify blocks generate real verify entries, so a
+        // shape whose rules are verified exclusively through them documents
+        // that behavior. Rendered in the same shape as the function-level
+        // "Verified behaviors" list.
         if (transitions.VerifyBlocks.Count > 0)
         {
             sb.Append("**Verified transitions:**\n\n");

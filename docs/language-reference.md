@@ -31,7 +31,6 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [4.2 Signature & Return Types](#42-signature--return-types)
   - [4.3 Operators See Plain Values](#43-operators-see-plain-values)
   - [4.4 Capability Access](#44-capability-access-in-contextual-functions)
-  - [4.5 Pipe Operator](#45-the-pipe-operator-)
   - [4.6 Implicit Input Binding (The Facade)](#46-implicit-input-binding-the-facade)
   - [4.7 Decision Tables](#47-decision-tables-combinatorial-logic)
   - [4.8 Arithmetic Division](#48-arithmetic-division-safe--decorated-strategies)
@@ -44,7 +43,6 @@ A pure, contract-driven specification language designed for narrative readabilit
 - [8. Attached Examples](#8-attached-examples)
 - [9. Typed Tags & Governance Metadata](#9-typed-tags--governance-metadata)
 - [10. Standard Library Modules](#10-standard-library-modules)
-- [Appendix A: Planned Constructs](#appendix-a-planned-constructs)
 
 ---
 
@@ -406,7 +404,7 @@ pure CalculateDiscount(amount: MoneyValue, tier: Tier): MoneyValue
 
 **Host Mapping (Illustrative):**
 
-Rationale blocks are **not** included in executable host artifacts. They are preserved in the documentation JSON and Markdown artifacts (`trulic compile docs`), where the raw body is emitted with CR/LF normalized to LF and a common leading-whitespace prefix removed. Surfacing rationale text inside host-language doc comments (for example, alongside a function's `<remarks>`) is not yet implemented.
+Rationale blocks are **not** included in executable host artifacts. They are preserved in the documentation JSON and Markdown artifacts (`trulic compile docs`), where the raw body is emitted with CR/LF normalized to LF and a common leading-whitespace prefix removed.
 
 ### 2.2.3 Verification Injection (Usage Examples)
 
@@ -493,52 +491,7 @@ The summary text from `///` comments is XML-escaped and emitted verbatim into `<
 
 **Configuration:**
 
-The injection is unconditional in the current compiler: every declared `verify` block on a function is emitted, and there is no opt-out. Selective opt-out / filtering is not yet implemented.
-
-**Rationale Integration (planned):**
-
-The module-level rationale is preserved in documentation artifacts today, but is not yet threaded into host-language `<remarks>`. The example below illustrates the planned shape:
-
-```trulic ignore
-module Pricing.Discounts
-
-rationale {
-  We prioritize long-term retention over one-time acquisition.
-}
-
-/// Calculates the final discount for a shopping cart.
-pure Calculate(cart: Cart): Money
-  rejects DiscountError
-
-  verify "VIP Discounts" {
-    (Cart.Premium) is { Discount: 15.0 }
-    (Cart.Standard) is { Discount: 10.0 }
-  }
-{
-  // ...
-}
-```
-
-Generates:
-
-```csharp
-/// <summary>
-/// Calculates the final discount for a shopping cart.
-/// </summary>
-/// <remarks>
-/// <para>Module Context: We prioritize long-term retention over one-time acquisition.</para>
-/// <para>
-/// <strong>Verified behavior:</strong>
-/// <list type="bullet">
-///   <item><description>VIP Discounts: Premium cart discount (15%)</description></item>
-///   <item><description>VIP Discounts: Standard cart discount (10%)</description></item>
-/// </list>
-/// </para>
-/// </remarks>
-public static Result<Money, DiscountError> Calculate(Cart cart)
-```
-
-When implemented, the module rationale will be extracted and included as context in the remarks, alongside the verified behavior.
+The injection is unconditional: every declared `verify` block on a function is emitted, and there is no opt-out or filter.
 
 **Best Practices:**
 
@@ -627,7 +580,8 @@ one canonical spelling. Type and value constructors are PascalCase (`Option`,
 `Result`, `List`, `Map`, `Some`, `None`); the boolean literals are lowercase
 (`true`, `false`). An off-casing such as `option` or `True` is an ordinary
 identifier, not a reserved word. Case-based classification means a script
-without case (Hangul, CJK) yields identifiers, not type names.
+without case (Hangul, CJK) yields identifiers, not type names. `foreach` is a
+reserved word, so a value cannot take the name.
 
 ## 3. Type System & Host Mapping (Illustrative)
 
@@ -1494,17 +1448,13 @@ matching, and keying never do.
 ## 3.2 Physical Quantities (Constrained Aliases)
 
 Domain-typed quantities — a weight, a rate, a temperature — are modeled as
-**constrained aliases** (§3.3), not as a built-in units system. A constrained
-alias carries the unit in its name and its floor/ceiling in a `check`, which is
-the language's answer to unit safety and what a units feature would desugar to:
+**constrained aliases** (§3.3). A constrained alias carries the unit in its name
+and its floor/ceiling in a `check`:
 
 ```trulic
 type WeightKg: Decimal
   check value > 0.0 rejects InvalidWeight("weight must be positive")
 ```
-
-A dedicated physical-units type system (dimensional analysis, unit literals) is
-a planned future — see [Appendix A: Planned Constructs](#appendix-a-planned-constructs).
 
 ## 3.3 Constrained Aliases (Validated Types)
 
@@ -2485,7 +2435,7 @@ verify "Process Order" {
 ```
 
 **List<T> (Collections):** the operations are the intrinsic members of §3.12.
-`fold` is the aggregation idiom; there are no `sum`/`count` shortcuts.
+`fold` is the aggregation idiom.
 
 ```trulic ignore
 let orders: List<Order> = [Order.Draft, Order.Confirmed]
@@ -2504,9 +2454,13 @@ let third = orders[2]       // Direct access — out-of-bounds throws (a defect,
 while `[]` is the checked-throw path for an index that is already provably in
 range.
 
-**Map<K, V> (Dictionaries):** maps are supplied by the host boundary and read
-inside the domain — `get`/`contains` are the intrinsic reads. In-source map
-construction is a [planned construct](#appendix-a-planned-constructs).
+**Map<K, V> (Dictionaries):** a map arrives from the host boundary or is
+written in source as a literal, `Map<K, V> { "a": 1 }`. The empty literal
+`Map<K, V> { }` seeds a `fold`. `get`/`contains`/`containsKey` read a map,
+`set` returns a copy with one key replaced or inserted, and `keys`/`values`
+read it back as a `List` each, in ascending key order (§3.12). `keys` and
+`values` share one order, so a key and its value stay aligned when read as two
+projections.
 
 ```trulic ignore
 // `inventory` is a Map<Sku, Integer> parameter supplied by the host
@@ -2542,9 +2496,8 @@ not by method-style factories:
   clause and a plain success return produce it (an explicit `Result<...>` return is
   extern-only, `TRULIC2044`). Only an `extern`'s host implementation builds the
   `Result` value.
-
-`Map<K, V>` is supplied by the host boundary (§3.9.6); in-source map construction
-is a [planned construct](#appendix-a-planned-constructs).
+- `Map<K, V>` — the `Map<K, V> { key: value }` literal. The empty form seeds a
+  `fold` (§3.9.6).
 
 ## 3.10 Optionality (The "Air Lock")
 
@@ -2672,9 +2625,6 @@ none of it, and a non-positive count keeps none or all. Neither can produce a
 defect, so both fit the termination argument above with no new proof obligation.
 They take a `List` receiver only — a `String` carries neither, and widening
 §3.1.2 to hold them is its own decision.
-
-A `foreach` statement is a [planned construct](#appendix-a-planned-constructs);
-until it lands, `fold`/`reduce` are the forms for collection-scoped logic.
 
 ## 3.14 Projections (Verified Read Models)
 
@@ -2943,8 +2893,6 @@ Arithmetic and comparison operators always operate on **plain values**, never on
 behavior never depend on invisible context, in keeping with the language's
 explicitness stance. A fallible sub-expression rejects at its own call boundary
 (`rejects` propagation), and the operator that follows sees the unwrapped value.
-A lifting form returns only inside an explicit pipe design, where the lift would
-carry a visible marker (see §4.5).
 
 Equality on `String` is ordinal (§3.1.2); on `Decimal` it is value-based and
 scale-insignificant (§3.1.3).
@@ -2969,13 +2917,6 @@ Each capability provides specific functionality:
 
 - **Moment**: Current UTC time as `DateTimeOffset`
 - **CauseId**: Correlation/causality ID as `Guid`
-
-## 4.5 The Pipe Operator (`|>`)
-
-A `|>` pipe operator, together with its Result-aware lifting semantics, is a
-[planned construct](#appendix-a-planned-constructs) — the two are designed as
-one piece so the lifting has a visible marker. It is not yet part of the
-language; compose functions with nested calls and `let` bindings.
 
 ## 4.6 Implicit Input Binding (The Facade)
 
@@ -3556,7 +3497,7 @@ pure Half(a: Integer): Integer {
 | field of a projection's `init { … }` | always — the head names the projection's state type | — |
 | field of a projection handler's `state with { … }` | *not checked* | always: the `with` door is driven from a declaration-side list of updates, which a handler has none of |
 
-A declined position is not checked by anything else, so a narrowing there still reaches the C# compiler. Each decline is recorded as a probe under `probes/`.
+A declined position is not checked by anything else, so a narrowing there still reaches the C# compiler. Each decline is recorded as a probe under `src/Trulic.Compiler.Tests.E2E/probes/`.
 
 One known gap is not a decline but a disagreement, and it predates this rule. Where a qualifier names both an import and a local union, the two brace-form owners part company: the emitter builds the local union's variant, while the record door reads the imported declaration. Depending on which way the payload types fall this is a refusal the host would have accepted, or a narrowing the check never sees. Both directions are pinned under `probes/763-a-qualified-brace-form-*`.
 
@@ -4640,7 +4581,7 @@ Conjectures discharge by randomised sampling within each binding's domain — th
 
 A conjecture is **never** labelled "proven" — the outcome stays `verified` for unified reporting, but its message keeps the "sampled N cases" framing so the epistemic difference from a `proof` stays visible.
 
-Day-one generators cover `Integer`, `Decimal`, and `Boolean` bindings, plus constrained aliases over those primitives. Raw `String` bindings are refused (`TRULIC3008`) per the day-one generator scope; string conjectures need a recognised predicate on a constrained alias to be sampled (see #279 for the planned widening).
+Generators cover `Integer`, `Decimal`, and `Boolean` bindings, plus constrained aliases over those primitives. Raw `String` bindings are refused (`TRULIC3008`); a string conjecture needs a recognised predicate on a constrained alias to be sampled.
 
 ## 6.11 Understanding Failures: Value Trace & Source Mapping
 
@@ -5219,60 +5160,3 @@ Conversions between `Bytes` and `String`: `Encoding.ToHex`/`Encoding.FromHex`, `
 The stdlib contains only what an adopter cannot author: extern modules (ADR-0015). Pure-Trulic domain modules — Money first — ship as maintained **templates** under `patterns/` instead. Copy `patterns/money.trulic` into your domain, rename the module, and adjust the decision points marked in the file (signedness, remainder rule, minor-unit scale). Copying is a supported distribution mode, not drift risk: the verification travels with the source — the copied file carries its `check`s, verify rows, and allocation-conservation verifies, and your own build discharges them from the moment of copy.
 
 The Money template provides currency-guarded `Add`/`Subtract`/`Multiply` and comparisons (`LessThan`/`GreaterThan` reject `CurrencyMismatch` rather than answering `false`), plus `Allocate`/`AllocateEvenly` — largest-remainder distribution at the minor-unit scale that never loses or invents a unit. There is deliberately no scalar `Divide`: dividing money is almost always allocation.
-
----
-
-## Appendix A: Planned Constructs
-
-This appendix is the **single home for futures**. Everything in the body of this
-reference is present-tense and true of the shipping language; a construct listed
-here is *not yet* part of the language and must not be written in `.trulic`
-source. Each entry names the construct, its intent, and any reserved keywords.
-
-### A.1 `foreach` iteration
-
-A bounded `foreach item in collection { … }` statement, as an imperative-looking
-alternative to the collection folds. It waits on a rebinding/mutability decision
-(an honest `foreach` needs an accumulator story), so `fold`/`reduce` (§3.12)
-remain the supported forms for collection-scoped logic. **Reserved keyword:**
-`foreach`. A standalone existential/`exists` quantifier statement is deferred with
-it — the `.exists()`/`.some()` collection members (§3.12) already cover the method
-form.
-
-### A.2 Map `entries`
-
-Map literals, construction and key/value read-back have landed (§3.12): a map is
-written `Map<K, V> { "a": 1 }`, the empty form seeds a `fold`, and `keys` and
-`values` read one back as a `List`.
-
-**`entries` is what remains deferred**, and its blocker is named: an entry is a
-key *beside* a value, and Trulic has no tuple type to carry the pair (§A.3). A
-`groupBy` returning key-and-members fails on the same point. Until a pair type
-exists, read the two projections separately — they share one key order, so a key
-and its value stay aligned.
-
-### A.3 Tuple destructuring in `let`
-
-Binding several names from a tuple in one `let` (`let (a, b) = …`). Until it
-lands, bind the aggregate and project its fields individually.
-
-### A.4 `List.range` and convenience aggregates
-
-A `List.range(start, end)` generator and the aggregate shortcuts `sum`, `min`,
-`max`, and `count`. `fold` is the idiom meanwhile — `xs.fold(0, (acc, n) => acc + n)`
-sums, and the same shape covers the others. `List.Repeat(item, count)` (§3.12)
-already covers count-driven construction.
-
-### A.5 Physical units
-
-A dimensional-analysis unit system (unit-typed quantities such as `Weight`,
-`Length`, `Volume`, unit literals like `10.kg`, and conversion checking). Parked
-with the constrained-alias approach (§3.2), which is what a units feature would
-desugar to and is the recommended way to model typed quantities today.
-
-### A.6 The pipe operator `|>`
-
-An F#-style `|>` pipe for chaining functions, returning together with its
-Result-aware lifting semantics — the two are designed as one piece so the lift
-carries a visible marker rather than being ambient (§4.3). **Reserved
-token:** `|>`.

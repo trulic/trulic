@@ -5,7 +5,7 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// #612: refuses a variant of one union used as a VALUE where another union's
+/// Refuses a variant of one union used as a VALUE where another union's
 /// type is required — a <c>with</c>-update field (<c>d with { S: Other.Active }</c>),
 /// a <c>return</c> value (explicit, or implicit through any returning
 /// trailing expression — <see cref="BlockReturnSemantics.ReturnedExpressions"/>
@@ -18,15 +18,15 @@ namespace Trulic.Compiler.Analysis;
 /// including a value that FLOWS there through match arm / if branch / table
 /// row results (<c>CheckValueFlow</c>). A variant value only fits
 /// its own union, so such a program cannot build; without this check the
-/// mismatch passed <c>compile check</c> and surfaced as a raw Roslyn
+/// mismatch would surface as a raw Roslyn
 /// CS0029/CS1503 over generated C# the author never wrote. An <c>ErrorDecl</c>
 /// (error union) variant in a plain-union position is the same refusal. One
 /// located <see cref="DiagnosticCodes.ForeignUnionVariantValue"/> replaces the
 /// host error, naming the variant, the union it belongs to, and the required
 /// union — the shape TRULIC3004 / TRULIC2098 / TRULIC2006 already use.
 /// <para>
-/// SCOPE — determine positively, or decline (the #598 rule, inherited via
-/// #609). Both sides must pin:
+/// SCOPE — determine positively, or decline (the #598 rule). Both sides must
+/// pin:
 /// <list type="bullet">
 ///   <item>The VALUE must be a union-qualified variant reference
 ///   (<c>Other.Active</c>, <c>Other.Bumped(1)</c>,
@@ -40,7 +40,7 @@ namespace Trulic.Compiler.Analysis;
 ///   variant the named union does not declare (#592's territory), and a value
 ///   whose own type would have to be INFERRED rather than read — a call
 ///   result, an indexer read, an arbitrary computed expression — all decline.
-///   That last residual is not an expired justification but a missing
+///   That last residual is a missing
 ///   capability: typing an arbitrary expression is
 ///   <see cref="ExpressionTypes"/>'s job and it returns null for a call, so
 ///   there is nothing true to say about the value's union.</item>
@@ -48,7 +48,7 @@ namespace Trulic.Compiler.Analysis;
 ///   entry via <see cref="VariantDomains.DomainOf(SymbolEntry?, SymbolTable)"/> — the same owner the
 ///   exhaustiveness tier and the pattern twin (TRULIC2098) consult, so all
 ///   three reason over one variant domain. An ALIAS over a union resolves
-///   through its chain to that union (round 6): the alias renames the union,
+///   through its chain to that union: the alias renames the union,
 ///   so the position accepts exactly its variants. What still declines is a
 ///   target whose declared type resolves to no union at all — a shape, a
 ///   primitive, an unresolved name.</item>
@@ -105,7 +105,7 @@ public sealed partial class TypeChecker
 
             // An ANNOTATED let (`let s: Status = …`) pairs its initializer with
             // the explicit annotation — codegen emits a typed local, so a
-            // foreign variant was a raw CS0029 (PR #624 review, round 2).
+            // foreign variant is a raw CS0029 there.
             // Collected by reference (AST records are value-equal; two
             // identical initializers must stay distinct sites) and selected
             // alongside the standard kinds so each site carries the binder's
@@ -114,8 +114,8 @@ public sealed partial class TypeChecker
             // Reference identity would go stale in a root the walk RECONSTRUCTS
             // — `SelfFieldNormalizer.Normalize` rebuilds any root referencing
             // `self` — but no legal program can put an annotated `let` in such a
-            // root, and that is measured rather than argued (Copilot flagged it
-            // twice; probed in round 18). `ParseBlockInternal` is the only
+            // root, and that is measured rather than argued.
+            // `ParseBlockInternal` is the only
             // producer of a `Block`, hence the only path to a `LetStatement`,
             // and it is reachable from exactly three places: a function body, a
             // projection `when` handler body, and a match-arm body (plus
@@ -151,8 +151,8 @@ public sealed partial class TypeChecker
 
             // An IMPLICIT return — the body's trailing expression statement,
             // which EmitBlock lowers to `return …;` — pairs with the declared
-            // return type exactly as an explicit `return` does (PR #624
-            // review, round 2). The flow expansion inside CheckValueAgainst
+            // return type exactly as an explicit `return` does.
+            // The flow expansion inside CheckValueAgainst
             // follows BlockReturnSemantics: block let names join the decline
             // set, and a statement-shaped trailing match flows through its arm
             // blocks' own returned expressions.
@@ -166,7 +166,7 @@ public sealed partial class TypeChecker
             }
         }
 
-        // Positions the code-root walk cannot see (PR #624 review):
+        // Positions the code-root walk cannot see:
         // a transition arrow's own `with { Field: … }` updates (the enumerator
         // roots each update VALUE, so the value-vs-field pairing lives only on
         // the arrow), and function verify-row inputs (verify rows are not code
@@ -208,8 +208,8 @@ public sealed partial class TypeChecker
     /// <summary>
     /// An <c>example</c> block's assignments pair each field with its declared
     /// type — examples lower to the record's full positional constructor, so a
-    /// foreign variant here was a raw CS1503 over the generated constructor
-    /// call (PR #624 review, round 2). Example values are closed expressions
+    /// foreign variant here is a raw CS1503 over the generated constructor
+    /// call. Example values are closed expressions
     /// (empty scope); each value is also walked so a construction / call /
     /// payload nested inside answers to the same rules.
     /// </summary>
@@ -252,9 +252,9 @@ public sealed partial class TypeChecker
     /// A projection's <c>init</c> block parses to a synthetic <c>_Init</c>
     /// construction whose assignments initialize the STATE shape's fields — the
     /// emitted <c>Initial</c> is that shape's constructor call, so a foreign
-    /// variant here was a raw CS1503 (PR #624 review, round 2). The state
+    /// variant here is a raw CS1503. The state
     /// shape is the projection's own name; the synthetic type name resolves to
-    /// nothing, which is why the ordinary construction check declined. Nested
+    /// nothing, which is why the ordinary construction check declines. Nested
     /// sites inside init values are covered by the main walk — the init block
     /// IS a code root.
     /// </summary>
@@ -443,8 +443,8 @@ public sealed partial class TypeChecker
     /// instance and arguments 1..N pair with the ENTRY's declared parameters
     /// (later positionals and named assignments are capabilities — never
     /// union-typed). <c>ManifestEmitter.EmitTransitionRunBody</c> splices each
-    /// argument into the typed transition call, so a foreign variant here was
-    /// a raw CS1503 over the verify manifest (PR #624 review, round 3).
+    /// argument into the typed transition call, so a foreign variant here is
+    /// a raw CS1503 over the verify manifest.
     /// </summary>
     private void CheckTransitionVerifyInputs(
         string declName,
@@ -500,8 +500,7 @@ public sealed partial class TypeChecker
     /// A projection verify row's event list feeds the fold — each event is
     /// passed to the generated <c>Apply</c> (or collected into a typed
     /// <c>Replay</c> array) of the projection's declared EVENT UNION, so a
-    /// foreign variant here was a raw CS1503 over the verify manifest
-    /// (PR #624 review, round 3).
+    /// foreign variant here is a raw CS1503 over the verify manifest.
     /// </summary>
     private void CheckProjectionVerifyInputs(
         ProjectionDecl proj,
@@ -586,11 +585,6 @@ public sealed partial class TypeChecker
                         // to `.SetItem(index, value)` / `.UpdateItem(index, …)`
                         // (ExpressionEmitter.EmitIndexedSegments), so the value
                         // answers to the ELEMENT type at the end of the path.
-                        // This used to decline because the rule only carried
-                        // type NAMES and could not see through `List<T>`;
-                        // round 5 threaded the full TypeRef, so the old
-                        // justification expired and the position is checked
-                        // (PR #624 review, round 6).
                         case IndexedFieldAssignment indexed:
                         {
                             var targetType = ResolveIndexedPathType(
@@ -639,11 +633,11 @@ public sealed partial class TypeChecker
         {
             // A GENERIC construction instantiates its type parameters:
             // `Box<Status> { Value: … }` assigns a `Status`, not a `T`, and
-            // the emitted C# builds `Box<Status>` (PR #624 review, round 7).
+            // the emitted C# builds `Box<Status>`.
             // Substitution uses the type arguments the author WROTE at this
             // construction, so it is positively determined; a construction
             // with no arguments (or an arity mismatch, TRULIC2019's business)
-            // substitutes nothing and behaves exactly as before.
+            // substitutes nothing.
             var substitution = BuildTypeSubstitution(declaration, construct.Type);
             foreach (var assignment in construct.Assignments)
             {
@@ -727,8 +721,7 @@ public sealed partial class TypeChecker
         if (callee is not null)
         {
             // The callee's parameter types are written in ITS module — resolve
-            // them through that module's import closure, not this one's
-            // (PR #624 review, round 10).
+            // them through that module's import closure, not this one's.
             var calleeOrigin = ModuleNamed(calleeModule);
             var count = Math.Min(call.Arguments.Count, callee.Params.Count);
             for (var i = 0; i < count; i++)
@@ -773,9 +766,9 @@ public sealed partial class TypeChecker
     /// bodies, <c>if</c>-expression branches, <c>table</c> row results, and
     /// block trailing expressions per <see cref="BlockReturnSemantics"/> — so a
     /// variant reference that flows to the position through one of them
-    /// answers to the same rule as one placed directly (PR #624 review,
-    /// round 2: <c>return table (…) { (…) =&gt; Other.Nix }</c> leaked a raw
-    /// CS0029). Names bound along the way (arm payload binders, table-row
+    /// answers to the same rule as one placed directly, so
+    /// <c>return table (…) { (…) =&gt; Other.Nix }</c> cannot leak a raw
+    /// CS0029. Names bound along the way (arm payload binders, table-row
     /// destructuring binders, block <c>let</c>s) join the decline set: this
     /// walk never TYPES those bindings — it only refuses to judge a leaf
     /// rooted at one, so the binder's scoping rules are declined-around, never
@@ -856,8 +849,8 @@ public sealed partial class TypeChecker
             {
                 // The OWNER enumerates every expression the block returns —
                 // trailing expressions, if-STATEMENT branch blocks, and
-                // statement-position match arm blocks included (PR #624
-                // review, round 3) — with the arms and lets crossed, whose
+                // statement-position match arm blocks included — with the
+                // arms and lets crossed, whose
                 // names join the decline set.
                 foreach (var returned in BlockReturnSemantics.ReturnedExpressions(block))
                 {
@@ -917,21 +910,19 @@ public sealed partial class TypeChecker
     {
         // A position may be typed by an ALIAS over a container
         // (`type Amounts: List<Status>`), in which case the container shape —
-        // and the element type the value answers to — is one or more hops away
-        // (Copilot review, round 9). Round 6 taught the target side to follow
-        // alias chains to a UNION and round 8 taught the cross-module index to
-        // follow them too, but the element unwrap below keyed on the literal
-        // name, so an alias whose chain ends in a CONTAINER never reached it.
+        // and the element type the value answers to — is one or more hops away.
+        // An element unwrap keyed on the literal name would never reach an
+        // alias whose chain ends in a CONTAINER.
         requiredType = ResolveContainerShape(requiredType, origin);
 
         CheckScalarLiteralText(value, requiredType, position, origin);
 
-        // CONTAINER ELEMENT POSITIONS (PR #624 review, round 5). The emitter
+        // CONTAINER ELEMENT POSITIONS. The emitter
         // COERCES a literal into its declared ELEMENT type — `EmitCoerced`
         // lowers `[…]` against `List<T>` to `TrulicList.Of<T>(…)` and
         // `Some(x)` against `Option<T>` to `Option.Some<T>(…)` — so an
         // element answers to T, not to the container, and a foreign variant
-        // there was a raw CS1503 / CS0029. Recursing through
+        // there is a raw CS1503 / CS0029. Recursing through
         // <see cref="CheckValueFlow"/> (not straight to the leaf) means an
         // element reached through a match arm / if branch / table row is
         // covered too, and a nested container (`List<List<T>>`) unwraps one
@@ -987,13 +978,13 @@ public sealed partial class TypeChecker
         var owner = ResolveValueOwner(ownerName);
         if (owner is null || !owner.Declares(variantName))
             return;
-        // NOMINAL IDENTITY IS NOT ENOUGH (PR #624 review, round 12). Once the
+        // NOMINAL IDENTITY IS NOT ENOUGH. Once the
         // target resolves in its DECLARING module, the two sides can name
         // different declarations that share a name — a consumer's own `Status`
         // and a dependency's hidden `Status` — and comparing names alone
-        // equated them, so `Take(Status.Draft)` passed analysis and emitted
+        // equates them, so `Take(Status.Draft)` would pass analysis and emit
         // CS1503. `SameAs` compares declaring module + name, the identity the
-        // shared owner now carries.
+        // shared owner carries.
         if (owner.SameAs(required))
             return;
 
@@ -1037,13 +1028,12 @@ public sealed partial class TypeChecker
     /// name on either side.
     /// <para>
     /// An ALIAS over a union resolves through its chain to the union it
-    /// renames (PR #624 review, round 6). A value position typed by
+    /// renames. A value position typed by
     /// <c>type StatusAlias: Status</c> accepts exactly <c>Status</c>'s
     /// variants — verified: the same-union spelling compiles clean, the
-    /// foreign one was a raw CS0029 — so declining here left a real leak.
-    /// The pattern twin (TRULIC2098) now resolves alias chains too: it
-    /// declined while an alias-typed <c>match</c> subject did not lower at all
-    /// (#620), and that is fixed, so the two sides agree. The walk itself is
+    /// foreign one is a raw CS0029 — so declining here would leave a real leak.
+    /// The pattern twin (TRULIC2098) resolves alias chains too, so the two
+    /// sides agree. The walk itself is
     /// <see cref="VariantDomains.ResolveThroughAliases"/> — one owner, and
     /// termination there is CYCLE DETECTION with no depth cap, so a cyclic
     /// alias chain terminates instead of hanging and an acyclic one of any
@@ -1054,10 +1044,10 @@ public sealed partial class TypeChecker
     {
         // A type name written in a DEPENDENCY's declaration means whatever that
         // module's import closure says it means. Resolving it in the consumer's
-        // scope was wrong in both directions (PR #624 review, rounds 8 and 10):
-        // it missed a name a selective import hid, and — once patched with a
-        // global name-only fallback — it missed it AGAIN as soon as any other
-        // module in the analysis set declared the same name, because a
+        // scope is wrong in both directions:
+        // it misses a name a selective import hid, and a
+        // global name-only fallback misses it AGAIN as soon as any other
+        // module in the analysis set declares the same name, because a
         // name-only index cannot say which declaration the dependency meant.
         // The declaring module is not a guess: it comes from the resolved
         // declaration itself (the callee's symbol entry, the field's owning
@@ -1071,7 +1061,7 @@ public sealed partial class TypeChecker
         // HERE, because `origin` already said this module is where the type was
         // written. Reaching outside for a same-named union in an unrelated
         // module would produce a false refusal naming a union the author never
-        // mentioned (PR #624 review, round 8). The walk stops on a null alias
+        // mentioned. The walk stops on a null alias
         // base, which is exactly that.
         return VariantDomains.ResolveThroughAliases<VariantDomain>(
             typeName,
@@ -1138,8 +1128,7 @@ public sealed partial class TypeChecker
     /// resolves a type NAME through <see cref="SymbolTable"/> — the target's
     /// declared type, an alias hop, a shape/entity for a path segment, and the
     /// VALUE'S QUALIFIER — goes through here, so the ambiguity guard cannot be
-    /// forgotten by a new caller the way it was for the value-owner path
-    /// (PR #624 review, round 13).
+    /// forgotten by a new caller.
     /// <para>
     /// The set holds BARE declaration names, and that is all a caller can offer
     /// on the value side: <see cref="ExpressionTypes.PatternUnionOwner"/> reads
@@ -1165,15 +1154,15 @@ public sealed partial class TypeChecker
     /// place this rule turns a written call target into a callee, guarded the
     /// same way. A callee's declared PARAMETER type becomes the required union,
     /// so an undetermined callee is an undetermined ownership claim — and the
-    /// evidence is stark: with two imported <c>Take</c>s the refusal appeared or
-    /// vanished purely with IMPORT ORDER, and in the order where it appeared the
-    /// emitted C# compiled clean (PR #624 review, round 14).
+    /// evidence is stark: with two imported <c>Take</c>s a first-wins answer
+    /// makes the refusal appear or vanish purely with IMPORT ORDER, and in the
+    /// order where it appears the emitted C# compiles clean.
     /// <para>
     /// The guard lives HERE and not in <see cref="RejectionSites.ResolveCallee"/>
     /// deliberately: that helper is shared with the rejection call-graph,
     /// contract validation, taint, alias-mixing and narrowing analyzers, and
-    /// changing first-wins under them would silently move diagnostics this PR
-    /// has not reviewed. What is guarded is the QUESTION this rule asks of it.
+    /// changing first-wins under them would silently move their diagnostics.
+    /// What is guarded is the QUESTION this rule asks of it.
     /// </para>
     /// <para>
     /// The key is the SPELLING the author writes, because that is what the
@@ -1182,8 +1171,7 @@ public sealed partial class TypeChecker
     /// author disambiguates a colliding bare name, so it must keep working —
     /// and two modules sharing an alias only make a call undecidable for the
     /// members they BOTH export. Unlike the value side, the qualifier survives
-    /// to this point, so the distinction is available (PR #624 review,
-    /// rounds 14 and 15).
+    /// to this point, so the distinction is available.
     /// </para>
     /// </summary>
     private FunctionDecl? ResolveCalleeEntry(
@@ -1231,15 +1219,13 @@ public sealed partial class TypeChecker
     /// checking regardless, and both the symbol table and
     /// <see cref="VariantDomainIndex"/> are first-wins. Taking the first would
     /// state an ownership claim that was never determined, on a non-overridable
-    /// error (PR #624 review, round 12). This is NOT the global name-only poison
-    /// round 10 retired: it is scoped to ONE module's actual visible scope, so
-    /// an unrelated module declaring the same name is still no obstacle.
+    /// error. This is NOT a global name-only poison:
+    /// it is scoped to ONE module's actual visible scope, so
+    /// an unrelated module declaring the same name is no obstacle.
     /// </para>
     /// <para>
-    /// The guard is part of the LOOKUP, not of its callers. Round 12 added it at
-    /// the required-type call sites and round 13 found the value-owner path
-    /// still unguarded — the same omission twice, because "remember to check the
-    /// set" is a rule a new resolution path cannot inherit. The backing maps are
+    /// The guard is part of the LOOKUP, not of its callers: "remember to check
+    /// the set" is a rule a new resolution path cannot inherit. The backing maps are
     /// private and the only way to read them is through
     /// <see cref="LookupDomain"/> / <see cref="LookupAlias"/> /
     /// <see cref="LookupAggregate"/>, each of which declines an ambiguous name
@@ -1247,9 +1233,9 @@ public sealed partial class TypeChecker
     /// SYMBOL KIND this rule resolves and asserts each one declines.
     /// </para>
     /// <para>
-    /// The axis is the symbol KIND, not the call site. Round 13 enumerated
-    /// type-resolution entry points, so round 14's finding — an ambiguous
-    /// CALLEE, which is not a type — walked straight past it. This scope
+    /// The axis is the symbol KIND, not the call site: an ambiguous CALLEE is
+    /// not a type, and an enumeration of type-resolution entry points walks
+    /// straight past it. This scope
     /// therefore carries a claim set per kind: types and functions.
     /// </para>
     /// <para>
@@ -1296,7 +1282,7 @@ public sealed partial class TypeChecker
         /// <c>Shared.Take</c>, in the FUNCTION namespace. The table records
         /// both forms and keeps the two namespaces apart, so the alias, the
         /// member and the type/function partition are all its answer rather
-        /// than this rule's model of it (PR #624 review, rounds 14-16).</summary>
+        /// than this rule's model of it.</summary>
         public bool IsAmbiguousFunction(string spelling) => _ambiguousFunctions.Contains(spelling);
 
         /// <summary>The variant domain the name denotes here, or null when it
@@ -1347,7 +1333,7 @@ public sealed partial class TypeChecker
 
         // The lookup over the project is built once for this checker and reused
         // by every origin scope: rebuilding it here is a whole-project build run
-        // once per module (#602 review round 28).
+        // once per module.
         _allModuleLookup ??= _allModules is not null
             ? UfcsRewriter.BuildModuleLookup(_allModules)
             : null;
@@ -1355,7 +1341,7 @@ public sealed partial class TypeChecker
 
         // The base TYPE REF, not its name: an alias may rename a CONTAINER
         // (`type Amounts: List<Status>`), and dropping the type arguments here
-        // would lose the element type the value must answer to (round 9).
+        // would lose the element type the value must answer to.
         var aliasBases = new Dictionary<string, (TypeRef Base, string DeclaringModule)>(StringComparer.Ordinal);
         var aggregates = new Dictionary<string, Aggregate>(StringComparer.Ordinal);
         // THE AMBIGUITY SETS ARE THE TABLE'S, NOT A COPY. When the analysis
@@ -1459,7 +1445,7 @@ public sealed partial class TypeChecker
 
     /// <summary>
     /// The union / error domain a VALUE'S QUALIFIER denotes — DIRECT resolution
-    /// only, never through an alias chain (PR #624 review, round 7).
+    /// only, never through an alias chain.
     /// <para>
     /// The asymmetry with <see cref="ResolveUnionEntry"/> is the point. A
     /// TARGET typed by <c>type SA: Status</c> genuinely accepts <c>Status</c>'s
@@ -1467,12 +1453,11 @@ public sealed partial class TypeChecker
     /// <c>SA.Draft</c> denotes NOTHING: an alias emits as a wrapper type with
     /// no static variant members, so the spelling is CS0117 whatever the
     /// target is (verified in both directions — it fails even when the target
-    /// IS <c>Status</c>). Attributing it to <c>Status</c> made this rule state
-    /// a falsehood ("'Draft' is a variant of 'Status'") on a program whose
-    /// real defect is the bad qualifier — #592's territory, and not something
-    /// a non-overridable error may claim. Round 6 introduced that over-fire by
-    /// sharing one resolver for both sides; the two questions are now
-    /// separate.
+    /// IS <c>Status</c>). Attributing it to <c>Status</c> would make this rule
+    /// state a falsehood ("'Draft' is a variant of 'Status'") on a program
+    /// whose real defect is the bad qualifier — #592's territory, and not
+    /// something a non-overridable error may claim. Sharing one resolver for
+    /// both sides is that over-fire; the two questions are separate.
     /// </para>
     /// </summary>
     private VariantDomain? ResolveValueOwner(string ownerName) =>
@@ -1587,7 +1572,7 @@ public sealed partial class TypeChecker
         {
             // Thread the running origin INTO the next segment, so a path that
             // steps through a dependency's private type keeps resolving there
-            // (round 12) — the same reason the plain path walk carries it.
+            // — the same reason the plain path walk carries it.
             current = ResolveAssignmentPathType(
                 currentName, [segment.FieldName], analysis, out origin, rootOrigin: origin);
             if (current is null)
@@ -1664,12 +1649,12 @@ public sealed partial class TypeChecker
     /// union case, where <see cref="ResolveUnionEntry"/> takes over), so this
     /// is purely additive to the union path. TARGET side only, like every
     /// other alias traversal here: a value's qualifier is never followed
-    /// through an alias (round 7).
+    /// through an alias.
     /// </summary>
     private TypeRef ResolveContainerShape(TypeRef declared, ModuleDecl? origin)
     {
         // Foreign-declared types resolve their aliases in the module that WROTE
-        // them, exactly as the union path does (round 10) — the alias may be
+        // them, exactly as the union path does — the alias may be
         // private to that dependency, and a same-named alias here or in an
         // unrelated module must not answer for it.
         var foreign = origin is not null && !ReferenceEquals(origin, _currentModule)
@@ -1776,13 +1761,13 @@ public sealed partial class TypeChecker
     /// Returns the FULL <see cref="TypeRef"/> — container type arguments
     /// included — by preferring the declared <c>FieldDecl.Type</c> of each
     /// segment, so a <c>List&lt;Status&gt;</c> field keeps its element type
-    /// (PR #624 review, round 5: resolving to the bare name "List" made every
+    /// (resolving to the bare name "List" would make every
     /// element position undecidable). A segment whose declaration is not a
     /// visible shape / entity field falls back to the binder's name-only
     /// member index, wrapped as an argument-less <c>TypeRef</c> — the one rule
     /// still applies, and only its container-element half declines there,
     /// because no element type is knowable. Null when a segment does not
-    /// resolve at all — that path declines entirely, as before.
+    /// resolve at all — that path declines entirely.
     /// </summary>
     private TypeRef? ResolveAssignmentPathType(
         string rootTypeName,
@@ -1797,11 +1782,11 @@ public sealed partial class TypeChecker
         foreach (var segment in path)
         {
             // EVERY segment resolves in the module that declared the type it
-            // steps through, not just the first (PR #624 review, round 12).
+            // steps through, not just the first.
             // `outer with { In.V: … }` over a selectively imported `Outer` whose
-            // field type `Inner` was never selected used to lose the origin
-            // after hop 1, fail to resolve `Inner` in the consumer's table, and
-            // decline the whole path — leaking CS0029.
+            // field type `Inner` was never selected would otherwise lose the
+            // origin after hop 1, fail to resolve `Inner` in the consumer's
+            // table, and decline the whole path — leaking CS0029.
             var aggregate = ResolveAggregate(currentName, origin);
             var declared = aggregate?.Fields.FirstOrDefault(f =>
                 string.Equals(f.Name, segment, StringComparison.Ordinal))?.Type;
@@ -1811,7 +1796,7 @@ public sealed partial class TypeChecker
                 // module that DECLARED the shape / entity, which need not be
                 // this one — an imported `Doc { S: Status }` types `S` by the
                 // dependency's `Status` even when a selective import kept that
-                // name out of here (round 10).
+                // name out of here.
                 origin = aggregate!.Owner;
                 current = declared;
                 currentName = declared.Name;

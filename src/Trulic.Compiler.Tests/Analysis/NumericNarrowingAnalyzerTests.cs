@@ -142,7 +142,7 @@ public class NumericNarrowingAnalyzerTests
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
     }
 
-    // --- Completeness gaps (review round: gemini / Codex / coordinator) -------
+    // --- Completeness gaps ----------------------------------------------------
 
     [Fact]
     public void Gap1_DivisionInNestedIfExpression_ReturnedAsInteger_IsError()
@@ -2193,7 +2193,7 @@ public class NumericNarrowingAnalyzerTests
 
     /// <summary>
     /// One entry claiming the name is a positive identification and the row's
-    /// slot is known. Two is not: the fix that stopped reading a row's head as
+    /// slot is known. Two is not: a rule that stops reading a row's head as
     /// a call to a same-named FUNCTION would otherwise read it as a call to
     /// whichever same-named ENTRY comes first, which is the same defect one
     /// level in. Determine positively, or decline.

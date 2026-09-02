@@ -222,7 +222,7 @@ public class CivilConversionE2ETests
         // The zone is an ARGUMENT, not a literal in the rule. A rule that
         // spells `Zone.Utc` at the conversion site still owes both rejection
         // rows it can never produce — the obligation reads the site, not the
-        // zone's value — and since #859 that rule no longer compiles. The
+        // zone's value — and such a rule does not compile. The
         // probe `860-a-conversion-in-a-zone-with-no-transitions` holds it.
         foreach (var (local, expected) in new[]
         {

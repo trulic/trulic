@@ -1,0 +1,26 @@
+module App
+
+// #651. COMMITTED BROKEN.
+//
+// `it(args)` is the verify subject keyword applied to inputs. It lowers to a
+// direct call to the function under test, so the emitted C# scrutinee is
+// `bool` and the two literal arms exhaust the switch — but the lowering
+// happens in `ManifestEmitter`, downstream of the rewrite, so the subject is
+// still an `ItExpr` application when the annotation is derived. The fallback
+// is appended to a closed switch (CS8510), on a program `compile check`
+// accepts.
+//
+// Left broken deliberately: `ManifestEmitter` runs the
+// rewrite with NO module set, so this pass cannot determine whether the
+// emitted call is wrapped in `Result<,>` or `DomainOutcome<>`. A WRONG
+// annotation drops a fallback the switch needs, which is strictly worse than a
+// missing one.
+
+pure Flip(b: Boolean): Boolean
+  verify "`it` applied inside a match subject" {
+    (match it(true) { true => false
+      false => true }) == true
+  }
+{
+  return !b;
+}

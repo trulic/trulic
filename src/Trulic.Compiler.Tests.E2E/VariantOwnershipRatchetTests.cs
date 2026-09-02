@@ -7,16 +7,16 @@ namespace Trulic.Compiler.Tests.E2E;
 /// Architecture ratchet for the single-owner rule on "what variants does this
 /// union-like declaration have" (#613, #615).
 ///
-/// <para>#613 documents three PRs in a row where a consumer answered that
-/// question from raw declarations where it needed the effective set, or from
-/// an index that misses <c>ErrorDecl</c> entirely — each one a
-/// "clean check, uncompilable emit" bug. Call-site fixes did not stop the
-/// recurrence, so the #613 variant-domain owner (<c>VariantDomains</c>) now
-/// answers every name-resolution consumer, and this test freezes the files
-/// that enumerate union/error declarations or read raw error variants —
-/// <b>and the number of matching sites in each</b> (Codex review, PR #623: a
-/// file-level set alone would let a second re-derivation slip into an
-/// already-listed file). A NEW file, or a NEW site in a listed file, fails
+/// <para>#613 records the recurrence: a consumer answers that question from
+/// raw declarations where it needs the effective set, or from an index that
+/// misses <c>ErrorDecl</c> entirely — each one a "clean check, uncompilable
+/// emit" bug. Call-site fixes do not stop the recurrence, so the #613
+/// variant-domain owner (<c>VariantDomains</c>) answers every name-resolution
+/// consumer, and this test freezes the files that enumerate union/error
+/// declarations or read raw error variants — <b>and the number of matching
+/// sites in each</b> (a file-level set alone would let a second re-derivation
+/// slip into an already-listed file). A NEW file, or a NEW site in a listed
+/// file, fails
 /// the build and must either route through the owner
 /// (<c>VariantDomains.DomainOf</c> / <c>VariantDomains.BuildIndex</c>) or be
 /// allow-listed here with a reason a reviewer can check.</para>
@@ -78,10 +78,7 @@ public class VariantOwnershipRatchetTests
     /// <c>.Variants</c> sites each currently contains — every file matching
     /// the signature is listed and classified, <b>including</b> the ones that
     /// also route through the owner: a correct owner call at one site must not
-    /// exempt an unrelated raw read elsewhere in the same file (Codex review,
-    /// PR #623 — pre-index `TransitionAnalyzer` used the effective helper in
-    /// one method while `VariantPayloadFields` returned raw
-    /// <c>error.Variants</c>, which was precisely #613's latent column). The
+    /// exempt an unrelated raw read elsewhere in the same file. The
     /// count is of ALL
     /// <c>.Variants</c> reads in the file (union and error alike): mixed files
     /// carry both, and a coarser count that still moves on every added or
@@ -157,7 +154,7 @@ public class VariantOwnershipRatchetTests
         };
 
     // Cached: both facts scan the same tree, and the read-everything pass is
-    // the expensive half of the ratchet (Copilot review, PR #623).
+    // the expensive half of the ratchet.
     private static readonly Lazy<IReadOnlyList<(string RelativePath, string Content)>> ScannedFiles =
         new(() =>
         {
@@ -188,7 +185,7 @@ public class VariantOwnershipRatchetTests
     public void VariantIndexBuilders_AreExactlyTheAllowListedSites()
     {
         // Whitespace-tolerant so a line break or space inside the call cannot
-        // slip a new index builder past the gate (Copilot review, PR #623).
+        // slip a new index builder past the gate.
         var actual = CountMatches(@"OfType\s*<\s*(UnionDecl|ErrorDecl)\s*>", requireErrorDecl: false);
 
         AssertRatchet(actual, AllowedIndexBuilders, "builds a variant index by enumerating declarations",
@@ -198,8 +195,8 @@ public class VariantOwnershipRatchetTests
 
     /// <summary>
     /// Generated dogfooded-union backing types whose <c>X.Variants.Y</c>
-    /// accesses are emitted-vocabulary usage, not AST variant reads (Codex
-    /// review, PR #623, rounds 10-11). The census is repo-wide
+    /// accesses are emitted-vocabulary usage, not AST variant reads. The
+    /// census is repo-wide
     /// (<c>\b[A-Za-z]+\.Variants\.</c> over the scanned projects); a NEW
     /// container that appears here first shows up as a count bump to classify
     /// deliberately, which fails closed.
@@ -231,9 +228,8 @@ public class VariantOwnershipRatchetTests
             if (requireErrorDecl && !content.Contains("ErrorDecl", StringComparison.Ordinal))
                 continue;
             // Comment lines don't access anything — counting them would let
-            // deleting a doc mention offset a newly added real read (Codex
-            // review, PR #623: DocumentSymbolHandler counted 10 noise matches
-            // against 2 real reads). Inline trailing comments still count —
+            // deleting a doc mention offset a newly added real read. Inline
+            // trailing comments still count —
             // rare, and over-counting fails closed.
             var code = string.Join("\n",
                 content.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));

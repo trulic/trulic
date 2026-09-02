@@ -17,7 +17,7 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   guard falls through to the next arm (deliverable 1);</item>
 ///   <item>the statically-dead arms the analyzer warns on (TRULIC2049
 ///   wildcard-shadowed, TRULIC2086 variant-duplicate) still emit <b>compilable</b>
-///   C# — previously they lowered to a duplicate/subsumed <c>switch</c> arm the
+///   C# — a duplicate/subsumed <c>switch</c> arm is one the
 ///   host rejects with CS8510 (deliverables 3 &amp; 4).</item>
 /// </list>
 /// </summary>
@@ -103,9 +103,9 @@ public class MatchGuardSemanticsE2ETests
     [Fact]
     public void DuplicateVariantArm_WarnsButEmitsCompilableCode()
     {
-        // The duplicate `Active` arm warns TRULIC2086; before the fix the emitted
-        // switch carried two `Status.Variants.Active` arms and Roslyn rejected the
-        // second (CS8510). CompileToAssembly proves it now compiles.
+        // The duplicate `Active` arm warns TRULIC2086; an emitted switch
+        // carrying two `Status.Variants.Active` arms has Roslyn reject the
+        // second (CS8510). CompileToAssembly proves it compiles.
         var module = TrulicParser.Parse("""
             module Test.Dup
             union Status { Draft, Active }

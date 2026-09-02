@@ -114,7 +114,7 @@ namespace
     [Fact]
     public void NamespaceBeforeModule_FailsWithModuleGuidance()
     {
-        // `namespace` is now an ordinary identifier, so it fails the module
+        // `namespace` is an ordinary identifier, so it fails the module
         // header with migration guidance.
         var diagnostics = AssertParseFailureWithDiagnostics(@"
 namespace Acme
@@ -1586,9 +1586,9 @@ module Test.Orders
     // #495: a transition arrow's `with { … }` is the transition's own clause,
     // parsed by the transition-arrow production — not an expression `with`-suffix
     // folded into the target. A same-line `with` is therefore THE (single)
-    // with-clause; a second `with` is a syntax error. Before the fix the first
-    // `with` was swallowed into the target as a WithExpr, so a second one parsed
-    // as the transition clause and the double form was silently accepted.
+    // with-clause; a second `with` is a syntax error. If the first `with`
+    // were swallowed into the target as a WithExpr, a second one would parse
+    // as the transition clause and the double form would be silently accepted.
     // =========================================================================
 
     [Fact]
@@ -1799,9 +1799,8 @@ module Test.Orders
     public void ConstructBlock_MixingMapEntriesWithFields_Fails()
     {
         // A block is a map literal or a constructor, never both. Reaching
-        // codegen the mix crashed the compiler: the emitter took the map path
-        // from the first entry, then read a null key off the named field
-        // (#769 review).
+        // codegen the mix would crash the compiler: the emitter takes the map
+        // path from the first entry, then reads a null key off the named field.
         AssertParseFailure("""
             module Test.Mixed
 

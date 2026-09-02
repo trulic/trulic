@@ -10,13 +10,13 @@ using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// #592 review round 21 — the module shape in which "resolve the rest of the
-/// chain in the CONSUMER's table" reaches a DIFFERENT union of the same name,
-/// and what that shape does downstream.
+/// The module shape in which "resolve the rest of the chain in the CONSUMER's
+/// table" reaches a DIFFERENT union of the same name, and what that shape does
+/// downstream.
 /// <para>
-/// It was argued the shape could not exist, because the spellings that make two
-/// same-named unions visible at once are refused by <c>SymbolTable</c>
-/// (TRULIC2003 / TRULIC2082). Measured, it exists with no collision at all:
+/// The spellings that make two same-named unions visible at once are refused by
+/// <c>SymbolTable</c> (TRULIC2003 / TRULIC2082), yet the shape exists with no
+/// collision at all:
 /// <c>AddImportedTypes</c> registers only the source module's OWN declarations,
 /// so <c>P.Chain</c>'s selective <c>import P.Base { Status }</c> is not
 /// re-exported. The consumer's unfiltered <c>import P.Chain</c> brings the
@@ -24,25 +24,25 @@ namespace Trulic.Compiler.Tests.E2E;
 /// an unrelated module — one union visible, one hidden, nothing to collide.
 /// </para>
 /// <para>
-/// The exhaustiveness fallback used to read the visible union instead of the
-/// hidden one, and both faces were live at 2, 32, 33 and 64 hops: a MISSED
+/// The exhaustiveness fallback must read the hidden union, not the visible one.
+/// Reading the visible one has two faces at every chain length: a MISSED
 /// TRULIC2097, and — with the visible union the wider of the two — a FALSE,
 /// non-overridable refusal of the legal program below.
 /// <c>AliasChainDepthAgreementTests</c> pins both directions at the analyzer.
 /// </para>
 /// <para>
 /// WHAT THIS SUITE ADDS, and it is a decline rather than a round-trip: the
-/// shape ANALYSES clean and does not EMIT, for a reason that is neither this
-/// fix nor the same-named union. The consumer cannot spell the hidden union, so
+/// shape ANALYSES clean and does not EMIT, for a reason that is not the
+/// same-named union. The consumer cannot spell the hidden union, so
 /// no <c>using</c> for its module is written, and the emitter names a variant
 /// pattern <c>Union.Variants.Variant</c> with no module qualification. The
 /// control below removes <c>P.Other</c> entirely and the emit fails just as
 /// hard, in the other direction — so the same-named union changes WHICH C#
-/// error, never whether there is one. That is the pre-existing family
+/// error, never whether there is one. That is the family
 /// <c>ForeignModulePrefixE2ETests</c> and probes <c>592-foreign-module-qualifier</c>
-/// / <c>592-prefix-owner-pair</c> already hold, filed here as
+/// / <c>592-prefix-owner-pair</c> hold, filed as
 /// <c>probes/644-hidden-base-same-named-union</c> rather than absorbed — a
-/// new FACE of #644, not a new issue.
+/// FACE of #644, not a separate issue.
 /// </para>
 /// <para>
 /// STATED SO NOBODY RELIES ON IT WRONGLY: reverting the fallback's scope
@@ -55,8 +55,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// the executing twin below.
 /// </para>
 /// <para>
-/// So the divergence this round fixed is a <c>compile check</c> defect over
-/// programs that do not yet emit — which is worth fixing precisely because
+/// So the divergence is a <c>compile check</c> defect over programs that do
+/// not yet emit — which matters precisely because
 /// <c>compile check</c> is its own gate and TRULIC2097 is non-overridable: a
 /// false one is a refusal with no escape, where the Roslyn error at least names
 /// a type. The executing half of the claim is the last test here, on the same
@@ -114,9 +114,9 @@ public class HiddenBaseUnionChainE2ETests
         """;
 
     /// <summary>A guarded arm, then unguarded arms covering every variant of
-    /// the union <c>SA</c> renames. Legal — and refused before round 21, under
-    /// TRULIC2097, because <c>P.Other.Status</c> has an <c>Archived</c> the
-    /// subject cannot hold.</summary>
+    /// the union <c>SA</c> renames. Legal; a fallback reading the visible
+    /// <c>P.Other.Status</c> refuses it under TRULIC2097, because that union has
+    /// an <c>Archived</c> the subject cannot hold.</summary>
     private static string AppModule(bool withSameNamedUnion) =>
         "module P.App\n"
         + "import P.Chain\n"

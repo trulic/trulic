@@ -43,7 +43,7 @@ public class ExamplesCorpusTests
         Assert.True(notVerified.Count == 0,
             $"examples/ corpus produced {notVerified.Count} failed/unverified result(s):\n  " + string.Join("\n  ", notVerified));
 
-        // #394: the corpus contains a real decision table — Core.trulic's
+        // The corpus contains a real decision table — Core.trulic's
         // `ShippingFee` (a String `ZipCode` + Money column with a `(_, _)`
         // catch-all, 4 rows). Scope the table-VC assertion to THAT target so a
         // future example adding another table doesn't break this, and pin exact
@@ -52,7 +52,7 @@ public class ExamplesCorpusTests
         // handling). Its per-row REACHABILITY Refuses: the `ZipCode` alias carries
         // a `value.length == 5` refinement the string-id hybrid cannot model, so
         // the discharge refuses rather than silently discharge over an unencodable
-        // check (#394 review). Both are non-error states (Refused is
+        // check. Both are non-error states (Refused is
         // warning-level), so the corpus still verifies without errors.
         const string shippingFee = "Examples.Core.ShippingFee";
         var shippingCoverage = run.Results

@@ -23,9 +23,7 @@ public static class DiagnosticCodes
     /// <summary>
     /// An identifier begins with a double underscore (<c>__foo</c>). A single
     /// leading underscore names a binding (<c>_foo</c>) and a lone <c>_</c> is
-    /// the wildcard, but <c>__</c>-prefixed names are reserved and previously
-    /// split into a stray wildcard plus an identifier, producing a baffling
-    /// downstream error (#483).
+    /// the wildcard, but <c>__</c>-prefixed names are reserved.
     /// </summary>
     public const string DoubleUnderscoreIdentifier = "TRULIC1008";
 
@@ -753,7 +751,7 @@ public static class DiagnosticCodes
     /// identity is decidable, so this is reported with certainty and codegen
     /// drops the dead arm rather than emitting the C# duplicate the host rejects.
     /// A warning (the reachability tier, matching the "no dead members"
-    /// philosophy) and the one deliberately overridable band-2 code #377 adds:
+    /// philosophy) and a deliberately overridable band-2 code:
     /// strict teams escalate it to an error via <c>trulic.json</c> (the #396
     /// severity mechanism). Guarded duplicates are exempt — a guarded arm never
     /// subsumes, so two arms on the same variant with distinct guards are not
@@ -996,7 +994,7 @@ public static class DiagnosticCodes
     /// emitter coerces to the declared element type. An error
     /// union's variant in a plain-union position is the same refusal. A variant
     /// value only fits its own union — the program cannot build — but the
-    /// mismatch previously passed <c>compile check</c> and surfaced as a raw
+    /// mismatch would otherwise surface as a raw
     /// Roslyn CS0029/CS1503 over generated C# the author never wrote. Reported
     /// here instead, naming the variant, the union it belongs to, and the
     /// required union — the same shape <see cref="ClosedRejectionSetViolation"/>

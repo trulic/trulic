@@ -564,7 +564,7 @@ public class DocumentationGenerationTests
     [Fact]
     public void CleanupStale_LeavesUserAuthoredFilesUntouched()
     {
-        // The critical property flagged by review: a hand-authored README.md
+        // The critical property: a hand-authored README.md
         // (or any other file the user drops into the output directory) must
         // never be deleted, even though it shares the `.md` extension with
         // generated output. The manifest is the single source of truth for

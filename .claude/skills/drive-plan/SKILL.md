@@ -41,11 +41,15 @@ Everything below serves these. If you're ever unsure, fall back to them.
    publishing, pushes fix CI and nothing else; you request no further
    review rounds. The **preflight** (below) is where convergence is
    verified rather than assumed. Skipping it once poisons the whole run.
-2. **Every change is test-first.** A failing test that reproduces the
-   problem, then the fix, then green. Red-before-green proves the test
-   catches the bug; for refactors, the existing tests passing
-   byte-identically proves behavior didn't move. An agent that can't make a
-   test go red reports "already fixed" honestly, never fabricates one.
+2. **Every change is test-first, and ships more than code.** A
+   failing test that reproduces the problem, then the fix, then green.
+   Red-before-green proves the test catches the bug; for refactors, the
+   existing tests passing byte-identically proves behavior didn't move. An
+   agent that can't make a test go red reports "already fixed" honestly,
+   never fabricates one. Every item also ships two deliverables of its
+   own, judged at the merge button (§4): the documentation for the
+   behavior it built, and the answer to whether the mutation catalog
+   should learn to perturb it.
 3. **When the plan runs out of answers, stop and ask the owner.** Three
    forms, all absolute:
    - An item carrying an open question or an unmade decision is never
@@ -207,7 +211,7 @@ never enters your context:
 
 The gate ran the rounds; the preflight verifies, at the merge button, that
 nothing slipped. Derive it from the PR and the brief each time, never from
-a remembered case list. Three passes, minimal-field fetches:
+a remembered case list. Five passes, minimal-field fetches:
 
 - **Reviews**: the builder self-certified, so verify gate.md's self-check
   actually held at the **publish head**: every owed source (bots,
@@ -220,13 +224,27 @@ a remembered case list. Three passes, minimal-field fetches:
   one you accept as a stated scope decision (builders propose residuals,
   never grant them; a scope drop goes to the owner). `Closes` lines match
   the item's tracker line.
+- **Docs**: the PR documents the behavior it built. From the builder's
+  `docs:` line, verify each numbered requirement's user-visible behavior
+  is described where a reader looks for it (the surfaces the brief's DOCS
+  step names), and that a fix which corrected a design statement swept
+  every surface restating it (`AGENTS.md`). Open one and read it. A
+  requirement whose only doc is the regenerated `docs/generated/` output
+  is undocumented: that output describes the source, not the feature.
+- **Mutation catalog**: the PR says whether `compile mutate` should learn
+  to perturb what it built. Verify the builder's `mutation-catalog:` line
+  answers one of three — the catalog gained an op, the new form is
+  allow-listed with a written reason, or the change adds no perturbable
+  logic form. An allow-list entry written instead of an op is an owner
+  question rather than a merge: both spellings turn the convergence gate
+  green, and only one leaves the logic reachable.
 - **Platform**: checks green on the current head; head contains the
   current base tip (base moved: update the branch and wait for green, a
   CI-scope push, not a new round); published and mergeable-clean. Every
   post-publish commit is a CI fix; one that changed behavior beyond its
   failing check stops the merge and goes to the owner.
 
-All three hold: squash-merge, retire the builder, post the retro. Any
+All five hold: squash-merge, retire the builder, post the retro. Any
 fail: back through the builder with the specific gap; a preflight failure
 is a gate bug worth a `retro:` line.
 

@@ -93,22 +93,20 @@ public static class ManifestEmitter
         IReadOnlyDictionary<string, ulong>? precomputedTargetHashes = null,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null)
     {
-        // The rewrite scope is the IMPORT CLOSURE, not this module alone
-        // (#638 review G1). Every other index below is already built from
-        // `importedModules`; the rewrite was the one that was not, and it is
-        // where two of the emitted verify rows' answers are computed — the
-        // Boolean-subject annotation (through the visible-alias index) and
-        // variant pattern qualification (through `_unionVariants`). Starved of
-        // the closure, a row matching an imported Boolean alias got the
-        // fallback #602 removes (CS9135/CS8510) and a row matching an imported
-        // union emitted bare patterns (CS0103) — both on programs
-        // `compile check` accepts.
+        // The rewrite scope is the IMPORT CLOSURE, not this module alone.
+        // Every other index below is built from `importedModules`, and the
+        // rewrite is where two of the emitted verify rows' answers are
+        // computed — the Boolean-subject annotation (through the visible-alias
+        // index) and variant pattern qualification (through `_unionVariants`).
+        // Starved of the closure, a row matching an imported Boolean alias
+        // reaches CS9135/CS8510 and a row matching an imported union emits
+        // bare patterns (CS0103) — both on programs `compile check` accepts.
         //
         // `module` is prepended when absent so the scope always contains the
         // module being rewritten: `BuildCalleeEmits` keys by declaring module,
         // and a set without this one leaves its own functions unanswered. When
-        // there are no imports the scope is null, which is exactly today's
-        // single-module behaviour — snapshot output is unchanged there.
+        // there are no imports the scope is null, which is the single-module
+        // behaviour.
         var rewriteScope = importedModules.Count == 0
             ? null
             : importedModules.Any(m => ReferenceEquals(m, module))
@@ -116,7 +114,7 @@ public static class ManifestEmitter
                 : [module, .. importedModules];
         // One lookup over the rewrite scope, shared by the rewrite, the
         // qualifier registry, the callee-parameter registry and the emit
-        // inference below (#602 review round 28).
+        // inference below.
         var importLookup = rewriteScope is null
             ? null
             : CSharpEmitter.BuildModuleLookup(rewriteScope);
@@ -193,7 +191,7 @@ public static class ManifestEmitter
         //
         // Through `VisibleDeclarations` — the one visibility walk behind the
         // field index, the alias scope and the imported-function index — and
-        // NOT over the whole project (#638 review G3). A project-wide
+        // NOT over the whole project. A project-wide
         // first-wins map by simple name answers for a declaration this module
         // cannot even call: two same-named functions in modules that are never
         // co-imported never collide and so never trip TRULIC2003, and the
@@ -759,10 +757,9 @@ public static class ManifestEmitter
                     var cmpType = castType ?? "object?";
                     // Render the expected value in the `expected` slot (mirroring
                     // the top-level result equality check); the field path is the
-                    // location, carried in the message arg — previously the path
-                    // was mis-placed as the expected value, so a failing row showed
-                    // `expected=events[0].Id` instead of the value the row asked
-                    // for (#501). `expectedFieldCode` is a value expression, so it
+                    // location, carried in the message arg, so a failing row shows
+                    // the value the row asked for rather than `expected=events[0].Id`.
+                    // `expectedFieldCode` is a value expression, so it
                     // renders through the same TrulicRender.Describe path as actual.
                     sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
                     sb.AppendLine("                    {");
@@ -937,7 +934,7 @@ public static class ManifestEmitter
     {
         "Moment" => "ctx.Now",
         "CauseId" => "ctx.CauseId",
-        // Seed withdrawn (ADR-0017); no longer a forwardable capability.
+        // Seed is withdrawn (ADR-0017) and is not a forwardable capability.
         _ => null,
     };
 
@@ -1486,9 +1483,8 @@ public static class ManifestEmitter
     /// local-function sets, so a lambda parameter or match-arm/table-row
     /// binding referenced in the body resolves to the local rather than being
     /// rooted at the subject — or, for a binding named like a sibling
-    /// function, silently re-bound to the emitted functions class (#663
-    /// review; the #616 failure mode). Returns the context unchanged when
-    /// nothing collides.
+    /// function, silently re-bound to the emitted functions class. Returns
+    /// the context unchanged when nothing collides.
     /// </summary>
     private static PredicateRewrite ShadowBindings(PredicateRewrite ctx, IEnumerable<string> boundNames)
     {

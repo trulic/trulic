@@ -451,7 +451,7 @@ public class LiveVerificationCoordinatorTests
     [Fact]
     public async Task ExtraDiagnosticsForFile_WhenTheClosureIsIncompleteTwoLevelsDown_Declines()
     {
-        // #602 review round 6. The closure predicate has to be TRANSITIVE. Here
+        // The closure predicate has to be TRANSITIVE. Here
         // the edited file's direct import IS open, so a one-level predicate
         // says "resolvable" — but that import is itself missing one, so the
         // rewrite stops mid-chain and the requirement is again computed over
@@ -501,13 +501,13 @@ public class LiveVerificationCoordinatorTests
     [Fact]
     public async Task ExtraDiagnosticsForFile_ImportedBooleanAlias_AgreesWithTheCli()
     {
-        // #602 review round 5. The editor and the CLI must agree about a given
-        // file. This module's match subject is an IMPORTED alias over Boolean,
-        // so `true`/`false` close it and the emitter drops the guarded arms
-        // after them — the CLI verifies it clean on four rows. The coordinator
-        // used to hand the trace checker THIS DOCUMENT ALONE, which cannot
-        // resolve the import, so the requirement counted every arm and the
-        // editor showed an unsatisfiable TRULIC3005 no extra row could clear.
+        // The editor and the CLI must agree about a given file. This module's
+        // match subject is an IMPORTED alias over Boolean, so `true`/`false`
+        // close it and the emitter drops the guarded arms after them — the CLI
+        // verifies it clean on four rows. Handing the trace checker THIS
+        // DOCUMENT ALONE cannot resolve the import, so the requirement counts
+        // every arm and the editor shows an unsatisfiable TRULIC3005 no extra
+        // row could clear.
         //
         // NOTE: this assertion alone cannot separate "resolved" from
         // "declined" — the StillReportsARealShortfall test below is the half

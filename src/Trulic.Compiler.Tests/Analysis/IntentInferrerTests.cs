@@ -154,10 +154,8 @@ public class IntentInferrerTests
 
         // The `import` is load-bearing, not decoration. Without it this fixture
         // is a program the pipeline REJECTS — `compile check` reports TRULIC2002
-        // "Function 'LogAudit' is not defined" — so the version that omitted it
-        // was asserting cross-module inference on something that could never be
-        // emitted, and the behaviour it pinned was the visibility-blind lookup
-        // fixed in #602 review round 23.
+        // "Function 'LogAudit' is not defined" — so omitting it would assert
+        // cross-module inference on something that can never be emitted.
         var appModule = ParseModule("""
             module App.Core
 
@@ -176,11 +174,10 @@ public class IntentInferrerTests
 
     /// <summary>
     /// The negative twin: a module the caller does NOT import cannot contribute
-    /// an emit edge, however its functions are named. Keyed by simple name, the
-    /// callee index made an unrelated `LogAudit` anywhere in the project claim
-    /// every same-named call — measured at the merge base as an emitted
-    /// signature changing from `String` to `DomainOutcome&lt;String&gt;`
-    /// (#602 review round 23).
+    /// an emit edge, however its functions are named. A callee index keyed by
+    /// simple name would let an unrelated `LogAudit` anywhere in the project
+    /// claim every same-named call, changing an emitted signature from
+    /// `String` to `DomainOutcome&lt;String&gt;`.
     /// </summary>
     [Fact]
     public void UnimportedModule_ContributesNoEmitEdge()
@@ -218,7 +215,7 @@ public class IntentInferrerTests
     /// A payload variant construction shares its syntax with a qualified call
     /// (<c>Status.Ready(1)</c> vs <c>Shared.Ready(1)</c>) and calls nothing, so
     /// it must yield no edge even when a visible function shares the final
-    /// segment (#602 review round 23).
+    /// segment.
     /// </summary>
     [Fact]
     public void VariantConstruction_IsNotACallEdge()
@@ -257,14 +254,12 @@ public class IntentInferrerTests
     /// <summary>
     /// The same rule at qualifier DEPTH 2. `App.Status.Ready(n)` qualifies the
     /// domain with the module's own name — legal, and the domain is then named
-    /// by the segment BEFORE the variant, not the first one. Round 23 read
-    /// `Parts[0]`, found the qualifier, and reported a call edge (#602 review
-    /// round 24).
+    /// by the segment BEFORE the variant, not the first one. Reading
+    /// `Parts[0]` finds the qualifier and reports a call edge.
     /// <para>
     /// The collider is VISIBLE here on purpose: with an out-of-scope collider
-    /// the visibility fix alone makes the cell pass, which is why round 24's
-    /// first mutation run showed this rule as inert. The mutation was measuring
-    /// the suite, not the code.
+    /// the visibility rule alone makes the cell pass, and a mutation run would
+    /// show this rule as inert, measuring the suite rather than the code.
     /// </para>
     /// </summary>
     [Fact]
@@ -301,9 +296,9 @@ public class IntentInferrerTests
 
     /// <summary>
     /// A binding in ANOTHER declaration must not decide whether a dotted target
-    /// here is a construction (#602 review round 25). `BoundNames.OfModule` is
+    /// here is a construction. `BoundNames.OfModule` is
     /// the module-wide over-approximation, so a shape field named `App`, in
-    /// module `App`, made `App.Status.Ready(n)` inside an unrelated function
+    /// module `App`, makes `App.Status.Ready(n)` inside an unrelated function
     /// look like a member path — and the decline branch REPORTS A CALL EDGE,
     /// which is a claim rather than an absence.
     /// </summary>

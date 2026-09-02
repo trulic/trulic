@@ -222,25 +222,20 @@ internal sealed record OutsideScope(string Why, string[] Gates);
 /// </para>
 /// <para>
 /// <b>A sweep that returns no survivors is worth what its calibration is
-/// worth, and the calibration names its controls.</b> Each scan was run first
-/// over rows an earlier sweep had already moved on the same criterion and kept
-/// only if it flagged them: <see cref="BoundaryParserEquivalenceTests"/>,
+/// worth, and the calibration names its controls.</b> Each scan is calibrated
+/// over rows already moved on the same criterion and kept only if it flags
+/// them: <see cref="BoundaryParserEquivalenceTests"/>,
 /// <see cref="DurationEmitRuleTests"/>, <see cref="HostInstantEmitRuleTests"/>
 /// and <see cref="QualifiedHeadSilenceE2ETests"/> for the hand-kept-set
 /// criterion, and <see cref="IndexRegistryConvergenceTests"/> for the axis
-/// criterion. Two scans failed their controls and were rewritten rather than
-/// reported. One flagged none of those four and answered "no survivors". The
-/// other read a held name OCCURRING BESIDE an owner as a crossing, which passes
-/// <see cref="HarnessAltitudeAuditTests"/> — the row that criterion exists to
-/// find, and the row it then found once the reading asked whether the owner
-/// supplies the population or only answers about members already listed.
+/// criterion. A scan that reads a held name OCCURRING BESIDE an owner as a
+/// crossing passes <see cref="HarnessAltitudeAuditTests"/> — the row that
+/// criterion exists to find — so the reading asks whether the owner supplies
+/// the population or only answers about members already listed.
 /// </para>
 /// <para>
 /// <b>What holds a row, and what a wrong row looks like.</b> A state is a
-/// person's reading, and this table once said that nothing could re-take one.
-/// That was false, and it was false in the direction that cost: it described
-/// the whole judgement as unreachable when only part of it is, so nobody
-/// looked for the reachable part. Part of it is derived now. A row graded
+/// person's reading, and part of it is derived. A row graded
 /// <see cref="GateProvenance.Derived"/> or <see cref="GateProvenance.Closed"/>
 /// names its owner as a REFERENCE rather than in prose;
 /// <see cref="GateProvenanceAuditTests.EveryRowClaimingAnOwner_NamesOneThatResolves"/>
@@ -251,14 +246,14 @@ internal sealed record OutsideScope(string Why, string[] Gates);
 /// executed against this table's own rows.
 /// </para>
 /// <para>
-/// A wrong row is therefore a narrower thing than it was, and it is worth
+/// A wrong row is therefore a narrow thing, and it is worth
 /// saying what one looks like. It is a row whose owner resolves, whose members
 /// are each covered, and whose covering names still do not answer the claim the
-/// class makes — a real owner asked the wrong question. What that no longer
-/// covers is the shape that shipped here: a row graded <c>Closed</c> over a
-/// policy the class handed its own names to, and a row graded <c>Derived</c>
-/// over a walk narrowed by an extension list the class wrote down, each of
-/// which read exactly like a row crossing a real owner.
+/// class makes — a real owner asked the wrong question. What that excludes: a
+/// row graded <c>Closed</c> over a policy the class handed its own names to,
+/// and a row graded <c>Derived</c> over a walk narrowed by an extension list
+/// the class wrote down, each of which reads exactly like a row crossing a
+/// real owner.
 /// </para>
 /// <para>
 /// The wider hole is the state that claims no owner, and it is a row WRITTEN
@@ -800,9 +795,9 @@ internal static class GateProvenanceAudit
                 Owner.Filling("patterns/")),
             ["ProbeCorpusTests"] = new(
                 Derived, "Probe_MatchesCommittedClassification",
-                "the probes are read from probes/ and each is classified against its committed "
-                + "expected.txt in both directions",
-                Owner.Filling("probes/")),
+                "the probes are read from src/Trulic.Compiler.Tests.E2E/probes/ and each is "
+                + "classified against its committed expected.txt in both directions",
+                Owner.Filling("src/Trulic.Compiler.Tests.E2E/probes/")),
             ["ProjectionHandlerPatternE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over one snapshot fixture"),

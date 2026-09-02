@@ -10,18 +10,18 @@ using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// The #593 import-qualifier strip inside an <c>example</c> block — the third
-/// and widest position the #616 review's defect reached.
+/// The #593 import-qualifier strip inside an <c>example</c> block — the widest
+/// position a binder can shadow a qualifier from.
 /// <para>
 /// <c>ParseExampleBlock</c> parses each value with the ordinary field-assignment
 /// production, so an example value is an ARBITRARY expression and may bind names
 /// (a <c>match</c> arm, a <c>table</c> row, a lambda). <c>ShapeEmitter</c> and
 /// <c>EntityEmitter</c> lower every one of them through the same
-/// <c>ExpressionEmitter.EmitCoerced</c> as a function body. When the binder's
-/// root enumeration stopped at executable code plus specification blocks, an
-/// example's arm binder was invisible to <c>BoundNames</c>, the emitter
-/// registered the colliding spelling as an import qualifier, and the member path
-/// rooted at the binder lost its head.
+/// <c>ExpressionEmitter.EmitCoerced</c> as a function body. A binder root
+/// enumeration that stops at executable code plus specification blocks leaves
+/// an example's arm binder invisible to <c>BoundNames</c>; the emitter then
+/// registers the colliding spelling as an import qualifier, and the member path
+/// rooted at the binder loses its head.
 /// </para>
 /// <para>
 /// Both polarities are pinned, because only one of them is detectable by

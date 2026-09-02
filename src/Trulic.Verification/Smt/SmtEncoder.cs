@@ -510,9 +510,8 @@ internal sealed class SmtEncoder : IDisposable
             VerificationFailureReason.DefectFreedomUnproven);
 
     // Build the Failed result from a SAT model: name the disproven assertion
-    // row (#482 — a conjoined multi-row goal previously reported neither which
-    // row failed nor where it is) and attach the structured counter-example so
-    // WitnessPrettyPrinter renders it on the LSP / CLI surfaces.
+    // row and attach the structured counter-example so WitnessPrettyPrinter
+    // renders it on the LSP / CLI surfaces.
     private static DischargeResult BuildFailure(Model model, IReadOnlyList<BoolExpr> goals, ProofBlock proof)
     {
         var bindings = ExtractBindings(model);

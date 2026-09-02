@@ -131,9 +131,8 @@ internal static class SmtTypeMapping
     {
         // Ticks from the epoch, at offset zero.
         //
-        // `System.DateTime` spans the same tick count, and an earlier revision
-        // gave `DateTime` this row for that reason. The count is not the value:
-        // C# converts a `System.DateTime` to a `DateTimeOffset` by reading
+        // `System.DateTime` spans the same tick count, but the count is not the
+        // value: C# converts a `System.DateTime` to a `DateTimeOffset` by reading
         // `TimeZoneInfo.Local`, which shifts the ticks and throws at the top of
         // the range. So `DateTime` carries no row here, and `SortFamily` keeps
         // the whole name off the Int sort (#831).

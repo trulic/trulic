@@ -401,11 +401,9 @@ public class SmtExprEncoderTests
     [Fact]
     public void Literal_StringWithNoDeclaredType_ThrowsEncoderRefusal()
     {
-        // The comment here used to say "a deliberate Refused signal" beside an
-        // assertion that the encoder threw the UNKNOWN exception, which reports
-        // undischarged and fails the build. #828 made the two agree: a `String`
-        // is an uninterpreted sort with no term naming one element, and that is
-        // an encoder gap, so it refuses.
+        // A `String` is an uninterpreted sort with no term naming one element,
+        // and that is an encoder gap, so it refuses rather than throwing the
+        // UNKNOWN exception, which reports undischarged and fails the build.
         var (ctx, enc, _) = New();
         var strLit = new LiteralExpr(LiteralKind.String, "hi", Loc);
         Assert.Throws<EncoderRefusalException>(

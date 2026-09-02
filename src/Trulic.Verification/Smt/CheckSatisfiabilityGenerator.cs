@@ -229,9 +229,9 @@ internal static class CheckSatisfiabilityGenerator
     // UNGUARDED on the async discharge lane (DischargeRequestedModuleVcs →
     // CollectSubjects), so a throw would crash the cycle instead of degrading
     // gracefully. Treat it as the conservative uninterpreted → Background case so
-    // the subject still enumerates (#311 review). An unresolved-but-non-null name
-    // needs no special case: ResolveBaseTypeName returns it unchanged and the
-    // policy already classifies it uninterpreted.
+    // the subject still enumerates. An unresolved-but-non-null name needs no
+    // special case: ResolveBaseTypeName returns it unchanged and the policy
+    // already classifies it uninterpreted.
     private static bool IsUninterpretedBaseSort(ModuleAnalysis analysis, string? typeName)
     {
         if (string.IsNullOrEmpty(typeName)) return true;
@@ -328,7 +328,7 @@ internal static class CheckSatisfiabilityGenerator
     // Both error paths carry the subject's enumerated tier, not a hardcoded
     // Fast: a Background-enumerated subject (uninterpreted base sort) that
     // refuses or throws must still report Background, or the descriptor and the
-    // discharged row disagree on tier (#311 review).
+    // discharged row disagree on tier.
     private static VerificationResult RefusedResult(
         ModuleVcSubject subject, string detail, VerificationFailureReason reason)
         => new(

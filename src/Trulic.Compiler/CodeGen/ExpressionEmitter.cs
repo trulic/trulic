@@ -492,12 +492,12 @@ public static class ExpressionEmitter
     /// into.</para>
     /// <para>
     /// <b>No element repeats.</b> Bounding the walk is not enough: a hop is
-    /// appended before the guard sees it, so a cycle used to END on the repeat
+    /// appended before the guard sees it, so a cycle would END on the repeat
     /// — <c>[A, B, A]</c> — and the terminal is precisely what
     /// <see cref="EmitCoerced"/> RECURSES on. A bounded walk feeding an
     /// unbounded recursion is a StackOverflowException, which .NET makes
-    /// uncatchable, so a cyclic alias killed the source generator, the CLI or
-    /// the language server outright. The repeat is dropped instead: what a
+    /// uncatchable, so a cyclic alias would kill the source generator, the CLI
+    /// or the language server outright. The repeat is dropped instead: what a
     /// cycle has is no terminal, and the honest chain is the prefix before it.
     /// </para>
     /// </summary>
@@ -596,9 +596,8 @@ public static class ExpressionEmitter
     /// alone is a C# call with too few arguments — CS7036 on a program the
     /// analyzer accepts (#655).
     /// <para>
-    /// Scoped to what the emitting module can SEE, not to the project: a
-    /// name-keyed index ORed across every module is what #602 review round 26
-    /// removed from the callee-emits map. Two same-named functions both visible
+    /// Scoped to what the emitting module can SEE, not to the project. Two
+    /// same-named functions both visible
     /// is rejected as ambiguous (TRULIC2003) before emit, so a first-wins map
     /// over one module's visible scope answers for the declaration the call
     /// actually resolves to.
@@ -1060,7 +1059,7 @@ public static class ExpressionEmitter
     /// <summary>
     /// Per-emit counter giving each <c>.head()</c>/<c>.firstOrNone()</c> lowering
     /// a unique <c>__seqN</c> pattern variable. Two such calls in one statement
-    /// previously shared the fixed name <c>__seq</c> and collided (CS0128, #465).
+    /// sharing a fixed name collide (CS0128).
     /// Monotonic within one emit so the names stay unique across nested bodies;
     /// reset at each emit entry (CSharpEmitter / ManifestEmitter) so output is
     /// deterministic regardless of what ran earlier on the thread.
@@ -1232,8 +1231,8 @@ public static class ExpressionEmitter
         MemberAccessExpr component when TemporalShapeOf(component, 0) is { } shape
             => FormatTemporal(shape, Emit(component.Object)),
         MemberAccessExpr { MemberName: "length" } ma => $"TrulicString.Length({Emit(ma.Object)})",
-        // `.text` is the EXPLICIT invariant rendering (#724) — the replacement
-        // for the implicit `ToString()` that `String + T` used to emit. Like
+        // `.text` is the EXPLICIT invariant rendering (#724); `String + T`
+        // emits no implicit `ToString()`. Like
         // `.length` it is a compiler-known projection, not a host member: a
         // passthrough would emit `x.text` and reach CS1061, and on a mapped host
         // type it would be untyped passthrough (#739). One runtime owner, so a
@@ -1274,10 +1273,10 @@ public static class ExpressionEmitter
         ItExpr => throw new InvalidOperationException(
             "ExpressionEmitter reached a raw `it` subject keyword; verify rows must be lowered "
             + "via SubjectApplicationLowerer before emission."),
-        // Fail closed (#340): a node that is not expression-emittable used to
-        // render as `/* unsupported expr: X */` — uncompilable C# that surfaced
-        // only when the generated code was compiled. Throwing here turns that
-        // silent leak into a loud codegen failure. Reaching it on user input is
+        // Fail closed: a node that is not expression-emittable must not
+        // render as `/* unsupported expr: X */` — uncompilable C# that surfaces
+        // only when the generated code is compiled. Throwing here makes that
+        // a loud codegen failure. Reaching it on user input is
         // a compiler bug: the analyzer (TRULIC2050) rejects non-expression
         // constructs in expression position first, via the same CanEmit gate.
         _ => throw new InvalidOperationException(
@@ -2232,8 +2231,7 @@ public static class ExpressionEmitter
             IdentifierExpr id => id.Name,
             QualifiedIdentifierExpr { Parts.Count: >= 1 } q => q.Parts[q.Parts.Count - 1],
             // The UFCS spelling of the same call. A contextual callee is NOT
-            // lowered — it emits as an extension method, which is why round 19
-            // moved the purity filter to the lowering site — so `s.Read()`
+            // lowered — it emits as an extension method — so `s.Read()`
             // reaches here as a member access and needs the identical threading.
             // Every intrinsic and collection form has already returned above, so
             // a member-access target that survives to this point is a call to a
