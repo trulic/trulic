@@ -17,8 +17,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// a lambda is treated as straight-line code and its verification obligation is
 /// silently WAIVED — the under-demanding direction.
 /// <para>
-/// Found by the traversal sweep in #602 review round 27 and measured there. It
-/// is filed rather than fixed because both feed verification obligations, which
+/// It is filed rather than fixed because both feed verification obligations, which
 /// AGENTS.md classes owner-level: the change moves VC counts and fingerprints
 /// for every consumer and needs its own differential surface.
 /// </para>

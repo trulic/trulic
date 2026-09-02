@@ -378,11 +378,11 @@ public class RuntimeAbiTests
 
     /// <summary>
     /// The empty results of `take` and `drop` are the CACHED empty array, not a
-    /// fresh one per call. A review asked for `Enumerable.Empty` on the ground
-    /// that the collection expression `[]` allocates; it does not — an empty
-    /// collection expression targeting <see cref="IEnumerable{T}"/> lowers to
-    /// `Array.Empty`. Reference equality is the observable, so the claim is
-    /// settled here rather than by reading IL (#769 review).
+    /// fresh one per call. The collection expression `[]` does not allocate
+    /// here — an empty collection expression targeting
+    /// <see cref="IEnumerable{T}"/> lowers to `Array.Empty` — so
+    /// `Enumerable.Empty` buys nothing. Reference equality is the observable,
+    /// so the claim is settled here rather than by reading IL.
     /// </summary>
     [Fact]
     public void TruncationEmptyResults_AreTheCachedEmpty_NotAFreshAllocation()

@@ -790,8 +790,8 @@ public class TraitConformanceIssue397Tests
         Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
     }
 
-    // Locks the #397 case-1 decision (Copilot suggested gating on field existence;
-    // declined): two traits requiring the same field at incompatible types is
+    // Locks the #397 case-1 decision: two traits requiring the same field at
+    // incompatible types is
     // unsatisfiable whether or not the field is declared, so with NO such field
     // and NO `implement` mapping the correct output is one actionable TRULIC2080
     // (naming both traits and both types) — never a per-trait missing/mismatch

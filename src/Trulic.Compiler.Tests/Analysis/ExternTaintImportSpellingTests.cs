@@ -15,7 +15,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// so a call edge the graph misses is a MISSED REFUSAL. That is the direction
 /// AGENTS.md says needs the over-approximate input, and it is why the call
 /// graph reads the import-spelling owner instead of treating an <c>as</c> alias
-/// as replacing the module path's last segment (#714 review).
+/// as replacing the module path's last segment.
 /// </para>
 /// </summary>
 public class ExternTaintImportSpellingTests

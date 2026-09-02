@@ -8,11 +8,11 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// #417: governance tags on function/transition parameters must emit the same
 /// C# attributes as the equivalent shape-field tags, so a host enforcing (e.g.)
 /// PII handling can reflect over parameter-level governance exactly as it does
-/// over shape fields. Before the fix, <c>FunctionEmitter.BuildParameterList</c>
-/// and <c>TransitionEmitter</c> never referenced <c>ParamDecl.Tags</c>, so a
-/// <c>@PII</c>-tagged parameter lost the tag in the emitted signature while a
-/// <c>@PII</c>-tagged field carried it — the "surface in host artifacts"
-/// contract was only half-met (the tag was in the doc JSON but not the C#).
+/// over shape fields. <c>FunctionEmitter.BuildParameterList</c>
+/// and <c>TransitionEmitter</c> must both read <c>ParamDecl.Tags</c>: a
+/// <c>@PII</c>-tagged parameter that loses the tag in the emitted signature while a
+/// <c>@PII</c>-tagged field carries it leaves the "surface in host artifacts"
+/// contract only half-met (the tag in the doc JSON but not the C#).
 /// <para>
 /// These tests use only the module-level emitters so they exercise the same
 /// path the real pipeline does (with a populated <see cref="EmitContext"/>).

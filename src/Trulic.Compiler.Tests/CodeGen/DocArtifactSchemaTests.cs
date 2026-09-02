@@ -142,7 +142,7 @@ public class DocArtifactSchemaTests
     public void GenericDeclarationsArtifact_EmitTypeParams_AndConformToSchema()
     {
         // #399: generic shape / entity / union declarations surface their type
-        // parameters in the artifact (previously invisible). Non-generic
+        // parameters in the artifact. Non-generic
         // declarations omit the field entirely.
         var module = TrulicParser.Parse("""
             module Test.Generics

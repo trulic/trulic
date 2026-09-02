@@ -361,7 +361,7 @@ public class LogicHasherTests
     [Fact]
     public void ContextualFunction_Hash_IsPurelySourceDerived()
     {
-        // ADR-0011: the Logic Hash no longer folds capability defaults — a
+        // ADR-0011: the Logic Hash does not fold capability defaults — a
         // contextual function's hash is derived from its source alone, so two
         // computations agree and equal-source functions hash identically
         // whether or not they declare capabilities in the same order.

@@ -393,15 +393,15 @@ public class GuardedArmExhaustivenessTests
     }
 
     // -----------------------------------------------------------------------
-    // The Boolean pair must close the match however the subject is spelled
-    // (PR #598 review). TRULIC2097 is a hard, NON-OVERRIDABLE error, so a
+    // The Boolean pair must close the match however the subject is spelled.
+    // TRULIC2097 is a hard, NON-OVERRIDABLE error, so a
     // false positive here is unsuppressable — the check must fail open on a
     // subject it cannot type, never closed.
     // -----------------------------------------------------------------------
 
     [Theory]
-    // Control: a plain Boolean parameter. Always worked; pins that the
-    // computed cases below are fixed for the right reason.
+    // Control: a plain Boolean parameter; pins that the computed cases
+    // below pass for the right reason.
     [InlineData("b: Boolean, p: Boolean", "b")]
     // Computed subjects — no declared type to look up anywhere.
     [InlineData("x: Integer, p: Boolean", "(x > 0)")]
@@ -499,9 +499,9 @@ public class GuardedArmExhaustivenessTests
     [Fact]
     public void GuardedArm_ComputedSubject_IsDiagnosed_WhenGenuinelyNonTotal()
     {
-        // #603 repro 2, and formerly THE DOCUMENTED GAP. This match really is
+        // #603 repro 2. This match really is
         // non-total — `x > 0` false with `p` false reaches no arm and throws at
-        // run time. The subject is now positively typed: a comparison yields
+        // run time. The subject is positively typed: a comparison yields
         // Boolean whatever its operands are, so `true` alone does not close it.
         var diag = Assert.Single(GuardedArmErrors("""
             module Test.Guarded
@@ -575,12 +575,11 @@ public class GuardedArmExhaustivenessTests
     }
 
     // -----------------------------------------------------------------------
-    // The union closer must fail open too (PR #598 adversarial review, B1).
+    // The union closer must fail open too.
     // `subjectVariants` is null both for "not a union" and for "could not pin
     // WHICH union" — two unions sharing variant names is ordinary domain
     // modelling and trips the #470 ambiguity guard. Treating the second as the
-    // first manufactures a hard error from ignorance, exactly as the Boolean
-    // path used to.
+    // first manufactures a hard error from ignorance.
     // -----------------------------------------------------------------------
 
     /// <summary>Two unions that share variant names, so no strategy can pin one.</summary>
@@ -639,20 +638,19 @@ public class GuardedArmExhaustivenessTests
 
     /// <summary>
     /// An ALIAS over a union renames it, so the union's effective variants are
-    /// the alias subject's domain. This was declined while an alias-typed match
-    /// subject did not lower at all (#620) — the source could only answer about
-    /// code Trulic could not emit. #620 lowers every spelling, which turned the
-    /// decline into a live hole: the alias twin of a guarded-and-open match
-    /// compiled clean and threw at run time where its direct twin was refused.
+    /// the alias subject's domain. Every spelling of the subject lowers (#620),
+    /// so a decline here is a live hole: the alias twin of a guarded-and-open
+    /// match compiles clean and throws at run time where its direct twin is
+    /// refused.
     /// Both directions are asserted, so a resolution that fires on everything
     /// fails just as loudly as one that fires on nothing.
     /// </summary>
     // -----------------------------------------------------------------------
-    // The alias walk continues in the ALIAS DECLARATION's scope (#620 review
-    // round 6). Resolving downstream hops in the CONSUMER's table meant a base
-    // union the consumer never imported ended the walk, the subject did not
-    // pin, and TRULIC2097 was skipped — on a match the emitter (as of round 5)
-    // lowers to a real switch that falls through and throws.
+    // The alias walk continues in the ALIAS DECLARATION's scope. Resolving
+    // downstream hops in the CONSUMER's table means a base union the consumer
+    // never imported ends the walk, the subject does not pin, and TRULIC2097
+    // is skipped — on a match the emitter lowers to a real switch that falls
+    // through and throws.
     // -----------------------------------------------------------------------
 
     private const string AliasLib = """
@@ -977,8 +975,8 @@ public class GuardedArmExhaustivenessTests
     }
 
     /// <summary>
-    /// The broadest part of the rule, and the part both texts used to omit
-    /// (#598 review): any subject whose declared type resolves to something
+    /// The broadest part of the rule: any subject whose declared type
+    /// resolves to something
     /// other than a union or Boolean is an OPEN domain, closed only by an
     /// unguarded `_`. Literal arms cannot cover it however many there are.
     /// </summary>
@@ -1030,7 +1028,7 @@ public class GuardedArmExhaustivenessTests
     }
 
     // -----------------------------------------------------------------------
-    // Why the union cannot be inferred from the arm names (#598 review round 2)
+    // Why the union cannot be inferred from the arm names
     // -----------------------------------------------------------------------
 
     /// <summary>
@@ -1067,9 +1065,9 @@ public class GuardedArmExhaustivenessTests
     /// inference over candidate unions. The twins are separated by READING
     /// <c>StatusOf</c>'s declared return type — the only thing that
     /// distinguishes them — so <c>Sm</c> stays silent and <c>Bg</c> fires. No
-    /// rule that infers a union from the arm names can produce this pair: PR
-    /// #598 shipped one that certified <c>Bg</c> as total, and tightening it to
-    /// maximal candidates fixed <c>Bg</c> and re-broke <c>Sm</c>.
+    /// rule that infers a union from the arm names can produce this pair: one
+    /// over any candidate certifies <c>Bg</c> as total, and one tightened to
+    /// maximal candidates breaks <c>Sm</c>.
     /// </summary>
     [Fact]
     public void TwinFixtures_AreSeparatedByTheDeclaredReturnType_NotByInference()
@@ -1444,12 +1442,12 @@ public class GuardedArmExhaustivenessTests
     [Fact]
     public void RejectingCallee_TotalOkErrorMatch_IsNotRefused()
     {
-        // Codex review round 2 (PR #640): a `rejects`-bearing callee's call
+        // A `rejects`-bearing callee's call
         // does NOT denote its declared success type at a match subject — the
         // match is the sanctioned handling form (TRULIC2027/2028 exempt it),
         // the host value there is Result<T, E>, and `Ok`/`Error` arms exhaust
-        // it. Typing the subject as the success union checked these arms
-        // against the WRONG domain and fired non-overridable TRULIC2097 on a
+        // it. Typing the subject as the success union would check these arms
+        // against the WRONG domain and fire non-overridable TRULIC2097 on a
         // total match. The call's value is position-dependent (unwrapped T
         // under propagation, Result at a handling match), which a
         // position-free resolver cannot express — so the spelling declines.
@@ -1485,9 +1483,9 @@ public class GuardedArmExhaustivenessTests
     [Fact]
     public void ConnectiveSubject_OverRefinedBooleanAliases_StaysSilent()
     {
-        // Copilot review (PR #640) asked whether typing every connective /
-        // comparison / `!` as Boolean WITHOUT checking operand typeability can
-        // fire falsely. The silence corpus for that question, at its strongest
+        // Can typing every connective / comparison / `!` as Boolean WITHOUT
+        // checking operand typeability fire falsely? The silence corpus for
+        // that question, at its strongest
         // legal shape: operands that are not bare `Boolean` but refined
         // aliases of it. The pin holds (the subject IS Boolean), and the
         // unguarded `true`/`false` pair closes the match, so nothing fires.
@@ -1504,14 +1502,12 @@ public class GuardedArmExhaustivenessTests
         // it: "the built-in" is a claim about a NAME, and a module may legally
         // rebind `Boolean` to a union of its own — whereupon the pinned name
         // resolves to `Yes`/`No` and the third covering form exists after all.
-        // Synthesised built-in names are declined there (Codex round 5).
+        // Synthesised built-in names are declined there.
         //
         // The emit-compile half is deliberately not asserted here: a Boolean
         // match closed by `true`/`false` with no wildcard trips the emitter's
-        // unreachable synthesized fallback (CS8510) — a PRE-EXISTING gap
-        // unrelated to this PR, measured on a plain `Boolean` parameter at
-        // this branch's base and already corpus-pinned as
-        // `probes/602-boolean-match-unreachable-fallback`.
+        // unreachable synthesized fallback (CS8510) — a separate gap,
+        // corpus-pinned as `probes/602-boolean-match-unreachable-fallback`.
         Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
             type Flag: Boolean
@@ -1533,14 +1529,13 @@ public class GuardedArmExhaustivenessTests
     [InlineData("match (!(n > 0))")]
     public void SynthesisedBooleanSubject_UnderAShadowingUnion_DoesNotFireFalsely(string subject)
     {
-        // Codex review round 5 (PR #640), the boundary of the round-2 decline
-        // above. The resolver SYNTHESISES the name `Boolean` for a computed
-        // value, and every consumer re-resolves that bare name in the module's
-        // own scope — where `union Boolean { Yes No }` legally rebinds it
-        // (round 4 established the shadow draws no diagnostic). The value is
-        // genuinely the host bool and the unguarded `true`/`false` pair closes
-        // it, but the match was judged against `Yes`/`No` and drew a false,
-        // non-overridable TRULIC2097.
+        // The boundary of the decline above. The resolver SYNTHESISES the
+        // name `Boolean` for a computed value, and a consumer that re-resolves
+        // that bare name in the module's own scope — where `union Boolean
+        // { Yes No }` legally rebinds it, and the shadow draws no diagnostic —
+        // judges the match against `Yes`/`No`. The value is genuinely the host
+        // bool and the unguarded `true`/`false` pair closes it, so that is a
+        // false, non-overridable TRULIC2097.
         Assert.Empty(GuardedArmErrors($$"""
             module Z.Shadow
             union Boolean { Yes, No }
@@ -1562,18 +1557,17 @@ public class GuardedArmExhaustivenessTests
     [InlineData("match 1")]
     public void SynthesisedPrimitiveSubject_UnderAShadowingUnion_DoesNotFireFalsely(string subject)
     {
-        // Measured before the fix: a false TRULIC2097 — the non-overridable
-        // refusal — over `a + b` and over the literal `1`. A synthesised
-        // primitive name must not be read as the module's same-named union.
+        // A synthesised primitive name must not be read as the module's
+        // same-named union: that is a false TRULIC2097 — the non-overridable
+        // refusal — over `a + b` and over the literal `1`.
         //
         // TRULIC2077 still fires on these two and is deliberately NOT asserted
         // away: it arrives from a different, pre-existing path
         // (`ResolveMatchSubject` strategy 3, which infers a union whose
         // variants are a superset of the arm names when the subject does not
-        // type). That inference predates this PR, never consults this index,
-        // and sits in the WARNING tier where the documented #470 rule allows
-        // it. Removing it is an owner-level change to TRULIC2030/2077, not
-        // this fix.
+        // type). That inference never consults this index and sits in the
+        // WARNING tier where the documented #470 rule allows it. Removing it
+        // is an owner-level change to TRULIC2030/2077.
         Assert.DoesNotContain(
             Analyze($$"""
                 module Z.ShadowInt
@@ -1614,13 +1608,13 @@ public class GuardedArmExhaustivenessTests
     [Fact]
     public void ImportedCalleeReturnTypeName_ReboundHere_DoesNotFireFalsely()
     {
-        // Codex review round 4 (PR #640), the false-fire face at the altitude
-        // that shows it. The library returns the BUILT-IN `Boolean`; the
-        // consumer legally declares `union Boolean { Yes No }` (measured: the
-        // declaration itself draws no diagnostic). Re-resolving the stored
-        // spelling here checked a genuinely Boolean value against that union
-        // — unguarded `true` and `false` DO close a Boolean — and drew a
-        // false, non-overridable TRULIC2097 on legal code.
+        // The false-fire face at the altitude that shows it. The library
+        // returns the BUILT-IN `Boolean`; the consumer legally declares
+        // `union Boolean { Yes No }` (the declaration itself draws no
+        // diagnostic). Re-resolving the stored spelling here would check a
+        // genuinely Boolean value against that union — unguarded `true` and
+        // `false` DO close a Boolean — and draw a false, non-overridable
+        // TRULIC2097 on legal code.
         Assert.Empty(GuardedArmErrorsTwoModules("""
             module Z.Consumer
             import Other.Lib { IsReady }
@@ -1672,7 +1666,7 @@ public class GuardedArmExhaustivenessTests
     [Fact]
     public void EmittingCallee_GuardedMatch_IsNotJudged()
     {
-        // Codex review round 3 (PR #640), adjudicated against the EMITTER: a
+        // Adjudicated against the EMITTER: a
         // function that directly or transitively emits an intent gets host
         // type DomainOutcome<T> (FunctionEmitter wraps via the InferEmits
         // map), and a call site lowers verbatim — `Send(n) switch` over a
@@ -1720,8 +1714,8 @@ public class GuardedArmExhaustivenessTests
     [Fact]
     public void CalleeHiddenByASelectiveImport_DoesNotPoisonTheLocalFunction()
     {
-        // The visibility twin of AmbiguousCalleeName_StaysSilent (Codex review,
-        // PR #640): the same two `StatusOf` declarations, but the import lists
+        // The visibility twin of AmbiguousCalleeName_StaysSilent: the same
+        // two `StatusOf` declarations, but the import lists
         // only the TYPE — the library's `StatusOf` is not visible under any
         // spelling, so it must not double-claim the bare name. The local
         // `StatusOf(n): Status` types the subject, and the guarded non-total

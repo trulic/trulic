@@ -4,16 +4,14 @@ using System.Text.RegularExpressions;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// Architecture ratchet for the alias walk (#620 review rounds 3-6).
+/// Architecture ratchet for the alias walk.
 ///
-/// <para>"Follow a type-alias chain to what it renames" acquired a defect four
-/// times in four consecutive review rounds, each in a DIFFERENT consumer, each
-/// the same idea: an import filter answers "what may the consumer SPELL", and
-/// each consumer independently let it gate "how does a visible type UNFOLD".
-/// The fourth was found only because a reviewer went looking; the pattern was
-/// consumers being discovered one at a time.</para>
+/// <para>"Follow a type-alias chain to what it renames" is one rule with many
+/// consumers, and each consumer is a place to get it wrong the same way: an
+/// import filter answers "what may the consumer SPELL", and must not gate
+/// "how does a visible type UNFOLD".</para>
 ///
-/// <para><c>VariantDomains.ResolveThroughAliases</c> now owns BOTH termination
+/// <para><c>VariantDomains.ResolveThroughAliases</c> owns BOTH termination
 /// and scope continuation, so a consumer receives the scope as a parameter
 /// rather than rediscovering the rule. This test freezes two lists: every call
 /// site of the owner, and every file that both traverses aliases and resolves a
@@ -31,14 +29,12 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// whether a listed call site uses the scope CORRECTLY. Both halves must appear
 /// in one file to trip it at all.</para>
 ///
-/// <para>PROPORTION. This is a safety net, not the fix. The fix is that
+/// <para>PROPORTION. This is a safety net, not the rule. The rule is that
 /// <c>VariantDomains.ResolveThroughAliases</c> owns scope continuation, so a
 /// consumer receives the scope as a parameter instead of rediscovering the rule,
-/// and it is pinned by tests that EXECUTE. Two successive review rounds found
-/// holes in this gate by attacking it directly — an effective technique, and
-/// also a measure of how much attack surface any textual gate has. A third hole
-/// should be answered by narrowing the claim again, not by widening the
-/// signatures until the allow-list is meaningless.</para>
+/// and it is pinned by tests that EXECUTE. Any textual gate has attack surface.
+/// A hole in this one should be answered by narrowing the claim, not by
+/// widening the signatures until the allow-list is meaningless.</para>
 /// </summary>
 public class AliasWalkConvergenceTests
 {
@@ -102,13 +98,13 @@ public class AliasWalkConvergenceTests
 
     /// <summary>
     /// AN ALLOW-LIST ENTRY'S REASON IS WRITTEN AGAINST THE OWNER'S CONTRACT,
-    /// so changing that contract expires every reason at once. Round 19 removed
-    /// the owner's depth cap and re-read none of them; "this walk keeps its own
-    /// bound" was a fair judgement while the owner also bounded, and a different
-    /// judgement afterwards. `TransitionAnalyzer`'s fallback stayed capped, and
-    /// a legal program behind 33 aliases took a false, non-overridable
+    /// so changing that contract expires every reason at once. Removing the
+    /// owner's depth cap without re-reading them leaves "this walk keeps its own
+    /// bound" — a fair judgement while the owner also bounds — standing after it
+    /// has stopped being one: a `TransitionAnalyzer` fallback that stays capped
+    /// hands a legal program behind 33 aliases a false, non-overridable
     /// TRULIC2097 from the standalone entry points while the module pipeline
-    /// accepted it (round 20).
+    /// accepts it.
     /// <para>
     /// The gate cannot catch that — these entries are human judgements, which is
     /// the point of them. So the rule is procedural: <b>when
@@ -192,7 +188,7 @@ public class AliasWalkConvergenceTests
     /// WHAT THIS STILL DOES NOT CATCH, and will not be chased further: a walk
     /// that reuses an EXISTING <c>DomainOf</c> call site in an already-listed
     /// file and never names <c>BaseType</c> itself moves no count. A textual
-    /// gate cannot close that. It is a safety net, not the fix — the fix is that
+    /// gate cannot close that. It is a safety net, not the rule — the rule is that
     /// <see cref="Compiler.Analysis.VariantDomains.ResolveThroughAliases"/> owns scope
     /// continuation, so a consumer receives the scope as a parameter instead of
     /// rediscovering the rule, and that is pinned by tests which EXECUTE.
@@ -271,12 +267,6 @@ public class AliasWalkConvergenceTests
                     + "answer, and the reason this side must not grow a walk of its own"),
         };
 
-    // `ManifestEmitter.cs` was listed here for one `.BaseType` mention beside
-    // one domain lookup. The mention is gone: the emitter-side alias walk is
-    // now `ExpressionEmitter.AliasChain` alone (#645), which the manifest asks
-    // rather than rebuilding — so the file no longer does both, and the gate
-    // retires its own entry rather than keeping a stale exception.
-
     private static readonly Regex OwnerCall = new(
         @"ResolveThroughAliases\s*<", RegexOptions.Compiled);
 
@@ -310,7 +300,7 @@ public class AliasWalkConvergenceTests
     /// <para>
     /// A declaration still counts as a site — deliberately. Excluding it needs
     /// pattern-matching on modifiers and return types, which is exactly the
-    /// fragile spelling-based rule this gate moved away from; and adding a
+    /// fragile spelling-based rule this gate avoids; and adding a
     /// <c>DomainOf</c> overload to the owner is a change a reviewer should
     /// glance at anyway. So the numbers below are "declarations plus calls", and
     /// an overload moves one by design rather than by accident.
@@ -567,22 +557,19 @@ public class AliasWalkConvergenceTests
 
     /// <summary>
     /// AN OWNER THAT THREADS A VALUE TO A CALLBACK HAS NOT ENFORCED ANYTHING —
-    /// IT HAS OFFERED. This test was called
-    /// <c>TheOwnerThreadsAScope_SoAConsumerCannotIgnoreIt</c>, and the name was
-    /// false in its own body: threading <c>(name, scopeModule)</c> to one lambda
-    /// is precisely what a <c>_</c> can discard, and one consumer did, silently,
-    /// for two rounds (#592 round 21). That is the limit of the
-    /// scope-continuation refactor, and the fix is structural rather than
-    /// procedural: the owner now takes TWO lookups and picks which one a hop
+    /// IT HAS OFFERED. Threading <c>(name, scopeModule)</c> to one lambda
+    /// is precisely what a <c>_</c> can discard, silently. That is the limit of
+    /// scope continuation by parameter, and the answer is structural rather than
+    /// procedural: the owner takes TWO lookups and picks which one a hop
     /// gets, so a consumer that cannot resolve in another module's scope passes
     /// null and the walk DECLINES at the boundary. The home lookup is never
-    /// invoked for a foreign hop, so "resolve it at home instead" stopped being
-    /// an available answer rather than merely a discouraged one.
+    /// invoked for a foreign hop, so "resolve it at home instead" is not an
+    /// available answer rather than merely a discouraged one.
     /// <para>
     /// What is still not enforceable in C#: a consumer may pass a foreign lookup
     /// that ignores its module argument. Two do — both reading the unscoped
     /// <c>_aliasBaseByName</c>, which is #643, documented at its construction
-    /// and probed. The difference is that it is now a second lambda discarding a
+    /// and probed. The difference is that it is a second lambda discarding a
     /// NON-NULL module name, which a reviewer sees, rather than an underscore in
     /// the middle of one.
     /// </para>

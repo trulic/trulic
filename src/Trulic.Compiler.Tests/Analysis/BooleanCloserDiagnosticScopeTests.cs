@@ -5,21 +5,19 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// A widening made for the EMITTER must not move a DIAGNOSTIC's scope
-/// (#638 review).
+/// A widening made for the EMITTER must not move a DIAGNOSTIC's scope.
 /// <para>
-/// This PR taught <c>ClosingArmIndex</c> that an exhausted Boolean domain
-/// closes a match, so the emitter stops appending an unreachable fallback.
+/// <c>ClosingArmIndex</c> knows that an exhausted Boolean domain closes a
+/// match, so the emitter appends no unreachable fallback. If
 /// <c>ReachablePrefix</c> read the same index as its diagnostic boundary,
-/// which silently stopped TRULIC2087's literal-collision scan at the closing
-/// arm: <c>match flag { true =&gt; 1  false =&gt; 2  true =&gt; 3 }</c> lost its
-/// fail-closed ERROR and kept only the TRULIC2049 dead-arm warning, on exactly
-/// the shape the error exists for.
+/// TRULIC2087's literal-collision scan would silently stop at the closing
+/// arm, and a duplicate literal behind it would lose its fail-closed ERROR on
+/// exactly the shape the error exists for.
 /// </para>
 /// <para>
 /// The silence half is asserted beside it: a dead arm after an unguarded
 /// WILDCARD must still be warning-only, which is the boundary
-/// <c>ReachablePrefix</c> was introduced to keep.
+/// <c>ReachablePrefix</c> exists to keep.
 /// </para>
 /// </summary>
 public class BooleanCloserDiagnosticScopeTests
@@ -30,8 +28,7 @@ public class BooleanCloserDiagnosticScopeTests
     [Fact]
     public void DuplicateBooleanLiteral_AfterTheCloser_IsDiagnosedAndOnlyAWarning()
     {
-        // MEASURED, against the review's claim that this shape lost a
-        // fail-closed TRULIC2087: it never had one. `AsCollidableLiteral`
+        // This shape has no fail-closed TRULIC2087 to lose. `AsCollidableLiteral`
         // admits String and Decimal only — the two whose equality has a
         // surprising rule worth an error — so a Boolean subject's literal arms
         // are outside TRULIC2087's domain by construction, and outside
@@ -66,7 +63,7 @@ public class BooleanCloserDiagnosticScopeTests
     public void StringLiteralCollision_IsStillAFailClosedError()
     {
         // The fail-closed path itself, unaffected: TRULIC2087 keeps its error
-        // severity, and `ReachablePrefix`'s boundary is now the WILDCARD alone
+        // severity, and `ReachablePrefix`'s boundary is the WILDCARD alone
         // so no future closer widening can truncate this scan.
         var diagnostics = Analyze("""
             module Test.StringCollision
@@ -88,7 +85,7 @@ public class BooleanCloserDiagnosticScopeTests
         // that arrived alongside an unrelated error, or attached to the wrong
         // arm, or stopped naming the colliding literal, would satisfy a
         // filtered assertion unchanged — and TRULIC2087's precision on a
-        // duplicate literal is a load-bearing claim of this change.
+        // duplicate literal is a load-bearing claim.
         var errors = diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
@@ -97,7 +94,7 @@ public class BooleanCloserDiagnosticScopeTests
 
         // The SECOND `"a"`, at line 10 — the duplicate, not the arm that first
         // claimed the literal. Reading the boundary from the emission closer
-        // truncated this scan before it, which is the defect the assertion
+        // would truncate this scan before it, which is the defect the assertion
         // exists to catch, and only the location can tell the two arms apart.
         Assert.Equal(10, collision.Location.Line);
         Assert.Equal(5, collision.Location.Column);

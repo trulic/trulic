@@ -548,7 +548,7 @@ public class VariantConstructionAnalyzerTests
     // -------------------------------------------------------------------------
     // BuildCallResolver — the owner's answer to "is this call target a variant
     // construction?", which codegen consults instead of re-deriving the question
-    // from a bare-name registry (#655, PR #638 round 30). The two directions are
+    // from a bare-name registry (#655). The two directions are
     // one test each because a name test passes the first and fails the second.
     // -------------------------------------------------------------------------
 

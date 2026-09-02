@@ -99,8 +99,8 @@ public class BooleanMatchExhaustionTests
     [Theory]
     // The chain's intermediate is filtered out of the consumer's import. How
     // `Flag` unfolds is a property of `Flag`, declared in B — the consumer's
-    // import list gets no vote on it, and gating the walk on that filter is
-    // what broke this (#602 review round 3).
+    // import list gets no vote on it, so the walk must not be gated on that
+    // filter.
     [InlineData("import Probe.Lib { Flag }", "", true)]
     // ... and stays so when the consumer separately declares that same name.
     // Indexing the intermediate into the consumer's flat map would poison it
@@ -150,11 +150,11 @@ public class BooleanMatchExhaustionTests
     public void VisibleAliasIndex_ComparesBasesStructurally(
         string localBase, string importedBase, bool expectBoolean)
     {
-        // Copilot, #602 review round 5. `TypeRef` declares no equality override,
-        // so the compiler-generated one folds in `Location` — always different
-        // across two modules — and compares `TypeArgs` by reference.
-        // `TypeRef.StructurallyEquals` exists for exactly this, and the
-        // alias-comparison lowering already used it one screen away.
+        // `TypeRef` declares no equality override, so the compiler-generated
+        // one folds in `Location` — always different across two modules — and
+        // compares `TypeArgs` by reference. `TypeRef.StructurallyEquals` exists
+        // for exactly this, and the alias-comparison lowering uses it one
+        // screen away.
         //
         // Driven through `RewriteModule` on a module set that semantic analysis
         // would REFUSE (TRULIC2003/2082 catch both-visible collisions before
@@ -176,11 +176,9 @@ public class BooleanMatchExhaustionTests
 
     [Theory]
     // The field owner declared in an IMPORTED module, in all three spellings
-    // that feed the field index, plus the unfiltered import. Round 1's table
-    // measured `d.Flag` only on a LOCAL shape, so this whole axis went untested
-    // and #602 survived on it: the index was current-module-only, the subject
-    // could not be typed, and the emitted switch got its fallback back — CS8510
-    // through EmitProject -> Roslyn (#602 review round 10).
+    // that feed the field index, plus the unfiltered import. An index that is
+    // current-module-only cannot type the subject, and the emitted switch gets
+    // its fallback back — CS8510 through EmitProject -> Roslyn.
     [InlineData("shape", "import Probe.Lib { Settings }", true)]
     [InlineData("entity", "import Probe.Lib { Settings }", true)]
     [InlineData("shape", "import Probe.Lib", true)]
@@ -206,18 +204,13 @@ public class BooleanMatchExhaustionTests
     }
 
     [Theory]
-    // The crossed grid the hand-picked rows kept missing (#602 review round 11).
-    // Round 1's row K measured a LOCAL shape with a field typed DIRECTLY
-    // Boolean; round 10 fixed the imported spelling but still measured only the
-    // direct typing. The composition — imported owner whose field is typed by an
-    // alias the import does NOT expose — was the hole, and it is the same rule
-    // round 3 wrote down: an import filter gates the FIRST lookup of a name the
-    // AUTHOR wrote, and nothing downstream of it. `Settings.Enabled: Flag` is
-    // internal to `Settings`, so `Flag` resolves where it was DECLARED.
+    // The crossed grid: an imported owner whose field is typed by an alias the
+    // import does NOT expose. An import filter gates the FIRST lookup of a name
+    // the AUTHOR wrote, and nothing downstream of it. `Settings.Enabled: Flag`
+    // is internal to `Settings`, so `Flag` resolves where it was DECLARED.
     [InlineData("direct", " { Settings }", true)]
-    [InlineData("alias", " { Settings }", true)]          // was CS9135
-    [InlineData("alias", " { Settings, Flag }", true)]    // already worked: the
-                                                         // filter admitted Flag
+    [InlineData("alias", " { Settings }", true)]
+    [InlineData("alias", " { Settings, Flag }", true)]    // the filter admits Flag
     [InlineData("alias", "", true)]
     public void SubjectIsBoolean_UnfoldsAnImportedFieldTypeInItsDeclaringModule(
         string typing, string filter, bool expected)
@@ -240,8 +233,7 @@ public class BooleanMatchExhaustionTests
     [Fact]
     public void HiddenFieldTypeCannotBeAffectedByASameNamedConsumerAlias()
     {
-        // THE INVARIANT, stated directly, after it was violated twice by two
-        // different mechanisms (#602 review round 12): a name the consumer
+        // THE INVARIANT, stated directly: a name the consumer
         // cannot spell must never affect the resolution of a name it wrote, and
         // vice versa. `Probe.Lib.Flag` is internal to `Settings`; `Probe.App`
         // declares an unrelated `Flag: Integer`. Neither may disturb the other.
@@ -345,7 +337,7 @@ public class BooleanMatchExhaustionTests
     // A subject the rewriter can type, one it cannot, and one that is not
     // Boolean at all. The boundary is a function of the TYPED tree, so the
     // assertion is that every consumer sees that tree — not that the answer is
-    // type-free, which is what round 3 asserted and round 4 had to undo.
+    // type-free.
     [InlineData("module T\npure F(n: Boolean, p: Boolean): Integer {\n  return match n {\n    true => 1\n    false => 2\n    _ when p => 3\n  };\n}\n", 1)]
     [InlineData("module T\npure F(n: Integer, p: Boolean): Integer {\n  return match n {\n    true => 1\n    false => 2\n    _ when p => 3\n  };\n}\n", -1)]
     [InlineData("module T\npure F(n: Integer, p: Boolean): Integer {\n  return match n {\n    1 => 1\n    _ => 2\n    _ when p => 3\n  };\n}\n", 1)]
@@ -361,15 +353,11 @@ public class BooleanMatchExhaustionTests
     [Fact]
     public void SubjectAnnotation_MovesTheEmittedArmSet_SoItBelongsInTheLogicHash()
     {
-        // Round 3 argued the annotation could be excluded from the Logic Hash
-        // because it gated only the synthesised fallback — provably dead code
-        // with no branch id. Round 4 restored the type gate on
-        // `ClosingArmIndex`, so that argument no longer holds: flipping the
-        // annotation now moves the LIVE ARM SET, which moves arm INDICES, which
-        // are the branch-outcome ids every trace and coverage claim is
-        // fingerprinted over. The exclusion was removed with it; this test is
-        // why, asserted in both directions so it cannot pass by the annotation
-        // being inert.
+        // The annotation cannot be excluded from the Logic Hash: the type gate
+        // on `ClosingArmIndex` means flipping the annotation moves the LIVE ARM
+        // SET, which moves arm INDICES, which are the branch-outcome ids every
+        // trace and coverage claim is fingerprinted over. Asserted in both
+        // directions so it cannot pass by the annotation being inert.
         var module = TrulicParser.Parse("""
             module Test.Gate
             pure F(n: Boolean, p: Boolean): Integer {
@@ -496,8 +484,7 @@ public class BooleanMatchExhaustionTests
         }
         // Symbol table AND module set, mirroring what `SemanticAnalyzer` hands
         // the rewrite. A helper that passed only the table would test a call
-        // shape production no longer makes — and would have gone on reporting
-        // the imported spelling as silent long after it stopped being.
+        // shape production does not make.
         var rewritten = UfcsRewriter.RewriteModule(
             module,
             symbols,
@@ -558,16 +545,13 @@ public class BooleanMatchExhaustionTests
     [Fact]
     public void AliasSubject_AnswersTheSame_WhereverTheAliasIsDeclared()
     {
-        // This test used to assert the OPPOSITE — that the imported spelling
-        // reported nothing — and shipped that as a stated gap (#647) on the
-        // reasoning that a missed warning is conservative. It is not, and the
-        // decline was wrong (Codex, #602 review round 6): the same unresolved
-        // subject also fed `ContractValidator`, so `RequiredDistinctTraces` was
-        // computed over arms codegen removes and the imported spelling FAILED
-        // `compile check` with TRULIC3005 — 4 traces demanded of a body the
-        // emitted switch runs in 2 — while the local spelling passed. A
-        // diagnostic that fires only because a declaration moved modules is not
-        // conservative.
+        // A missed warning on the imported spelling would not be conservative:
+        // the same unresolved subject also feeds `ContractValidator`, so
+        // `RequiredDistinctTraces` would be computed over arms codegen removes
+        // and the imported spelling would FAIL `compile check` with TRULIC3005
+        // — 4 traces demanded of a body the emitted switch runs in 2 — while
+        // the local spelling passes. A diagnostic that fires only because a
+        // declaration moved modules is not conservative.
         //
         // The rule the two spellings must obey is that they are the same
         // program, so the assertion is equality, not a count: where a module
@@ -596,14 +580,14 @@ public class BooleanMatchExhaustionTests
     [Fact]
     public void CallSubject_AnswersTheSame_HoweverTheCallIsSpelled()
     {
-        // #602 round 14, the SPELLING dual of the test above. `Read(s)` and
+        // The SPELLING dual of the test above. `Read(s)` and
         // `s.Read()` are the same call; the second parses as a CallExpr whose
         // target is a member access and only becomes the first once the rewrite
-        // lowers it. Typing the subject BEFORE that lowering answered the two
+        // lowers it. Typing the subject BEFORE that lowering answers the two
         // spellings differently — and, exactly as with the imported alias, the
-        // silent half was not the safe half: the same unresolved subject left
+        // silent half is not the safe half: the same unresolved subject leaves
         // the emitted switch carrying an unreachable `_ => throw` (CS8510) and
-        // fed the trace-count contract arms codegen removes.
+        // feeds the trace-count contract arms codegen removes.
         //
         // Asserted as equality between spellings, plus a non-vacuity check, so
         // "both silent" cannot pass for agreement.

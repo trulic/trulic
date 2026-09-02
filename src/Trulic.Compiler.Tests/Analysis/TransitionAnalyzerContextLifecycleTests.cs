@@ -7,9 +7,9 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// #620 review round 5: the alias walk's module context is a THREAD-STATIC, and
-/// an entry point that merely SET it left it populated for whatever ran next on
-/// the same thread — so a standalone-declaration analysis could read a previous
+/// The alias walk's module context is a THREAD-STATIC, and an entry point that
+/// merely SETS it leaves it populated for whatever runs next on the same
+/// thread — so a standalone-declaration analysis could read a previous
 /// call's module set and resolve an alias against stale ASTs.
 ///
 /// <para>That is the CLI-vs-LSP divergence class specifically: the language
@@ -19,7 +19,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// observe the bug.</para>
 ///
 /// <para>WHICH MUTATION MOVES WHICH TEST — the measured table, not a summary of
-/// it. The fix has two barriers: every entry point ESTABLISHES its own context
+/// it. There are two barriers: every entry point ESTABLISHES its own context
 /// (the module overload with its module set, everything else with none), and
 /// <c>AliasContext</c> RESTORES the previous one on dispose. They are redundant
 /// by design, so <em>no single mutation moves any test</em> — each row below
@@ -42,16 +42,13 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// delete it — the redundancy is the point, and it is also what makes any
 /// single-mutation claim about this suite false.</para>
 ///
-/// <para>THE HISTORY, because each fix here contained the next defect. Round 14
-/// found the per-test attributions above were invented rather than measured.
-/// Round 15 found the entry-point set covered two of three overloads, and that
-/// CHAINING the probes after one module call hid a per-overload defect, because
-/// a sibling overload's establishment cleared the leak in between. Round 16
-/// found the surviving check-clause row passed <em>empty</em> lists and so
-/// reached no code at all. The structural answer to all three is below: the axis
-/// is DERIVED from the type by reflection, each row gets its own module and its
-/// own module call, and every row must prove it is non-vacuous before its claim
-/// is allowed to mean anything.</para>
+/// <para>The axis is DERIVED from the type by reflection, each row gets its own
+/// module and its own module call, and every row must prove it is non-vacuous
+/// before its claim is allowed to mean anything: the per-test attributions
+/// above are measured, not invented; CHAINING the probes after one module call
+/// hides a per-overload defect, because a sibling overload's establishment
+/// clears the leak in between; and a row that passes <em>empty</em> lists
+/// reaches no code at all.</para>
 /// </summary>
 public class TransitionAnalyzerContextLifecycleTests
 {
@@ -132,7 +129,7 @@ public class TransitionAnalyzerContextLifecycleTests
     /// <c>ResolveSubjectDomain</c> stopped producing TRULIC2097, a non-empty
     /// guard stays green while the row no longer exercises the guarded-arm
     /// check it exists for. A vacuity guard that is itself vacuous is worse
-    /// than none, because it licenses trust (#592 review round 17).
+    /// than none, because it licenses trust.
     /// <para>
     /// Adding a row here is all a new overload needs — the reflection gate below
     /// fails until it is either listed or excluded with a reason.
@@ -254,8 +251,7 @@ public class TransitionAnalyzerContextLifecycleTests
     /// entry point on <see cref="TransitionAnalyzer"/> must be covered by a row
     /// above or excluded here with a reason a reviewer can check — so a new
     /// overload fails this test instead of quietly falling outside the claim.
-    /// Round 15 added the third row only because a reviewer counted; this makes
-    /// counting the test's job.
+    /// Counting is the test's job.
     /// </summary>
     [Fact]
     public void EveryPublicEntryPoint_IsCoveredByARow_OrExcludedWithAReason()
@@ -303,9 +299,8 @@ public class TransitionAnalyzerContextLifecycleTests
     /// <c>IReadOnlyList&lt;SomethingElse&gt;</c> render identically — a new
     /// overload taking a different element type would match an existing key and
     /// pass the gate above with no theory row, which is the exact promise that
-    /// gate makes. #592 review round 17: deriving the axis was right, but the
-    /// derivation is itself a claim and gets the same scrutiny the hand-written
-    /// list did.
+    /// gate makes. The derivation is itself a claim and gets the same scrutiny
+    /// a hand-written list would.
     /// </summary>
     private static string Render(Type type) =>
         type.IsGenericType

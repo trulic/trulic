@@ -8,13 +8,13 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <c>ImportBindings</c> answers "what does the spelling <c>prefix.member</c>
 /// name here" for the code-gen path, which has no <see cref="SymbolTable"/>.
 /// That makes it a SECOND model of the import-binding rules, and a second model
-/// maintained beside an owner is a model that drifts — which is exactly what
-/// happened: round 3 poisoned at <c>(prefix)</c> while the table binds at
-/// <c>(prefix, member)</c>, so two disjoint selective imports under one alias
-/// made a legal pattern un-lowerable while the table resolved it fine. No test
-/// caught it, because the table's own suite never asks the registry anything.
+/// maintained beside an owner is a model that drifts: a registry that poisons
+/// at <c>(prefix)</c> while the table binds at <c>(prefix, member)</c> makes a
+/// legal pattern with two disjoint selective imports under one alias
+/// un-lowerable while the table resolves it fine, and the table's own suite
+/// never asks the registry anything.
 /// <para>
-/// This file is that missing oracle: every fixture is fed to BOTH, and the two
+/// This file is the oracle: every fixture is fed to BOTH, and the two
 /// must agree. It is deliberately written as one parameterised comparison
 /// rather than hand-written expectations per case, so a future divergence shows
 /// up as a disagreement instead of as two independently-plausible answers.
@@ -196,8 +196,7 @@ public class ImportBindingsAgreementTests
     [Theory]
     // Every spelling of one import, with an alias written and without. The
     // table and the registry read the SAME list (`ImportBindings.QualifiersOf`),
-    // so the module-path spelling this test once recorded as a difference is a
-    // difference no longer (#714 review).
+    // so the module-path spelling is no difference between them.
     [InlineData("import Qc.Shared as L", "L.Status")]
     [InlineData("import Qc.Shared as L", "Shared.Status")]
     [InlineData("import Qc.Shared as L", "Qc.Shared.Status")]
@@ -316,8 +315,7 @@ public class ImportBindingsAgreementTests
         Assert.Equal("P.C", bindings.Bind(consumer.Name, "Local"));
         Assert.Null(bindings.Bind(consumer.Name, "Status"));
 
-        // The ASYMMETRY half, which this test asserted only on the registry
-        // until #592 review round 14. `Register` binds bare names, so the
+        // The ASYMMETRY half. `Register` binds bare names, so the
         // module's own name is not a qualified spelling the table resolves —
         // and `VariantDomains`'s doc cites this test as the evidence for that.
         // Without this line a change making `Register` bind `P.C.Local` would

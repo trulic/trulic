@@ -1027,10 +1027,9 @@ public class DocumentationJsonEmitterTests
     [Fact]
     public void Projection_InitBlock_EmitsAssignmentsFromConstructExpr()
     {
-        // Regression for the Codex P1 on the previous revision: the parser
-        // encodes `init { ... }` as a Block with empty Statements and a
-        // ConstructExpr TrailingExpr. A naive `Statements.Count` always
-        // reported 0. The fixed emitter should surface the real assignments.
+        // The parser encodes `init { ... }` as a Block with empty Statements
+        // and a ConstructExpr TrailingExpr, so a naive `Statements.Count` is
+        // always 0. The emitter must surface the real assignments.
         var json = EmitJson("""
             module Test.InitFields
 
@@ -1086,8 +1085,8 @@ public class DocumentationJsonEmitterTests
 
     // =========================================================================
     // TrulicExpressionFormatter — operator precedence preservation
-    // Addresses Gemini review: parser discards parentheses, formatter must
-    // reconstruct them from the AST shape to avoid silently changing semantics.
+    // The parser discards parentheses; the formatter must reconstruct them
+    // from the AST shape to avoid silently changing semantics.
     // =========================================================================
 
     private static string CheckCondition(string source)
@@ -1168,8 +1167,6 @@ public class DocumentationJsonEmitterTests
 
     // =========================================================================
     // TrulicExpressionFormatter — string literal escaping
-    // Regression: embedded quotes/backslashes/newlines previously corrupted
-    // the emitted expression text.
     // =========================================================================
 
     [Fact]
@@ -1294,7 +1291,6 @@ public class DocumentationJsonEmitterTests
         Assert.Equal(1, transitions.GetArrayLength());
         var transition = transitions[0];
         Assert.Equal("Active", transition.GetProperty("from").GetString());
-        // Before the fix: "Unknown". After: the constructor name unwraps to "Cancelled".
         Assert.Equal("Cancelled", transition.GetProperty("to").GetString());
     }
 
@@ -1778,8 +1774,8 @@ public class DocumentationJsonEmitterTests
     [Fact]
     public void Verifications_TaggedWithSidecar_PreservesTagArguments()
     {
-        // Regression for the Codex comment: `@Owner(Team: "Platform")` on a
-        // verify-tagged expectation must round-trip with the argument list
+        // `@Owner(Team: "Platform")` on a verify-tagged expectation must
+        // round-trip with the argument list
         // intact. The shared TrulicExpressionFormatter.FormatTag helper
         // renders the full `@Name(Field: value, ...)` form.
         var json = EmitJson("""

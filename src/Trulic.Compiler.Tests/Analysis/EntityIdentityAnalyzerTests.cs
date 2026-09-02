@@ -551,8 +551,8 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void DuplicateFieldNames_ExplicitIdentity_DoesNotCrash()
     {
-        // Regression: Analyze used to call decl.Fields.ToDictionary(...) which
-        // throws on duplicate keys and terminated semantic analysis. The type
+        // decl.Fields.ToDictionary(...) throws on duplicate keys and would
+        // terminate semantic analysis. The type
         // checker reports duplicates separately; this pass must not crash.
         var entity = Entity("Customer", ["Email"],
             Field("Email", "Email"),

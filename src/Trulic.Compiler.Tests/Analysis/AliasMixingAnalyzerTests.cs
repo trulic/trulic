@@ -386,8 +386,7 @@ public class AliasMixingAnalyzerTests
     {
         // #603: a call result carries the callee's DECLARED return type, so the
         // `let` binds `OrderId` and comparing it to a `UserId` is the very mix
-        // TRULIC2093 exists to refuse. It used to pass only because the binder
-        // could not type a call.
+        // TRULIC2093 exists to refuse.
         var diag = Assert.Single(Analyze("""
             module Test.Alias
 

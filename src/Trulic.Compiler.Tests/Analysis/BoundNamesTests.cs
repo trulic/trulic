@@ -124,9 +124,9 @@ public class BoundNamesTests
                 "EntityField", "ShapeField",
                 // Interior binders, from BoundSites' walk.
                 "ArmBinder", "LambdaParam", "RowBinder", "armed", "letLocal",
-                // The specification-block positions (#616 review).
+                // The specification-block positions.
                 "ConjectureBinding", "ProofBinding", "VerifyArmBinder",
-                // The other emitted-but-not-verified positions (#616 review):
+                // The other emitted-but-not-verified positions:
                 // example values on both owners, and a tag argument.
                 "EntityExampleBinder", "ShapeExampleBinder", "TagArgBinder",
             }.OrderBy(n => n, StringComparer.Ordinal),

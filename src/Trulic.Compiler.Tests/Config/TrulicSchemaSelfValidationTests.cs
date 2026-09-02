@@ -59,8 +59,8 @@ public class TrulicSchemaSelfValidationTests
     [Fact]
     public void CommittedRootConfig_ValidatesAgainstSchema()
     {
-        // The exact file the issue named: /trulic.json uses "formatting", which
-        // the schema previously rejected (additionalProperties: false).
+        // /trulic.json uses "formatting", which the schema must accept
+        // (additionalProperties: false).
         var configPath = Path.Combine(TestRepo.RepoRoot(), TrulicProjectConfigLoader.FileName);
         Assert.True(File.Exists(configPath), $"repo-root trulic.json not found at {configPath}");
 
