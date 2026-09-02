@@ -58,11 +58,19 @@ public static class DocClaimStatusMap
     /// <para>
     /// Three states, because two of them are not the same fact. A module
     /// that declares no claim is <b>absent</b>. A module that declares one
-    /// and got no outcome for it maps to <c>null</c> — verification did not
-    /// answer, which is not "nothing was claimed". Only a module with at
-    /// least one outcome carries a badge.
+    /// and got no outcome for any of them maps to <c>null</c> — verification
+    /// did not answer, which is not "nothing was claimed". Only a module with
+    /// at least one outcome carries a badge.
     /// <see cref="DocumentationMarkdownEmitter.EmitIndex"/> spells all three
     /// and owns the #407 rule that keeps them apart.
+    /// </para>
+    /// <para>
+    /// The fold is total over the declared claims, so a badge never says more
+    /// than the run established. A module carrying an answered claim AND an
+    /// unanswered one folds the missing outcome in as
+    /// <see cref="VerificationState.Unverified"/> — an obligation that exists
+    /// and was not established — so it cannot read <c>verified</c>, while a
+    /// <see cref="VerificationState.Failed"/> still outranks it.
     /// </para>
     /// </summary>
     public static IReadOnlyDictionary<string, string?> BuildModuleRollup(
@@ -71,22 +79,34 @@ public static class DocClaimStatusMap
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(results);
 
-        var worstByModule = new Dictionary<string, VerificationState?>(StringComparer.Ordinal);
+        // The fold is TOTAL over the claims a module declares. A module
+        // reaches the map as soon as it declares one, and every declared
+        // claim contributes — an unanswered claim included. Folding only the
+        // answered subset and presenting the result as a statement about the
+        // module is what let a badge outrun its evidence three times over.
+        var answered = new Dictionary<string, VerificationState?>(StringComparer.Ordinal);
+        var unanswered = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var claim in EnumerateClaims(modules, results))
         {
-            // A module reaches the map as soon as it DECLARES a claim, even
-            // when nothing matched: present-with-no-state and absent are
-            // different statements and the caller renders them differently.
-            if (!worstByModule.TryGetValue(claim.Module, out var seen))
-                worstByModule[claim.Module] = claim.State;
-            else if (claim.State is { } state)
-                worstByModule[claim.Module] = seen is { } s ? Worse(s, state) : state;
+            if (!answered.ContainsKey(claim.Module))
+                answered[claim.Module] = null;
+
+            if (claim.State is { } state)
+                answered[claim.Module] = answered[claim.Module] is { } s ? Worse(s, state) : state;
+            else
+                unanswered.Add(claim.Module);
         }
 
-        return worstByModule.ToDictionary(
+        return answered.ToDictionary(
             e => e.Key,
-            e => e.Value is { } v ? StatusString(v) : null,
+            e => e.Value is { } v
+                // An unanswered claim beside an answered one is an obligation
+                // that exists and was not established, which is what
+                // Unverified means (ADR-0002). Folding it in keeps the badge
+                // off "verified" without hiding a Failed, which outranks it.
+                ? StatusString(unanswered.Contains(e.Key) ? Worse(v, VerificationState.Unverified) : v)
+                : null,
             StringComparer.Ordinal);
     }
 

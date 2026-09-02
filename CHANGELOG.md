@@ -56,8 +56,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   names and had to open every page to find the one they wanted. On a directory
   view the situation was worse than flat: `README.md` is the file such a view
   renders, and no run wrote one, so the directory rendered nothing at all.
-  That is why the page is `README.md` and not `index.md` — an entry point
-  nothing renders is not an entry point.
   **The page is one sorted table**, `Module | Summary | Status`. The summary is
   the module rationale's first sentence, flattened to a line and neither capped
   nor elided: a cap invents a width, and an ellipsis hides prose the reader
@@ -73,7 +71,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whose verification could not produce rows, such as one that fails to emit —
   reads `_no result_`. Verification not answering is not the same fact as
   nothing being claimed, and reporting the first as the second states
-  something false about the source.
+  something false about the source. The fold is total over the claims a
+  module declares, so a badge never says more than the run established: a
+  module that carries an answered claim beside an unanswered one folds the
+  missing outcome in as `unverified`, so it cannot read `verified`, while a
+  `failed` still outranks it and stays visible.
   A claim counts wherever it hangs: a `transitions` verify block on a
   shape or an entity, and a projection's verify block, file their rows under the
   declaration rather than under a function, so a module whose transitions fail
@@ -97,6 +99,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   escapes the backslash first: escaping only the pipe turned an author's
   `\|` into `\\|`, which rendered a stray backslash and split the cell
   anyway. That applies to every generated table cell, not only the index.
+  Content inside a code span escapes the pipe alone, because a backslash is
+  literal between backticks and escaping it there renders a second one.
   A repo-wide index across
   `docs/generated/` is out of reach for any single run and is filed as #922.
 

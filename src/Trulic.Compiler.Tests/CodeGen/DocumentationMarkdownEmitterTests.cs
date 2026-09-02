@@ -1057,6 +1057,43 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void BackslashInsideACodeSpan_IsNotEscapedAgain()
+    {
+        // A backslash is literal between backticks, so escaping it there
+        // renders a second one and the reader sees Trulic source that was
+        // never written. Only the pipe is escaped inside a code span, and
+        // only so it cannot split a table row. Outside a code span the
+        // backslash is Markdown syntax and does need escaping — the
+        // `because` prose below is the other half of the pair.
+        var md = DocumentationMarkdownEmitter.Emit(ParseModules("""
+            module Escape.CodeSpan
+
+            error PathError {
+              Empty
+            }
+
+            pure Path(p: String): String
+              check p != "\\"
+                rejects PathError.Empty
+                because "a bare \\ is not a path"
+              verify "windows path" {
+                ("C:\\dir") == "C:\\dir"
+              }
+            {
+              return p;
+            }
+            """)[0]);
+
+        // The code span carries the Trulic literal exactly as authored.
+        Assert.Contains(@"`""C:\\dir""`", md, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"`""C:\\\\dir""`", md, StringComparison.Ordinal);
+        Assert.Contains(@"`p != ""\\""`", md, StringComparison.Ordinal);
+
+        // Prose outside a code span still escapes, so one backslash renders.
+        Assert.Contains(@"— a bare \\ is not a path", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EmitIndex_AlreadyEscapedPipeInRationale_IsNotDoubleEscaped()
     {
         // Escaping the pipe alone turns an authored `\|` into `\\|`, which

@@ -397,8 +397,8 @@ public static class DocumentationMarkdownEmitter
     private static void WriteCheckClauseBullet(
         StringBuilder sb, CheckClause check, TrulicProjectConfig config, string anchorBase, int index)
     {
-        var condition = EscapeCell(TrulicExpressionFormatter.Format(check.Condition));
-        var rejects = EscapeCell(TrulicExpressionFormatter.Format(check.RejectsExpr));
+        var condition = EscapeCodeSpan(TrulicExpressionFormatter.Format(check.Condition));
+        var rejects = EscapeCodeSpan(TrulicExpressionFormatter.Format(check.RejectsExpr));
         sb.Append("- ");
         if (check.Label is not null)
         {
@@ -1104,12 +1104,20 @@ public static class DocumentationMarkdownEmitter
     }
 
     /// <summary>
-    /// Escape one table cell. The backslash goes first: escaping only the
-    /// pipe turns an already-escaped <c>\|</c> into <c>\\|</c>, which
-    /// renders a backslash and still splits the cell.
+    /// Escape Markdown TEXT that sits in a table cell. The backslash goes
+    /// first: escaping only the pipe turns an already-escaped <c>\|</c> into
+    /// <c>\\|</c>, which renders a backslash and still splits the cell.
     /// </summary>
     private static string EscapeCell(string s) =>
         s.Replace("\\", "\\\\").Replace("|", "\\|");
+
+    /// <summary>
+    /// Escape content that sits INSIDE a code span. A backslash is literal
+    /// between backticks, so escaping it renders a second one; only the pipe
+    /// needs escaping, and only so it cannot split a table row.
+    /// </summary>
+    private static string EscapeCodeSpan(string s) =>
+        s.Replace("|", "\\|");
 
     /// <summary>
     /// Renders a <see cref="VerifyAssertion"/> as a single-line Markdown
@@ -1130,7 +1138,7 @@ public static class DocumentationMarkdownEmitter
                 : TrulicExpressionFormatter.Format(input)));
         var inputBlock = assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
         var expected = VerifyExpectationFormatter.Format(assertion.Expected);
-        return $"`{EscapeCell(inputBlock)}` {EscapeCell(expected)}";
+        return $"`{EscapeCodeSpan(inputBlock)}` {EscapeCell(expected)}";
     }
 
     /// <summary>

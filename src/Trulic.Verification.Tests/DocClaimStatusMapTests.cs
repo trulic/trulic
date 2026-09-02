@@ -22,6 +22,22 @@ public class DocClaimStatusMapTests
         m.Declarations.OfType<FunctionDecl>().Single();
 
     /// <summary>
+    /// A verified row for the happy-path <c>verify</c> block a legal function
+    /// must carry. Analysis refuses a function that declares only a proof, so
+    /// every fixture here has one; leaving it unanswered would make each test
+    /// measure the mixed answered/unanswered case instead of the fold it
+    /// names.
+    /// </summary>
+    private static VerificationResult HappyRow(FunctionDecl fn, string module)
+    {
+        var assertion = fn.VerifyBlocks.Single().Assertions[0];
+        return new VerificationResult(
+            fn.Name + "_happy", "T.trulic",
+            assertion.Location.Line, assertion.Location.Column,
+            VerificationState.Verified, TargetFunction: module + "." + fn.Name);
+    }
+
+    /// <summary>
     /// Parse a fixture and assert semantic analysis accepts it. Production
     /// aborts before any verify phase runs when analysis reports an error
     /// (<c>VerifyRunner</c>), so a parse-only fixture can be a program the
@@ -152,6 +168,7 @@ public class DocClaimStatusMapTests
             new VerificationResult("proof_F_two", "T.trulic",
                 blocks[1].Location.Line, blocks[1].Location.Column,
                 secondDeclared, TargetFunction: "T.F"),
+            HappyRow(Fn(module), "T"),
         };
 
         var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
@@ -188,6 +205,8 @@ public class DocClaimStatusMapTests
                 firstDeclared, TargetFunction: "T.F"),
             new VerificationResult("proof_G_g", "T.trulic", g.Location.Line, g.Location.Column,
                 secondDeclared, TargetFunction: "T.G"),
+            HappyRow(fns.Single(x => x.Name == "F"), "T"),
+            HappyRow(fns.Single(x => x.Name == "G"), "T"),
         };
 
         var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
@@ -248,6 +267,7 @@ public class DocClaimStatusMapTests
             new VerificationResult("proof_Id_identity", "T.trulic",
                 proof.Location.Line, proof.Location.Column,
                 VerificationState.Verified, TargetFunction: "T.Id"),
+            HappyRow(module.Declarations.OfType<FunctionDecl>().Single(), "T"),
         };
 
         var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
@@ -291,6 +311,54 @@ public class DocClaimStatusMapTests
         var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, new[] { row });
 
         Assert.Equal("failed", rollup["T"]);
+    }
+
+    [Fact]
+    public void ParseAnalyzed_GoesRedOnAFixtureAnalysisRefuses()
+    {
+        // The gate every fixture above runs through is only worth having if
+        // it can fail. A function carrying only a proof has no happy-path
+        // verification, which is the shape that refused three fixtures on the
+        // day the gate went in. Analysis reads the parsed module, and the
+        // parsed module is what the assertions then use — AGENTS.md notes
+        // that AnalysisResult.Modules hands back the original ASTs anyway, so
+        // the analysis step buys the gate rather than a different AST.
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ParseAnalyzed("""
+            module T
+            pure F(n: Integer): Integer
+              proof "identity" forall (n) { (n) == n }
+            { return n; }
+            """));
+    }
+
+    [Theory]
+    [InlineData(VerificationState.Verified, "unverified")]
+    [InlineData(VerificationState.Failed, "failed")]
+    public void Rollup_AnUnansweredClaimBesideAnAnsweredOne_KeepsTheBadgeOffVerified(
+        VerificationState answeredState, string expected)
+    {
+        // The fold is total over declared claims. A claim with no outcome is
+        // an obligation that exists and was not established, so it takes part
+        // rather than being skipped: it keeps the module off `verified`, and
+        // a Failed still outranks it, because an absent answer must not hide
+        // a definite one. Folding only the answered subset and presenting the
+        // result as a statement about the whole module is the defect this
+        // pair exists to catch.
+        var module = ParseAnalyzed("""
+            module T
+            pure F(n: Integer): Integer
+              verify "answered" { (1) == 1 }
+              proof "never answered" forall (n) { (n) == n }
+            { return n; }
+            """);
+        var assertion = Fn(module).VerifyBlocks.Single().Assertions[0];
+        var row = new VerificationResult("F_answered", "T.trulic",
+            assertion.Location.Line, assertion.Location.Column,
+            answeredState, TargetFunction: "T.F");
+
+        var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, new[] { row });
+
+        Assert.Equal(expected, rollup["T"]);
     }
 
     [Fact]
@@ -418,6 +486,7 @@ public class DocClaimStatusMapTests
                 proof.Location.Line, proof.Location.Column,
                 VerificationState.Failed, TargetFunction: "T.F",
                 Claim: ModuleVcClaim.RejectionCompleteness),
+            HappyRow(Fn(module), "T"),
         };
 
         var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
