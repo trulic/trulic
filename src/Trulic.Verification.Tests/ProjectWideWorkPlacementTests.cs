@@ -65,12 +65,6 @@ namespace Trulic.Verification.Tests;
 public class ProjectWideWorkPlacementTests
 {
     /// <summary>
-    /// The helpers whose contract is "call once per project, pass the result
-    /// in". Read off <see cref="UfcsRewriter"/> rather than listed, so a new
-    /// build-once helper is covered the moment it exists: a public static method
-    /// named <c>Build*</c> taking the whole module set.
-    /// </summary>
-    /// <summary>
     /// A method's identity ACROSS assemblies. <see cref="MemberInfo.MetadataToken"/>
     /// is unique only within one metadata module — both assemblies here number
     /// their methods from <c>0x06000001</c> — so comparing tokens alone lets a
@@ -81,6 +75,12 @@ public class ProjectWideWorkPlacementTests
     /// </summary>
     private static (Module Module, int Token) Id(MethodBase m) => (m.Module, m.MetadataToken);
 
+    /// <summary>
+    /// The helpers whose contract is "call once per project, pass the result
+    /// in". Read off <see cref="UfcsRewriter"/> rather than listed, so a new
+    /// build-once helper is covered the moment it exists: a public static method
+    /// named <c>Build*</c> taking the whole module set.
+    /// </summary>
     private static List<MethodInfo> BuildOnceHelpers() =>
         typeof(UfcsRewriter)
             .GetMethods(BindingFlags.Public | BindingFlags.Static)

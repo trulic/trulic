@@ -341,25 +341,6 @@ internal static class VariantDomains
     internal const string BuiltInModule = "builtin";
 
     /// <summary>
-    /// TERMINATION IS CYCLE DETECTION, not a depth cap. Every iteration either
-    /// returns or adds a new <c>(name, scope)</c> pair to <c>visited</c>, and
-    /// both components are drawn from the finite set of declarations in the
-    /// analysis set — so the walk halts on every input, including a chain that
-    /// is pathologically long but acyclic.
-    /// <para>
-    /// A hop cap used to sit here as well, and it was a defect rather than
-    /// belt-and-braces. Unifying the emitter's previously uncapped walk onto
-    /// this one imported the cap, and past it an ACYCLIC chain silently
-    /// truncated: measured, a 33-hop chain passed `compile check` and emitted
-    /// C# that failed with CS0103, because the union stopped resolving and the
-    /// arms went unqualified while the subject was still unwrapped. That is the
-    /// exact invariant this rule exists to protect, so the cap is gone rather
-    /// than documented — a depth limit is defensible, silently miscompiling
-    /// past it is not (#592 review round 19).
-    /// </para>
-    /// </summary>
-
-    /// <summary>
     /// The variant domain a TYPE NAME denotes, following alias chains: a
     /// refined alias RENAMES its base, so <c>type StatusAlias: Status</c>
     /// denotes exactly <c>Status</c>'s variant domain, and a chain of aliases
@@ -370,6 +351,18 @@ internal static class VariantDomains
     /// SCOPE CONTINUATION — each hop after the first resolves in the module that
     /// DECLARED the alias just followed, which the walk enforces by CHOOSING THE
     /// LOOKUP rather than by handing the scope to one lambda and hoping.
+    /// </para>
+    /// <para>
+    /// TERMINATION IS CYCLE DETECTION, not a depth cap. Every iteration either
+    /// returns or adds a new <c>(name, scope)</c> pair to <c>visited</c>, and
+    /// both components are drawn from the finite set of declarations in the
+    /// analysis set — so the walk halts on every input, including a chain that
+    /// is pathologically long but acyclic. A hop cap is not belt-and-braces
+    /// here: past one, an ACYCLIC chain truncates silently, and a 33-hop chain
+    /// measured that as `compile check` passing and the emitted C# failing with
+    /// CS0103 — the union stopped resolving, so the arms went unqualified while
+    /// the subject was still unwrapped (#592 review round 19). Silently
+    /// miscompiling past a limit is the invariant this rule exists to protect.
     /// </para>
     /// <para>
     /// THE SCOPE IS NOT A PARAMETER A CONSUMER MAY DISCARD. It used to be: one

@@ -32,11 +32,6 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class RowInputTextGateTests
 {
-    /// <summary>
-    /// The three row kinds, spelled as the source fragment each takes. A
-    /// <c>proof</c> and a <c>conjecture</c> bind their tuple positionally into
-    /// the same parameters a <c>verify</c> row does.
-    /// </summary>
     /// <summary>A text that names a value of each slot type, for the happy-path
     /// row a claim-bearing function is required to carry (TRULIC3001).</summary>
     private static string Sample(string slotType) => slotType switch
@@ -73,6 +68,11 @@ public class RowInputTextGateTests
         }
         """;
 
+    /// <summary>
+    /// The three row kinds, spelled as the source fragment each takes. A
+    /// <c>proof</c> and a <c>conjecture</c> bind their tuple positionally into
+    /// the same parameters a <c>verify</c> row does.
+    /// </summary>
     private static readonly string[] RowKinds = ["verify", "proof", "conjecture"];
 
     /// <summary>

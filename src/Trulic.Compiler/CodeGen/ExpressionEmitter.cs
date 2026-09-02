@@ -2351,15 +2351,6 @@ public static class ExpressionEmitter
     };
 
     /// <summary>
-    /// A receiver, parenthesised unless it already lowers to something a C#
-    /// `.member` can bind to. `.member` binds to a PRIMARY expression, so a
-    /// receiver lowering to an operator expression — a `switch` from a `match`
-    /// or a decision table, a `?:` from a conditional, `a + b`, `!x`, a
-    /// lambda — produces source the host cannot even parse. Reached when the
-    /// rewriter unwraps a constrained alias: `.Value` over an alias-typed
-    /// payload.
-    /// </summary>
-    /// <summary>
     /// A zero-argument intrinsic written without parentheses, lowered exactly
     /// as its call form is. The receiver is emitted ONCE: the intrinsic and
     /// the passthrough must name the same receiver, and emitting it twice lets
@@ -2371,6 +2362,15 @@ public static class ExpressionEmitter
         return TryEmitMemberIntrinsic(target, "", [], null) ?? target;
     }
 
+    /// <summary>
+    /// A receiver, parenthesised unless it already lowers to something a C#
+    /// `.member` can bind to. `.member` binds to a PRIMARY expression, so a
+    /// receiver lowering to an operator expression — a `switch` from a `match`
+    /// or a decision table, a `?:` from a conditional, `a + b`, `!x`, a
+    /// lambda — produces source the host cannot even parse. Reached when the
+    /// rewriter unwraps a constrained alias: `.Value` over an alias-typed
+    /// payload.
+    /// </summary>
     private static string EmitReceiver(AstNode receiver) =>
         ReceiverStaysBare(receiver) ? Emit(receiver) : $"({Emit(receiver)})";
 

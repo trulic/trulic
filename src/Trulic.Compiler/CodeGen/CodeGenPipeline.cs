@@ -28,31 +28,6 @@ namespace Trulic.Compiler.CodeGen;
 public static class CodeGenPipeline
 {
     /// <summary>
-    /// Emit C# for a whole project — domain types (<see cref="CSharpEmitter"/>)
-    /// plus the verification manifest (<see cref="ManifestEmitter"/>) — for
-    /// every module in <paramref name="modules"/>, in a single canonical order.
-    /// </summary>
-    /// <param name="modules">
-    /// The parsed, semantically-analysed modules in the compilation. The full
-    /// set is needed so cross-module concerns (UFCS lowering, imported event
-    /// unions, namespace resolution) see every module.
-    /// </param>
-    /// <param name="modulePaths">
-    /// The originating <c>.trulic</c> file path for each module, positionally
-    /// aligned with <paramref name="modules"/>. Stamped onto every
-    /// <c>VerifyEntry.SourceFile</c> by the manifest emitter, so callers that
-    /// want identical output must supply identical path strings.
-    /// </param>
-    /// <param name="config">
-    /// Project configuration (<c>trulic.json</c>) carried into emission — today
-    /// the <c>namespace_prefix</c> (#306, ADR-0006) folded into emit namespaces.
-    /// </param>
-    /// <returns>
-    /// <c>(HintName, SourceText)</c> pairs ready to feed into
-    /// <c>context.AddSource</c> or an in-memory Roslyn compilation. Hint names
-    /// are unique across the whole project.
-    /// </returns>
-    /// <summary>
     /// <see cref="EmitProject(IReadOnlyList{ModuleDecl}, IReadOnlyList{string}, TrulicProjectConfig?)"/>,
     /// additionally returning the branch-instrumentation table gathered during
     /// emission (target FQN → <see cref="EmittedBranchSite"/>s) — the authoritative
@@ -80,6 +55,31 @@ public static class CodeGenPipeline
         }
     }
 
+    /// <summary>
+    /// Emit C# for a whole project — domain types (<see cref="CSharpEmitter"/>)
+    /// plus the verification manifest (<see cref="ManifestEmitter"/>) — for
+    /// every module in <paramref name="modules"/>, in a single canonical order.
+    /// </summary>
+    /// <param name="modules">
+    /// The parsed, semantically-analysed modules in the compilation. The full
+    /// set is needed so cross-module concerns (UFCS lowering, imported event
+    /// unions, namespace resolution) see every module.
+    /// </param>
+    /// <param name="modulePaths">
+    /// The originating <c>.trulic</c> file path for each module, positionally
+    /// aligned with <paramref name="modules"/>. Stamped onto every
+    /// <c>VerifyEntry.SourceFile</c> by the manifest emitter, so callers that
+    /// want identical output must supply identical path strings.
+    /// </param>
+    /// <param name="config">
+    /// Project configuration (<c>trulic.json</c>) carried into emission — today
+    /// the <c>namespace_prefix</c> (#306, ADR-0006) folded into emit namespaces.
+    /// </param>
+    /// <returns>
+    /// <c>(HintName, SourceText)</c> pairs ready to feed into
+    /// <c>context.AddSource</c> or an in-memory Roslyn compilation. Hint names
+    /// are unique across the whole project.
+    /// </returns>
     public static IEnumerable<(string HintName, string SourceText)> EmitProject(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,

@@ -27,19 +27,6 @@ internal static class DiagnosticOutput
         Console.Out.WriteLine();
     }
 
-    /// <summary>
-    /// Writes one diagnostic as a compact single line
-    /// (<c>ERR TRULICxxxx file(line,col): message</c>).
-    /// <para>
-    /// <paramref name="sourceFile"/> is <b>required, not optional</b>: a
-    /// <see cref="Trulic.Compiler.Ast.SourceLocation"/> carries only line/column, so the same
-    /// position is ambiguous across a multi-file project. Forcing every caller
-    /// to name the owning file — or pass <c>null</c> for a diagnostic that has
-    /// no single source, e.g. a <c>trulic.json</c> config error — keeps that
-    /// decision explicit at each call site instead of defaulting to a bare,
-    /// file-less location that silently misattributes.
-    /// </para>
-    /// </summary>
     /// <summary>Same line shape as <see cref="WriteDiagnosticLine"/>, written
     /// plain (no markup, no color) to <paramref name="writer"/>. For command
     /// modes whose stdout an artifact contract owns (`--format json`):
@@ -61,6 +48,19 @@ internal static class DiagnosticOutput
         writer.WriteLine($"  {prefix} {diagnostic.Code} {location}: {diagnostic.Message}");
     }
 
+    /// <summary>
+    /// Writes one diagnostic as a compact single line
+    /// (<c>ERR TRULICxxxx file(line,col): message</c>).
+    /// <para>
+    /// <paramref name="sourceFile"/> is <b>required, not optional</b>: a
+    /// <see cref="Trulic.Compiler.Ast.SourceLocation"/> carries only line/column, so the same
+    /// position is ambiguous across a multi-file project. Forcing every caller
+    /// to name the owning file — or pass <c>null</c> for a diagnostic that has
+    /// no single source, e.g. a <c>trulic.json</c> config error — keeps that
+    /// decision explicit at each call site instead of defaulting to a bare,
+    /// file-less location that silently misattributes.
+    /// </para>
+    /// </summary>
     public static void WriteDiagnosticLine(Diagnostic diagnostic, string? sourceFile)
     {
         var (color, prefix) = diagnostic.Severity switch

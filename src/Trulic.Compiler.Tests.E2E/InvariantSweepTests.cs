@@ -71,11 +71,9 @@ public class InvariantSweepTests
         };
 
     /// <summary>
-    /// Footnotes the regenerated header carries. They record why a row is red
-    /// for a reason the issue's own evidence does not state.
-    /// </summary>
-    /// <summary>
     /// The prose header of the committed baseline, and the ONLY source of it.
+    /// Its footnotes record why a row is red for a reason the issue's own
+    /// evidence does not state.
     /// <see cref="RenderBaseline"/> writes every <c>#</c> line from here, and
     /// <c>UPDATE_GOLDENS=1</c> rewrites the file whole — so a note added to the
     /// file by hand is not read back and does not survive the next
