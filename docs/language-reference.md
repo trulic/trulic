@@ -405,7 +405,7 @@ pure CalculateDiscount(amount: MoneyValue, tier: Tier): MoneyValue
 
 **Host Mapping (Illustrative):**
 
-Rationale blocks are **not** included in executable host artifacts. They are preserved in the documentation JSON and Markdown artifacts (`trulic compile docs`), where the raw body is emitted with CR/LF normalized to LF and a common leading-whitespace prefix removed. Surfacing rationale text inside host-language doc comments (for example, alongside a function's `<remarks>`) is not yet implemented.
+Rationale blocks are **not** included in executable host artifacts. They are preserved in the documentation JSON and Markdown artifacts (`trulic compile docs`), where the raw body is emitted with CR/LF normalized to LF and a common leading-whitespace prefix removed. Rationale text does not reach host-language doc comments such as a function's `<remarks>` (#923).
 
 ### 2.2.3 Verification Injection (Usage Examples)
 
@@ -492,52 +492,13 @@ The summary text from `///` comments is XML-escaped and emitted verbatim into `<
 
 **Configuration:**
 
-The injection is unconditional in the current compiler: every declared `verify` block on a function is emitted, and there is no opt-out. Selective opt-out / filtering is not yet implemented.
+The injection is unconditional: every declared `verify` block on a function is emitted, and there is no opt-out or filter.
 
-**Rationale Integration (planned):**
+**Rationale and the host `<remarks>`:**
 
-The module-level rationale is preserved in documentation artifacts today, but is not yet threaded into host-language `<remarks>`. The example below illustrates the planned shape:
-
-```trulic ignore
-module Pricing.Discounts
-
-rationale {
-  We prioritize long-term retention over one-time acquisition.
-}
-
-/// Calculates the final discount for a shopping cart.
-pure Calculate(cart: Cart): Money
-  rejects DiscountError
-
-  verify "VIP Discounts" {
-    (Cart.Premium) is { Discount: 15.0 }
-    (Cart.Standard) is { Discount: 10.0 }
-  }
-{
-  // ...
-}
-```
-
-Generates:
-
-```csharp
-/// <summary>
-/// Calculates the final discount for a shopping cart.
-/// </summary>
-/// <remarks>
-/// <para>Module Context: We prioritize long-term retention over one-time acquisition.</para>
-/// <para>
-/// <strong>Verified behavior:</strong>
-/// <list type="bullet">
-///   <item><description>VIP Discounts: Premium cart discount (15%)</description></item>
-///   <item><description>VIP Discounts: Standard cart discount (10%)</description></item>
-/// </list>
-/// </para>
-/// </remarks>
-public static Result<Money, DiscountError> Calculate(Cart cart)
-```
-
-When implemented, the module rationale will be extracted and included as context in the remarks, alongside the verified behavior.
+The module-level rationale reaches the documentation artifacts only. The
+emitted `<remarks>` carries the Verified behavior list and nothing from the
+`rationale` block; #923 holds the decision on whether it should.
 
 **Best Practices:**
 
