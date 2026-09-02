@@ -1014,25 +1014,40 @@ public class DocumentationMarkdownEmitterTests
             row);
     }
 
-    [Fact]
-    public void EmitIndex_ALinkWhoseTextHoldsBrackets_IsStillRefused()
+    [Theory]
+    // Every row holds a link that GFM renders with its href, and every row
+    // fails a different half of the bracket rule. Each wrong answer cuts
+    // inside the link and drops the target.
+    //
+    // The nested `[`: reading the FIRST `]` as the close finds `.` after it.
+    [InlineData("Rounding follows [ISO [80000-1]. Annex B](https://example.com) here. Dropped.",
+                "Rounding follows [ISO [80000-1]. Annex B](https://example.com) here.")]
+    // An unclosed `[` BEFORE the link: abandoning the search on it, instead of
+    // going on to the next `[`, never reaches the link.
+    [InlineData("Note [0, n) and see [the spec. Part B](https://example.com) here. Dropped.",
+                "Note [0, n) and see [the spec. Part B](https://example.com) here.")]
+    // An escaped `\]` in the link text: counting it closes the search early.
+    [InlineData(@"See [the spec \] Annex. Part B](https://example.com) for detail. Dropped.",
+                @"See [the spec \] Annex. Part B](https://example.com) for detail.")]
+    // An escaped `\[` AFTER the boundary: counting it leaves the depth above
+    // zero at the true close, and the boundary precedes the second `[` that
+    // would otherwise find the link.
+    [InlineData(@"See [the spec. Part \[B](https://example.com) for detail. Dropped.",
+                @"See [the spec. Part \[B](https://example.com) for detail.")]
+    public void EmitIndex_ACutInsideALink_IsRefusedHoweverTheBracketsAreWritten(
+        string rationale, string expected)
     {
-        // The closing bracket is matched by nesting, not taken as the first
-        // one seen. Reading the inner `]` as the close finds no `(` after it,
-        // concludes there is no link, and allows the cut that drops the URL.
         var md = DocumentationMarkdownEmitter.EmitIndex(
-            ParseModules("""
-                module Link.Nested
+            ParseModules($$"""
+                module Link.Brackets
 
                 rationale {
-                  Rounding follows [ISO [80000-1]. Annex B](https://example.com) here. Dropped.
+                  {{rationale}}
                 }
                 """), false, false);
 
         var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
-        Assert.Equal(
-            "| [`Link.Nested`](Link.Nested.md) | Rounding follows [ISO [80000-1]. Annex B](https://example.com) here. |",
-            row);
+        Assert.Equal($"| [`Link.Brackets`](Link.Brackets.md) | {expected} |", row);
     }
 
     [Theory]

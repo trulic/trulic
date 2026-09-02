@@ -1165,9 +1165,8 @@ public static class DocumentationMarkdownEmitter
     /// <para>
     /// A <c>[</c> opens a link only when its <c>]</c> is followed immediately
     /// by <c>(</c>, so <c>[0, n)</c> beside a later <c>[the docs]</c> opens
-    /// nothing — which is what GFM does with it. An escaped <c>\[</c> is read
-    /// as an opener, which can only decline a cut, and this rule fails towards
-    /// showing more.
+    /// nothing — which is what GFM does with it. A backslash-escaped bracket
+    /// is not a delimiter; see <see cref="MatchingBracket"/>.
     /// </para>
     /// </summary>
     private static bool InsideLink(string s, int index)
@@ -1187,21 +1186,38 @@ public static class DocumentationMarkdownEmitter
 
     /// <summary>
     /// The <c>]</c> that closes the <c>[</c> at <paramref name="open"/>,
-    /// counting nesting, or <c>-1</c> when none does. Taking the FIRST
-    /// <c>]</c> instead reads <c>[a [b] c](url)</c> as ending at the inner
-    /// bracket, finds no <c>(</c> after it, and concludes there is no link —
-    /// so the cut it was meant to refuse is allowed and the target is lost.
+    /// counting nesting and skipping escaped brackets, or <c>-1</c> when none
+    /// does. Taking the FIRST <c>]</c> instead reads <c>[a [b] c](url)</c> as
+    /// ending at the inner bracket, finds no <c>(</c> after it, and concludes
+    /// there is no link — so the cut it was meant to refuse is allowed and the
+    /// target is lost. Counting an escaped bracket loses the same target:
+    /// <c>[a [b] c](url)</c>, <c>[a \] b](url)</c> and <c>[a \[ b](url)</c>
+    /// are all real links in GFM.
     /// </summary>
     private static int MatchingBracket(string s, int open)
     {
         var depth = 0;
         for (var i = open; i < s.Length; i++)
         {
+            if (s[i] is not ('[' or ']') || IsEscaped(s, i)) continue;
             if (s[i] == '[') depth++;
-            else if (s[i] == ']' && --depth == 0) return i;
+            else if (--depth == 0) return i;
         }
 
         return -1;
+    }
+
+    /// <summary>
+    /// Whether the character at <paramref name="index"/> carries a backslash
+    /// escape, by the parity of the backslash run before it: <c>\]</c> is a
+    /// literal bracket, <c>\\]</c> a live one after an escaped backslash.
+    /// </summary>
+    private static bool IsEscaped(string s, int index)
+    {
+        var backslashes = 0;
+        for (var i = index - 1; i >= 0 && s[i] == '\\'; i--) backslashes++;
+
+        return backslashes % 2 == 1;
     }
 
     /// <summary>
