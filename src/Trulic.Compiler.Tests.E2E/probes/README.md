@@ -5,6 +5,10 @@ committed so that a review finding permanently strengthens the suite instead of
 being a one-time discovery (#615). Historically each review built ~30 probe
 modules by hand and threw them away; this corpus is where they land.
 
+The corpus lives at `src/Trulic.Compiler.Tests.E2E/probes/`, beside the test
+class that sweeps it. Prose and code cite a probe as `probes/<id>`;
+`CitationIntegrityTests` resolves that form against this directory.
+
 Each probe is a directory named `<issue>-<slug>/` containing one or more
 `.trulic` modules and an `expected.txt` recording the probe's **current
 classification** against the core invariant *"if `compile check` passes, the
@@ -150,7 +154,7 @@ or mark the directory with `agreement-pin:` and say what the roots pin.
 
 ## Deliberately outside the corpus gates
 
-`probes/` is not swept by the CI format gate, the docs-drift gate, or the
+This directory is not swept by the CI format gate, the docs-drift gate, or the
 `compile verify` corpus jobs (they enumerate their directories explicitly):
 these files intentionally violate the invariants those gates assume. The
 probe sweep in `ProbeCorpusTests` is this directory's only gate, by design.

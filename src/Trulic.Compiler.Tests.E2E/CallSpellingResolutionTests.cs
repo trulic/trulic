@@ -447,10 +447,10 @@ public class CallSpellingResolutionTests
     private static List<(string File, ModuleDecl Module)> ShippedModules()
     {
         var root = GoldenFile.RepoRoot();
-        // `probes/` is swept too. It is where this repo commits the spellings
-        // that are hard, so a sweep that excludes it measures a narrower set
-        // than the rule it certifies.
-        string[] gated = ["examples", "stdlib", "patterns", "samples", "src", "probes"];
+        // `src` includes the probe corpus under Trulic.Compiler.Tests.E2E. It is
+        // where this repo commits the spellings that are hard, so a sweep that
+        // excludes it measures a narrower set than the rule it certifies.
+        string[] gated = ["examples", "stdlib", "patterns", "samples", "src"];
         var parsed = new List<(string, ModuleDecl)>();
 
         foreach (var dir in gated)

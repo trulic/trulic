@@ -117,7 +117,8 @@ public class CitationIntegrityTests
         // because a probe name carries no extension and is still asked of the
         // directories. This replaces a Markdown-only exception, which was one
         // instance of the same rule.
-        var probesDir = Path.Combine(GoldenFile.RepoRoot(), "probes");
+        var probesDir = Path.Combine(
+            GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes");
         var probes = Directory
             .EnumerateDirectories(probesDir)
             .Select(entry => Path.GetFileName(entry) ?? string.Empty)
@@ -1250,7 +1251,17 @@ public class CitationIntegrityTests
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static bool InsideATestProject(string path) =>
-        TestProjectTrees().Any(tree => path.StartsWith(tree, StringComparison.Ordinal));
+        !InsideTheProbeCorpus(path)
+        && TestProjectTrees().Any(tree => path.StartsWith(tree, StringComparison.Ordinal));
+
+    /// <summary>
+    /// The probe corpus lives inside the E2E test project, but its Markdown is
+    /// authored prose about captured defects, not a regenerated golden. It
+    /// stays in the authored scope.
+    /// </summary>
+    private static bool InsideTheProbeCorpus(string path) =>
+        path.Replace('\\', '/').Contains(
+            "/src/Trulic.Compiler.Tests.E2E/probes/", StringComparison.Ordinal);
 
     /// <summary>
     /// Every type name a compiled file declares, read from the syntax tree

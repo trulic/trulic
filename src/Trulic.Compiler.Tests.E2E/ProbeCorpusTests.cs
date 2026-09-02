@@ -19,7 +19,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class ProbeCorpusTests : IDisposable
 {
-    private static string ProbesDir => Path.Combine(GoldenFile.RepoRoot(), "probes");
+    private static string ProbesDir =>
+        Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes");
 
     // Fixtures this class writes live under one root per test. xUnit disposes
     // the instance after the test method returns, and after a failure too. A

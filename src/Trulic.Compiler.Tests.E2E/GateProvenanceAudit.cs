@@ -800,9 +800,9 @@ internal static class GateProvenanceAudit
                 Owner.Filling("patterns/")),
             ["ProbeCorpusTests"] = new(
                 Derived, "Probe_MatchesCommittedClassification",
-                "the probes are read from probes/ and each is classified against its committed "
-                + "expected.txt in both directions",
-                Owner.Filling("probes/")),
+                "the probes are read from src/Trulic.Compiler.Tests.E2E/probes/ and each is "
+                + "classified against its committed expected.txt in both directions",
+                Owner.Filling("src/Trulic.Compiler.Tests.E2E/probes/")),
             ["ProjectionHandlerPatternE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over one snapshot fixture"),
