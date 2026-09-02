@@ -92,6 +92,104 @@ contextual IsOverdue(order: Order): Boolean
 
 Every block runs. `trulic compile verify` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `forbidden` path is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. `proof` and `conjecture` blocks add SMT-checked and sampled tiers on top; see the [usage guide](docs/usage-guide.md#7a-beyond-verify-proof-and-conjecture).
 
+<details>
+<summary>What the host sees: the generated C# and how the shell calls it</summary>
+
+`dotnet build` runs the source generator and emits one C# file per declaration into your project. Abridged, the surface for the module above is:
+
+```csharp
+public readonly record struct Money(decimal Value)      // implicit from decimal; Create() runs the check
+{
+    public static Money Create(decimal value);
+}
+
+public abstract record OrderStatus                       // one sealed record per variant under Variants
+{
+    public static readonly OrderStatus Draft;
+    public static readonly OrderStatus Paid;
+    public static readonly OrderStatus Shipped;
+    public static OrderStatus Cancelled(string reason);
+}
+
+public abstract record OrderError                        // InvalidState is injected for the transitions
+{
+    public static readonly OrderError InvalidMoney;
+    public static OrderError InvalidPayment(Money expected, Money received);
+    public static readonly OrderError InvalidState;
+}
+
+public sealed record Order(Guid Id, Money Total, DateTimeOffset DueAt, OrderStatus Status)
+{
+    public static readonly Order Draft;                  // the example block
+    public static ParseResult<Order> Parse(IReadOnlyDictionary<string, object?> input);
+}
+
+public static class OrderTransitions
+{
+    public static Result<Order, OrderError> Pay(Order self, Money amount);
+    public static Result<Order, OrderError> Ship(Order self);
+    public static Result<Order, OrderError> Cancel(Order self, string reason);
+}
+
+public static class OrdersFunctions
+{
+    public static Money AmountDue(this Order order, decimal discount);
+    public static bool IsOverdue(this Order order, DateTimeOffset moment);
+}
+```
+
+The bodies are plain C#. This is `Pay` as emitted, with only the `#line` directives removed:
+
+```csharp
+public static Result<Order, OrderError> Pay(Order self, Money amount)
+{
+    return self.Status switch
+    {
+        OrderStatus.Variants.Draft =>
+            !(TrulicEquality.AreEqual(amount, self.Total))
+                ? Result.Error<Order, OrderError>(OrderError.InvalidPayment(self.Total, amount))
+                : Result.Ok<Order, OrderError>(self with { Status = OrderStatus.Paid }),
+        _ => Result.Error<Order, OrderError>(OrderError.InvalidState),
+    };
+}
+```
+
+The shell constructs values, calls transitions and functions, and decides what a rejection means. The clock is a parameter, so the domain never reads it:
+
+```csharp
+using Commerce.Orders;
+
+var order = new Order(
+    Id: Guid.NewGuid(),
+    Total: 20.00m,
+    DueAt: new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero),
+    Status: OrderStatus.Draft);
+
+// A transition returns Result<Order, OrderError>. The shell decides what a rejection means.
+var paid = OrderTransitions.Pay(order, 19.99m);
+Console.WriteLine(paid.Match(
+    ok: o => $"paid, status {o.Status}",
+    error: e => e switch
+    {
+        OrderError.Variants.InvalidPayment p => $"rejected: expected {p.Expected}, received {p.Received}",
+        _ => $"rejected: {e}",
+    }));
+
+// Pure functions are extension methods over the generated types.
+Console.WriteLine(order.AmountDue(0.10m));
+
+// A contextual function takes its capability as a parameter. The clock belongs to the shell.
+Console.WriteLine(order.IsOverdue(DateTimeOffset.UtcNow));
+```
+
+```
+rejected: expected 20.00, received 19.99
+18.0000
+True
+```
+
+</details>
+
 ## Try it
 
 Nothing is published to NuGet or the VS Code Marketplace yet. Build the toolchain from this repository. It needs the .NET 10 SDK, and the first build downloads the Z3 solver package from GitHub once ([CONTRIBUTING](CONTRIBUTING.md#building)).
