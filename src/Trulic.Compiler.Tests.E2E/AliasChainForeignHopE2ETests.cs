@@ -9,21 +9,20 @@ using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// #641 round 2 — the chain conversions each alias struct emits (#630 fix)
-/// must SPELL a foreign hop so the host compiler binds the type the OWNER's
-/// walk resolved, not whatever the emitting file's namespace happens to hold.
+/// The chain conversions each alias struct emits must SPELL a foreign hop so
+/// the host compiler binds the type the OWNER's walk resolved, not whatever
+/// the emitting file's namespace happens to hold.
 /// <para>
-/// Two faces, both measured red before the fix: a foreign hop emitted BARE
-/// because the emitting module had a <c>using</c> for its namespace binds a
-/// same-named LOCAL declaration instead (C# prefers the enclosing namespace
-/// over usings), silently changing which type the conversion converts; and a
-/// chain terminal that is a BUILT-IN GENERIC over a foreign argument spelled
-/// its argument bare with no using at all (CS0246), because only the head was
-/// consulted for a declaring module. The rule after the fix: every USER-typed
-/// component of a hop's TypeRef — head and nested arguments alike — is
-/// resolved in the hop's OWNER scope and namespace-qualified unless it lands
-/// in the emitting module's own namespace. Local chains keep today's bare
-/// spelling byte-identically.
+/// Two faces: a foreign hop emitted BARE because the emitting module has a
+/// <c>using</c> for its namespace binds a same-named LOCAL declaration instead
+/// (C# prefers the enclosing namespace over usings), silently changing which
+/// type the conversion converts; and a chain terminal that is a BUILT-IN
+/// GENERIC over a foreign argument has its argument spelled bare with no using
+/// at all (CS0246) when only the head is consulted for a declaring module.
+/// The rule: every USER-typed component of a hop's TypeRef — head and nested
+/// arguments alike — is resolved in the hop's OWNER scope and
+/// namespace-qualified unless it lands in the emitting module's own namespace.
+/// Local chains keep the bare spelling byte-identically.
 /// </para>
 /// </summary>
 public class AliasChainForeignHopE2ETests
@@ -184,6 +183,6 @@ public class AliasChainForeignHopE2ETests
     // conversion operator per hop and the absence of any `global::` are carried
     // by the whole output rather than by substrings, and
     // `CodegenSnapshotCompilationTests` compiles that same fixture. A
-    // Contains-shaped assertion made the byte-identity claim its assertions
-    // could not back (round 4).
+    // Contains-shaped assertion would make a byte-identity claim it cannot
+    // back.
 }

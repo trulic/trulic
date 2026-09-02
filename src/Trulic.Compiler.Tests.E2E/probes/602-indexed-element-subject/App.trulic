@@ -1,13 +1,12 @@
 module App
 
-// #602 review round 16 (Codex P1): `TryResolveExprType` had no `IndexExpr`
-// case, so the element read stayed undetermined and the emitter appended its
-// `_ => throw` fallback to an already-exhausted Boolean switch (CS8510).
-// Analysis-clean at every revision — the defect was only ever visible in the
-// emitted C#.
+// `TryResolveExprType` needs an `IndexExpr` case: without one the element
+// read stays undetermined and the emitter appends its `_ => throw` fallback
+// to an already-exhausted Boolean switch (CS8510). Analysis is clean either
+// way — the defect is only visible in the emitted C#.
 //
 // All three consumers of the subject's type starve together on an
-// undetermined element, exactly as round 14's UFCS subject did: the Boolean
+// undetermined element: the Boolean
 // annotation (CS8510), the alias `.Value` unwrap depth (CS9135), and the
 // variant-pattern qualification (CS0103). One route, three failure modes.
 

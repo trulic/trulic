@@ -7,8 +7,8 @@ module Probe.TotalMemberPatternOverScalar
 // exists, the throw it names is unreachable, and the wildcard it advises lands
 // on the same CS8510.
 //
-// The review shape was `match u { Uuid { } => 1 }`, and the subject here is
-// `Integer` DELIBERATELY. `ProbeCorpusTests` compiles the verification
+// The subject here is `Integer` rather than `Uuid` DELIBERATELY.
+// `ProbeCorpusTests` compiles the verification
 // manifest, so the `Uuid("…")` input a happy-path verify would need contributes
 // a CS0103 of its own (#677) — measured — and this probe's CS id set would have
 // two causes. The defect is the pattern's totality over a value-type host, not

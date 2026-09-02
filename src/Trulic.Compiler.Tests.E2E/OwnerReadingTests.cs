@@ -9,8 +9,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="OwnerReading"/> is what turns a row's owner from a reference into the thing it
 /// names, and three gates in <see cref="GateProvenanceAuditTests"/> rest on it: one resolves an
 /// owner, one crosses an owner that reads as a set of names, one counts the owners that resolve
-/// and are not read. It arrived with no test of its own, so its refusals were exercised by hand
-/// during review and then reverted — which leaves nothing running them.
+/// and are not read.
 /// <para>
 /// Each fact here names ONE reading and its answer. No test takes a population, so this class
 /// makes no completeness claim and its row says so: what a further shape of owner would cost is
@@ -143,8 +142,8 @@ public class OwnerReadingTests
     /// </summary>
     /// <remarks>
     /// A decline is a null here and a failure in the gate that asked, naming the member. The two
-    /// unreadable-element cases are the arm that used to guess an element's name from its first
-    /// string-valued property; nothing in the table reached it and a guess reads like an answer,
+    /// unreadable-element cases are where a reading could guess an element's name from its first
+    /// string-valued property; nothing in the table reaches that, and a guess reads like an answer,
     /// so it declines instead.
     /// </remarks>
     [Theory]

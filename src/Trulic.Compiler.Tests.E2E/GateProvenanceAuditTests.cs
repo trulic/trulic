@@ -18,19 +18,17 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// <b>What is gated.</b> The population, the linkage from a row to its claim,
 /// the census in each state, the set of rows in the <c>Unowned</c> state, the
-/// projects this audit does not read — and the OWNER a row claims, which is the
-/// half these gates used to leave entirely to prose.
+/// projects this audit does not read — and the OWNER a row claims.
 /// </para>
 /// <para>
-/// <b>What is not, and knowingly so.</b> This said that nothing derives whether
-/// a row says the right thing and that nothing can. The second half was wrong.
-/// Part of a row is derived here: a row claiming an owner names it as a
-/// reference, <see cref="EveryRowClaimingAnOwner_NamesOneThatResolves"/>
+/// <b>What is not, and knowingly so.</b> Whether a row says the right thing is
+/// not derived in full. Part of a row is derived here: a row claiming an owner
+/// names it as a reference, <see cref="EveryRowClaimingAnOwner_NamesOneThatResolves"/>
 /// resolves it, and <see cref="EveryMemberOfACrossedOwner_IsCoveredOrDeclined"/>
 /// crosses an owner that is a set of names against what the row covers or
 /// declines. What is left to a reader is stated in
 /// <see cref="GateProvenanceAudit"/> beside the states, together with what a
-/// wrong row looks like now and where one is cheapest to write.
+/// wrong row looks like and where one is cheapest to write.
 /// </para>
 /// </remarks>
 public class GateProvenanceAuditTests

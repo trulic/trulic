@@ -1,26 +1,23 @@
-// #620 review round 6: the FOURTH consumer of the alias walk to resolve
-// downstream hops in the consumer's scope instead of the alias declaration's.
+// A consumer of the alias walk must resolve downstream hops in the alias
+// declaration's scope, not the consumer's.
 //
-// `TransitionAnalyzer.ResolveSubjectDomain` walked to `Status` and looked it up
-// in the CONSUMER's symbol table, where it is intentionally absent under
-// `import A.Lib { SA }`. The subject therefore did not pin, TRULIC2097 was
-// skipped, and the match below shipped.
+// `TransitionAnalyzer.ResolveSubjectDomain` walks to `Status`; looked up in
+// the CONSUMER's symbol table, it is intentionally absent under
+// `import A.Lib { SA }`, so the subject does not pin, TRULIC2097 is skipped,
+// and the match below ships.
 //
-// What made it a soundness bug rather than a missed diagnostic: the EMITTER had
-// just been taught (round 5) to resolve this same subject in `A.Lib`. So the
-// match lowered to a real C# switch with no catch-all, and the two sides
-// disagreed about one program. Measured by EXECUTION at e8e1bbc:
+// What makes it a soundness bug rather than a missed diagnostic: the EMITTER
+// resolves this same subject in `A.Lib`. So the match lowers to a real C#
+// switch with no catch-all, and the two sides disagree about one program.
+// Measured by EXECUTION:
 //
 //   analysis          0 errors
 //   roslyn            compiled
 //   Weigh(Draft, 1)   0                      (guard true, arm fires)
 //   Weigh(Draft, -1)  THREW InvalidOperationException("Non-exhaustive match")
 //
-// A fix on one side of a seam degraded the other: before round 5 this did not
-// compile at all, so the missing diagnostic cost nothing.
-//
-// Both silence twins — `{ SA, Status }` and a whole-module import — were
-// refused throughout, which is what identifies the import filter as the
+// Both silence twins — `{ SA, Status }` and a whole-module import — are
+// refused, which is what identifies the import filter as the
 // variable rather than the match's shape.
 module Z.Consumer
 

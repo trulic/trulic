@@ -408,8 +408,8 @@ internal static class MatrixCells
 
         // Alias-of-union subject (#620): the alias RENAMES the union, so every
         // pattern spelling legal over `Status` is legal over `StatusAlias`.
-        // Each spelling failed differently before the fix — bare CS0103 (no
-        // union resolved, so the pattern stayed unqualified), positional
+        // Each spelling fails differently when it breaks — bare CS0103 (no
+        // union resolved, so the pattern stays unqualified), positional
         // CS8121 and qualified CS9135 (pattern qualified, subject not unwrapped
         // to the union the alias struct wraps) — so all three are cells.
         foreach (var (spelling, arms, expected) in unionSpellings)
@@ -573,8 +573,8 @@ internal static class MatrixCells
 
         // Match SUBJECT = a match-arm payload binding (#664): the inner match's
         // union comes from the OUTER arm's payload typing, not from any
-        // declared name in scope. Bare and qualified inner spellings failed
-        // differently before the fix — bare CS0103 (patterns left unqualified),
+        // declared name in scope. Bare and qualified inner spellings fail
+        // differently when they break — bare CS0103 (patterns left unqualified),
         // qualified CS9135 (the factory value is not a constant pattern) — and
         // the positional inner payload adds the destructuring axis. The outer
         // binding is spelled positionally and as a named record, since each
@@ -935,8 +935,7 @@ internal static class MatrixCells
             """), expectLegal: false, requiredCode: "TRULIC2099");
 
         // Implicit returns (the body's trailing expression statement),
-        // annotated lets, example-block fields, and projection init fields —
-        // the round-2 positions (PR #624 review).
+        // annotated lets, example-block fields, and projection init fields.
         yield return new MatrixCell("value/implicit-return/same-union", Module("""
             pure F(flag: Boolean): Status
               verify "smoke" {
@@ -1093,8 +1092,8 @@ internal static class MatrixCells
             }
             """), expectLegal: true);
 
-        // Round-7 positions (PR #624 review): a declared dependency type behind
-        // a SELECTIVE import, and a GENERIC construction's instantiated field.
+        // A declared dependency type behind a SELECTIVE import, and a GENERIC
+        // construction's instantiated field.
         yield return new MatrixCell("value/selective-import-parameter/same-union",
             [
                 ("Lib.trulic", """
@@ -1200,9 +1199,8 @@ internal static class MatrixCells
         yield return new MatrixCell("value/generic-construct-field/foreign-union",
             GenericCell("Other.Nix"), expectLegal: false, requiredCode: "TRULIC2099");
 
-        // Round-6 positions (PR #624 review): indexed `with` paths, a
-        // CONSTRUCTED `with` base, and an ALIAS-typed target — three positions
-        // that used to decline and whose stated reasons had expired.
+        // Indexed `with` paths, a CONSTRUCTED `with` base, and an ALIAS-typed
+        // target.
         const string indexedPreamble = """
             union Other {
               Draft
@@ -1284,7 +1282,7 @@ internal static class MatrixCells
             }
             """), expectLegal: false, requiredCode: "TRULIC2099");
 
-        // Round-5 positions (PR #624 review): typed CONTAINER elements — the
+        // Typed CONTAINER elements — the
         // emitter coerces a literal into its declared element type, so an
         // element answers to that type, not to the container.
         yield return new MatrixCell("value/list-element/same-union", Module("""
@@ -1327,8 +1325,8 @@ internal static class MatrixCells
             }
             """), expectLegal: false, requiredCode: "TRULIC2099");
 
-        // Round-3 positions (PR #624 review): if-statement branch implicit
-        // returns, transition verify-row inputs, projection verify events.
+        // If-statement branch implicit returns, transition verify-row inputs,
+        // projection verify events.
         yield return new MatrixCell("value/if-branch-return/same-union", Module("""
             pure F(flag: Boolean): Status
               verify "smoke" {
@@ -1452,7 +1450,7 @@ internal static class MatrixCells
 
         // A transition arrow's own `with { Field: … }` update, and a verify
         // row's inputs (the subject application's arguments) — the two value
-        // positions outside the code-root walk (PR #624 review findings).
+        // positions outside the code-root walk.
         const string transitionPreamble = """
             union Ev {
               Reset
@@ -1994,12 +1992,12 @@ internal static class MatrixCells
             }
             """, expectLegal: true);
 
-        // The SPELLING sub-axis of the call subject (#602 review round 14). The
+        // The SPELLING sub-axis of the call subject. The
         // cell above and these three are the same program; only the surface
         // syntax of the call differs. A UFCS call parses as a CallExpr whose
         // target is a MemberAccessExpr, so any resolver reading the subject
         // BEFORE the rewrite lowers it types the direct spelling and declines
-        // the UFCS one — and declining silently re-synthesized the wildcard
+        // the UFCS one — and declining silently re-synthesizes the wildcard
         // arm, which is #602 itself.
         yield return new MatrixCell("exhaustive/boolean-pair/ufcs-call-subject", """
             module Matrix.Cell
@@ -2164,10 +2162,10 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2097");
 
-        // The alias-visibility axis (#602 review round 2). The Boolean test and
-        // the `.Value` unwrap read one alias index; when that index was keyed
-        // project-wide by the SIMPLE name, an unimported module's same-named
-        // alias decided both — and they disagreed.
+        // The alias-visibility axis. The Boolean test and the `.Value` unwrap
+        // read one alias index; an index keyed project-wide by the SIMPLE name
+        // lets an unimported module's same-named alias decide both — and they
+        // disagree.
         yield return new MatrixCell("exhaustive/boolean-pair/cross-module-alias",
             [
                 ("Types.trulic", """
@@ -2229,9 +2227,8 @@ internal static class MatrixCells
         // The silence twin for VISIBILITY: an identically-named alias in a
         // module the consumer does not import must not reach its scope at all.
         //
-        // This cell does NOT exercise poison-on-conflict, and saying so matters
-        // — it was labelled as though it did, and passed for an unrelated reason
-        // (#602 review round 5). Both declarations are never in one scope here,
+        // This cell does NOT exercise poison-on-conflict, and saying so
+        // matters. Both declarations are never in one scope here,
         // so the same-base comparison is never reached; a program where they
         // ARE both visible is refused before codegen (TRULIC2003 / TRULIC2082),
         // which is why that comparison is pinned at the unit level instead, by
@@ -2301,7 +2298,7 @@ internal static class MatrixCells
                     """),
             ], ExpectLegal: true);
 
-        // The alias-CHAIN axis (#602 review round 3). Visibility decides which
+        // The alias-CHAIN axis. Visibility decides which
         // names the consumer may spell; it must not decide how a visible alias
         // unfolds. All four carry a residual CS1503 from #645 (a value never
         // converts into a two-hop chain, which is what makes these cells

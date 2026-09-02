@@ -1,13 +1,13 @@
 module App
 
-// #602 review round 16. A dotted path parses as a `QualifiedIdentifierExpr`
-// rather than a member-access chain whenever its head is CAPITALIZED — the
-// parser branches on casing, not on what the head denotes. So the two
-// spellings of one member path got two answers, and the resolver typed only
-// the lowercase one.
+// A dotted path parses as a `QualifiedIdentifierExpr` rather than a
+// member-access chain whenever its head is CAPITALIZED — the parser branches
+// on casing, not on what the head denotes. So the two spellings of one member
+// path reach the resolver as two node kinds, and both must type; a resolver
+// typing only the lowercase one leaves the other CS8510.
 //
-// Two heads denote a value and both reproduced CS8510: a bound name whose
-// spelling happens to be capitalized, and an aggregate's named `example`.
+// Two heads denote a value, and each is a cell: a bound name whose spelling
+// happens to be capitalized, and an aggregate's named `example`.
 
 shape Settings {
   Enabled: Boolean

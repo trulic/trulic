@@ -5,7 +5,7 @@ module Probe.PatternEdge
 // pattern to the FUNCTION and checks the pattern against its `Integer`
 // parameter. The variant's payload is `Decimal`, so every pattern below is
 // well-typed and every module lowers to compiling C# — any diagnostic here is
-// read off the wrong declaration (#839, round-2 review).
+// read off the wrong declaration.
 
 union Signal {
   Idle

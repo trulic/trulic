@@ -385,19 +385,18 @@ public class WorkflowDraftGateTests
     /// accessor, wherever the method lives and however the lookup is spelled.
     /// </summary>
     /// <remarks>
-    /// Every half of that sentence has been an escape. The walk used to range
-    /// over the methods DECLARED on <see cref="DraftProofJob"/>, so moving a
-    /// read into a sibling class took a key out of the audit while the reader
-    /// went on using it; the population is now what the reading reaches from
-    /// its entry points, across the whole assembly. It used to forbid CALLS TO
-    /// TWO NAMED HELPERS rather than YAML reads, so indexing a mapping directly
-    /// — a shape this file itself used — bypassed it; what is forbidden now is
-    /// the lookup, in any spelling YamlDotNet offers. It permitted the whole of
-    /// <see cref="WorkflowYaml"/> rather than its two primitives, so a third
-    /// method added beside them read a key while permitted; the permission is
-    /// now held by the two methods. And "reaches" is itself a walk with an
-    /// edge it cannot follow — a delegate stored in a static field — so that
-    /// lowering is refused rather than silently skipped.
+    /// Every half of that sentence carries an escape. The population is what
+    /// the reading reaches from its entry points, across the whole assembly,
+    /// not the methods DECLARED on <see cref="DraftProofJob"/>: a walk over
+    /// declared methods lets a read moved into a sibling class leave the audit
+    /// while the reader goes on using it. What is forbidden is the lookup, in
+    /// any spelling YamlDotNet offers, not CALLS TO NAMED HELPERS: a helper ban
+    /// is bypassed by indexing a mapping directly. The permission is held by
+    /// the two primitives of <see cref="WorkflowYaml"/>, not the whole class: a
+    /// class-wide permission lets a third method added beside them read a key
+    /// while permitted. And "reaches" is itself a walk with an edge it cannot
+    /// follow — a delegate stored in a static field — so that lowering is
+    /// refused rather than silently skipped.
     /// <para>
     /// Enumerating a mapping's keys is not a lookup and stays allowed: that is
     /// how a surface's keys are classified, and it names no key. Only asking a
@@ -984,9 +983,9 @@ public class WorkflowDraftGateTests
     /// <remarks>
     /// The IL audit is symmetric: it holds that the labels and the reader agree,
     /// so LOWERING the claim is a way to agree. Deleting a key's protection and
-    /// relabelling it <c>Dismissed</c> satisfies it. What the hand-written
-    /// mirror used to hold — badly, by being a copy — was the other half: which
-    /// keys MUST be read. This holds that behaviourally, with one workflow per
+    /// relabelling it <c>Dismissed</c> satisfies it. The other half is which
+    /// keys MUST be read, and a hand-written mirror holds it badly, by being a
+    /// copy. This holds it behaviourally, with one workflow per
     /// key that differs from the base only in that key, and the two readings
     /// required to differ.
     /// <para>

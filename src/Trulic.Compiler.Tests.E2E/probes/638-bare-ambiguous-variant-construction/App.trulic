@@ -1,7 +1,7 @@
 module Probe.App
 
-// #638 round 31, sweep question (ii): "does any site answer a question an
-// existing owner already answers, by comparing names?"
+// A site that answers a question an existing owner already answers, by
+// comparing names.
 //
 // `ExpressionEmitter.EmitConstructorExpr` resolves a constructor's type name
 // through `ResolveVariantFactory`, whose second lookup falls back to the BARE

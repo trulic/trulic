@@ -1,17 +1,17 @@
 module App
 
-// #602 review round 16, the COLLISION dimension of the dotted-path route.
+// The COLLISION dimension of the dotted-path route.
 // A parameter whose name is also a visible module qualifier — its plain name
 // here, its import alias in the second function. Both are legal, analysis-clean
 // programs, and the emitter's import-qualifier strip leaves the path as a
 // member access in both, so the emitted scrutinee is the Boolean field.
 //
-// The first version of the dotted-path resolver DECLINED on this collision, on
-// the reading that a qualified name must decline when its head is ambiguous.
-// Measured: that reading belongs to a consumer that REWRITES the path, where a
-// guess changes what the code means. This resolver only annotates a type, and
-// declining against what the emitter already did put the fallback back on an
-// exhausted switch (CS8510) — the defect, not a defence against it.
+// The dotted-path resolver must not DECLINE on this collision. The reading
+// that a qualified name must decline when its head is ambiguous belongs to a
+// consumer that REWRITES the path, where a guess changes what the code means.
+// This resolver only annotates a type, and declining against what the emitter
+// does puts the fallback back on an exhausted switch (CS8510) — the defect,
+// not a defence against it.
 
 import Cfg
 import Other as Cfg2

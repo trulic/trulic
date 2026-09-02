@@ -1,15 +1,15 @@
 module App
 
-// #602 review round 18. `VisibleDeclarations` deliberately excludes variant
-// declarations — variant visibility is `VariantDomains`' question, and
-// `VariantOwnershipRatchetTests` refuses a second answer — so a payload typed by
-// a library-private alias had no owner-provenance entry at all. It fell back to
-// the consumer's visible names, where the name is absent BY DESIGN, and the arm
-// binding lost its `.Value` depth (CS9135).
+// `VisibleDeclarations` deliberately excludes variant declarations — variant
+// visibility is `VariantDomains`' question, and `VariantOwnershipRatchetTests`
+// refuses a second answer — so a payload typed by a library-private alias gets
+// no owner-provenance entry from it. Left to fall back to the consumer's
+// visible names, where the name is absent BY DESIGN, the arm binding loses its
+// `.Value` depth (CS9135).
 //
-// Seeded through the variant-domain owner rather than by reading declarations
-// raw, and through its EFFECTIVE variants, so a compiler-injected payload is
-// seeded exactly like an authored one.
+// Payloads are seeded through the variant-domain owner rather than by reading
+// declarations raw, and through its EFFECTIVE variants, so a compiler-injected
+// payload is seeded exactly like an authored one.
 
 import Lib { Toggle, Events }
 

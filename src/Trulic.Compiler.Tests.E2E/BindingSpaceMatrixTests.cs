@@ -7,12 +7,12 @@ using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// The BINDING-SPACE convergence matrix (#596 review round 4): every construct
+/// The BINDING-SPACE convergence matrix: every construct
 /// whose binder positions land in ONE emitted C# declaration space, crossed
-/// with the ways names can collide inside it. Each review round found one more
-/// cell of this product by hand — a repeated binder within a pattern (round
-/// 3), then a repeat across a row's columns and nested binder positions (round
-/// 4) — so the product is enumerated here rather than exemplified, and a new
+/// with the ways names can collide inside it. Cells of this product — a
+/// repeated binder within a pattern, a repeat across a row's columns, nested
+/// binder positions — are easy to miss one at a time, so the product is
+/// enumerated here rather than exemplified, and a new
 /// binder-hosting construct shows up as a missing row.
 /// <para><b>Spaces</b> (rows): a <c>match</c> arm pattern — one space shared
 /// by its guard and body; a <c>table</c> row — ALL columns lower to one tuple

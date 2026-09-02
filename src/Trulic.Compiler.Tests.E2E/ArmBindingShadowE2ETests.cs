@@ -159,7 +159,7 @@ public class ArmBindingShadowE2ETests
     }
 
     // -----------------------------------------------------------------------
-    // Generated locals (#625 review round 2): a shape check binder named
+    // Generated locals: a shape check binder named
     // `errors` collides with the `var errors` of Validate() AND ParseAt; a
     // function check binder collides with a `let` in the body's block.
     // -----------------------------------------------------------------------
@@ -193,7 +193,7 @@ public class ArmBindingShadowE2ETests
     }
 
     // -----------------------------------------------------------------------
-    // Refuted claim, pinned (#625 review round 2): a C# lambda parameter MAY
+    // Refuted claim, pinned: a C# lambda parameter MAY
     // shadow the arm's pattern variable — a guard lambda re-binding the arm
     // binder needs no rename, and the lambda's parameter binds the ELEMENTS.
     // -----------------------------------------------------------------------
@@ -213,7 +213,7 @@ public class ArmBindingShadowE2ETests
         Trulic.Runtime.TrulicList.Of(values);
 
     // -----------------------------------------------------------------------
-    // Refined alias (#625 review round 3): the check is emitted into
+    // Refined alias: the check is emitted into
     // Create/Validate AND the boundary parser's ParseAt, which declares
     // `errors` — a binder of that name must dodge all three.
     // -----------------------------------------------------------------------
@@ -231,7 +231,7 @@ public class ArmBindingShadowE2ETests
     }
 
     // -----------------------------------------------------------------------
-    // Repeated binders in one pattern (#625 review round 3): legal Trulic,
+    // Repeated binders in one pattern: legal Trulic,
     // duplicate declaration in C# — each occurrence gets its own name and the
     // LAST is authoritative, matching ExtendWithArmBindings.
     // -----------------------------------------------------------------------
@@ -246,7 +246,7 @@ public class ArmBindingShadowE2ETests
     }
 
     // -----------------------------------------------------------------------
-    // One declaration space (#625 review round 4): a table row's columns lower
+    // One declaration space: a table row's columns lower
     // to ONE tuple pattern, so a name repeated across columns is a repeat in a
     // single space; a nested binder position joins that space too.
     // -----------------------------------------------------------------------

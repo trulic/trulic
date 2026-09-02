@@ -1,4 +1,4 @@
-// #592 review round 21. The module shape in which an alias chain's base union
+// The module shape in which an alias chain's base union
 // is HIDDEN from the consumer while a DIFFERENT union of the same simple name
 // is visible — with no import collision anywhere, because `AddImportedTypes`
 // registers only a source module's OWN declarations, so P.Chain's selective
@@ -11,11 +11,11 @@
 // Measured both ways in HiddenBaseUnionChainE2ETests.
 //
 // The Trulic program is LEGAL: a guarded arm, then unguarded arms covering
-// every variant of the union `SA` actually renames. The exhaustiveness
-// fallback used to read the VISIBLE `Status`, find `Archived` open, and refuse
-// it under a non-overridable TRULIC2097 — and, with the two unions swapped,
-// to miss a real TRULIC2097 the module pipeline reported. Analysis is now
-// clean; the residual below is #644's, at the emitter.
+// every variant of the union `SA` actually renames. An exhaustiveness
+// fallback reading the VISIBLE `Status` finds `Archived` open and refuses it
+// under a non-overridable TRULIC2097 — and, with the two unions swapped,
+// misses a real TRULIC2097 the module pipeline reports. Analysis is clean;
+// the residual below is #644's, at the emitter.
 module P.Base
 
 union Status {

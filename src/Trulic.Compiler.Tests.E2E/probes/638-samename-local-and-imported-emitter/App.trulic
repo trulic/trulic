@@ -1,7 +1,7 @@
 module App
 
-// #638 review: the REFUTATION of "an imported emitting `Read` makes a local
-// non-emitting `Read` emit as DomainOutcome<T>".
+// The REFUTATION of "an imported emitting `Read` makes a local non-emitting
+// `Read` emit as DomainOutcome<T>".
 //
 // `IntentInferrer.InferEmits` does key `directEmits` by simple name, last-wins
 // over own-then-imported declarations, and phase 2 does re-attribute that
@@ -14,7 +14,7 @@ module App
 // this classification flips and the name-keying becomes reachable.
 //
 // This is the same premise `ExpressionEmitter._calleeCapabilities` documents
-// for its own first-wins map, now committed as evidence instead of prose.
+// for its own first-wins map, committed here as evidence.
 
 import Lib { Read }
 

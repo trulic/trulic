@@ -1,15 +1,15 @@
 module App
 
-// #602 review round 17. Round 16 taught the resolver to type a nested `match` /
-// `table` as the join of its branches — and resolved every branch in the
-// ENCLOSING scope. An arm's pattern DESTRUCTURES a payload and its body reads
-// what the pattern bound, so `enabled` was unknown, the join declined, the
-// surrounding exhaustive Boolean match went unannotated, and the synthesised
-// fallback came back (CS8510) on a program `compile check` accepts.
+// The resolver types a nested `match` / `table` as the join of its branches,
+// and it must resolve each branch in the ARM's scope, not the ENCLOSING one.
+// An arm's pattern DESTRUCTURES a payload and its body reads what the pattern
+// bound; resolved in the enclosing scope, `enabled` is unknown, the join
+// declines, the surrounding exhaustive Boolean match goes unannotated, and the
+// synthesised fallback is CS8510 on a program `compile check` accepts.
 //
-// Round 16's own fixture had bare-literal arm bodies, so it proved the join
-// TYPES and said nothing about the scope it types IN. That gap is now an axis of
-// the convergence gate, not a hole.
+// A fixture with bare-literal arm bodies proves the join TYPES and says
+// nothing about the scope it types IN, so that scope is an axis of the
+// convergence gate.
 //
 // WHICH positions a pattern binds is the binder's answer
 // (`ExpressionTypes.ArmBindingPositions`); only the payload TYPES come from this

@@ -1,10 +1,10 @@
 module App
 
-// #602 review round 16. The membership tests and quantifiers are INTRINSIC
-// member calls: the UFCS lowering refuses to lower a reserved intrinsic name,
-// so they never become a `functionsByName` entry and neither `CallExpr` case
-// could see them. `ns.contains(1)` is Boolean by construction and reached
-// codegen undetermined (CS8510).
+// The membership tests and quantifiers are INTRINSIC member calls: the UFCS
+// lowering refuses to lower a reserved intrinsic name, so they never become a
+// `functionsByName` entry and neither `CallExpr` case sees them.
+// `ns.contains(1)` is Boolean by construction, and a resolver with no intrinsic
+// case lets it reach codegen undetermined (CS8510).
 
 pure PickContains(ns: List<Integer>): Integer
   verify "membership" {

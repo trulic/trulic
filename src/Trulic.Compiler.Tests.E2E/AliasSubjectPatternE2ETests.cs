@@ -277,7 +277,7 @@ public class AliasSubjectPatternE2ETests
     // An alias CHAIN of two hops needs its own fixture: it exercises the
     // pattern half AND the value half at once. C# does not chain user-defined
     // implicit conversions, so `Status.Draft` reaching a `StatusAlias2`
-    // parameter used to be CS1503 (#630). Closed from both ends:
+    // parameter is CS1503 unaided (#630). Closed from both ends:
     // `EmitCoerced` writes the chain's hops out at the coercing positions
     // (#645, sound because the chain is declared in this module), and each
     // alias struct emits one implicit conversion per deeper chain type

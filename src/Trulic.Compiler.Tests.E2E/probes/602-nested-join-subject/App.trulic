@@ -1,9 +1,9 @@
 module App
 
-// #602 review round 16. A `match` and a `table` are joins: each denotes the
-// one type all of its branches agree on, the same question `if` already
-// answered. Neither was typed, so a Boolean-valued nested join reached codegen
-// undetermined and the fallback came back (CS8510).
+// A `match` and a `table` are joins: each denotes the one type all of its
+// branches agree on, the same question `if` answers. An untyped join lets a
+// Boolean-valued nested subject reach codegen undetermined, and the fallback
+// is CS8510.
 //
 // The `match` case also needs `ExprStatement`: the parser wraps an arm's
 // expression body in one, so without unwrapping it every arm body types as

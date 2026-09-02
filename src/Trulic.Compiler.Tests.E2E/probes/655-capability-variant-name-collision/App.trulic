@@ -1,14 +1,14 @@
 module App
 
-// Copilot review of #638, round 29. `CapabilityArgumentsFor` asked the bare-name
-// variant registry whether the callee "is a variant" — which is true of every
-// NAME COLLISION. `Read` is both a variant of `Signal` and a `contextual`
-// function, and the bare spelling binds to the FUNCTION (the same shadowing rule
-// `VariantConstructionAnalyzer` applies), so suppressing the capability
-// arguments emitted `Read(n)` against `Read(long, DateTimeOffset)` — CS7036, the
-// error #655 removed, back on a legal program.
+// `Read` is both a variant of `Signal` and a `contextual` function, and the
+// bare spelling binds to the FUNCTION (the same shadowing rule
+// `VariantConstructionAnalyzer` applies). `CapabilityArgumentsFor` must not
+// ask the bare-name variant registry whether the callee "is a variant" — that
+// is true of every NAME COLLISION — because suppressing the capability
+// arguments emits `Read(n)` against `Read(long, DateTimeOffset)`, CS7036, on a
+// legal program.
 //
-// The emitter now asks that analyzer, which owns the question and separates the
+// The emitter asks that analyzer, which owns the question and separates the
 // two by target SHAPE. Its silence twin is
 // `probes/655-capability-qualified-variant-silence`.
 union Signal {

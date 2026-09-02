@@ -10,26 +10,26 @@ using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// #592 review round 3: a qualified pattern's module PREFIX and the OWNER it
-/// qualifies must be resolved as a pair. Validating the prefix as a string and
-/// then resolving the owner as a bare name let the two answer about different
-/// modules — and the consequence was not a diagnostic but a silently different
-/// program, so this suite EXECUTES rather than classifying.
+/// A qualified pattern's module PREFIX and the OWNER it qualifies must be
+/// resolved as a pair. Validating the prefix as a string and then resolving
+/// the owner as a bare name lets the two answer about different modules — and
+/// the consequence is not a diagnostic but a silently different program, so
+/// this suite EXECUTES rather than classifying.
 /// <para>
 /// With <c>import Gamma.Other { Helper }</c> the string <c>Gamma.Other</c> is a
-/// real import while <c>Ev</c> is not in its type list. The bare owner name
-/// therefore resolved to <c>Beta.Main</c>'s own <c>Ev</c>, and the emitter —
-/// comparing only the owner segment to the subject union's NAME — re-rooted
-/// <c>Gamma.Other.Ev.Started</c> onto it. Measured at the previous head:
-/// analysis clean, emitted arm <c>Ev.Variants.Started</c>, Roslyn compiled it,
-/// and <c>Pick(Beta.Main.Ev.Started)</c> returned <c>1</c> — the arm spelled
-/// for a foreign variant fired on a local value.
+/// real import while <c>Ev</c> is not in its type list. A bare owner name
+/// therefore resolves to <c>Beta.Main</c>'s own <c>Ev</c>, and an emitter
+/// comparing only the owner segment to the subject union's NAME re-roots
+/// <c>Gamma.Other.Ev.Started</c> onto it. Measured under that resolution:
+/// analysis clean, emitted arm <c>Ev.Variants.Started</c>, Roslyn compiles it,
+/// and <c>Pick(Beta.Main.Ev.Started)</c> returns <c>1</c> — the arm spelled
+/// for a foreign variant fires on a local value.
 /// </para>
 /// <para>
 /// The legal twin is the load-bearing half of this file: the same
 /// prefix-qualified spelling over an owner the prefix really does bind must
-/// still lower AND select the right arm, so a fix that simply stopped
-/// re-rooting prefixed patterns fails here.
+/// still lower AND select the right arm, so simply not re-rooting prefixed
+/// patterns fails here.
 /// </para>
 /// </summary>
 public class ForeignModulePrefixE2ETests

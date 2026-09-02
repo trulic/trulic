@@ -1,18 +1,18 @@
-// #714 review: an `as` alias ADDS a spelling, it does not replace the module
-// path's last segment. `SymbolTable.ImportFrom` computed
-// `import.Alias ?? last segment` and registered that ONE spelling, so writing
-// `as Vendor` unbound `Lib` — the spelling probe 592-implicit-import-alias
-// exists to keep working for a PLAIN import.
+// An `as` alias ADDS a spelling, it does not replace the module path's last
+// segment. A `SymbolTable.ImportFrom` that registers only
+// `import.Alias ?? last segment` unbinds `Lib` when `as Vendor` is written —
+// the spelling probe 592-implicit-import-alias exists to keep working for a
+// PLAIN import.
 //
-// Measured before the fix, both positions below: `compile check` PASSED and the
-// emitted C# did not compile. The call target emitted `Lib.Risky(n)`, where
-// `Lib` resolves to the namespace and not to the functions class (CS0234). The
-// variant pattern emitted `Lib.Ev.Started` verbatim (CS9135). The call also
-// carried NO rejection obligation, because the analyzer never bound the callee.
+// With that spelling unbound, both positions below pass `compile check` and
+// emit C# that does not compile: the call target emits `Lib.Risky(n)`, where
+// `Lib` resolves to the namespace and not to the functions class (CS0234), and
+// the variant pattern emits `Lib.Ev.Started` verbatim (CS9135). The call also
+// carries NO rejection obligation, because the analyzer never binds the callee.
 //
 // Both positions are here because they read different resolvers — the symbol
-// table for a call target, ImportBindings for a pattern prefix — and each was
-// broken on its own.
+// table for a call target, ImportBindings for a pattern prefix — so each is
+// pinned on its own.
 module Z.Consumer
 
 import Probe.Lib as Vendor

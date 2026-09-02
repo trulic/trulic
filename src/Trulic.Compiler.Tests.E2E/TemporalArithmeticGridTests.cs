@@ -95,10 +95,9 @@ public class TemporalArithmeticGridTests
     /// How an operand REACHES the operator, crossed on EACH operand
     /// independently. <c>CalendarDuration</c> has no literal, so
     /// <c>CalendarDuration.Months(n)</c> is the only spelling an author can
-    /// write for one — and every refusal below was measured against a
-    /// PARAMETER, which is the one route that spelling never takes. The pair
-    /// <c>(parameter, value)</c> is the shape a rule actually contains
-    /// (#798 round 2).
+    /// write for one — and a refusal measured only against a PARAMETER never
+    /// sees that spelling, which is the one route it never takes. The pair
+    /// <c>(parameter, value)</c> is the shape a rule actually contains.
     /// <para>
     /// The <c>value</c> feed's spelling for each type is
     /// <see cref="OperandTypeGrid.Sample"/>, so the two grids write one

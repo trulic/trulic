@@ -35,8 +35,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// declined carrier is left as it stands, so a job whose command was behind one
 /// is not judged and no line is written: the report is empty and the job is
 /// gone from the gated set, with only the census naming it. That is what
-/// declining costs, and this paragraph used to name the forms without naming
-/// the price.
+/// declining costs.
 /// </para>
 /// <para>
 /// Every declining form is FORCED, and the two ways it is forced are worth
@@ -87,10 +86,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// The cost of those two refusals is ZERO jobs, and it is re-taken rather than
 /// recorded: no committed workflow holds either shape, and
 /// <c>WorkflowCrashDumpTests.NoCommittedJobRunsACommandInAFileTheGateDoesNotRead</c>
-/// fails the day one arrives. An earlier revision of this paragraph carried a
-/// cost of nine jobs across five workflows for refusing all three; that number
-/// was not reproducible against these shapes and was withdrawn rather than
-/// restated.
+/// fails the day one arrives.
 /// </para>
 /// <para>
 /// The third shape stays open, and it is the one that cannot be closed. A
@@ -388,11 +384,11 @@ internal static class WorkflowCrashDumps
     /// <remarks>
     /// <para>
     /// Asked so a name with several candidate values can be told from a name
-    /// spliced into a longer command. The question used to be asked of the
-    /// WHOLE script — <c>match.Length != script.Trim().Length</c> — so one
-    /// unrelated line above the command made the reference stop being the
-    /// command, and the job left the gated set with nothing said. A script is
-    /// not a command, and a two-line script is the ordinary case.
+    /// spliced into a longer command. Asked of the WHOLE script —
+    /// <c>match.Length != script.Trim().Length</c> — one unrelated line above
+    /// the command would make the reference stop being the command, and the
+    /// job would leave the gated set with nothing said. A script is not a
+    /// command, and a two-line script is the ordinary case.
     /// </para>
     /// <para>
     /// The separators come from <see cref="Operators"/>, so a spelling added
@@ -1057,11 +1053,10 @@ internal static class WorkflowCrashDumps
     /// label that cannot change one is not a disposition.
     /// </summary>
     /// <remarks>
-    /// <c>Read</c> and <c>Refuse</c> used to be the same <c>Disposition</c>
-    /// value, so flipping any entry between them left the suite green and every
-    /// label in the table was inert. They are separate cases now and
-    /// <c>Substitute</c> switches on them, so a flip changes an outcome and the
-    /// pin catches it.
+    /// <c>Read</c> and <c>Refuse</c> are separate cases and <c>Substitute</c>
+    /// switches on them, so flipping an entry between them changes an outcome
+    /// and the pin catches it; as one value, every label in the table would be
+    /// inert.
     /// </remarks>
     public enum CarrierAction
     {
@@ -1097,10 +1092,9 @@ internal static class WorkflowCrashDumps
     /// the job, so a carrying field would be a copy of <c>Action</c>.
     /// </para>
     /// <para>
-    /// Had that pin existed while <c>/</c> sat in the stripping set,
-    /// <c>stripped:runner</c> would have been on it, and a reviewer would have
-    /// had to answer why a declining runner name was allowed to swallow a
-    /// command. It cost three rounds to find instead.
+    /// With <c>/</c> in the stripping set, <c>stripped:runner</c> lands on that
+    /// pin, and a reviewer has to answer why a declining runner name is allowed
+    /// to swallow a command.
     /// </para>
     /// </remarks>
     public sealed record CarrierDisposition(CarrierAction Action, string Reason);
@@ -1118,9 +1112,9 @@ internal static class WorkflowCrashDumps
     /// has an owner outside the table that answers for it.
     /// </summary>
     /// <remarks>
-    /// The table's supplier side used to be compared against a hand-written
-    /// array, so both sides of that pin were hand-written and a supplier added
-    /// in the reader left it green. This type is what
+    /// Compared against a hand-written array, both sides of that pin would be
+    /// hand-written and a supplier added in the reader would leave it green.
+    /// This type is what
     /// <c>WorkflowCrashDumpTests.EverySupplierTheReaderCanReach_IsInTheTable</c>
     /// reads, and no supplier reaches a carrier except through it.
     /// </remarks>
@@ -1867,7 +1861,7 @@ internal static class WorkflowCrashDumps
         /// </summary>
         /// <remarks>
         /// A sequence is read as its lines, which is what <see cref="Scalar"/>
-        /// does, so a shape the reader used to gate a job on still gates it.
+        /// does, so the sequence shape gates a job as the scalar shape does.
         /// Any other shape carries the unknown marker and is refused rather
         /// than read as a script that runs nothing.
         /// </remarks>
@@ -2043,10 +2037,8 @@ internal static class WorkflowCrashDumps
 
                     default:
                         // The entry's own reason travels with every refusal it
-                        // causes. It used to be reached only where `detail` was
-                        // null, so thirty-eight entries carried a reason and a
-                        // handful of reports showed one: the field could be
-                        // blanked and no report moved.
+                        // causes. Reached only where `detail` is null, the
+                        // field could be blanked and no report would move.
                         // WorkflowCrashDumpTests
                         //   .EveryRefusingCarrierForm_PutsItsReasonInTheReport
                         // crosses the whole table against what the reports say.
@@ -2103,9 +2095,9 @@ internal static class WorkflowCrashDumps
             {
                 // Two entries decide this carrier: the binding's, which said
                 // whether the bound text is a value at all, and the carrier's,
-                // which Substitute names. The binding's used to be named by
-                // nothing, so the four entries that only ever refuse a binding
-                // were held by a probe's outcome and could say anything at all.
+                // which Substitute names. Unnamed, the entries that only ever
+                // refuse a binding would be held by a probe's outcome alone and
+                // could say anything at all.
                 return (arm, supplier, assigned, "the command reads `" + name
                     + "`, whose binding the gate cannot read" + Names(binding, supplier));
             }

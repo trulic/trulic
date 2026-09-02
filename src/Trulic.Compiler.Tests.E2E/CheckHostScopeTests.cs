@@ -8,8 +8,8 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// Enumerates every emit path that HOSTS a <c>check</c> condition, crossed
-/// with every name already CLAIMED in the scope that hosts it (#625 review
-/// rounds 3 and 7). A <c>check</c> is inlined into more than one generated
+/// with every name already CLAIMED in the scope that hosts it. A
+/// <c>check</c> is inlined into more than one generated
 /// method — a refined alias's into <c>Create</c>, <c>Validate</c> AND the
 /// boundary parser's <c>ParseAt</c>; a shape/entity's into the instance
 /// <c>Validate</c> AND <c>ParseAt</c> — so an arm binder must dodge the UNION
@@ -22,8 +22,8 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   <c>input</c>/<c>path</c>/<c>draft</c> parameters, the <c>map</c> binding,
 ///   the coerced <c>value</c>, and one local per field name. A binder sharing
 ///   one of these is renamed by <c>MatchBindingShadowRenamer</c>.</item>
-///   <item><b>Enclosing TYPE PARAMETERS</b> of a generic shape / entity
-///   (round 7). C# forbids a local that shares a name with its own METHOD's
+///   <item><b>Enclosing TYPE PARAMETERS</b> of a generic shape / entity.
+///   C# forbids a local that shares a name with its own METHOD's
 ///   type parameter (CS0412). C# permits one that shadows the enclosing
 ///   TYPE's. Which rule applies is per host. <c>Validate()</c> and
 ///   <c>ParseAt(object?, string, bool, Func&lt;…&gt;)</c> are members of the
@@ -33,9 +33,9 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   to its claimed names. The cells below cross both.</item>
 /// </list>
 /// <para>
-/// Three review rounds each found one missed member of this cross-product
-/// (the shape/entity <c>errors</c>, the alias parser's, then the
-/// type-parameter category), so the set is pinned as a matrix rather than as
+/// Each member of this cross-product is easy to miss on its own (the
+/// shape/entity <c>errors</c>, the alias parser's, the type-parameter
+/// category), so the set is pinned as a matrix rather than as
 /// one example: a new hosting path, generated local, or claimed-name category
 /// shows up as a missing row here, and every cell must both analyse cleanly
 /// AND compile.
@@ -439,8 +439,7 @@ public class CheckHostScopeTests
         // cover the hosts that HAVE type parameters today. If a future
         // language change gives functions or refined aliases their own
         // (generic functions would emit a GENERIC METHOD, where a colliding
-        // binder IS CS0412), this fails and forces the axis to be re-covered
-        // rather than the gap reaching a review round.
+        // binder IS CS0412), this fails and forces the axis to be re-covered.
         var withTypeParams = typeof(Trulic.Compiler.Ast.AstNode).Assembly.GetTypes()
             .Where(t => !t.IsAbstract && typeof(Trulic.Compiler.Ast.AstNode).IsAssignableFrom(t))
             .Where(t => t.GetProperty("TypeParams") is not null)
@@ -555,9 +554,8 @@ public class CheckHostScopeTests
     /// Every declaration kind a rejection target can resolve to, crossed with
     /// the outcome. Only <c>error</c> reaches a clean emit, so it is the
     /// grid's clean default and every other kind is one cell of the same
-    /// decline. The generic <c>union</c> rides along as the shape #628's
-    /// review reported; it breaks on the NON-generic host below, so no generic
-    /// host is needed to reach it.
+    /// decline. The generic <c>union</c> rides along; it breaks on the
+    /// NON-generic host below, so no generic host is needed to reach it.
     /// </summary>
     public static TheoryData<string, string, string> RejectionChannelCells()
     {
@@ -717,7 +715,7 @@ public class CheckHostScopeTests
         // The grid above reaches the channel through the runtime fallback,
         // because a guard-bearing entry on a generic host cannot reach a
         // clean emit while #700 stands. This cell carries the DOMAIN channel
-        // on a non-generic host, which is the shape review reported: the
+        // on a non-generic host: the
         // parameter shadows `OrderError`, so `OrderError.BadPay` and
         // `OrderError.InvalidState` both resolve against `long` (CS1061).
         var outcome = InvariantClassifier.ClassifySources(

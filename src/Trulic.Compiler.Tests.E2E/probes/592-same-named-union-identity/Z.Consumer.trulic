@@ -1,21 +1,21 @@
-// #592 review round 11: union identity was compared by NAME.
+// Union identity is declaring module plus name, never NAME alone.
 //
 // A pattern's qualifier resolves in the CONSUMER's scope; an alias-typed
 // subject resolves in the module that DECLARED the alias. The two lookups can
 // therefore reach DIFFERENT declarations that share a simple name — here
 // `A.Left.Status` (through the alias `SA`) and `B.Right.Status` (what this
-// module's bare `Status` means). Comparing names equated them, so TRULIC2098
-// went silent on exactly the arm it exists to refuse.
+// module's bare `Status` means). Comparing names equates them, so TRULIC2098
+// goes silent on exactly the arm it exists to refuse.
 //
-// Measured before the fix: analysis reported nothing, the arm emitted as
-// written, and Roslyn produced
+// Measured under name comparison: analysis reports nothing, the arm emits as
+// written, and Roslyn produces
 //
 //   CS0029  Cannot implicitly convert type 'B.Right.Status' to 'A.Left.SA'
 //
-// — an invariant violation: `compile check` passed and the emitted C# did not.
+// — an invariant violation: `compile check` passes and the emitted C# does not.
 //
-// Identity is now `VariantDomain.SameAs` — declaring module plus name, the
-// comparison the VALUE twin (TRULIC2099) already used.
+// Identity is `VariantDomain.SameAs` — declaring module plus name, the
+// comparison the VALUE twin (TRULIC2099) uses.
 module Z.Consumer
 
 import A.Left as Left { SA, Origin }

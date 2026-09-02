@@ -1,20 +1,20 @@
 module Probe.StringPlusDateTime
 
-// #724. `String + Instant` type-checked and emitted
+// #724. Accepted, `String + Instant` emits
 // `return checked(s.Label + s.At);`, which C# resolves to an implicit
 // `DateTimeOffset.ToString()` under the AMBIENT CULTURE. One instant then
-// rendered seven ways across seven cultures, in three different calendars:
+// renders seven ways across seven cultures, in three different calendars:
 //
 //   utc   -> x01/01/2026 00:00:00 +00:00
 //   +02   -> x01/01/2026 02:00:00 +02:00
 //   de-DE -> x01.01.2026 00:00:00 +00:00
 //
-// The first two are the same instant. So a `pure` function was machine
-// dependent on the offset AND on the culture — the culture axis #471 closed,
-// reached by a path that issue never covered.
+// The first two are the same instant. So a `pure` function is machine
+// dependent on the offset AND on the culture — the culture axis #471 closes,
+// reached by a path outside that issue.
 //
-// Before the fix this probe was `clean`: analysis passed and the emitted C#
-// compiled. That is the defect. It is now refused by TRULIC2106.
+// A `clean` classification here — analysis passing and the emitted C#
+// compiling — is the defect. The expression is refused by TRULIC2106.
 //
 // The measurement itself is re-run by
 // `HostInstantEmitRuleTests.ImplicitRendering_ProducesThisManyDistinctTexts`.

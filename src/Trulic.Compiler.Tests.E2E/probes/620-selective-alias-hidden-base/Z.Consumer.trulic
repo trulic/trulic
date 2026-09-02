@@ -1,11 +1,11 @@
-// #620 review round 5: an import filter answers "what may the consumer SPELL",
-// and it was being allowed to gate "how does a visible type UNFOLD".
+// An import filter answers "what may the consumer SPELL"; it has no vote on
+// "how does a visible type UNFOLD".
 //
 // `import A.Lib { SA }` makes `SA` legitimately visible. The alias walk then
-// reached `Status` — and looked it up in the CONSUMER's scope, where it is
-// absent because the consumer never imported that name. The whole resolution
-// failed, so codegen neither qualified the bare arms nor unwrapped the alias
-// subject. Measured before the fix, three distinct faces:
+// reaches `Status`; looked up in the CONSUMER's scope it is absent, because the
+// consumer never imported that name, so the whole resolution fails and codegen
+// neither qualifies the bare arms nor unwraps the alias subject. Measured,
+// three distinct faces:
 //
 //   bare nullary     CS0103  (pattern unqualified)
 //   positional       CS8121  (pattern qualified off the pattern's own owner,
@@ -14,12 +14,12 @@
 //   named record     CS0246
 //
 // Once `SA` is visible, `Status` is an INTERNAL property of `SA`; the
-// consumer's import list has no vote on it. The walk now continues in the
+// consumer's import list has no vote on it. The walk continues in the
 // scope of the module that DECLARED the alias, on both sides — the emitter's
 // lowering and the analyzer's subject typing — so the two cannot disagree
 // about the same program.
 //
-// Visibility is still enforced one level up: a name the consumer cannot spell
+// Visibility is enforced one level up: a name the consumer cannot spell
 // never reaches the walk, because its declared type does not resolve at all
 // (TRULIC2001). That is the over-correction guard, pinned as a unit test.
 module Z.Consumer

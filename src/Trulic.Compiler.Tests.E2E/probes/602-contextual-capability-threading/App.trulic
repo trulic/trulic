@@ -1,20 +1,15 @@
 module App
 
-// #655, found while covering every FunctionKind against the call-return-type
-// resolver (#602 review round 19). COMMITTED BROKEN, and measured PRE-EXISTING:
-// byte-identical at 65806ed.
+// #655.
 //
 // `FunctionEmitter` appends a capability parameter per declared capability
 // (ADR-0011), so `Read` emits as `Read(long n, DateTimeOffset moment)`. The CALL
-// SITE inside `Pick` emits as written — `Read(n)` — with no capability argument,
-// even though `Pick` declares the same capability and has `moment` in scope.
+// SITE inside `Pick` must thread the capability argument, because `Pick`
+// declares the same capability and has `moment` in scope; a call emitted as
+// written — `Read(n)` — is CS7036.
 //
-// The manifest emitter threads it correctly, which is what makes the gap
-// visible: capability threading exists for the verify-row call path and not for
-// an ordinary body call.
-//
-// Round 19 removed the CS8510 that used to accompany this (a contextual callee
-// now types, so the Boolean annotation is right); the CS7036 is untouched.
+// The manifest emitter threads it for the verify-row call path, and an
+// ordinary body call must thread it the same way.
 
 contextual Read(n: Integer): Boolean
   using [Moment]

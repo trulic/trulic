@@ -1,19 +1,17 @@
 module App
 
-// #602 review round 19. `functionsByName` admitted only `FunctionKind.Pure`.
-// That is exactly right for one of its two consumers — purity IS the UFCS
+// `functionsByName` must admit every `FunctionKind`, not only `Pure`. A purity
+// filter is exactly right for one of its two consumers — purity IS the UFCS
 // eligibility rule — and simply wrong for the other: "what does this call
 // RETURN" does not care whether the callee is pure.
 //
-// So a `contextual` callee typed as null and the subject starved all three
-// consumers at once, exactly as round 14's UFCS spelling and round 16's element
-// read did: the Boolean annotation (CS8510), the alias `.Value` depth (CS9135)
-// and the variant qualification (CS0103).
+// Filtered to pure, a `contextual` callee types as null and the subject
+// starves all three consumers at once: the Boolean annotation (CS8510), the
+// alias `.Value` depth (CS9135) and the variant qualification (CS0103).
 //
-// One index answering two questions is the defect this PR was opened to fix.
-// Six earlier instances were separated by SCOPE; this is the first by KIND
-// FILTER. The filter is not deleted — it moves to TryRewriteUfcsCall, the
-// consumer whose question it is.
+// One index answering two questions is the defect, here by KIND FILTER rather
+// than by SCOPE. The filter is not deleted — it lives in TryRewriteUfcsCall,
+// the consumer whose question it is.
 
 type Flag: Boolean
 
@@ -120,8 +118,8 @@ pure PickLetBound(n: Integer): Integer
 // The UFCS SPELLING on a contextual callee. Purity is the lowering rule, so
 // this is NOT rewritten to `ReadShape(s)` — a contextual emits as an EXTENSION
 // METHOD, so `s.ReadShape()` is valid C# with no lowering at all. An unlowered
-// node is one round 14's "type the lowered subject" rule leaves untyped, which
-// is the same round-19 lesson at the other consumer.
+// node is one the "type the lowered subject" rule leaves untyped, which is the
+// same one-index-two-questions split at the other consumer.
 pure PickUfcs(s: Settings): Integer
   verify "the unlowered UFCS spelling still types" {
     (Settings.On) == 1

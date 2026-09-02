@@ -694,7 +694,7 @@ public class CitationIntegrityTests
     /// </para>
     /// <para>
     /// Without git this fails rather than falling back to a walk. A fallback would answer the
-    /// question the extension list used to answer, which is the defect.
+    /// question an extension list answers, which is the defect.
     /// </para>
     /// </remarks>
     internal static IReadOnlySet<string> TrackedFiles()

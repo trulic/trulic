@@ -1,17 +1,13 @@
 module App
 
-// #654, found while seeding variant payload occurrences (#602 review round 18).
-// COMMITTED BROKEN, and measured PRE-EXISTING: byte-identical at 9dc517c.
+// #654. The ALIAS half of this shape unfolds a payload typed by a hidden
+// `Flag: Boolean` in its declaring module. The UNION half is a different
+// index: bare-pattern qualification reads `_unionVariants`, built from the
+// domains VISIBLE to the consumer, and `Status` is deliberately not among
+// them. So the inner match has no domain to qualify against.
 //
-// Round 18 fixed the ALIAS half of this shape — a payload typed by a hidden
-// `Flag: Boolean` now unfolds in its declaring module. The UNION half is a
-// different index: bare-pattern qualification reads `_unionVariants`, built from
-// the domains VISIBLE to the consumer, and `Status` is deliberately not among
-// them. So the inner match has no domain to qualify against and emits raw
-// identifiers (CS0103).
-//
-// The same visibility-versus-provenance split rounds 3, 11 and 15 resolved for
-// the alias and aggregate indexes, at the one index that has not had it.
+// The same visibility-versus-provenance split the alias and aggregate indexes
+// resolve, at the union index.
 
 import Lib { Envelope }
 

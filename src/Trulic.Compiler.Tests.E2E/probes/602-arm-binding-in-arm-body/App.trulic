@@ -1,14 +1,13 @@
 module App
 
-// #602 review round 18. Round 17 threaded an arm's payload bindings into the
-// JOIN that infers a nested match's result type, and left the TRAVERSAL one
-// line over reading the enclosing scope. So a nested `match` INSIDE an arm body
-// — over the name that arm's own pattern bound — could not type its subject,
-// and the fallback was appended to an exhausted switch (CS8510).
+// An arm's payload bindings must reach both the JOIN that infers a nested
+// match's result type and the TRAVERSAL one line over. A traversal reading the
+// enclosing scope leaves a nested `match` INSIDE an arm body — over the name
+// that arm's own pattern bound — unable to type its subject, and the fallback
+// is appended to an exhausted switch (CS8510).
 //
-// Round 17 fixed the site the finding pointed at and not its sibling. The
-// binder threads an arm's scope through pattern, guard and body together; so
-// does this pass now, and a table row is the multi-column form of the same.
+// The binder threads an arm's scope through pattern, guard and body together;
+// so does this pass, and a table row is the multi-column form of the same.
 
 union Toggle {
   Set(Enabled: Boolean)

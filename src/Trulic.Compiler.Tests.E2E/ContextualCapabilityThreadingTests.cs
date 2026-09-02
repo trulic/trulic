@@ -13,14 +13,13 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// A call to a <c>contextual</c> callee carries the capability arguments its
-/// emitted signature requires (#655, fixed in #602 review round 26).
+/// emitted signature requires (#655).
 /// <para>
 /// <c>FunctionEmitter</c> appends one required parameter per declared capability
-/// (ADR-0011), and the body call site emitted the written arguments alone — so
-/// an ordinary call was C# with too few arguments (CS7036) on a program analysis
-/// accepts. The manifest emitter has threaded capabilities since they existed,
-/// which is what made the gap visible: two call paths reading one signature and
-/// disagreeing about it.
+/// (ADR-0011); a body call site emitting the written arguments alone makes an
+/// ordinary call C# with too few arguments (CS7036) on a program analysis
+/// accepts. The manifest emitter threads capabilities too, so the two call
+/// paths read one signature and must agree about it.
 /// </para>
 /// <para>
 /// Clean is the default. The two broken cells are asserted in BOTH directions —

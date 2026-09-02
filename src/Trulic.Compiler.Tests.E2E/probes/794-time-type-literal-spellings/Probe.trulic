@@ -1,8 +1,8 @@
 module Probe.TimeTypeLiteralSpellings
 
-// ADR-0029, #794. Every time type carries a literal spelling, and each spelling
-// matches what `.text` already prints. Each one used to lower verbatim to a
-// call nothing declares (#677). This probe pins that they are clean now.
+// ADR-0029. Every time type carries a literal spelling, and each spelling
+// matches what `.text` prints. This probe pins that each one is clean rather
+// than lowering verbatim to a call nothing declares.
 //
 // The `DateTime` text carries no zone. A zone there is TRULIC2109, which
 // `TimeTypeSetTests` asserts.

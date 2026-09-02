@@ -1,15 +1,14 @@
-// #592 review round 4 (P1): two imports may share ONE alias as long as the
-// members they bring are disjoint. SymbolTable binds `Shared.Status` and
+// Two imports may share ONE alias as long as the members they bring are
+// disjoint. SymbolTable binds `Shared.Status` and
 // `Shared.Thing` independently, and
 // `SymbolTableContestedNamesTests.SharedAliasWithDisjointTypes_ContestsNoQualifiedTypeName`
 // pins exactly that: no collision, nothing contested.
 //
-// The round-3 ImportBindings poisoned the PREFIX on seeing two bindings for
-// `Shared`, which made both members ambiguous — so this legal pattern was left
-// verbatim and `EmitPattern` leaked the Trulic qualifier into the generated C#
-// (CS0103: the name 'Shared' does not exist). A registry disagreeing with the
-// symbol table about the same program is the failure mode this PR exists to
-// eliminate, reintroduced one level up.
+// An ImportBindings that poisons the PREFIX on seeing two bindings for
+// `Shared` makes both members ambiguous — so this legal pattern is left
+// verbatim and `EmitPattern` leaks the Trulic qualifier into the generated C#
+// (CS0103: the name 'Shared' does not exist). That is a registry disagreeing
+// with the symbol table about the same program, one level up.
 //
 // The key must match the BINDING GRANULARITY: the symbol table binds at
 // (prefix, member), so poison belongs at (prefix, member) too. Only a genuine

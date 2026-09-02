@@ -1,5 +1,5 @@
-// #592 review round 12: the BARE pattern scan had the same identity exposure as
-// the qualified one, and a visibility premise hid it.
+// The BARE pattern scan has the same identity exposure as the qualified one,
+// and no visibility premise rules it out.
 //
 // The scan's CANDIDATES come from this module's own name table, which can hold
 // only one `Status` — a second one is refused (TRULIC2003 against a local
@@ -16,7 +16,7 @@
 //
 // A self-contradiction in a NON-OVERRIDABLE error, advising the name already
 // written: the author can neither satisfy it nor suppress it. Both sides are
-// now module-qualified, on the same terms as the qualified path.
+// module-qualified, on the same terms as the qualified path.
 module Z.Consumer
 
 import P.Mid as Mid { SA, Make }
