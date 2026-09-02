@@ -1121,11 +1121,12 @@ public static class DocumentationMarkdownEmitter
         var flattened = FlattenWhitespace(rationale.Text.Trim());
         if (flattened.Length == 0) return "_empty rationale_";
 
-        // Cut first, substitute second. The sentence boundary is a fact about
-        // the authored text, and substituting first computes it over a URL the
-        // emitter injected — one containing `_` or `*` then steers the cut.
-        // Safe in this order: a cut lands after `.`/`?`/`!` plus a space, and
-        // a `PREFIX-id` token holds none of those, so it cannot be split.
+        // Cut first, substitute second: the sentence boundary is a fact about
+        // the authored text, not about a link the emitter injected. No fixture
+        // separates the two orders today, because an injected
+        // `[PREFIX-id](url)` cannot span a boundary — neither half holds a
+        // terminator followed by a space — and for the same reason cutting
+        // first can never split a token the substitution would replace.
         return EscapePipe(TrackerLinkSubstitution.Apply(FirstSentence(flattened), config.Trackers));
     }
 
@@ -1173,8 +1174,8 @@ public static class DocumentationMarkdownEmitter
     {
         for (var open = s.IndexOf('['); open >= 0 && open < index; open = s.IndexOf('[', open + 1))
         {
-            var close = s.IndexOf(']', open + 1);
-            if (close < 0) break;
+            var close = MatchingBracket(s, open);
+            if (close < 0) continue;
             if (close + 1 >= s.Length || s[close + 1] != '(') continue;
 
             var end = s.IndexOf(')', close + 1);
@@ -1182,6 +1183,25 @@ public static class DocumentationMarkdownEmitter
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The <c>]</c> that closes the <c>[</c> at <paramref name="open"/>,
+    /// counting nesting, or <c>-1</c> when none does. Taking the FIRST
+    /// <c>]</c> instead reads <c>[a [b] c](url)</c> as ending at the inner
+    /// bracket, finds no <c>(</c> after it, and concludes there is no link —
+    /// so the cut it was meant to refuse is allowed and the target is lost.
+    /// </summary>
+    private static int MatchingBracket(string s, int open)
+    {
+        var depth = 0;
+        for (var i = open; i < s.Length; i++)
+        {
+            if (s[i] == '[') depth++;
+            else if (s[i] == ']' && --depth == 0) return i;
+        }
+
+        return -1;
     }
 
     /// <summary>

@@ -1014,6 +1014,27 @@ public class DocumentationMarkdownEmitterTests
             row);
     }
 
+    [Fact]
+    public void EmitIndex_ALinkWhoseTextHoldsBrackets_IsStillRefused()
+    {
+        // The closing bracket is matched by nesting, not taken as the first
+        // one seen. Reading the inner `]` as the close finds no `(` after it,
+        // concludes there is no link, and allows the cut that drops the URL.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("""
+                module Link.Nested
+
+                rationale {
+                  Rounding follows [ISO [80000-1]. Annex B](https://example.com) here. Dropped.
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal(
+            "| [`Link.Nested`](Link.Nested.md) | Rounding follows [ISO [80000-1]. Annex B](https://example.com) here. |",
+            row);
+    }
+
     [Theory]
     // Delimiters that pair only ACROSS the boundary. Suppressing the cut for
     // these is what put a whole paragraph in the summary cell; two of them

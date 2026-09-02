@@ -50,9 +50,9 @@ public class StackedDocCommentTests
             var lines = File.ReadAllLines(file);
             for (var i = 0; i < lines.Length - 1; i++)
             {
-                // One line: the two tags on consecutive source lines are the
-                // very pattern this scans for, so a two-line condition would
-                // report this file.
+                // The tags live in Open/Close above rather than inline, and
+                // are declared open-before-close, so this file does not match
+                // its own scan.
                 if (lines[i].Contains(Close, StringComparison.Ordinal) && lines[i + 1].Contains(Open, StringComparison.Ordinal))
                 {
                     found.Add($"  {Path.GetRelativePath(root, file)}:{i + 2}");
@@ -62,9 +62,14 @@ public class StackedDocCommentTests
 
         Assert.True(
             found.Count == KnownStackedSites,
-            $"Stacked <summary> sites moved from {KnownStackedSites} to {found.Count}. A doc comment "
-            + "now describes the member below it rather than the one it was written for, and the "
-            + "displaced member is undocumented:\n"
+            $"Stacked <summary> sites moved from {KnownStackedSites} to {found.Count}. "
+            + (found.Count > KnownStackedSites
+                ? "A new one means a doc comment describes the member below it rather than the one "
+                  + "it was written for, leaving that member undocumented. Move the inserted member "
+                  + "below the comment it displaced."
+                : "One fewer means a site was repaired, which is welcome — lower the count so the "
+                  + "gate keeps its grip.")
+            + " Every site now present:\n"
             + string.Join('\n', found.OrderBy(f => f, StringComparer.Ordinal)));
     }
 }
