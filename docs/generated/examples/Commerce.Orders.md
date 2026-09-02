@@ -67,7 +67,7 @@ stateDiagram-v2
 
 **Verified transitions:**
 
-- **lifecycle**
+- **lifecycle** _[verified]_
   - `Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid }
   - `Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment
   - `Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped }

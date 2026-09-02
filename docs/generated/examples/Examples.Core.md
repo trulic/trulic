@@ -181,7 +181,7 @@ stateDiagram-v2
 
 **Verified transitions:**
 
-- **lifecycle transitions**
+- **lifecycle transitions** _[verified]_
   - `Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid }
   - `Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment
   - `Ship(Order.Paid)` is { Status: OrderStatus.Shipped }
