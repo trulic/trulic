@@ -272,8 +272,7 @@ public sealed class ExecutionStageTests : IDisposable
         // INITIATE unload — observable via the Unloading event — even when
         // the observer throws. That is exactly the case that matters, because
         // a real observer that faults may also be one that captured the ALC,
-        // and a captured, never-unloaded ALC is pinned forever
-        // (PR #665 review finding).
+        // and a captured, never-unloaded ALC is pinned forever.
         var (modules, paths) = Analyze(("stage.trulic", TwoTargetSource));
 
         AssemblyLoadContext? captured = null;

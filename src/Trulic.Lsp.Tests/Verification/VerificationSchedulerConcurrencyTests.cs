@@ -9,16 +9,11 @@ namespace Trulic.Lsp.Tests.Verification;
 /// Deterministic tests for the <see cref="VerificationScheduler"/> concurrency
 /// contract (ADR-0004 §cancellation / latency), driven through a controllable
 /// <see cref="IIncrementalDriver"/> fake whose <c>ExecuteEntries</c> blocks on a
-/// gate until released or cancelled. The real driver runs SMT/Roslyn, so the
-/// original suite could only poll happy-path timing; these gate-based tests
+/// gate until released or cancelled. The real driver runs SMT/Roslyn, so a
+/// suite over it can only poll happy-path timing; these gate-based tests
 /// assert the actual contract — a superseding edit preempts the in-flight
 /// discharge without stalling, dispose drains, and remove cancels — with no
 /// flakiness and no real solver time.
-///
-/// <para>This is the seam the live-verification review round repeatedly needed:
-/// several concurrency / lifecycle bugs reached review because the scheduler
-/// took a sealed concrete driver and nothing could suspend a discharge
-/// mid-flight to exercise these paths.</para>
 /// </summary>
 public class VerificationSchedulerConcurrencyTests
 {

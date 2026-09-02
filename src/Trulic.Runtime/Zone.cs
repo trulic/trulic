@@ -55,9 +55,9 @@ public sealed class Zone : IEquatable<Zone>
     /// </para>
     /// <para>
     /// Each rule below is enforced rather than only written down. A caller who
-    /// wrote <c>(0, 90)</c> meaning ninety minutes used to get <c>+01:30</c> —
-    /// a plausible wrong answer, which is worse than a refusal — and
-    /// <c>(-3, 30)</c> silently meant <c>-02:30</c>.
+    /// writes <c>(0, 90)</c> meaning ninety minutes would otherwise get
+    /// <c>+01:30</c> — a plausible wrong answer, which is worse than a refusal —
+    /// and <c>(-3, 30)</c> would silently mean <c>-02:30</c>.
     /// </para>
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -162,7 +162,7 @@ public sealed class Zone : IEquatable<Zone>
     /// than adding. A host <c>DateTimeOffset</c> reaches
     /// <c>DateTime.MaxValue</c>, which brownfield code writes as a "no expiry"
     /// sentinel, and the label east of it does not exist — so an offset added
-    /// there used to throw through a rule that passed every gate. The label at
+    /// there would throw through a rule that passed every gate. The label at
     /// the end of the representable range is the honest answer, and it keeps
     /// the totality three surfaces state.
     /// </para>

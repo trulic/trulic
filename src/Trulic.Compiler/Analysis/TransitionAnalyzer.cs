@@ -130,7 +130,7 @@ public static class TransitionAnalyzer
                 continue;
             }
 
-            // TRULIC2103 (#628 review): every other resolved kind emits C#
+            // TRULIC2103: every other resolved kind emits C#
             // that does not compile, because the fallback `U.InvalidState` is
             // injected only into a declared `error`.
             //
@@ -176,9 +176,9 @@ public static class TransitionAnalyzer
             }
         }
 
-        // Find the field the transitions block targets. #463: a missing field,
-        // a non-union field, or a union reached only through an alias used to
-        // silently disable the whole analysis — and codegen derives the emitted
+        // Find the field the transitions block targets. A missing field,
+        // a non-union field, or a union reached only through an alias must not
+        // silently disable the whole analysis — codegen derives the emitted
         // variant qualifier from the field's declared type name, so all three
         // produce uncompilable C#. Fail closed with a located error.
         var targetField = fields
@@ -232,8 +232,8 @@ public static class TransitionAnalyzer
         var allVariants = new HashSet<string>(
             unionDecl.Variants.Select(v => v.Name));
 
-        // #463: every variant an arrow names — source and target — must be
-        // declared on the union. A typo used to pass check and only fail as a
+        // Every variant an arrow names — source and target — must be
+        // declared on the union. A typo would otherwise fail only as a
         // Roslyn error inside the generated .g.cs; report it here, located at
         // the offending arrow, naming the variant and the union.
         void CheckVariantDeclared(string variantName, SourceLocation location)
@@ -352,18 +352,17 @@ public static class TransitionAnalyzer
     /// <para>
     /// Naming a union is an OWNERSHIP CLAIM, so the walk shares
     /// <see cref="ScopedStep{T}"/> rather than resolving stray hops in the
-    /// consumer's table — which is how rounds 11-12 came to print "'Archived' is
+    /// consumer's table — which prints "'Archived' is
     /// a variant of 'Status', not of 'Status'". Under the shared step a foreign
     /// same-named union is refused and the message stays plain, while an alias
     /// whose base IS the declaring module's own union resolves normally.
     /// </para>
     /// <para>
-    /// Round 21 passed <c>null</c> here instead, which declines on every
-    /// cross-module alias. Measured (round 22), that was over-conservative in a
-    /// way the reasoning missed: the collision case was checked and the ORDINARY
-    /// case — an unfiltered import where the base union is plainly visible and
-    /// nothing is ambiguous — was not. It cost the message its union name there
-    /// too, and "which is not a union" reads as a contradiction of this
+    /// Passing <c>null</c> here instead declines on every cross-module alias.
+    /// Measured, that is over-conservative: it costs the message its union
+    /// name in the ORDINARY case — an unfiltered import where the base union
+    /// is plainly visible and nothing is ambiguous —
+    /// and "which is not a union" reads as a contradiction of this
     /// compiler's own alias semantics, under which an alias of a union is
     /// exactly what TRULIC2097/2098/2100 and the emitter treat as union-typed.
     /// </para>
@@ -1103,7 +1102,7 @@ public static class TransitionAnalyzer
     /// intrinsic chain (<c>Items.filter(p)</c>). No bare-last-segment
     /// fallback: <c>Extra.Cancelled("x")</c> is a variant construction, and
     /// falling back to a user function that happens to share the variant's
-    /// name would misattribute the value's type (#365 review).
+    /// name would misattribute the value's type.
     /// </summary>
     private static TypeRef? CalleeReturnType(
         CallExpr call, Dictionary<string, TypeRef> scope, SymbolTable symbols)
@@ -1607,14 +1606,13 @@ public static class TransitionAnalyzer
         // Resolve the subject only when something below actually needs it.
         // ResolveMatchSubject's third strategy scans `symbols.AllTypes`, and
         // moving the totality check above the wildcard return (below) would
-        // otherwise make every `_`-terminated match pay for that scan — a
-        // compile-time regression against main, where the return came first.
+        // otherwise make every `_`-terminated match pay for that scan.
         //
         // An unguarded wildcard settles both consumers without the subject: it
         // closes the match for the totality check (which returns on the arms
         // alone) and it short-circuits the TRULIC2077 variant loop below. So a
         // `_`-terminated match never pays for resolution, including the
-        // idiomatic `… _ when p => …; _ => …` shape (Copilot, PR #598).
+        // idiomatic `… _ when p => …; _ => …` shape.
         var subject = hasUnguardedWildcard
             ? null
             : ResolveMatchSubject(match, paramTypes, symbols);
@@ -1645,7 +1643,7 @@ public static class TransitionAnalyzer
         // also skip the totality check would leave
         // MatchArmSubsumption.ClosedByUnguardedArms' `_` closer permanently
         // shadowed — an owner in name only, with the real decision duplicated
-        // here (#598 review). Now the owner decides, and the duplicate guard
+        // here. The owner decides, and the wildcard guard below
         // governs only what it actually owns.
         CheckGuardedArmTotality(match, Domain, diagnostics);
 
@@ -1746,19 +1744,19 @@ public static class TransitionAnalyzer
     /// can be flipped by an unrelated bystander declaration elsewhere in the
     /// module. Reading <c>StatusOf</c>'s declared return type separates the
     /// twins for the only reason that can separate them: the type is READ, not
-    /// chosen (#598 review, #603).
+    /// chosen (#603).
     /// </para>
     /// <para>
     /// The residual gap is narrower but real: a genuinely non-total match whose
     /// subject STILL will not type — a generic-returning call, a division, a
-    /// lambda parameter — goes undiagnosed and throws at run time, exactly as
-    /// before #587. It stays skipped rather than guessed at.
+    /// lambda parameter — goes undiagnosed and throws at run time. It stays
+    /// skipped rather than guessed at.
     /// </para>
     /// <para>
     /// Reaches every position <see cref="Binding.CodeRootEnumerator"/> enumerates.
     /// <c>verify</c> block bodies are NOT among them, so a guarded closing arm
     /// inside a verify row still passes <c>compile check</c> and surfaces only as
-    /// an <c>Unverified</c> row at run time — #587's reported symptom, tracked
+    /// an <c>Unverified</c> row at run time — tracked
     /// separately as #600 because adding that root moves VC enumeration for every
     /// consumer of the enumerator, not just this check.
     /// </para>
@@ -1771,7 +1769,7 @@ public static class TransitionAnalyzer
         // Every arm, not ReachablePrefix: the prefix boundary is an unguarded
         // wildcard, and that same wildcard closes the match, so the owner below
         // has already returned true before any arm past it could matter. Walking
-        // the prefix here would be dead logic dressed as caution (#598 review).
+        // the prefix here would be dead logic dressed as caution.
         var guardedArms = match.Arms
             .Select((arm, index) => (Arm: arm, Index: index))
             .Where(a => a.Arm.Guard is not null)
@@ -1781,9 +1779,9 @@ public static class TransitionAnalyzer
 
         // An unguarded `_` closes the match whatever the subject's domain is, so
         // ask the owner before paying for domain resolution. This keeps the
-        // owner authoritative — its `_` closer is what decides, and is now the
+        // owner authoritative — its `_` closer is what decides, and is the
         // branch that short-circuits — while skipping a resolution whose answer
-        // cannot change the outcome (Copilot, PR #598).
+        // cannot change the outcome.
         if (MatchArmSubsumption.ClosedByUnguardedArms(match, null, subjectIsBoolean: false))
             return;
 
@@ -2318,11 +2316,11 @@ public static class TransitionAnalyzer
     /// unguarded wildcard closes.
     /// </para>
     /// <para>
-    /// There is deliberately no third, inferential source. An earlier revision
-    /// treated every visible union whose variants are a superset of the arm names
-    /// as a candidate and closed the match if ANY was covered; that certified
-    /// non-total matches as total, and made an unrelated bystander declaration
-    /// change a match's diagnosis. It cannot be repaired by tightening the
+    /// There is deliberately no third, inferential source. Treating every
+    /// visible union whose variants are a superset of the arm names as a
+    /// candidate and closing the match if ANY is covered certifies non-total
+    /// matches as total, and lets an unrelated bystander declaration change a
+    /// match's diagnosis. It cannot be repaired by tightening the
     /// predicate — see the method remarks on
     /// <see cref="CheckGuardedArmTotality"/>.
     /// </para>
@@ -2357,11 +2355,11 @@ public static class TransitionAnalyzer
 
         // THE UNION HALF, through the shared resolver — which continues each
         // hop in the module that DECLARED the alias. Resolving downstream hops
-        // in the CONSUMER's table meant `import A.Lib { SA }` over
-        // `type SA: Status` failed at the `Status` hop (intentionally absent
-        // from the consumer), so a guarded non-total match over `SA` missed
+        // in the CONSUMER's table fails `import A.Lib { SA }` over
+        // `type SA: Status` at the `Status` hop (intentionally absent
+        // from the consumer), so a guarded non-total match over `SA` misses
         // TRULIC2097 — while the emitter, which resolves that same subject in
-        // `A.Lib`, emitted a switch that falls through and throws
+        // `A.Lib`, emits a switch that falls through and throws
         // `InvalidOperationException("Non-exhaustive match")` at run time.
         // Measured by execution, not inferred.
         if (_moduleLookup is not null && _consumingModule is not null)
@@ -2372,15 +2370,15 @@ public static class TransitionAnalyzer
             // simply does not end at a union — that is an ANSWER, and re-deriving
             // it below would ask a weaker scope the same question.
             //
-            // Measured (#592 review round 24): `type Boolean: Integer` private to
+            // Measured: `type Boolean: Integer` private to
             // a dependency, plus `type Flag: Boolean`, with `Boolean` hidden from
-            // the consumer. The scoped walk correctly reaches `Integer`; the
-            // restart resolved `Boolean` to the BUILT-IN, round 23's shadowing
-            // check saw the dependency's own `Boolean` and declined the lot, and
-            // the subject came back untyped. TRULIC2097 was lost ON THE PIPELINE
-            // for an open guarded numeric match, so uncovered values reached the
-            // generated non-exhaustive-match throw at run time — a false negative
-            // in production, strictly worse than the false positive round 23 fixed.
+            // the consumer. The scoped walk correctly reaches `Integer`; a
+            // restart resolves `Boolean` to the BUILT-IN, the shadowing
+            // check sees the dependency's own `Boolean` and declines the lot, and
+            // the subject comes back untyped. TRULIC2097 is then lost ON THE
+            // PIPELINE for an open guarded numeric match, so uncovered values
+            // reach the generated non-exhaustive-match throw at run time — a
+            // false negative in production, strictly worse than a false positive.
             //
             // A terminal of null still means "could not follow", which declines.
             return DomainOfDeclaredType(declared, subject, symbols);
@@ -2391,7 +2389,7 @@ public static class TransitionAnalyzer
         // because it leaves the one module scope available here, or because it
         // cycles — leaves the subject NOT POSITIVELY TYPED, and the contract of
         // this method is to answer null there. Falling back to the name as
-        // written was not the conservative direction it was documented as: an
+        // written is not the conservative direction: an
         // alias name resolves to a TypeAliasDecl, `DomainOf` returns null, and
         // the terminal below reports an OPEN non-Boolean domain, which is what
         // makes TRULIC2097 fire.
@@ -2478,25 +2476,25 @@ public static class TransitionAnalyzer
     /// table, so a hop that must be resolved in some OTHER module's scope is a
     /// question they cannot answer; returns null when the chain reaches one.
     /// <para>
-    /// It used to answer anyway. The step ignored the scope the owner threads it
-    /// and resolved every hop in the consumer's table, and a same-named union
+    /// A step that ignores the scope the owner threads it and resolves every
+    /// hop in the consumer's table lets a same-named union
     /// reachable there — but not the one the chain actually renames — silently
-    /// took over. That is not a spelling <c>SymbolTable</c> refuses: an
+    /// take over. That is not a spelling <c>SymbolTable</c> refuses: an
     /// intermediate module imports <c>Status</c> SELECTIVELY and does not
     /// re-export it (<c>AddImportedTypes</c> takes only the source's OWN
     /// declarations), so the consumer's unfiltered import of that module brings
     /// the alias chain and NOT its base, leaving room for an unrelated
     /// <c>Status</c> from a third module with no TRULIC2003/2082 collision to
-    /// report. Measured at 2, 32, 33 and 64 hops — the divergence never depended
-    /// on chain length — with both faces live:
+    /// report. Measured at 2, 32, 33 and 64 hops — the divergence does not
+    /// depend on chain length — with both faces live:
     /// </para>
     /// <list type="table">
     ///   <item><term>real union wider</term><description>standalone and
-    ///   module-without-<c>allModules</c> stayed silent while the module
-    ///   pipeline reported TRULIC2097 — a MISSED refusal</description></item>
-    ///   <item><term>consumer's union wider</term><description>both reported
-    ///   TRULIC2097 while the pipeline accepted — a FALSE, non-overridable
-    ///   refusal of legal code, from the diagnostic this PR added</description></item>
+    ///   module-without-<c>allModules</c> stay silent while the module
+    ///   pipeline reports TRULIC2097 — a MISSED refusal</description></item>
+    ///   <item><term>consumer's union wider</term><description>both report
+    ///   TRULIC2097 while the pipeline accepts — a FALSE, non-overridable
+    ///   refusal of legal code</description></item>
     /// </list>
     /// <para>
     /// The consumer's table CAN answer a foreign hop in one case, and it is not
@@ -2539,10 +2537,10 @@ public static class TransitionAnalyzer
     /// for nothing.
     /// </para>
     /// <para>
-    /// It is ONE method because round 21 wrote the rule twice and the second
-    /// copy was a bare <c>null</c> — a decline. That is safe (an
+    /// It is ONE method because a second copy of the rule that is a bare
+    /// <c>null</c> — a decline — is safe (an
     /// under-approximation never asserts anything false) and it is not free: it
-    /// silently cost the TRULIC2065 message its union name on EVERY cross-module
+    /// silently costs the TRULIC2065 message its union name on EVERY cross-module
     /// alias, including the ordinary unfiltered import where nothing whatsoever
     /// is ambiguous. Sharing the step makes the two sites agree by construction
     /// instead of by review.
@@ -2577,21 +2575,21 @@ public static class TransitionAnalyzer
     /// face value inside <paramref name="scopeModule"/> — the one exception to
     /// the declared-there rule, and only when it is POSITIVELY established.
     /// <para>
-    /// Round 21 wrote this as a flat exemption on the reasoning that built-ins
-    /// are not module-scoped. The names are not, but the BINDINGS are: a module
+    /// A flat exemption on the reasoning that built-ins are not module-scoped
+    /// is wrong. The names are not, but the BINDINGS are: a module
     /// may declare a type with a built-in's name — measured, <c>union Boolean
     /// { Yes No }</c> passes <c>compile check</c> — and <see cref="SymbolTable"/>
     /// only falls back to the built-in for a name its own table does not hold.
-    /// So a consumer that never imported the shadowing union got the built-in,
-    /// the exemption waved it through, and a legal union-exhaustive match over
-    /// <c>type Flag: Boolean</c> took a false, non-overridable TRULIC2097 while
-    /// the module pipeline accepted it (#592 review round 23).
+    /// So a consumer that never imported the shadowing union gets the built-in,
+    /// a flat exemption waves it through, and a legal union-exhaustive match over
+    /// <c>type Flag: Boolean</c> takes a false, non-overridable TRULIC2097 while
+    /// the module pipeline accepts it.
     /// </para>
     /// <para>
-    /// A blanket decline was NOT the answer, and the measurement is why: the
-    /// pipeline falls through to this walk whenever a chain ends at a primitive
-    /// (<see cref="VariantDomains.DomainThroughAliases"/> yields no domain
-    /// there), so declining would have silently dropped the Boolean and
+    /// A blanket decline is NOT the answer either, and the measurement is why:
+    /// the pipeline falls through to this walk whenever a chain ends at a
+    /// primitive (<see cref="VariantDomains.DomainThroughAliases"/> yields no
+    /// domain there), so declining would silently drop the Boolean and
     /// open-primitive domain terminals for every cross-module alias IN
     /// PRODUCTION — trading a rare false positive for a broad true-negative.
     /// </para>
@@ -2603,7 +2601,7 @@ public static class TransitionAnalyzer
     /// way, so it declines, and those paths lose the primitive terminal for
     /// cross-module aliases. That is a deliberate under-approximation on paths
     /// production does not take, and it keeps the fallback's output a SUBSET of
-    /// the pipeline's, which is the ordering round 21 established.
+    /// the pipeline's.
     /// </para>
     /// </summary>
     private static bool BuiltInSurvivesIn(string scopeModule, string name, SymbolEntry entry) =>
@@ -2618,8 +2616,8 @@ public static class TransitionAnalyzer
     /// computed subject — the expression rendered in canonical form via
     /// <see cref="Formatting.Formatter.FormatExpression"/>, the same renderer
     /// TRULIC6001 uses for its suggested <c>check</c>. A diagnostic has to name
-    /// the offending thing so the author can find it; the previous
-    /// <c>match subject</c> placeholder named nothing (#598 review).
+    /// the offending thing so the author can find it; a
+    /// <c>match subject</c> placeholder names nothing.
     /// </summary>
     internal static string DescribeSubject(AstNode subject) => subject switch
     {
@@ -2628,7 +2626,7 @@ public static class TransitionAnalyzer
         // Only a path built entirely from names may be concatenated. Recursing
         // into an arbitrary object drops the parentheses its precedence needs —
         // `(x + y).Z` would render as `x + y.Z`, naming an expression the author
-        // never wrote (#598 review). Anything else goes to the formatter, which
+        // never wrote. Anything else goes to the formatter, which
         // owns precedence.
         MemberAccessExpr m when IsNamePath(m.Object) =>
             $"{DescribeSubject(m.Object)}.{m.MemberName}",
@@ -2983,9 +2981,7 @@ public static class TransitionAnalyzer
         // span containing the cover rather than a pointer at the two literals.
         // Naming them individually would be better and is deliberately not done
         // here — the rendered text is snapshot-locked, and moving those goldens
-        // is not worth it for wording. Stated rather than implied, because a
-        // comment promising precision the string does not deliver is the defect
-        // this PR removed twice elsewhere (#602 review round 8).
+        // is not worth it for wording.
         var reason = IsWildcard(match.Arms[closingIndex].Pattern)
             ? $"arm {closingIndex + 1} is a wildcard (_) that matches all values"
             : $"arms 1-{closingIndex + 1} already cover both Boolean values (true and false)";
@@ -3177,11 +3173,10 @@ public static class TransitionAnalyzer
 
     /// <summary>
     /// Yields every <see cref="TableExpr"/> reachable from <paramref name="node"/>.
-    /// #498: this walk was previously missing the <c>match</c>-arm and
-    /// if-expression cases (and several others), so a decision table placed in a
-    /// match-arm body or an if-expression branch escaped TRULIC2013/2014 that the
-    /// identical table would trip in direct return position. It now mirrors
-    /// <see cref="CollectMatches"/> so both analyses reach the same positions.
+    /// Mirrors <see cref="CollectMatches"/> so both analyses reach the same
+    /// positions: a decision table placed in a match-arm body or an
+    /// if-expression branch must trip the TRULIC2013/2014 the identical table
+    /// trips in direct return position.
     /// </summary>
     private static IEnumerable<TableExpr> FindTables(AstNode node)
     {

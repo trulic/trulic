@@ -52,7 +52,7 @@ public sealed partial class TypeChecker
     /// <see cref="SymbolTable.ContestedTypeNames"/> /
     /// <see cref="SymbolTable.ContestedFunctionNames"/> so it can DECLINE a
     /// name whose binding was undetermined, instead of re-deriving import
-    /// resolution alongside the table and diverging from it (PR #624, round 16).
+    /// resolution alongside the table and diverging from it.
     /// Null leaves only the checked module's own table available, which is what
     /// the single-module test constructors get.
     /// </summary>
@@ -665,11 +665,11 @@ public sealed partial class TypeChecker
             CheckWithExpressionsInNode(block.TrailingExpr);
     }
 
-    // #463: this walk must reach every expression position — a with-expression
+    // This walk must reach every expression position — a with-expression
     // nested under member access, binary/unary operators, construct values,
     // list literals, table cells, emit/reject payloads, or a match-arm block
-    // body used to skip validation entirely and ship the invalid field to
-    // codegen, which emitted an uncompilable .g.cs.
+    // body that skips validation ships the invalid field to codegen, which
+    // emits an uncompilable .g.cs.
     private void CheckWithExpressionsInNode(AstNode node)
     {
         switch (node)

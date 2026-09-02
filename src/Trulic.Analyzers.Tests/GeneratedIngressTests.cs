@@ -5,12 +5,11 @@ namespace Trulic.Analyzers.Tests;
 /// <summary>
 /// The site set is derived, never listed. A gate that needs manual extension to
 /// see a new case is the next bug (AGENTS.md, "a convergence gate must DERIVE
-/// its axis"), and an earlier revision of this file proved the point: it
-/// reflected only over its own fixture module, which declares no
-/// <c>transitions</c>, so every ingress <c>TransitionEmitter</c> produces sat
-/// outside the gate.
+/// its axis"): a gate that reflects only over its own fixture module, which
+/// declares no <c>transitions</c>, leaves every ingress
+/// <c>TransitionEmitter</c> produces outside the gate.
 /// <para>
-/// The axis is now the shipped corpus — <c>examples/</c>, <c>stdlib/</c> and the
+/// The axis is the shipped corpus — <c>examples/</c>, <c>stdlib/</c> and the
 /// codegen snapshot modules. Whatever those make the emitters produce is what
 /// the analyzer must be able to see. A new emitter, or a new construct on an
 /// existing one, enters this gate as soon as the corpus exercises it, with no

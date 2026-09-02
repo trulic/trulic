@@ -495,10 +495,10 @@ public class MoveEngineTests
         }
         """;
 
-    // #529 review: rewriting/merging an aliased selective import must preserve
-    // the `as <Alias>` clause. An aliased selective import registers both the
+    // Rewriting/merging an aliased selective import must preserve the
+    // `as <Alias>` clause. An aliased selective import registers both the
     // bare and the alias-qualified name, so dropping the alias breaks every
-    // `Alias.Name` reference — the corruption class this PR exists to fix.
+    // `Alias.Name` reference.
     private const string AliasTarget = """
         module Mv.Dst
 

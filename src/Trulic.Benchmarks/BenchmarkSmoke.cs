@@ -14,7 +14,7 @@ namespace Trulic.Benchmarks;
 /// <para>BenchmarkDotNet catches benchmark exceptions and still exits 0, so a
 /// <c>--job Dry</c> run can't gate "the benchmark actually executes". This can:
 /// CI invokes <c>Trulic.Benchmarks --smoke</c> so a broken benchmark (e.g.
-/// setup reading a path never written to disk, the bug a review caught) fails
+/// setup reading a path never written to disk) fails
 /// the build. Discovery is reflection-driven, so new benchmark classes and
 /// methods are gated automatically without touching this file. Kept out of the
 /// test projects on purpose — referencing the benchmark assembly from a test

@@ -54,12 +54,11 @@ namespace Trulic.Compiler.Analysis;
 /// itself untypeable — the analyzer stays SILENT, and such a module still
 /// passes <c>compile check</c> and emits the CS8121 this code exists to
 /// replace. An ALIAS-typed subject
-/// (<c>type EvA: Ev</c>) is no longer in that set: it resolves through its
-/// chain to the union it renames, matching the value rule (TRULIC2099) now that
-/// #620 makes alias-typed subjects lower. It never infers the subject's union
+/// (<c>type EvA: Ev</c>) is not in that set: it resolves through its
+/// chain to the union it renames, matching the value rule (TRULIC2099).
+/// It never infers the subject's union
 /// from the arm names: that
-/// approach produced both a false positive and a false negative on #598 and was
-/// removed there; the same reasoning applies verbatim here, with the extra
+/// approach produces both a false positive and a false negative, with the extra
 /// weight that this code is a hard, non-overridable error.
 /// </para>
 /// <para>
@@ -200,13 +199,7 @@ public static class ForeignVariantPatternAnalyzer
     /// A refined alias over a union resolves THROUGH its chain to that union,
     /// via the shared walk <see cref="VariantDomains.ResolveThroughAliases"/> —
     /// the alias renames the union, so its subject admits exactly that union's
-    /// variants. This used to decline, on the ground that an alias-typed match
-    /// subject did not lower at all (#620) and a refusal would stack a
-    /// diagnostic on an already-broken construct rather than replace a host
-    /// error. #620 is fixed in this PR — every alias-typed subject spelling now
-    /// emits and executes — so that justification is spent and the pattern rule
-    /// follows the VALUE rule (TRULIC2099), which has resolved alias chains
-    /// since #612's round-6 review. The two sides now agree.
+    /// variants, and the pattern rule follows the VALUE rule (TRULIC2099).
     /// <para>
     /// <c>includeErrorTypes</c> matches the exhaustiveness tier's own strategy-1
     /// lookup so a built-in error subject (<c>ExternFault</c>) is admitted. It
@@ -463,7 +456,7 @@ public static class ForeignVariantPatternAnalyzer
         // set. Reading `ErrorDecl.Variants` raw here instead would miss the
         // injected `InvalidState` and extern faults, and a bare arm naming one
         // would find no owner and pass silently — the raw-vs-effective split
-        // that #598's review found on the alias path, in a second place.
+        // in a second place.
         //
         // No need to exclude the subject's own union: it is here precisely
         // because that union does NOT declare the variant, and both sides now

@@ -281,7 +281,7 @@ public class DeclaredEqualityGateTests : IDisposable
     public void OperandsOfDifferentNumericWidths_AreRefusedAtAnalysis()
     {
         // Owner A (#789): identical declared bases only at ==/!=. Cross-width
-        // pairs that used to verify through host promotion refuse TRULIC2116.
+        // pairs refuse TRULIC2116 instead of verifying through host promotion.
         // A whole literal against a Decimal still target-types and stays legal
         // — that case is not this gate.
         WriteSource("widths.trulic", """

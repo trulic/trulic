@@ -21,8 +21,8 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// module bind in the text an emitter will lower", and that includes
 /// <c>verify</c> rows, which <c>ManifestEmitter</c> lowers through the very
 /// <c>ExpressionEmitter</c> that consumes this answer. Reading VC roots instead
-/// made a <c>match</c> binder inside a verify input invisible, and the strip
-/// below then mangled the row into a constant (#616 review).
+/// makes a <c>match</c> binder inside a verify input invisible, and the strip
+/// below then mangles the row into a constant.
 /// </para>
 /// <para>
 /// The result is deliberately OVER-APPROXIMATE — module-wide rather than

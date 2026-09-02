@@ -88,7 +88,7 @@ public static class IntrinsicMemberCalls
     /// SOME receiver". A consumer that cannot type its receiver has no right
     /// to that answer. Asking the wider question gives it one anyway.
     /// <c>Zone.Utc.length</c> then lowers to <c>TrulicString.Length</c> over a
-    /// zone, and <c>Zone.Utc.in</c> lowers to a C# keyword (#795 round 6).
+    /// zone, and <c>Zone.Utc.in</c> lowers to a C# keyword.
     /// </para>
     /// <para>
     /// <c>text</c> is the whole set today, and it earns the place: it lowers to
@@ -108,8 +108,8 @@ public static class IntrinsicMemberCalls
     // initializers run in textual order). Exposing the backing HashSet as
     // IReadOnlyCollection lets any caller cast it back and mutate the
     // vocabulary that decides emit behaviour, process-wide — the interface is
-    // a statement about the caller's intent, not a guarantee (#602 review
-    // round 29). ReadOnlyCollection has no mutators to cast back TO.
+    // a statement about the caller's intent, not a guarantee.
+    // ReadOnlyCollection has no mutators to cast back TO.
     private static readonly ReadOnlyCollection<string> NamesView =
         new(Names.ToList());
 

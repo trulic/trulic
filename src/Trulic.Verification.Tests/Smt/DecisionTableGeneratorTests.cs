@@ -553,7 +553,7 @@ projection Dash handles Ev {
     }
 
     // ------------------------------------------------------------------
-    // :134 — an ERROR variant's payload binder types a nested table exactly
+    // An ERROR variant's payload binder types a nested table exactly
     // like a union variant's, so error-handling table code is checked (not
     // Refused for lack of a type on the binding).
     // ------------------------------------------------------------------
@@ -579,7 +579,6 @@ pure Handle(e: Failure): String {
 ");
         // `amount` types Integer from the error variant's payload, so the table
         // encodes and its coverage is certified total (< 0 ∪ >= 0 = all Integers).
-        // Before the fix `amount` was untyped → the table Refused.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
@@ -635,11 +634,11 @@ pure Handle(e: Ev): String {
     }
 
     // ------------------------------------------------------------------
-    // PR #626 review — the ExternFault BUILT-IN has no AST declaration, so
-    // the payload index never saw it: an `Unexpected { Detail: d }` binding
-    // stayed untypeable, and a nested table over it was waved through by its
-    // catch-all (zero VCs) or Refused as unresolvable instead of checked.
-    // The built-in domain now contributes via VariantDomains (#613 owner).
+    // The ExternFault BUILT-IN has no AST declaration, so the payload index
+    // cannot see it on its own; the built-in domain contributes via
+    // VariantDomains (#613 owner). An `Unexpected { Detail: d }` binding must
+    // type, and a nested table over it must be checked, not waved through by
+    // its catch-all (zero VCs) or Refused as unresolvable.
     // ------------------------------------------------------------------
 
     [Fact]
@@ -659,9 +658,9 @@ pure Handle(f: ExternFault): String {
 ");
         // `d` types String from the built-in's payload, so the table encodes:
         // one coverage VC (total via the catch-all) and one reachability VC
-        // per row, all Verified. Before the fix this site produced ZERO VCs —
-        // the unresolved column plus the catch-all row hit the trivially-total
-        // wave-through, so the rows were never checked at all.
+        // per row, all Verified. An unresolved column plus the catch-all row
+        // would hit the trivially-total wave-through (zero VCs), leaving the
+        // rows unchecked.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
         var reach = Reachability(results);
@@ -675,8 +674,8 @@ pure Handle(f: ExternFault): String {
         // The differential for the newly-typed domain (AGENTS.md: a
         // verification-outcome flip needs the same fixture narrowed to leave a
         // real hole and report Failed): a duplicate literal row is dead under
-        // first-match. Before the fix the untyped column produced zero VCs and
-        // the dead row sailed through unchecked.
+        // first-match. An untyped column would produce zero VCs and let the
+        // dead row through unchecked.
         var results = RunResults(@"
 module Test.Tables
 
@@ -708,8 +707,8 @@ pure Handle(f: ExternFault): String {
     {
         // Without a catch-all the typed String column is honestly Refused as an
         // OPEN domain — the same verdict the declared-error control gets —
-        // rather than the pre-fix "columns could not be resolved" refusal that
-        // conceded typing, and with the row's reachability now checked.
+        // not a "columns could not be resolved" refusal that concedes typing,
+        // and with the row's reachability checked.
         var results = RunResults(@"
 module Test.Tables
 
@@ -761,7 +760,7 @@ pure Handle(e: Failure): String {
     }
 
     // ------------------------------------------------------------------
-    // :1135 — a let-alias column carries a guard written over the ORIGINAL
+    // A let-alias column carries a guard written over the ORIGINAL
     // identity. `let s = x` makes column `s` the same value as `x`, so an
     // enclosing `if x > 0` guard narrows `s`; without remapping the guard is
     // dropped (column labelled `s`, guard references `x`) → a false gap.
@@ -831,11 +830,9 @@ pure Grade(x: Integer): String {
 ");
         // `let s = x + 1` is an ARITHMETIC alias. The solver-side defining equality
         // `s == x + 1`, together with the guard `x > 0`, gives `s > 1` — so `(> 1)`
-        // covers the whole reachable domain → Verified. This is the structural
-        // improvement over the old collector-side alias map, which only tracked
-        // bare-identifier initializers and left this an honest Refuse. The column
-        // types as the BASE primitive (Integer, not a refined alias), so no false
-        // refinement is inherited.
+        // covers the whole reachable domain → Verified. The column types as the
+        // BASE primitive (Integer, not a refined alias), so no false refinement
+        // is inherited.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
@@ -879,7 +876,7 @@ pure Grade(x: Integer): Integer {
   };
 }
 ");
-        // :1012 (SILENT-PASS): `s` and `x` are the same value (`let s = x`), so the
+        // SILENT-PASS: `s` and `x` are the same value (`let s = x`), so the
         // row `(< 0, >= 0)` is impossible — no single value is both < 0 and >= 0.
         // The solver-side equality `s == x` makes that row UNSAT → flagged
         // UNREACHABLE. Without it, `s` and `x` are independent consts and the dead
@@ -909,9 +906,9 @@ pure Fee(order: Order): String {
   return ""mid"";
 }
 ");
-        // :1881 (false-Failed): the alias is a PROJECTION (`order.Amount`), which
-        // the old bare-identifier alias map never tracked, so the branch guard on
-        // `order.Amount` was dropped and [100, 150) looked like an uncovered gap.
+        // False-Failed: the alias is a PROJECTION (`order.Amount`); dropping the
+        // branch guard on `order.Amount` would make [100, 150) look like an
+        // uncovered gap.
         // The solver-side equality `amount == order.Amount` + the guard narrows the
         // reachable domain to `< 100 ∪ >= 150`, which the two rows cover exactly →
         // Verified, not a false bounded gap.
@@ -946,7 +943,7 @@ pure Grade(x: Integer): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-31 — encoder-integration edges of the solver-side let-equalities.
+    // Encoder-integration edges of the solver-side let-equalities.
     // ------------------------------------------------------------------
 
     [Fact]
@@ -965,7 +962,7 @@ pure Fee(i: Integer, d: Decimal): Decimal {
   return 0.0;
 }
 ");
-        // :909 — `i + d` widens to Decimal (Trulic's rule: Real if EITHER operand
+        // `i + d` widens to Decimal (Trulic's rule: Real if EITHER operand
         // is Decimal/Money), so column `s` is Real. Its const then matches
         // `encode(i + d)` (also Real) and the defining equality `s == i + d`
         // asserts; with `i >= 5 && d >= 5.0` that gives `s >= 10`, which `(>= 10.0)`
@@ -1012,7 +1009,7 @@ pure Grade(x: PositiveInt): Integer {
   };
 }
 ");
-        // :1163 — the non-column binding `x: PositiveInt` is minted at its BASE
+        // The non-column binding `x: PositiveInt` is minted at its BASE
         // sort (Int, not an uninterpreted alias sort) and its inherited check
         // `x > 0` is asserted. So `x + 1` encodes, the equality `s == x + 1`
         // asserts, and `x > 0 ⟹ s > 1` — which `(> 1)` covers → Verified. Without
@@ -1037,7 +1034,7 @@ pure Pick(items: List<Integer>, x: Integer): Integer {
   return 0;
 }
 ");
-        // :471 — `items.length >= 0` is a domain axiom the encoder records for the
+        // `items.length >= 0` is a domain axiom the encoder records for the
         // heuristic size projection. Asserting it makes the `items.length < 0`
         // branch UNSAT (unreachable), so the table there discharges vacuously
         // rather than reporting a false bounded gap / dead row over an impossible
@@ -1088,7 +1085,7 @@ pure Route(e: Email): Integer {
   };
 }
 ");
-        // :1223 — `e: Email` is a referenced non-column binding (`let s = e`), so its
+        // `e: Email` is a referenced non-column binding (`let s = e`), so its
         // inherited check `value.contains(""@"")` is asserted. That check is
         // unencodable (a String projection the id-hybrid can't model), so it
         // PROPAGATES and every table VC Refuses honestly — rather than being
@@ -1100,7 +1097,7 @@ pure Route(e: Email): Integer {
     }
 
     // ------------------------------------------------------------------
-    // :209 — a transition arrow `check` is UFCS-rewritten to `self.<field>`, but
+    // A transition arrow `check` is UFCS-rewritten to `self.<field>`, but
     // the transition scope holds bare field names; the check precondition must
     // still narrow a table over that field in the arrow's target / rejects /
     // with-update roots (not be dropped → a false open/gap).
@@ -1277,7 +1274,7 @@ shape Acct {
     }
 
     // ------------------------------------------------------------------
-    // :1256 — the `self.<field>` normalization must fire ONLY for the rewriter's
+    // The `self.<field>` normalization must fire ONLY for the rewriter's
     // synthetic transition handle, never for a genuine in-scope `self` binding
     // (`self` is not a reserved word). Stripping a real `self.Amount` would drop
     // the `a == self.Amount` equality and the guard that narrows the column → a
@@ -1310,15 +1307,15 @@ pure Route(self: Order): Integer {
         // over the shared `Amount(self)` projection) narrow `a >= 100`, so the
         // `(< 100)` row is dead → exactly one reachability Failed, and coverage
         // stays Verified (the two rows partition Integer). If `self.Amount` were
-        // wrongly stripped, the guard would be lost — the row reads reachable (the
-        // pre-fix silent pass) or the column un-encodes and the table Refuses.
+        // wrongly stripped, the guard would be lost — the row reads reachable (a
+        // silent pass) or the column un-encodes and the table Refuses.
         Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
         var reach = Reachability(results);
         Assert.Equal(1, reach.Count(r => r.State == VerificationState.Failed));
     }
 
     // ------------------------------------------------------------------
-    // :1331 — a String let-alias of a projection. The column const is the id
+    // A String let-alias of a projection. The column const is the id
     // hybrid (Int) but `encode(order.Zone)` returns the uninterpreted String
     // sort, so the defining equality sort-mismatches. Dropping it disconnects a
     // guard over `order.Zone` from the column → an impossible row reads reachable
@@ -1356,7 +1353,7 @@ pure Classify(order: Order): Integer {
     }
 
     // ------------------------------------------------------------------
-    // :979 — a `let`-column bound to unary negation must TYPE and discharge (the
+    // A `let`-column bound to unary negation must TYPE and discharge (the
     // SMT encoder encodes `-x`, so `n == -x` asserts). Plain `/` and `rounded`
     // division stay untyped → the column Refuses honestly, since the encoder
     // cannot encode them and a free, disconnected column would be unsound.
@@ -1419,7 +1416,7 @@ pure Route(x: Integer, email: Email): Integer {
   };
 }
 ");
-        // :1339 — the binding-relevance set is the transitive closure REACHABLE from
+        // The binding-relevance set is the transitive closure REACHABLE from
         // the table's columns and guards, not a flat scan of every in-scope let.
         // `let unused = email` is unrelated to `table (x)` (neither the column nor a
         // guard depends on it), so `email`'s unmodellable `value.contains(""@"")`
@@ -1444,7 +1441,7 @@ pure Route(x: Integer, flag: Boolean): Integer {
   return 0;
 }
 ");
-        // :1602 — the path guard is an if-EXPRESSION `if flag { x >= 0 } else { x >= 0 }`.
+        // The path guard is an if-EXPRESSION `if flag { x >= 0 } else { x >= 0 }`.
         // Both `ReferencesAnyColumn` and the free-identifier walker must traverse
         // IfExpr, or the guard is treated as not touching `x`, `flag` is never
         // minted, and the guard is dropped → `(< 0)` reads reachable over the full
@@ -1468,7 +1465,7 @@ pure Pick(): Integer {
   };
 }
 ");
-        // :965 — a `let`-column bound to an integer literal types as Integer (the
+        // A `let`-column bound to an integer literal types as Integer (the
         // encoder equates `x == 42`), so the partition discharges instead of an
         // untyped column being Refused.
         Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
@@ -1498,7 +1495,7 @@ pure Classify(o: Order): Integer {
     (>= 0) => 2
   };
 }");
-        // :476 — `App` declares `type Amount: Integer` and imports `Billing.Order`,
+        // `App` declares `type Amount: Integer` and imports `Billing.Order`,
         // whose `Total: Amount` means BILLING's `Amount: Decimal`. The bare field
         // type name `Amount` is ambiguous across the two visible modules, so
         // resolving it un-types the column and the table Refuses honestly — rather
@@ -1514,13 +1511,13 @@ pure Classify(o: Order): Integer {
         using var ctx = new Microsoft.Z3.Context();
         var byId = new Dictionary<int, string> { [0] = "a\"b\\c\td" };
         var rendered = DecisionTableGenerator.RenderStringHybridValue(byId, ctx.MkInt(0));
-        // :1814 — a witness string with quotes / backslashes / control chars renders
+        // A witness string with quotes / backslashes / control chars renders
         // as an unambiguous, pasteable literal (escaped), not a broken raw splice.
         Assert.Equal("\"a\\\"b\\\\c\\td\"", rendered);
     }
 
     // ------------------------------------------------------------------
-    // :1912 — a match-arm payload binder that REUSES the subject name shadows
+    // A match-arm payload binder that REUSES the subject name shadows
     // the subject there, so the subject-pattern guard (`Bumped(x)` on the
     // numeric payload column) must be skipped, not encoded → false Refuse.
     // ------------------------------------------------------------------
@@ -1645,7 +1642,7 @@ pure First(x: PositiveInt): String {
     }
 
     // ------------------------------------------------------------------
-    // Codex — a purely-Boolean table gets per-row reachability (the syntactic
+    // A purely-Boolean table gets per-row reachability (the syntactic
     // tier catches boolean exhaustiveness but not a duplicate covered row).
     // ------------------------------------------------------------------
 
@@ -1696,12 +1693,12 @@ pure Flag(b: Boolean): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Copilot review — two columns sharing a label must each contribute a
+    // Two columns sharing a label must each contribute a
     // distinct witness field (no clobbering the counter-example).
     // ------------------------------------------------------------------
 
     // ------------------------------------------------------------------
-    // Codex #I (P1) — a MIXED unencodable + Boolean table must Refuse, not
+    // A MIXED unencodable + Boolean table must Refuse, not
     // slip through every tier silently (Boolean literal must not suppress the
     // unencodable refusal).
     // ------------------------------------------------------------------
@@ -1759,7 +1756,7 @@ pure Route(s: Status, flag: Boolean): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Codex #J — duplicate inputs share thresholds, so a gap bounded by
+    // Duplicate inputs share thresholds, so a gap bounded by
     // thresholds on the SAME variable across columns is Failed, not open.
     // ------------------------------------------------------------------
 
@@ -1803,7 +1800,7 @@ pure Dup(x: Integer): String {
     }
 
     // ------------------------------------------------------------------
-    // Round-25 Codex :1260 — the tail probe must harvest a refinement's EFFECTIVE
+    // The tail probe must harvest a refinement's EFFECTIVE
     // affine bound (isolate `value`), not its leaf literals. `value + 50 >= 0`
     // bounds value at -50; harvesting the leaves 0/50 would leave the lower gap
     // looking unbounded and soften a bounded coverage hole to a refusal.
@@ -1904,11 +1901,10 @@ pure Route(x: T): Integer {
 }
 ");
         // `value * value <= 100` bounds the domain to [-10, 10], so the gap [5, 10]
-        // is genuinely BOUNDED. The round-28 solver-side classification (Z3
-        // Optimize over the ASSERTED non-linear constraint) finds finite max/min
-        // and returns Failed — the CORRECT verdict. (The old affine-harvest could
-        // not normalize `value * value` and over-conservatively Refused; this is a
-        // case the harvest got wrong, now fixed by asking the solver directly.)
+        // is genuinely BOUNDED. The solver-side classification (Z3 Optimize
+        // over the ASSERTED non-linear constraint) finds finite max/min and
+        // returns Failed — the CORRECT verdict. An affine harvest cannot
+        // normalize `value * value` and would over-conservatively Refuse.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
@@ -1932,18 +1928,17 @@ pure Route(z: String): Integer {
   return 0;
 }
 ");
-        // Codex :1251, subsumed by the round-28 solver-side boundedness: the guard
-        // `z == ""abc""` binds z's hybrid id to a single value, so the gap (z is
-        // ""abc"", which the `""xyz""` row doesn't cover) is BOUNDED — the Optimize
-        // finds max == min over the asserted guard. Failed, not Refused/open (the
-        // old harvest didn't account for the guard's id binding → softened to open).
+        // The guard `z == ""abc""` binds z's hybrid id to a single value, so the
+        // gap (z is ""abc"", which the `""xyz""` row doesn't cover) is BOUNDED —
+        // the Optimize finds max == min over the asserted guard. Failed, not
+        // Refused/open.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 
     // ------------------------------------------------------------------
-    // Copilot — a Decimal/Money column threshold that encodes as a non-IntExpr
+    // A Decimal/Money column threshold that encodes as a non-IntExpr
     // int-sorted term (unary minus) must lift to Real cleanly, never throw an
     // InvalidCastException that surfaces as an EncoderError.
     // ------------------------------------------------------------------
@@ -1969,7 +1964,7 @@ pure NegDec(x: Decimal): String {
     }
 
     // ------------------------------------------------------------------
-    // Codex #G — a table inside a transition arrow (guard/with-update) is
+    // A table inside a transition arrow (guard/with-update) is
     // enumerated: the syntactic tier never runs table exhaustiveness there.
     // ------------------------------------------------------------------
 
@@ -2045,7 +2040,7 @@ entity Account {
     }
 
     // ------------------------------------------------------------------
-    // Codex #F — a Boolean table in an ALIAS check gets coverage from this
+    // A Boolean table in an ALIAS check gets coverage from this
     // tier (the syntactic tier never runs exhaustiveness on alias checks).
     // ------------------------------------------------------------------
 
@@ -2081,7 +2076,7 @@ type Flag: Boolean check (table (value) {
     }
 
     // ------------------------------------------------------------------
-    // Codex #E — a table whose columns are ALL unencodable (a union column)
+    // A table whose columns are ALL unencodable (a union column)
     // emits ONE Refused coverage subject (honest "cannot certify"), not silence.
     // ------------------------------------------------------------------
 
@@ -2110,7 +2105,7 @@ pure Route(s: Status): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Copilot review — String-hybrid witness rendering must not crash when Z3
+    // String-hybrid witness rendering must not crash when Z3
     // picks a model id beyond int32 (an unlisted string is unconstrained).
     // ------------------------------------------------------------------
 
@@ -2119,7 +2114,7 @@ pure Route(s: Status): Integer {
     {
         using var ctx = new Microsoft.Z3.Context();
         var byId = new Dictionary<int, string> { [0] = "a" };
-        // long.MaxValue is well beyond int.MaxValue — the old `IntNum.Int` cast
+        // long.MaxValue is well beyond int.MaxValue — an `IntNum.Int` cast
         // would throw here.
         var rendered = DecisionTableGenerator.RenderStringHybridValue(byId, ctx.MkInt(long.MaxValue));
         Assert.Equal("<a string other than the listed literals>", rendered);
@@ -2134,7 +2129,7 @@ pure Route(s: Status): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Copilot review — a real `.Value` field must not be mistaken for the
+    // A real `.Value` field must not be mistaken for the
     // refined-alias unwrap the rewriter inserts.
     // ------------------------------------------------------------------
 
@@ -2179,7 +2174,7 @@ projection Dash handles SeverityParse {
     }
 
     // ------------------------------------------------------------------
-    // Codex — duplicate inputs (`table (x, x)`) share one const, so a row that
+    // Duplicate inputs (`table (x, x)`) share one const, so a row that
     // constrains the same input two incompatible ways is correctly unreachable.
     // ------------------------------------------------------------------
 
@@ -2364,7 +2359,7 @@ pure Put(b: Bag, i: Integer, x: Integer): Bag {
     }
 
     // ------------------------------------------------------------------
-    // Round-11 Codex :257 — post-wildcard reachability must NOT be dropped on
+    // Post-wildcard reachability must NOT be dropped on
     // roots the syntactic TRULIC2013 tier does not cover. An unencodable-column
     // table with an all-wildcard catch-all is trivially total (no coverage
     // Refusal), but a row AFTER the catch-all is dead under first-match — a
@@ -2436,7 +2431,7 @@ pure Route(s: Status): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-11 Codex :1294 — a lambda parameter that SHADOWS an outer binding
+    // A lambda parameter that SHADOWS an outer binding
     // must un-type that name inside the lambda body, so a nested `table(param)`
     // does not reason over the outer (wrong) refined type.
     // ------------------------------------------------------------------
@@ -2488,7 +2483,7 @@ pure NoShadow(x: PositiveInt, xs: List<Integer>): List<String> {
     }
 
     // ------------------------------------------------------------------
-    // Round-11 Codex/Copilot :317 — a mixed Boolean+numeric table must be
+    // A mixed Boolean+numeric table must be
     // certified when provably total (all-wildcard catch-all), and its finite
     // Boolean dimension enumerated so a real gap is Failed — never blanket
     // Refused.
@@ -2507,8 +2502,8 @@ pure Route(x: Integer, flag: Boolean): Integer {
   };
 }
 ");
-        // A mixed table with an all-wildcard catch-all is trivially total. The
-        // pre-fix mixed-Bool refuse guard fired BEFORE this check → false Refused.
+        // A mixed table with an all-wildcard catch-all is trivially total. A
+        // mixed-Bool refuse guard firing BEFORE this check → false Refused.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
@@ -2587,7 +2582,7 @@ pure Route(x: Integer, flag: Boolean): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-12 Codex :185 — a table lowered in a transition TARGET payload
+    // A table lowered in a transition TARGET payload
     // (`Active => Closed(table (amount) {…})`) is collected; the target is a
     // postfix expression the emitter renders, so a gap there must surface.
     // ------------------------------------------------------------------
@@ -2620,7 +2615,7 @@ entity Account {
 }
 ");
         // The table in the target payload leaves [0,10) uncovered — a bounded
-        // gap that previously shipped no VC at all (silent-pass).
+        // gap that must surface as a VC, not silent-pass.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
@@ -2658,7 +2653,7 @@ entity Account {
     }
 
     // ------------------------------------------------------------------
-    // Round-12 Codex :1327 — a match-arm payload binding types a nested table's
+    // A match-arm payload binding types a nested table's
     // column, over the variant's PAYLOAD type (not a blanket Refuse).
     // ------------------------------------------------------------------
 
@@ -2750,7 +2745,7 @@ pure Handle(evt: Ev, amount: PositiveInt): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-13 Codex :312 — the coverage-emit gate classifies "purely Boolean"
+    // The coverage-emit gate classifies "purely Boolean"
     // from the PLANNED COLUMN KINDS, not pattern shape. A mixed table whose
     // numeric column is only `_`-matched still gets a coverage subject on a
     // syntactic-tier (function-body) root, so its Boolean/numeric gap can't
@@ -2771,7 +2766,7 @@ pure Route(x: Integer, flag: Boolean): Integer {
 }
 ");
         // No numeric literal/comparison pattern, but `x` is an encodable non-Bool
-        // column — so a coverage subject IS emitted (previously suppressed as
+        // column — so a coverage subject IS emitted (not suppressed as
         // "boolean-only"), and the table is total over flag → Verified.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
@@ -2822,7 +2817,7 @@ pure Flag(a: Boolean, b: Boolean): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-13 Codex :127 — a same-named variant in an UNRELATED, non-imported
+    // A same-named variant in an UNRELATED, non-imported
     // module must not poison this module's variant payload type: the match-arm
     // table still types its column and catches its gap (not a false Refuse).
     // ------------------------------------------------------------------
@@ -2861,7 +2856,7 @@ union Ev2 {
     }
 
     // ------------------------------------------------------------------
-    // Round-14 Copilot :130 — an unrelated non-imported module's SHAPE named
+    // An unrelated non-imported module's SHAPE named
     // like a visible variant must not occupy the (variant, field) key (pass-1
     // shape indexing is scoped to the import closure). A named-payload match arm
     // over the variant field still types over the VARIANT's sort.
@@ -2902,7 +2897,7 @@ shape Bumped {
     }
 
     // ------------------------------------------------------------------
-    // Round-17 Codex :882 — a String column's EQUALITY/membership alias check is
+    // A String column's EQUALITY/membership alias check is
     // encoded (against the literal-id hybrid), so a singleton alias is total and
     // a row outside it is dead; an unmodellable string refinement Refuses.
     // ------------------------------------------------------------------
@@ -2922,7 +2917,7 @@ pure Route(z: Zone): Integer {
 }
 ");
         // `Zone` is the singleton {"local"}, so the one row is total over the
-        // refined domain → Verified (pre-fix the check was dropped → Refused-open).
+        // refined domain → Verified.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
@@ -2943,7 +2938,7 @@ pure Route(z: Zone): Integer {
 }
 ");
         // The wildcard makes coverage total; the `("remote")` row can never match
-        // a Zone (which is always "local") → dead (pre-fix it silently passed).
+        // a Zone (which is always "local") → dead.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
 
@@ -2975,7 +2970,7 @@ pure Route(z: Ordered): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-17 Codex :1381 — a table under an if-branch guard discharges over its
+    // A table under an if-branch guard discharges over its
     // REACHABLE path (the branch condition, negated on else), so an exhaustive-
     // on-the-branch table isn't a false gap. An unencodable guard over a column
     // Refuses; an unrelated guard is skipped.
@@ -3029,7 +3024,7 @@ pure Route(x: Integer): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-21 Codex :1613 — a match-arm PATTERN (and the first-match exclusion
+    // A match-arm PATTERN (and the first-match exclusion
     // of earlier arms) narrows a `table (v)` over the match subject `v`, so a
     // table exhaustive on the reachable arm isn't a false gap.
     // ------------------------------------------------------------------
@@ -3052,8 +3047,7 @@ pure Route(x: Pct): Integer {
 }
 ");
         // The `< 50` arm runs only for x < 50, so `(< 50)` is exhaustive on that
-        // path — Verified (pre-fix the arm pattern wasn't carried → false gap for
-        // x in [50,100]).
+        // path — Verified, not a false gap for x in [50,100].
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
@@ -3076,8 +3070,8 @@ pure Route(x: Pct): Integer {
 }
 ");
         // Under first-match the `_` arm runs only for x >= 50 (the earlier
-        // unguarded `< 50` is excluded), so `(>= 50)` is total there — Verified
-        // (pre-fix the exclusion wasn't carried → false gap for x in [0,50)).
+        // unguarded `< 50` is excluded), so `(>= 50)` is total there — Verified,
+        // not a false gap for x in [0,50).
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
@@ -3155,7 +3149,7 @@ pure Route(x: Pct): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-22 Codex :1666 — a GUARDED prior arm still excludes the slice where
+    // A GUARDED prior arm still excludes the slice where
     // its pattern AND its `when` guard held, so a later arm's table must carry
     // the composite exclusion `¬(pattern ∧ guard)` (weaker than the unguarded
     // `¬pattern`). Same-variable + encode-or-refuse.
@@ -3241,8 +3235,8 @@ pure Route(x: Pct): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-22 Copilot :334 — the ENCODABLE-column reachability path needs the
-    // same post-wildcard floor as the unencodable path (:257): a row after an
+    // The ENCODABLE-column reachability path needs the
+    // same post-wildcard floor as the unencodable path: a row after an
     // all-wildcard catch-all is dead by first-match SYNTACTICALLY, so when its
     // SMT reachability would Refuse (an unmodellable column refinement) the dead
     // row must still be flagged on a root the syntactic tier doesn't own.
@@ -3311,7 +3305,7 @@ pure Route(s: Zone): Boolean {
     }
 
     // ------------------------------------------------------------------
-    // Round-22 Codex :1480 — the module-VC rewriter runs WITH the full module
+    // The module-VC rewriter runs WITH the full module
     // set so an imported union's variant pattern is owner-qualified; without it
     // an imported `Bumped` stays bare, hits the poisoned bare-name payload index,
     // and a nested `table(payload)` Refuses instead of typing the variant field.
@@ -3343,8 +3337,8 @@ pure Handle(evt: Ev): Integer {
             // variant carries a String payload, poisoning the bare (Bumped,Amount)
             // key. Rewriting Test.A with the module set qualifies its `Bumped`
             // pattern to `Ev.Variants.Bumped`, so the owner-keyed lookup types `a`
-            // from Ev's Integer field — the [0,10) gap is Failed (pre-fix the bare
-            // lookup hit the poison, dropped the binding, and the table Refused).
+            // from Ev's Integer field — the [0,10) gap is Failed; a bare lookup
+            // would hit the poison, drop the binding, and Refuse the table.
             @"module Test.B
 
 union Other {
@@ -3357,7 +3351,7 @@ union Other {
     }
 
     // ------------------------------------------------------------------
-    // Round-23 Codex :1602 — a table nested in an outer table's row RESULT runs
+    // A table nested in an outer table's row RESULT runs
     // only when that row matches under first-match, so it's narrowed by the
     // outer row's pattern predicate and the negation of earlier rows' patterns
     // (the table-row analog of match-arm pattern + prior-arm exclusions).
@@ -3487,7 +3481,7 @@ pure Route(x: Pct): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-23 Codex :1066 — a guard comparing two DISTINCT String columns can't
+    // A guard comparing two DISTINCT String columns can't
     // be soundly encoded (per-column literal-id interners are not a shared
     // universe), so it must Refuse rather than assert id equality over unrelated
     // ids and false-Verify a dead row.
@@ -3545,7 +3539,7 @@ pure Route(a: Integer, b: Integer): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-24 Codex :1096 — a guard that touches a String column in a form the
+    // A guard that touches a String column in a form the
     // id-hybrid can't model (member projection, ordering) must Refuse, like a
     // string refinement — not encode a meaningless projection and false-Verify a
     // dead row. Only equality/inequality against a string LITERAL is modellable.
@@ -3601,7 +3595,7 @@ pure Route(z: String): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-24 Codex :156 — a projection handler's event binding is typed
+    // A projection handler's event binding is typed
     // owner-qualified (`Union.Variants.Variant`), so `evt.Amount` resolves via
     // the owner-keyed variant index and a same-named variant in another visible
     // union doesn't poison the payload into an untyped Refusal.
@@ -3643,17 +3637,17 @@ projection Dash handles Ev {
 ");
         // `Other.Bumped(Amount: String)` poisons the bare (Bumped, Amount) key, but
         // the handler binding carries its event union `Ev`, so `evt.Amount` types
-        // Integer via the owner-keyed index and the partition is Verified — pre-fix
-        // the bare lookup hit the poison, un-typed `a`, and the table Refused.
+        // Integer via the owner-keyed index and the partition is Verified; a bare
+        // lookup would hit the poison, un-type `a`, and Refuse the table.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
 
     // ------------------------------------------------------------------
-    // Round-24 Codex :1615 — a POSITIONAL match arm (`Bumped(amount)`, which the
+    // A POSITIONAL match arm (`Bumped(amount)`, which the
     // rewriter leaves unqualified) recovers its owner from the match subject's
     // scope type, so a colliding bare variant name doesn't un-type the payload.
-    // The residual is now only NON-identifier subjects (still need inference).
+    // The residual is only NON-identifier subjects (still need inference).
     // ------------------------------------------------------------------
 
     [Fact]
@@ -3681,7 +3675,7 @@ pure Handle(evt: Ev): Integer {
             // Test.B (imported → visible) defines a colliding `Bumped(Amount: String)`
             // poisoning the bare (Bumped, 0) positional key. The positional arm
             // recovers `Ev` from the bare-identifier subject `evt`, so `amount`
-            // types Integer and the partition Verifies — pre-fix it Refused.
+            // types Integer and the partition Verifies.
             @"module Test.B
 
 union Other {
@@ -3784,7 +3778,7 @@ union Other {
     }
 
     // ------------------------------------------------------------------
-    // Round-25 Copilot :867 / :288 — the all-wildcard catch-all check must be
+    // The all-wildcard catch-all check must be
     // ARITY-AWARE. A WRONG-arity all-wildcard row (pattern count ≠ column count)
     // is malformed AST, not a catch-all; recognizing it as one wrongly certifies
     // a malformed table total and SUPPRESSES the Refused coverage subject
@@ -3846,7 +3840,7 @@ pure Route(s: St, n: Integer): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-26 Codex :1924 — an EXCESS-arity row (more patterns than columns)
+    // An EXCESS-arity row (more patterns than columns)
     // must not index colVars past its end during collection: no throw, and the
     // malformed table Refuses (PlanColumns null), like the under-arity case.
     // ------------------------------------------------------------------
@@ -3871,7 +3865,7 @@ pure Route(x: Integer, y: Integer): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-26 Codex :122 / :217 — a code root's ENTRY PRECONDITIONS are carried
+    // A code root's ENTRY PRECONDITIONS are carried
     // as initial path guards, so a table exhaustive only under those preconditions
     // isn't a false gap over the excluded domain (a FALSE-POSITIVE / over-report,
     // never a silent-pass — so carrying them only removes spurious Failed/Refused).
@@ -4067,7 +4061,7 @@ pure Route(x: Integer): Integer
     }
 
     // ------------------------------------------------------------------
-    // Round-27 Codex :188 — a SHAPE/ENTITY `Validate` evaluates every invariant
+    // A SHAPE/ENTITY `Validate` evaluates every invariant
     // independently (accumulates), so its decl checks must NOT be sequenced;
     // FUNCTION and TYPE-ALIAS validators short-circuit, so theirs still sequence.
     // A function's second check total under its first stays Verified (sequencing
@@ -4094,13 +4088,13 @@ pure Route(x: Integer): Integer
 ");
         // A function short-circuits: the second check runs only after the first
         // passed (x >= 0), so its `(>= 0)` table is total on that domain —
-        // Verified. Function sequencing is RETAINED after the shape/entity split.
+        // Verified. Function sequencing is RETAINED.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
 
     // ------------------------------------------------------------------
-    // Round-27 Codex :464 — path-guard column bounds are harvested into the
+    // Path-guard column bounds are harvested into the
     // tail-probe threshold set, so a gap bounded by a branch/precondition guard
     // is classified BOUNDED (Failed), not softened to open (Refused) — the guard
     // analog of the refinement/row harvest.
@@ -4158,7 +4152,7 @@ pure Route(x: Integer): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-19 Codex :1563 — a match-arm `when` guard is carried into the arm
+    // A match-arm `when` guard is carried into the arm
     // body as a path predicate, so a table exhaustive on the guarded path isn't
     // a false gap (the match-arm analog of the if-branch guard).
     // ------------------------------------------------------------------
@@ -4184,7 +4178,7 @@ pure Route(e: Ev): Integer {
 }
 ");
         // The arm runs only when `x < 0`, so `(< 0)` is exhaustive on that path —
-        // Verified (pre-fix the guard wasn't carried → false open Refusal).
+        // Verified, not a false open Refusal.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
@@ -4247,7 +4241,7 @@ pure Route(e: Ev, y: Integer): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-19 Codex :1449 — a QUALIFIED match pattern types its payload from
+    // A QUALIFIED match pattern types its payload from
     // its own union even when the bare variant name collides across unions
     // (the owner disambiguates, bypassing the bare-name poison).
     // ------------------------------------------------------------------
@@ -4288,9 +4282,8 @@ pure Route(e: SomeUnion): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-19 Copilot :818 — a 0-arity table's vacuously-catch-all first row
-    // makes a later `()` row dead; verify it is flagged (the reachability
-    // discharge already catches it — see the reply on that thread).
+    // A 0-arity table's vacuously-catch-all first row
+    // makes a later `()` row dead; the reachability discharge flags it.
     // ------------------------------------------------------------------
 
     [Fact]
@@ -4314,7 +4307,7 @@ pure Route(): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-18 Codex :1481 — a path guard is DROPPED when a binder re-binds the
+    // A path guard is DROPPED when a binder re-binds the
     // name it references, so it isn't asserted over a shadowing same-named column
     // (a false TableRowUnreachable otherwise).
     // ------------------------------------------------------------------
@@ -4338,7 +4331,7 @@ pure Route(x: Integer, y: Integer): Integer {
 ");
         // The inner `x` is a fresh binding (= y), not the guarded outer `x`, so
         // the `x < 0` guard must NOT narrow the inner table — the `(10)` row is
-        // reachable (pre-fix the stale guard made it a false TableRowUnreachable).
+        // reachable, not a false TableRowUnreachable from a stale guard.
         Assert.DoesNotContain(Reachability(results),
             r => r.State == VerificationState.Failed);
     }
@@ -4366,7 +4359,7 @@ pure Route(x: Integer, y: Integer): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-18 Codex :930 — a String refinement's in-domain literal ids are
+    // A String refinement's in-domain literal ids are
     // harvested as tail thresholds, so a gap among them is a BOUNDED coverage
     // error (Failed), not softened to open (Refused).
     // ------------------------------------------------------------------
@@ -4387,7 +4380,7 @@ pure Route(z: Zone): Integer {
 ");
         // Zone is the singleton {"local"}; the table covers only "remote", so the
         // in-domain "local" is uncovered — a BOUNDED hole (Failed), not an open
-        // tail (pre-fix the refinement id wasn't a threshold → false Refused).
+        // tail, since the refinement id is a threshold.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
@@ -4437,7 +4430,7 @@ pure Route(x: Integer, flag: Boolean): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Round-16 Codex :1308 — a NAMED match-arm payload binding types its column
+    // A NAMED match-arm payload binding types its column
     // against the VARIANT, not a same-named (visible) shape that owns the
     // aggregate (name, field) key. The named sibling of the positional fix.
     // ------------------------------------------------------------------
@@ -4467,7 +4460,7 @@ pure Handle(evt: Ev): Integer {
             // Test.B (imported → visible) declares a SHAPE `Bumped` that owns the
             // aggregate (Bumped, Amount) key with String. The named bind must
             // still type `a` from the VARIANT's Integer field, so the [0,10) gap
-            // is Failed — pre-fix it typed String and Refused / mis-verified.
+            // is Failed.
             @"module Test.B
 
 shape Bumped {
@@ -4479,7 +4472,7 @@ shape Bumped {
     }
 
     // ------------------------------------------------------------------
-    // Round-15 Codex :453 (mechanism updated round-28) — the bounded-vs-open
+    // The bounded-vs-open
     // CLASSIFICATION maps its three outcomes to distinct verdicts. Only a BOUNDED
     // gap may Fail; an UNDECIDED classification (the boundedness Optimize returned
     // UNKNOWN) must surface as Unverified, never a build-breaking Failed (ADR-0003).
@@ -4501,7 +4494,7 @@ shape Bumped {
     [Fact]
     public void ClassifyGapBoundedness_Undecided_IsUnverified_NotFailed()
     {
-        // The load-bearing branch (Codex :453): an UNDECIDED classification — the
+        // The load-bearing branch: an UNDECIDED classification — the
         // boundedness optimizer could not decide — must map to Unverified, NEVER a
         // build-breaking bounded Failed (ADR-0003).
         var result = DecisionTableGenerator.ClassifyGapBoundedness(

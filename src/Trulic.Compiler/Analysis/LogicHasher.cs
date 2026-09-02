@@ -14,11 +14,11 @@ namespace Trulic.Compiler.Analysis;
 /// Computes the <b>Logic Hash</b> of a function — a stable content hash over
 /// its normalized AST (source locations, comments, doc-comments, and
 /// specification blocks stripped), folded across its transitive call-closure.
-/// The hash is purely source-derived (ADR-0011): it no longer folds capability
-/// defaults, since codegen no longer injects them. Two functions with the same
+/// The hash is purely source-derived (ADR-0011); codegen injects no capability
+/// defaults for it to fold. Two functions with the same
 /// Logic Hash have identical executable logic.
 /// <para>
-/// This is the single hashing primitive #207 promised: the source generator
+/// This is the single hashing primitive: the source generator
 /// stamps <c>VerifyEntry.LogicHash</c> with it, and the verification runtime
 /// reuses it to key the proof / conjecture discharge cache and to seed the
 /// conjecture sampler. Living in <c>Trulic.Compiler</c> (netstandard2.0, no

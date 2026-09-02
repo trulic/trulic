@@ -123,7 +123,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         // the variant domains, so an imported alias or union in the candidate
         // resolves differently here than it does in the executed program — and
         // an equivalence verdict drawn from a differently-lowered tree is the
-        // one answer this prover must never give (#638 review G1, same class).
+        // one answer this prover must never give.
         var rewriteScope = allModules
             .Select(m => ReferenceEquals(m, originalModule) ? synthetic : m)
             .ToList();

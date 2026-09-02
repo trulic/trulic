@@ -211,7 +211,6 @@ public class PurityGateTests : IDisposable
     [Fact]
     public void TaskUsage_IsCaught_ViaThreadingBan()
     {
-        // Backs the rejection of the "Task<T>.Result not banned" review note:
         // System.Threading.Tasks is under System.Threading, so Task and its
         // Result/Wait members are already caught by the namespace ban.
         var run = RunWithImpl("Bytes",

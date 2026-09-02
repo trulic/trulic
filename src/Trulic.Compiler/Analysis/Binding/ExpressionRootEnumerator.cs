@@ -45,11 +45,10 @@ internal enum ClaimKind
 /// function body — <c>ManifestEmitter</c> for a <c>verify</c> row,
 /// <c>ShapeEmitter</c>/<c>EntityEmitter</c> for an <c>example</c> value,
 /// <c>CommonEmitter</c> for a tag argument — so an emit-time consumer reading
-/// only VC roots sees a systematically incomplete picture. That was the #616
-/// review's blocking defect, twice over: a <c>match</c> arm binder inside a
-/// verify input, and then inside an example value, was invisible to
-/// <see cref="BoundNames"/>, the emitter mistook the binder for an import
-/// qualifier, and the mangled expression turned a <c>false</c> example into a
+/// only VC roots sees a systematically incomplete picture: a <c>match</c> arm
+/// binder inside a verify input or an example value that is invisible to
+/// <see cref="BoundNames"/> is mistaken by the emitter for an import
+/// qualifier, and the mangled expression turns a <c>false</c> example into a
 /// <c>true</c> one — no Trulic diagnostic, no C# diagnostic. <c>proof</c> and
 /// <c>conjecture</c> rows take a different back end (SMT discharge and
 /// interpreted sampling, neither through <c>ExpressionEmitter</c>) but bind
@@ -67,8 +66,7 @@ internal enum ClaimKind
 /// <c>ExpressionEmitter</c>'s lowering entry points, forwards through the
 /// AST-returning helpers those methods delegate to, read out of their IL — and
 /// fails when one of them is reachable from neither this enumerator nor the
-/// interior walkers. A hand-maintained axis is what let this list ship short
-/// three times running; do not add a position here without checking that the
+/// interior walkers. Do not add a position here without checking that the
 /// gate would have caught its omission.
 /// </para>
 /// </summary>
