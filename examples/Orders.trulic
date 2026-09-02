@@ -1,0 +1,76 @@
+module Commerce.Orders
+
+type Money: Decimal
+  check value >= 0.0 rejects InvalidMoney
+
+union OrderStatus {
+  Draft
+  Paid
+  Shipped
+  Cancelled(Reason: String)
+}
+
+error OrderError {
+  InvalidMoney
+  InvalidPayment(Expected: Money, Received: Money)
+}
+
+entity Order {
+  Id: Uuid
+  Total: Money
+  DueAt: Instant
+  Status: OrderStatus
+
+  transitions on Status {
+    Pay(amount: Money) {
+      Draft => Paid
+        check amount == Total
+          rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
+    }
+
+    Ship() {
+      Paid => Shipped
+    }
+
+    Cancel(reason: String) {
+      [Draft, Paid] => Cancelled(reason)
+    }
+
+    forbidden {
+      Shipped => Draft because "A shipped order cannot return to draft"
+    }
+
+    verify "lifecycle" {
+      Pay(Order.Draft, 20.00) is { Status: OrderStatus.Paid }
+      Pay(Order.Draft, 19.99) rejects OrderError.InvalidPayment
+      Ship(Order.Draft with { Status: OrderStatus.Paid }) is { Status: OrderStatus.Shipped }
+    }
+  }
+
+  example Draft {
+    Id: "11111111-1111-1111-1111-111111111111"
+    Total: 20.00
+    DueAt: "2026-03-01T00:00:00Z"
+    Status: OrderStatus.Draft
+  }
+}
+
+pure AmountDue(order: Order, discount: Decimal): Money
+  verify "discount applies to the total" {
+    (Order.Draft, 0.10) == 18.00
+    (Order.Draft, 0.00) == 20.00
+  }
+{
+  return order.Total * (1.0 - discount);
+}
+
+contextual IsOverdue(order: Order): Boolean
+  using [Moment]
+  verify "overdue is judged against the supplied clock" {
+    (Order.Draft, moment: "2026-03-02T00:00:00Z") == true
+    (Order.Draft, moment: "2026-02-01T00:00:00Z") == false
+    (Order.Draft with { Status: OrderStatus.Paid }, moment: "2026-03-02T00:00:00Z") == false
+  }
+{
+  return order.Status == OrderStatus.Draft && Moment > order.DueAt;
+}

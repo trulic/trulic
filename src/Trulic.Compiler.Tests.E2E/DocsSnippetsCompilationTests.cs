@@ -106,6 +106,7 @@ public class DocsSnippetsCompilationTests
     /// </summary>
     private static readonly string[] ExpectedEmitGatedBlocks =
     [
+        "README.md#Commerce.Orders",
         "docs/design-philosophy.md#Billing.Refusal",
         "docs/getting-started.md#Commerce.Orders",
         "docs/language-reference.md#Billing.Anniversary",
@@ -297,6 +298,7 @@ public class DocsSnippetsCompilationTests
     /// </summary>
     private static readonly (string Identity, int Rows)[] ExpectedVerifyExecutedBlocks =
     [
+        ("README.md#Commerce.Orders", 8),
         ("docs/design-philosophy.md#Billing.Refusal", 3),
         ("docs/getting-started.md#Commerce.Orders", 2),
         ("docs/language-reference.md#Billing.Anniversary", 4),
@@ -478,8 +480,8 @@ public class DocsSnippetsCompilationTests
             .ToList();
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
-        Assert.Equal(1, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(2, claims.Count);
+        Assert.Equal(2, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(3, claims.Count);
     }
 
     [Fact]
@@ -506,8 +508,8 @@ public class DocsSnippetsCompilationTests
         Assert.Equal(28, ignored);
         Assert.Equal(1, demonstratesFailure);
         Assert.Equal(0, optedOut);
-        Assert.Equal(10, checkedOnly);
-        Assert.Equal(39, unexecuted.Count);
+        Assert.Equal(9, checkedOnly);
+        Assert.Equal(38, unexecuted.Count);
     }
 
     /// <summary>

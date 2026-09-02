@@ -9,43 +9,193 @@ Trulic (from Truth + Logic) is a small language for the rules at the core of a b
 
 ## Example
 
-```trulic
+One module, three kinds of logic: a state machine on an entity, a pure function, and a contextual function that reads the clock as a declared capability.
+
+```trulic emit
 module Commerce.Orders
+
+type Money: Decimal
+  check value >= 0.0 rejects InvalidMoney
 
 union OrderStatus {
   Draft
-  Submitted
   Paid
+  Shipped
+  Cancelled(Reason: String)
 }
 
 error OrderError {
-  InvalidStateTransition
+  InvalidMoney
+  InvalidPayment(Expected: Money, Received: Money)
 }
 
-shape Order {
+entity Order {
   Id: Uuid
+  Total: Money
+  DueAt: Instant
   Status: OrderStatus
 
-  example Standard {
+  transitions on Status {
+    Pay(amount: Money) {
+      Draft => Paid
+        check amount == Total
+          rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
+    }
+
+    Ship() {
+      Paid => Shipped
+    }
+
+    Cancel(reason: String) {
+      [Draft, Paid] => Cancelled(reason)
+    }
+
+    forbidden {
+      Shipped => Draft because "A shipped order cannot return to draft"
+    }
+
+    verify "lifecycle" {
+      Pay(Order.Draft, 20.00) is { Status: OrderStatus.Paid }
+      Pay(Order.Draft, 19.99) rejects OrderError.InvalidPayment
+      Ship(Order.Draft with { Status: OrderStatus.Paid }) is { Status: OrderStatus.Shipped }
+    }
+  }
+
+  example Draft {
     Id: "11111111-1111-1111-1111-111111111111"
+    Total: 20.00
+    DueAt: "2026-03-01T00:00:00Z"
     Status: OrderStatus.Draft
   }
 }
 
-pure Submit(order: Order): Order rejects OrderError
-  verify "Order submission" {
-    (Order.Standard) == Order.Standard with { Status: OrderStatus.Submitted }
-    (Order.Standard with { Status: OrderStatus.Paid }) rejects OrderError.InvalidStateTransition
+pure AmountDue(order: Order, discount: Decimal): Money
+  verify "discount applies to the total" {
+    (Order.Draft, 0.10) == 18.00
+    (Order.Draft, 0.00) == 20.00
   }
 {
-  match order.Status {
-    Draft => return order with { Status: OrderStatus.Submitted }
-    _     => reject OrderError.InvalidStateTransition
-  };
+  return order.Total * (1.0 - discount);
+}
+
+contextual IsOverdue(order: Order): Boolean
+  using [Moment]
+  verify "overdue is judged against the supplied clock" {
+    (Order.Draft, moment: "2026-03-02T00:00:00Z") == true
+    (Order.Draft, moment: "2026-02-01T00:00:00Z") == false
+    (Order.Draft with { Status: OrderStatus.Paid }, moment: "2026-03-02T00:00:00Z") == false
+  }
+{
+  return order.Status == OrderStatus.Draft && Moment > order.DueAt;
 }
 ```
 
-The `verify` block is executable. `trulic compile verify` runs each row, and the build fails when a public function lacks the verifications its contract requires. `proof` and `conjecture` blocks add SMT-checked and sampled tiers on top; see the [usage guide](docs/usage-guide.md#7a-beyond-verify-proof-and-conjecture).
+Every block runs. `trulic compile verify` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `forbidden` path is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. `proof` and `conjecture` blocks add SMT-checked and sampled tiers on top; see the [usage guide](docs/usage-guide.md#7a-beyond-verify-proof-and-conjecture).
+
+The module is [`examples/Orders.trulic`](examples/Orders.trulic), quoted here verbatim, and `ReadmeExampleTests` holds the two equal. The documentation Trulic renders from it is [`docs/generated/examples/Commerce.Orders.md`](docs/generated/examples/Commerce.Orders.md), with the state diagram in [`Commerce.Orders.Order.mmd`](docs/generated/examples/Commerce.Orders.Order.mmd). The same test compiles and runs the host program below and compares its output with the lines quoted under it.
+
+### From the host
+
+The shell constructs values, calls transitions and functions, and decides what a rejection means. The clock is a parameter, so the domain never reads it:
+
+```csharp
+using Commerce.Orders;
+
+var order = new Order(
+    Id: Guid.NewGuid(),
+    Total: 20.00m,
+    DueAt: new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero),
+    Status: OrderStatus.Draft);
+
+// A transition returns Result<Order, OrderError>. The shell decides what a rejection means.
+var paid = OrderTransitions.Pay(order, 19.99m);
+Console.WriteLine(paid.Match(
+    ok: o => $"paid, status {o.Status}",
+    error: e => e switch
+    {
+        OrderError.Variants.InvalidPayment p => $"rejected: expected {p.Expected}, received {p.Received}",
+        _ => $"rejected: {e}",
+    }));
+
+// Pure functions are extension methods over the generated types.
+Console.WriteLine(order.AmountDue(0.10m));
+
+// A contextual function takes its capability as a parameter. The shell chooses the
+// instant; in production that is the real clock.
+var now = new DateTimeOffset(2026, 3, 2, 0, 0, 0, TimeSpan.Zero);
+Console.WriteLine(order.IsOverdue(now));
+```
+
+```
+rejected: expected 20.00, received 19.99
+18.0000
+True
+```
+
+<details>
+<summary>The generated C# behind those calls</summary>
+
+`dotnet build` runs the source generator and emits one C# file per declaration into your project. Abridged, the surface for the module above is:
+
+```csharp
+public readonly record struct Money(decimal Value)      // implicit from decimal; Create() runs the check
+{
+    public static Money Create(decimal value);
+}
+
+public abstract record OrderStatus                       // one sealed record per variant under Variants
+{
+    public static readonly OrderStatus Draft;
+    public static readonly OrderStatus Paid;
+    public static readonly OrderStatus Shipped;
+    public static OrderStatus Cancelled(string reason);
+}
+
+public abstract record OrderError                        // InvalidState is injected for the transitions
+{
+    public static readonly OrderError InvalidMoney;
+    public static OrderError InvalidPayment(Money expected, Money received);
+    public static readonly OrderError InvalidState;
+}
+
+public sealed record Order(Guid Id, Money Total, DateTimeOffset DueAt, OrderStatus Status)
+{
+    public static readonly Order Draft;                  // the example block
+    public static ParseResult<Order> Parse(IReadOnlyDictionary<string, object?> input);
+}
+
+public static class OrderTransitions
+{
+    public static Result<Order, OrderError> Pay(Order self, Money amount);
+    public static Result<Order, OrderError> Ship(Order self);
+    public static Result<Order, OrderError> Cancel(Order self, string reason);
+}
+
+public static class OrdersFunctions
+{
+    public static Money AmountDue(this Order order, decimal discount);
+    public static bool IsOverdue(this Order order, DateTimeOffset moment);
+}
+```
+
+The bodies are plain C#. This is `Pay` exactly as emitted:
+
+```csharp
+public static Result<Order, OrderError> Pay(Order self, Money amount)
+{
+    return self.Status switch
+    {
+        OrderStatus.Variants.Draft =>
+            !((global::Trulic.Runtime.TrulicEquality.AreEqual(amount, self.Total)))
+                ? Result.Error<Order, OrderError>(OrderError.InvalidPayment(self.Total, amount))
+                :
+            Result.Ok<Order, OrderError>(self with { Status = OrderStatus.Paid }),
+        _ => Result.Error<Order, OrderError>(OrderError.InvalidState),
+    };
+}
+```
+
+</details>
 
 ## Try it
 
