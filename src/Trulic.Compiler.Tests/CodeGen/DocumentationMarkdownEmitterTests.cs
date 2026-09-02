@@ -1057,16 +1057,17 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
-    public void BackslashInsideACodeSpan_IsNotEscapedAgain()
+    public void AuthoredBackslashesReachThePageUnchanged()
     {
-        // A backslash is literal between backticks, so escaping it there
-        // renders a second one and the reader sees Trulic source that was
-        // never written. Only the pipe is escaped inside a code span, and
-        // only so it cannot split a table row. Outside a code span the
-        // backslash is Markdown syntax and does need escaping — the
-        // `because` prose below is the other half of the pair.
+        // The emitter escapes the pipe and nothing else. Authored prose is
+        // Markdown (#196) and a rationale body reaches the page raw, so
+        // escaping the backslash renders one the author never wrote:
+        // `\*literal\*` is the author's own escaping for two asterisks, and
+        // doubling it shows a backslash instead. Inside a code span the
+        // backslash is literal, so the same doubling changes the Trulic
+        // expression on display.
         var md = DocumentationMarkdownEmitter.Emit(ParseModules("""
-            module Escape.CodeSpan
+            module Escape.Authored
 
             error PathError {
               Empty
@@ -1075,7 +1076,7 @@ public class DocumentationMarkdownEmitterTests
             pure Path(p: String): String
               check p != "\\"
                 rejects PathError.Empty
-                because "a bare \\ is not a path"
+                because "a bare \\ is not a path, nor is \\*literal\\*"
               verify "windows path" {
                 ("C:\\dir") == "C:\\dir"
               }
@@ -1084,27 +1085,27 @@ public class DocumentationMarkdownEmitterTests
             }
             """)[0]);
 
-        // The code span carries the Trulic literal exactly as authored.
+        // Code spans carry the Trulic literal exactly as authored.
         Assert.Contains(@"`""C:\\dir""`", md, StringComparison.Ordinal);
-        Assert.DoesNotContain(@"`""C:\\\\dir""`", md, StringComparison.Ordinal);
         Assert.Contains(@"`p != ""\\""`", md, StringComparison.Ordinal);
 
-        // Prose outside a code span still escapes, so one backslash renders.
-        Assert.Contains(@"— a bare \\ is not a path", md, StringComparison.Ordinal);
+        // Prose keeps the author's own escaping rather than doubling it.
+        Assert.Contains(@"— a bare \ is not a path, nor is \*literal\*", md, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"\\*literal", md, StringComparison.Ordinal);
     }
 
     [Fact]
     public void EmitIndex_AlreadyEscapedPipeInRationale_IsNotDoubleEscaped()
     {
-        // Escaping the pipe alone turns an authored `\|` into `\\|`, which
-        // renders a stray backslash AND still splits the cell — the escape
-        // defeats itself. The backslash has to be escaped first.
+        // An author who already escaped the pipe gets it back unchanged. The
+        // round-2 rule escaped the backslash in front of it and rendered `\\|`
+        // — a backslash nobody wrote, on a cell that still split.
         var md = DocumentationMarkdownEmitter.EmitIndex(
             ParseModules("module Pipe.Escaped\n\nrationale {\n  Folds A \\| B into one outcome.\n}"),
             false, false);
 
         var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
-        Assert.Equal(@"| [`Pipe.Escaped`](Pipe.Escaped.md) | Folds A \\\| B into one outcome. |", row);
+        Assert.Equal(@"| [`Pipe.Escaped`](Pipe.Escaped.md) | Folds A \| B into one outcome. |", row);
     }
 
     [Fact]

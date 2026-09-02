@@ -339,6 +339,10 @@ public class DocClaimStatusMapTests
     [Theory]
     [InlineData(VerificationState.Verified, "unverified")]
     [InlineData(VerificationState.Failed, "failed")]
+    // Refused separates the total fold from a special case over Verified
+    // alone: that hack reads `refused` here, asserting a deliberate decline
+    // as the module's whole story while a claim went unanswered.
+    [InlineData(VerificationState.Refused, "unverified")]
     public void Rollup_AnUnansweredClaimBesideAnAnsweredOne_KeepsTheBadgeOffVerified(
         VerificationState answeredState, string expected)
     {
@@ -417,6 +421,24 @@ public class DocClaimStatusMapTests
         Assert.Equal(new[] { "EntityDecl", "ShapeDecl" }, carriers);
     }
 
+    [Fact]
+    public void EveryAstNodeCarryingProofOrConjectureBlocks_IsAnOwnerThisWalkReads()
+    {
+        // The third carrier axis. The two gates above derive verify-block and
+        // transitions carriers; a proof-carrying owner added anywhere but
+        // FunctionDecl would be dropped in silence, which is round 1's defect
+        // with no gate firing.
+        var carriers = typeof(ModuleDecl).Assembly.GetTypes()
+            .Where(t => t.GetProperties().Any(pr =>
+                pr.PropertyType == typeof(IReadOnlyList<ProofBlock>)
+                || pr.PropertyType == typeof(IReadOnlyList<ConjectureBlock>)))
+            .Select(t => t.Name)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(new[] { "FunctionDecl" }, carriers);
+    }
+
     [Theory]
     [InlineData("pure proof_check(n: Integer): Integer\n  verify \"c\" { (1) == 1 }\n{ return n; }")]
     [InlineData("shape proof_doc {\n  Value: Integer\n}")]
@@ -434,7 +456,8 @@ public class DocClaimStatusMapTests
         var (module, diagnostics) = TrulicParser.TryParse("module T\n" + decl + "\n");
 
         Assert.True(
-            module is null || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error),
+            module is null || diagnostics.Any(d =>
+                d.Severity == DiagnosticSeverity.Error && d.Code == "TRULIC1001"),
             "A claim owner parsed with a lowercase `proof_` name; DocClaimStatusMap's "
             + "entry-name kind test can now misread a verify row as a proof.");
     }

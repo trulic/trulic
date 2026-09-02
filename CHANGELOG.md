@@ -74,8 +74,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   something false about the source. The fold is total over the claims a
   module declares, so a badge never says more than the run established: a
   module that carries an answered claim beside an unanswered one folds the
-  missing outcome in as `unverified`, so it cannot read `verified`, while a
-  `failed` still outranks it and stays visible.
+  missing outcome in as `unverified` — the only state in the four-state model
+  that does not overstate an unanswered claim — so it cannot read `verified`,
+  while a `failed` still outranks it and stays visible.
   A claim counts wherever it hangs: a `transitions` verify block on a
   shape or an entity, and a projection's verify block, file their rows under the
   declaration rather than under a function, so a module whose transitions fail
@@ -98,9 +99,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   silently splitting the row into extra columns. Table-cell escaping now
   escapes the backslash first: escaping only the pipe turned an author's
   `\|` into `\\|`, which rendered a stray backslash and split the cell
-  anyway. That applies to every generated table cell, not only the index.
-  Content inside a code span escapes the pipe alone, because a backslash is
-  literal between backticks and escaping it there renders a second one.
+  anyway. The pipe is the only character the emitter escapes: the prose it
+  renders is Markdown the author wrote, so touching any other metacharacter
+  shows a backslash nobody typed.
   A repo-wide index across
   `docs/generated/` is out of reach for any single run and is filed as #922.
 

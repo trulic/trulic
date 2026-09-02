@@ -68,8 +68,9 @@ public static class DocClaimStatusMap
     /// The fold is total over the declared claims, so a badge never says more
     /// than the run established. A module carrying an answered claim AND an
     /// unanswered one folds the missing outcome in as
-    /// <see cref="VerificationState.Unverified"/> — an obligation that exists
-    /// and was not established — so it cannot read <c>verified</c>, while a
+    /// <see cref="VerificationState.Unverified"/>, the only state in the
+    /// four-state model that does not overstate an unanswered claim, so it
+    /// cannot read <c>verified</c> while a
     /// <see cref="VerificationState.Failed"/> still outranks it.
     /// </para>
     /// </summary>
@@ -101,10 +102,11 @@ public static class DocClaimStatusMap
         return answered.ToDictionary(
             e => e.Key,
             e => e.Value is { } v
-                // An unanswered claim beside an answered one is an obligation
-                // that exists and was not established, which is what
-                // Unverified means (ADR-0002). Folding it in keeps the badge
-                // off "verified" without hiding a Failed, which outranks it.
+                // Unverified is the only one of the four states that does not
+                // overstate here, and a Failed still outranks it. ADR-0002
+                // lists three runner-level causes for it; a claim the runner
+                // never received is a fourth, and widening that row is the
+                // owner's call rather than this fold's.
                 ? StatusString(unanswered.Contains(e.Key) ? Worse(v, VerificationState.Unverified) : v)
                 : null,
             StringComparer.Ordinal);
