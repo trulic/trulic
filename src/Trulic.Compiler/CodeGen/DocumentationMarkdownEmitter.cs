@@ -161,18 +161,22 @@ public static class DocumentationMarkdownEmitter
     /// first sentence. Always returns a page.
     /// <para>
     /// <paramref name="moduleStatus"/> maps module name to the worst badge
-    /// across that module's claims (<c>DocClaimStatusMap.BuildModuleRollup</c>);
-    /// a module absent from a non-null map has no claims. <c>null</c> omits
-    /// the Status column outright rather than blanking its cells, because a
-    /// blank cell under a status header reads as "verified" — the rendering
-    /// #407 exists to prevent.
+    /// across that module's claims (<c>DocClaimStatusMap.BuildModuleRollup</c>).
+    /// Three cells, because three different things can be true: a module
+    /// absent from the map declares no claim (<c>_no claims_</c>), a module
+    /// mapped to <c>null</c> declares one that verification never answered
+    /// (<c>_no result_</c>), and any other module carries its badge. Passing
+    /// <c>null</c> for the whole map omits the Status column outright rather
+    /// than blanking its cells, because a blank cell under a status header
+    /// reads as "verified" — the rendering #407 exists to prevent, and
+    /// collapsing "not answered" into "nothing claimed" is the same defect.
     /// </para>
     /// </summary>
     public static string EmitIndex(
         IReadOnlyList<ModuleDecl> modules,
         bool hasRequirements,
         bool hasGovernance,
-        IReadOnlyDictionary<string, string>? moduleStatus = null)
+        IReadOnlyDictionary<string, string?>? moduleStatus = null)
     {
         var withStatus = moduleStatus is not null;
         var sb = new StringBuilder();
@@ -196,7 +200,9 @@ public static class DocumentationMarkdownEmitter
             if (withStatus)
             {
                 sb.Append(" | ").Append(
-                    moduleStatus!.TryGetValue(module.Name, out var badge) ? badge : "_no claims_");
+                    moduleStatus!.TryGetValue(module.Name, out var badge)
+                        ? badge ?? "_no result_"
+                        : "_no claims_");
             }
 
             sb.Append(" |\n");
@@ -1080,12 +1086,7 @@ public static class DocumentationMarkdownEmitter
     /// it keeps "e.g. the parser" intact, and it cuts "U.S. GAAP" at "U.S.".
     /// A terminator inside a closing <c>"</c> or <c>)</c> has no space after
     /// it, so it never cuts. Both limits are pinned by
-    /// <c>EmitIndex_TheSentenceRuleCutsOnlyOnALowercaseFollower</c>.
-    /// </para>
-    /// <para>
-    /// <paramref name="flattened"/> never ends in a space
-    /// (<see cref="FlattenWhitespace"/> over trimmed text), so a space at
-    /// <c>i + 1</c> puts <c>i + 2</c> in range.
+    /// <c>EmitIndex_TheSentenceRuleCutsUnlessTheFollowerIsLowercase</c>.
     /// </para>
     /// </summary>
     private static string FirstSentence(string flattened)
@@ -1094,7 +1095,7 @@ public static class DocumentationMarkdownEmitter
         {
             if (flattened[i] is not ('.' or '?' or '!')) continue;
             if (flattened[i + 1] != ' ') continue;
-            if (char.IsLower(flattened[i + 2])) continue;
+            if (i + 2 < flattened.Length && char.IsLower(flattened[i + 2])) continue;
 
             return flattened[..(i + 1)];
         }
@@ -1102,8 +1103,13 @@ public static class DocumentationMarkdownEmitter
         return flattened;
     }
 
+    /// <summary>
+    /// Escape one table cell. The backslash goes first: escaping only the
+    /// pipe turns an already-escaped <c>\|</c> into <c>\\|</c>, which
+    /// renders a backslash and still splits the cell.
+    /// </summary>
     private static string EscapeCell(string s) =>
-        s.Replace("|", "\\|");
+        s.Replace("\\", "\\\\").Replace("|", "\\|");
 
     /// <summary>
     /// Renders a <see cref="VerifyAssertion"/> as a single-line Markdown

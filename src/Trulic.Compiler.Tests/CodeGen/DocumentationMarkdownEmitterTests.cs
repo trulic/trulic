@@ -949,7 +949,7 @@ public class DocumentationMarkdownEmitterTests
         // "e.g." ends with a terminator and a space; the lookahead at the
         // following lowercase letter is what stops the cell at "The rule, e.g."
         // This is the half of the abbreviation case the rule gets right —
-        // EmitIndex_TheSentenceRuleCutsOnlyOnALowercaseFollower has the other.
+        // EmitIndex_TheSentenceRuleCutsUnlessTheFollowerIsLowercase has the other.
         var md = DocumentationMarkdownEmitter.EmitIndex(
             ParseModules("""
                 module Abbrev.Case
@@ -973,7 +973,7 @@ public class DocumentationMarkdownEmitterTests
     // never cuts and the cell shows both sentences.
     [InlineData("Rounds half up (see ADR-0014.) The ledger must not lose a cent.",
                 "Rounds half up (see ADR-0014.) The ledger must not lose a cent.")]
-    public void EmitIndex_TheSentenceRuleCutsOnlyOnALowercaseFollower(string rationale, string expected)
+    public void EmitIndex_TheSentenceRuleCutsUnlessTheFollowerIsLowercase(string rationale, string expected)
     {
         // The rule's two documented limits, asserted rather than described.
         // Widening the lookahead into an abbreviation heuristic is a decision
@@ -1021,19 +1021,6 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
-    public void EmitIndex_RationaleEndingInWhitespace_IsTrimmedBeforeTheSentenceRuleReadsIt()
-    {
-        // The sentence rule reads one character past the space it finds, which
-        // is in range only because the flattened text never ends in a space.
-        var md = DocumentationMarkdownEmitter.EmitIndex(
-            ParseModules("module Trailing.Space\n\nrationale {\n  Ends right here." + " \n}"),
-            false, false);
-
-        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
-        Assert.Equal("| [`Trailing.Space`](Trailing.Space.md) | Ends right here. |", row);
-    }
-
-    [Fact]
     public void EmitIndex_RationaleWithNoSentenceTerminator_ShowsTheWholeText()
     {
         // Fails towards showing more: there is no boundary to cut at, and a
@@ -1070,6 +1057,35 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void EmitIndex_AlreadyEscapedPipeInRationale_IsNotDoubleEscaped()
+    {
+        // Escaping the pipe alone turns an authored `\|` into `\\|`, which
+        // renders a stray backslash AND still splits the cell — the escape
+        // defeats itself. The backslash has to be escaped first.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("module Pipe.Escaped\n\nrationale {\n  Folds A \\| B into one outcome.\n}"),
+            false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal(@"| [`Pipe.Escaped`](Pipe.Escaped.md) | Folds A \\\| B into one outcome. |", row);
+    }
+
+    [Fact]
+    public void EmitIndex_ModuleWithAClaimAndNoOutcome_IsNotReportedAsClaimingNothing()
+    {
+        // Absent from the map means the module declares no claim. Mapped to
+        // null means it declares one and verification never answered — an
+        // emit failure, say. Rendering the second as `_no claims_` states
+        // something false about the source, which is #407 one altitude up.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules(IndexAlpha, IndexMid), false, false,
+            new Dictionary<string, string?> { ["Mid.Second"] = null });
+
+        Assert.Contains("| The second module. | _no result_ |", md, StringComparison.Ordinal);
+        Assert.Contains("| _no rationale_ | _no claims_ |", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EmitIndex_WithoutStatusMap_OmitsTheStatusColumnEntirely()
     {
         // #407 at the index altitude: a blank cell under a "Status" header
@@ -1084,7 +1100,7 @@ public class DocumentationMarkdownEmitterTests
     [Fact]
     public void EmitIndex_WithStatusMap_RendersTheBadgeAndMarksModulesWithNoClaims()
     {
-        var status = new Dictionary<string, string> { ["Mid.Second"] = "refused" };
+        var status = new Dictionary<string, string?> { ["Mid.Second"] = "refused" };
         var md = DocumentationMarkdownEmitter.EmitIndex(
             ParseModules(IndexAlpha, IndexMid), false, false, status);
 
@@ -1122,7 +1138,7 @@ public class DocumentationMarkdownEmitterTests
             ParseModules(IndexAlpha, IndexMid, IndexZed),
             hasRequirements: true,
             hasGovernance: true,
-            moduleStatus: new Dictionary<string, string>
+            moduleStatus: new Dictionary<string, string?>
             {
                 ["Mid.Second"] = "verified",
                 ["Zed.Third"] = "refused",

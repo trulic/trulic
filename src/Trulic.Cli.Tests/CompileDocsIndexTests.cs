@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -17,8 +18,33 @@ namespace Trulic.Cli.Tests;
 /// is <c>README.md</c>.
 /// </summary>
 [Collection("CliConsole")]
-public sealed class CompileDocsIndexTests
+public sealed class CompileDocsIndexTests : IDisposable
 {
+    private readonly List<string> _roots = [];
+
+    /// <summary>
+    /// Each test writes into a fresh temp workspace; without this the suite
+    /// leaves a <c>trulic-index-*</c> directory behind on every run, on
+    /// developer machines and CI agents alike. Best effort: a failed delete
+    /// must not turn a passing test red.
+    /// </summary>
+    public void Dispose()
+    {
+        foreach (var root in _roots)
+        {
+            try
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
     private const string AlphaModule = """
         module Test.Index.Alpha
 
@@ -105,9 +131,10 @@ public sealed class CompileDocsIndexTests
         }
         """;
 
-    private static (string input, string output) Workspace(params string[] modules)
+    private (string input, string output) Workspace(params string[] modules)
     {
         var root = Path.Combine(Path.GetTempPath(), "trulic-index-" + Guid.NewGuid().ToString("N"));
+        _roots.Add(root);
         var input = Path.Combine(root, "src");
         var output = Path.Combine(root, "out");
         Directory.CreateDirectory(input);

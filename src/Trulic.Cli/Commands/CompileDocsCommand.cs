@@ -189,7 +189,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         // for the index page's Status column (#787). Null under
         // --no-verification-status, which DocumentationMarkdownEmitter.EmitIndex
         // renders as no column at all.
-        IReadOnlyDictionary<string, string>? moduleStatus = null;
+        IReadOnlyDictionary<string, string?>? moduleStatus = null;
         if (!settings.NoVerificationStatus)
         {
             var run = VerifyRunner.Run(

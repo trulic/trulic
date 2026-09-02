@@ -8,7 +8,9 @@ run and carries its own generated `README.md` describing what is inside it —
 this page only records which source tree each one comes from, and how to
 regenerate it, because no single run can know that about its siblings (#922).
 
-**Do not edit any file under this directory.** The next run overwrites it.
+**Do not edit any file inside the seven directories below.** The next run
+overwrites them. This page is the exception: no run writes it, because no
+single run knows about its siblings, so it is maintained by hand.
 
 ## Layout
 

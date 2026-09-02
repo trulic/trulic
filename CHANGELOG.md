@@ -69,7 +69,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the module's claims, by the same `failed > unverified > refused > verified`
   precedence a verify block uses across its assertions, and a module nobody
   made a claim about reads `_no claims_`, which is a different statement from
-  all four. A claim counts wherever it hangs: a `transitions` verify block on a
+  all four. A module that declares a claim and got no outcome for it — a run
+  whose verification could not produce rows, such as one that fails to emit —
+  reads `_no result_`. Verification not answering is not the same fact as
+  nothing being claimed, and reporting the first as the second states
+  something false about the source.
+  A claim counts wherever it hangs: a `transitions` verify block on a
   shape or an entity, and a projection's verify block, file their rows under the
   declaration rather than under a function, so a module whose transitions fail
   reads `failed` and not `verified`.
@@ -88,7 +93,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Rendering is pinned by stated properties plus one 14-line golden, per the
   "state the property, keep a golden only where the property cannot be stated"
   rule — including that a `|` inside a rationale is escaped rather than
-  silently splitting the row into extra columns. A repo-wide index across
+  silently splitting the row into extra columns. Table-cell escaping now
+  escapes the backslash first: escaping only the pipe turned an author's
+  `\|` into `\\|`, which rendered a stray backslash and split the cell
+  anyway. That applies to every generated table cell, not only the index.
+  A repo-wide index across
   `docs/generated/` is out of reach for any single run and is filed as #922.
 
 - **BREAKING: `CalendarDuration`, and the two answers to "31 January plus one

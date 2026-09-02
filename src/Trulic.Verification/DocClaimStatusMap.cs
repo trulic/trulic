@@ -22,6 +22,13 @@ namespace Trulic.Verification;
 /// with the same <see cref="DocVerificationStatus.KeyFor"/> the emitters use.
 /// Module-VC rows (<see cref="ModuleVcClaim"/> other than <c>None</c>) are not
 /// verify/proof/conjecture claims and are excluded.</para>
+///
+/// <para><see cref="Build"/> keys every claim owner the verification driver
+/// files rows for, which since #787 includes the shape / entity / projection
+/// that owns a <c>transitions</c> or projection <c>verify</c> block. The doc
+/// emitters read only the function-owned keys today, so those extra entries
+/// change no rendered page — they are there for a consumer that renders a
+/// badge beside a transition.</para>
 /// </summary>
 public static class DocClaimStatusMap
 {
@@ -35,8 +42,9 @@ public static class DocClaimStatusMap
 
         foreach (var claim in EnumerateClaims(modules, results))
         {
+            if (claim.State is not { } state) continue;
             map[DocVerificationStatus.KeyFor(claim.Target, claim.Kind, claim.Line, claim.Column)] =
-                StatusString(claim.State);
+                StatusString(state);
         }
 
         return map;
@@ -48,35 +56,51 @@ public static class DocClaimStatusMap
     /// <c>WorstOf</c> precedence a verify block already uses across its
     /// assertions (#787).
     /// <para>
-    /// A module with no claims is <b>absent</b> rather than badged: the
-    /// caller renders that as "no claims", which the #407 rule on
-    /// <see cref="DocumentationMarkdownEmitter.EmitIndex"/> keeps distinct
-    /// from all four outcomes.
+    /// Three states, because two of them are not the same fact. A module
+    /// that declares no claim is <b>absent</b>. A module that declares one
+    /// and got no outcome for it maps to <c>null</c> — verification did not
+    /// answer, which is not "nothing was claimed". Only a module with at
+    /// least one outcome carries a badge.
+    /// <see cref="DocumentationMarkdownEmitter.EmitIndex"/> spells all three
+    /// and owns the #407 rule that keeps them apart.
     /// </para>
     /// </summary>
-    public static IReadOnlyDictionary<string, string> BuildModuleRollup(
+    public static IReadOnlyDictionary<string, string?> BuildModuleRollup(
         IReadOnlyList<ModuleDecl> modules, IReadOnlyList<VerificationResult> results)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(results);
 
-        var worstByModule = new Dictionary<string, VerificationState>(StringComparer.Ordinal);
+        var worstByModule = new Dictionary<string, VerificationState?>(StringComparer.Ordinal);
 
         foreach (var claim in EnumerateClaims(modules, results))
         {
-            worstByModule[claim.Module] = worstByModule.TryGetValue(claim.Module, out var seen)
-                ? Worse(seen, claim.State)
-                : claim.State;
+            // A module reaches the map as soon as it DECLARES a claim, even
+            // when nothing matched: present-with-no-state and absent are
+            // different statements and the caller renders them differently.
+            if (!worstByModule.TryGetValue(claim.Module, out var seen))
+                worstByModule[claim.Module] = claim.State;
+            else if (claim.State is { } state)
+                worstByModule[claim.Module] = seen is { } s ? Worse(s, state) : state;
         }
 
-        return worstByModule.ToDictionary(e => e.Key, e => StatusString(e.Value), StringComparer.Ordinal);
+        return worstByModule.ToDictionary(
+            e => e.Key,
+            e => e.Value is { } v ? StatusString(v) : null,
+            StringComparer.Ordinal);
     }
 
     /// <summary>
     /// One entry per <c>verify</c> / <c>proof</c> / <c>conjecture</c> block
-    /// that at least one result row matched, carrying that block's folded
-    /// outcome. Both maps above read this, so the claim-to-row matching has
-    /// exactly one implementation.
+    /// the module DECLARES, carrying that block's folded outcome, or
+    /// <c>null</c> when no result row matched it. Both maps above read this,
+    /// so the claim-to-row matching has exactly one implementation.
+    /// <para>
+    /// Declaring and matching are reported separately on purpose. A run whose
+    /// verification could not produce rows at all — an emit failure, say —
+    /// leaves every block unmatched, and a walk that yielded nothing there
+    /// would let the index state that the module claims nothing.
+    /// </para>
     /// <para>
     /// The owners are the ones <c>IncrementalDriver.BuildEntries</c> emits
     /// rows for: a function, and the shape / entity / projection that a
@@ -128,15 +152,14 @@ public static class DocClaimStatusMap
     {
         var target = module.Name + "." + f.Name;
         var rows = byTarget[target].ToList();
-        if (rows.Count == 0) yield break;
 
         foreach (var p in f.ProofBlocks)
-            if (Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Proof) && At(r, p.Location))) is { } state)
-                yield return new Claim(module.Name, target, DocVerificationStatus.Proof, p.Location.Line, p.Location.Column, state);
+            yield return new Claim(module.Name, target, DocVerificationStatus.Proof, p.Location.Line, p.Location.Column,
+                Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Proof) && At(r, p.Location))));
 
         foreach (var c in f.ConjectureBlocks)
-            if (Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Conjecture) && At(r, c.Location))) is { } state)
-                yield return new Claim(module.Name, target, DocVerificationStatus.Conjecture, c.Location.Line, c.Location.Column, state);
+            yield return new Claim(module.Name, target, DocVerificationStatus.Conjecture, c.Location.Line, c.Location.Column,
+                Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Conjecture) && At(r, c.Location))));
 
         foreach (var claim in VerifyClaimsFrom(module, rows, target, f.VerifyBlocks))
             yield return claim;
@@ -149,10 +172,7 @@ public static class DocClaimStatusMap
         if (blocks.Count == 0) yield break;
 
         var target = module.Name + "." + declName;
-        var rows = byTarget[target].ToList();
-        if (rows.Count == 0) yield break;
-
-        foreach (var claim in VerifyClaimsFrom(module, rows, target, blocks))
+        foreach (var claim in VerifyClaimsFrom(module, byTarget[target].ToList(), target, blocks))
             yield return claim;
     }
 
@@ -163,13 +183,13 @@ public static class DocClaimStatusMap
         foreach (var v in blocks)
         {
             var lines = v.Assertions.Select(a => (a.Location.Line, a.Location.Column)).ToHashSet();
-            if (Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Verify) && lines.Contains((r.Line, r.Column)))) is { } state)
-                yield return new Claim(module.Name, target, DocVerificationStatus.Verify, v.Location.Line, v.Location.Column, state);
+            yield return new Claim(module.Name, target, DocVerificationStatus.Verify, v.Location.Line, v.Location.Column,
+                Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Verify) && lines.Contains((r.Line, r.Column)))));
         }
     }
 
     private readonly record struct Claim(
-        string Module, string Target, string Kind, int Line, int Column, VerificationState State);
+        string Module, string Target, string Kind, int Line, int Column, VerificationState? State);
 
     private static bool IsKind(VerificationResult r, string kind)
     {
