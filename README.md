@@ -92,8 +92,44 @@ contextual IsOverdue(order: Order): Boolean
 
 Every block runs. `trulic compile verify` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `forbidden` path is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. `proof` and `conjecture` blocks add SMT-checked and sampled tiers on top; see the [usage guide](docs/usage-guide.md#7a-beyond-verify-proof-and-conjecture).
 
+### From the host
+
+The shell constructs values, calls transitions and functions, and decides what a rejection means. The clock is a parameter, so the domain never reads it:
+
+```csharp
+using Commerce.Orders;
+
+var order = new Order(
+    Id: Guid.NewGuid(),
+    Total: 20.00m,
+    DueAt: new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero),
+    Status: OrderStatus.Draft);
+
+// A transition returns Result<Order, OrderError>. The shell decides what a rejection means.
+var paid = OrderTransitions.Pay(order, 19.99m);
+Console.WriteLine(paid.Match(
+    ok: o => $"paid, status {o.Status}",
+    error: e => e switch
+    {
+        OrderError.Variants.InvalidPayment p => $"rejected: expected {p.Expected}, received {p.Received}",
+        _ => $"rejected: {e}",
+    }));
+
+// Pure functions are extension methods over the generated types.
+Console.WriteLine(order.AmountDue(0.10m));
+
+// A contextual function takes its capability as a parameter. The clock belongs to the shell.
+Console.WriteLine(order.IsOverdue(DateTimeOffset.UtcNow));
+```
+
+```
+rejected: expected 20.00, received 19.99
+18.0000
+True
+```
+
 <details>
-<summary>What the host sees: the generated C# and how the shell calls it</summary>
+<summary>The generated C# behind those calls</summary>
 
 `dotnet build` runs the source generator and emits one C# file per declaration into your project. Abridged, the surface for the module above is:
 
@@ -152,40 +188,6 @@ public static Result<Order, OrderError> Pay(Order self, Money amount)
         _ => Result.Error<Order, OrderError>(OrderError.InvalidState),
     };
 }
-```
-
-The shell constructs values, calls transitions and functions, and decides what a rejection means. The clock is a parameter, so the domain never reads it:
-
-```csharp
-using Commerce.Orders;
-
-var order = new Order(
-    Id: Guid.NewGuid(),
-    Total: 20.00m,
-    DueAt: new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero),
-    Status: OrderStatus.Draft);
-
-// A transition returns Result<Order, OrderError>. The shell decides what a rejection means.
-var paid = OrderTransitions.Pay(order, 19.99m);
-Console.WriteLine(paid.Match(
-    ok: o => $"paid, status {o.Status}",
-    error: e => e switch
-    {
-        OrderError.Variants.InvalidPayment p => $"rejected: expected {p.Expected}, received {p.Received}",
-        _ => $"rejected: {e}",
-    }));
-
-// Pure functions are extension methods over the generated types.
-Console.WriteLine(order.AmountDue(0.10m));
-
-// A contextual function takes its capability as a parameter. The clock belongs to the shell.
-Console.WriteLine(order.IsOverdue(DateTimeOffset.UtcNow));
-```
-
-```
-rejected: expected 20.00, received 19.99
-18.0000
-True
 ```
 
 </details>
