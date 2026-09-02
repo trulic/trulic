@@ -430,10 +430,9 @@ public class BindingWalkConvergenceTests
     /// <para>
     /// The axis is DERIVED from parsed programs, never from either reader's
     /// dispatch set — which is what lets it catch a kind missing from BOTH,
-    /// the property containment cannot have. Rolled back to before the
-    /// <c>SomeExpr</c> cases, this fails naming <c>SomeExpr</c> and a corpus
-    /// file that spells it. Which file is enumeration order, so it is not
-    /// written down here.
+    /// the property containment cannot have. A failure names the kind and one
+    /// corpus file that spells it; WHICH file is enumeration order, so the
+    /// message reports it rather than this comment promising one.
     /// </para>
     /// <para>
     /// Nested destructuring and decision-table rows ride along:
