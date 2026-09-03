@@ -60,8 +60,7 @@ public static class ScalarArithmeticAnalyzer
         var analysis = ModuleAnalysis.Build(module, allModules);
         foreach (var root in roots)
         {
-            foreach (var site in BoundSites.Collect(
-                root.Node, root.Scope, analysis, [], IsCandidate))
+            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
             {
                 switch (site.Node)
                 {

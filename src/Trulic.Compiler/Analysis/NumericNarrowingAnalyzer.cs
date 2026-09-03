@@ -387,8 +387,7 @@ public static class NumericNarrowingAnalyzer
             ByReference.Instance);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
-            foreach (var site in BoundSites.Collect(
-                root.Node, root.Scope, analysis, [], _ => true))
+            foreach (var site in BoundSites.Collect(root, analysis, _ => true))
             {
                 scopes[site.Node] = site.Scope;
                 lets[site.Node] = site.Lets;

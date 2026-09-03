@@ -48,7 +48,8 @@ internal readonly record struct CodeRoot(
     string TargetFqn,
     bool SyntacticExhaustiveness,
     IReadOnlyList<PathGuard> InitialGuards,
-    CodeRootKind Kind);
+    CodeRootKind Kind,
+    IReadOnlyDictionary<string, TypeRef>? Types = null);
 
 /// <summary>
 /// Enumerates every code root a module's declarations lower — function bodies
@@ -88,16 +89,17 @@ internal static class CodeRootEnumerator
             case FunctionDecl fn:
             {
                 var scope = ParamScope(fn.Params);
+                var types = ParamTypes(fn.Params);
                 var target = $"{module.Name}.{fn.Name}";
                 // A function's `check` preconditions gate its body: the body runs
                 // only when every check passed, so expression semantics under the
                 // checks aren't a false result over the excluded domain.
                 if (fn.Body is not null)
                     yield return new CodeRoot(fn.Body, scope, fn.Name, target, SyntacticExhaustiveness: true,
-                        InitialGuards: AllChecksPassed(fn.Checks), CodeRootKind.FunctionBody);
+                        InitialGuards: AllChecksPassed(fn.Checks), CodeRootKind.FunctionBody, types);
                 // A function's emitted validator short-circuits on the first
                 // failing check, so its checks sequence.
-                foreach (var root in CheckRoots(fn.Checks, scope, fn.Name, target, syntactic: true, sequenced: true))
+                foreach (var root in CheckRoots(fn.Checks, scope, fn.Name, target, syntactic: true, sequenced: true, types))
                     yield return root;
                 break;
             }
@@ -118,10 +120,14 @@ internal static class CodeRootEnumerator
                 {
                     ["value"] = alias.BaseType.Name,
                 };
+                var types = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal)
+                {
+                    ["value"] = alias.BaseType,
+                };
                 // A refined alias's `Create` short-circuits on the first failing
                 // check, so its checks sequence (like a function's).
                 foreach (var root in CheckRoots(alias.Checks, scope, alias.Name, $"{module.Name}.{alias.Name}",
-                    syntactic: false, sequenced: true))
+                    syntactic: false, sequenced: true, types))
                     yield return root;
                 break;
             }
@@ -164,11 +170,12 @@ internal static class CodeRootEnumerator
     {
         var target = $"{module.Name}.{name}";
         var fieldScope = FieldScope(fields);
+        var fieldTypes = FieldTypes(fields);
         // A shape/entity's `Validate` evaluates EVERY invariant independently for
         // all inputs (accumulates errors), so its decl checks do NOT sequence —
         // sequencing them would mask a result for inputs failing an earlier
         // invariant.
-        foreach (var root in CheckRoots(checks, fieldScope, name, target, syntactic: true, sequenced: false))
+        foreach (var root in CheckRoots(checks, fieldScope, name, target, syntactic: true, sequenced: false, fieldTypes))
             yield return root;
 
         // Transition arrows lower expression roots (guard/rejection checks and
@@ -179,8 +186,12 @@ internal static class CodeRootEnumerator
         foreach (var entry in transitions.Entries)
         {
             var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
+            var types = new Dictionary<string, TypeRef>(fieldTypes, System.StringComparer.Ordinal);
             foreach (var p in entry.Params)
+            {
                 scope[p.Name] = p.Type.Name;
+                types[p.Name] = p.Type;
+            }
             foreach (var arrow in entry.Arrows)
             {
                 // The arrow's own `check`s sequence like a function's: check_i is
@@ -191,10 +202,10 @@ internal static class CodeRootEnumerator
                 foreach (var check in arrow.Checks)
                 {
                     yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.CheckCondition);
+                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.CheckCondition, types);
                     var rej = new List<PathGuard>(arrowPassed) { new PathGuard(check.Condition, Negated: true) };
                     yield return new CodeRoot(check.RejectsExpr, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: rej, CodeRootKind.RejectionPayload);
+                        InitialGuards: rej, CodeRootKind.RejectionPayload, types);
                     arrowPassed.Add(new PathGuard(check.Condition, Negated: false));
                 }
                 // The target new-state is a postfix expression (ParseTransitionTarget),
@@ -202,10 +213,10 @@ internal static class CodeRootEnumerator
                 // lowers executable code in the payload — root it so it is analyzed,
                 // not silently shipped.
                 yield return new CodeRoot(arrow.TargetVariant, scope, name, target, SyntacticExhaustiveness: false,
-                    InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionTarget);
+                    InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionTarget, types);
                 foreach (var update in arrow.WithUpdates)
                     yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate);
+                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types);
             }
         }
     }
@@ -216,18 +227,19 @@ internal static class CodeRootEnumerator
         string contextName,
         string target,
         bool syntactic,
-        bool sequenced)
+        bool sequenced,
+        IReadOnlyDictionary<string, TypeRef>? types = null)
     {
         var passed = new List<PathGuard>(); // conditions of the earlier checks (sequenced only)
         foreach (var check in checks)
         {
             var condGuards = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
             yield return new CodeRoot(check.Condition, scope, contextName, target, syntactic,
-                InitialGuards: condGuards, CodeRootKind.CheckCondition);
+                InitialGuards: condGuards, CodeRootKind.CheckCondition, types);
             var rej = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
             rej.Add(new PathGuard(check.Condition, Negated: true));
             yield return new CodeRoot(check.RejectsExpr, scope, contextName, target, syntactic, InitialGuards: rej,
-                CodeRootKind.RejectionPayload);
+                CodeRootKind.RejectionPayload, types);
             if (sequenced) passed.Add(new PathGuard(check.Condition, Negated: false));
         }
     }
@@ -258,5 +270,26 @@ internal static class CodeRootEnumerator
         foreach (var f in fields)
             scope[f.Name] = f.Type.Name;
         return scope;
+    }
+
+    /// <summary>
+    /// The same names with their declared <see cref="TypeRef"/>s, which the
+    /// scope's NAME cannot carry: an `Option&lt;Uuid&gt;` is `Option` there,
+    /// and a `Some(x)` payload is typed from the argument alone.
+    /// </summary>
+    private static Dictionary<string, TypeRef> ParamTypes(IReadOnlyList<ParamDecl> parameters)
+    {
+        var types = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
+        foreach (var p in parameters)
+            types[p.Name] = p.Type;
+        return types;
+    }
+
+    private static Dictionary<string, TypeRef> FieldTypes(IReadOnlyList<FieldDecl> fields)
+    {
+        var types = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
+        foreach (var f in fields)
+            types[f.Name] = f.Type;
+        return types;
     }
 }

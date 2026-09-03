@@ -219,6 +219,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `UfcsRewriter` are pinned by
   `probes/874-an-option-payload-feeds-a-nested-match`.
 
+- **An `Option` payload binder is typed from the subject's declared type**
+  (#881, partial). The binder walk's scope records a declared type by NAME,
+  and `TypeRef.Name` for `Option<T>` is `Option`, so a `Some(x)` payload had
+  no derivable type there: the binder was dropped and the arm body analysed
+  with `x` unbound, which every operand and slot rule read as "not governed".
+  `Some(v) => v + 1` over an `Option<DateTime>` and `Some(v) => v` into an
+  `Int32` slot from an `Option<Int64>` passed `compile check` and reached the
+  author as CS0019 and CS0029; `Some(b) => a / b` over an `Option<Uuid>` did
+  the same (#882). The walk now carries each root's declared `TypeRef`s beside
+  the name-keyed scope (`BoundSite.Types`), peels one `Option` layer per
+  `Some`, and every expression-level analyzer reads its sites through the
+  `ExpressionRoot` overload that threads them. The three are refused as
+  `TRULIC2107`, `TRULIC2115` and `TRULIC2117`. An alias over `Option<T>` and
+  the variant re-rooting of an inner match over the payload remain open
+  under #881, each still pinned by its probe.
+
 - **A divisor's type is read where it is bound** (`TRULIC2053`). The zero rule
   declines a governed non-numeric divisor, because `check b != 0` over one is
   itself `TRULIC2116` and the program would have no legal repair. It read that

@@ -54,8 +54,7 @@ public static class ScalarEqualityAnalyzer
         var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
         foreach (var root in roots)
         {
-            foreach (var site in BoundSites.Collect(
-                root.Node, root.Scope, analysis, [], IsCandidate))
+            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
             {
                 if (site.Node is BinaryExpr binary)
                     CheckBinary(binary, site.Scope, analysis, diagnostics);

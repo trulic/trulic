@@ -796,26 +796,34 @@ internal static class ExpressionTypes
     /// field's declared type. A pattern that QUALIFIES its union
     /// (<c>SomeUnion.Variants.Bumped</c>) — or a bare pattern whose match
     /// subject's union is known (<paramref name="subjectOwner"/>) — types via
-    /// the owner-keyed lookup, bypassing the bare-name poison. A binding whose
-    /// type can't be resolved is REMOVED from the copied scope, never left
-    /// bound to an outer shadowed type — so a consumer refuses honestly rather
-    /// than reasoning over the wrong domain.
+    /// the owner-keyed lookup, bypassing the bare-name poison. A <c>Some(x)</c>
+    /// payload is typed from <paramref name="subjectType"/>, the subject's
+    /// declared <see cref="TypeRef"/>, where the caller carries one — the
+    /// name-keyed scope holds only <c>Option</c>. A binding whose type can't
+    /// be resolved is REMOVED from the copied scope, never left bound to an
+    /// outer shadowed type — so a consumer refuses honestly rather than
+    /// reasoning over the wrong domain.
     /// </summary>
     public static Dictionary<string, string> ExtendWithArmBindings(
         AstNode pattern, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
-        string? subjectOwner = null)
+        string? subjectOwner = null, TypeRef? subjectType = null)
     {
         var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
         foreach (var kv in scope) armScope[kv.Key] = kv.Value;
-        // A pattern whose variant this reader cannot NAME still BINDS, and its
-        // names are DROPPED rather than left carrying an enclosing
-        // declaration's type. `Some(x)` is the reachable case: scope records a
-        // declared type by NAME, and `TypeRef.Name` for `Option<T>` is
-        // `Option`, so the payload's type is not derivable here at all — see
-        // #881. Dropping loses a slot refusal the outer type sometimes
-        // supplied by luck; keeping it loses the zero guard on a shadowed
-        // divisor, which throws at run time. The louder failure is chosen.
+        // A pattern whose variant this reader cannot NAME still BINDS. Scope
+        // records a declared type by NAME, and `TypeRef.Name` for `Option<T>`
+        // is `Option`, so a `Some(x)` payload is not derivable from the scope
+        // alone — it is derived from <paramref name="subjectType"/>, the
+        // subject's declared `TypeRef`, where the caller carries one
+        // (<see cref="ArmBindingTypeRefs"/>). A name neither path types is
+        // DROPPED rather than left carrying an enclosing declaration's type:
+        // dropping loses a slot refusal the outer type sometimes supplied by
+        // luck; keeping it loses the zero guard on a shadowed divisor, which
+        // throws at run time. The louder failure is chosen.
         var variant = MatchArmSubsumption.VariantName(pattern);
+        var byTypeRef = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
+        foreach (var (name, type) in ArmBindingTypeRefs(pattern, subjectType))
+            byTypeRef[name] = type;
 
         var owner = PatternUnionOwner(pattern) ?? subjectOwner;
 
@@ -831,6 +839,8 @@ internal static class ExpressionTypes
         void Bind(string name, string? declaredType)
         {
             if (name == "_") return;
+            if (declaredType is null && byTypeRef.TryGetValue(name, out var typed))
+                declaredType = typed.Name;
             if (declaredType is not null) armScope[name] = declaredType;
             else armScope.Remove(name);
         }
@@ -850,6 +860,32 @@ internal static class ExpressionTypes
                 : null);
         }
         return armScope;
+    }
+
+    /// <summary>
+    /// The binders a pattern establishes whose type is derivable from the
+    /// subject's declared <see cref="TypeRef"/>, walking the pattern and the
+    /// type down together: a <c>Some(…)</c> argument takes the option's type
+    /// argument, at any depth, and a name is answered where the walk bottoms
+    /// out at it. Nothing for a null subject type, and nothing below a variant
+    /// pattern — a variant's payload is the name-keyed path's question, and
+    /// this one answers only what that path cannot: the argument of a generic
+    /// the scope records by name alone.
+    /// </summary>
+    public static IEnumerable<(string Name, TypeRef Type)> ArmBindingTypeRefs(
+        AstNode pattern, TypeRef? subjectType)
+    {
+        if (subjectType is null) yield break;
+        switch (pattern)
+        {
+            case IdentifierExpr id when id.Name != "_":
+                yield return (id.Name, subjectType);
+                break;
+            case SomeExpr some when subjectType is { Name: "Option", TypeArgs.Count: 1 }:
+                foreach (var inner in ArmBindingTypeRefs(some.Value, subjectType.TypeArgs[0]))
+                    yield return inner;
+                break;
+        }
     }
 
     /// <summary>

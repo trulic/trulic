@@ -223,8 +223,7 @@ public static class ProofRefusalPredicate
             var found = new Dictionary<DivisionSite, (string?, string?)>();
             foreach (var root in ExpressionRootEnumerator.Enumerate(module))
             {
-                foreach (var site in BoundSites.Collect(
-                    root.Node, root.Scope, analysis, [], n => n is RoundedDivisionExpr))
+                foreach (var site in BoundSites.Collect(root, analysis, n => n is RoundedDivisionExpr))
                 {
                     var rd = (RoundedDivisionExpr)site.Node;
                     found[Key(rd)] = (

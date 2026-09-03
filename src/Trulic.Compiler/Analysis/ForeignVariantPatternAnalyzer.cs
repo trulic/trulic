@@ -128,7 +128,7 @@ public static class ForeignVariantPatternAnalyzer
         var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
         var bindings = ImportBindings.For(module, moduleLookup);
         foreach (var root in roots)
-            foreach (var site in BoundSites.Collect(root.Node, root.Scope, analysis, [], IsPatternSite))
+            foreach (var site in BoundSites.Collect(root, analysis, IsPatternSite))
                 CheckSite(site, analysis, symbols, bindings, moduleLookup, module.Name, diagnostics);
         return diagnostics;
     }

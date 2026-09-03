@@ -59,7 +59,7 @@ public static class ScalarLiteralOperands
         var seen = new HashSet<SourceLocation>();
         foreach (var root in roots)
         {
-            foreach (var site in BoundSites.Collect(root.Node, root.Scope, analysis, [], IsCandidate))
+            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
             {
                 if (site.Node is not BinaryExpr binary) continue;
                 if (ExpressionTypes.TargetTypedLiteralOperand(

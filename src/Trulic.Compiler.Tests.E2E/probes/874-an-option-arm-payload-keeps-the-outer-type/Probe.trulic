@@ -1,19 +1,18 @@
 module Probe
 
-// A GAP, committed so it cannot go quiet: `compile check` accepts this module
-// and the host then refuses it — "Operator '+' cannot be applied to operands
-// of type 'DateTime' and 'int'".
+// An `Option` payload binder that shadows a parameter of another type. Scope
+// records a declared type by NAME, and `TypeRef.Name` for `Option<T>` is
+// `Option`, so the argument cannot be read from the scope alone. The binder
+// walk carries the subject's declared `TypeRef` beside the scope and peels
+// one layer per `Some`, so `v` is a `DateTime` in the arm and the arithmetic
+// rule refuses the pair where it stands (TRULIC2107) — the host would have
+// refused the same line ("Operator '+' cannot be applied to operands of type
+// 'DateTime' and 'int'") on a module `compile check` accepted.
 //
-// An `Option` payload has no type here. Scope records a declared type by NAME,
-// and `TypeRef.Name` for `Option<T>` is `Option`, so the argument never
-// reaches it; the binder is dropped and the arm body is analysed with `v`
-// unbound, which the arithmetic rule reads as "not a temporal operand".
-// Tracked as #881.
-//
-// The alternative is worse. Leaving the enclosing `v: Integer` standing lets
-// this rule answer by luck and costs the zero guard on a shadowed divisor —
-// `probes/789-divisor-shadowed-by-an-arm-binder`, which throws at run time on
-// a program that verifies green.
+// The enclosing `v: Integer` never stands in for the payload: leaving it
+// would let this rule answer by luck and would cost the zero guard on a
+// shadowed divisor — `probes/789-divisor-shadowed-by-an-arm-binder`, which
+// throws at run time on a program that verifies green.
 pure Shift(v: Integer, o: Option<DateTime>): Integer
   verify "some" { (1, Some(DateTime("2026-01-01T09:30"))) == 2 }
   verify "none" { (1, None) == 0 }

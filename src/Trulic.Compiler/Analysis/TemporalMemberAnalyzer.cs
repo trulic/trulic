@@ -37,8 +37,7 @@ public static class TemporalMemberAnalyzer
 
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
-            foreach (var site in BoundSites.Collect(
-                root.Node, root.Scope, analysis, [], IsTemporalMemberCall))
+            foreach (var site in BoundSites.Collect(root, analysis, IsTemporalMemberCall))
             {
                 var call = (CallExpr)site.Node;
                 Check(call, (MemberAccessExpr)call.Target, site.Scope, analysis, diagnostics);

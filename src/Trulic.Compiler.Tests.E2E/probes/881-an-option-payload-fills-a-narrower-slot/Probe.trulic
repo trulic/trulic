@@ -1,17 +1,17 @@
 module Probe
 
-// A GAP, committed so it cannot go quiet: `compile check` accepts this module
-// and the host then refuses it — the emitted method returns a `long` where an
-// `int` is declared (CS0029).
+// An `Option` payload binder returned into a narrower slot. Scope records a
+// declared type by NAME, and `TypeRef.Name` for `Option<T>` is `Option` — the
+// argument is held separately and never reaches the scope. The binder walk
+// carries the subject's declared `TypeRef` beside the scope and peels one
+// layer per `Some`, so `v` is an `Int64` in the arm and the slot rule refuses
+// it (TRULIC2115) — the host would have refused the emitted method for
+// returning a `long` where an `int` is declared (CS0029) on a module
+// `compile check` accepted.
 //
-// Scope records a declared type by NAME, and `TypeRef.Name` for `Option<T>` is
-// `Option` — the argument is held separately and never reaches the scope. So an
-// `Option` payload binder has NO derivable type, and a slot rule that reads the
-// typed scope declines rather than refusing. Tracked as #881.
-//
-// The alternative is worse, not better. Leaving the enclosing `v`'s type
-// standing lets the slot rule answer here by luck, and costs the zero guard on
-// a shadowed divisor — `probes/789-divisor-shadowed-by-an-arm-binder`, which
+// The enclosing `v: Int64` never stands in for the payload: leaving it would
+// let the slot rule answer here by luck and would cost the zero guard on a
+// shadowed divisor — `probes/789-divisor-shadowed-by-an-arm-binder`, which
 // throws at run time on a program that verifies green.
 pure Narrow(v: Int64, o: Option<Int64>): Int32
   verify "some" {

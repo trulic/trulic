@@ -309,7 +309,7 @@ public static class DivisionGuardAnalyzer
             // key this: a chained `a / b / c` starts both its divisions at the
             // same token, so the two carry the same line and column.
             var at = new Dictionary<AstNode, SiteBinders>(ByIdentity.Instance);
-            foreach (var site in BoundSites.Collect(body, WalkScopeFor(func), analysis, [], IsDivision))
+            foreach (var site in BoundSites.Collect(body, WalkScopeFor(func), analysis, [], IsDivision, null, WalkTypesFor(func)))
                 at[site.Node] = new SiteBinders(site.Binders, site.Scope);
 
             return new DivisorTypes(parameters, at);
@@ -393,6 +393,19 @@ public static class DivisionGuardAnalyzer
         foreach (var param in func.Params)
             scope[param.Name] = param.Type.Name;
         return scope;
+    }
+
+    /// <summary>The declared <see cref="TypeRef"/> of each parameter — the
+    /// same names as <see cref="WalkScopeFor"/>, carried whole so the walk can
+    /// type a generic's argument (<c>Option&lt;T&gt;</c>) that the name-keyed
+    /// scope records as <c>Option</c> alone.</summary>
+    internal static IReadOnlyDictionary<string, TypeRef> WalkTypesFor(FunctionDecl func)
+    {
+        var types = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
+        if (func is null) return types;
+        foreach (var param in func.Params)
+            types[param.Name] = param.Type;
+        return types;
     }
 
     // -------------------------------------------------------------------------
