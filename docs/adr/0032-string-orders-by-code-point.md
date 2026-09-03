@@ -29,8 +29,14 @@ sequences, which is the unit `.length` already counts.
 Ill-formed UTF-16 has no code point. A lone surrogate orders by its own code
 unit, which places it inside `D800`–`DFFF`: below the BMP tail and below every
 supplementary character. That keeps the order total over every `string` the
-host can hold. The boundary parsers reject ill-formed input rather than order
-it, so the rule reaches only a value a host-side constructor builds.
+host can hold, which is what `Map` key identity needs — a comparison that
+throws or that calls two distinct values equal would lose a key. §3.1.2 states
+the rule in one sentence and defers the mechanics here.
+
+The boundary parsers reject ill-formed input rather than order it, but two
+routes reach a rule anyway: a source literal, since `\uXXXX` takes four hex
+digits with no pairing check and lex-time NFC leaves a lone surrogate
+unchanged, and a host-side constructor.
 
 ## Why
 
@@ -43,13 +49,23 @@ code unit is unobservable everywhere in the language **except in the answer of
 lets a map choose its internal store freely — but `keys` surfaces this one, so
 that defence is not available.
 
-**A stakeholder reads the generated documentation.** "Sorts by code point" is
-explicable. "😀 sorts below ￿ because surrogates were retrofitted under the
-BMP tail" is not.
+That claim has one exception, and it is the Decision's own second paragraph:
+where text is ill-formed there is no code point to name, so the order falls
+back to the code unit. The exception does not weaken the argument, because a
+value with no code point is exactly where the language's model of text runs
+out. It is stated rather than hidden, because a reader who meets `"\uD800"` in
+a `check` is owed the answer.
 
-**The prover already reads the other unit.** `String` is an uninterpreted sort
-today (ADR-0028), so nothing depends on the order yet. The obvious widening is
-Z3's string sort, whose `str.len` counts code points and whose `str.<=` is
+**The rule has to be explicable.** "Sorts by code point" can be stated to a
+domain expert. "😀 sorts below ￿ because surrogates were retrofitted under the
+BMP tail" cannot. This is the weakest of the three arguments and it is worth
+being precise about its reach: nothing under `docs/generated/` states the
+ordering unit today, so this is about the language reference and about the
+answer an author gets, not about a rendered surface that exists.
+
+**The prover will read code points, and it is the second implementation.**
+`String` is an uninterpreted sort today (ADR-0028), so no proof depends on the
+order yet. The obvious widening is Z3's string sort, whose `str.len` counts code points and whose `str.<=` is
 code-point lexicographic — measured on Z3 5.1.0, the version #890 brought in.
 Choosing the runtime's unit now costs nothing; choosing it after that widening
 would mean a proof discharged against one unit and a runtime answering in the
@@ -95,16 +111,31 @@ differ. Measured against `string.CompareOrdinal` (`TextOrderingBenchmarks`):
 1.9× at 8 characters, 2.0× at 64 and 7.9× at 512, for a pair that shares
 everything but its last character — the worst case, because the host's scan
 vectorizes and this one cannot. A pair that differs early costs a few
-nanoseconds either way. Decoding at every step instead of only at the
-difference measured 17× at 512 characters, which is why the scan is over units.
+nanoseconds either way.
+
+Two qualifications on those figures. The baseline calls `string.CompareOrdinal`
+directly while the subject goes through the seam's generic dispatch, which #944
+had already imposed; the early-difference rows measure that dispatch alone at
+3–5 ns, flat in length, so at 8 characters most of the 3.3 ns delta is the seam
+rather than the unit. And the number is per COMPARISON: `.sort` over n items
+and a `Map` build both spend O(n log n) of them, so the multiplier compounds.
+The 512-character worst case is the figure an adopter should plan against.
+
+Decoding at every step instead of only at the difference measured 17× at 512
+characters, which is why the scan is over units.
 
 ## Consequences
 
 - §3.1.2 states the unit, the supplementary-character consequence, the
-  lone-surrogate rule and the proof tier's position.
+  lone-surrogate rule in one sentence and the proof tier's position. The
+  surrogate mechanics and the totality argument live here, so the section a
+  domain modeller reads does not carry the host's storage model.
 - The §3.12 rows for `.sort` and `keys` say "by code point" rather than
   "ordinal", because "ordinal" is the word that let the two readings coexist.
-- `TrulicOrdering.CompareText` is the only place the unit lives.
+- `TrulicOrdering.CompareText` is the only place the unit lives. The prose
+  that restates it — §3.1.2, the §3.1 and §3.7 tables, TRULIC2117's text,
+  the `.sort` lowering comment, `TrulicMapProjections` and ADR-0027 — cites
+  this decision rather than naming a unit of its own.
 - The order stays consistent with equality, which `TrulicMap` key identity
   depends on: the scan returns zero only after reading equal units to the end
   of both strings, so code-point equality and code-unit equality are one

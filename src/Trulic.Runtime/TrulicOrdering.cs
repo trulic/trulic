@@ -66,17 +66,16 @@ public static class TrulicOrdering
     /// other text. <c>Rune</c> and <c>CommonPrefixLength</c> are net-core
     /// members this target does not have, so the scan below is by hand: it
     /// runs over code UNITS, which costs one comparison per character, and
-    /// decodes only where the two strings differ. Decoding at every step
-    /// instead is what that shape avoids, and
-    /// <c>TextOrderingBenchmarks</c> measures the scan against the host's own
-    /// comparison (ADR-0032 records the numbers it consumed).</para>
+    /// decodes only where the two strings differ.
+    /// <c>TextOrderingBenchmarks</c> measures it against the host's own
+    /// comparison, and ADR-0032 carries the numbers.</para>
     ///
     /// <para>Ill-formed UTF-16 has no code point, and a lone surrogate orders
     /// by its own code unit — inside <c>D800</c>–<c>DFFF</c>, so below the BMP
     /// tail and below every supplementary character. That keeps the order
-    /// total over every <c>string</c> the host can hold: the boundary parsers
-    /// reject ill-formed input (§3.1.2) rather than order it, and a host-side
-    /// constructor can still build one.</para>
+    /// total over every <c>string</c> the host can hold. The boundary parsers
+    /// reject ill-formed input rather than order it, but a source literal and
+    /// a host-side constructor both still reach here (ADR-0032).</para>
     ///
     /// <para>Zero means the two strings are ordinally equal, which
     /// <see cref="TrulicMap{TKey,TValue}"/> key identity depends on: the scan
@@ -95,20 +94,38 @@ public static class TrulicOrdering
             return left.Length < right.Length ? -1 : 1;
         }
 
-        // The shared units are the same code points on both sides, EXCEPT
-        // where the last of them is a high surrogate: that unit opens the code
-        // point the difference falls inside, and one side may close it into a
-        // supplementary character while the other leaves it unpaired. A high
-        // surrogate is never the second half of a pair, so it always starts a
-        // code point and is the right place to read from.
+        // `index` is where the UNITS differ, which need not be where a code
+        // point starts. It does not when the shared unit before it is a high
+        // surrogate: that unit opens the code point the difference falls
+        // inside. Reading from `index` would then compare halves of different
+        // characters -- "\uD83D\uDE00" against "\uD83D\uFFFF" gives DE00
+        // (56,832) below FFFF (65,535), while the code points are 1F600
+        // (128,512) above D83D (55,357).
+        //
+        // Backing up one unit fixes it, and `index - 1` is a decode boundary
+        // on BOTH sides: a high surrogate is never the second half of a pair,
+        // and the prefix is shared, so the same unit sits there on each. Four
+        // continuations follow from there, and the two reads below cover all
+        // of them:
+        //
+        //   both close the pair   -> two supplementary code points, ordered by
+        //                            their trails, which is monotone in the
+        //                            code point;
+        //   one closes, one not   -> a value >= 0x10000 against a lone lead in
+        //                            D800-DBFF, so the pair wins;
+        //   neither closes        -> both decode to the SAME lone lead, which
+        //                            is the only case that reads equal, and
+        //                            the block below advances past it.
         if (index > 0 && char.IsHighSurrogate(left[index - 1])) index--;
 
         var leftPoint = CodePointAt(left, index);
         var rightPoint = CodePointAt(right, index);
         if (leftPoint == rightPoint)
         {
-            // Both sides left that surrogate unpaired, so it is one code point
-            // on each, and the difference is the unit after it.
+            // The fourth continuation: both sides left that surrogate
+            // unpaired, so it is one code point on each and the difference is
+            // the unit after it. Reachable only after the back-up, since two
+            // distinct starting units cannot decode to one scalar.
             index++;
             leftPoint = CodePointAt(left, index);
             rightPoint = CodePointAt(right, index);

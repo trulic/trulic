@@ -1347,15 +1347,13 @@ because it reads the UTF-16 storage unit and a lead surrogate is `D800`–`DBFF`
 — below the BMP tail. Trulic states the character, not the host's storage of it
 ([ADR-0032](adr/0032-string-orders-by-code-point.md)).
 
-Ill-formed UTF-16 has no code point, and a lone surrogate orders by its own
-code unit — below the BMP tail, and below every supplementary character. The
-boundary parsers reject such a value (see **NFC at the boundary** below), so it
-reaches a rule only through a source literal or a host-side constructor.
+Ill-formed UTF-16 has no code point, so `<` orders such a value rather than
+rejecting it, and it sorts inside the surrogate block — the mechanics are in
+[ADR-0032](adr/0032-string-orders-by-code-point.md).
 
-**The proof tier does not order text.** `String` encodes as an uninterpreted
-sort (§6.9.2, [ADR-0028](adr/0028-list-sequence-sort-and-its-refusal-boundary.md)),
-so no proof depends on this order yet: an ordering of two `String` values is
-refused rather than discharged.
+**The proof tier states no order for text.** `String` encodes as an
+uninterpreted sort (§6.9.2, [ADR-0028](adr/0028-list-sequence-sort-and-its-refusal-boundary.md)),
+so no proof depends on this order.
 
 Every ordering of two `String` values runs one implementation, `TrulicOrdering`
 in the runtime. A raw `String` comparison, a constrained alias's comparison

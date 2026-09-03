@@ -371,8 +371,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TextCodePointOrderTests` states the order as properties over a derived
   corpus of every short UTF-16 unit sequence, and
   `StringOrderingSeamE2ETests` runs one astral pair through `.sort`, a map's
-  keys, a `verify` row and a raw `<`. The comparison costs 1.9× the host's at
-  8 characters and 7.9× at 512 (`TextOrderingBenchmarks`).
+  keys, a `verify` row and a raw `<`. One comparison costs up to 7.9× the
+  host's, on a 512-character pair that shares all but its last character
+  (`TextOrderingBenchmarks`); short pairs are within a few nanoseconds, and
+  most of that is the ordering seam's generic dispatch rather than the unit.
+  The figure is PER COMPARISON, and `.sort` and a `Map` build each spend
+  O(n log n) of them, so it compounds over a large collection.
 - **Arithmetic and ordering over a non-temporal governed scalar is a closed
   table** (#882, `TRULIC2117`). `Decimal / Uuid` passed `compile check` and
   reached the author as CS0019 naming `Guid`; `Boolean / Decimal` as CS0030;
@@ -380,8 +384,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the language never did. `ExpressionTypes.ClassifyScalarArithmetic` now
   owns the rest of the table beside the temporal one: the numeric scalars
   carry `+`, `-`, `*`, `/` and ordering across widths, a `String` carries `+`
-  with a `String` and ordinal ordering, and every other governed name carries
-  equality alone. Anything else is refused in Trulic vocabulary, and the
+  with a `String` and code-point ordering (§3.1.2), and every other governed
+  name carries equality alone. Anything else is refused in Trulic vocabulary, and the
   binder no longer types a refused pair. A temporal operand, `String + T` and
   equality keep their own codes, so one fault keeps one cause.
   `ScalarArithmeticGridTests` crosses every non-temporal governed pair against
