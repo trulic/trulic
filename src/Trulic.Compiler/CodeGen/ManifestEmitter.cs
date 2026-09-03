@@ -1023,7 +1023,7 @@ public static class ManifestEmitter
     /// and so the null guards compile for struct-typed actuals.</summary>
     private static void EmitBytesComparison(StringBuilder sb, string comparisonOp)
     {
-        // Ordering operators on Bytes are rejected at analysis time (TRULIC2055,
+        // Ordering operators on Bytes are rejected at analysis time (TRULIC2117,
         // ComparisonOperatorAnalyzer), so this throw is unreachable
         // defense-in-depth — it can only fire if the emitter runs on an
         // un-analyzed AST.

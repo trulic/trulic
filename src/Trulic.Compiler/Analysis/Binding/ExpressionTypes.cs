@@ -515,65 +515,6 @@ internal static class ExpressionTypes
     public static bool NumericLiteralSpellsBase(AstNode node, string slotBase) =>
         AsNumericLiteral(node) is { } lit && LiteralSpellsBase(lit, slotBase);
 
-    /// <summary>
-    /// The two operand base types a <c>verify</c> / <c>proof</c> /
-    /// <c>conjecture</c> ROW reasons over. <see cref="OperandBaseTypes"/> for a
-    /// row, which carries no <see cref="BinaryExpr"/>: its operator lives in
-    /// <c>VerifyExpectation.ComparisonOp</c> and its left operand is the
-    /// verified function's RESULT, so that side arrives as a name
-    /// (<paramref name="resultBase"/>) rather than as an expression.
-    /// <para>
-    /// The target-typing rule is the reason this belongs here rather than in the
-    /// consumer. A row's literal reads as the scalar the result denotes (#794),
-    /// so <c>d &gt;= "180.00:00:00"</c> over a <c>Duration</c> states one window
-    /// against another; a consumer that read the expected value directly would
-    /// call it a <c>String</c> and refuse a correct program. A literal that
-    /// CANNOT spell the result's base keeps its own type, which is what makes
-    /// <c>s &gt;= 5</c> over a <c>String</c> the mismatched pair it is.
-    /// </para>
-    /// <para>
-    /// A LITERAL comparand only, and null for anything else. The row's operator
-    /// is the FIRST one its expected value carries, so the rest of a compound
-    /// row rides in that slot — <c>(n) &gt;= 0.0 || (n) &lt;= 0.0</c> parks
-    /// <c>0.0 || (n) &lt;= 0.0</c> there, which denotes a <c>Boolean</c> and
-    /// pairs with the result as a refusal on a correct program. Typing that slot
-    /// in general is a question about the row's shape; typing a literal is not,
-    /// and it is the only shape where target-typing is in question at all. So
-    /// the caller gets a decline rather than a wrong answer, and reads the
-    /// result's own base on both sides.
-    /// </para>
-    /// </summary>
-    public static (string? Left, string? Right) RowOperandBaseTypes(
-        string? resultBase, AstNode expected) =>
-        (resultBase, expected is null ? null : TargetTypedRowLiteral(resultBase, expected));
-
-    /// <summary>
-    /// The base a row's literal reads as: the result's own base where that base
-    /// target-types the literal, and the literal's own kind where it does not.
-    /// The two questions are the ones <see cref="TargetTypedString"/> and
-    /// <see cref="TargetTypedNumeric"/> ask, against a base type the declaration
-    /// already gives rather than one read off a sibling operand.
-    /// <para>
-    /// A literal that cannot spell the result's base keeps its own kind, and
-    /// that is the mismatch a row states: <c>s &gt;= 5</c> over a
-    /// <c>String</c> is a `String` against an `Integer`, which the language
-    /// refuses, while <c>d &gt;= "180.00:00:00"</c> over a <c>Duration</c> is
-    /// one window against another, which it does not.
-    /// </para>
-    /// </summary>
-    private static string? TargetTypedRowLiteral(string? resultBase, AstNode expected)
-    {
-        if (AsStringLiteral(expected) is not null)
-        {
-            return resultBase is not null && ScalarLiteralConstructors.Names.Contains(resultBase)
-                ? resultBase
-                : "String";
-        }
-
-        if (AsNumericLiteral(expected) is not { } numeric) return null;
-        if (resultBase is not null && LiteralSpellsBase(numeric, resultBase)) return resultBase;
-        return numeric.Kind == LiteralKind.Decimal ? "Decimal" : "Integer";
-    }
 
     /// <summary>
     /// What an arithmetic operator over two base primitives denotes when a

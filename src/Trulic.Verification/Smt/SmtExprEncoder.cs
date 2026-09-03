@@ -917,13 +917,14 @@ internal sealed class SmtExprEncoder
     /// </para>
     /// <para>
     /// This says what the TIER can state, never which types the LANGUAGE
-    /// orders. That rule has its own owners, one per way an author writes the
-    /// operator: `ScalarArithmeticAnalyzer` reads an expression and raises
-    /// TRULIC2117, `ComparisonOperatorAnalyzer` reads a row and raises
-    /// TRULIC2055, and both ask
-    /// <see cref="Trulic.Compiler.Analysis.Binding.ExpressionTypes.ClassifyScalarArithmetic"/>.
-    /// A `Boolean`, `Uuid` or `Bytes` ordering is an error before any obligation
-    /// is built, so this guard never sees one.
+    /// orders. `ScalarArithmeticAnalyzer` and `TemporalArithmeticAnalyzer` own
+    /// that rule, from
+    /// <see cref="Trulic.Compiler.Analysis.Binding.ExpressionTypes.ClassifyScalarArithmetic"/>
+    /// and its temporal sibling; `ComparisonOperatorAnalyzer` lowers a ROW to
+    /// the comparison it states and hands it to them, so a row and its `where`
+    /// twin get one answer. A `Boolean`, `Uuid`, `Bytes` or `CalendarDuration`
+    /// ordering is an error before any obligation is built, so this guard never
+    /// sees one.
     /// </para>
     /// </summary>
     internal (ArithExpr Left, ArithExpr Right) OrderableOperands(string op, Expr left, Expr right)

@@ -111,6 +111,18 @@ public class ExactIntegerDivisionTests : IDisposable
     /// a reason true of it. A scale other than zero gives a Decimal. An
     /// increment snaps to a Decimal grid. A divisor whose sign the encoder
     /// cannot read is not the floor.
+    /// <para>
+    /// The row was <c>(n) &gt;= 0 || (n) &lt;= 0</c>, which is not the claim it
+    /// reads as. A row's operator is the first one its expected value carries
+    /// and the rest of the text is its comparand, so that parses as
+    /// <c>it(n) &gt;= (0 || it(n) &lt;= 0)</c> — measured on the AST — and the
+    /// tier answers <c>Unverified</c> / <c>EncoderError</c> "expected boolean
+    /// operand" for it. It reached none of that only because the refusal
+    /// predicate for a <c>rounded</c> division runs first, and the equality rule
+    /// already refuses the same shape (<c>(1.0) == 1.0 || (1.0) == 2.0</c> is
+    /// TRULIC2116). The claim each row means is a bound, so each states it in a
+    /// <c>where</c> guard, where the text is an ordinary expression (#908).
+    /// </para>
     /// </summary>
     [Theory]
     [InlineData("Decimal", "n / 3 rounded Floor to 2", "0.0", "gives a Decimal at 2 places")]
@@ -128,7 +140,7 @@ public class ExactIntegerDivisionTests : IDisposable
               }
               proof "the quotient is bounded for a bounded input" forall (n)
                   where n >= 0 && n <= 1000 {
-                (n) >= {{zero}} || (n) <= {{zero}}
+                (n) >= {{zero}}
               }
             {
               return {{body}};

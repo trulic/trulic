@@ -301,15 +301,22 @@ public class ProofRowTypeTests : IDisposable
     }
 
     /// <summary>
-    /// The ROW's own operator. No `BinaryExpr` node exists for it, so the
-    /// analyzer never sees it and the in-body rule never runs on it. The claim
-    /// discharged against `q &lt;= InstantCeiling`, a bound only the `Instant`
-    /// carries.
+    /// The ROW's own operator. The claim discharged against
+    /// `q &lt;= InstantCeiling`, a bound only the `Instant` carries.
+    /// <para>
+    /// Analysis owns the site now: a row is lowered to the comparison it states
+    /// and answered by the temporal table, so TRULIC2107 refuses
+    /// `Integer &gt;= Instant` before any obligation exists — the same answer
+    /// the `where` twin has always had (#908). The encoder's guard is not
+    /// retired by that, and this takes the direct-discharge route to keep it
+    /// measured, asserting the analysis refusal alongside so both tiers stay
+    /// pinned by one test.
+    /// </para>
     /// </summary>
     [Fact]
     public void ARowOperatorComparingTwoHostRanges_IsRefused()
     {
-        var run = Run("""
+        var source = """
             module Test.RowOperator
 
             pure Echo(n: Integer, q: Instant): Integer
@@ -322,11 +329,13 @@ public class ProofRowTypeTests : IDisposable
             {
               return n;
             }
-            """);
+            """;
 
         Assert.Equal(
-            VerificationState.Refused,
-            Single(run, "a_big_integer_is_at_or_above_every_instant").State);
+            ProofDischargeEngine.Outcome.Refused,
+            RefusedBelowAnalysis(
+                source, "a big integer is at or above every instant",
+                DiagnosticCodes.UndefinedTemporalArithmetic).Outcome);
     }
 
     /// <summary>
@@ -460,7 +469,7 @@ public class ProofRowTypeTests : IDisposable
     [Fact]
     public void ARowOperatorWhoseResultTagWasErasedByArithmetic_IsStillRefused()
     {
-        var run = Run("""
+        var source = """
             module Test.TagErased
 
             pure Echo(n: Integer, q: Instant): Integer
@@ -473,11 +482,13 @@ public class ProofRowTypeTests : IDisposable
             {
               return n + 0;
             }
-            """);
+            """;
 
         Assert.Equal(
-            VerificationState.Refused,
-            Single(run, "a_big_integer_is_at_or_above_every_instant").State);
+            ProofDischargeEngine.Outcome.Refused,
+            RefusedBelowAnalysis(
+                source, "a big integer is at or above every instant",
+                DiagnosticCodes.UndefinedTemporalArithmetic).Outcome);
     }
 
     /// <summary>

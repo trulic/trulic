@@ -427,30 +427,12 @@ public static class DiagnosticCodes
     /// </summary>
     public const string IntegerCheckOutOfRange = "TRULIC2054";
 
-    /// <summary>
-    /// A <c>verify</c>, <c>proof</c> or <c>conjecture</c> row uses an ordering
-    /// operator (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>, <c>&gt;=</c>) to
-    /// compare against the result of a function whose success type carries no
-    /// ordering (#404, #908) — a <c>Bytes</c>, a <c>Boolean</c>, a <c>Uuid</c>,
-    /// and every other governed scalar the tables in
-    /// <see cref="Analysis.Binding.ExpressionTypes.ClassifyScalarArithmetic"/>
-    /// and <see cref="Analysis.Binding.ExpressionTypes.ClassifyTemporalArithmetic"/>
-    /// refuse the operator over, aliases included. The rule reads those tables
-    /// rather than a list of its own, so this code, TRULIC2117 and TRULIC2107
-    /// cannot disagree about a type: they answer one question for the two ways
-    /// an author writes the operator, a row here and an expression there.
-    /// <para>
-    /// A <c>verify</c> row reaches the manifest emitter, which cannot lower an
-    /// ordering over such a type; rejecting here replaces an
-    /// <c>InvalidOperationException</c> in codegen with the type, the operator
-    /// and a location, and makes the emitter's defensive <c>throw</c>
-    /// unreachable. A <c>proof</c> row is never emitted and reaches no emitter,
-    /// so for that block kind this rule is the whole answer: without it the
-    /// claim reaches the SMT tier, which refuses it as a warning for a reason
-    /// about the TIER rather than about the language (§6.9.2).
-    /// </para>
-    /// </summary>
-    public const string UnsupportedComparisonOperator = "TRULIC2055";
+    // TRULIC2055 stays spare. It was the row form of "this type carries no
+    // ordering" (#404), raised by a rule that answered the question a second
+    // time beside the two tables that own it. A row is lowered to the
+    // comparison it states now, so the row and its `where` twin report ONE
+    // code: TRULIC2117 for a governed scalar pair, TRULIC2107 for a temporal
+    // one (#908). A retired code is never reused.
 
     /// <summary>
     /// A transition block's arrows <c>reject</c> more than one distinct domain

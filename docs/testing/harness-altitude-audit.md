@@ -97,6 +97,7 @@ remediation guidance below is where it is named.
 | `SlotObligationTests` | 1 | named | low | Same, naming the abort in `VerifyRunner` as the reason |
 | `TraceCoverageClosureTests` | 8 | named | low | Same, with the un-gated call sites saying so where they are |
 | `ProofRowTypeTests` | 1 | named | low | Gates its fixtures, and runs `VerifyRunner.Run` over a directory for the pipeline tier |
+| `UnorderableSortRefusalTests` | 1 | named | low | Runs `VerifyRunner.Run` over a directory for every cell, and gates the one below-analysis fixture — the exit it measures is one the language now answers first (#908) |
 | `EncoderTypeContextTests` | 1 | named | low | Same |
 | `ForallBindingTypeTests` | 1 | named | low | Same |
 | `ImportQualifierSpecificationBlockTests` | 2 | named | low | Same, and the verification-outcome differential is what sees the mis-strip (#593) |

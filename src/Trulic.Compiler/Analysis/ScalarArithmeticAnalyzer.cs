@@ -85,7 +85,13 @@ public static class ScalarArithmeticAnalyzer
         || node is UnaryExpr { Operator: "-" }
         || node is RoundedDivisionExpr;
 
-    private static void CheckBinary(
+    /// <summary>
+    /// One binary comparison, from this rule's table. Reachable so a row can be
+    /// LOWERED to the <see cref="BinaryExpr"/> its `where` twin is and checked
+    /// here, rather than a second copy of the question living beside a row
+    /// (#908). <c>ComparisonOperatorAnalyzer</c> is the caller.
+    /// </summary>
+    internal static void CheckBinary(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,

@@ -1,30 +1,36 @@
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Rejects an ordering operator (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>,
-/// <c>&gt;=</c>) in a <c>verify</c> / <c>proof</c> / <c>conjecture</c> ROW whose
-/// verified function's success type carries no ordering (#404).
+/// Answers an ordering operator (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>,
+/// <c>&gt;=</c>) written as a <c>verify</c> / <c>proof</c> / <c>conjecture</c>
+/// ROW, by lowering the row to the comparison it states and handing that to the
+/// rules that own the question (#404, #908).
 ///
-/// <para>A row states its operator in <see cref="VerifyExpectation.ComparisonOp"/>
-/// rather than in a <see cref="BinaryExpr"/>, so this rule — not
-/// <see cref="ScalarArithmeticAnalyzer"/> — is the one that reads it. The two
-/// answer the SAME question about the same operand type and read the SAME table
-/// (<see cref="Binding.ExpressionTypes.ClassifyScalarArithmetic"/>), so a
-/// program cannot be an error written as a <c>where</c> clause and legal written
-/// as a row (#908).</para>
+/// <para>A row states a comparison without writing one: its operator lives in
+/// <see cref="VerifyExpectation.ComparisonOp"/> and its left operand is the
+/// subject application the row's inputs make (ADR-0012's <c>it(args)</c>). So
+/// <see cref="ScalarArithmeticAnalyzer"/> and
+/// <see cref="TemporalArithmeticAnalyzer"/>, which walk
+/// <see cref="BinaryExpr"/> sites, never see it — which is why a row needed a
+/// rule of its own at all.</para>
 ///
-/// <para>The manifest emitter can lower <c>==</c>/<c>!=</c> on a
-/// <c>Bytes</c> structurally but throws
-/// <see cref="System.InvalidOperationException"/> on an ordering operator. This
-/// analyzer turns that hard codegen crash into a located <c>TRULIC2055</c>
-/// diagnostic naming the type, operator, and source location, in the spirit of
-/// the other "fail closed with a diagnostic, not a throw" analyzers — leaving
-/// the emitter's <c>throw</c> as unreachable defense-in-depth.</para>
+/// <para>What that rule must NOT be is a second answer. Every earlier form of it
+/// was: an orderless set of one name, then one of the two operator tables, then
+/// a literal-only reading of the comparand — each a copy of the question, each
+/// wrong one coordinate away from where it was last corrected. This rule now
+/// answers nothing itself. It builds the <c>BinaryExpr</c> the row's `where`
+/// twin would be and calls both owners, so the two spellings of one claim
+/// cannot disagree, and a widening of either table reaches a row for free.</para>
+///
+/// <para>The diagnostic is therefore the owner's: TRULIC2117 for a governed
+/// scalar pair, TRULIC2107 for a temporal one. A row no longer has a code of its
+/// own.</para>
 /// </summary>
 public static class ComparisonOperatorAnalyzer
 {
@@ -32,22 +38,16 @@ public static class ComparisonOperatorAnalyzer
         new(System.StringComparer.Ordinal) { "<", "<=", ">", ">=" };
 
     /// <summary>
-    /// Analyze <paramref name="module"/>'s verify / proof / conjecture rows,
-    /// resolving each verified function's success type to its base through
-    /// <paramref name="table"/> — the same symbol table the type checker and
-    /// importer populate. Resolving through the table (rather than a bespoke
-    /// module-name→alias map) means an imported alias over an orderless type is
-    /// recognised however it is referenced: bare (<c>Digest</c>), qualified by
-    /// the import alias (<c>Shared.Digest</c> from <c>import … as Shared</c>),
-    /// or as an alias-of-alias chain. The emitter's <c>BuildAliasBaseMap</c>
-    /// resolves the same imported aliases, so a row that would crash the emitter
-    /// is the same row this pass flags.
+    /// Analyze <paramref name="module"/>'s verify / proof / conjecture rows.
+    /// <paramref name="allModules"/> is the import closure the lowered
+    /// comparison resolves its names through — the same closure
+    /// <see cref="ScalarArithmeticAnalyzer"/> builds, so an imported alias reads
+    /// identically on both spellings of a claim.
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, SymbolTable table, IReadOnlyList<ModuleDecl> allModules)
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
-        if (table is null) throw new System.ArgumentNullException(nameof(table));
         if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
 
         var diagnostics = new List<Diagnostic>();
@@ -55,98 +55,86 @@ public static class ComparisonOperatorAnalyzer
 
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
         {
-            var successBase = ResolveBase(ExternContracts.GetSuccessType(fn).Name, table);
+            var success = ExternContracts.GetSuccessType(fn).Name;
 
             foreach (var block in fn.VerifyBlocks)
-                CheckAssertions(block.Assertions, successBase, analysis, diagnostics);
+                CheckRows(block.Assertions, Scope(success, [], fn), analysis, diagnostics);
             foreach (var block in fn.ProofBlocks)
-                CheckAssertions(block.Assertions, successBase, analysis, diagnostics);
+                CheckRows(block.Assertions, Scope(success, block.Bindings, fn), analysis, diagnostics);
             foreach (var block in fn.ConjectureBlocks)
-                CheckAssertions(block.Assertions, successBase, analysis, diagnostics);
+                CheckRows(block.Assertions, Scope(success, block.Bindings, fn), analysis, diagnostics);
         }
 
         return diagnostics;
     }
 
-    /// <summary>
-    /// Whether the language leaves this operand pair unordered.
-    /// <para>
-    /// The question goes to the tables that own it, and there are TWO. A
-    /// hard-coded orderless set held one name, <c>Bytes</c>, so a
-    /// <c>Boolean</c> and a <c>Uuid</c> row went unread — the same defect the
-    /// proof tier's ordering guard carried (#908). Asking only the scalar table
-    /// left the sibling half of it: that table DECLINES every temporal name so
-    /// one fault keeps one cause, and a <c>CalendarDuration</c> carries no
-    /// operator at all, a month being no count of ticks (#798).
-    /// </para>
-    /// <para>
-    /// The temporal table answers first, because it is the one that claims a
-    /// temporal name. Where neither table governs the name — a shape, a list, a
-    /// type parameter — both decline and this rule stays silent, so the proof
-    /// tier's refusal is the only report, which is what §6.9.2 says.
-    /// </para>
-    /// </summary>
-    private static bool CarriesNoOrdering(string op, string left, string right)
-    {
-        var temporal = Binding.ExpressionTypes.ClassifyTemporalArithmetic(op, left, right);
-        return temporal.IsTemporal
-            ? temporal.Result is null
-            : Binding.ExpressionTypes.ClassifyScalarArithmetic(op, left, right)
-                is { Governed: true, Result: null };
-    }
-
-    private static void CheckAssertions(
-        IReadOnlyList<VerifyAssertion> assertions, string typeName,
-        ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    private static void CheckRows(
+        IReadOnlyList<VerifyAssertion> assertions,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
     {
         foreach (var assertion in assertions)
         {
-            var op = assertion.Expected.ComparisonOp;
-            if (!OrderingOperators.Contains(op))
-                continue;
+            if (!OrderingOperators.Contains(assertion.Expected.ComparisonOp)) continue;
+            if (assertion.Expected.EqualityValue is not { } expected) continue;
 
-            // The row's OWN operand pair, from the binder's target-typing owner
-            // (#794, #908). Keying on the result alone asked the tables about
-            // `(String, String)` for a row that compares a `String` with an
-            // `Integer`, so a pair the language refuses went unread. The right
-            // side declines where nothing types the expected value, and the
-            // result's base answers for both sides then — the question this rule
-            // asked before, which is the conservative one.
-            var (left, right) = Binding.ExpressionTypes.RowOperandBaseTypes(
-                typeName, assertion.Expected.EqualityValue!);
-            if (!CarriesNoOrdering(op, left ?? typeName, right ?? left ?? typeName))
-                continue;
+            var comparison = new BinaryExpr(
+                Subject(assertion),
+                assertion.Expected.ComparisonOp,
+                expected,
+                assertion.Location);
 
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.UnsupportedComparisonOperator,
-                $"operator `{op}` is not defined on type `{typeName}` — it has no ordering, " +
-                $"so only `==` and `!=` are allowed in a verify, proof or conjecture row",
-                DiagnosticSeverity.Error,
-                assertion.Location));
+            TemporalArithmeticAnalyzer.CheckBinary(comparison, scope, analysis, diagnostics);
+            ScalarArithmeticAnalyzer.CheckBinary(comparison, scope, analysis, diagnostics);
         }
     }
-
 
     /// <summary>
-    /// Resolve a (possibly module-qualified) type name to its base type by
-    /// walking alias declarations through <paramref name="table"/>, with a cycle
-    /// guard. Each hop re-resolves the alias's declared base name in the same
-    /// table, so a chain (<c>D2 → Shared.Digest → Bytes</c>) collapses to its
-    /// root. A name that resolves to a non-alias (a built-in, shape, union, …)
-    /// or that the table cannot resolve terminates the walk and is returned
-    /// verbatim.
+    /// The name the row's subject is bound under while its comparison is typed.
+    /// <c>!</c> is not an identifier character, so no source binding can collide
+    /// with it — the same guard <c>SmtExprEncoder.TimeLiteralPrefix</c> uses.
     /// </summary>
-    private static string ResolveBase(string name, SymbolTable table)
+    private const string SubjectBinding = "it!";
+
+    /// <summary>
+    /// The row's left operand is the subject applied to the row's inputs, which
+    /// is what <c>(args)</c> and the explicit <c>it(args)</c> spell (ADR-0012).
+    /// Its type is the one the DECLARATION gives, so it is bound into the scope
+    /// rather than resolved from a synthesized call.
+    /// <para>
+    /// A call would re-ask a question the declaration already answers, and
+    /// answer it less often: <c>CallReturnTypeName</c> declines an <c>extern</c>
+    /// and a <c>rejects</c>-bearing callee, whose call is Result-shaped at a
+    /// handling <c>match</c>. A row is not that position — it compares the
+    /// SUCCESS value — so declining there would drop the case this rule was
+    /// built for (#404: an ordering over a <c>Bytes</c> from an extern).
+    /// </para>
+    /// </summary>
+    private static IdentifierExpr Subject(VerifyAssertion assertion) =>
+        new IdentifierExpr(SubjectBinding, assertion.Location);
+
+    /// <summary>
+    /// The scope a row's comparison is typed in: its subject, plus the row's own
+    /// binders. A <c>forall</c> names the values its rows compare, so without
+    /// them a comparand that is a binding types to nothing and the owners
+    /// decline. A binding with no written type takes the type of the parameter
+    /// it names, which is where the `where` twin reads it from too.
+    /// </summary>
+    private static Dictionary<string, string> Scope(
+        string success, IReadOnlyList<ForallBinding> bindings, FunctionDecl fn)
     {
-        var current = name;
-        var seen = new HashSet<string>(System.StringComparer.Ordinal);
-        while (seen.Add(current))
+        var scope = new Dictionary<string, string>(System.StringComparer.Ordinal)
         {
-            if (table.ResolveType(current)?.Declaration is TypeAliasDecl alias)
-                current = alias.BaseType.Name;
-            else
-                break;
+            [SubjectBinding] = success,
+        };
+        foreach (var binding in bindings)
+        {
+            var written = binding.Type?.Name
+                ?? fn.Params.FirstOrDefault(p => p.Name == binding.Name)?.Type.Name;
+            if (written is not null) scope[binding.Name] = written;
         }
-        return current;
+        return scope;
     }
+
 }

@@ -289,31 +289,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a `where` clause — and asserts the verdict, the reason, and that the message
   names the author's type and never blames arithmetic.
 
-  **Which types the LANGUAGE orders is a separate rule with a separate owner,
-  and that rule now reads both routes.** An ordering states its operator in a
-  `BinaryExpr` when you write it as a `where` clause and in a row's comparison
-  operator when you write it as a row. `ScalarArithmeticAnalyzer` read the first
-  and `ComparisonOperatorAnalyzer` read the second, and the second held a
-  hard-coded orderless set of one name, `Bytes` — the same defect the encoder
-  carried. So `Uuid >= Uuid` was TRULIC2117 in a `where` clause and silent in a
-  row. Both rules now ask one table,
-  `ExpressionTypes.ClassifyScalarArithmetic`, and `ComparisonOperatorAnalyzer`
-  reads `proof` blocks beside `verify` and `conjecture` ones. It asks the
-  TEMPORAL table too, so a `CalendarDuration` — which carries no operator at
-  all, a month being no count of ticks — is refused on both routes. And it asks
-  about the row's own operand PAIR rather than the verified result alone, so
-  `s >= 5` over a `String` is the mismatch it is. The shape you write a claim in
-  no longer changes whether the language accepts it.
+  **Which types the LANGUAGE orders is a separate rule, and a row now asks it
+  rather than answering alongside it.** An ordering states its operator in a
+  `BinaryExpr` when you write it as a `where` clause, and in the row's
+  comparison operator when you write it as a row. `ScalarArithmeticAnalyzer` and
+  `TemporalArithmeticAnalyzer` walk `BinaryExpr` sites, so neither saw a row,
+  and `ComparisonOperatorAnalyzer` answered for one with a rule of its own —
+  which held a hard-coded orderless set of a single name, `Bytes`, and read only
+  `verify` and `conjecture` blocks. So `Uuid >= Uuid` was an error written one
+  way and silent written the other.
 
-  **The row's operand pair comes from the binder**, through a new
-  `ExpressionTypes.RowOperandBaseTypes`. A row has no `BinaryExpr` — its
-  operator lives in the expectation — so the existing entry point cannot answer
-  for it, and reading the expected value directly would lose the target-typing
-  rule (#794) and refuse `d >= "180.00:00:00"` over a `Duration`, a correct
-  program, with a non-overridable error. The rule is stated once, in the owner.
-  A literal comparand is all it types: the rest of a compound row rides in the
-  same slot, so anything else declines and the result's own base answers for
-  both sides, which is the question the rule asked before.
+  `ComparisonOperatorAnalyzer` raises no diagnostic of its own now. It builds
+  the comparison a row states — the subject applied to the row's inputs
+  (ADR-0012), against the row's expected value, in the row's `forall` scope —
+  and hands it to both owners. A row and its `where` twin therefore report the
+  same code and the same message: **TRULIC2117** over a governed scalar pair,
+  **TRULIC2107** over a temporal one. `CalendarDuration >= CalendarDuration` is
+  an error on both, and so is `s >= 5` over a `String`, whichever way it is
+  written.
+
+  **TRULIC2055 retires** (`UnsupportedComparisonOperator`). It was the row form
+  of a question the two tables already answer, and a code stops existing when
+  the second answer does. The number stays spare and is never reused; the
+  diagnostic table and its snapshot are regenerated.
 
   **What the refusal does move is the types no rule answers for**: a shape, an
   entity, a list and a map. Such a proof reported `Unverified` and took the

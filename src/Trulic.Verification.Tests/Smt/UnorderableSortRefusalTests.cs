@@ -2,7 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
 using Xunit;
 
 namespace Trulic.Verification.Tests.Smt;
@@ -51,9 +55,9 @@ public class UnorderableSortRefusalTests : IDisposable
         RefusedByTheTier,
 
         /// <summary>
-        /// The language defines no ordering over the type, so TRULIC2117 or
-        /// TRULIC2055 rejects the program and no obligation is ever built. An
-        /// error, on either route.
+        /// The language defines no ordering over the type, so TRULIC2117
+        /// rejects the program and no obligation is ever built. An error, and
+        /// the same one on either route.
         /// </summary>
         RejectedByAnalysis,
     }
@@ -167,17 +171,14 @@ public class UnorderableSortRefusalTests : IDisposable
 
         if (row.Answer == Answer.RejectedByAnalysis)
         {
-            // The code is keyed on the ROUTE, which is what §6.9.2 tells a
-            // reader: TRULIC2117 answers an ordering written as an expression
-            // and TRULIC2055 one written as a row. Accepting either code on
-            // either route would leave that sentence with nothing to fail it.
-            var expected = route == Route.RowExpectation
-                ? DiagnosticCodes.UnsupportedComparisonOperator
-                : DiagnosticCodes.UndefinedScalarArithmetic;
-
+            // ONE code, whichever way the claim is written: a row is lowered to
+            // the comparison it states, so both routes reach the rule that owns
+            // the pair. A route-keyed expectation is what the row having a code
+            // of its own used to need.
             Assert.Contains(
                 run.Diagnostics,
-                d => d.Severity == DiagnosticSeverity.Error && d.Code == expected);
+                d => d.Severity == DiagnosticSeverity.Error
+                    && d.Code == DiagnosticCodes.UndefinedScalarArithmetic);
             Assert.Empty(run.Results);
             return;
         }
@@ -241,7 +242,7 @@ public class UnorderableSortRefusalTests : IDisposable
     /// The language governs neither side of `Box >= 5`, so no rule answers and
     /// the tier is the only tier that can — which is the case this exit exists
     /// for. `String >= 5` is a pair the language REFUSES, and it is now
-    /// TRULIC2055 before any obligation is built, so it can no longer reach
+    /// TRULIC2117 before any obligation is built, so it can no longer reach
     /// here (`ComparisonOperatorAnalyzerTests`).
     /// </para>
     /// </summary>
@@ -369,16 +370,19 @@ public class UnorderableSortRefusalTests : IDisposable
     /// reaches <c>OrderableOperands</c> and kept the equality reason while the
     /// guard's own exit moved.
     /// <para>
-    /// The disagreement needs two BINDINGS. A literal cannot express it: a text
-    /// that is not an `Instant` is TRULIC2105 at analysis, so the claim would
-    /// never reach the tier — the fixture states the case only with a real
-    /// operand on each side.
+    /// No program reaches this exit any more, on either route: `Integer &gt;=
+    /// Instant` is TRULIC2107 before any obligation exists, whether it is
+    /// written as a row or as a `where` clause (#908). So the fixture takes the
+    /// direct-discharge route with no analyzer in the path, and asserts the
+    /// analysis refusal alongside — the repo's shape for an encoder guard the
+    /// language now answers first, and the only shape that can still state this
+    /// exit at all.
     /// </para>
     /// </summary>
     [Fact]
     public void AnOrderingWhoseTimelineNamesDisagree_CarriesTheOrderingReason()
     {
-        var run = Run("""
+        var source = """
             module Test.RowTimeline
 
             pure Echo(n: Integer, q: Instant): Integer
@@ -391,12 +395,18 @@ public class UnorderableSortRefusalTests : IDisposable
             {
               return n;
             }
-            """);
+            """;
 
-        AssertAnalysisClean(run);
+        var module = TrulicParser.Parse(source);
+        Assert.Contains(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.UndefinedTemporalArithmetic
+                && d.Severity == DiagnosticSeverity.Error);
 
-        var result = Single(run, "ordering");
-        Assert.Equal(VerificationState.Refused, result.State);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
+        var result = ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, result.Outcome);
         Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
     }
 
