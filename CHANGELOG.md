@@ -248,6 +248,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed (breaking)
 
+- **Arithmetic and ordering over a non-temporal governed scalar is a closed
+  table** (#882, `TRULIC2117`). `Decimal / Uuid` passed `compile check` and
+  reached the author as CS0019 naming `Guid`; `Boolean / Decimal` as CS0030;
+  and `Uuid < Uuid` COMPILED, into an ordering the host defines over a `Guid`
+  and the language never did. `ExpressionTypes.ClassifyScalarArithmetic` now
+  owns the rest of the table beside the temporal one: the numeric scalars
+  carry `+`, `-`, `*`, `/` and ordering across widths, a `String` carries `+`
+  with a `String` and ordinal ordering, and every other governed name carries
+  equality alone. Anything else is refused in Trulic vocabulary, and the
+  binder no longer types a refused pair. A temporal operand, `String + T` and
+  equality keep their own codes, so one fault keeps one cause.
+  `ScalarArithmeticGridTests` crosses every non-temporal governed pair against
+  every operator, and with `TemporalArithmeticGridTests` partitions the
+  vocabulary.
+- **Two `String` values order by code point, and the emitted C# now says so.**
+  §3.1.2 has defined ordinal ordering since #729; the emitter lowered `a < b` to
+  the bare operator, which C# does not define over `string`, so a documented
+  program failed to compile. `StringOrdering` names the site and the emitter
+  lowers it through `string.CompareOrdinal`.
+
 - **`==` / `!=` take identical declared bases** (#789, `TRULIC2116`). The
   emitter lowers every equality through `TrulicEquality.AreEqual<T>`, and two
   operand types left `T` with no inference — so a mismatched pair analysed

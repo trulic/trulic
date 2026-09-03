@@ -1022,23 +1022,29 @@ public class ProofRowTypeTests : IDisposable
     /// there would be false of a program holding no Decimal — #807's own defect.
     /// <para>
     /// A `where` clause is never emitted, so Roslyn does not reject the
-    /// division before the proof tier reads it. The divisor base was a `Date`
-    /// until #793 widened `IsTemporalBase`: TRULIC2107 now refuses a division
-    /// over any temporal operand at analysis, so this tier needs a base the
-    /// ANALYZER declines to judge.
+    /// division before the proof tier reads it. The base has to be one the
+    /// ANALYZER declines to judge: TRULIC2107 refuses a division over any
+    /// temporal operand (#793) and TRULIC2117 over any other governed scalar
+    /// (#882), so a `Uuid` no longer reaches this tier. A SHAPE is not
+    /// governed — no ABI row maps it — so the analyzer says nothing and the
+    /// encoder's own guard is what answers.
     /// </para>
     /// </summary>
     [Fact]
     public void ADivisionOverANonDecimalBase_RefusesWithoutNamingDecimal()
     {
         var run = Run("""
-            module Test.UuidDivision
+            module Test.ShapeDivision
+
+            shape Box {
+              N: Integer
+            }
 
             pure Echo(k: Integer): Integer
               verify "echo" {
                 (1) == 1
               }
-              proof "a halved uuid is bounded" forall (k: Integer, u: Uuid) where ((u / 2 rounded Floor to 0) >= 0) {
+              proof "a halved box is bounded" forall (k: Integer, b: Box) where ((b / 2 rounded Floor to 0) >= 0) {
                 (k) == k
               }
             {
@@ -1046,7 +1052,7 @@ public class ProofRowTypeTests : IDisposable
             }
             """);
 
-        var result = Single(run, "a_halved_uuid_is_bounded");
+        var result = Single(run, "a_halved_box_is_bounded");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Contains("not whole-number division", result.Message!, StringComparison.Ordinal);
         Assert.DoesNotContain("Decimal", result.Message!, StringComparison.Ordinal);

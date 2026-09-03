@@ -1572,15 +1572,15 @@ public class OperandTypeGridTests
             : $"{{\n  let r = a {op} b;\n  return r == r;\n}}\n");
 
     /// <summary>
-    /// What an operator over a CIVIL left operand does, as a rule with
-    /// <c>invariant-violation [CS0019]</c> as the fallthrough.
+    /// What an operator over a CIVIL left operand does, as a rule. Every cell
+    /// is a refusal in Trulic vocabulary, each naming the section that
+    /// mandates it: a temporal right operand is the temporal rule's, adding a
+    /// <c>String</c> is the rendering rule's, and everything else is the
+    /// scalar table's (#882) — <c>Uuid &lt; Uuid</c> included, which the host
+    /// accepted into an ordering the language never defined.
     /// <para>
-    /// Pinned as the exact rendered outcome rather than as the ABSENCE of
-    /// <c>UndefinedTemporalArithmetic</c>. An absence-only assertion cannot
-    /// tell <c>Time - Time</c>, which compiles clean because the host hands
-    /// back a <c>TimeSpan</c> the language never named, from <c>Uuid &lt; Uuid</c>,
-    /// which is legitimately clean — and the next PR in the plan flips these
-    /// cells and needs the net to bite on a wrong ACCEPTANCE.
+    /// Pinned as the exact rendered outcome rather than as the ABSENCE of a
+    /// code, so a cell that starts being ACCEPTED is what this net bites on.
     /// </para>
     /// </summary>
     private static (string Render, Reason? Reason) ExpectedOperatorOutcome(
@@ -1591,29 +1591,14 @@ public class OperandTypeGridTests
             return ($"rejected [{DiagnosticCodes.UndefinedTemporalArithmetic}]",
                 new Spec("3.1", "the temporal refusal recognises the right operand"));
         }
-        // `/` converts both operands to `decimal`, so a civil left operand fails
-        // the CONVERSION rather than the operator lookup — which is the pair
-        // typing answering, now that the guard has moved the zero rule out of
-        // the way. A zero guard is written only over GuardableDivisors; a
-        // non-numeric divisor needs none (the zero rule declines there), so
-        // every `/` cell here says the same host conversion.
-        if (op == "/")
-        {
-            return ("invariant-violation [CS0030]",
-                new Defect(835,
-                    "no Trulic rule types the pair, so the host's own conversion to `decimal` names it"));
-        }
-
         if (op == "+" && right == "String")
         {
             return ($"rejected [{DiagnosticCodes.ImplicitRendering}]",
                 new Spec("3.1.2", "adding to a String would render the left operand implicitly"));
         }
-        if (left == right && op is "<" or "<=" or ">" or ">=")
-            return ("clean", null);
-
-        return ("invariant-violation [CS0019]",
-            new Defect(835, "no Trulic rule refuses the pair, so the host names it"));
+        return ($"rejected [{DiagnosticCodes.UndefinedScalarArithmetic}]",
+            new Spec("3.1", "a civil name is not a quantity and has no order, so the scalar "
+                + "table defines no operator over it"));
     }
 
     [Theory]
@@ -1696,8 +1681,9 @@ public class OperandTypeGridTests
         if (render == $"rejected [{DiagnosticCodes.UndefinedTemporalArithmetic}]")
             return "temporal-refusal";
         if (render == $"rejected [{DiagnosticCodes.ImplicitRendering}]") return "implicit-rendering";
-        if (render == "invariant-violation [CS0030]") return "division-left-not-numeric";
-        if (render == "invariant-violation [CS0019]") return "host-refusal";
+        if (render == $"rejected [{DiagnosticCodes.UndefinedScalarArithmetic}]")
+            return "scalar-refusal";
+        if (render.StartsWith("invariant-violation", StringComparison.Ordinal)) return "host-refusal";
         return "UNCLASSIFIED";
     }
 
@@ -1737,12 +1723,12 @@ public class OperandTypeGridTests
     {
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
-            ["clean"] = 4,
-            // Every `/` over Uuid: four guardable divisors plus the six
-            // non-numeric non-temporal names. The zero guard is written only
-            // over the guardable set; non-numeric divisors need none (#789).
-            ["division-left-not-numeric"] = 10,
-            ["host-refusal"] = 65,
+            // Every cell but the temporal and rendering ones, #882: the four
+            // that were clean (`Uuid` ordered against itself, an ordering the
+            // host defined and the language never did), the ten `/` cells the
+            // host refused at its `decimal` conversion, and the sixty-five it
+            // refused at the operator lookup.
+            ["scalar-refusal"] = 79,
             ["implicit-rendering"] = 1,
             ["temporal-refusal"] = 48,
         };
@@ -1779,10 +1765,10 @@ public class OperandTypeGridTests
 
     /// <summary>
     /// The claim the guarded divisor rests on, measured from both sides: the
-    /// zero rule answers an UNGUARDED <c>/</c> before the pair is typed, and
-    /// guarding is what lets the pair answer instead. Without this the fixture
-    /// could quietly stop guarding and sixty cells would collapse back onto one
-    /// rule while every one of them still passed.
+    /// zero rule answers an UNGUARDED <c>/</c> beside the pair's own refusal,
+    /// and guarding is what lets the pair answer alone. Without this the
+    /// fixture could quietly stop guarding and every <c>/</c> cell over a
+    /// guardable divisor would carry a second code no table here names.
     /// </summary>
     [Fact]
     public void TheZeroGuard_AnswersBeforeThePairIsTyped()
@@ -1791,10 +1777,7 @@ public class OperandTypeGridTests
             [("Cell.trulic", OperatorCell("Uuid", "/", "Integer", guarded: false))]);
 
         Assert.True(
-            string.Equals(
-                $"rejected [{DiagnosticCodes.DivisionByZeroNotGuarded}]",
-                unguarded.Render(),
-                StringComparison.Ordinal),
+            unguarded.Render().Contains(DiagnosticCodes.DivisionByZeroNotGuarded, StringComparison.Ordinal),
             "An unguarded `Uuid / Integer` is no longer answered by the zero rule (§4.8.3), so "
             + $"the guard in OperatorCell may no longer be what these cells measure.\n{unguarded.Detail}");
 
@@ -1833,7 +1816,9 @@ public class OperandTypeGridTests
 
     /// <summary>
     /// Unary negation is the operator axis's one-operand end, and it falls the
-    /// same way at every civil name: the host has no <c>-</c> for any of them.
+    /// same way at every civil name: a civil name is not a quantity and has no
+    /// sign to flip (#882). The host agreed (CS0023), which is why the refusal
+    /// is pinned in Trulic vocabulary rather than left to it.
     /// </summary>
     [Theory]
     [MemberData(nameof(CivilNames))]
@@ -1852,11 +1837,13 @@ public class OperandTypeGridTests
             }
             """)]);
 
+        var expected = $"rejected [{DiagnosticCodes.UndefinedScalarArithmetic}]";
         Assert.True(
-            string.Equals("invariant-violation [CS0023]", outcome.Render(), StringComparison.Ordinal),
-            $"`-{type}` is '{outcome.Render()}' but the table says "
-            + "'invariant-violation [CS0023]'. If the refusal widened, move this cell onto "
-            + "TemporalArithmeticGridTests' operand axis.\n" + outcome.Detail);
+            string.Equals(expected, outcome.Render(), StringComparison.Ordinal),
+            $"`-{type}` is '{outcome.Render()}' but the table says '{expected}'. "
+            + "ScalarArithmeticGridTests crosses negation over every non-temporal name; a "
+            + "civil name that became temporal belongs on TemporalArithmeticGridTests' axis "
+            + "instead.\n" + outcome.Detail);
     }
 
     public static TheoryData<string> CivilNames()

@@ -888,6 +888,14 @@ internal static class GateProvenanceAudit
             ["SameNamedUnionIdentityE2ETests"] = new(
                 NoClaim, "",
                 "one module shape in which two same-named unions are reachable"),
+            ["ScalarArithmeticGridTests"] = new(
+                Unowned, "Cell_IsEitherDocumentedAndClean_OrRefusedInTrulicVocabulary",
+                "the type axis is derived from the scalar ABI minus the temporal owner, and the "
+                + "seam is crossed against the sibling grid so the two partition the vocabulary, "
+                + "but the OPERATOR axis is a table the class holds. The operators the language "
+                + "has belong to the lexer, which nothing here asks, so an operator it misses is "
+                + "a scalar combination the grid never refuses — the same judgement as "
+                + "TemporalArithmeticGridTests, whose axis this one copies"),
             ["ScalarEqualityAnalyzerTests"] = new(
                 Derived, "EqualityAccepts_IsIdentityOfBaseNamesOnly",
                 "the pair axis is every pair of ScalarSlotFit.GovernedNames, crossed against the "

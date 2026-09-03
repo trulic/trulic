@@ -2003,6 +2003,16 @@
                 },
                 {
                   "inputs": [
+                    "2",
+                    "\"TRULIC2117\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
                     "3",
                     "\"TRULIC3002\""
                   ],

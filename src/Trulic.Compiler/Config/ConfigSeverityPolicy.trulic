@@ -122,6 +122,7 @@ pure IsOverridable(band: Integer, code: String): Boolean
     (2, "TRULIC2114") == false
     (2, "TRULIC2115") == false
     (2, "TRULIC2116") == false
+    (2, "TRULIC2117") == false
     (3, "TRULIC3002") == false
     (3, "TRULIC3011") == false
     (3, "TRULIC3001") == true

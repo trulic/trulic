@@ -1278,6 +1278,21 @@ and never wraps. `Duration + Duration` and `Duration - Duration` raise
 differ because the host's do; both are pinned by
 `DurationEmitRuleTests.TemporalOverflow_ThrowsAndNeverWraps`.
 
+**Every other scalar operator is a closed table.** The numeric scalars —
+`Int32`, `Int64`, `Integer` and `Decimal` — carry `+`, `-`, `*`, `/` and
+ordering, in every width pairing; the sum, difference and product take the
+wider operand's name, and `/` is real division (§4.8). A `String` carries `+`
+with another `String` and ordinal ordering (§3.1.2), and nothing else — there
+is no `String - String`. Every other governed name — `Boolean`, `Bytes`,
+`DayOfWeek`, `Uuid` and `Zone` — carries `==` and `!=` alone. Any other
+operator over two of these names is `TRULIC2117`: a `Uuid` is an identifier
+and has no order, whatever the host defines over a `Guid`, and `Decimal / Uuid`
+names no operation. A temporal operand is `TRULIC2107`'s question, `String + T`
+is `TRULIC2106`'s and a mismatched equality is `TRULIC2116`'s, so one fault
+keeps one cause. `ScalarArithmeticGridTests` crosses every non-temporal
+governed pair against every operator; `TemporalArithmeticGridTests` holds the
+rest, and the two grids partition the vocabulary.
+
 There is no `float` / `double`. `Decimal` is the only fractional type, because
 IEEE 754 cannot be soundly encoded against the narrow SMT tier — admitting it
 would force every proof that touched it into `refused` / `unverified` and leak

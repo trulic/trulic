@@ -66,6 +66,7 @@ public class GateProvenanceAuditTests
         "QualifiedHeadSilenceE2ETests",
         "QualifiedRejectingCallE2ETests",
         "QualifiedVariantReferenceE2ETests",
+        "ScalarArithmeticGridTests",
         "TargetTypeResolutionMatrixTests",
         "TemporalArithmeticGridTests",
         "TransitionFieldPathTests",
@@ -79,7 +80,7 @@ public class GateProvenanceAuditTests
     /// newlines. One value, and it duplicates no key.
     /// </summary>
     private const string CensusDigest =
-        "baabe6a9f4395667c4e0220a3039bd1e61a73d2c5f66d822b60100841a4da6aa";
+        "8a1f092e48697d550200bc35a2e98c7af0181cfe0f25dde992c87e58c62efda3";
 
     /// <summary>
     /// Every test class has a row, and every row names a test class.
@@ -329,14 +330,14 @@ public class GateProvenanceAuditTests
             [GateProvenance.Derived] = 28,
             [GateProvenance.Closed] = 16,
             [GateProvenance.StatedUnowned] = 7,
-            [GateProvenance.Unowned] = 24,
+            [GateProvenance.Unowned] = 25,
         };
 
         var actual = new SortedDictionary<GateProvenance, int>();
         foreach (var state in expected.Keys) actual[state] = census.GetValueOrDefault(state);
 
         Assert.Equal(expected, actual);
-        Assert.Equal(125, GateProvenanceAudit.Rows.Count);
+        Assert.Equal(126, GateProvenanceAudit.Rows.Count);
         Assert.Equal(GateProvenanceAudit.Rows.Count, census.Values.Sum());
     }
 

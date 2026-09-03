@@ -132,6 +132,14 @@ internal static class ExpressionTypes
                 var temporal = ClassifyTemporalArithmetic(b.Operator, leftBase, rightBase);
                 if (temporal.IsTemporal)
                     return Synthesised(temporal.Result, analysis);
+                // A refused pair denotes nothing (TRULIC2117), so the binder
+                // must not type it: `Decimal * Uuid` answered `Decimal` here,
+                // and a consumer then reasoned over a value no rule produces.
+                if (ClassifyScalarArithmetic(b.Operator, leftBase, rightBase)
+                    is { Governed: true, Result: null })
+                {
+                    return null;
+                }
                 if (IsRealBase(leftBase)) return Synthesised(leftBase, analysis);
                 if (IsRealBase(rightBase)) return Synthesised(rightBase, analysis);
                 return Synthesised(leftBase ?? rightBase, analysis);
@@ -139,11 +147,14 @@ internal static class ExpressionTypes
             case UnaryExpr { Operator: "-" } neg:
             {
                 var operandBase = BaseTypeOf(neg.Operand, scope, analysis);
-                // A negated instant or window is refused (TRULIC2107), so the
-                // binder must not type one: `-d` denotes nothing this language
+                // A negated instant or window is refused (TRULIC2107), and so
+                // is a negated governed non-number (TRULIC2117), so the binder
+                // must not type either: `-d` denotes nothing this language
                 // defines, and answering `Duration` would let a consumer reason
                 // over a value no rule produces.
-                return IsTemporalBase(operandBase) ? null : Synthesised(operandBase, analysis);
+                return IsTemporalBase(operandBase) || IsGovernedNonNumeric(operandBase)
+                    ? null
+                    : Synthesised(operandBase, analysis);
             }
             // Relational, equality and logical operators yield Boolean whatever
             // their operands are, so the result type is known even when the
@@ -605,6 +616,101 @@ internal static class ExpressionTypes
         };
         return new TemporalArithmeticFit(true, result);
     }
+
+    /// <summary>
+    /// What an operator over two governed scalars denotes when neither is
+    /// temporal (#882). <see cref="ClassifyTemporalArithmetic"/> answers for a
+    /// temporal operand; this is the rest of the table, and together they cover
+    /// every governed pair.
+    /// </summary>
+    /// <param name="Governed">
+    /// Whether the pair is this table's question at all. False for an operand
+    /// the binder cannot type or that no ABI row maps, for a temporal operand,
+    /// for equality, and for <c>String + T</c> — each of those has its own
+    /// owner, and one fault keeps one cause.
+    /// </param>
+    /// <param name="Result">
+    /// The base primitive the expression denotes, or null when the pair is
+    /// REFUSED. A refusal is not "unknown": it is a positive statement that no
+    /// value of any type is denoted.
+    /// </param>
+    public readonly record struct ScalarArithmeticFit(bool Governed, string? Result);
+
+    /// <summary>
+    /// The scalar arithmetic table over the non-temporal governed names, and
+    /// the SINGLE owner of it. The binder declines to type a refused pair from
+    /// it, and the analyzer refuses from it, so the two cannot disagree.
+    /// <para>
+    /// The numeric scalars — <c>Int32</c>, <c>Int64</c>, <c>Integer</c> and
+    /// <c>Decimal</c> — carry <c>+</c>, <c>-</c>, <c>*</c>, <c>/</c> and
+    /// ordering, in every width pairing: the host widens the narrower operand
+    /// and §3.1 says the same. <c>/</c> is real division and denotes a
+    /// <c>Decimal</c> whatever the operands (§4.8). The sum, difference and
+    /// product take the wider operand's name, <c>Decimal</c> winning.
+    /// </para>
+    /// <para>
+    /// A <c>String</c> carries <c>+</c> with another <c>String</c> and ordinal
+    /// ordering (§3.1.2), and nothing else: there is no <c>String - String</c>.
+    /// </para>
+    /// <para>
+    /// Every other governed name carries equality alone, which is
+    /// <see cref="ScalarSlotFit.EqualityAccepts"/>'s question and not this
+    /// table's. A <c>Uuid</c> is an identifier and has no order, whatever the
+    /// host defines over a <c>Guid</c>. A <c>Boolean</c>, a <c>Bytes</c>, a
+    /// <c>DayOfWeek</c> and a <c>Zone</c> are not quantities. Every operator
+    /// over one of them is refused, and so is every pairing of a number with
+    /// one: <c>Decimal / Uuid</c> reached the author as CS0019 naming a host
+    /// type, and <c>Boolean / Decimal</c> as CS0030.
+    /// </para>
+    /// <para>
+    /// Declined rather than refused, so another rule keeps its one cause: a
+    /// temporal operand (<see cref="ClassifyTemporalArithmetic"/>), equality
+    /// (<c>TRULIC2116</c>), and <c>String + T</c> for a non-<c>String</c>
+    /// <c>T</c> (<c>TRULIC2106</c>).
+    /// </para>
+    /// </summary>
+    public static ScalarArithmeticFit ClassifyScalarArithmetic(
+        string op, string? left, string? right)
+    {
+        if (!ScalarSlotFit.Governs(left, right))
+            return new ScalarArithmeticFit(false, null);
+        if (IsTemporalBase(left) || IsTemporalBase(right))
+            return new ScalarArithmeticFit(false, null);
+        if (op is "==" or "!=")
+            return new ScalarArithmeticFit(false, null);
+
+        var leftText = left == "String";
+        var rightText = right == "String";
+        if (op == "+" && leftText != rightText)
+            return new ScalarArithmeticFit(false, null);
+
+        var ordering = op is "<" or "<=" or ">" or ">=";
+        if (leftText && rightText)
+            return new ScalarArithmeticFit(true, op == "+" ? "String" : ordering ? "Boolean" : null);
+
+        if (ScalarSlotFit.IsNumeric(left!) && ScalarSlotFit.IsNumeric(right!))
+        {
+            var result = op switch
+            {
+                "/" => "Decimal",
+                "+" or "-" or "*" => IsRealBase(left) || IsRealBase(right) ? "Decimal" : left,
+                _ => ordering ? "Boolean" : null,
+            };
+            return new ScalarArithmeticFit(true, result);
+        }
+
+        return new ScalarArithmeticFit(true, null);
+    }
+
+    /// <summary>
+    /// A governed name that is neither a number nor temporal: one the table
+    /// above refuses every operator over.
+    /// </summary>
+    private static bool IsGovernedNonNumeric(string? baseType) =>
+        baseType is not null
+        && ScalarSlotFit.Governs(baseType, baseType)
+        && !ScalarSlotFit.IsNumeric(baseType)
+        && !IsTemporalBase(baseType);
 
     /// <summary>
     /// Resolve a member of <paramref name="objType"/>. An owner-qualified

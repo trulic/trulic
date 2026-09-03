@@ -53,7 +53,7 @@ public class TemporalArithmeticGridTests
     /// nothing about arithmetic.
     /// </para>
     /// </summary>
-    private static readonly string[] Types =
+    internal static readonly string[] Types =
         CommonEmitter.HostMappedScalarNames.OrderBy(n => n, StringComparer.Ordinal).ToArray();
 
     /// <summary>
@@ -166,7 +166,7 @@ public class TemporalArithmeticGridTests
     /// the theory and by <see cref="TheGrid_HasExactlyTheseFamilyCounts"/>, so
     /// the counted population and the asserted one cannot differ.
     /// </summary>
-    private static IEnumerable<(string Left, string Op, string Right, string LeftFeed,
+    internal static IEnumerable<(string Left, string Op, string Right, string LeftFeed,
         string RightFeed)> EveryCell()
     {
         foreach (var left in Types)

@@ -1465,6 +1465,38 @@ public static class DiagnosticCodes
     /// </summary>
     public const string MismatchedScalarEquality = "TRULIC2116";
 
+    /// <summary>
+    /// An arithmetic or ordering operator over two governed scalars that the
+    /// language does not define, where neither operand is temporal (#882).
+    /// <para>
+    /// <see cref="Trulic.Compiler.Analysis.Binding.ExpressionTypes.ClassifyScalarArithmetic"/>
+    /// owns the table. The numeric scalars carry <c>+</c>, <c>-</c>, <c>*</c>,
+    /// <c>/</c> and ordering, across widths. A <c>String</c> carries <c>+</c>
+    /// with another <c>String</c> and ordinal ordering (§3.1.2), and nothing
+    /// else. Every other governed name — <c>Boolean</c>, <c>Bytes</c>,
+    /// <c>DayOfWeek</c>, <c>Uuid</c>, <c>Zone</c> — carries equality alone,
+    /// which <see cref="MismatchedScalarEquality"/> governs. The rest is refused
+    /// here rather than left to the host: <c>Decimal / Uuid</c> reached the
+    /// author as CS0019 naming <c>Guid</c>, a type nothing in the source
+    /// spells, and <c>Uuid &lt; Uuid</c> COMPILED because the host defines an
+    /// ordering the language never did.
+    /// </para>
+    /// <para>
+    /// A temporal operand is <see cref="UndefinedTemporalArithmetic"/>'s
+    /// question, <c>String + T</c> is <see cref="ImplicitRendering"/>'s and
+    /// equality is <see cref="MismatchedScalarEquality"/>'s, so one fault keeps
+    /// one cause. Both operands must resolve to a governed name; anything else
+    /// declines, because over-fire is the expensive failure for a
+    /// non-overridable error.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable. A knob would leave a CS error with
+    /// no Trulic explanation, or an ordering over identifiers the language
+    /// never defined.
+    /// </para>
+    /// </summary>
+    public const string UndefinedScalarArithmetic = "TRULIC2117";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

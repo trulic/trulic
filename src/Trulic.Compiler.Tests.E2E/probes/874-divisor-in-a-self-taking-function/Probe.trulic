@@ -7,10 +7,10 @@ module Probe.DivisorInASelfTakingFunction
 // matches, and the rule falls back to the parameter list and demands a guard
 // over a `Uuid`, which `check b != 0` cannot express (TRULIC2116).
 //
-// The status is an invariant violation rather than clean because nothing
-// refuses `Decimal / Uuid` — see #882. What this probe pins is WHICH answer
-// the author gets: the host error the pair earns, not a TRULIC2053 naming a
-// guard with no legal spelling. It flips to `clean` when #882 closes.
+// What this probe pins is WHICH answer the author gets. The pair itself is
+// refused — `Decimal / Uuid` names no operation (TRULIC2117, #882) — and the
+// zero rule declines a governed non-numeric divisor, so the one refusal is
+// the pair's and never a TRULIC2053 naming a guard with no legal spelling.
 shape Sh {
   Amount: Decimal
 }

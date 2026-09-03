@@ -1764,6 +1764,10 @@ public static class ExpressionEmitter
         // primary expression, so no outer parentheses are needed.
         if (bin.Operator is "+" or "-" or "*")
             return $"checked({left} {op} {right})";
+        // Two `String` values order by code point (§3.1.2). C# defines no `<`
+        // over `string`, so the analysis tier names the site and the shape.
+        if (bin.Operator is "<" or "<=" or ">" or ">=" && TemporalShapeOf(bin, 0) is { } ordering)
+            return FormatTemporal(ordering, left, right);
         return $"({left} {op} {right})";
     }
 
