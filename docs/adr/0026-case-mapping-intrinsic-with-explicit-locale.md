@@ -1,19 +1,22 @@
 ---
 status: accepted
 date: 2026-08-14
+amended: 2026-09-03
 ---
 
 # Case mapping is an intrinsic with an explicit locale, not a stdlib extern
 
 A group-and-rank rule must fold its grouping key inside the rule (#729). The
 host cannot pre-fold, because the fold *is* the key. Trulic had no case
-operation at all, and §3.1.2 fixes all comparison as ordinal.
+operation at all, and §3.1.2 fixes comparison as a machine-independent
+order over the text itself (by code point since ADR-0032), never a linguistic
+one.
 
 ## Decision
 
 `String` gets two intrinsics, `.toLower(locale)` and `.toUpper(locale)`. Each
 takes a `Locale`, a built-in union with the variants `Invariant`, `Turkic` and
-`Lithuanian`. Comparison stays ordinal. Collation stays a host concern.
+`Lithuanian`. Comparison never folds. Collation stays a host concern.
 
 ## Why an intrinsic and not a stdlib extern
 

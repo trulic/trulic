@@ -300,7 +300,7 @@ public sealed class StringOrderingSeamE2ETests
         // The expected side is an expression rather than a literal, so the row
         // has no primitive to cast to and both sides box. The emitted
         // comparison is `Compare<object?>`, and it must still read the values:
-        // "a" is above "AB" by code unit and below it under every culture,
+        // "a" is above "AB" by code point and below it under every culture,
         // where case folds before length decides.
         var entries = CompileManifest("""
             module Test.BoxedRow

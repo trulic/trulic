@@ -1,6 +1,7 @@
 ---
 status: accepted
 date: 2026-08-14
+amended: 2026-09-03
 ---
 
 # Maps get in-source construction; `entries` waits for a tuple type
@@ -69,11 +70,12 @@ point: a group is a key beside its members.
 
 ## Why the key order is promised
 
-`TrulicMap` stores an `ImmutableSortedDictionary` with an ordinal key
-comparer, chosen under #431 so iteration is not hash-ordered. Ascending key
-order is already true. Promising it in §3.12 pins the representation, and
-determinism is the language's central claim. An author will depend on the
-order whether or not it is written down.
+`TrulicMap` stores an `ImmutableSortedDictionary` keyed by the ordering seam
+`TrulicOrdering`, which orders a string by code point (ADR-0032), chosen under
+#431 so iteration is not hash-ordered. Ascending key order is already true.
+Promising it in §3.12 pins the representation, and determinism is the
+language's central claim. An author will depend on the order whether or not
+it is written down.
 
 ## Consequences
 
