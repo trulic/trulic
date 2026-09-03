@@ -129,7 +129,7 @@ public static class ScalarArithmeticAnalyzer
         string op, string? left, string? right, SourceLocation location,
         List<Diagnostic> diagnostics)
     {
-        if (!Orderings.Contains(op)) return;
+        if (!ExpressionTypes.IsOrderingOperator(op)) return;
         if (left is not null && right is not null) return;
 
         var known = left ?? right;
@@ -142,9 +142,6 @@ public static class ScalarArithmeticAnalyzer
 
         diagnostics.Add(Refuse($"`{op}` over a `{known}`", Remedy(op, known, known), location));
     }
-
-    private static readonly HashSet<string> Orderings =
-        new(System.StringComparer.Ordinal) { "<", "<=", ">", ">=" };
 
     private static void CheckRoundedDivision(
         RoundedDivisionExpr node,

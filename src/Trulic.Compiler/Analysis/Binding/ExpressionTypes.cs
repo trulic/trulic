@@ -68,19 +68,6 @@ internal static class ExpressionTypes
             // replacement TRULIC2106 points at.
             case MemberAccessExpr { MemberName: "text" }:
                 return Synthesised("String", analysis);
-            // A total compile-time constructor written as a VALUE parses as a
-            // bare qualified name, so the intrinsic CALL table below never sees
-            // it. Asked of the emitter's own value table, so the type read here
-            // and the value it builds cannot disagree — the same contract the
-            // call form has. Typing one spelling and not the class is what left
-            // `Uuid.Empty` compiling into a host order the language never
-            // defined, while `Bytes.Empty` reached the emitter's refusal
-            // (#404, #908).
-            case QualifiedIdentifierExpr { Parts.Count: 2 } value
-                when !scope.ContainsKey(value.Parts[0])
-                     && CodeGen.ExpressionEmitter.IntrinsicValueDenotes(
-                            value.Parts[0], value.Parts[1]) is { } denoted:
-                return NoCompetingCallee(value, denoted, analysis);
             case MemberAccessExpr m:
             {
                 var objType = ResolveDeclaredType(m.Object, scope, analysis);
@@ -102,8 +89,20 @@ internal static class ExpressionTypes
                     return Synthesised("String", analysis);
                 if (!scope.TryGetValue(q.Parts[0], out var cur))
                 {
+                    // A total compile-time constructor written as a VALUE
+                    // parses as a bare qualified name, so the intrinsic CALL
+                    // table never sees it. Asked of the emitter's own value
+                    // table, so the type read here and the value it builds
+                    // cannot disagree.
+                    //
+                    // LAST, because a declaration in the module set wins. A
+                    // module that declares `union Uuid { Empty … }` means its
+                    // own variant by `Uuid.Empty`, and answering the built-in
+                    // scalar there emits `Guid.Empty` for the user's variant on
+                    // a program the equality rule should have refused (#908).
                     return BuiltInConstructed(q, analysis)
-                        ?? VariantValueUnion(q.Parts, analysis);
+                        ?? VariantValueUnion(q.Parts, analysis)
+                        ?? IntrinsicValueConstructed(q, analysis);
                 }
                 for (var i = 1; i < q.Parts.Count; i++)
                 {
@@ -265,6 +264,22 @@ internal static class ExpressionTypes
     /// <see cref="BuiltInConstructorAnalyzer"/> refuses, and typing one would
     /// answer for a value the language never builds.
     /// </summary>
+    /// <summary>
+    /// The built-in scalar a VALUE spelling denotes — <c>Bytes.Empty</c>,
+    /// <c>Uuid.Empty</c> — read off the emitter's own table so the binder and
+    /// the lowering cannot disagree. Null where a declaration in the module set
+    /// claims the name, which is checked before this is reached.
+    /// </summary>
+    private static string? IntrinsicValueConstructed(
+        QualifiedIdentifierExpr path, ModuleAnalysis analysis)
+    {
+        if (path.Parts.Count != 2) return null;
+        return CodeGen.ExpressionEmitter.IntrinsicValueDenotes(path.Parts[0], path.Parts[1])
+            is { } denoted
+            ? NoCompetingCallee(path, denoted, analysis)
+            : null;
+    }
+
     private static string? BuiltInConstructed(
         QualifiedIdentifierExpr path, ModuleAnalysis analysis)
     {
@@ -697,7 +712,7 @@ internal static class ExpressionTypes
         if (op == "+" && leftText != rightText)
             return new ScalarArithmeticFit(false, null);
 
-        var ordering = op is "<" or "<=" or ">" or ">=";
+        var ordering = IsOrderingOperator(op);
         if (leftText && rightText)
             return new ScalarArithmeticFit(true, op == "+" ? "String" : ordering ? "Boolean" : null);
 
@@ -714,6 +729,13 @@ internal static class ExpressionTypes
 
         return new ScalarArithmeticFit(true, null);
     }
+
+    /// <summary>
+    /// The operators that ask for an ORDERING. Spelled here so the tables, the
+    /// two analyzers that read them and the row rule ask one set (#908).
+    /// </summary>
+    public static bool IsOrderingOperator(string op) =>
+        op is "<" or "<=" or ">" or ">=";
 
     /// <summary>
     /// A governed name that is neither a number nor temporal: one the table

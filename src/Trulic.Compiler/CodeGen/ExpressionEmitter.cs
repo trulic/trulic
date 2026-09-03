@@ -2002,7 +2002,6 @@ public static class ExpressionEmitter
     /// (#798).
     /// </para>
     /// </summary>
-
     internal static string? IntrinsicConstructorDenotes(string head, string member, int arguments) =>
         IntrinsicConstructors.TryGetValue((head, member), out var constructor)
         && (constructor.Arity is null || constructor.Arity == arguments)

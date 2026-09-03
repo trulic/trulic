@@ -96,6 +96,8 @@
 675-duration-without-abi-row
 676-negative-minvalue-literal
 677-builtin-type-name-as-call-head
+678-table-cell-host-range
+678-table-cell-input-class
 678-table-cell-literal-typing
 678-table-cell-temporal-literal
 679-alias-typed-subpattern

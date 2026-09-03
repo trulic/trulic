@@ -34,9 +34,6 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public static class ComparisonOperatorAnalyzer
 {
-    private static readonly HashSet<string> OrderingOperators =
-        new(System.StringComparer.Ordinal) { "<", "<=", ">", ">=" };
-
     /// <summary>
     /// Analyze <paramref name="module"/>'s verify / proof / conjecture rows.
     /// <paramref name="allModules"/> is the import closure the lowered
@@ -80,7 +77,7 @@ public static class ComparisonOperatorAnalyzer
     {
         foreach (var assertion in assertions)
         {
-            if (!OrderingOperators.Contains(assertion.Expected.ComparisonOp)) continue;
+            if (!ExpressionTypes.IsOrderingOperator(assertion.Expected.ComparisonOp)) continue;
             if (assertion.Expected.EqualityValue is not { } expected) continue;
 
             var comparison = new BinaryExpr(
@@ -139,5 +136,4 @@ public static class ComparisonOperatorAnalyzer
         scope[SubjectBinding] = success;
         return scope;
     }
-
 }

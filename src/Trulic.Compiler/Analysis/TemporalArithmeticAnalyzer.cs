@@ -137,7 +137,7 @@ public static class TemporalArithmeticAnalyzer
         string op, string? left, string? right, SourceLocation location,
         List<Diagnostic> diagnostics)
     {
-        if (op is not ("<" or "<=" or ">" or ">=")) return;
+        if (!ExpressionTypes.IsOrderingOperator(op)) return;
         if (left is not null && right is not null) return;
 
         var known = left ?? right;
