@@ -10,6 +10,14 @@ module Probe.TableCellLiteralTyping
 // `table` resolves its columns through DecisionTableGenerator.ResolveColumn,
 // which is a different owner, and widening a non-overridable error across
 // constructs needs its own silence corpus.
+//
+// The COMPARISON-OPERAND sub-case is closed now, from the other side (#908):
+// an ordering over a name that carries none is refused whatever the other side
+// is, so `>= true` is TRULIC2117 without the column ever being resolved. That
+// is what this probe's status records. The other two sub-cases are unfixed and
+// #678 stays open for them; they no longer reach Roslyn only because analysis
+// stops the module first, so re-check them by deleting the `Compare` function
+// below rather than by reading this probe's status.
 
 // Wrong scalar class in an input cell.
 pure Classify(n: Integer): Integer
