@@ -54,14 +54,80 @@ public static class TrulicOrdering
     public static IComparer<T> ComparerOf<T>() => OrderingComparer<T>.Instance;
 
     /// <summary>
-    /// How two <c>String</c> values order: by the UTF-16 code unit.
-    /// §3.1.2 of <c>docs/language-reference.md</c> states raw code points, and
-    /// the two answers differ only outside the Basic Multilingual Plane. #896
-    /// decides which unit this function keeps, and it is the only function
-    /// that unit lives in.
+    /// How two <c>String</c> values order: by the Unicode code point, which is
+    /// the unit §3.1.2 of <c>docs/language-reference.md</c> states and the unit
+    /// <c>.length</c> counts (ADR-0032). The result is the lexicographic order
+    /// of the two code-point sequences.
+    ///
+    /// <para>The host offers no such comparison on netstandard2.0:
+    /// <c>string.CompareOrdinal</c> reads the UTF-16 code unit, so it puts
+    /// every supplementary character below <c>U+E000</c>–<c>U+FFFF</c> — a
+    /// lead surrogate is <c>D800</c>–<c>DBFF</c>. The two answers agree on all
+    /// other text. <c>Rune</c> and <c>CommonPrefixLength</c> are net-core
+    /// members this target does not have, so the scan below is by hand: it
+    /// runs over code UNITS, which costs one comparison per character, and
+    /// decodes only where the two strings differ. Decoding at every step
+    /// instead is what that shape avoids, and
+    /// <c>TextOrderingBenchmarks</c> measures the scan against the host's own
+    /// comparison (ADR-0032 records the numbers it consumed).</para>
+    ///
+    /// <para>Ill-formed UTF-16 has no code point, and a lone surrogate orders
+    /// by its own code unit — inside <c>D800</c>–<c>DFFF</c>, so below the BMP
+    /// tail and below every supplementary character. That keeps the order
+    /// total over every <c>string</c> the host can hold: the boundary parsers
+    /// reject ill-formed input (§3.1.2) rather than order it, and a host-side
+    /// constructor can still build one.</para>
+    ///
+    /// <para>Zero means the two strings are ordinally equal, which
+    /// <see cref="TrulicMap{TKey,TValue}"/> key identity depends on: the scan
+    /// returns zero only after it has read equal units to the end of both, so
+    /// code-point equality and code-unit equality are one answer.
+    /// <c>TextCodePointOrderTests</c> states that property and the rest.</para>
     /// </summary>
-    private static int CompareText(string left, string right) =>
-        string.CompareOrdinal(left, right);
+    private static int CompareText(string left, string right)
+    {
+        var shorter = left.Length < right.Length ? left.Length : right.Length;
+        var index = 0;
+        while (index < shorter && left[index] == right[index]) index++;
+        if (index == shorter)
+        {
+            if (left.Length == right.Length) return 0;
+            return left.Length < right.Length ? -1 : 1;
+        }
+
+        // The shared units are the same code points on both sides, EXCEPT
+        // where the last of them is a high surrogate: that unit opens the code
+        // point the difference falls inside, and one side may close it into a
+        // supplementary character while the other leaves it unpaired. A high
+        // surrogate is never the second half of a pair, so it always starts a
+        // code point and is the right place to read from.
+        if (index > 0 && char.IsHighSurrogate(left[index - 1])) index--;
+
+        var leftPoint = CodePointAt(left, index);
+        var rightPoint = CodePointAt(right, index);
+        if (leftPoint == rightPoint)
+        {
+            // Both sides left that surrogate unpaired, so it is one code point
+            // on each, and the difference is the unit after it.
+            index++;
+            leftPoint = CodePointAt(left, index);
+            rightPoint = CodePointAt(right, index);
+        }
+        return leftPoint < rightPoint ? -1 : 1;
+    }
+
+    /// <summary>
+    /// The code point <paramref name="index"/> begins, or the code unit itself
+    /// where that unit starts no well-formed pair.
+    /// </summary>
+    private static int CodePointAt(string text, int index)
+    {
+        var unit = text[index];
+        return char.IsHighSurrogate(unit)
+            && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1])
+            ? char.ConvertToUtf32(unit, text[index + 1])
+            : unit;
+    }
 
     /// <summary>The order above with a null on either side: a null sorts below
     /// every string, the rule a sorted host collection needs.</summary>
