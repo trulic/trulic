@@ -1206,6 +1206,22 @@ internal sealed class ModuleAnalysis
                 ? fieldType.Name : null;
 
     /// <summary>
+    /// The <c>check</c> clauses a member projection carries: every clause
+    /// inherited along the alias chain of the member's <em>declared</em> type
+    /// (<see cref="MemberDeclaredTypeName"/> then
+    /// <see cref="CollectInheritedChecks"/>), each expressed against
+    /// <c>value</c>. Empty when the member is unknown, ambiguous, or typed by a
+    /// primitive or an unrefined alias. A projection <c>order.Total</c> over
+    /// <c>Total: Money</c> with <c>type Money: Decimal check value &gt;= 0.0</c>
+    /// otherwise ranges over the whole base sort, and the solver answers with
+    /// a total the type excludes (#946).
+    /// </summary>
+    public IReadOnlyList<CheckClause> MemberAliasChecks(string typeName, string memberName) =>
+        MemberDeclaredTypeName(typeName, memberName) is { } declared
+            ? CollectInheritedChecks(declared)
+            : Array.Empty<CheckClause>();
+
+    /// <summary>
     /// The <em>declared</em> type name of a union variant's payload field at
     /// positional index <paramref name="index"/> (0-based) — so a positional
     /// match-arm binding (<c>Bumped(amount)</c> binds <c>amount</c> to field 0)

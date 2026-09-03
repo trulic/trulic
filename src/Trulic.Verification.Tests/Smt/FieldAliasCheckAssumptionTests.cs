@@ -7,10 +7,10 @@ using Xunit;
 namespace Trulic.Verification.Tests.Smt;
 
 /// <summary>
-/// #946 — a field projection of refined-alias type must carry the alias's
+/// #946 — a field projection of refined-alias type carries the alias chain's
 /// inherited <c>check</c> clauses into a proof, as a <c>forall</c> binding of
-/// that type does (#458). Without it the field ranges over the whole base
-/// sort and Z3 returns a counter-example the type excludes.
+/// that type does (#458). Without them the field ranged over the whole base
+/// sort and Z3 returned a counter-example the type excludes.
 /// </summary>
 public class FieldAliasCheckAssumptionTests
 {
@@ -26,6 +26,9 @@ module T
 
 type Money: Decimal
   check value >= 0.0 rejects InvalidMoney
+
+type Capped: Money
+  check value <= 1000.0 rejects InvalidMoney
 
 error MoneyError {{
   InvalidMoney
@@ -45,13 +48,21 @@ pure AmountDue(order: Order, discount: Decimal): Decimal
 }}
 ";
 
-    [Fact(Skip = "Requires #946: a refined-alias field's check is not assumed by the proof tier")]
+    [Fact]
     public void Proof_AssumesAliasCheckOnFieldProjection_Verifies()
     {
         // `Money` excludes a negative total, so no `Order` falsifies the claim.
-        // Today the projection ranges over all of ℝ and the engine reports
-        // Failed with `Field_Total = -1/2`.
+        // Before #946 the projection ranged over all of ℝ and the engine
+        // reported Failed with `Field_Total = -1/2`.
         var r = Discharge(AmountDueOver("Money"));
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Proof_AssumesInheritedAliasChecksOnFieldProjection_Verifies()
+    {
+        // `Capped` refines `Money`, so the projection carries both bounds.
+        var r = Discharge(AmountDueOver("Capped"));
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 

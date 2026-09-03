@@ -119,7 +119,8 @@ internal sealed class SmtEncoder : IDisposable
         // encoder the declared field type so a member's range sort is sound
         // (#364) rather than guessed from the field name.
         _exprEncoder = new SmtExprEncoder(
-            _ctx, EncodeProofOnlyNode, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis));
+            _ctx, EncodeProofOnlyNode, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
+            analysis.MemberAliasChecks);
     }
 
     public Context Context => _ctx;

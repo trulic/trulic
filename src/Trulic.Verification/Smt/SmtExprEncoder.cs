@@ -277,6 +277,11 @@ internal sealed class SmtExprEncoder
     // context available; the encoder falls back to the name heuristic.
     private readonly Func<string, string, string?>? _memberType;
 
+    // Resolves (declaring-type name, member name) → the `check` clauses the
+    // member's declared alias chain carries, each against a `value` binding.
+    // Null → the projection ranges over its whole base sort (#946).
+    private readonly Func<string, string, IReadOnlyList<CheckClause>>? _memberChecks;
+
     // The §3.7.5 declared-equality algebra (#367): which fields an `==` over a
     // shape / entity expands to. Null → no module context, in which case an
     // equality over an opaque sort refuses rather than assume Z3's `=` matches
@@ -324,12 +329,29 @@ internal sealed class SmtExprEncoder
         Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
         Func<string, string, string?>? memberType,
         DeclaredEqualityModel? equality)
+        : this(ctx, fallback, memberType, equality, memberChecks: null) { }
+
+    /// <summary>
+    /// Construct with a member-check resolver as well (#946), so a projection
+    /// whose declared field type is a refined alias carries the alias chain's
+    /// <c>check</c> clauses as domain axioms — the same seam a timeline field's
+    /// host range travels through. Without it <c>order.Total</c> over
+    /// <c>Total: Money</c> ranges over the whole base sort, and the solver
+    /// answers a true claim with a total the type excludes.
+    /// </summary>
+    public SmtExprEncoder(
+        Context ctx,
+        Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
+        Func<string, string, string?>? memberType,
+        DeclaredEqualityModel? equality,
+        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         _ctx = ctx;
         _fallback = fallback;
         _memberType = memberType;
         _equality = equality;
+        _memberChecks = memberChecks;
     }
 
     /// <param name="expectedBaseType">
@@ -1147,6 +1169,29 @@ internal sealed class SmtExprEncoder
         {
             _domainAxioms.Add(_ctx.MkGe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Min)));
             _domainAxioms.Add(_ctx.MkLe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Max)));
+        }
+
+        // A field of refined-alias type carries its alias chain's `check`
+        // clauses the same way (#946). A `forall` binding of that type gets
+        // them from SmtEncoder (#458); a projection is built here, so this is
+        // the one place that sees it. Marked seen BEFORE encoding: a check
+        // that reads a same-typed member of `value` would otherwise recurse.
+        if (_memberChecks is not null && _domainAxiomSeen.Add("alias:" + app))
+        {
+            var checks = _memberChecks(receiverBase, memberName);
+            if (checks.Count > 0)
+            {
+                var valueEnv = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = app };
+                foreach (var check in checks)
+                {
+                    if (Encode(check.Condition, valueEnv) is not BoolExpr axiom)
+                    {
+                        throw new EncoderUnknownException(
+                            $"`check` on the type of `{memberName}` did not encode as Boolean");
+                    }
+                    _domainAxioms.Add(axiom);
+                }
+            }
         }
         return app;
     }

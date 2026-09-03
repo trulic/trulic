@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A field of refined-alias type carries its `check` into the solver
+  (#946).** `order.Total` over `Total: Money` with `type Money: Decimal
+  check value >= 0.0` ranged over the whole base sort, so a true claim over
+  it reported `Failed` with a negative total no `Order` can hold, and the
+  verdict was cached. `SmtExprEncoder` now asserts every clause along the
+  field's alias chain against the projection as a domain axiom, the seam a
+  timeline field's host range already travels through, and the proof tier,
+  match exhaustiveness, check satisfiability and rejection producibility all
+  pass the resolver. `FieldAliasCheckAssumptionTests` pins the fix, an alias
+  chain, and a control over a plain `Decimal` field.
+
 ### Changed
 
 - **The README example carries a `proof`, and the docs say when to write
@@ -18,9 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `verify`, `proof` and `conjecture`, and what neither upper tier can state
   yet. Language reference §6.9.4 no longer claims a `proof` discharges a
   rejection obligation. The obligation checker reads `verify` blocks alone,
-  and the SMT tier does not encode a `rejects` expectation. #946 records the
-  sibling gap: a refined-alias field's `check` is not assumed by the proof
-  tier, pinned by a skipped repro in `FieldAliasCheckAssumptionTests`.
+  and the SMT tier does not encode a `rejects` expectation.
 - **The README example is a gated module, not prose.** `examples/Orders.trulic`
   holds the module the README shows: an entity with a transitions block, a
   pure function, and a contextual function. `ReadmeExampleTests` holds the
