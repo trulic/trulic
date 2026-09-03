@@ -94,38 +94,18 @@ public static class TrulicOrdering
             return left.Length < right.Length ? -1 : 1;
         }
 
-        // `index` is where the UNITS differ, which need not be where a code
-        // point starts. It does not when the shared unit before it is a high
-        // surrogate: that unit opens the code point the difference falls
-        // inside. Reading from `index` would then compare halves of different
-        // characters -- "\uD83D\uDE00" against "\uD83D\uFFFF" gives DE00
-        // (56,832) below FFFF (65,535), while the code points are 1F600
-        // (128,512) above D83D (55,357).
-        //
-        // Backing up one unit fixes it, and `index - 1` is a decode boundary
-        // on BOTH sides: a high surrogate is never the second half of a pair,
-        // and the prefix is shared, so the same unit sits there on each. Four
-        // continuations follow from there, and the two reads below cover all
-        // of them:
-        //
-        //   both close the pair   -> two supplementary code points, ordered by
-        //                            their trails, which is monotone in the
-        //                            code point;
-        //   one closes, one not   -> a value >= 0x10000 against a lone lead in
-        //                            D800-DBFF, so the pair wins;
-        //   neither closes        -> both decode to the SAME lone lead, which
-        //                            is the only case that reads equal, and
-        //                            the block below advances past it.
+        // A high surrogate before the difference opens the code point the
+        // difference falls inside, so `index` is not a decode boundary and
+        // reading from it compares halves of different characters. ADR-0032
+        // enumerates the four continuations this back-up covers.
         if (index > 0 && char.IsHighSurrogate(left[index - 1])) index--;
 
         var leftPoint = CodePointAt(left, index);
         var rightPoint = CodePointAt(right, index);
         if (leftPoint == rightPoint)
         {
-            // The fourth continuation: both sides left that surrogate
-            // unpaired, so it is one code point on each and the difference is
-            // the unit after it. Reachable only after the back-up, since two
-            // distinct starting units cannot decode to one scalar.
+            // Both sides left that surrogate unpaired, so the difference is
+            // the unit after it.
             index++;
             leftPoint = CodePointAt(left, index);
             rightPoint = CodePointAt(right, index);

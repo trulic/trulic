@@ -38,6 +38,35 @@ routes reach a rule anyway: a source literal, since `\uXXXX` takes four hex
 digits with no pairing check and lex-time NFC leaves a lone surrogate
 unchanged, and a host-side constructor.
 
+### Why the scan backs up one unit
+
+`CompareText` walks UTF-16 units and decodes only where the two strings
+differ. That index need not be where a code point starts: when the shared unit
+before it is a high surrogate, that unit opens the code point the difference
+falls inside, and reading from the difference compares halves of different
+characters. `"\uD83D\uDE00"` against `"\uD83D\uFFFF"` is the case — the trail
+units say `DE00` (56,832) is below `FFFF` (65,535), while the code points say
+`1F600` (128,512) is above `D83D` (55,357).
+
+Backing up one unit fixes it, and `index - 1` is a decode boundary on BOTH
+sides: a high surrogate is never the second half of a pair, and the prefix is
+shared, so the same unit sits there on each. Four continuations follow from
+that position, and two reads cover all of them:
+
+- **Both sides close the pair.** Two supplementary code points, ordered by
+  their trails, which is monotone in the code point.
+- **One closes, the other does not.** A value at or above `0x10000` against a
+  lone lead in `D800`–`DBFF`, so the pair wins.
+- **Neither closes.** Both decode to the SAME lone lead. This is the only case
+  that reads equal, which is why a second read follows rather than a plain
+  return: it advances one unit and compares what comes after.
+
+The equal-reading case is reachable ONLY after the back-up, because
+`char.ConvertToUtf32` is injective in its lead — two distinct starting units
+cannot decode to one scalar. `TextCodePointOrderTests` crosses every unit
+sequence of length at most three over the alphabet that separates these cases,
+so a scan that skips the back-up fails rather than drifts.
+
 ## Why
 
 **A UTF-16 code unit is not a value this language can name.** §3.12 gives
