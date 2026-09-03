@@ -619,7 +619,7 @@ pure Echo(b: Boolean): Boolean
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.EqualityInexpressible, r.Reason);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason);
     }
 
     // ----------------------------------------------------------------------
@@ -644,7 +644,7 @@ pure Echo(s: String): String
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.EqualityInexpressible, r.Reason);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason);
     }
 
     // ----------------------------------------------------------------------

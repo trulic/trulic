@@ -917,8 +917,11 @@ internal sealed class SmtExprEncoder
             throw MismatchedSorts($"`{op}` compares", left, right);
         }
 
-        throw new EncoderRefusalException(
-            $"`{DescribeSort(left is ArithExpr ? right : left)}` carries no ordering in this "
+        // `left` is the unorderable side. A pair with exactly one arithmetic
+        // side fails `SortsMeet` and left above, so neither side is arithmetic
+        // here.
+        throw new EncoderOrderingRefusalException(
+            $"`{DescribeSort(left)}` carries no ordering in this "
             + $"tier, so `{op}` over it cannot be stated");
     }
 

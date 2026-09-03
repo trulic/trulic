@@ -6,41 +6,42 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Rejects ordering operators (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>,
-/// <c>&gt;=</c>) in <c>verify</c> / <c>conjecture</c> rows whose verified
-/// function's success type has no defined ordering (#404).
+/// Rejects an ordering operator (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>,
+/// <c>&gt;=</c>) in a <c>verify</c> / <c>proof</c> / <c>conjecture</c> ROW whose
+/// verified function's success type carries no ordering (#404).
 ///
-/// <para>Today the only such type is <c>Bytes</c> (an opaque byte blob whose
-/// only meaningful comparisons are structural <c>==</c>/<c>!=</c>) and aliases
-/// over it. The manifest emitter can lower <c>==</c>/<c>!=</c> on Bytes
-/// structurally but throws <see cref="System.InvalidOperationException"/> on an
-/// ordering operator. This analyzer turns that hard codegen crash into a located
-/// <c>TRULIC2055</c> diagnostic naming the type, operator, and source location,
-/// in the spirit of the other "fail closed with a diagnostic, not a throw"
-/// analyzers — leaving the emitter's <c>throw</c> as unreachable
-/// defense-in-depth.</para>
+/// <para>A row states its operator in <see cref="VerifyExpectation.ComparisonOp"/>
+/// rather than in a <see cref="BinaryExpr"/>, so this rule — not
+/// <see cref="ScalarArithmeticAnalyzer"/> — is the one that reads it. The two
+/// answer the SAME question about the same operand type and read the SAME table
+/// (<see cref="Binding.ExpressionTypes.ClassifyScalarArithmetic"/>), so a
+/// program cannot be an error written as a <c>where</c> clause and legal written
+/// as a row (#908).</para>
+///
+/// <para>The manifest emitter can lower <c>==</c>/<c>!=</c> on a
+/// <c>Bytes</c> structurally but throws
+/// <see cref="System.InvalidOperationException"/> on an ordering operator. This
+/// analyzer turns that hard codegen crash into a located <c>TRULIC2055</c>
+/// diagnostic naming the type, operator, and source location, in the spirit of
+/// the other "fail closed with a diagnostic, not a throw" analyzers — leaving
+/// the emitter's <c>throw</c> as unreachable defense-in-depth.</para>
 /// </summary>
 public static class ComparisonOperatorAnalyzer
 {
     private static readonly HashSet<string> OrderingOperators =
         new(System.StringComparer.Ordinal) { "<", "<=", ">", ">=" };
 
-    /// <summary>Base types that have no defined ordering — ordering operators
-    /// against a verified result of one of these types are rejected.</summary>
-    private static readonly HashSet<string> OrderlessBaseTypes =
-        new(System.StringComparer.Ordinal) { "Bytes" };
-
     /// <summary>
-    /// Analyze <paramref name="module"/>'s verify / conjecture rows, resolving
-    /// each verified function's success type to its base through
+    /// Analyze <paramref name="module"/>'s verify / proof / conjecture rows,
+    /// resolving each verified function's success type to its base through
     /// <paramref name="table"/> — the same symbol table the type checker and
     /// importer populate. Resolving through the table (rather than a bespoke
-    /// module-name→alias map) means an imported alias over Bytes is recognised
-    /// however it is referenced: bare (<c>Digest</c>), qualified by the import
-    /// alias (<c>Shared.Digest</c> from <c>import … as Shared</c>), or as an
-    /// alias-of-alias chain. The emitter's <c>BuildAliasBaseMap</c> resolves the
-    /// same imported aliases, so a row that would crash the emitter is the same
-    /// row this pass flags.
+    /// module-name→alias map) means an imported alias over an orderless type is
+    /// recognised however it is referenced: bare (<c>Digest</c>), qualified by
+    /// the import alias (<c>Shared.Digest</c> from <c>import … as Shared</c>),
+    /// or as an alias-of-alias chain. The emitter's <c>BuildAliasBaseMap</c>
+    /// resolves the same imported aliases, so a row that would crash the emitter
+    /// is the same row this pass flags.
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable table)
     {
@@ -52,10 +53,10 @@ public static class ComparisonOperatorAnalyzer
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
         {
             var successBase = ResolveBase(ExternContracts.GetSuccessType(fn).Name, table);
-            if (!OrderlessBaseTypes.Contains(successBase))
-                continue;
 
             foreach (var block in fn.VerifyBlocks)
+                CheckAssertions(block.Assertions, successBase, diagnostics);
+            foreach (var block in fn.ProofBlocks)
                 CheckAssertions(block.Assertions, successBase, diagnostics);
             foreach (var block in fn.ConjectureBlocks)
                 CheckAssertions(block.Assertions, successBase, diagnostics);
@@ -64,19 +65,34 @@ public static class ComparisonOperatorAnalyzer
         return diagnostics;
     }
 
+    /// <summary>
+    /// Whether the language leaves <paramref name="typeName"/> unordered.
+    /// <para>
+    /// The question goes to the table that owns it. A hard-coded orderless set
+    /// held one name, <c>Bytes</c>, so a <c>Boolean</c> and a <c>Uuid</c> row
+    /// went unread — the same defect the proof tier's ordering guard carried
+    /// (#908). The table DECLINES a name it does not govern (a shape, a list, a
+    /// type parameter) and every temporal name, so one fault keeps one cause and
+    /// this rule stays silent where another owns the answer.
+    /// </para>
+    /// </summary>
+    private static bool CarriesNoOrdering(string op, string typeName) =>
+        Binding.ExpressionTypes.ClassifyScalarArithmetic(op, typeName, typeName)
+            is { Governed: true, Result: null };
+
     private static void CheckAssertions(
         IReadOnlyList<VerifyAssertion> assertions, string typeName, List<Diagnostic> diagnostics)
     {
         foreach (var assertion in assertions)
         {
             var op = assertion.Expected.ComparisonOp;
-            if (!OrderingOperators.Contains(op))
+            if (!OrderingOperators.Contains(op) || !CarriesNoOrdering(op, typeName))
                 continue;
 
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UnsupportedComparisonOperator,
                 $"operator `{op}` is not defined on type `{typeName}` — it has no ordering, " +
-                $"so only `==` and `!=` (structural comparison) are allowed in a verify or conjecture row",
+                $"so only `==` and `!=` are allowed in a verify, proof or conjecture row",
                 DiagnosticSeverity.Error,
                 assertion.Location));
         }

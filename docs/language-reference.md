@@ -4569,7 +4569,9 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 
 `<`, `<=`, `>` and `>=` encode as the solver's ordering, which this tier states over the whole-number and `Real` sorts alone. An operand of any other sort — a `String`, a `DateTime`, a shape, an entity, a list or a map — carries no ordering here. The claim is then **refused**, and the reason names that type. Two operands whose sorts do not meet are refused as a mismatch naming both types.
 
-The refusal says what the TIER can state, not which types the language orders. A `String` ordering is a legal program (§3.1.2) this tier cannot express. A `Boolean`, a `Uuid` and a `Bytes` carry no ordering in the language at all, and TRULIC2117 rejects such a program before any obligation exists.
+The refusal says what the TIER can state, not which types the language orders. A `String` ordering is a legal program (§3.1.2) this tier cannot express. A `Boolean`, a `Uuid` and a `Bytes` carry no ordering in the language at all, and the language rejects such a program before any obligation exists. The rejection reads the same table on either route: TRULIC2117 for an ordering written as an expression, and TRULIC2055 for one written as a `verify`, `proof` or `conjecture` row. So the shape you write a claim in never changes whether the language accepts it.
+
+The two rules divide by who owns the answer. Where the language settles the ordering, it answers, and the answer is an error. Where the language settles nothing — a shape, an entity, a list, a map — no rule fires, and the tier's refusal is the only report the author gets.
 
 ### 6.9.3 Four-state outcome
 

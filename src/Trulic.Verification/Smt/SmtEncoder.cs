@@ -179,6 +179,14 @@ internal sealed class SmtEncoder : IDisposable
             return new DischargeResult(DischargeStatus.Refused, ex.Message,
                 VerificationFailureReason.DefectFreedomUnproven);
         }
+        catch (EncoderOrderingRefusalException ex)
+        {
+            // An ordering over a sort this tier cannot order (#908). A widenable
+            // can't-yet, so it carries `RefusedOperator`; the claim reaches no
+            // `==`, which is the only position `EqualityInexpressible` names.
+            return new DischargeResult(DischargeStatus.Refused, ex.Message,
+                VerificationFailureReason.RefusedOperator);
+        }
         catch (EncoderRefusalException ex)
         {
             // A deliberate decline, not a gap in the translator: the proof
@@ -1433,9 +1441,22 @@ internal class EncoderUnknownException : Exception
 /// the proof path catches it explicitly to report <c>Refused</c> with
 /// <c>EqualityInexpressible</c> instead of an encoder error.
 /// </summary>
-internal sealed class EncoderRefusalException : EncoderUnknownException
+internal class EncoderRefusalException : EncoderUnknownException
 {
     public EncoderRefusalException(string message) : base(message) { }
+}
+
+/// <summary>
+/// An ORDERING this tier cannot state (#908). Separate from its base so the
+/// refusal carries <c>RefusedOperator</c> — a widenable can't-yet — rather than
+/// <c>EqualityInexpressible</c>, whose contract in
+/// <c>docs/spec/verification-result.CHANGELOG.md</c> is an <c>==</c> position
+/// and nothing else. Discriminating by exception TYPE leaves every sibling
+/// refusal, <c>DateTime</c> arithmetic included, on the reason it already had.
+/// </summary>
+internal sealed class EncoderOrderingRefusalException : EncoderRefusalException
+{
+    public EncoderOrderingRefusalException(string message) : base(message) { }
 }
 
 /// <summary>

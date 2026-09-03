@@ -181,6 +181,98 @@ public class ComparisonOperatorAnalyzerTests
         Assert.Single(diags, d => d.Code == DiagnosticCodes.UnsupportedComparisonOperator);
     }
 
+    /// <summary>
+    /// A `proof` row carries the same ordering the rule already refuses in a
+    /// `verify` row. The rule read two block kinds and the language reads three,
+    /// so the same program was an error written one way and legal written the
+    /// other (#908).
+    /// </summary>
+    [Theory]
+    [InlineData("Boolean", "true")]
+    [InlineData("Uuid", "\"0195b7a0-0000-7000-8000-000000000000\"")]
+    [InlineData("Bytes", "Bytes.Empty")]
+    public void Flags_OrderingOperator_InAProofRow(string type, string literal)
+    {
+        var d = Analyze($$"""
+            module T
+
+            pure Keep(v: {{type}}): {{type}}
+              proof "ordering" forall (v: {{type}}) {
+                ({{literal}}) >= v
+              }
+            {
+              return v;
+            }
+            """);
+
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.UnsupportedComparisonOperator, hit.Code);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Contains(type, hit.Message, System.StringComparison.Ordinal);
+        Assert.True(hit.Location.Line > 0);
+    }
+
+    /// <summary>
+    /// The same widening on the two block kinds the rule already read. A
+    /// `Boolean` ordering was refused for a `Bytes` result and silent for a
+    /// `Boolean` one, because the orderless set was a hard-coded name.
+    /// </summary>
+    [Theory]
+    [InlineData("verify \"ordering\" {\n    (true) >= v\n  }")]
+    [InlineData("conjecture \"ordering\" forall (v: Boolean) {\n    (true) >= v\n  }")]
+    public void Flags_OrderingOperator_OnAScalarTheLanguageDoesNotOrder(string block)
+    {
+        var d = Analyze($$"""
+            module T
+
+            pure Keep(v: Boolean): Boolean
+              {{block}}
+            {
+              return v;
+            }
+            """);
+
+        Assert.Single(d, x => x.Code == DiagnosticCodes.UnsupportedComparisonOperator);
+    }
+
+    /// <summary>
+    /// Silence corpus. Each of these orders in this language or belongs to
+    /// another rule, so this one must stay quiet on all of them.
+    /// <para>
+    /// A `String` orders by §3.1.2. A `DateTime` and the timeline names are
+    /// <c>TemporalArithmeticAnalyzer</c>'s, and the table declines them so one
+    /// fault keeps one cause. A shape is not a governed scalar and no rule
+    /// answers for it yet, so the proof tier refuses it with a reason
+    /// (<c>UnorderableSortRefusalTests</c>).
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("String", "\"a\"", "")]
+    [InlineData("Integer", "5", "")]
+    [InlineData("Decimal", "1.5", "")]
+    [InlineData("DateTime", "\"2026-01-01T09:30\"", "")]
+    [InlineData("Instant", "\"2026-01-01T00:00:00Z\"", "")]
+    [InlineData("Box", "Box { N: 1 }", "shape Box { N: Integer }")]
+    public void Allows_OrderingOperator_WhereThisRuleIsNotTheOwner(
+        string type, string literal, string extra)
+    {
+        var d = Analyze($$"""
+            module T
+
+            {{extra}}
+
+            pure Keep(v: {{type}}): {{type}}
+              proof "ordering" forall (v: {{type}}) {
+                ({{literal}}) >= v
+              }
+            {
+              return v;
+            }
+            """);
+
+        Assert.Empty(d);
+    }
+
     [Fact]
     public void Flags_OrderingOperator_OnAliasImportedUnderModuleAlias()
     {

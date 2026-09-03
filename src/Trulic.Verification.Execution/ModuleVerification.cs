@@ -92,6 +92,17 @@ public enum VerificationFailureReason
     /// </summary>
     SolverIncomplete,
 
+    /// <summary>
+    /// The obligation reaches an operator this tier cannot state over the
+    /// operands it was given, so the outcome is <c>Refused</c> carrying this
+    /// reason. A widenable "can't-yet": the claim may be true and the encoder is
+    /// what is narrow. Covers a non-exact <c>Decimal</c> operation, a construct
+    /// the translator has no case for, and an ORDERING over a sort this tier
+    /// cannot order — a <c>String</c>, a <c>DateTime</c>, a shape, an entity, a
+    /// list or a map (#908). An ordering carries THIS reason and never
+    /// <see cref="EqualityInexpressible"/>, which names an <c>==</c> position
+    /// and nothing else.
+    /// </summary>
     RefusedOperator,
     CallDepthExceeded,
     EncoderError,

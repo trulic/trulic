@@ -26,6 +26,20 @@ When the shape changes:
 
 ## 0.3 — 2026-07 (current)
 
+### 2026-09 — An unstatable ordering carries `RefusedOperator` (#908)
+
+The proof tier refuses an ordering over a sort it cannot order. No property and
+no enum member changes, so `schemaVersion` does not move. What moves is which
+member such a row carries, and a consumer that routes on the reason reads it.
+
+- **`verificationFailureReason`** answers `RefusedOperator`, not
+  `EqualityInexpressible`, for `<`, `<=`, `>` and `>=` over a `String`, a
+  `DateTime`, a shape, an entity, a list or a map. The claim reaches no equality
+  position, and the `EqualityInexpressible` definition above is an `==` position
+  and nothing else, so the ordering case was never inside it. `RefusedOperator`
+  is the widenable "can't-yet" this is: the tier is narrow, and the claim may
+  hold.
+
 ### 2026-07 — Entity identity projection in the SMT tier (#367)
 
 The proof tier now expands `==` to the §3.7.5 declared equality of the operand

@@ -11,12 +11,13 @@ namespace Trulic.Verification.Tests.Smt;
 /// Which tier answers an ordering over a written type, and with which verdict
 /// (#908).
 /// <para>
-/// Two tiers refuse an ordering and they refuse different types.
-/// <c>ScalarArithmeticAnalyzer</c> owns the governed scalars the LANGUAGE
-/// leaves unordered, and TRULIC2117 is an error before any obligation exists.
-/// The proof tier owns the types it cannot ENCODE an ordering for, and its
-/// verdict is <c>Refused</c> — a warning, because the program can be correct
-/// and only the tier is narrow.
+/// Two tiers refuse an ordering and they refuse different types. The LANGUAGE
+/// rule owns the governed scalars it leaves unordered, and its answer is an
+/// error before any obligation exists: <c>ScalarArithmeticAnalyzer</c> reads an
+/// ordering written as an expression and <c>ComparisonOperatorAnalyzer</c> reads
+/// one written as a row, both from one table. The proof tier owns the types it
+/// cannot ENCODE an ordering for, and its verdict is <c>Refused</c> — a warning,
+/// because the program can be correct and only the tier is narrow.
 /// </para>
 /// <para>
 /// A <c>String</c> is the case that separates them. §3.1.2 gives a
@@ -24,17 +25,15 @@ namespace Trulic.Verification.Tests.Smt;
 /// name on the uninterpreted sort family, so the tier cannot state one. It
 /// belongs in the second row and it reported the first row's severity:
 /// <c>Unverified</c> with <c>EncoderError</c>, which fails the build on a
-/// correct program and blames arithmetic for a comparison that never asked for
+/// correct module and blames arithmetic for a comparison that never asked for
 /// it.
 /// </para>
 /// <para>
-/// The ROUTE is an axis because the two tiers do not read the same text. A
-/// <c>where</c> clause holds a <c>BinaryExpr</c>, which
-/// <c>ScalarArithmeticAnalyzer</c> reads; a row expectation holds a
-/// <c>ComparisonOp</c>, which it does not. So <c>Uuid</c> and <c>Boolean</c>
-/// carry a different answer per route, and the grid states both. <c>Bytes</c>
-/// belongs beside them and has no row here: no literal fills a <c>Bytes</c>
-/// slot, so the fixture cannot express the case.
+/// The ROUTE is an axis because correctness depended on it. A <c>where</c>
+/// clause holds a <c>BinaryExpr</c> and a row expectation holds a
+/// <c>ComparisonOp</c>, and only the first was read, so a <c>Uuid</c> ordering
+/// was an error written one way and a warning written the other. Both routes now
+/// answer from one table, and every row below carries ONE answer for both.
 /// </para>
 /// </summary>
 public class UnorderableSortRefusalTests : IDisposable
@@ -52,8 +51,9 @@ public class UnorderableSortRefusalTests : IDisposable
         RefusedByTheTier,
 
         /// <summary>
-        /// The language defines no ordering over the type, so TRULIC2117 rejects
-        /// the program and no obligation is ever built. An error.
+        /// The language defines no ordering over the type, so TRULIC2117 or
+        /// TRULIC2055 rejects the program and no obligation is ever built. An
+        /// error, on either route.
         /// </summary>
         RejectedByAnalysis,
     }
@@ -70,85 +70,116 @@ public class UnorderableSortRefusalTests : IDisposable
     }
 
     /// <summary>
-    /// One row per written type: the type, a literal that fills its slot, the
-    /// declaration it needs, the name a refusal over it prints, and the answer
-    /// each route gives it. <see cref="Answer.Discharges"/> is the clean cell;
-    /// every other cell names the tier that owns the refusal.
+    /// One written type, a literal that fills its slot, the declaration it
+    /// needs, the name a refusal over it prints, and the answer both routes give.
     /// <para>
-    /// The printed name is the ALIAS-COLLAPSED base type, and a generic name
+    /// <see cref="NamedAs"/> is the ALIAS-COLLAPSED base type, and a generic name
     /// loses its arguments on the way to a sort, so <c>Label</c> reads `String`
     /// and <c>List&lt;Integer&gt;</c> reads `List`. That is what every refusal in
-    /// this encoder prints, and this column states it rather than implying it.
+    /// this encoder prints, and this field states it rather than implying it.
     /// </para>
     /// </summary>
-    public static TheoryData<string, string, string, string, Answer, Answer> Types() => new()
-    {
-        // The language orders these and the tier encodes them as whole numbers.
-        { "Integer", "5", "", "Integer", Answer.Discharges, Answer.Discharges },
-        { "Date", "\"2026-01-01\"", "", "Date", Answer.Discharges, Answer.Discharges },
+    public sealed record Row(
+        string Type, string Literal, string Extra, string NamedAs, Answer Answer);
+
+    /// <summary>
+    /// The inventory this grid crosses with both routes.
+    /// <see cref="Answer.Discharges"/> is the clean cell; every other row names
+    /// the tier that owns the refusal.
+    /// <para>
+    /// One row per SORT FAMILY the encoder maps a name to, plus the cases that
+    /// separate the two tiers within a family. Every family is present: `Int`
+    /// (a number and the four timeline names), `Real`, `Bool`, the sequence sort,
+    /// and the uninterpreted sort in each of its shapes — an opaque scalar, an
+    /// alias over one, a shape, an entity and a map.
+    /// </para>
+    /// <para>
+    /// <c>Bytes</c> belongs beside <c>Uuid</c> and has no row: no literal fills a
+    /// <c>Bytes</c> slot, so this fixture cannot express it.
+    /// <c>ComparisonOperatorAnalyzerTests</c> carries the <c>Bytes</c> cells,
+    /// where an `extern` declaration gives the type its constructors.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<Row> Inventory { get; } =
+    [
+        // The language orders these and the tier encodes them as whole numbers
+        // or reals, so the claim discharges.
+        new("Integer", "5", "", "Integer", Answer.Discharges),
+        new("Decimal", "1.5", "", "Decimal", Answer.Discharges),
+        new("Date", "\"2026-01-01\"", "", "Date", Answer.Discharges),
+        new("Instant", "\"2026-01-01T00:00:00Z\"", "", "Instant", Answer.Discharges),
+        new("Duration", "\"PT1H\"", "", "Duration", Answer.Discharges),
+        new("Time", "\"09:30\"", "", "Time", Answer.Discharges),
 
         // The language orders a `String` (§3.1.2) and the tier cannot. #908.
-        { "String", "\"a\"", "", "String", Answer.RefusedByTheTier, Answer.RefusedByTheTier },
-        { "Label", "\"a\"", "type Label: String", "String", Answer.RefusedByTheTier, Answer.RefusedByTheTier },
+        new("String", "\"a\"", "", "String", Answer.RefusedByTheTier),
+        new("Label", "\"a\"", "type Label: String", "String", Answer.RefusedByTheTier),
 
         // #831 took `DateTime` off the Int sort. The one name the guard held
         // before it was stated as a property; it keeps its answer.
-        { "DateTime", "\"2026-01-01T09:30\"", "", "DateTime", Answer.RefusedByTheTier, Answer.RefusedByTheTier },
+        new("DateTime", "\"2026-01-01T09:30\"", "", "DateTime", Answer.RefusedByTheTier),
 
-        // An aggregate reaches one uninterpreted sort per name, and no analyzer
-        // answers for it, so the tier is the only tier that says anything.
-        { "Box", "Box { N: 1 }", "shape Box { N: Integer }", "Box", Answer.RefusedByTheTier, Answer.RefusedByTheTier },
-        { "List<Integer>", "[1]", "", "List", Answer.RefusedByTheTier, Answer.RefusedByTheTier },
+        // An aggregate reaches one uninterpreted sort per name. The language
+        // rule governs scalars only, so no analyzer answers for these and the
+        // tier is the only tier that says anything.
+        new("Box", "Box { N: 1 }", "shape Box { N: Integer }", "Box", Answer.RefusedByTheTier),
+        new("Cust", "Cust { Id: 1 }", "entity Cust(Id) { Id: Integer }", "Cust", Answer.RefusedByTheTier),
+        new("List<Integer>", "[1]", "", "List", Answer.RefusedByTheTier),
+        new("Map<String, Integer>", "Map<String, Integer> { \"a\": 1 }", "", "Map", Answer.RefusedByTheTier),
 
-        // The language gives an identifier and a truth value no order, and
-        // TRULIC2117 says so — but only where it reads, which is the `where`
-        // clause. The row route reaches the tier, and the tier answers for the
-        // sort rather than for the language.
-        { "Uuid", "\"0195b7a0-0000-7000-8000-000000000000\"", "", "Uuid", Answer.RefusedByTheTier, Answer.RejectedByAnalysis },
-        { "Boolean", "true", "", "Boolean", Answer.RefusedByTheTier, Answer.RejectedByAnalysis },
-    };
+        // The language gives an identifier and a truth value no order, and it
+        // says so on BOTH routes. Before #908 the row route reached the tier.
+        new("Uuid", "\"0195b7a0-0000-7000-8000-000000000000\"", "", "Uuid", Answer.RejectedByAnalysis),
+        new("Boolean", "true", "", "Boolean", Answer.RejectedByAnalysis),
+    ];
 
-    public static TheoryData<string, string, string, Answer, Route> Grid()
+    /// <summary>
+    /// The size of each family, asserted. With one answer per row, a new type
+    /// added to the inventory is absorbed by the theory and passes on its own;
+    /// only a count notices that the population moved.
+    /// </summary>
+    [Fact]
+    public void TheInventoryCoversEachAnswerAtTheStatedSize()
     {
-        var grid = new TheoryData<string, string, string, Answer, Route>();
-        foreach (var row in Types())
+        Assert.Equal(6, Inventory.Count(r => r.Answer == Answer.Discharges));
+        Assert.Equal(7, Inventory.Count(r => r.Answer == Answer.RefusedByTheTier));
+        Assert.Equal(2, Inventory.Count(r => r.Answer == Answer.RejectedByAnalysis));
+        Assert.Equal(15, Inventory.Count);
+    }
+
+    public static TheoryData<Row, Route> Grid()
+    {
+        var grid = new TheoryData<Row, Route>();
+        foreach (var row in Inventory)
         {
-            var type = (string)row[0];
-            var literal = (string)row[1];
-            var extra = (string)row[2];
-            grid.Add(type, literal, extra, (Answer)row[4], Route.RowExpectation);
-            grid.Add(type, literal, extra, (Answer)row[5], Route.WhereClause);
+            grid.Add(row, Route.RowExpectation);
+            grid.Add(row, Route.WhereClause);
         }
         return grid;
     }
 
     [Theory]
     [MemberData(nameof(Grid))]
-    public void AnOrderingOverAWrittenType_IsAnsweredByTheTierThatOwnsIt(
-        string type, string literal, string extra, Answer answer, Route route)
+    public void AnOrderingOverAWrittenType_IsAnsweredByTheTierThatOwnsIt(Row row, Route route)
     {
-        var run = Run(Module(type, literal, extra, route));
+        ArgumentNullException.ThrowIfNull(row);
+        var run = Run(Module(row, route));
 
-        if (answer == Answer.RejectedByAnalysis)
+        if (row.Answer == Answer.RejectedByAnalysis)
         {
             Assert.Contains(
                 run.Diagnostics,
-                d => d.Code == DiagnosticCodes.UndefinedScalarArithmetic
-                    && d.Severity == DiagnosticSeverity.Error);
+                d => d.Severity == DiagnosticSeverity.Error
+                    && (d.Code == DiagnosticCodes.UndefinedScalarArithmetic
+                        || d.Code == DiagnosticCodes.UnsupportedComparisonOperator));
             Assert.Empty(run.Results);
             return;
         }
 
-        // The fixture is a program `compile check` accepts, so the tier really
-        // is the tier that answers. The TRULIC3 band is the verdict this test
-        // asserts below, not an analysis error.
-        Assert.DoesNotContain(
-            run.Diagnostics,
-            d => d.Severity == DiagnosticSeverity.Error
-                && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal));
+        AssertAnalysisClean(run);
 
         var result = Single(run, "ordering");
-        if (answer == Answer.Discharges)
+        if (row.Answer == Answer.Discharges)
         {
             Assert.Equal(VerificationState.Verified, result.State);
             Assert.Null(result.Reason);
@@ -156,7 +187,7 @@ public class UnorderableSortRefusalTests : IDisposable
         }
 
         Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Equal(VerificationFailureReason.EqualityInexpressible, result.Reason);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
 
         // A refusal is a warning, so the build passes. The whole cost of the
         // wrong verdict was here: `Unverified` took the build down.
@@ -169,35 +200,28 @@ public class UnorderableSortRefusalTests : IDisposable
     /// ordering, so "expected arithmetic operand, got String" answers a question
     /// the program never put.
     /// <para>
-    /// The expected name comes from the theory row and the refused name from the
-    /// encoder, so the two sides of the comparison have different sources.
+    /// The expected name comes from the inventory row and the refused name from
+    /// the encoder, so the two sides of the comparison have different sources.
     /// </para>
     /// </summary>
     [Theory]
-    [MemberData(nameof(RefusedTypes))]
-    public void ARefusedOrdering_NamesTheTypeAndNotArithmetic(
-        string type, string literal, string extra, string namedAs, Route route)
+    [MemberData(nameof(RefusedGrid))]
+    public void ARefusedOrdering_NamesTheTypeAndNotArithmetic(Row row, Route route)
     {
-        var message = Single(Run(Module(type, literal, extra, route)), "ordering").Message!;
+        ArgumentNullException.ThrowIfNull(row);
+        var message = Single(Run(Module(row, route)), "ordering").Message!;
 
-        Assert.Contains($"`{namedAs}`", message, StringComparison.Ordinal);
+        Assert.Contains($"`{row.NamedAs}`", message, StringComparison.Ordinal);
         Assert.DoesNotContain("arithmetic", message, StringComparison.Ordinal);
     }
 
-    public static TheoryData<string, string, string, string, Route> RefusedTypes()
+    public static TheoryData<Row, Route> RefusedGrid()
     {
-        var refused = new TheoryData<string, string, string, string, Route>();
-        foreach (var row in Types())
+        var refused = new TheoryData<Row, Route>();
+        foreach (var row in Inventory.Where(r => r.Answer == Answer.RefusedByTheTier))
         {
-            foreach (var (answer, route) in new[]
-            {
-                ((Answer)row[4], Route.RowExpectation),
-                ((Answer)row[5], Route.WhereClause),
-            })
-            {
-                if (answer == Answer.RefusedByTheTier)
-                    refused.Add((string)row[0], (string)row[1], (string)row[2], (string)row[3], route);
-            }
+            refused.Add(row, Route.RowExpectation);
+            refused.Add(row, Route.WhereClause);
         }
         return refused;
     }
@@ -225,26 +249,39 @@ public class UnorderableSortRefusalTests : IDisposable
             }
             """);
 
+        AssertAnalysisClean(run);
+
         var result = Single(run, "ordering");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Contains("`String`", result.Message!, StringComparison.Ordinal);
         Assert.Contains("`Integer`", result.Message!, StringComparison.Ordinal);
     }
 
-    private static string Module(string type, string literal, string extra, Route route)
+    /// <summary>
+    /// The fixture is a program `compile check` accepts, so the tier really is
+    /// the tier that answers. The TRULIC3 band is the verdict the caller asserts,
+    /// not an analysis error.
+    /// </summary>
+    private static void AssertAnalysisClean(VerifyRun run) =>
+        Assert.DoesNotContain(
+            run.Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error
+                && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal));
+
+    private static string Module(Row row, Route route)
     {
         var proof = route == Route.RowExpectation
-            ? $"proof \"ordering\" forall (v: {type}) {{\n    (v) >= v\n  }}"
-            : $"proof \"ordering\" forall (v: {type}) where ((v) >= v) {{\n    (v) == v\n  }}";
+            ? $"proof \"ordering\" forall (v: {row.Type}) {{\n    (v) >= v\n  }}"
+            : $"proof \"ordering\" forall (v: {row.Type}) where ((v) >= v) {{\n    (v) == v\n  }}";
 
         return $$"""
             module Test.Ordering
 
-            {{extra}}
+            {{row.Extra}}
 
-            pure Keep(v: {{type}}): {{type}}
+            pure Keep(v: {{row.Type}}): {{row.Type}}
               verify "keeps its input" {
-                ({{literal}}) == {{literal}}
+                ({{row.Literal}}) == {{row.Literal}}
               }
               {{proof}}
             {
@@ -272,6 +309,7 @@ public class UnorderableSortRefusalTests : IDisposable
         Assert.True(matches.Count == 1,
             $"expected one result whose name carries '{entryFragment}':\n"
             + string.Join("\n", run.Diagnostics.Select(d => $"  {d.Code} {d.Message}"))
+            + "\n"
             + string.Join("\n", run.Results.Select(r => $"  {r.EntryName} = {r.State} ({r.Message})")));
         return matches[0];
     }
@@ -282,6 +320,7 @@ public class UnorderableSortRefusalTests : IDisposable
         {
             try { Directory.Delete(dir, recursive: true); }
             catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
         GC.SuppressFinalize(this);
     }

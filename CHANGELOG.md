@@ -289,16 +289,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a `where` clause — and asserts the verdict, the reason, and that the message
   names the author's type and never blames arithmetic.
 
-  **Which types the LANGUAGE orders is a separate rule with a separate owner.**
-  `ScalarArithmeticAnalyzer` answers it for the governed scalars, and TRULIC2117
-  rejects a `Boolean`, `Uuid` or `Bytes` ordering as an error before any
-  obligation exists. So the change moves no scalar the language leaves
-  unordered. It does move a shape, an entity, a list and a map, which no
-  analyzer answers for: such a proof reported `Unverified` and took the build
-  down, and it now reports `Refused` and warns. The refusal names the type and
-  the arithmetic message named none, so the verdict is quieter and the reason is
-  true. The loud answer for those belongs in an analyzer rule, beside
-  TRULIC2117.
+  **Which types the LANGUAGE orders is a separate rule with a separate owner,
+  and that rule now reads both routes.** An ordering states its operator in a
+  `BinaryExpr` when you write it as a `where` clause and in a row's comparison
+  operator when you write it as a row. `ScalarArithmeticAnalyzer` read the first
+  and `ComparisonOperatorAnalyzer` read the second, and the second held a
+  hard-coded orderless set of one name, `Bytes` — the same defect the encoder
+  carried. So `Uuid >= Uuid` was TRULIC2117 in a `where` clause and silent in a
+  row. Both rules now ask one table,
+  `ExpressionTypes.ClassifyScalarArithmetic`, and `ComparisonOperatorAnalyzer`
+  reads `proof` blocks beside `verify` and `conjecture` ones. A `Boolean`,
+  `Uuid` or `Bytes` ordering is an error on either route, in any of the three
+  block kinds. The shape you write a claim in no longer changes whether the
+  language accepts it.
+
+  **What the refusal does move is the types no rule answers for**: a shape, an
+  entity, a list and a map. Such a proof reported `Unverified` and took the
+  build down; it now reports `Refused` and warns. That is a severity the author
+  can configure and a reason that is true, in place of an error whose message
+  named no type. The reason is `RefusedOperator` — the widenable "can't-yet" —
+  and never `EqualityInexpressible`, whose contract in
+  `docs/spec/verification-result.CHANGELOG.md` is an `==` position and nothing
+  else. `DateTime` ordering moves to that reason with them; its verdict, its
+  severity and its message are unchanged.
 
 - **An `Option` arm's payload binding resolves** (#725). `Some(x)` parses to its
   own AST node rather than a call over `Some`, and the readers that answer "what
