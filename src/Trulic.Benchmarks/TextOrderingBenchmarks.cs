@@ -7,18 +7,24 @@ namespace Trulic.Benchmarks;
 /// The cost of ordering text by code point (#896, ADR-0032) against the host
 /// comparison it replaced.
 ///
-/// <para><c>TrulicOrdering.Compare</c> walks the two strings and decodes a
-/// code point per step, because netstandard2.0 carries no <c>Rune</c> and no
-/// <c>CommonPrefixLength</c>. <c>string.CompareOrdinal</c> is the vectorized
-/// host scan over UTF-16 code units, and it is the baseline here: it answers
-/// the same for every pair without a surrogate, so the ratio is the price of
-/// the unit change on the text an adopter actually holds.</para>
+/// <para><c>TrulicOrdering.Compare</c> walks the two strings over UTF-16 code
+/// UNITS and decodes a code point only where they differ, because
+/// netstandard2.0 carries no <c>Rune</c> and no <c>CommonPrefixLength</c>.
+/// <c>string.CompareOrdinal</c> is the vectorized host scan over the same
+/// units, and it is the baseline here: it answers the same for every pair
+/// without a surrogate, so the ratio is the price of the unit change on the
+/// text an adopter actually holds.</para>
+///
+/// <para>The baseline calls the host directly while the subject goes through
+/// the seam's generic dispatch (#944), so the ratio carries that dispatch as
+/// well as the scan. The early-difference rows measure the dispatch on its
+/// own, since neither side reads past the first character.</para>
 ///
 /// <para>Two shapes per length, because they cost differently. A pair that
 /// differs at the FIRST character stops immediately. A pair that shares its
 /// whole body and differs at the LAST character walks the length, which is the
-/// case the loop is slowest on. One astral pair measures the surrogate path.
-/// </para>
+/// case the loop is slowest on. The surrogate path is
+/// <see cref="AstralTextOrderingBenchmarks"/>, which takes no length.</para>
 /// </summary>
 [MemoryDiagnoser]
 [ShortRunJob]
@@ -33,12 +39,6 @@ public class TextOrderingBenchmarks
     private string _sharedPrefixRight = null!;
     private string _earlyDifferenceLeft = null!;
     private string _earlyDifferenceRight = null!;
-
-    /// <summary>U+1F600 against U+FFFF: the pair the two units order
-    /// differently, and the only one that reaches the surrogate branch.
-    /// </summary>
-    private const string AstralLeft = "😀";
-    private const string AstralRight = "￿";
 
     [GlobalSetup]
     public void Setup()
@@ -65,12 +65,4 @@ public class TextOrderingBenchmarks
     [Benchmark]
     public int CodePointOrder_EarlyDifference() =>
         TrulicOrdering.Compare(_earlyDifferenceLeft, _earlyDifferenceRight);
-
-    [Benchmark]
-    public int CompareOrdinal_AstralAgainstTheBmpTail() =>
-        string.CompareOrdinal(AstralLeft, AstralRight);
-
-    [Benchmark]
-    public int CodePointOrder_AstralAgainstTheBmpTail() =>
-        TrulicOrdering.Compare(AstralLeft, AstralRight);
 }

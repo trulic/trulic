@@ -31,7 +31,7 @@ public class TextCodePointOrderTests
     private const string Astral = "😀";
 
     /// <summary>U+FFFF, the top of the Basic Multilingual Plane.</summary>
-    private const string BmpTail = "￿";
+    private const string BmpTail = "\uFFFF";
 
     /// <summary>
     /// The strings every property below is stated over, one group per axis. A
@@ -43,19 +43,19 @@ public class TextCodePointOrderTests
         // separates an ordinal order from every linguistic one.
         "", "A", "B", "M", "a", "ab", "abc", "b",
         // Inside the BMP: below the surrogate block, and the tail above it.
-        "퟿", "", "�", BmpTail, "café",
+        "퟿", "\uE000", "�", BmpTail, "café",
         // Above the BMP: the first supplementary character, an emoji, the
         // emoji one code point above it — which SHARES its lead unit, so only
         // the trail separates the two — an emoji with a higher lead unit, and
         // the last code point Unicode defines.
-        "𐀀", Astral, "😁", "🤀", "􏿿",
+        "𐀀", Astral, "😁", "🤀", "\U0010FFFF",
         // Ill-formed UTF-16: a lead with no trail, a trail with no lead, and
         // the ends of both surrogate blocks.
         "\uD83D", "\uDE00", "\uD800", "\uDFFF",
         // A lone lead followed by more text, which is the case a scan that
         // decodes from the point of divergence rather than from the start of
         // the string gets wrong.
-        "\uD83DA", "\uD83D￿", "\uD83D😀",
+        "\uD83DA", "\uD83D\uFFFF", "\uD83D" + Astral,
         // Mixtures, so a difference can fall after a shared prefix — including
         // one that falls on the trail unit of a pair the prefix opened.
         "a" + Astral, "a" + BmpTail, Astral + "b", BmpTail + "b", Astral + "\uD83D",
@@ -89,9 +89,21 @@ public class TextCodePointOrderTests
         // someone thought of. This one is DERIVED: every string of at most
         // three UTF-16 units over the alphabet that decides the question — a
         // plain character, two lead surrogates, a trail surrogate, and the BMP
-        // tail a surrogate sorts under by code unit. Every way a pair can open,
+        // tail a surrogate sorts under by code unit. Two DIFFERENT leads,
+        // because with one lead no pair could ever differ in its lead unit.
+        //
+        // Within three units this is exhaustive: every way a pair can open,
         // close or abandon a surrogate pair, and every way a difference can
-        // fall on a lead or on a trail, is somewhere in this cross.
+        // fall on a lead or on a trail. Past three units it is not, and the
+        // limits are worth naming rather than claiming away — a difference
+        // falling after a shared surrogate PAIR plus a following pair is
+        // outside the cross, as is any combining sequence (NFC is a boundary
+        // concern, not this function's). Those cases run the shared-prefix
+        // scan and reach the same decode, and the review of #948 crossed
+        // 21.9M pairs of length <= 4 over an eight-unit alphabet — adding
+        // DBFF and DFFF, the two surrogate-block ends — with no mismatch. So
+        // three units is where the population stops paying for itself, not
+        // where the argument stops.
         var sequences = UnitSequences(maxLength: 3);
         var wrong = new List<string>();
         foreach (var left in sequences)
@@ -206,8 +218,14 @@ public class TextCodePointOrderTests
         Assert.True(wrong.Count == 0,
             "The order left CompareOrdinal on text that carries no surrogate:\n"
             + string.Join("\n", wrong));
-        // Without this the sweep above can read an empty population and pass.
-        Assert.Equal(225, pairs);
+        // Two guards, because one is not enough. The SHAPE catches a loop
+        // that skipped part of the population, and survives a new corpus
+        // entry. The FLOOR catches the predicate itself going wrong, which
+        // the shape cannot: if NoSurrogate returned false for everything,
+        // both sides would read zero and agree.
+        var noSurrogate = Corpus.Count(NoSurrogate);
+        Assert.Equal(noSurrogate * noSurrogate, pairs);
+        Assert.True(noSurrogate >= 15, $"only {noSurrogate} surrogate-free entries");
     }
 
     [Fact]
@@ -236,7 +254,10 @@ public class TextCodePointOrderTests
         Assert.True(wrong.Count == 0,
             "A supplementary character did not sort above BMP text:\n"
             + string.Join("\n", wrong));
-        Assert.Equal(70, checkedPairs);
+        var astralCount = Corpus.Count(IsOneAstralCharacter);
+        Assert.Equal(astralCount * bmp.Count, checkedPairs);
+        Assert.True(astralCount >= 5, $"only {astralCount} astral entries");
+        Assert.True(bmp.Count >= 14, $"only {bmp.Count} non-empty BMP entries");
     }
 
     [Fact]
@@ -250,7 +271,7 @@ public class TextCodePointOrderTests
         Assert.True(TrulicOrdering.Compare("\uDE00", BmpTail) < 0);
         Assert.True(TrulicOrdering.Compare("\uD83D", Astral) < 0);
         Assert.True(TrulicOrdering.Compare("퟿", "\uD800") < 0);
-        Assert.True(TrulicOrdering.Compare("\uDFFF", "") < 0);
+        Assert.True(TrulicOrdering.Compare("\uDFFF", "\uE000") < 0);
         Assert.True(TrulicOrdering.Compare("\uD800", "\uDFFF") < 0);
 
         // A lone lead and a well-formed pair that share that lead unit. The
@@ -258,7 +279,7 @@ public class TextCodePointOrderTests
         // it, so the answer cannot come from the units at the point of
         // divergence: there the trail DE00 stands against FFFF, which says the
         // opposite.
-        Assert.True(TrulicOrdering.Compare("\uD83D￿", Astral) < 0);
+        Assert.True(TrulicOrdering.Compare("\uD83D\uFFFF", Astral) < 0);
         Assert.True(TrulicOrdering.Compare("\uD83DA", Astral) < 0);
     }
 
@@ -288,7 +309,8 @@ public class TextCodePointOrderTests
                 CodePoints(text));
         }
 
-        Assert.Equal(23, wellFormed);
+        Assert.Equal(Corpus.Count(IsWellFormed), wellFormed);
+        Assert.True(wellFormed >= 23, $"only {wellFormed} well-formed entries");
     }
 
     // -----------------------------------------------------------------------
@@ -301,7 +323,7 @@ public class TextCodePointOrderTests
     /// </summary>
     private static List<string> UnitSequences(int maxLength)
     {
-        char[] alphabet = ['A', '\uD83D', '\uD83E', '\uDE00', '￿'];
+        char[] alphabet = ['A', '\uD83D', '\uD83E', '\uDE00', '\uFFFF'];
         var sequences = new List<string> { "" };
         var frontier = new List<string> { "" };
         for (var length = 1; length <= maxLength; length++)
@@ -363,7 +385,7 @@ public class TextCodePointOrderTests
     private static string Show(string text) =>
         text.Length == 0
             ? "\"\""
-            : "\"" + string.Concat(text.Select(c => c is >= ' ' and < ''
+            : "\"" + string.Concat(text.Select(c => c is >= ' ' and < '\u007F'
                 ? c.ToString()
                 : "\\u" + ((int)c).ToString("X4", CultureInfo.InvariantCulture)))
                 + "\"";
