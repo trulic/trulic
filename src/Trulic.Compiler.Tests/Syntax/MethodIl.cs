@@ -43,6 +43,29 @@ internal static class MethodIl
     }
 
     /// <summary>
+    /// The string literals <paramref name="method"/> writes — its <c>ldstr</c>
+    /// operands, resolved against its own module. A gate over EMITTED TEXT
+    /// reads these: an emitter writes C# as literals in its own body, and an
+    /// interpolation splits into one literal per constant run.
+    /// </summary>
+    public static IEnumerable<string> Strings(MethodBase method)
+    {
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { yield break; }
+        if (il.Length == 0) yield break;
+
+        foreach (var (opcode, operand) in Walk(il))
+        {
+            if (opcode != OpCodes.Ldstr) continue;
+            string? text;
+            try { text = method.Module.ResolveString(operand); }
+            catch (ArgumentException) { continue; }
+            if (text is not null) yield return text;
+        }
+    }
+
+    /// <summary>
     /// Every method a type declares, including the compiler-generated nested
     /// types that hold iterator state machines and lambda display classes — the
     /// body of a <c>Select(a =&gt; …)</c> lives there, not in the stub.

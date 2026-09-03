@@ -33,7 +33,7 @@ public readonly record struct Flag(
     public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
 
     public int CompareTo(Flag other) => 
-        Comparer<bool>.Default.Compare(Value, other.Value);
+        global::Trulic.Runtime.TrulicOrdering.Compare<bool>(Value, other.Value);
 
     public static bool operator >(Flag left, Flag right) => left.CompareTo(right) > 0;
     public static bool operator <(Flag left, Flag right) => left.CompareTo(right) < 0;

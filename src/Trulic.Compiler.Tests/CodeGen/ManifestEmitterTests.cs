@@ -169,8 +169,9 @@ public class ManifestEmitterTests
             }
             """);
 
-        Assert.Contains("Comparer<decimal>.Default.Compare", code);
-        Assert.Contains("<= 0", code);
+        Assert.Contains(
+            "global::Trulic.Runtime.TrulicOrdering.Compare<decimal>((decimal)(__actual), (decimal)(__expected)) <= 0",
+            code);
         // The ordering operator must not fall back to the equality path.
         Assert.DoesNotContain(
             "EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected))",

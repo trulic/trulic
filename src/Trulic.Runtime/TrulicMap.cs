@@ -10,14 +10,11 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
     // #431: an ImmutableDictionary (hash-bucket order, per-process-randomized for
     // String keys) makes iteration and ToString nondeterministic across
     // processes/platforms, colliding with Trulic's determinism guarantee. A sorted
-    // store gives a stable key order independent of insertion or hash. String
-    // keys sort by Ordinal (not the culture-sensitive Comparer<string>.Default),
-    // so order is identical on every locale. Non-comparable key types are
-    // unsupported by design — deterministic iteration requires an ordering.
-    private static readonly IComparer<TKey> KeyComparer =
-        typeof(TKey) == typeof(string)
-            ? (IComparer<TKey>)(object)StringComparer.Ordinal
-            : Comparer<TKey>.Default;
+    // store gives a stable key order independent of insertion or hash, and
+    // TrulicOrdering gives that order without a culture. Non-comparable key
+    // types are unsupported by design — deterministic iteration requires an
+    // ordering.
+    private static readonly IComparer<TKey> KeyComparer = TrulicOrdering.ComparerOf<TKey>();
 
     private static readonly ImmutableSortedDictionary<TKey, TValue> EmptyItems =
         ImmutableSortedDictionary<TKey, TValue>.Empty.WithComparers(KeyComparer);

@@ -52,7 +52,7 @@ public readonly record struct PositivePoint(
     public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
 
     public int CompareTo(PositivePoint other) => 
-        Comparer<Point>.Default.Compare(Value, other.Value);
+        global::Trulic.Runtime.TrulicOrdering.Compare<Point>(Value, other.Value);
 
     public static bool operator >(PositivePoint left, PositivePoint right) => left.CompareTo(right) > 0;
     public static bool operator <(PositivePoint left, PositivePoint right) => left.CompareTo(right) < 0;
