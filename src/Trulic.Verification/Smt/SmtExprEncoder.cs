@@ -596,10 +596,17 @@ internal sealed class SmtExprEncoder
     /// <summary>
     /// The refusal for a comparison this tier declines, typed by what the
     /// operator ASKED for. An ordering carries its own exception so the outcome
-    /// reports <c>RefusedOperator</c>, and every exit of the ordering path uses
-    /// this — the guard, the mismatched pair, and the timeline disagreement
-    /// above — because a reason a consumer routes on cannot hold on one exit and
-    /// not the others (#908).
+    /// reports <c>RefusedOperator</c>.
+    /// <para>
+    /// The timeline exit above is this one's caller. The other two exits of the
+    /// ordering path raise the ordering exception directly, because each already
+    /// knows the operator is an ordering: the guard is only reached from a
+    /// comparison, and <see cref="MismatchedOrderingSorts"/> is the ordering
+    /// site's own entry. All three carry one reason, which is the property that
+    /// matters — a reason a consumer routes on cannot hold on one exit and not
+    /// the others (#908) — and `EveryOrderingRefusal_CarriesTheOrderingReason`
+    /// holds it.
+    /// </para>
     /// </summary>
     internal static EncoderRefusalException Decline(string op, string message) =>
         IsOrdering(op)
@@ -943,8 +950,8 @@ internal sealed class SmtExprEncoder
         // one arithmetic side fails `SortsMeet` and left as a mismatch above, so
         // reaching here means the two share one sort that carries no ordering.
         throw new EncoderOrderingRefusalException(
-            $"`{DescribeSort(left)}` carries no ordering in this "
-            + $"tier, so `{op}` over it cannot be stated");
+            $"this tier cannot state `{op}` over a `{DescribeSort(left)}`: the sort it "
+            + "encodes carries no ordering");
     }
 
     /// <summary>

@@ -68,6 +68,17 @@ internal static class ExpressionTypes
             // replacement TRULIC2106 points at.
             case MemberAccessExpr { MemberName: "text" }:
                 return Synthesised("String", analysis);
+            // `Bytes.Empty` is a total compile-time constructor written as a
+            // VALUE, so it parses as a bare qualified name rather than a call
+            // and the intrinsic-call table below never sees it. Nothing typed
+            // it, so every rule that reads an operand PAIR declined a
+            // comparison against it and the emitter's own refusal — the throw
+            // its comment calls unreachable — was the only answer left (#404,
+            // #908). `BytesConstructorAnalyzer` owns the surface; `Empty` is
+            // its one value spelling.
+            case QualifiedIdentifierExpr { Parts: ["Bytes", "Empty"] } bytesEmpty
+                when !scope.ContainsKey("Bytes"):
+                return NoCompetingCallee(bytesEmpty, "Bytes", analysis);
             case MemberAccessExpr m:
             {
                 var objType = ResolveDeclaredType(m.Object, scope, analysis);

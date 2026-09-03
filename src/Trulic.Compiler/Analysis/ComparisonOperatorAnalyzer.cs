@@ -58,11 +58,15 @@ public static class ComparisonOperatorAnalyzer
             var success = ExternContracts.GetSuccessType(fn).Name;
 
             foreach (var block in fn.VerifyBlocks)
-                CheckRows(block.Assertions, Scope(success, [], fn), analysis, diagnostics);
+                CheckRows(block.Assertions, Scope(success, [], fn, null), analysis, diagnostics);
             foreach (var block in fn.ProofBlocks)
-                CheckRows(block.Assertions, Scope(success, block.Bindings, fn), analysis, diagnostics);
+                CheckRows(
+                    block.Assertions, Scope(success, block.Bindings, fn, ClaimKind.Proof),
+                    analysis, diagnostics);
             foreach (var block in fn.ConjectureBlocks)
-                CheckRows(block.Assertions, Scope(success, block.Bindings, fn), analysis, diagnostics);
+                CheckRows(
+                    block.Assertions, Scope(success, block.Bindings, fn, ClaimKind.Conjecture),
+                    analysis, diagnostics);
         }
 
         return diagnostics;
@@ -115,25 +119,24 @@ public static class ComparisonOperatorAnalyzer
         new IdentifierExpr(SubjectBinding, assertion.Location);
 
     /// <summary>
-    /// The scope a row's comparison is typed in: its subject, plus the row's own
-    /// binders. A <c>forall</c> names the values its rows compare, so without
-    /// them a comparand that is a binding types to nothing and the owners
-    /// decline. A binding with no written type takes the type of the parameter
-    /// it names, which is where the `where` twin reads it from too.
+    /// The scope a row's comparison is typed in: its subject, over the scope the
+    /// claim itself binds.
+    /// <para>
+    /// <see cref="ExpressionRootEnumerator.ClaimScope"/> owns the second half
+    /// and this rule must not restate it — a copy that seeded only the
+    /// <c>forall</c> bindings could not type a row whose comparand is an
+    /// unquantified parameter, which a `proof` sees and its `where` twin reads
+    /// (#908). A <c>verify</c> block quantifies nothing and binds nothing, so
+    /// its rows carry the subject alone.
+    /// </para>
     /// </summary>
     private static Dictionary<string, string> Scope(
-        string success, IReadOnlyList<ForallBinding> bindings, FunctionDecl fn)
+        string success, IReadOnlyList<ForallBinding> bindings, FunctionDecl fn, ClaimKind? kind)
     {
-        var scope = new Dictionary<string, string>(System.StringComparer.Ordinal)
-        {
-            [SubjectBinding] = success,
-        };
-        foreach (var binding in bindings)
-        {
-            var written = binding.Type?.Name
-                ?? fn.Params.FirstOrDefault(p => p.Name == binding.Name)?.Type.Name;
-            if (written is not null) scope[binding.Name] = written;
-        }
+        var scope = kind is { } claim
+            ? ExpressionRootEnumerator.ClaimScope(bindings, fn, claim).Scope
+            : new Dictionary<string, string>(System.StringComparer.Ordinal);
+        scope[SubjectBinding] = success;
         return scope;
     }
 

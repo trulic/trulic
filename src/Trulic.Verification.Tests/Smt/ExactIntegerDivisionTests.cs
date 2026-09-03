@@ -120,8 +120,10 @@ public class ExactIntegerDivisionTests : IDisposable
     /// operand" for it. It reached none of that only because the refusal
     /// predicate for a <c>rounded</c> division runs first, and the equality rule
     /// already refuses the same shape (<c>(1.0) == 1.0 || (1.0) == 2.0</c> is
-    /// TRULIC2116). The claim each row means is a bound, so each states it in a
-    /// <c>where</c> guard, where the text is an ordinary expression (#908).
+    /// TRULIC2116), and it is TRULIC2117 now that a row is read by the rule that
+    /// owns the pair. Each row drops the second disjunct and keeps the guard it
+    /// already had: `n >= 0 &amp;&amp; n &lt;= 1000` is where the bound is
+    /// stated, and the row now says one thing about the quotient (#908).
     /// </para>
     /// </summary>
     [Theory]

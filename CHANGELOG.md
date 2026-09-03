@@ -301,8 +301,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   `ComparisonOperatorAnalyzer` raises no diagnostic of its own now. It builds
   the comparison a row states — the subject applied to the row's inputs
-  (ADR-0012), against the row's expected value, in the row's `forall` scope —
-  and hands it to both owners. A row and its `where` twin therefore report the
+  (ADR-0012), against the row's expected value, in the scope
+  `ExpressionRootEnumerator.ClaimScope` gives the claim — and hands it to both
+  owners. The scope comes from that owner rather than a copy, so a row whose
+  comparand is a parameter the `forall` does not quantify reads as its `where`
+  twin reads: a `proof` sees its function's parameters.
+
+  **The binder types `Bytes.Empty`.** It is a total compile-time constructor
+  written as a VALUE, so it parses as a bare qualified name and the
+  intrinsic-call table never saw it. Nothing typed it, so every rule that reads
+  an operand PAIR declined a comparison against it, on either spelling, and the
+  emitter's own refusal — the throw whose comment calls itself unreachable — was
+  the only answer left. A row and its `where` twin therefore report the
   same code and the same message: **TRULIC2117** over a governed scalar pair,
   **TRULIC2107** over a temporal one. `CalendarDuration >= CalendarDuration` is
   an error on both, and so is `s >= 5` over a `String`, whichever way it is
@@ -312,6 +322,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of a question the two tables already answer, and a code stops existing when
   the second answer does. The number stays spare and is never reused; the
   diagnostic table and its snapshot are regenerated.
+
+  **Three consequences of a row meaning what its `where` form means.** A row
+  over a `Boolean`, `Uuid`, `Bytes` or `CalendarDuration` moves from an
+  `Unverified` verdict, whose severity `trulic.json` can lower, to a
+  non-overridable TRULIC2117 or TRULIC2107. That is the same answer the `where`
+  spelling always gave, and it is the point: the language does not change its
+  mind about a claim because of how the claim is written. A compound row such
+  as `(n) >= 0.0 || (n) <= 0.0` becomes TRULIC2117 for the same reason, matching
+  what the equality rule already said about `(1.0) == 1.0 || (1.0) == 2.0`.
+
+  The one place the two spellings still differ is the subject. A row's subject
+  takes the type its DECLARATION gives; a `where` clause calls the function and
+  reads the callee's return type, which is not the success type for an `extern`
+  or a `rejects`-bearing function. So a row over one of those is answered where
+  its `where` twin is not — the row is the more complete reading, and #404's
+  founding case is a `Bytes` ordering on an extern.
 
   **What the refusal does move is the types no rule answers for**: a shape, an
   entity, a list and a map. Such a proof reported `Unverified` and took the

@@ -286,6 +286,10 @@ public class ComparisonOperatorAnalyzerTests
     [InlineData("String", "\"a\"", "n")]
     [InlineData("Integer", "1", "n")]
     [InlineData("Duration", "\"PT1H\"", "n")]
+    // A member-access comparand. `Bytes.Empty` is a value spelling, not a call,
+    // and it was the shape no cell had: every `Bytes` cell wrote
+    // `Bytes.FromHex("…")`, which types because it is a call (#404, #908).
+    [InlineData("Bytes", "Bytes.FromHex(\"00ff\")", "Bytes.Empty")]
     public void ARowAndItsWhereTwin_ReportTheSameDiagnostics(
         string type, string literal, string expected)
     {
@@ -308,6 +312,7 @@ public class ComparisonOperatorAnalyzerTests
     [InlineData("Duration", "\"PT1H\"", "\"180.00:00:00\"", null)]
     [InlineData("Integer", "1", "5", null)]
     [InlineData("Integer", "1", "n", null)]
+    [InlineData("Bytes", "Bytes.FromHex(\"00ff\")", "Bytes.Empty", "TRULIC2117")]
     public void ARowReportsTheCodeItsOwnerRaises(
         string type, string literal, string expected, string? code)
     {
@@ -320,6 +325,43 @@ public class ComparisonOperatorAnalyzerTests
         }
 
         Assert.Contains(row, d => d.Code == code && d.Severity == DiagnosticSeverity.Error);
+    }
+
+    /// <summary>
+    /// A `proof` sees its function's parameters whether or not the `forall`
+    /// quantifies them, so a row whose comparand is an unquantified parameter
+    /// states the same claim its `where` twin does. The rule kept its own copy
+    /// of that scope and seeded only the bindings, so the row went silent
+    /// (probe 839's failure mode, #908).
+    /// </summary>
+    [Fact]
+    public void ARowWhoseComparandIsAnUnquantifiedParameter_ReadsLikeItsTwin()
+    {
+        const string module = """
+            module T
+
+            pure Keep(v: String, n: Integer): String
+              verify "keeps its input" {
+                ("a", 1) == "a"
+              }
+              proof "ordering" forall (v: String) {
+                (v, n) >= n
+              }
+            {
+              return v;
+            }
+            """;
+
+        var row = Diagnose(module);
+        var where = Diagnose(module.Replace(
+            "proof \"ordering\" forall (v: String) {\n    (v, n) >= n\n  }",
+            "proof \"ordering\" forall (v: String) where (Keep(v, n) >= n) {\n    (v, n) == v\n  }",
+            System.StringComparison.Ordinal));
+
+        Assert.Contains(row, d => d.Code == "TRULIC2117" && d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(
+            where.Select(d => (d.Code, d.Message, d.Severity)).ToList(),
+            row.Select(d => (d.Code, d.Message, d.Severity)).ToList());
     }
 
     private static string Row(string type, string expected) =>

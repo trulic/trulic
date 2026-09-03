@@ -469,6 +469,10 @@ public sealed class SemanticAnalyzer
         // rules that own the operator tables never see it. This phase lowers
         // each row to the comparison it states and hands that to them, so a row
         // and its `where` twin report one diagnostic. It raises none of its own.
+        //
+        // It builds a second `ModuleAnalysis` for the module, which phase 20
+        // builds again. That is the cost of the lowering having to resolve
+        // names, and it is one build per module, not per row.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 ComparisonOperatorAnalyzer.Analyze(module, rewrittenModules));

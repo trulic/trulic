@@ -909,7 +909,7 @@ public class ProofRowTypeTests : IDisposable
 
         var result = Single(run, "a_datetime_is_at_or_above_itself");
         Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Contains("carries no ordering in this tier", result.Message!, StringComparison.Ordinal);
+        Assert.Contains("cannot state `>=` over a `DateTime`", result.Message!, StringComparison.Ordinal);
         Assert.DoesNotContain("common sort", result.Message!, StringComparison.Ordinal);
     }
 
@@ -985,7 +985,7 @@ public class ProofRowTypeTests : IDisposable
 
         var result = Single(run, "the_kept_datetime_is_at_or_above_itself");
         Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Contains("carries no ordering in this tier", result.Message!, StringComparison.Ordinal);
+        Assert.Contains("cannot state `>=` over a `DateTime`", result.Message!, StringComparison.Ordinal);
     }
 
     /// <summary>
