@@ -215,7 +215,7 @@ dotnet run --project src/Trulic.Cli -c Release --no-build -- compile verify --in
 
 ## How Trulic is built
 
-Trulic is written with AI coding agents, directed and reviewed by one maintainer, with adversarial review rounds run by other agents. Nothing merges on the strength of who wrote it. Every change passes the same gates in CI:
+Trulic is built with AI coding agents under human direction and review, including adversarial review rounds run by other agents. Nothing merges on the strength of who wrote it. Every change passes the same gates in CI:
 
 - Unit, end-to-end, language server, and CLI test suites, with a crash-dump gate so an aborted test host cannot read as a pass.
 - Every example, standard library module, and documentation snippet is parsed, analysed, emitted to C#, and compiled by Roslyn.
