@@ -19,9 +19,12 @@ request or re-request a review; the coordinator requests all reviews and
 merges after its own preflight. You cannot watch the PR between turns:
 do the work available now, report back, and STOP; the coordinator
 resumes you when reviews or CI land. Read the repo's conventions
-(CLAUDE.md / AGENTS.md) before coding, and issue #<N> in full, plus
-every grouped issue (#<M>, …): confirm and disposition each one, not
-just the first.
+(CLAUDE.md / AGENTS.md) before coding, and issue #<N> in full, body and
+EVERY comment (a comment can supersede the body; the read command is in
+`docs/agents/issue-tracker.md`), plus every grouped issue (#<M>, …):
+confirm and disposition each one, not just the first. <When the item has
+a parent:> Its parent is umbrella #<U>; read its body for the order this
+item holds and the "Done means" your change contributes to.
 
 Branch off <base-branch> pinned at <SHA> as `<branch>`. FIRST verify
 `git log --oneline -1` shows <SHA>; if not, `git fetch origin <base-branch>
@@ -35,6 +38,12 @@ Review sources for your PR: Copilot, `@codex`, the auto-reviewer, plus
 <NUMBER every requirement and sub-bug (P1, P2, …); the report contract
 below is keyed to these numbers. Confirm each against the code; some may
 already be fixed.>
+
+## Decided at intake
+<Every owner answer this item depends on, verbatim, or "none". These
+were grilled before you were spawned: build on them, and report a
+comment or finding that contradicts one as a FORK, never as a reason to
+reopen it yourself.>
 
 ## Method (strict)
 1. TEST-FIRST: write a failing test that reproduces each behavior BEFORE
@@ -159,11 +168,17 @@ change.
 ```
 # <plan name>, driving to merged
 RUN STARTED: <ISO timestamp>. Base: main@<SHA>.
-User-set: <N> builders in parallel; review agents per PR = <picks>.
+User-set: <N> builders in parallel; review agents per PR = <picks>;
+models: coordinator <session model, confirmed at intake>, subagents opus
+(RCA and a grill-briefing persona panel: fable).
 Umbrella issue: #<N> | none (owner-created only; the run never files one).
+  done means: <the umbrella's "Done means" verbatim; checked at completion>
+READ AT INTAKE: <#<N> (<C> comments), …: every issue in the plan and every
+  issue those cite. A number missing here was not read.>
 Gate: builder drives rounds per references/gate.md IN DRAFT → self-check →
 publish → CI ONLY; coordinator requests reviews and merges only via
-PREFLIGHT (reviews@publish-head / commitments / platform) → squash-merge.
+PREFLIGHT (reviews@publish-head / commitments / docs / mutation catalog /
+platform) → squash-merge.
 A guarantee finding outranks a standards one. Flake <SIG> = re-trigger.
 Queue (beyond cap): #<...>.
 
@@ -173,6 +188,11 @@ grill or at hand-off; an unanswered question must never age out of
 scrollback):
   BLOCKING: <item / fork, recommendation, since <timestamp>>
   BATCHED: <finding, from PR #<P> round <R>, recommendation>
+
+DECIDED (grilled at intake, then at each later fork; the owner's answers
+verbatim, the only copy that survives compaction; every dependent brief
+carries its entry):
+  <#item or question> → <answer, <date>>
 
 RECONCILE (every fire follows this):
  1. Poll each tracked open PR, minimal fields: review states, check
@@ -184,8 +204,8 @@ RECONCILE (every fire follows this):
  3. Builder reported publish → poll checks: red → resume it; green →
     PREFLIGHT → squash-merge + retro to chat + `retro:` line here.
  4. A reported owner fork → grill the owner (never decide it, never park
-    it as an issue comment); update BLOCKED-ON-OWNER; resume the builder
-    with the answer. A scope tripwire → decide split /
+    it as an issue comment); update BLOCKED-ON-OWNER; record the answer
+    under DECIDED; resume the builder with it. A scope tripwire → decide split /
     continue-stated-out-loud / park; a drop of promised scope goes to
     the owner.
  5. A builder silent past its horizon → nudge it; dead → successor
@@ -197,8 +217,9 @@ RECONCILE (every fire follows this):
     state (queue, picks, holds, blocked decisions). A silent stall
     strands green PRs.
  9. ALL merged, nothing unanswered → plan retro from the `retro:` lines
-    (skip if a one-PR run) → hand-off tail to the USER → let the wakeup
-    chain end.
+    (skip if a one-PR run) → an umbrella's "done means" checked clause by
+    clause against the merged tree → hand-off tail to the USER, closing
+    the umbrella included → let the wakeup chain end.
 10. Nothing changed → re-arm silently.
 Report each fire as ONE headline.
 

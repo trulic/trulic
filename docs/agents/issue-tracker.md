@@ -5,7 +5,7 @@ Issues and specs for this repo live as GitHub issues in `trulic/trulic`. Use the
 ## Conventions
 
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
-- **Read an issue**: `gh issue view <number> --comments`, filtering comments by `jq` and also fetching labels.
+- **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`. Read the comments, all of them: a comment can supersede the body (#896 says so in its own first line). `gh issue view --comments` prints a Projects (classic) deprecation error and nothing else. The type is not a `gh issue view` field; read it with `gh api repos/trulic/trulic/issues/<number> --jq .type.name`.
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
@@ -13,9 +13,18 @@ Issues and specs for this repo live as GitHub issues in `trulic/trulic`. Use the
 
 ## Issue types
 
-Every issue gets a GitHub **issue type** — `Bug`, `Feature`, `Task`, or `Decision` — set on the issue's type field, not as a label. The type carries the *kind*; triage labels carry only *workflow state* (see [`triage-labels.md`](triage-labels.md)); the remaining labels carry orthogonal axes (`area: *`, `large`, `deferred`/`post-1.0`, `breaking-change`).
+Every issue gets a GitHub **issue type** — `Bug`, `Feature`, `Task`, `Decision`, or `Umbrella` — set on the issue's type field, not as a label. The type carries the *kind*; triage labels carry only *workflow state* (see [`triage-labels.md`](triage-labels.md)); the remaining labels carry orthogonal axes (`area: *`, `large`, `deferred`/`post-1.0`, `breaking-change`).
 
 Use `Decision` when the blocker is a call only a human can make, and re-type it to `Bug`/`Feature`/`Task` once decided.
+
+### Umbrella issues
+
+An `Umbrella` is the parent of a set of GitHub sub-issues. The children carry their own types, `Decision` included. The umbrella's body holds what no child can: the cause the children share, the build order and the reason for it, the dependencies on issues outside the set, and a "Done means" section that states when the umbrella closes. "Done means" can ask for more than the children (#911 asks for a test that keeps a fifth comparison site from being added), so an umbrella closes when that section holds, not when its last child does. An umbrella can be the child of another umbrella (#19 lists #911 as a prerequisite).
+
+- **List the children**: `gh api repos/trulic/trulic/issues/<number>/sub_issues --jq '.[] | "#\(.number) \(.type.name) \(.state) \(.title)"'`.
+- **Find the parent**: `gh api graphql -f query='{ repository(owner:"trulic", name:"trulic") { issue(number:<number>) { parent { number title } } } }'`.
+- **Progress**: `gh api repos/trulic/trulic/issues/<number> --jq .sub_issues_summary`.
+- **Add a child**: `gh api --method POST repos/trulic/trulic/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>`, where the id is the child's database id (`gh api repos/trulic/trulic/issues/<child> --jq .id`), the same id form the dependency endpoint below takes.
 
 ## Pull requests as a triage surface
 
@@ -35,7 +44,7 @@ Create a GitHub issue.
 
 ## When a skill says "fetch the relevant ticket"
 
-Run `gh issue view <number> --comments`.
+Run `gh issue view <number> --json number,title,body,labels,comments` and read every comment (see "Read an issue" above).
 
 ## Wayfinding operations
 
@@ -51,11 +60,11 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 **Labels not yet created.** None of the `wayfinder:*` labels exist on this repo, so the commands above fail until they do. Create them before the first `/wayfinder` session:
 
 ```
-gh label create wayfinder:map       --color 5319e7 --description "Wayfinder map — umbrella issue holding notes, decisions, and fog"
+gh label create wayfinder:map       --color 5319e7 --description "Wayfinder map — the map issue holding notes, decisions, and fog"
 gh label create wayfinder:research  --color 5319e7 --description "Wayfinder ticket — a question to investigate"
 gh label create wayfinder:prototype --color 5319e7 --description "Wayfinder ticket — a throwaway prototype to build"
 gh label create wayfinder:grilling  --color 5319e7 --description "Wayfinder ticket — a design decision to grill out"
 gh label create wayfinder:task      --color 5319e7 --description "Wayfinder ticket — a concrete piece of work"
 ```
 
-This repo's existing `tracking` label is a different thing: an umbrella issue closed when its children are, with no map body and no wayfinder frontier semantics.
+This repo's `Umbrella` issue type is a different thing: a parent that closes when its "Done means" holds, with no fog body and no wayfinder frontier semantics (see "Umbrella issues" above).

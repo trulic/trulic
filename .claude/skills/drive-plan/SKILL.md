@@ -10,10 +10,12 @@ description: >-
   to merged with minimal supervision, with phrasings like "work through these
   issues", "fix all of these and merge them", "drive this plan / tier list to
   done", "keep going until it's all merged", "babysit these PRs to green",
-  "implement the whole backlog", or "get the release ready". Also use it when
-  a single request will clearly fan out into several PRs that each need the
+  "implement the whole backlog", "get the release ready", or "drive umbrella
+  #N" (one Umbrella-typed issue is a complete plan). Also use it when a
+  single request will clearly fan out into several PRs that each need the
   full review gate. Prefer this over ad-hoc one-off fixes whenever the work is
   a program of changes rather than a single edit.
+model: fable
 ---
 
 # Drive a plan to merged
@@ -53,8 +55,9 @@ Everything below serves these. If you're ever unsure, fall back to them.
 3. **When the plan runs out of answers, stop and ask the owner.** Three
    forms, all absolute:
    - An item carrying an open question or an unmade decision is never
-     built past it: grill the owner (the **`grilling`** skill) until it's
-     answered.
+     built past it: the questions are collected at intake and grilled
+     (the **`grilling`** skill) before the first builder launches, and
+     one that surfaces later stops its item until it is answered.
    - The run creates no issues, of any kind. A defect that can't ride a
      PR, a residual, a follow-up: each goes to the owner as a question,
      and filing it is the owner's own move.
@@ -112,7 +115,7 @@ whole story.
 
 ### 1. Intake & sequence
 
-- **Ask the user two things up front, in one pass**; both bind for the
+- **Ask the user three things up front, in one pass**; all bind for the
   run:
   - **Builders in parallel.** More concurrency finishes faster but
     multiplies conflict risk, token spend, and gates you run personally.
@@ -124,14 +127,48 @@ whole story.
     bots (Copilot, `@codex`) run regardless of the picks. Unspecified:
     default to Standards & spec alone and say so. Picks go verbatim into
     every builder brief.
-- **An open question stops the item at the door.** An item carrying a
-  direction call, an unmade decision, an unmeasured blast radius, or the
-  `Decision` issue type is not buildable: delegate a read-only measurement
-  subagent where numbers are missing, grill the owner arguing from them,
-  then re-scope the answers into ordinary gated items (the measurement's
-  probe or benchmark rides into one of them). One run built an issue whose
-  own text said "needs a direction call": thirty commits and 158 files
-  later it was still open.
+  - **Session model.** Judgment runs on Fable and volume on Opus: the
+    coordinator (grills, preflights, flake calls) on Fable, every
+    subagent on Opus per the Environment mapping below. This skill's
+    frontmatter pins Fable for the intake turn only; every wakeup runs on
+    the session model, so ask the owner to confirm `/model fable` now and
+    record the answer in the tracker.
+- **Read everything before anything.** Every issue in the plan, body and
+  every comment, and the issues those cite. A comment can supersede the
+  body: #896's body says its own two-option Solution "is superseded by
+  that verdict", and the verdict is three comments down. The read command
+  is in `docs/agents/issue-tracker.md` (the `--comments` flag prints an
+  error and nothing else). For a large plan a read-only reader subagent
+  does the reading and returns the questions, decisions and
+  cross-references it found. The tracker's READ line records what was
+  covered, with comment counts, so a fresh session can tell a skipped
+  issue from a read one.
+- **An umbrella is the plan.** A single `Umbrella`-typed issue
+  (`docs/agents/issue-tracker.md`) is complete intake: its sub-issues are
+  the items, and its body carries the shared cause, the build order with
+  its reasons, the outward dependencies, and "Done means". Read the
+  umbrella, every child, and every comment on each. A child that is
+  itself an umbrella is a prerequisite plan of its own and runs first.
+  The stated order and grouping are the group-by-cause pass already done,
+  so check them against the code rather than re-derive them; a
+  disagreement is an owner question. "Done means" is the plan's
+  acceptance criterion and can hold more than the children (#911 asks for
+  a test that keeps a fifth comparison site from being added), so it is
+  verified at completion, and closing the umbrella joins the hand-off
+  tail.
+- **Grill every open question before the first builder launches.** From
+  the read, collect each one: a `Decision`-typed item, a body that offers
+  options and picks none, a comment that reopens a settled point, an
+  unmeasured blast radius, any "needs a direction call". Delegate a
+  read-only measurement subagent where numbers are missing, then run one
+  grill over the whole list, recommendation-first, arguing from the
+  numbers and from the persona panel per the briefing rule above.
+  Answers go verbatim to the tracker's DECIDED list, and every builder
+  brief that depends on one carries it; re-scope the answers into
+  ordinary gated items (the measurement's probe or benchmark rides into
+  one of them). Nothing builds while the list has an open entry. One run
+  built an issue whose own text said "needs a direction call": thirty
+  commits and 158 files later it was still open.
 - **An adopted PR** goes straight to the gate on its own head branch,
   never a fresh branch or a second PR.
 - **Group by cause before you sequence.** A list of issues is a list of
@@ -139,14 +176,17 @@ whole story.
   Ask which single wrong decision produces each item, make each work item
   a cause, and record the issues it closes; this pass also finds the
   causes nobody filed. Items that genuinely resist grouping stay separate.
-  When Expert perspectives is picked, a large or uncertain plan is worth
-  the persona panel here, before any code exists.
+  An umbrella arrives grouped; the pass then checks its cause against the
+  code and stops there. When Expert perspectives is picked, a large or
+  uncertain plan is worth the persona panel here, before any code exists.
 - **Sequence**: blockers first, polish last; one logical change per PR
   (bundle when it cuts gate overhead, split what's unrelated); two items
   touching the same files or goldens never run in parallel; hold the
-  second until the first merges.
+  second until the first merges. An umbrella's stated order binds unless
+  the owner moved it at the grill.
 - **Keep a durable tracking file** (`references/templates.md`): item
-  statuses, round records, BLOCKED-ON-OWNER, the reconcile checklist. It
+  statuses, round records, READ, DECIDED, BLOCKED-ON-OWNER, the reconcile
+  checklist. It
   is your memory across compaction and what a fresh session picks up
   cold; update it at every state change.
 - **Arm the first wakeup before the first builder launches.** Subagent
@@ -262,11 +302,13 @@ created one; the run never creates one.
 ### 6. Complete & hand off
 
 When the last item merges and nothing sits unanswered on BLOCKED-ON-OWNER:
-post the plan retrospective, then surface the irreversible tail for the
-user's go-ahead, preparing what you safely can first (draft notes, the
-runbook, read-only checks). Be honest about residuals: "mitigated, not
-closed" with a reason beats a false "closed", and each residual is an
-owner question; file, drop, or queue is their call.
+post the plan retrospective, check an umbrella's "Done means" clause by
+clause against the merged tree (each clause held, or named as a
+residual), then surface the irreversible tail for the user's go-ahead,
+closing the umbrella included, preparing what you safely can first
+(draft notes, the runbook, read-only checks). Be honest about residuals:
+"mitigated, not closed" with a reason beats a false "closed", and each
+residual is an owner question; file, drop, or queue is their call.
 
 ## Why this works (the judgment layer)
 
@@ -284,13 +326,21 @@ owner question; file, drop, or queue is their call.
 - **Small coordinator, disposable subagents.** The expensive failures of
   past runs (dropped findings, stranded PRs, restated status) were all
   fat-context failures. And preflight properly: your thinking time is
-  cheap, a wrong merge is expensive.
+  cheap, a wrong merge is expensive. The model split follows the same
+  shape: the coordinator's few tokens decide merges and owner questions,
+  so they run on Fable; a builder's many tokens are bounded by the gate,
+  so they run on Opus.
 
 ## Environment mapping
 
 - Subagents (builders, reviewers, readers, RCA) → `Agent` (background;
-  `isolation: "worktree"` for anything that edits); resume with
-  `SendMessage`. Never `create_session`, cloud agents, or cron routines.
+  `isolation: "worktree"` for anything that edits; `model: "opus"` on
+  every spawn, except the RCA agent and a persona panel that briefs a
+  grill, which run on `"fable"` because their output is an argument the
+  owner will decide on); resume with `SendMessage`. Never
+  `create_session`, cloud agents, or cron routines.
+- Intake reads → `gh` per `docs/agents/issue-tracker.md`: issue JSON with
+  comments, the type, sub-issues, the parent.
 - Gate & preflight → `gh`: `pr create --draft`, a Copilot review request
   plus a bare `@codex review` comment, `pr view --json` / `pr checks`,
   thread replies and resolution, `pr ready`, `pr update-branch`,

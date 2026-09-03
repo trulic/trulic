@@ -12,7 +12,7 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
-Triage labels carry **workflow state only**. The *kind* of an issue is its GitHub issue type (`Bug`, `Feature`, `Task`, `Decision`) — see [`issue-tracker.md`](issue-tracker.md).
+Triage labels carry **workflow state only**. The *kind* of an issue is its GitHub issue type (`Bug`, `Feature`, `Task`, `Decision`, `Umbrella`) — see [`issue-tracker.md`](issue-tracker.md).
 
 ## Repo state
 
