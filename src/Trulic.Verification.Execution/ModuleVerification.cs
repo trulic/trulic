@@ -92,6 +92,31 @@ public enum VerificationFailureReason
     /// </summary>
     SolverIncomplete,
 
+    /// <summary>
+    /// The obligation reaches an operator this tier cannot state over the
+    /// operands it was given, so the outcome is <c>Refused</c> carrying this
+    /// reason. A widenable "can't-yet": the claim may be true and the encoder is
+    /// what is narrow. Covers a non-exact <c>Decimal</c> operation, a construct
+    /// the translator has no case for, and an ORDERING the tier cannot state —
+    /// over a sort it cannot order (a <c>String</c>, a <c>DateTime</c>, a shape,
+    /// an entity, a list or a map), over a pair with no common sort, or over two
+    /// timeline names that disagree (#908).
+    /// <para>
+    /// Every decline OF THE COMPARISON carries this reason — all three exits of
+    /// the ordering path. It is not a claim about every proof whose operator is
+    /// an ordering: an OPERAND this encoder cannot state refuses while that
+    /// operand is encoded, before any operator is read, and keeps its own
+    /// reason. A refused string literal is the one a reader meets first, and
+    /// <c>&gt;=</c> and <c>==</c> report it identically, which is what makes it
+    /// the operand's fault rather than the operator's.
+    /// </para>
+    /// <para>
+    /// The rule is about what the OPERATOR asked for, so the converse does not
+    /// follow either: <see cref="EqualityInexpressible"/> still answers for a
+    /// decline that is neither an ordering nor an <c>==</c>, such as
+    /// <c>DateTime</c> arithmetic.
+    /// </para>
+    /// </summary>
     RefusedOperator,
     CallDepthExceeded,
     EncoderError,

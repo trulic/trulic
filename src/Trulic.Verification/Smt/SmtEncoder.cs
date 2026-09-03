@@ -179,6 +179,14 @@ internal sealed class SmtEncoder : IDisposable
             return new DischargeResult(DischargeStatus.Refused, ex.Message,
                 VerificationFailureReason.DefectFreedomUnproven);
         }
+        catch (EncoderOrderingRefusalException ex)
+        {
+            // A comparison this tier declines (#908). A widenable can't-yet, so
+            // it carries `RefusedOperator`; the claim reaches no equality
+            // position, which is what `EqualityInexpressible` is written for.
+            return new DischargeResult(DischargeStatus.Refused, ex.Message,
+                VerificationFailureReason.RefusedOperator);
+        }
         catch (EncoderRefusalException ex)
         {
             // A deliberate decline, not a gap in the translator: the proof
@@ -818,21 +826,16 @@ internal sealed class SmtEncoder : IDisposable
         if (op == "==") return _exprEncoder.Equate(lhs, rhs, rowType);
         if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs, rowType));
 
-        _exprEncoder.RefuseUnorderable(op, lhs, rhs);
+        var (la, ra) = _exprEncoder.OrderableOperands(op, lhs, rhs);
 
-        if (lhs is ArithExpr la && rhs is ArithExpr ra)
+        return op switch
         {
-            return op switch
-            {
-                "<" => _ctx.MkLt(la, ra),
-                "<=" => _ctx.MkLe(la, ra),
-                ">" => _ctx.MkGt(la, ra),
-                ">=" => _ctx.MkGe(la, ra),
-                _ => throw new EncoderUnknownException($"unsupported comparison `{op}`"),
-            };
-        }
-
-        throw new EncoderUnknownException($"comparison `{op}` requires arithmetic operands");
+            "<" => _ctx.MkLt(la, ra),
+            "<=" => _ctx.MkLe(la, ra),
+            ">" => _ctx.MkGt(la, ra),
+            ">=" => _ctx.MkGe(la, ra),
+            _ => throw new EncoderUnknownException($"unsupported comparison `{op}`"),
+        };
     }
 
     /// <summary>
@@ -1438,9 +1441,23 @@ internal class EncoderUnknownException : Exception
 /// the proof path catches it explicitly to report <c>Refused</c> with
 /// <c>EqualityInexpressible</c> instead of an encoder error.
 /// </summary>
-internal sealed class EncoderRefusalException : EncoderUnknownException
+internal class EncoderRefusalException : EncoderUnknownException
 {
     public EncoderRefusalException(string message) : base(message) { }
+}
+
+/// <summary>
+/// An ORDERING this tier cannot state (#908). Separate from its base so the
+/// refusal carries <c>RefusedOperator</c> — a widenable can't-yet — rather than
+/// <c>EqualityInexpressible</c>, which
+/// <c>docs/spec/verification-result.CHANGELOG.md</c> writes for an equality
+/// position. Discriminating by exception TYPE leaves every sibling refusal on
+/// the reason it already had: <c>DateTime</c> arithmetic, and every OPERAND the
+/// encoder cannot state, which refuses before any operator is read.
+/// </summary>
+internal sealed class EncoderOrderingRefusalException : EncoderRefusalException
+{
+    public EncoderOrderingRefusalException(string message) : base(message) { }
 }
 
 /// <summary>

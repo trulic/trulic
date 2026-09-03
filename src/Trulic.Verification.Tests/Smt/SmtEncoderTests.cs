@@ -594,12 +594,18 @@ pure Echo(n: Integer): Integer
     }
 
     // ----------------------------------------------------------------------
-    // Failure path: comparison of non-arithmetic operands with < surfaces
-    // as Unverified.
+    // An ordering the tier cannot state is a REFUSAL, whatever name the operand
+    // wears (#908). `<` asks for an ordering, and this tier orders arithmetic
+    // terms only, so a term of any other sort carries no ordering here. The
+    // answer is the property, so a new uninterpreted name cannot take the
+    // arithmetic path in silence. Which types the LANGUAGE orders is a separate
+    // rule with a separate owner — `ScalarArithmeticAnalyzer` rejects the
+    // `Boolean` program below with TRULIC2117 before any obligation is built,
+    // and this route reaches the encoder with no analyzer in the path.
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Unverified_WhenComparisonOnNonArithmetic()
+    public void Refused_WhenComparisonOnNonArithmetic()
     {
         var r = Discharge(@"
 module T
@@ -612,20 +618,19 @@ pure Echo(b: Boolean): Boolean
   return b;
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason);
     }
 
     // ----------------------------------------------------------------------
-    // An UNINTERPRETED sort is not a tier decline. #831 took `DateTime` off the
-    // Int sort and gave that ONE name a `Refused` answer — a warning the build
-    // survives. Keying that on "is the sort uninterpreted" instead of on the
-    // name would sweep in `String`, `Bytes`, shapes, entities and maps, none of
-    // which is a boundary awaiting widening: the language defines no ordering
-    // for them at all. This row fails if the key widens back to the sort.
+    // §3.1.2 gives a `String` an ordering, so no analyzer refuses this program
+    // and it is the tier that must answer. ADR-0028 keeps the name on the
+    // uninterpreted family, so the tier cannot state the ordering: `Refused`, a
+    // warning, rather than `Unverified` failing the build on a correct program.
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Unverified_WhenComparisonOnAnUninterpretedSort()
+    public void Refused_WhenComparisonOnAnUninterpretedSort()
     {
         var r = Discharge(@"
 module T
@@ -638,11 +643,15 @@ pure Echo(s: String): String
   return s;
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason);
     }
 
     // ----------------------------------------------------------------------
-    // ToArith failure: arithmetic operator applied to a non-arithmetic value
+    // ToArith failure: arithmetic operator applied to a non-arithmetic value.
+    // The control for the two rows above: ordering and arithmetic are separate
+    // questions, and only the ordering one moved to the property (#908). This
+    // row goes red if the arithmetic decline widens with it.
     // ----------------------------------------------------------------------
 
     [Fact]

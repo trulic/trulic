@@ -555,8 +555,8 @@ internal sealed class SmtExprEncoder
         string op, Expr left, Expr right, Func<ArithExpr, ArithExpr, BoolExpr> build)
     {
         SharedBaseType(op, BaseTypeOf(left), BaseTypeOf(right));
-        RefuseUnorderable(op, left, right);
-        return build(ToArith(left), ToArith(right));
+        var (orderableLeft, orderableRight) = OrderableOperands(op, left, right);
+        return build(orderableLeft, orderableRight);
     }
 
     // Two operands never meet in one comparison when either is on the timeline
@@ -582,12 +582,36 @@ internal sealed class SmtExprEncoder
 
         if (SmtTypeMapping.IsTimelineName(a) || SmtTypeMapping.IsTimelineName(b))
         {
-            throw new EncoderRefusalException(
+            throw Decline(
+                op,
                 $"`{op}` compares a `{a}` with a `{b}`, and one of the two is on the "
                 + "timeline, so the names must be equal");
         }
         return a;
     }
+
+    /// <summary>The operators that ask for an ORDERING rather than a value.</summary>
+    internal static bool IsOrdering(string op) => op is "<" or "<=" or ">" or ">=";
+
+    /// <summary>
+    /// The refusal for a comparison this tier declines, typed by what the
+    /// operator ASKED for. An ordering carries its own exception so the outcome
+    /// reports <c>RefusedOperator</c>.
+    /// <para>
+    /// The timeline exit above is this one's caller. The other two exits of the
+    /// ordering path raise the ordering exception directly, because each already
+    /// knows the operator is an ordering: the guard is only reached from a
+    /// comparison, and <see cref="MismatchedOrderingSorts"/> is the ordering
+    /// site's own entry. All three carry one reason, which is the property that
+    /// matters — a reason a consumer routes on cannot hold on one exit and not
+    /// the others (#908) — and `EveryOrderingRefusal_CarriesTheOrderingReason`
+    /// holds it.
+    /// </para>
+    /// </summary>
+    internal static EncoderRefusalException Decline(string op, string message) =>
+        IsOrdering(op)
+            ? new EncoderOrderingRefusalException(message)
+            : new EncoderRefusalException(message);
 
     /// <summary>
     /// Trulic <c>==</c> between two encoded values, expanded to the §3.7.5
@@ -865,24 +889,21 @@ internal sealed class SmtExprEncoder
         (a is ArithExpr && b is ArithExpr) || a.Sort == b.Sort;
 
     /// <summary>
-    /// Whether this term carries the ONE name #831 took off the Int sort. Such
-    /// a proof is a can't-yet this PR created, so it reports `Refused` — a
-    /// warning, widenable, and the build passes.
+    /// Whether this term carries the ONE name #831 took off the Int sort, which
+    /// this tier therefore has no ARITHMETIC for. Such a proof is a widenable
+    /// can't-yet, so it reports `Refused` — a warning, and the build passes.
     /// <para>
-    /// The key is the NAME, not "is the sort uninterpreted". Those are
-    /// different questions, and the wider one is wrong: `String`, `Bytes`, a
-    /// shape and a map all reach an uninterpreted sort, and none of them is a
-    /// boundary awaiting widening — the language defines no ordering for them
-    /// at all. Answering `Refused` there downgraded a build-failing
-    /// `Unverified` to a passing warning for a malformed program. So every
-    /// other name keeps the merge base's answer, and this PR changes the build
-    /// outcome for `DateTime` alone.
+    /// The key is the NAME here, because the answer this predicate feeds is
+    /// about `+ - *`, and no property of the sort says which names the tier
+    /// intends to add arithmetic for. Ordering is a DIFFERENT question with a
+    /// different owner: <see cref="OrderableOperands"/> answers it from the
+    /// sort, because the tier orders arithmetic terms and nothing else (#908).
     /// </para>
     /// <para>
-    /// Deciding which types the language orders needs a rule the language does
-    /// not have yet — the same gap as the return-position rule (#835). Until it
-    /// exists, this stays ONE name with one reason rather than a guess over a
-    /// whole sort family.
+    /// Deciding which types the language gives arithmetic needs a rule the
+    /// language does not have yet — the same gap as the return-position rule
+    /// (#835). Until it exists, this stays ONE name with one reason rather than
+    /// a guess over a whole sort family.
     /// </para>
     /// </summary>
     internal bool IsTierDecline(Expr e) =>
@@ -890,24 +911,47 @@ internal sealed class SmtExprEncoder
         && string.Equals(BaseTypeOf(e), "DateTime", StringComparison.Ordinal);
 
     /// <summary>
-    /// Refuse an ORDERING over a name this tier declines, before
-    /// <see cref="ToArith"/> can answer with the wrong word. `&lt;` asks for an
-    /// ordering, not for arithmetic, and a reason must be true of what it
-    /// refuses. Silent for everything else, so a malformed comparison keeps its
-    /// old answer.
+    /// The two terms an ordering compares, or a refusal naming what it refuses.
+    /// `&lt;` asks for an ORDERING, not for arithmetic, and a reason must be
+    /// true of what it refuses — <see cref="ToArith"/> answers with the wrong
+    /// word, and the wrong word failed the build on a correct program (#908).
+    /// <para>
+    /// The guard is the PROPERTY, not a list of names: this tier states an
+    /// ordering with `MkLt` and its siblings, which take arithmetic terms, so a
+    /// term that is not arithmetic carries no ordering here whatever name it
+    /// wears. A name the sort mapping leaves uninterpreted therefore cannot
+    /// take the arithmetic path in silence.
+    /// </para>
+    /// <para>
+    /// This says what the TIER can state, never which types the LANGUAGE
+    /// orders. `ScalarArithmeticAnalyzer` and `TemporalArithmeticAnalyzer` own
+    /// that rule, from
+    /// <see cref="Trulic.Compiler.Analysis.Binding.ExpressionTypes.ClassifyScalarArithmetic"/>
+    /// and its temporal sibling; `ComparisonOperatorAnalyzer` lowers a ROW to
+    /// the comparison it states and hands it to them, so a row and its `where`
+    /// twin get one answer. A `Boolean`, `Uuid`, `Bytes` or `CalendarDuration`
+    /// ordering is an error before any obligation is built, so this guard never
+    /// sees one.
+    /// </para>
     /// </summary>
-    internal void RefuseUnorderable(string op, Expr left, Expr right)
+    internal (ArithExpr Left, ArithExpr Right) OrderableOperands(string op, Expr left, Expr right)
     {
-        if (!IsTierDecline(left) && !IsTierDecline(right)) return;
+        if (left is ArithExpr orderableLeft && right is ArithExpr orderableRight)
+        {
+            return (orderableLeft, orderableRight);
+        }
 
         if (!SortsMeet(left, right))
         {
-            throw MismatchedSorts($"`{op}` compares", left, right);
+            throw MismatchedOrderingSorts(op, left, right);
         }
 
-        throw new EncoderRefusalException(
-            $"`{DescribeSort(IsTierDecline(left) ? left : right)}` carries no ordering in this "
-            + $"tier, so `{op}` over it cannot be stated");
+        // Both sides are unorderable, and `left` names them. A pair with exactly
+        // one arithmetic side fails `SortsMeet` and left as a mismatch above, so
+        // reaching here means the two share one sort that carries no ordering.
+        throw new EncoderOrderingRefusalException(
+            $"this tier cannot state `{op}` over a `{DescribeSort(left)}`: the sort it "
+            + "encodes carries no ordering");
     }
 
     /// <summary>
@@ -915,10 +959,26 @@ internal sealed class SmtExprEncoder
     /// author's types. Every site that would otherwise hand Z3 two incompatible
     /// sorts raises this instead, so the tier gives ONE answer rather than a
     /// solver error on one route and a refusal on another (#831).
+    /// <para>
+    /// This overload is for a site with NO operator to speak of — an <c>if</c>
+    /// whose branches disagree, and the equality expansion — so it reports the
+    /// base reason. <see cref="MismatchedOrderingSorts"/> is the ordering site's
+    /// own entry, rather than a sentinel operator passed to this one.
+    /// </para>
     /// </summary>
     internal EncoderRefusalException MismatchedSorts(string what, Expr a, Expr b) =>
-        new($"{what} `{DescribeSort(a)}` on one side and `{DescribeSort(b)}` on the "
-            + "other, and this tier encodes no common sort for the two");
+        new(MismatchedSortsMessage(what, a, b));
+
+    /// <summary>
+    /// <see cref="MismatchedSorts"/> for an ORDERING, so the refusal carries
+    /// <c>RefusedOperator</c> like the ordering path's other two exits (#908).
+    /// </summary>
+    internal EncoderOrderingRefusalException MismatchedOrderingSorts(string op, Expr a, Expr b) =>
+        new(MismatchedSortsMessage($"`{op}` compares", a, b));
+
+    private string MismatchedSortsMessage(string what, Expr a, Expr b) =>
+        $"{what} `{DescribeSort(a)}` on one side and `{DescribeSort(b)}` on the "
+        + "other, and this tier encodes no common sort for the two";
 
     private Expr EncodeQualifiedProjection(
         QualifiedIdentifierExpr qualified, IReadOnlyDictionary<string, Expr> env)

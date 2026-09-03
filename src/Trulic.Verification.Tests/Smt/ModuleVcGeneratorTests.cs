@@ -158,6 +158,36 @@ shape Bag {
         Assert.Equal(VerificationState.Verified, checkVc.State);
     }
 
+    /// <summary>
+    /// A claim-family route reaches the SAME ordering guard the proof tier does,
+    /// through <c>SmtExprEncoder.Compare</c>, and it must report the same reason
+    /// (#908). <c>ModuleVcGenerator.RefusalReasonFor</c> maps the exception to
+    /// a reason, and this is the arm for an ordering: delete it and the row
+    /// falls through to the equality reason on every claim family at once.
+    /// <para>
+    /// The verdict and the severity do not move, so nothing else in the suite
+    /// notices. The reason is the whole observable.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void CheckSatisfiability_OrderingOverAnUnorderableSort_RefusesWithTheOrderingReason()
+    {
+        var output = Run(@"
+module Test.CheckOrdering
+
+shape Bag {
+  Lo: String
+  Hi: String
+
+  check Hi >= Lo rejects InvalidBag(""order"")
+}
+");
+        var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
+        Assert.Equal(VerificationState.Refused, checkVc.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, checkVc.Reason);
+        Assert.Contains("carries no ordering", checkVc.Message!, System.StringComparison.Ordinal);
+    }
+
     [Fact]
     public void CheckSatisfiability_EntityWithCheck_Verifies()
     {

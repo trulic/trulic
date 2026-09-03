@@ -22,7 +22,7 @@ namespace Trulic.Runtime;
 /// <c>OrderingSeamConvergenceTests</c> holds that line.</para>
 ///
 /// <para>The seam answers <c>String</c> ordering. <c>Bytes</c> has no order
-/// and stays refused (TRULIC2055, ADR-0020); a <c>Bytes</c> value reaching
+/// and stays refused (TRULIC2117, ADR-0020); a <c>Bytes</c> value reaching
 /// <see cref="Compare{T}"/> takes the host default, which throws.</para>
 /// </summary>
 public static class TrulicOrdering

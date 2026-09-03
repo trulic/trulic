@@ -427,18 +427,12 @@ public static class DiagnosticCodes
     /// </summary>
     public const string IntegerCheckOutOfRange = "TRULIC2054";
 
-    /// <summary>
-    /// A <c>verify</c> / <c>conjecture</c> row uses an ordering operator
-    /// (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>, <c>&gt;=</c>) to compare against
-    /// the result of a function whose success type has no defined ordering —
-    /// today <c>Bytes</c> (and aliases over it), an opaque byte blob whose only
-    /// meaningful comparisons are structural <c>==</c>/<c>!=</c> (#404). The
-    /// manifest emitter cannot lower such a row, so it is rejected here with the
-    /// type, operator, and source location rather than crashing codegen with an
-    /// <c>InvalidOperationException</c>. This makes the emitter's defensive
-    /// <c>throw</c> unreachable.
-    /// </summary>
-    public const string UnsupportedComparisonOperator = "TRULIC2055";
+    // TRULIC2055 stays spare. It was the row form of "this type carries no
+    // ordering" (#404), raised by a rule that answered the question a second
+    // time beside the two tables that own it. A row is lowered to the
+    // comparison it states now, so the row and its `where` twin report ONE
+    // code: TRULIC2117 for a governed scalar pair, TRULIC2107 for a temporal
+    // one (#908). A retired code is never reused.
 
     /// <summary>
     /// A transition block's arrows <c>reject</c> more than one distinct domain
