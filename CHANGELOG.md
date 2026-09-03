@@ -344,11 +344,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ScalarArithmeticGridTests` crosses every non-temporal governed pair against
   every operator, and with `TemporalArithmeticGridTests` partitions the
   vocabulary.
-- **Two `String` values order by code point, and the emitted C# now says so.**
-  §3.1.2 has defined ordinal ordering since #729; the emitter lowered `a < b` to
-  the bare operator, which C# does not define over `string`, so a documented
-  program failed to compile. `StringOrdering` names the site and the emitter
-  lowers it through `string.CompareOrdinal`.
+- **Two `String` values order, and the emitted C# compiles.** §3.1.2 has
+  defined ordinal ordering since #729; the emitter lowered `a < b` to the bare
+  operator, which C# does not define over `string`, so a documented program
+  failed to compile (#907). `StringOrdering` names the site and the emitter
+  lowers it through `string.CompareOrdinal` — the comparator a constrained
+  alias over `String` already orders by, so the two spellings agree. That
+  comparator orders by UTF-16 code unit, and §3.1.2 promises code points; the
+  two differ only outside the Basic Multilingual Plane, and #896 has decided
+  for code points. When that lands, this site and the alias `CompareTo` move
+  together; until it does, a raw `String` orders exactly as an alias does.
 
 - **`==` / `!=` take identical declared bases** (#789, `TRULIC2116`). The
   emitter lowers every equality through `TrulicEquality.AreEqual<T>`, and two

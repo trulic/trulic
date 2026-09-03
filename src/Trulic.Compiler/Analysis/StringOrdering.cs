@@ -10,9 +10,14 @@ namespace Trulic.Compiler.Analysis;
 /// <para>
 /// The host makes the obvious spelling wrong in the other direction from a
 /// window scaling: C# defines no <c>&lt;</c> over <c>string</c> at all, so
-/// <c>a &lt; b</c> is CS0019 on a program the reference documents. The
-/// language orders text by raw code points, identical on every machine, which
-/// is <c>string.CompareOrdinal</c> and nothing culture-aware.
+/// <c>a &lt; b</c> is CS0019 on a program the reference documents (#907).
+/// The lowering is <c>string.CompareOrdinal</c>, nothing culture-aware, and
+/// the same comparator the emitted wrapper of a constrained alias over
+/// <c>String</c> orders by (<c>TypeEmitter</c>), so the two spellings agree.
+/// It orders by UTF-16 code unit; §3.1.2 promises code points, which differ
+/// from it only outside the Basic Multilingual Plane, and #896 has decided
+/// for code points. That change lands in this shape and the alias wrapper
+/// together — neither is the single owner of the comparator yet.
 /// </para>
 /// <para>
 /// The lowering depends on the operand TYPES, and the emitter resolves no
