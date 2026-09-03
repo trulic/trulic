@@ -100,6 +100,55 @@ public class StringOrderingTests
                 """));
     }
 
+    [Fact]
+    public void AnAliasTypedFieldNamedValue_KeepsTheFieldAndUnwrapsTheAlias()
+    {
+        // `listing.Value` is a shape FIELD that happens to be named `Value`,
+        // and its type is an alias over String. The rewriter adds its own
+        // `.Value` on top, so the emitted operand carries two — one authored,
+        // one generated — and only the generated one is an unwrap.
+        Assert.Equal(
+            "return (global::Trulic.Runtime.TrulicOrdering.Compare(listing.Value.Value, \"M\") < 0);",
+            OrderingLine("""
+                module Test.FieldNamedValue
+
+                type Sku: String
+                  check value.length > 0 rejects InvalidSku("must be non-empty")
+
+                shape Listing {
+                  Value: Sku
+                }
+
+                pure Below(listing: Listing): Boolean
+                  verify "B is below M" { (Listing { Value: "B" }) == true }
+                {
+                  return listing.Value < "M";
+                }
+                """));
+    }
+
+    [Fact]
+    public void AFieldNamedValue_OverANonTextBase_IsNotAnOrdering()
+    {
+        // The same shape, one type away: the field is a number, so nothing
+        // here is text and the site keeps the host's own `<`.
+        Assert.Equal(
+            "return (listing.Value < 4);",
+            OrderingLine("""
+                module Test.FieldNamedNumber
+
+                shape Listing {
+                  Value: Integer
+                }
+
+                pure Below(listing: Listing): Boolean
+                  verify "3 is below 4" { (Listing { Value: 3 }) == true }
+                {
+                  return listing.Value < 4;
+                }
+                """));
+    }
+
     /// <summary>The one <c>return</c> the module's function emits, trimmed.</summary>
     private static string OrderingLine(string source)
     {

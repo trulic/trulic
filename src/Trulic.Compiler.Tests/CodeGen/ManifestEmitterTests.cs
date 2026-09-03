@@ -811,6 +811,31 @@ public class ManifestEmitterTests
     }
 
     [Fact]
+    public void OrderingRow_WithNoLiteralToCastTo_OrdersTheBoxedPair()
+    {
+        // The expected side is an expression, so the row has no primitive both
+        // sides cast to and each one boxes. The comparison names `object?`,
+        // and the seam reads the values behind the boxes.
+        var code = EmitManifest("""
+            module Test.V
+
+            pure Pick(x: String): String
+              verify "a is above AB" {
+                ("a") > "A" + "B"
+              }
+            {
+              return x;
+            }
+            """);
+
+        Assert.Contains(
+            "global::Trulic.Runtime.TrulicOrdering.Compare<object?>"
+            + "((object?)__actual, (object?)__expected) > 0",
+            code,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Contextual_Verify_Without_Capability_Forwards_RunContext_Defaults()
     {
         // Regression: when a contextual function's verify row omits a

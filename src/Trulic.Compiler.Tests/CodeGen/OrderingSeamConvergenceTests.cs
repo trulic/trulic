@@ -32,7 +32,15 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// <item>Whether an ordering the emitters write is CORRECT. This gate reads
 /// which implementation a site names; <c>StringOrderingSeamE2ETests</c> runs
 /// the emitted code under three cultures.</item>
-/// </list></para>
+/// <item>Where a comparer GOES. A sorted collection built with no comparer is
+/// claimed by the next comparer-taking call on such a collection in the same
+/// method, which is the <c>Empty.WithComparers(…)</c> shape; a comparer built
+/// for one collection and handed to another would satisfy it.</item>
+/// </list>
+/// Two host names share a spelling with an ordering and reach no comparer, so
+/// the axis carves them out by name: <c>EqualityComparer&lt;T&gt;</c>, which
+/// answers equality, and <c>System.Math</c>'s <c>Min</c> and <c>Max</c>, which
+/// take numbers and return the arithmetic one.</para>
 ///
 /// <para>Each gate below carries an exception list, and every entry states
 /// why the site is not a second ordering. A dead entry fails too: an
@@ -47,9 +55,9 @@ public class OrderingSeamConvergenceTests
     /// match: the stem must be followed by a call or a type argument.
     /// </summary>
     private static readonly Regex ComparisonSpelling =
-        new(@"Compare(To|Ordinal)?[<(]|Comparer<|Comparer\.|ComparerOf<|StringComparer\."
-            + @"|\b(OrderBy|OrderByDescending|ThenBy|ThenByDescending|Sort|BinarySearch"
-            + @"|Max|Min|MaxBy|MinBy)[<(]",
+        new(@"Compare(To|Ordinal)?[<(]|(?<!Equality)Comparer[<.]|ComparerOf<|StringComparer\."
+            + @"|(?<!Math\.)\b(OrderBy|OrderByDescending|ThenBy|ThenByDescending|Sort"
+            + @"|BinarySearch|Max|Min|MaxBy|MinBy)[<(]",
             RegexOptions.Compiled);
 
     /// <summary>
@@ -72,13 +80,13 @@ public class OrderingSeamConvergenceTests
     /// because an interpolated string reaches IL as one literal per constant
     /// run.
     /// </summary>
-    private static readonly (string Fragment, string Reason)[] EmittedExceptions =
+    private static readonly (string Emitter, string Fragment, string Reason)[] EmittedExceptions =
     [
-        ("public int CompareTo(",
+        ("TypeEmitter", "public int CompareTo(",
             "declares the alias wrapper's comparison member; its body is the seam call"),
-        ("left.CompareTo(right)",
+        ("TypeEmitter", "left.CompareTo(right)",
             "the alias wrapper's four ordering operators, which delegate to the member above"),
-        ("System.Linq.Enumerable.OrderBy(",
+        ("ParserEmitter", "System.Linq.Enumerable.OrderBy(",
             "the parsed map's key order, which is given CommonEmitter.OrderingComparer two "
             + "fragments later — one statement, and an interpolation splits it"),
     ];
@@ -87,17 +95,19 @@ public class OrderingSeamConvergenceTests
     /// The runtime comparisons outside the seam, each with the reason it is not
     /// a text ordering.
     /// </summary>
-    private static readonly (string Method, string Reason)[] RuntimeExceptions =
+    private static readonly (string Method, string Callee, string Reason)[] RuntimeExceptions =
     [
-        ("TrulicMath.RoundNearestIncrement",
+        ("TrulicMath.RoundNearestIncrement", "Decimal.CompareTo",
             "orders two decimal distances by magnitude — no text, so no culture"),
-        ("TrulicMath.RoundNearestIncrementHalfEven",
+        ("TrulicMath.RoundNearestIncrementHalfEven", "Decimal.CompareTo",
             "orders two decimal distances by magnitude — no text, so no culture"),
-        ("ParseResult`1.ToErrorMap",
+        ("ParseResult`1.ToErrorMap", "StringComparer.get_Ordinal",
             "StringComparer.Ordinal as an EQUALITY comparer, for a dictionary's keys"),
-        ("Zone.GetHashCode",
+        ("Zone.GetHashCode", "StringComparer.get_Ordinal",
             "StringComparer.Ordinal as an EQUALITY comparer, for a hash"),
-        ("ZoneDatabase.Load",
+        ("Zone.GetHashCode", "StringComparer.GetHashCode",
+            "the hash that comparer computes, which no order reads"),
+        ("ZoneDatabase.Load", "StringComparer.get_Ordinal",
             "StringComparer.Ordinal as an EQUALITY comparer, for a dictionary's keys"),
     ];
 
@@ -122,11 +132,13 @@ public class OrderingSeamConvergenceTests
                         seamHelpersSeen.Add(method.Name);
                         continue;
                     }
+                    var owner = MethodIl.OutermostDeclaringType(method).Name;
                     var exception = Array.Find(EmittedExceptions,
-                        e => literal.Contains(e.Fragment, StringComparison.Ordinal));
+                        e => string.Equals(owner, e.Emitter, StringComparison.Ordinal)
+                            && literal.Contains(e.Fragment, StringComparison.Ordinal));
                     if (exception.Fragment is not null)
                     {
-                        usedExceptions.Add(exception.Fragment);
+                        usedExceptions.Add($"{exception.Emitter}: {exception.Fragment}");
                         continue;
                     }
                     unclaimed.Add($"{declaring}: {literal}");
@@ -144,7 +156,8 @@ public class OrderingSeamConvergenceTests
             seamHelpers.OrderBy(h => h, StringComparer.Ordinal),
             seamHelpersSeen.OrderBy(h => h, StringComparer.Ordinal));
         Assert.Equal(
-            EmittedExceptions.Select(e => e.Fragment).OrderBy(f => f, StringComparer.Ordinal),
+            EmittedExceptions.Select(e => $"{e.Emitter}: {e.Fragment}")
+                .OrderBy(f => f, StringComparer.Ordinal),
             usedExceptions.OrderBy(f => f, StringComparer.Ordinal));
     }
 
@@ -161,20 +174,49 @@ public class OrderingSeamConvergenceTests
                 var owner = MethodIl.OutermostDeclaringType(method);
                 if (owner == typeof(TrulicOrdering)) continue;
                 var site = $"{owner.Name}.{method.Name}";
+                // A sorted collection built with no comparer takes the host's
+                // default order. One built that way must be handed a comparer
+                // before anything else builds one, which is the
+                // `Empty.WithComparers(…)` shape; where that comparer comes
+                // from is what the rest of this gate reads.
+                var awaitingAComparer = new List<string>();
+                // `ImmutableSortedDictionary.Empty` is a FIELD, so the call
+                // edges alone do not see the collection it hands over.
+                foreach (var (field, _) in MethodIl.FieldsRead(method))
+                {
+                    if (IsSortedCollectionType(field.DeclaringType?.Name)
+                        && string.Equals(field.Name, "Empty", StringComparison.Ordinal))
+                    {
+                        awaitingAComparer.Add($"{field.DeclaringType?.Name}.Empty");
+                    }
+                }
                 foreach (var callee in MethodIl.Callees(method))
                 {
                     // A call INTO the seam is the state this gate wants.
                     if (callee.DeclaringType == typeof(TrulicOrdering)) continue;
-                    if (!IsComparison(callee)) continue;
-                    var exception = Array.Find(RuntimeExceptions,
-                        e => string.Equals(site, e.Method, StringComparison.Ordinal));
-                    if (exception.Method is not null)
+                    var edge = $"{callee.DeclaringType?.Name}.{callee.Name}";
+                    if (!IsComparison(callee))
                     {
-                        usedExceptions.Add(exception.Method);
+                        if (BuildsASortedCollection(callee)) awaitingAComparer.Add(edge);
+                        else if (IsSortedCollectionMember(callee) && TakesAComparer(callee)
+                            && awaitingAComparer.Count > 0)
+                        {
+                            awaitingAComparer.RemoveAt(awaitingAComparer.Count - 1);
+                        }
                         continue;
                     }
-                    unclaimed.Add($"{site} -> {callee.DeclaringType?.Name}.{callee.Name}");
+                    var exception = Array.Find(RuntimeExceptions,
+                        e => string.Equals(site, e.Method, StringComparison.Ordinal)
+                            && string.Equals(edge, e.Callee, StringComparison.Ordinal));
+                    if (exception.Method is not null)
+                    {
+                        usedExceptions.Add($"{exception.Method} -> {exception.Callee}");
+                        continue;
+                    }
+                    unclaimed.Add($"{site} -> {edge}");
                 }
+                foreach (var edge in awaitingAComparer)
+                    unclaimed.Add($"{site} -> {edge} (no comparer reaches it)");
             }
         }
 
@@ -182,7 +224,8 @@ public class OrderingSeamConvergenceTests
             "A runtime ordering runs outside TrulicOrdering, and is not a listed exception:\n"
             + string.Join("\n", unclaimed));
         Assert.Equal(
-            RuntimeExceptions.Select(e => e.Method).OrderBy(m => m, StringComparer.Ordinal),
+            RuntimeExceptions.Select(e => $"{e.Method} -> {e.Callee}")
+                .OrderBy(m => m, StringComparer.Ordinal),
             usedExceptions.OrderBy(m => m, StringComparer.Ordinal));
     }
 
@@ -261,6 +304,36 @@ public class OrderingSeamConvergenceTests
             && declaring is not ("Math" or "MathF")
             && !TakesAComparer(callee);
     }
+
+    /// <summary>
+    /// Whether the callee builds a SORTED collection without being handed a
+    /// comparer. Such a collection orders its keys with
+    /// <c>Comparer&lt;T&gt;.Default</c>, which for text reads the culture, and
+    /// it names no comparison member for the check above to see.
+    /// </summary>
+    private static bool BuildsASortedCollection(MethodBase callee) =>
+        // Only the members that CREATE one. Every other member reads the
+        // comparer the instance already carries.
+        IsSortedCollectionMember(callee)
+        && SortedCollectionFactories.Contains(callee.Name)
+        && !TakesAComparer(callee);
+
+    private static bool IsSortedCollectionMember(MethodBase callee) =>
+        IsSortedCollectionType(callee.DeclaringType?.Name);
+
+    private static bool IsSortedCollectionType(string? name) =>
+        name is not null
+        && (name.StartsWith("Sorted", StringComparison.Ordinal)
+            || name.StartsWith("ImmutableSorted", StringComparison.Ordinal));
+
+    /// <summary>The members that make a new sorted collection, and so decide
+    /// which comparer it keeps.</summary>
+    private static readonly HashSet<string> SortedCollectionFactories =
+        new(StringComparer.Ordinal)
+        {
+            ".ctor", "get_Empty", "Create", "CreateRange", "CreateBuilder", "WithComparers",
+            "ToImmutableSortedDictionary", "ToImmutableSortedSet",
+        };
 
     private static bool TakesAComparer(MethodBase callee) =>
         Array.Exists(callee.GetParameters(), p =>

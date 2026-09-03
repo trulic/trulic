@@ -72,6 +72,13 @@ public static class StringOrdering
     /// <c>Mid</c>), and claiming it would emit a comparison of a wrapper
     /// against a string.
     /// </para>
+    /// <para>
+    /// A <c>.Value</c> is counted only where the object it reads is an ALIAS.
+    /// A shape may declare a field called <c>Value</c>, and an alias-typed one
+    /// carries the rewriter's unwrap on top of it —
+    /// <c>listing.Value.Value</c> is one authored field and one unwrap. The
+    /// walk stops at the field, because the type that answers is the field's.
+    /// </para>
     /// </summary>
     private static bool LowersToText(
         AstNode operand, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
@@ -83,6 +90,8 @@ public static class StringOrdering
         var node = operand;
         while (node is MemberAccessExpr { MemberName: "Value" } unwrap)
         {
+            var objectType = ExpressionTypes.ResolveDeclaredType(unwrap.Object, scope, analysis);
+            if (objectType is not null && !analysis.IsAliasName(objectType)) break;
             node = unwrap.Object;
             hops++;
         }

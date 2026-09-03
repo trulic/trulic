@@ -31,7 +31,8 @@ public static class TrulicOrdering
     /// The order of two values: negative when <paramref name="left"/> is below
     /// <paramref name="right"/>, zero when neither is below the other, positive
     /// otherwise. Text orders by <see cref="CompareText"/>; every other type
-    /// takes the host's default order, which carries no culture.
+    /// takes the host's default order, which for a type of its own is that
+    /// type's <c>CompareTo</c>.
     /// </summary>
     public static int Compare<T>(T? left, T? right)
     {

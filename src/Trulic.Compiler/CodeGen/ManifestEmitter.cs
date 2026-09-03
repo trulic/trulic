@@ -1064,9 +1064,9 @@ public static class ManifestEmitter
     /// <c>==</c>/<c>!=</c> go through <see cref="Runtime.TrulicEquality"/>,
     /// the four ordering operators through <see cref="Runtime.TrulicOrdering"/>.
     /// <paramref name="castType"/> is the primitive both sides cast to, or
-    /// <c>null</c> when only boxed equality is sound; ordering operators
-    /// require a cast type (the verify-row's literal will always supply one
-    /// for the numeric / temporal types Trulic exposes today).
+    /// <c>null</c> when the row states no literal to take one from. Both sides
+    /// then box, and the comparison names <c>object?</c>: the runtime seams
+    /// read the VALUES, so equality and ordering still answer.
     /// </summary>
     private static void EmitComparisonOrEqualityCheck(
         StringBuilder sb, string comparisonOp, string? castType, string actualVar, string expectedVar,

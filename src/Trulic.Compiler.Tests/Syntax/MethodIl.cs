@@ -66,6 +66,40 @@ internal static class MethodIl
     }
 
     /// <summary>
+    /// The fields <paramref name="method"/> reads, in IL order. A value a
+    /// method takes from a static field is not a call, so a gate that reads
+    /// only the call edges cannot see it — <c>ImmutableSortedDictionary.Empty</c>
+    /// is a field, and it carries the host's default comparer.
+    /// </summary>
+    public static IEnumerable<(FieldInfo Field, int Order)> FieldsRead(MethodBase method)
+    {
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { yield break; }
+        if (il.Length == 0) yield break;
+
+        var module = method.Module;
+        var typeArgs = method.DeclaringType?.IsGenericType == true
+            ? method.DeclaringType.GetGenericArguments() : null;
+        var methodArgs = method.IsGenericMethodDefinition ? method.GetGenericArguments() : null;
+
+        var order = 0;
+        foreach (var (opcode, operand) in Walk(il))
+        {
+            if (opcode != OpCodes.Ldsfld && opcode != OpCodes.Ldfld)
+            {
+                if (opcode == OpCodes.Call || opcode == OpCodes.Callvirt || opcode == OpCodes.Newobj)
+                    order++;
+                continue;
+            }
+            FieldInfo? field;
+            try { field = module.ResolveField(operand, typeArgs, methodArgs); }
+            catch (ArgumentException) { continue; }
+            if (field is not null) yield return (field, order);
+        }
+    }
+
+    /// <summary>
     /// Every method a type declares, including the compiler-generated nested
     /// types that hold iterator state machines and lambda display classes — the
     /// body of a <c>Select(a =&gt; …)</c> lives there, not in the stub.

@@ -244,6 +244,75 @@ public sealed class StringOrderingSeamE2ETests
         });
     }
 
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void AnAliasTypedFieldNamedValue_CompilesAndRunsOrdinally(string culture)
+    {
+        // A shape field named `Value`, typed by an alias over String. The
+        // emitted operand carries the authored field and the rewriter's
+        // unwrap on top of it, and only the second one is an unwrap.
+        var assembly = LoadAssembly("""
+            module Test.FieldOrdering
+
+            type Sku: String
+              check value.length > 0 rejects InvalidSku("must be non-empty")
+
+            shape Listing {
+              Value: Sku
+            }
+
+            pure Below(listing: Listing): Boolean
+              verify "B is below M" { (Listing { Value: "B" }) == true }
+            {
+              return listing.Value < "M";
+            }
+            """);
+
+        var functions = assembly.GetType("Test.FieldOrdering.FieldOrderingFunctions")!;
+        var listingType = assembly.GetType("Test.FieldOrdering.Listing")!;
+        var skuType = assembly.GetType("Test.FieldOrdering.Sku")!;
+        var fromString = skuType
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "op_Implicit"
+                && m.ReturnType == skuType
+                && m.GetParameters() is [{ ParameterType: var p }] && p == typeof(string));
+        object Listing(string text) => listingType
+            .GetConstructor(new[] { skuType })!
+            .Invoke(new[] { fromString.Invoke(null, new object[] { text })! });
+
+        UnderCulture(culture, () =>
+        {
+            Assert.True(Invoke(functions, "Below", Listing("B")));
+            Assert.False(Invoke(functions, "Below", Listing("a")));
+            Assert.False(Invoke(functions, "Below", Listing("M")));
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void AVerifyRow_WhoseExpectedSideIsNotALiteral_OrdersTheBoxedPair(string culture)
+    {
+        // The expected side is an expression rather than a literal, so the row
+        // has no primitive to cast to and both sides box. The emitted
+        // comparison is `Compare<object?>`, and it must still read the values:
+        // "a" is above "AB" by code unit and below it under every culture,
+        // where case folds before length decides.
+        var entries = CompileManifest("""
+            module Test.BoxedRow
+
+            pure Pick(x: String): String
+              verify "a lower-case letter is above an upper-case one" {
+                ("a") > "A" + "B"
+              }
+            {
+              return x;
+            }
+            """);
+
+        Assert.Single(entries);
+        UnderCulture(culture, () => AssertAllPass(entries));
+    }
+
     [Fact]
     public void BytesOrdering_InAVerifyRow_StaysRefused()
     {
