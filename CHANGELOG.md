@@ -355,6 +355,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed (breaking)
 
+- **`String` orders by code point, not by UTF-16 code unit** (#896,
+  [ADR-0032](docs/adr/0032-string-orders-by-code-point.md)). §3.1.2 promised
+  code points and the runtime compared code units, so shipped code returned an
+  order the language reference said it did not.
+  `TrulicOrdering.CompareText` — the one function every emitted ordering
+  reaches since #944 — now gives the lexicographic order of the two code-point
+  sequences, the unit `.length` already counts. **This moves the order of
+  `.sort` and `Map.keys` for a program that holds text above the Basic
+  Multilingual Plane**, and `keys` order is documented output: `"😀"` (U+1F600)
+  now sorts above `"￿"` (U+FFFF) and sorted below it before. A comparison of
+  BMP-only text is unchanged, so nothing in `examples/`, `stdlib/` or
+  `patterns/` moves. Ill-formed UTF-16 has no code point, and a lone surrogate
+  orders by its own code unit — below every supplementary character.
+  `TextCodePointOrderTests` states the order as properties over a derived
+  corpus of every short UTF-16 unit sequence, and
+  `StringOrderingSeamE2ETests` runs one astral pair through `.sort`, a map's
+  keys, a `verify` row and a raw `<`. The comparison costs 1.9× the host's at
+  8 characters and 7.9× at 512 (`TextOrderingBenchmarks`).
 - **Arithmetic and ordering over a non-temporal governed scalar is a closed
   table** (#882, `TRULIC2117`). `Decimal / Uuid` passed `compile check` and
   reached the author as CS0019 naming `Guid`; `Boolean / Decimal` as CS0030;

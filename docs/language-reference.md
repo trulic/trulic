@@ -599,7 +599,7 @@ Example C# mapping:
 | `Decimal`   | `decimal`              | 128-bit financial precision. Equality is value-based and scale-insignificant — `1.0 == 1.00` (§3.1.3); scale is presentation-only. In `proof` discharge: encoded as Z3 `Real`; non-exact division and rounding-bearing ops are statically refused (see #268). |
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
-| `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.length` counts code points; all comparison is ordinal (§3.1.2). **Cannot be null.** |
+| `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.length` counts code points and comparison orders by them (§3.1.2). **Cannot be null.** |
 | `Bytes`     | `byte[]`               | Immutable binary data (the array is never mutated after construction). Equality is by CONTENT at every position, inside a declared type or as a bare operand of `==` (§3.7.5). No literal spelling — `0xDEADBEEF` is a hexadecimal *integer* (§3.1.1). |
 | `Date`      | `DateOnly`             | A calendar day. No time, and no zone.              |
 | `Time`      | `TimeOnly`             | A time of day. No date, and no zone.               |
@@ -1282,7 +1282,7 @@ differ because the host's do; both are pinned by
 `Int32`, `Int64`, `Integer` and `Decimal` — carry `+`, `-`, `*`, `/` and
 ordering, in every width pairing; the sum, difference and product take the
 wider operand's name, and `/` is real division (§4.8). A `String` carries `+`
-with another `String` and ordinal ordering (§3.1.2), and nothing else — there
+with another `String` and code-point ordering (§3.1.2), and nothing else — there
 is no `String - String`. Every other governed name — `Boolean`, `Bytes`,
 `DayOfWeek`, `Uuid` and `Zone` — carries `==` and `!=` alone. Any other
 operator over two of these names is `TRULIC2117`: a `Uuid` is an identifier
@@ -1331,13 +1331,31 @@ counts as one, so length is total. A combining mark is its own code point,
 which is why values are normalized to NFC at the boundary: the NFC spelling of
 `"café"` has length 4.
 
-**Comparison is ordinal.** `==`, `!=`, `<`, `<=`, `>`, `>=` compare raw code
-points — no locale tables, no linguistic folding, identical on every machine.
-Constrained string aliases order the same way (their comparison operators and
-`IComparable` are ordinal), and `.sort` with a `String` (or string-alias) key
-sorts in the same ordinal order. Collation — locale-aware ordering for
-display — is a presentation concern for the host boundary, not part of the
-domain contract.
+**Comparison is by code point.** `==`, `!=`, `<`, `<=`, `>`, `>=` compare
+Unicode code points — no locale tables, no linguistic folding, identical on
+every machine. The order of two values is the lexicographic order of their
+code-point sequences, in the same unit `.length` counts. Constrained string
+aliases order the same way (their comparison operators and `IComparable` order
+by code point), and `.sort` with a `String` (or string-alias) key sorts in that
+order. Collation — locale-aware ordering for display — is a presentation
+concern for the host boundary, not part of the domain contract.
+
+A supplementary character therefore sorts **above** every character in the
+Basic Multilingual Plane. `"😀"` is U+1F600, which is 128,512, so `"😀" > "￿"`
+(U+FFFF, 65,535). The host's own comparison answers that pair the other way,
+because it reads the UTF-16 storage unit and a lead surrogate is `D800`–`DBFF`
+— below the BMP tail. Trulic states the character, not the host's storage of it
+([ADR-0032](adr/0032-string-orders-by-code-point.md)).
+
+Ill-formed UTF-16 has no code point, and a lone surrogate orders by its own
+code unit — below the BMP tail, and below every supplementary character. The
+boundary parsers reject such a value (see **NFC at the boundary** below), so it
+reaches a rule only through a source literal or a host-side constructor.
+
+**The proof tier does not order text.** `String` encodes as an uninterpreted
+sort (§6.9.2, [ADR-0028](adr/0028-list-sequence-sort-and-its-refusal-boundary.md)),
+so no proof depends on this order yet: an ordering of two `String` values is
+refused rather than discharged.
 
 Every ordering of two `String` values runs one implementation, `TrulicOrdering`
 in the runtime. A raw `String` comparison, a constrained alias's comparison
@@ -1422,11 +1440,11 @@ built-in union's name. The rendering stops there. A change would move `.text`
 in every existing program, and that is its own decision.
 
 **Case mapping is explicit about its locale: `.toLower` / `.toUpper`.** Comparison
-is ordinal and stays so, but a domain that must treat `"Aftonbladet.se"` and
-`"AFTONBLADET.SE"` as one grouping key needs to say so, and the fold is inside
-the rule because it *is* the key. Both members take a `Locale` — a built-in
-union with `Invariant`, `Turkic` and `Lithuanian`, the three tailorings Unicode
-defines:
+stays by code point and never folds, but a domain that must treat
+`"Aftonbladet.se"` and `"AFTONBLADET.SE"` as one grouping key needs to say so,
+and the fold is inside the rule because it *is* the key. Both members take a
+`Locale` — a built-in union with `Invariant`, `Turkic` and `Lithuanian`, the
+three tailorings Unicode defines:
 
 ```trulic ignore
 row.Media.toLower(Locale.Invariant)   // "aftonbladet.se"
@@ -2622,7 +2640,7 @@ that spelling. A `Zone`-typed value receiver is #739's open route instead.
 | `get` | List / Map | Look up an index / key → `Option<T>` / `Option<V>` |
 | `head` | List | First element → `Option<T>` |
 | `in` | Instant | The civil label an instant carries in an explicit `Zone` → `DateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
-| `keys` | Map | The keys, in ascending key order → `List<K>`; string keys ordinal (§3.1.2) |
+| `keys` | Map | The keys, in ascending key order → `List<K>`; string keys by code point (§3.1.2) |
 | `length` | String / List / Map | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) → `Integer`; written `x.length` or `x.length()` |
 | `map` | List | Transform each element → `List` |
 | `plus` | Date / DateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
@@ -2631,7 +2649,7 @@ that spelling. A `Zone`-typed value receiver is #739's open route instead.
 | `reverse` | List | Elements in the opposite order → `List`; composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `some` | List | Alias of `any` |
-| `sort` | List | Stable ascending order by a key selector → `List`; string keys ordinal (§3.1.2) |
+| `sort` | List | Stable ascending order by a key selector → `List`; string keys by code point (§3.1.2) |
 | `split` | String | Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2) |
 | `take` | List | First `n` elements → `List`; total — a count past the length keeps the whole list, a non-positive one keeps none |
 | `text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.text` or `x.text()` |
