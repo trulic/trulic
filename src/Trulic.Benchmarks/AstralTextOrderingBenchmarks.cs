@@ -19,11 +19,11 @@ namespace Trulic.Benchmarks;
 /// pair differing at unit 0 cannot reach it, so the decode row above does not
 /// price this branch and this row exists to.</para>
 ///
-/// <para>Neither pair is a baseline. Both differ within their first two units,
-/// so <c>string.CompareOrdinal</c> returns on a length-and-first-unit check and
-/// measures under one clock cycle — a floor, not a measurement, and a ratio
-/// against it is noise. What this class reports is the ABSOLUTE cost of each
-/// path; the price of the unit change against the host is
+/// <para>Neither pair is a baseline. Both are two units long and differ inside
+/// them, so <c>string.CompareOrdinal</c> answers each at or near the
+/// measurement floor — a floor is not a measurement, and a ratio against one is
+/// noise. What this class reports is the ABSOLUTE cost of each path; the price
+/// of the unit change against the host is
 /// <see cref="TextOrderingBenchmarks"/>, where both sides do real work.</para>
 ///
 /// <para>The inputs are FIELDS assigned in <c>[GlobalSetup]</c>, not constants:
