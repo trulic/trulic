@@ -152,9 +152,11 @@ characters, which is why the scan is over units.
   checked without redoing the search that would have found the members anyway.
 - **Changing the unit again means a sweep by CLAIM, and here is what one
   costs.** Grep `ordinal`, `code unit`, `UTF-16` and `CompareOrdinal` across
-  `docs/`, `src/`, `CHANGELOG.md`, `README.md` and `vscode-extension/`, then
-  put every hit in one of five buckets. Only the last moves; the fourth is
-  where the judgment is, and it is why this cannot be done by pattern:
+  `docs/`, `src/`, `CONTEXT.md`, `AGENTS.md`, `CHANGELOG.md`, `README.md` and
+  `vscode-extension/` — AGENTS.md names the ADRs, `CONTEXT.md` and the language
+  reference as the three a correction must reach — then put every hit in one of
+  five buckets. Only the last moves; the fourth is where the judgment is, and
+  it is why this cannot be done by pattern:
 
   1. A C# identifier — `StringComparison.Ordinal` and its kin. Thousands of
      them, and none is prose.
@@ -173,10 +175,10 @@ characters, which is why the scan is over units.
   `CitationIntegrityTests.EveryRuleIsStatedVerbatimInOnePlaceOnly` finds
   bucket 5 only where a surface repeats the sentence VERBATIM, and it is
   skipped pending #829. A paraphrase — "carries concatenation and ordinal
-  ordering", "all comparison operations are ordinal", "the UTF-16 code unit,
-  as before" — is invisible to it and to every pattern that can be written
-  (#813). That is the whole reason this recipe is recorded rather than left
-  to a gate.
+  ordering", "all comparison and search operations are ordinal", "the UTF-16
+  code unit, as before" — is invisible to it and to every pattern that can be
+  written (#813). That is the whole reason this recipe is recorded rather than
+  left to a gate.
 - The order stays consistent with equality, which `TrulicMap` key identity
   depends on: the scan returns zero only after reading equal units to the end
   of both strings, so code-point equality and code-unit equality are one
