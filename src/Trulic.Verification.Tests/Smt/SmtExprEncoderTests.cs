@@ -528,10 +528,18 @@ public class SmtExprEncoderTests
         enc.SeedBaseType(n, "Integer");
         var env = new Dictionary<string, Expr> { ["at"] = at, ["n"] = n };
 
-        var refusal = Assert.Throws<EncoderRefusalException>(
+        // The ORDERING subtype, not the base refusal. This exception's type is
+        // what `RefusalReasonFor` and `SmtEncoder.Discharge` read to answer
+        // `RefusedOperator`, so an exact-typed throw is the reason assertion at
+        // this altitude: `>=` asks for an ordering, and every exit of that path
+        // reports one reason (#908).
+        var refusal = Assert.Throws<EncoderOrderingRefusalException>(
             () => enc.Encode(new BinaryExpr(Id("at"), op, Id("n"), Loc), env));
 
         Assert.Contains("timeline", refusal.Message, System.StringComparison.Ordinal);
+        Assert.Equal(
+            VerificationFailureReason.RefusedOperator,
+            ModuleVcGenerator.RefusalReasonFor(refusal));
         ctx.Dispose();
     }
 

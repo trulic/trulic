@@ -273,6 +273,105 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An ordering the proof tier cannot state reports `Refused`, not
+  `Unverified`** (#908). The guard that refuses such an ordering was keyed on
+  the single name `DateTime`, so a `String` fell through it and reached the
+  arithmetic path, which answered `Unverified` with `EncoderError` and the
+  message "expected arithmetic operand, got String". §3.1.2 gives a `String` an
+  ordering, so no analyzer rejects the program, and §6.9.3 makes `unverified` an
+  error: a correct module failed the build, and the reason described a question
+  the comparison never put. The guard now reads the PROPERTY it meant. This tier
+  states an ordering over the whole-number and `Real` sorts alone, so a term of
+  any other sort carries no ordering here whatever name it wears, and a new
+  uninterpreted name cannot take the arithmetic path in silence. `DateTime`
+  keeps its answer. `UnorderableSortRefusalTests` crosses every written type
+  against both routes an ordering reaches the encoder by — a row expectation and
+  a `where` clause — and asserts the verdict, the reason, and that the message
+  names the author's type and never blames arithmetic.
+
+  **Which types the LANGUAGE orders is a separate rule, and a row now asks it
+  rather than answering alongside it.** An ordering states its operator in a
+  `BinaryExpr` when you write it as a `where` clause, and in the row's
+  comparison operator when you write it as a row. `ScalarArithmeticAnalyzer` and
+  `TemporalArithmeticAnalyzer` walk `BinaryExpr` sites, so neither saw a row,
+  and `ComparisonOperatorAnalyzer` answered for one with a rule of its own —
+  which held a hard-coded orderless set of a single name, `Bytes`, and read only
+  `verify` and `conjecture` blocks. So `Uuid >= Uuid` was an error written one
+  way and silent written the other.
+
+  `ComparisonOperatorAnalyzer` raises no diagnostic of its own now. It builds
+  the comparison a row states — the subject applied to the row's inputs
+  (ADR-0012), against the row's expected value, in the scope
+  `ExpressionRootEnumerator.ClaimScope` gives the claim — and hands it to both
+  owners. The scope comes from that owner rather than a copy, so a row whose
+  comparand is a parameter the `forall` does not quantify reads as its `where`
+  twin reads: a `proof` sees its function's parameters.
+
+  **The binder types a total compile-time constructor written as a VALUE.**
+  `Bytes.Empty` and `Uuid.Empty` parse as bare qualified names, so the
+  intrinsic-CALL table never saw them, and nothing typed them. Every rule that
+  reads an operand PAIR then declined a comparison against one, on either
+  spelling: a `Bytes` ordering reached the emitter's own refusal — the throw
+  whose comment calls itself unreachable — and a `Uuid` ordering reached the
+  host and COMPILED, into `Guid`'s order, which this language never defined, and
+  the proof tier reported it `Verified`. The emitter publishes the value table
+  beside the call table it already published for the binder, so the type read
+  and the value built come from one list.
+
+  **An ordering over a name that carries none is refused whatever the other side
+  is.** The pair rule needs both operands determined, which is right for a
+  question about a PAIR. This one is not: a name the tables refuse every
+  ordering over refuses it against every partner, so a partner the binder
+  declines to type — a `rejects`-bearing or `extern` callee, whose call is
+  Result-shaped at a handling `match` — withholds nothing. Waiting for it let
+  `(Bytes.Empty) >= Decode("00ff")` past `compile check` and into that same
+  emitter throw. A row and its `where` twin therefore report the
+  same code and the same message: **TRULIC2117** over a governed scalar pair,
+  **TRULIC2107** over a temporal one. `CalendarDuration >= CalendarDuration` is
+  an error on both, and so is `s >= 5` over a `String`, whichever way it is
+  written.
+
+  **TRULIC2055 retires** (`UnsupportedComparisonOperator`). It was the row form
+  of a question the two tables already answer, and a code stops existing when
+  the second answer does. The number stays spare and is never reused; the
+  diagnostic table and its snapshot are regenerated.
+
+  **Three consequences of a row meaning what its `where` form means.** A row
+  over a `Boolean`, `Uuid`, `Bytes` or `CalendarDuration` moves from an
+  `Unverified` verdict, whose severity `trulic.json` can lower, to a
+  non-overridable TRULIC2117 or TRULIC2107. That is the same answer the `where`
+  spelling always gave, and it is the point: the language does not change its
+  mind about a claim because of how the claim is written. A compound row such
+  as `(n) >= 0.0 || (n) <= 0.0` becomes TRULIC2117 for the same reason, matching
+  what the equality rule already said about `(1.0) == 1.0 || (1.0) == 2.0`.
+
+  The one place the two spellings still differ is the subject. A row's subject
+  takes the type its DECLARATION gives; a `where` clause calls the function and
+  reads the callee's return type, which is not the success type for an `extern`
+  or a `rejects`-bearing function. So a row over one of those is answered where
+  its `where` twin is not — the row is the more complete reading, and #404's
+  founding case is a `Bytes` ordering on an extern.
+
+  **What the refusal does move is the types no rule answers for**: a shape, an
+  entity, a list and a map. Such a proof reported `Unverified` and took the
+  build down; it now reports `Refused` and warns. That is a severity the author
+  can configure and a reason that is true, in place of an error whose message
+  named no type.
+
+  **The reason is `RefusedOperator` on every exit of the ordering path** — the
+  sort the tier cannot order, the pair with no common sort, and the two timeline
+  names that disagree. `EqualityInexpressible` is written for an equality
+  position, and an ordering reaches none. A refused OPERAND is a different
+  answer and keeps its own reason: the encoder encodes both operands before it
+  reads the operator, and `>=` and `==` report such a row identically. The rule keys on what the OPERATOR
+  asked for, so it does not run the other way: a decline that is neither an
+  ordering nor an `==`, such as `DateTime` arithmetic, keeps the reason it had.
+  `DateTime` ORDERING moves to `RefusedOperator` with the rest; its verdict and
+  its severity are unchanged. Its message moves with every other type's: the
+  tier said a type "carries no ordering", which reads as a claim about the
+  LANGUAGE over a `String`, whose ordering §3.1.2 grants. It says what the TIER
+  cannot state.
+
 - **Text ordering has one implementation, and no machine's locale changes it**
   (#906, #907). A `verify` row's `<`, `<=`, `>` and `>=` lowered to
   `Comparer<T>.Default`, which for a string is `string.CompareTo` under the
@@ -287,7 +386,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cannot order text on its own.
   `TrulicString`'s summary no longer promises a comparison it does not hold; it
   names the one that does. `Bytes` still has no order and stays refused
-  (TRULIC2055).
+  (TRULIC2117).
 
 - **A constrained alias over `String` compares against a bare literal** (#907).
   `code < "M"` for `code: Sku` emitted `(code.Value < "M")`, which the host

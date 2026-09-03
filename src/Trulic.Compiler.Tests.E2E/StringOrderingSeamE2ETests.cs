@@ -407,8 +407,12 @@ public sealed class StringOrderingSeamE2ETests
             .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
             .ToList();
 
+        // A row reports the code its `where` twin reports (#908): the row is
+        // lowered to the comparison it states, so the rule that owns the
+        // operand pair answers it. TRULIC2055 was the row's own code and is
+        // retired.
         var refusal = Assert.Single(errors);
-        Assert.Equal(DiagnosticCodes.UnsupportedComparisonOperator, refusal.Code);
+        Assert.Equal(DiagnosticCodes.UndefinedScalarArithmetic, refusal.Code);
         Assert.Contains("Bytes", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("<", refusal.Message, StringComparison.Ordinal);
         Assert.Equal(5, refusal.Location.Line);

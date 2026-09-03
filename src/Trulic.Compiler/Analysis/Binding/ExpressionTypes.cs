@@ -89,8 +89,18 @@ internal static class ExpressionTypes
                     return Synthesised("String", analysis);
                 if (!scope.TryGetValue(q.Parts[0], out var cur))
                 {
+                    // A total compile-time constructor written as a VALUE
+                    // parses as a bare qualified name, so the intrinsic CALL
+                    // table never sees it. Asked of the emitter's own value
+                    // table, so the type read here and the value it builds
+                    // cannot disagree.
+                    //
+                    // LAST, because a declaration in the module set wins: a
+                    // module that declares `union Uuid { Empty … }` means its
+                    // own variant by `Uuid.Empty` (#908).
                     return BuiltInConstructed(q, analysis)
-                        ?? VariantValueUnion(q.Parts, analysis);
+                        ?? VariantValueUnion(q.Parts, analysis)
+                        ?? IntrinsicValueConstructed(q, analysis);
                 }
                 for (var i = 1; i < q.Parts.Count; i++)
                 {
@@ -259,6 +269,22 @@ internal static class ExpressionTypes
         if (BuiltInConstructors.Named(path.Parts[0], path.Parts[1]) is not { IsValue: true })
             return null;
         return NoCompetingCallee(path, path.Parts[0], analysis);
+    }
+
+    /// <summary>
+    /// The built-in scalar a VALUE spelling denotes — <c>Bytes.Empty</c>,
+    /// <c>Uuid.Empty</c> — read off the emitter's own table so the binder and
+    /// the lowering cannot disagree. Null where a declaration in the module set
+    /// claims the name, which is checked before this is reached.
+    /// </summary>
+    private static string? IntrinsicValueConstructed(
+        QualifiedIdentifierExpr path, ModuleAnalysis analysis)
+    {
+        if (path.Parts.Count != 2) return null;
+        return CodeGen.ExpressionEmitter.IntrinsicValueDenotes(path.Parts[0], path.Parts[1])
+            is { } denoted
+            ? NoCompetingCallee(path, denoted, analysis)
+            : null;
     }
 
     /// <summary>
@@ -685,7 +711,7 @@ internal static class ExpressionTypes
         if (op == "+" && leftText != rightText)
             return new ScalarArithmeticFit(false, null);
 
-        var ordering = op is "<" or "<=" or ">" or ">=";
+        var ordering = IsOrderingOperator(op);
         if (leftText && rightText)
             return new ScalarArithmeticFit(true, op == "+" ? "String" : ordering ? "Boolean" : null);
 
@@ -702,6 +728,13 @@ internal static class ExpressionTypes
 
         return new ScalarArithmeticFit(true, null);
     }
+
+    /// <summary>
+    /// The operators that ask for an ORDERING. Spelled here so the tables, the
+    /// two analyzers that read them and the row rule ask one set (#908).
+    /// </summary>
+    public static bool IsOrderingOperator(string op) =>
+        op is "<" or "<=" or ">" or ">=";
 
     /// <summary>
     /// A governed name that is neither a number nor temporal: one the table

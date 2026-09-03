@@ -4589,6 +4589,12 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 
 `==` encodes as the operand type's declared equality (§3.7.5): a shape field-wise, an entity by its identity projection `eq(a, b) ⇔ id(a) = id(b)`. A position with no expandable declared equality — a collection, envelope, union, trait, bare type parameter, a type this module cannot see, or a name two visible modules declare differently — is refused rather than compared as an opaque sort element.
 
+`<`, `<=`, `>` and `>=` encode as the solver's ordering, which this tier states over the whole-number and `Real` sorts alone. An operand of any other sort — a `String`, a `DateTime`, a shape, an entity, a list or a map — carries no ordering here. The claim is then **refused**, and the reason names that type. Two operands whose sorts do not meet are refused as a mismatch naming both types.
+
+The refusal says what the TIER can state, not which types the language orders. A `String` ordering is a legal program (§3.1.2) this tier cannot express. A `Boolean`, a `Uuid` and a `Bytes` carry no ordering in the language at all, and neither does a `CalendarDuration`: the language rejects such a program before any obligation exists. A `verify`, `proof` or `conjecture` ROW states a comparison without writing one, so it is lowered to the comparison it states and answered by the same rule its `where` form is: **TRULIC2117** over a governed scalar pair, **TRULIC2107** over a temporal one. The two spellings of one claim therefore get one answer, with one exception: a row's subject takes the type the DECLARATION gives it, while a `where` clause calls the function and reads the callee's return type, which is not the success type for an `extern` or a `rejects`-bearing function. Over one of those, a row is answered and its `where` twin is not.
+
+The rules divide by who owns the answer, in three cases and not two. Where the language REFUSES the ordering — a `Boolean`, a `Uuid` and a `Bytes` among them, every other governed scalar the scalar table leaves unordered, and a `CalendarDuration`, which the temporal table leaves unordered because a month is no count of ticks — it answers, and the answer is an error. Where the language GRANTS the ordering and the tier cannot state it — a `String`, an alias over one, a `DateTime` — the program is legal and the refusal is the tier's alone. Where the language settles nothing — a shape, an entity, a list, a map — no rule fires, and the tier's refusal is again the only report the author gets. Only the first case fails the build.
+
 ### 6.9.3 Four-state outcome
 
 | State | Meaning | Default severity |
@@ -4596,7 +4602,7 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 | `verified` | Solver discharged the negated goal as unsatisfiable **and no defect is reachable** over the domain | — |
 | `failed` | Solver produced a counter-example | error |
 | `unverified` | Solver returned `unknown` or timed out | error |
-| `refused` | The engine declined: the refusal predicate (Decimal `/`, a refused `rounded`, a zone conversion, an opaque callee), an unexpandable equality position (§3.7.5), or an undischarged defect-freedom side-condition | warning |
+| `refused` | The engine declined: the refusal predicate (Decimal `/`, a refused `rounded`, a zone conversion, an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), or an undischarged defect-freedom side-condition | warning |
 
 Severities are overridable via `trulic.json` per the #194 policy.
 

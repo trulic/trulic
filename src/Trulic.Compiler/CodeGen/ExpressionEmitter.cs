@@ -1668,11 +1668,16 @@ public static class ExpressionEmitter
     {
         if (qid.Parts.Count == 0)
             return "";
-        // `Bytes.Empty` is a total compile-time constructor (mirrors
-        // `Uuid.Empty`); `Bytes` maps to `byte[]`, so the bare member access
-        // would otherwise emit the invalid `byte[].Empty`.
-        if (qid.Parts.Count == 2 && qid.Parts[0] == "Bytes" && qid.Parts[1] == "Empty")
+        // `Bytes` maps to `byte[]`, so the bare member access would otherwise
+        // emit the invalid `byte[].Empty`. `Uuid.Empty` needs no branch — the
+        // head maps to `Guid` and `Guid.Empty` is the value — but both are in
+        // `IntrinsicValues`, so the membership test and the type the binder
+        // reads come from one list.
+        if (qid.Parts.Count == 2
+            && IntrinsicValueDenotes(qid.Parts[0], qid.Parts[1]) == "Bytes")
+        {
             return "System.Array.Empty<byte>()";
+        }
         var parts = StripImportQualifier(qid.Parts);
         // The head names a type/value; trailing segments are member accesses, so
         // a trailing `.length` (e.g. `Items.length` in a shape check, where
@@ -1955,6 +1960,35 @@ public static class ExpressionEmitter
     /// </summary>
     internal static IReadOnlyCollection<(string Head, string Member)> IntrinsicConstructorNames { get; } =
         new ReadOnlyCollection<(string, string)>([.. IntrinsicConstructors.Keys]);
+
+    /// <summary>
+    /// The total compile-time constructors written as a VALUE rather than a
+    /// call — <c>Bytes.Empty</c>, <c>Uuid.Empty</c> — and the scalar each
+    /// denotes. Separate from <see cref="IntrinsicConstructors"/> because that
+    /// table is keyed by argument count and these take no parentheses at all.
+    /// </summary>
+    private static readonly Dictionary<(string Head, string Member), string> IntrinsicValues = new()
+    {
+        [("Bytes", "Empty")] = "Bytes",
+        [("Uuid", "Empty")] = "Uuid",
+    };
+
+    /// <summary>
+    /// The built-in scalar the VALUE spelling <c>head.member</c> is a value of,
+    /// or null when this emitter lowers no such constructor.
+    /// <para>
+    /// Published for the same reason as
+    /// <see cref="IntrinsicConstructorDenotes"/>, and it is the half that was
+    /// missing: a value spelling parses as a bare qualified name, so the
+    /// call-keyed table above never sees it, and the binder typed neither
+    /// <c>Bytes.Empty</c> nor <c>Uuid.Empty</c>. Every rule needing both
+    /// operands determined then went silent — a `Bytes` ordering reached the
+    /// emitter's own refusal, and a `Uuid` ordering reached the host and
+    /// COMPILED into an order the language never defined (#404, #908).
+    /// </para>
+    /// </summary>
+    internal static string? IntrinsicValueDenotes(string head, string member) =>
+        IntrinsicValues.TryGetValue((head, member), out var denotes) ? denotes : null;
 
     /// <summary>
     /// The built-in scalar a call of <c>head.member</c> with
