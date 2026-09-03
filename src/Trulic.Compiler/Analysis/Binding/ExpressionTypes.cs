@@ -95,11 +95,9 @@ internal static class ExpressionTypes
                     // table, so the type read here and the value it builds
                     // cannot disagree.
                     //
-                    // LAST, because a declaration in the module set wins. A
+                    // LAST, because a declaration in the module set wins: a
                     // module that declares `union Uuid { Empty … }` means its
-                    // own variant by `Uuid.Empty`, and answering the built-in
-                    // scalar there emits `Guid.Empty` for the user's variant on
-                    // a program the equality rule should have refused (#908).
+                    // own variant by `Uuid.Empty` (#908).
                     return BuiltInConstructed(q, analysis)
                         ?? VariantValueUnion(q.Parts, analysis)
                         ?? IntrinsicValueConstructed(q, analysis);
@@ -264,7 +262,6 @@ internal static class ExpressionTypes
     /// <see cref="BuiltInConstructorAnalyzer"/> refuses, and typing one would
     /// answer for a value the language never builds.
     /// </summary>
-
     private static string? BuiltInConstructed(
         QualifiedIdentifierExpr path, ModuleAnalysis analysis)
     {
