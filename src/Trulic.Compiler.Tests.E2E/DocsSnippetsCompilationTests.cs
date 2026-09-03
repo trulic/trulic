@@ -298,7 +298,7 @@ public class DocsSnippetsCompilationTests
     /// </summary>
     private static readonly (string Identity, int Rows)[] ExpectedVerifyExecutedBlocks =
     [
-        ("README.md#Commerce.Orders", 8),
+        ("README.md#Commerce.Orders", 9),
         ("docs/design-philosophy.md#Billing.Refusal", 3),
         ("docs/getting-started.md#Commerce.Orders", 2),
         ("docs/language-reference.md#Billing.Anniversary", 4),

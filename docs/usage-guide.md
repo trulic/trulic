@@ -342,6 +342,18 @@ pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal
 
 A `conjecture` over a raw `String` or `Bytes` domain is itself refused until a generator for those types exists. See [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) and language-reference §6.9–6.10 for the full surface.
 
+### When to use which
+
+Start at `verify` and climb only when a claim earns it.
+
+1. **Write `verify` rows first, always.** Rows are the only tier that discharges the contract obligations ([language reference §6.6.1](language-reference.md#661-contract-verification-obligations)). A `proof` never executes, so it records no happy-path trace, and a universal claim is vacuously true of a function that rejects every input. Rows are also the only tier that runs on an `extern`, the only one that prints a value trace when it fails, and the only oracle `compile mutate` runs by default. A function with a `proof` and no rows does not build.
+2. **Add a `proof` when the property is a law over a domain and the body stays inside the SMT tier.** An identity such as `(order, 0.0) == order.Total`, commutativity, monotonicity, an upper or lower bound. Integer and Decimal arithmetic without division, comparisons, `if`, shape and entity equality, and timeline differences all discharge. A proof of arithmetic also proves that the arithmetic never overflows over the domain, which no finite set of rows can show.
+3. **When a `proof` refuses, bound it before you downgrade it.** `TRULIC3016` names the range the term left. A `where` clause or a `check` precondition usually lands the claim back in the tier. [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) shows `Double` refused unbounded and verified with a bound.
+4. **Drop to `conjecture` only when the body is outside the tier for good.** Non-exact Decimal division, a `rounded` operation, a call that reaches an `extern`, a collection fold, a civil calendar component. The conjecture keeps the claim written down and machine-checked. It is where a claim lands, never where it starts, and it is not a cheaper proof: a pass over a few hundred samples of an infinite domain is evidence, and the message says "sampled" so nobody reads it as more.
+5. **Know what neither tier can state yet.** A `rejects` expectation in a `proof` row is undischarged, because the encoder does not model partiality. A `conjecture` cannot bind an entity, a shape, a raw `String` or `Bytes`, and it draws no sample for a parameter its `forall` omits. Neither tier can quantify a capability such as `Moment`, so a contextual function's claims stay in `verify`. A field of refined-alias type does not yet carry its `check` into a proof (#946), so a claim over `order.Total` may need the bound restated in `where` until that lands.
+
+The README module is the smallest worked case: `AmountDue` keeps its two rows, gains one identity proof the solver discharges for every `Order`, and takes no conjecture, because the sampler has no generator for an entity.
+
 ## 8. State Machines
 
 Shapes can declare a `transitions` block on a union field to define a state machine. This is declarative: you specify which transitions are legal, what checks apply, and what fields update.

@@ -4504,6 +4504,8 @@ shape Order {
 
 `verify` rows are example-based. A `proof` block asserts a **universal** claim — the law must hold for every input in the bindings' domain — and the compiler is obligated to discharge it. An undischargeable `proof` is an error (`TRULIC3007`); a `proof` the SMT tier deliberately declines to attempt is a refusal (`TRULIC3006`).
 
+Which tier a claim belongs in, and what neither upper tier can state yet, is in the usage guide under [When to use which](usage-guide.md#when-to-use-which).
+
 ```trulic
 pure ApplyDiscount(item: Decimal, rate: Decimal): Decimal
   verify "concrete" {
@@ -4591,7 +4593,7 @@ the term left, so a timeline term reads `Instant`, not `Int64`.
 
 ### 6.9.4 Relationship to obligations
 
-A `proof` of a rejection law discharges the matching declared-rejection obligation (it is stronger evidence than a `verify` example). Neither `proof` nor `conjecture` discharges happy-path obligations: a universal claim is vacuously satisfiable by a function that rejects every input, so at least one concrete `verify` row must demonstrate a reachable success.
+Neither `proof` nor `conjecture` discharges a contract obligation (§6.6.1); the obligation checker reads `verify` blocks alone. A happy-path obligation is judged on execution traces, which a proof never produces, and a universal claim is vacuously satisfiable by a function that rejects every input, so at least one concrete `verify` row must demonstrate a reachable success. A rejection obligation is not discharged by a `proof` either: the SMT tier does not encode a `rejects` expectation, so a proof row written with one is reported undischarged (`TRULIC3007`), and every declared rejection kind still owes a `verify` row (`TRULIC3002`).
 
 ## 6.10 The `conjecture` Block (Sampled Claims)
 

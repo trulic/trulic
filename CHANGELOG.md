@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The README example carries a `proof`, and the docs say when to write
+  one.** `AmountDue` in `examples/Orders.trulic` states that a zero discount
+  leaves the total unchanged, and the SMT tier discharges it for every
+  `Order`; the README block, `ReadmeExampleTests` and
+  `docs/generated/examples/Commerce.Orders.md` follow the file. The usage
+  guide's §7a gains "When to use which": the order in which to reach for
+  `verify`, `proof` and `conjecture`, and what neither upper tier can state
+  yet. Language reference §6.9.4 no longer claims a `proof` discharges a
+  rejection obligation. The obligation checker reads `verify` blocks alone,
+  and the SMT tier does not encode a `rejects` expectation. #946 records the
+  sibling gap: a refined-alias field's `check` is not assumed by the proof
+  tier, pinned by a skipped repro in `FieldAliasCheckAssumptionTests`.
 - **The README example is a gated module, not prose.** `examples/Orders.trulic`
   holds the module the README shows: an entity with a transitions block, a
   pure function, and a contextual function. `ReadmeExampleTests` holds the
