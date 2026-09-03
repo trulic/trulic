@@ -888,9 +888,9 @@ internal static class GateProvenanceAudit
             ["StackedDocCommentTests"] = new(
                 Derived, "NoNewStackedDocComment_IsIntroducedAnywhereUnderSrc",
                 "the population is every .cs file a directory scan of src/ finds, minus bin and "
-                + "obj. The seven sites present when the gate was written are pre-existing and "
-                + "outside its change, so the count is asserted rather than the population "
-                + "repaired: a new one anywhere moves the number and the failure names every site",
+                + "obj. The pin is zero: every site present when the gate was written has been "
+                + "repaired, so the first stacked summary anywhere under src/ moves the number "
+                + "and the failure names every site",
                 Owner.Filling("src/")),
             ["SameNamedUnionIdentityE2ETests"] = new(
                 NoClaim, "",
