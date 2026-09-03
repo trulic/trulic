@@ -555,8 +555,8 @@ internal sealed class SmtExprEncoder
         string op, Expr left, Expr right, Func<ArithExpr, ArithExpr, BoolExpr> build)
     {
         SharedBaseType(op, BaseTypeOf(left), BaseTypeOf(right));
-        RefuseUnorderable(op, left, right);
-        return build(ToArith(left), ToArith(right));
+        var (orderableLeft, orderableRight) = OrderableOperands(op, left, right);
+        return build(orderableLeft, orderableRight);
     }
 
     // Two operands never meet in one comparison when either is on the timeline
@@ -865,24 +865,21 @@ internal sealed class SmtExprEncoder
         (a is ArithExpr && b is ArithExpr) || a.Sort == b.Sort;
 
     /// <summary>
-    /// Whether this term carries the ONE name #831 took off the Int sort. Such
-    /// a proof is a can't-yet this PR created, so it reports `Refused` — a
-    /// warning, widenable, and the build passes.
+    /// Whether this term carries the ONE name #831 took off the Int sort, which
+    /// this tier therefore has no ARITHMETIC for. Such a proof is a widenable
+    /// can't-yet, so it reports `Refused` — a warning, and the build passes.
     /// <para>
-    /// The key is the NAME, not "is the sort uninterpreted". Those are
-    /// different questions, and the wider one is wrong: `String`, `Bytes`, a
-    /// shape and a map all reach an uninterpreted sort, and none of them is a
-    /// boundary awaiting widening — the language defines no ordering for them
-    /// at all. Answering `Refused` there downgraded a build-failing
-    /// `Unverified` to a passing warning for a malformed program. So every
-    /// other name keeps the merge base's answer, and this PR changes the build
-    /// outcome for `DateTime` alone.
+    /// The key is the NAME here, because the answer this predicate feeds is
+    /// about `+ - *`, and no property of the sort says which names the tier
+    /// intends to add arithmetic for. Ordering is a DIFFERENT question with a
+    /// different owner: <see cref="OrderableOperands"/> answers it from the
+    /// sort, because the tier orders arithmetic terms and nothing else (#908).
     /// </para>
     /// <para>
-    /// Deciding which types the language orders needs a rule the language does
-    /// not have yet — the same gap as the return-position rule (#835). Until it
-    /// exists, this stays ONE name with one reason rather than a guess over a
-    /// whole sort family.
+    /// Deciding which types the language gives arithmetic needs a rule the
+    /// language does not have yet — the same gap as the return-position rule
+    /// (#835). Until it exists, this stays ONE name with one reason rather than
+    /// a guess over a whole sort family.
     /// </para>
     /// </summary>
     internal bool IsTierDecline(Expr e) =>
@@ -890,15 +887,30 @@ internal sealed class SmtExprEncoder
         && string.Equals(BaseTypeOf(e), "DateTime", StringComparison.Ordinal);
 
     /// <summary>
-    /// Refuse an ORDERING over a name this tier declines, before
-    /// <see cref="ToArith"/> can answer with the wrong word. `&lt;` asks for an
-    /// ordering, not for arithmetic, and a reason must be true of what it
-    /// refuses. Silent for everything else, so a malformed comparison keeps its
-    /// old answer.
+    /// The two terms an ordering compares, or a refusal naming what it refuses.
+    /// `&lt;` asks for an ORDERING, not for arithmetic, and a reason must be
+    /// true of what it refuses — <see cref="ToArith"/> answers with the wrong
+    /// word, and the wrong word failed the build on a correct program (#908).
+    /// <para>
+    /// The guard is the PROPERTY, not a list of names: this tier states an
+    /// ordering with `MkLt` and its siblings, which take arithmetic terms, so a
+    /// term that is not arithmetic carries no ordering here whatever name it
+    /// wears. A name the sort mapping leaves uninterpreted therefore cannot
+    /// take the arithmetic path in silence.
+    /// </para>
+    /// <para>
+    /// This says what the TIER can state, never which types the LANGUAGE
+    /// orders. `ScalarArithmeticAnalyzer` owns that rule for the governed
+    /// scalars it answers for, and TRULIC2117 refuses `Boolean`, `Uuid` and
+    /// `Bytes` orderings as errors before any obligation is built.
+    /// </para>
     /// </summary>
-    internal void RefuseUnorderable(string op, Expr left, Expr right)
+    internal (ArithExpr Left, ArithExpr Right) OrderableOperands(string op, Expr left, Expr right)
     {
-        if (!IsTierDecline(left) && !IsTierDecline(right)) return;
+        if (left is ArithExpr orderableLeft && right is ArithExpr orderableRight)
+        {
+            return (orderableLeft, orderableRight);
+        }
 
         if (!SortsMeet(left, right))
         {
@@ -906,7 +918,7 @@ internal sealed class SmtExprEncoder
         }
 
         throw new EncoderRefusalException(
-            $"`{DescribeSort(IsTierDecline(left) ? left : right)}` carries no ordering in this "
+            $"`{DescribeSort(left is ArithExpr ? right : left)}` carries no ordering in this "
             + $"tier, so `{op}` over it cannot be stated");
     }
 

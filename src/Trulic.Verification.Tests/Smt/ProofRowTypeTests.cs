@@ -948,7 +948,7 @@ public class ProofRowTypeTests : IDisposable
     /// for an expression and `SmtEncoder.BuildComparison` for the row — and a
     /// row pinning one says nothing about the other.
     /// <para>
-    /// Without this, deleting the `RefuseUnorderable` call from
+    /// Without this, deleting the `OrderableOperands` call from
     /// `BuildComparison` passes the whole assembly while flipping the build
     /// outcome: the proof reports `Unverified` and fails the build instead of
     /// refusing with a reason.

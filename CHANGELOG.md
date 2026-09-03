@@ -273,6 +273,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An ordering the proof tier cannot state reports `Refused`, not
+  `Unverified`** (#908). The guard that refuses such an ordering was keyed on
+  the single name `DateTime`, so a `String` fell through it and reached the
+  arithmetic path, which answered `Unverified` with `EncoderError` and the
+  message "expected arithmetic operand, got String". §3.1.2 gives a `String` an
+  ordering, so no analyzer rejects the program, and §6.9.3 makes `unverified` an
+  error: a correct module failed the build, and the reason described a question
+  the comparison never put. The guard now reads the PROPERTY it meant. This tier
+  states an ordering over the whole-number and `Real` sorts alone, so a term of
+  any other sort carries no ordering here whatever name it wears, and a new
+  uninterpreted name cannot take the arithmetic path in silence. `DateTime`
+  keeps its answer. `UnorderableSortRefusalTests` crosses every written type
+  against both routes an ordering reaches the encoder by — a row expectation and
+  a `where` clause — and asserts the verdict, the reason, and that the message
+  names the author's type and never blames arithmetic.
+
+  **Which types the LANGUAGE orders is a separate rule with a separate owner.**
+  `ScalarArithmeticAnalyzer` answers it for the governed scalars, and TRULIC2117
+  rejects a `Boolean`, `Uuid` or `Bytes` ordering as an error before any
+  obligation exists. So the change moves no scalar the language leaves
+  unordered. It does move a shape, an entity, a list and a map, which no
+  analyzer answers for: such a proof reported `Unverified` and took the build
+  down, and it now reports `Refused` and warns. The refusal names the type and
+  the arithmetic message named none, so the verdict is quieter and the reason is
+  true. The loud answer for those belongs in an analyzer rule, beside
+  TRULIC2117.
+
 - **An `Option` arm's payload binding resolves** (#725). `Some(x)` parses to its
   own AST node rather than a call over `Some`, and the readers that answer "what
   does this arm bind" dispatched over call shapes only — so the binder was
