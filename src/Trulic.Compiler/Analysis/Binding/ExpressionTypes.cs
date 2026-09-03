@@ -132,6 +132,14 @@ internal static class ExpressionTypes
                 var temporal = ClassifyTemporalArithmetic(b.Operator, leftBase, rightBase);
                 if (temporal.IsTemporal)
                     return Synthesised(temporal.Result, analysis);
+                // A refused pair denotes nothing (TRULIC2117), so the binder
+                // must not type it: `Decimal * Uuid` answered `Decimal` here,
+                // and a consumer then reasoned over a value no rule produces.
+                if (ClassifyScalarArithmetic(b.Operator, leftBase, rightBase)
+                    is { Governed: true, Result: null })
+                {
+                    return null;
+                }
                 if (IsRealBase(leftBase)) return Synthesised(leftBase, analysis);
                 if (IsRealBase(rightBase)) return Synthesised(rightBase, analysis);
                 return Synthesised(leftBase ?? rightBase, analysis);
@@ -139,11 +147,14 @@ internal static class ExpressionTypes
             case UnaryExpr { Operator: "-" } neg:
             {
                 var operandBase = BaseTypeOf(neg.Operand, scope, analysis);
-                // A negated instant or window is refused (TRULIC2107), so the
-                // binder must not type one: `-d` denotes nothing this language
+                // A negated instant or window is refused (TRULIC2107), and so
+                // is a negated governed non-number (TRULIC2117), so the binder
+                // must not type either: `-d` denotes nothing this language
                 // defines, and answering `Duration` would let a consumer reason
                 // over a value no rule produces.
-                return IsTemporalBase(operandBase) ? null : Synthesised(operandBase, analysis);
+                return IsTemporalBase(operandBase) || IsGovernedNonNumeric(operandBase)
+                    ? null
+                    : Synthesised(operandBase, analysis);
             }
             // Relational, equality and logical operators yield Boolean whatever
             // their operands are, so the result type is known even when the
@@ -607,6 +618,101 @@ internal static class ExpressionTypes
     }
 
     /// <summary>
+    /// What an operator over two governed scalars denotes when neither is
+    /// temporal (#882). <see cref="ClassifyTemporalArithmetic"/> answers for a
+    /// temporal operand; this is the rest of the table, and together they cover
+    /// every governed pair.
+    /// </summary>
+    /// <param name="Governed">
+    /// Whether the pair is this table's question at all. False for an operand
+    /// the binder cannot type or that no ABI row maps, for a temporal operand,
+    /// for equality, and for <c>String + T</c> — each of those has its own
+    /// owner, and one fault keeps one cause.
+    /// </param>
+    /// <param name="Result">
+    /// The base primitive the expression denotes, or null when the pair is
+    /// REFUSED. A refusal is not "unknown": it is a positive statement that no
+    /// value of any type is denoted.
+    /// </param>
+    public readonly record struct ScalarArithmeticFit(bool Governed, string? Result);
+
+    /// <summary>
+    /// The scalar arithmetic table over the non-temporal governed names, and
+    /// the SINGLE owner of it. The binder declines to type a refused pair from
+    /// it, and the analyzer refuses from it, so the two cannot disagree.
+    /// <para>
+    /// The numeric scalars — <c>Int32</c>, <c>Int64</c>, <c>Integer</c> and
+    /// <c>Decimal</c> — carry <c>+</c>, <c>-</c>, <c>*</c>, <c>/</c> and
+    /// ordering, in every width pairing: the host widens the narrower operand
+    /// and §3.1 says the same. <c>/</c> is real division and denotes a
+    /// <c>Decimal</c> whatever the operands (§4.8). The sum, difference and
+    /// product take the wider operand's name, <c>Decimal</c> winning.
+    /// </para>
+    /// <para>
+    /// A <c>String</c> carries <c>+</c> with another <c>String</c> and ordinal
+    /// ordering (§3.1.2), and nothing else: there is no <c>String - String</c>.
+    /// </para>
+    /// <para>
+    /// Every other governed name carries equality alone, which is
+    /// <see cref="ScalarSlotFit.EqualityAccepts"/>'s question and not this
+    /// table's. A <c>Uuid</c> is an identifier and has no order, whatever the
+    /// host defines over a <c>Guid</c>. A <c>Boolean</c>, a <c>Bytes</c>, a
+    /// <c>DayOfWeek</c> and a <c>Zone</c> are not quantities. Every operator
+    /// over one of them is refused, and so is every pairing of a number with
+    /// one: <c>Decimal / Uuid</c> reached the author as CS0019 naming a host
+    /// type, and <c>Boolean / Decimal</c> as CS0030.
+    /// </para>
+    /// <para>
+    /// Declined rather than refused, so another rule keeps its one cause: a
+    /// temporal operand (<see cref="ClassifyTemporalArithmetic"/>), equality
+    /// (<c>TRULIC2116</c>), and <c>String + T</c> for a non-<c>String</c>
+    /// <c>T</c> (<c>TRULIC2106</c>).
+    /// </para>
+    /// </summary>
+    public static ScalarArithmeticFit ClassifyScalarArithmetic(
+        string op, string? left, string? right)
+    {
+        if (!ScalarSlotFit.Governs(left, right))
+            return new ScalarArithmeticFit(false, null);
+        if (IsTemporalBase(left) || IsTemporalBase(right))
+            return new ScalarArithmeticFit(false, null);
+        if (op is "==" or "!=")
+            return new ScalarArithmeticFit(false, null);
+
+        var leftText = left == "String";
+        var rightText = right == "String";
+        if (op == "+" && leftText != rightText)
+            return new ScalarArithmeticFit(false, null);
+
+        var ordering = op is "<" or "<=" or ">" or ">=";
+        if (leftText && rightText)
+            return new ScalarArithmeticFit(true, op == "+" ? "String" : ordering ? "Boolean" : null);
+
+        if (ScalarSlotFit.IsNumeric(left!) && ScalarSlotFit.IsNumeric(right!))
+        {
+            var result = op switch
+            {
+                "/" => "Decimal",
+                "+" or "-" or "*" => IsRealBase(left) || IsRealBase(right) ? "Decimal" : left,
+                _ => ordering ? "Boolean" : null,
+            };
+            return new ScalarArithmeticFit(true, result);
+        }
+
+        return new ScalarArithmeticFit(true, null);
+    }
+
+    /// <summary>
+    /// A governed name that is neither a number nor temporal: one the table
+    /// above refuses every operator over.
+    /// </summary>
+    private static bool IsGovernedNonNumeric(string? baseType) =>
+        baseType is not null
+        && ScalarSlotFit.Governs(baseType, baseType)
+        && !ScalarSlotFit.IsNumeric(baseType)
+        && !IsTemporalBase(baseType);
+
+    /// <summary>
     /// Resolve a member of <paramref name="objType"/>. An owner-qualified
     /// variant type <c>Union.Variants.Variant</c> (a projection handler's event
     /// binding, or a rewriter-qualified subject) resolves its payload field via
@@ -690,32 +796,51 @@ internal static class ExpressionTypes
     /// field's declared type. A pattern that QUALIFIES its union
     /// (<c>SomeUnion.Variants.Bumped</c>) — or a bare pattern whose match
     /// subject's union is known (<paramref name="subjectOwner"/>) — types via
-    /// the owner-keyed lookup, bypassing the bare-name poison. A binding whose
-    /// type can't be resolved is REMOVED from the copied scope, never left
-    /// bound to an outer shadowed type — so a consumer refuses honestly rather
-    /// than reasoning over the wrong domain.
+    /// the owner-keyed lookup, bypassing the bare-name poison. A <c>Some(x)</c>
+    /// payload is typed from <paramref name="subjectType"/>, the subject's
+    /// declared <see cref="TypeRef"/>, where the caller carries one — the
+    /// name-keyed scope holds only <c>Option</c>. A binding whose type can't
+    /// be resolved is REMOVED from the copied scope, never left bound to an
+    /// outer shadowed type — so a consumer refuses honestly rather than
+    /// reasoning over the wrong domain.
     /// </summary>
     public static Dictionary<string, string> ExtendWithArmBindings(
         AstNode pattern, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
-        string? subjectOwner = null)
+        string? subjectOwner = null, TypeRef? subjectType = null)
     {
         var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
         foreach (var kv in scope) armScope[kv.Key] = kv.Value;
+        // A pattern whose variant this reader cannot NAME still BINDS. Scope
+        // records a declared type by NAME, and `TypeRef.Name` for `Option<T>`
+        // is `Option`, so a `Some(x)` payload is not derivable from the scope
+        // alone — it is derived from <paramref name="subjectType"/>, the
+        // subject's declared `TypeRef`, where the caller carries one
+        // (<see cref="ArmBindingTypeRefs"/>). A name neither path types is
+        // DROPPED rather than left carrying an enclosing declaration's type:
+        // dropping loses a slot refusal the outer type sometimes supplied by
+        // luck; keeping it loses the zero guard on a shadowed divisor, which
+        // throws at run time. The louder failure is chosen.
         var variant = MatchArmSubsumption.VariantName(pattern);
-        if (variant is null) return armScope;
+        var byTypeRef = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
+        foreach (var (name, type) in ArmBindingTypeRefs(pattern, subjectType))
+            byTypeRef[name] = type;
 
         var owner = PatternUnionOwner(pattern) ?? subjectOwner;
 
         string? Positional(int i) =>
-            (owner is not null ? analysis.VariantPayloadTypeName(owner, variant, i) : null)
-            ?? analysis.VariantPayloadTypeName(variant, i);
+            variant is null ? null
+            : (owner is not null ? analysis.VariantPayloadTypeName(owner, variant, i) : null)
+              ?? analysis.VariantPayloadTypeName(variant, i);
         string? Named(string field) =>
-            (owner is not null ? analysis.VariantNamedFieldTypeName(owner, variant, field) : null)
-            ?? analysis.VariantNamedFieldTypeName(variant, field);
+            variant is null ? null
+            : (owner is not null ? analysis.VariantNamedFieldTypeName(owner, variant, field) : null)
+              ?? analysis.VariantNamedFieldTypeName(variant, field);
 
         void Bind(string name, string? declaredType)
         {
             if (name == "_") return;
+            if (declaredType is null && byTypeRef.TryGetValue(name, out var typed))
+                declaredType = typed.Name;
             if (declaredType is not null) armScope[name] = declaredType;
             else armScope.Remove(name);
         }
@@ -735,6 +860,32 @@ internal static class ExpressionTypes
                 : null);
         }
         return armScope;
+    }
+
+    /// <summary>
+    /// The binders a pattern establishes whose type is derivable from the
+    /// subject's declared <see cref="TypeRef"/>, walking the pattern and the
+    /// type down together: a <c>Some(…)</c> argument takes the option's type
+    /// argument, at any depth, and a name is answered where the walk bottoms
+    /// out at it. Nothing for a null subject type, and nothing below a variant
+    /// pattern — a variant's payload is the name-keyed path's question, and
+    /// this one answers only what that path cannot: the argument of a generic
+    /// the scope records by name alone.
+    /// </summary>
+    public static IEnumerable<(string Name, TypeRef Type)> ArmBindingTypeRefs(
+        AstNode pattern, TypeRef? subjectType)
+    {
+        if (subjectType is null) yield break;
+        switch (pattern)
+        {
+            case IdentifierExpr id when id.Name != "_":
+                yield return (id.Name, subjectType);
+                break;
+            case SomeExpr some when subjectType is { Name: "Option", TypeArgs.Count: 1 }:
+                foreach (var inner in ArmBindingTypeRefs(some.Value, subjectType.TypeArgs[0]))
+                    yield return inner;
+                break;
+        }
     }
 
     /// <summary>
@@ -791,6 +942,21 @@ internal static class ExpressionTypes
                         foreach (var nested in ArmBoundNames(call.Arguments[i]))
                             yield return new ArmBindingPosition(nested, -1, null);
                     }
+                }
+                break;
+            case SomeExpr some:
+                // `Some(x)` parses to its own node, not a call over `Some`, so
+                // a switch over call shapes alone never sees its binder.
+                // `BindingWalkConvergenceTests` crosses this spelling against
+                // every other binder-reading owner.
+                if (some.Value is IdentifierExpr someId)
+                {
+                    yield return new ArmBindingPosition(someId.Name, 0, null);
+                }
+                else
+                {
+                    foreach (var nested in ArmBoundNames(some.Value))
+                        yield return new ArmBindingPosition(nested, -1, null);
                 }
                 break;
             case ConstructExpr ctor:
@@ -907,6 +1073,11 @@ internal static class ExpressionTypes
     {
         switch (pattern)
         {
+            case SomeExpr some:
+                // `Some(x)` parses to its own node, not a call over `Some`.
+                foreach (var n in BinderNames(some.Value))
+                    yield return n;
+                break;
             case CallExpr call:
                 foreach (var arg in call.Arguments)
                     foreach (var n in BinderNames(arg))

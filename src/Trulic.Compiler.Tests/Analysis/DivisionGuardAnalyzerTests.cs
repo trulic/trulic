@@ -1,3 +1,4 @@
+using System;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -407,6 +408,550 @@ public class DivisionGuardAnalyzerTests
 
         Assert.Equal(7, diags.Count);
         Assert.All(diags, d => Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code));
+    }
+
+    /// <summary>
+    /// A governed non-numeric parameter needs no zero guard (#789), and the
+    /// decline reads the divisor's declared type. The BINDER KIND that rebinds
+    /// the parameter's name is the axis: each value makes that declaration the
+    /// wrong answer at the division, and the guard must stay required.
+    /// <para>
+    /// The arm and lambda rows are reachable end-to-end — clean analysis,
+    /// compiling C# and a green verify row over an unguarded division
+    /// (<c>probes/789-divisor-shadowed-by-an-arm-binder</c> pins the arm). The
+    /// <c>let</c> and table-row rows are each masked by a separate defect in
+    /// another rule, so they pin this rule rather than an end-to-end fault.
+    /// </para>
+    /// <para>
+    /// The four are the binder kinds <c>BoundSites.Visit</c> threads today,
+    /// and they are WRITTEN HERE rather than derived from it: a fifth kind
+    /// added to that walk gets no row here and this stays green. That is the
+    /// sub-cube this drops.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("let", """
+        module Test.Div
+        pure Ratio(a: Decimal, b: DateTime, n: Integer): Decimal
+        {
+          let b = n;
+          return a / b;
+        }
+        """)]
+    [InlineData("match-arm", """
+        module Test.Div
+        union Payload {
+          Ready(Amount: Decimal)
+          Missing
+        }
+        pure Ratio(a: Decimal, b: DateTime, p: Payload): Decimal
+        {
+          return match p {
+            Ready(b) => a / b
+            Missing => 0.0
+          };
+        }
+        """)]
+    [InlineData("lambda", """
+        module Test.Div
+        pure Ratios(a: Decimal, b: DateTime, xs: List<Decimal>): List<Decimal>
+        {
+          return xs.map(b => a / b);
+        }
+        """)]
+    [InlineData("table-row", """
+        module Test.Div
+        union Payload {
+          Ready(Amount: Decimal)
+          Missing
+        }
+        pure Ratio(a: Decimal, b: DateTime, p: Payload): Decimal
+        {
+          return table (p) {
+            (Ready(b)) => a / b
+            (_) => 0.0
+          };
+        }
+        """)]
+    public void ADivisorRebound_ByAnyBinderKind_StillNeedsAGuard(string kind, string source)
+    {
+        var d = Assert.Single(Analyze(source));
+
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code);
+        Assert.True(d.Message.Contains("`b`", StringComparison.Ordinal),
+            $"The {kind} binder rebinds `b` at the division, so the guard is required there.");
+    }
+
+    /// <summary>
+    /// The decline is asked per SITE. A binder that rebinds the name somewhere
+    /// the division cannot see leaves the parameter's type standing — reading
+    /// it function-wide demanded a guard no author can write here, because
+    /// <c>b != 0</c> over a <c>DateTime</c> is TRULIC2116.
+    /// </summary>
+    [Fact]
+    public void ADivisorReboundInASiblingScope_KeepsItsParameterType()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Ratio(a: Decimal, b: DateTime, n: Integer): Decimal
+            {
+              if (n > 0) {
+                let b = n;
+                let unused = b;
+              }
+              return a / b;
+            }
+            """));
+    }
+
+    /// <summary>
+    /// The positions, and for each the ISSUE that explains why a guard written
+    /// there is not honoured — as data, so the null is the claim "this one
+    /// works" and a position with neither an issue nor a passing row cannot
+    /// sit here quietly.
+    /// </summary>
+    private static readonly (string Id, string Arm, string? Issue)[] GuardSpellings =
+        {
+            ("arm-block-early-return",
+                "R(b) => { if (b == 0.0) { return 0.0; } return a / b; }", null),
+            ("arm-block-then-branch",
+                "R(b) => { if (b != 0.0) { return a / b; } return 0.0; }", null),
+            ("arm-if-statement-body",
+                "R(b) => if (b != 0.0) { return a / b; } else { return 0.0; }", null),
+            ("arm-let-bound-divisor",
+                "R(b) => { let d = b; if (d == 0.0) { return 0.0; } return a / d; }", null),
+            // No guard is written, so the report is owed. The row is here to
+            // keep the honoured rows from passing by reporting nothing at all.
+            ("arm-expression-no-guard", "R(b) => return a / b", "none"),
+            ("arm-when-clause", "R(b) when b != 0.0 => return a / b", null),
+        };
+
+    public static TheoryData<string, bool, string> GuardPositions()
+    {
+        var data = new TheoryData<string, bool, string>();
+        foreach (var (id, arm, issue) in GuardSpellings)
+            data.Add(id, issue is null, arm);
+        return data;
+    }
+
+    /// <summary>
+    /// Every position that does NOT honour its guard names why. AGENTS.md asks
+    /// a derived grid to list each non-clean cell against the issue that
+    /// explains it; without this the table is four opinions.
+    /// </summary>
+    [Fact]
+    public void EveryUnhonouredGuardPosition_NamesTheIssueThatExplainsIt()
+    {
+        var unexplained = GuardSpellings
+            .Where(x => x.Issue is not null and not "none" && !x.Issue!.StartsWith('#'))
+            .Select(x => x.Id)
+            .ToList();
+
+        Assert.True(unexplained.Count == 0,
+            "A guard position that is not honoured must cite the issue tracking it: "
+            + string.Join(", ", unexplained));
+
+        // The population is asserted, so a position added or dropped is a
+        // failure rather than a silent move.
+        Assert.Equal(6, GuardSpellings.Length);
+        Assert.Equal(5, GuardSpellings.Count(x => x.Issue is null));
+    }
+
+    /// <summary>
+    /// WHERE a guard can be written for a divisor a binder rebinds. Requiring
+    /// a guard only helps if the author can then satisfy it, and the decline
+    /// this rule replaced covered every one of these positions — so each is
+    /// crossed against the guard spellings it admits, rather than trusted.
+    /// <para>
+    /// Clean is the DEFAULT, and each unsatisfiable position is listed against
+    /// the issue that explains it. A position that stops admitting a guard
+    /// therefore fails here instead of being absorbed.
+    /// </para>
+    /// <para>
+    /// The fact walk reaches these at all only because a match arm's body is
+    /// routed back to it. Reached as a plain expression, every guard written
+    /// inside an arm was invisible and the rule demanded one the author had
+    /// already written.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(GuardPositions))]
+    public void AReboundDivisor_TakesAGuardWhereOneCanBeWritten(
+        string position, bool honoured, string arm)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Div
+            union P {
+              R(A: Decimal)
+              M
+            }
+            pure Ratio(a: Decimal, b: DateTime, p: P): Decimal
+            {
+              match p {
+                {{arm}}
+                M => return 0.0
+              };
+            }
+            """);
+
+        if (honoured)
+        {
+            Assert.True(diagnostics.Count == 0,
+                $"The `{position}` guard proves `b` non-zero where it is divided, so no "
+                + "diagnostic is owed. The fact walk is not reading it:\n"
+                + string.Join("\n", diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+            return;
+        }
+
+        Assert.Equal(
+            DiagnosticCodes.DivisionByZeroNotGuarded,
+            Assert.Single(diagnostics).Code);
+    }
+
+    /// <summary>
+    /// A lambda parameter and a decision-table row bind in EXPRESSION
+    /// positions, where no statement can be written — so the guard is an `if`
+    /// EXPRESSION, and it is honoured. `TRULIC2053`'s help text names two
+    /// remedies and neither can be written here (#885) — the position admits a
+    /// guard, the advertised spellings do not.
+    /// </summary>
+    [Theory]
+    [InlineData("lambda", """
+        pure Ratios(a: Decimal, xs: List<Decimal>): List<Decimal>
+        {
+          return xs.map(b => if (b != 0.0) { a / b } else { 0.0 });
+        }
+        """)]
+    [InlineData("table-row", """
+        pure Ratio(a: Decimal, p: P): Decimal
+        {
+          return table (p) {
+            (R(b)) => if (b != 0.0) { a / b } else { 0.0 }
+            (_) => 0.0
+          };
+        }
+        """)]
+    public void AGuardWrittenAsAnIfExpression_IsHonouredWhereNoStatementCanBe(
+        string position, string function)
+    {
+        Assert.True(Analyze($$"""
+            module Test.Div
+            union P {
+              R(A: Decimal)
+              M
+            }
+            {{function}}
+            """).Count == 0,
+            $"The `{position}` binder's divisor is proven non-zero by the `if` expression "
+            + "around the division, so no diagnostic is owed.");
+    }
+
+    /// <summary>
+    /// A decision-table row binder takes its COLUMN's payload type. Removing
+    /// it from the typed scope without typing it is not the safe half of the
+    /// rule: an operand or slot consumer then has no answer where one was
+    /// available, and declines a refusal it owes. Measured — dropping the type
+    /// let `a * b` over a `DateTime` row payload pass `compile check` and fail
+    /// to emit.
+    /// <para>
+    /// The match-arm spelling of the same program is the control. The two must
+    /// agree; they did not while the row binder went untyped.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("table-row", """
+        return table (p) {
+          (Ready(b)) => a / b
+          (_) => 0.0
+        };
+        """)]
+    [InlineData("match-arm", """
+        return match p {
+          Ready(b) => a / b
+          Missing => 0.0
+        };
+        """)]
+    public void AReboundDivisor_TakesItsPayloadType_InEitherSpelling(string form, string body)
+    {
+        Assert.True(Analyze($$"""
+            module Test.Div
+            union Payload {
+              Ready(Value: DateTime)
+              Missing
+            }
+            pure Scale(a: Decimal, b: DateTime, p: Payload): Decimal
+            {
+              {{body}}
+            }
+            """).Count == 0,
+            $"The `{form}` binder holds the column's `DateTime` payload, which the zero "
+            + "rule declines — the operand rule owns that site. A guard demanded here is "
+            + "TRULIC2116, and the type being absent is what demands it.");
+    }
+
+    /// <summary>
+    /// The walk seeds EVERY parameter, not just <c>self</c>. An unannotated
+    /// <c>let</c> takes its type from its initializer, so with an empty base
+    /// scope even a trivial alias of a parameter cannot be typed — the binding
+    /// drops out of the typed scope, reads as unknown, and the rule demands a
+    /// guard. Over a governed non-numeric that guard is TRULIC2116, so the
+    /// program has no legal repair.
+    /// <para>
+    /// One case, not a theory: an ANNOTATED <c>let</c> types itself from the
+    /// annotation and stays green under the seeding change, so a second row
+    /// over it would assert nothing about this mechanism.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AParameterReboundToItself_KeepsItsDeclaredType()
+    {
+        Assert.True(Analyze("""
+            module Test.Div
+            pure F(a: Decimal, b: Uuid): Decimal
+            {
+              let b = b;
+              return a / b;
+            }
+            """).Count == 0,
+            "The rebind holds a `Uuid`, which the zero rule declines. Seeding only "
+            + "`self` leaves the walk unable to type it, and the guard it then demands "
+            + "is itself TRULIC2116.");
+    }
+
+    /// <summary>
+    /// A fact is matched to a divisor BY NAME, so a binder that rebinds that
+    /// name makes the fact about a different value. Without dropping it, a
+    /// `check b != 0` on the PARAMETER silently satisfies the guard for a
+    /// shadowing arm binder: analysis clean, verification green, and the
+    /// division throws at run time. That is the failure this rule exists to
+    /// prevent, and it was reachable in every revision until now.
+    /// </summary>
+    [Theory]
+    [InlineData("match-arm", """
+        match p {
+          R(b) => { return a / b; }
+          M => return 0.0
+        };
+        """)]
+    [InlineData("lambda", "return [1.0].map(b => a / b);")]
+    [InlineData("let", "let b = a; return a / b;")]
+    public void AFactAboutAnOuterName_DoesNotGuardAReboundOne(string binder, string body)
+    {
+        var d = Assert.Single(Analyze($$"""
+            module Test.Div
+            error MathError { DivideByZero }
+            union P {
+              R(A: Decimal)
+              M
+            }
+            pure Ratio(a: Decimal, b: Decimal, p: P): Decimal
+              rejects MathError
+              check b != 0.0 rejects MathError.DivideByZero
+            {
+              {{body}}
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code);
+        Assert.True(d.Message.Contains("`b`", StringComparison.Ordinal),
+            $"The {binder} rebinds `b`, so the precondition about the parameter proves "
+            + "nothing about the divisor.");
+    }
+
+    /// <summary>
+    /// The typed scope must not hand back an OUTER type for a name a binder
+    /// rebinds. Seeding the walk with every parameter is what lets a divisor
+    /// resolve at all, and it is only safe because a binder either types its
+    /// name or removes it — a pattern whose variant cannot be named drops its
+    /// binders rather than leaving them holding an enclosing declaration.
+    /// <para>
+    /// Written after seeding the parameters WITHOUT that guarantee re-opened
+    /// <c>probes/789-divisor-shadowed-by-an-arm-binder</c> through a different
+    /// door: `Some(b)` read the parameter's `Uuid`, declined, and the division
+    /// throve at run time on a program `compile check` had passed.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("named-variant", "Wrapper", "Wrapped(b)")]
+    [InlineData("option-some", "Option<Decimal>", "Some(b)")]
+    public void AnArmBinderOverANonNumericParameter_DoesNotInheritItsType(
+        string form, string subject, string pattern)
+    {
+        var other = string.Equals(subject, "Wrapper", StringComparison.Ordinal) ? "Empty" : "None";
+        var d = Assert.Single(Analyze($$"""
+            module Test.Div
+            union Wrapper {
+              Wrapped(V: Decimal)
+              Empty
+            }
+            pure Ratio(a: Decimal, b: Uuid, w: {{subject}}): Decimal
+            {
+              return match w {
+                {{pattern}} => a / b
+                {{other}} => 0.0
+              };
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code);
+        Assert.True(d.Message.Contains("`b`", StringComparison.Ordinal),
+            $"The `{form}` arm rebinds `b` to a Decimal payload that can be zero, so the "
+            + "parameter's `Uuid` must not stand at the division.");
+    }
+
+    /// <summary>
+    /// The rebind is read for its TYPE, not merely counted. A binder that
+    /// replaces a governed non-numeric parameter with another governed
+    /// non-numeric leaves the guard just as unwritable as the parameter did —
+    /// <c>b != 0</c> over a <c>DateTime</c> is TRULIC2116 — so noticing the
+    /// shadow and stopping there demands a repair that does not exist.
+    /// </summary>
+    [Fact]
+    public void ADivisorReboundToAGovernedNonNumeric_StillNeedsNoGuard()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            union Payload {
+              Ready(Value: DateTime)
+              Missing
+            }
+            pure Ratio(a: Decimal, b: DateTime, p: Payload): Decimal
+            {
+              return match p {
+                Ready(b) => a / b
+                Missing => 0.0
+              };
+            }
+            """));
+    }
+
+    /// <summary>
+    /// A declared <c>self</c> is a PARAMETER, and the walk seeds it into the
+    /// base scope so <c>SelfFieldNormalizer</c>'s contract holds. That seed
+    /// reaches every site's binder set, so <c>self</c> reads as bound
+    /// everywhere — and the typed half of the answer is what keeps that
+    /// harmless, since the seed carries <c>self</c>'s declared type into the
+    /// same scope. Reading the binder set alone would make <c>self</c> shadow
+    /// itself and demand a guard over a type that cannot carry one.
+    /// </summary>
+    [Fact]
+    public void ASelfParameterDivisor_IsNotReadAsReboundByItsOwnSeed()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Ratio(self: DateTime, a: Decimal): Decimal
+            { return a / self; }
+            """));
+    }
+
+    /// <summary>
+    /// A divisor written in a match ARM PATTERN is resolved against the
+    /// PARAMETER LIST. The binder walk does not enter a pattern, so there is
+    /// no site to read a shadow from, and the parameter list is the whole
+    /// resolution the position has: a governed non-numeric parameter declines
+    /// as it does in an evaluated position, and a numeric one nothing pins is
+    /// reported.
+    /// <para>
+    /// Resolving it more finely would answer a question the host has already
+    /// closed. C# requires a CONSTANT pattern, and
+    /// <c>probes/874-a-pattern-division-needs-a-constant</c> measures that a
+    /// non-constant one is refused at emit however this rule answers.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("a / b", "b: DateTime", false)]
+    [InlineData("a / n", "n: Decimal", true)]
+    public void ADivisorInAnArmPattern_IsResolvedAgainstTheParameterList(
+        string division, string extra, bool reported)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Div
+            union Signal {
+              Ready(Amount: Decimal)
+              Idle
+            }
+            pure Classify(s: Signal, a: Decimal, {{extra}}): Integer
+            {
+              return match s {
+                Ready({{division}}) => 1
+                _ => 0
+              };
+            }
+            """);
+
+        if (!reported)
+        {
+            Assert.Empty(diagnostics);
+            return;
+        }
+
+        Assert.Equal(
+            DiagnosticCodes.DivisionByZeroNotGuarded,
+            Assert.Single(diagnostics).Code);
+    }
+
+    /// <summary>
+    /// The same position, with the divisor's name rebound in a SIBLING scope.
+    /// A sibling binder shadows nothing at the pattern, so the parameter's
+    /// type is still what answers.
+    /// </summary>
+    [Fact]
+    public void ADivisorInAnArmPattern_IsUnaffectedByASiblingBinder()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            union Signal {
+              Ready(Amount: Decimal)
+              Idle
+            }
+            pure Classify(s: Signal, a: Decimal, b: DateTime, n: Integer): Integer
+            {
+              if (n > 0) {
+                let b = n;
+                let unused = b;
+              }
+              return match s {
+                Ready(a / b) => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    /// <summary>
+    /// A CONSTANT zero divisor in a pattern still reports. It is the one such
+    /// division the host would otherwise refuse itself, on a program
+    /// `compile check` had passed — the invariant this language keeps.
+    /// </summary>
+    [Fact]
+    public void AConstantZeroDivisorInAnArmPattern_IsStillReported()
+    {
+        var d = Assert.Single(Analyze("""
+            module Test.Div
+            union Signal {
+              Ready(Amount: Decimal)
+              Idle
+            }
+            pure Classify(s: Signal): Integer
+            {
+              return match s {
+                Ready(4 / 0) => 1
+                _ => 0
+              };
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code);
+    }
+
+    [Fact]
+    public void ANonNumericParameterDivisor_NeedsNoGuard()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Ratio(a: Decimal, b: DateTime): Decimal
+            { return a / b; }
+            """));
     }
 
     [Fact]

@@ -3221,11 +3221,6 @@ public class WorkflowCrashDumpTests
     }
 
     /// <summary>
-    /// The marker check must not reach a matrix-carried command: the values one
-    /// matrix key can take are joined by a separator of their own, so a marker
-    /// in expanded text still means one thing.
-    /// </summary>
-    /// <summary>
     /// The several-values question is about the command the carrier sits in,
     /// not about the script. A second line in the script does not stop the
     /// reference being the whole of its own command.
@@ -3282,6 +3277,11 @@ public class WorkflowCrashDumpTests
         Assert.Equal(NoCreate, Report(WithoutTheCreateStep(yaml)));
     }
 
+    /// <summary>
+    /// The marker check must not reach a matrix-carried command: the values one
+    /// matrix key can take are joined by a separator of their own, so a marker
+    /// in expanded text still means one thing.
+    /// </summary>
     [Fact]
     public void AMatrixKeyWithSeveralValues_IsStillRead()
     {

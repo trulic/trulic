@@ -1247,9 +1247,8 @@ public static class ExpressionEmitter
         // analysis accepted (#729). An intrinsic that TAKES an argument is not
         // routed: parenless, it names no complete operation.
         MemberAccessExpr ma when Analysis.IntrinsicMemberCalls.ZeroArgument(ma.MemberName)
-            => TryEmitMemberIntrinsic($"{Emit(ma.Object)}.{ma.MemberName}", "", [], null)
-               ?? $"{Emit(ma.Object)}.{ma.MemberName}",
-        MemberAccessExpr ma => $"{Emit(ma.Object)}.{ma.MemberName}",
+            => EmitZeroArgumentIntrinsic(ma),
+        MemberAccessExpr ma => $"{EmitReceiver(ma.Object)}.{ma.MemberName}",
         IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
         WithExpr with => EmitWith(with),
         MatchExpr match => EmitMatch(match),
@@ -1765,6 +1764,10 @@ public static class ExpressionEmitter
         // primary expression, so no outer parentheses are needed.
         if (bin.Operator is "+" or "-" or "*")
             return $"checked({left} {op} {right})";
+        // Two `String` values order by code point (§3.1.2). C# defines no `<`
+        // over `string`, so the analysis tier names the site and the shape.
+        if (bin.Operator is "<" or "<=" or ">" or ">=" && TemporalShapeOf(bin, 0) is { } ordering)
+            return FormatTemporal(ordering, left, right);
         return $"({left} {op} {right})";
     }
 
@@ -2348,6 +2351,56 @@ public static class ExpressionEmitter
         MemberAccessExpr { Object: IdentifierExpr id } => id.Name,
         _ => null,
     };
+
+    /// <summary>
+    /// A zero-argument intrinsic written without parentheses, lowered exactly
+    /// as its call form is. The receiver is emitted ONCE: the intrinsic and
+    /// the passthrough must name the same receiver, and emitting it twice lets
+    /// the two drift apart.
+    /// </summary>
+    private static string EmitZeroArgumentIntrinsic(MemberAccessExpr ma)
+    {
+        var target = $"{EmitReceiver(ma.Object)}.{ma.MemberName}";
+        return TryEmitMemberIntrinsic(target, "", [], null) ?? target;
+    }
+
+    /// <summary>
+    /// A receiver, parenthesised unless it already lowers to something a C#
+    /// `.member` can bind to. `.member` binds to a PRIMARY expression, so a
+    /// receiver lowering to an operator expression — a `switch` from a `match`
+    /// or a decision table, a `?:` from a conditional, `a + b`, `!x`, a
+    /// lambda — produces source the host cannot even parse. Reached when the
+    /// rewriter unwraps a constrained alias: `.Value` over an alias-typed
+    /// payload.
+    /// </summary>
+    private static string EmitReceiver(AstNode receiver) =>
+        ReceiverStaysBare(receiver) ? Emit(receiver) : $"({Emit(receiver)})";
+
+    /// <summary>
+    /// The receiver kinds that must NOT be wrapped, which is the closed half
+    /// of the question — so it is the half written down. Parentheses never
+    /// change what a member access means, so a node kind this does not name
+    /// gets them and stays correct; the reverse list would have to be complete
+    /// to be safe, and "a denylist of forbidden shapes can never be total"
+    /// (AGENTS.md).
+    /// <para>
+    /// The name-like forms are why the set is closed rather than a matter of
+    /// taste: a name is not an expression, so `(DateTime).Now` and
+    /// `(Foreign.Kind).Value` do not compile. The rest lower to something a
+    /// `.member` already binds to — `with` brings its own parentheses — and
+    /// stay here so the emitted C# carries no redundant pair.
+    /// </para>
+    /// <para>
+    /// Every kind is classified by
+    /// <c>ReceiverParenthesisationTests.EveryExpressionKind_IsClassifiedAsAReceiver</c>,
+    /// which takes its axis from the AST assembly, so a kind added to the
+    /// language fails there rather than defaulting quietly.
+    /// </para>
+    /// </summary>
+    internal static bool ReceiverStaysBare(AstNode receiver) => receiver is
+        IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr or CallExpr
+        or IndexExpr or LiteralExpr or ConstructExpr or WithExpr or ListExpr
+        or SomeExpr or NoneExpr or RoundedDivisionExpr;
 
     private static string EmitWith(WithExpr with)
     {

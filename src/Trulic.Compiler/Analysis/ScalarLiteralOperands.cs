@@ -59,7 +59,7 @@ public static class ScalarLiteralOperands
         var seen = new HashSet<SourceLocation>();
         foreach (var root in roots)
         {
-            foreach (var site in BoundSites.Collect(root.Node, root.Scope, analysis, [], IsCandidate))
+            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
             {
                 if (site.Node is not BinaryExpr binary) continue;
                 if (ExpressionTypes.TargetTypedLiteralOperand(
@@ -105,14 +105,17 @@ public static class ScalarLiteralOperands
         var operands = new Dictionary<SourceLocation, string>();
         foreach (var hit in Collect(module, analysis))
             operands[hit.Literal.Location] = hit.TypeName;
-        // ONE site map for every temporal lowering the emitter must be told
-        // about: the members, and the window scaling. Both answer "what C# does
-        // this site lower to", and each construct keeps one owner.
+        // ONE site map for every type-dependent lowering the emitter must be
+        // told about: the time members, the window scaling, and text ordering.
+        // Each answers "what C# does this site lower to", and each construct
+        // keeps one owner.
         var temporal = new Dictionary<TemporalMembers.Site, string>();
         foreach (var member in TemporalMembers.Collect(module, analysis))
             temporal[member.Key] = member.Value.Shape;
         foreach (var scaling in TemporalScaling.Collect(module, analysis))
             temporal[scaling.Key] = scaling.Value;
+        foreach (var ordering in StringOrdering.Collect(module, analysis))
+            temporal[ordering.Key] = ordering.Value;
         // WHICH sites reject is not decided here. TemporalRejectionSites answers
         // it for the analyzers too, so the emitter's `Result` wrapping and the
         // obligations cannot disagree about one program (#797).

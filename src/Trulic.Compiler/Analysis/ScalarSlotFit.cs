@@ -120,16 +120,104 @@ public static class ScalarSlotFit
             + "Write `.in(zone)` with a `Zone` the caller supplies",
         ("Instant" or "Date" or "Time" or "DateTime" or "Duration", _)
             or (_, "Instant" or "Date" or "Time" or "DateTime" or "Duration") =>
-            $"a `{valueBase}` and a `{slotBase}` denote different things, and this language "
+            $"{Describe(valueBase)} and {Describe(slotBase)} denote different "
+            + "things, and this language "
             + "defines no conversion between them",
         _ when WidthRank(valueBase) is not null && WidthRank(slotBase) is not null =>
-            $"a `{valueBase}` holds values a `{slotBase}` cannot. Narrowing is never implicit "
-            + $"here — declare the value a `{slotBase}` (a `let` takes an annotation), or widen "
+            $"{Describe(valueBase)} holds values {Describe(slotBase)} cannot. "
+            + "Narrowing is never implicit "
+            + $"here — declare the value as {Describe(slotBase)} (a `let` takes an annotation), or widen "
             + "the slot",
         _ =>
-            $"a `{valueBase}` is not a `{slotBase}`, and this language defines no conversion "
+            $"{Describe(valueBase)} is not {Describe(slotBase)}, and this "
+            + "language defines no conversion "
             + "between them",
     };
+
+    /// <summary>
+    /// Why an EQUALITY is refused, completing "… is not an equality this
+    /// language defines. ".
+    /// <para>
+    /// Distinct from <see cref="Remedy"/>, which answers for a SLOT. A slot
+    /// admits the numeric widenings, so its remedy talks about narrowing and
+    /// about widening the slot — and both halves are false at an equality.
+    /// <c>Int32 == Int64</c> is refused even though an <c>Int32</c> fills an
+    /// <c>Int64</c> slot, so "holds values an `Int64` cannot" states the
+    /// containment BACKWARDS, and there is no slot here to widen. This code is
+    /// not overridable, so a remedy false of the program it refuses is worse
+    /// than none.
+    /// </para>
+    /// </summary>
+    public static string EqualityRemedy(string leftBase, string rightBase) =>
+        IsNumeric(leftBase) && IsNumeric(rightBase)
+            ? $"{Describe(leftBase)} and {Describe(rightBase)} are different declared types, "
+              + "and this language compares only identical ones. The numeric widenings apply "
+              + "where a value fills a slot, not at an equality. Bring both sides to one type "
+              + "first — a `let` takes an annotation — then compare"
+            : Remedy(leftBase, rightBase);
+
+    /// <summary>
+    /// The article a GOVERNED name takes, written down. English pronunciation
+    /// is not derivable from spelling — <c>Uuid</c> begins "you" and
+    /// <c>Umbrella</c> does not, and nothing in the letters says which — so
+    /// this answers from a table over the closed vocabulary and DECLINES for
+    /// anything else. Null is the decline.
+    /// <para>
+    /// A caller that can receive a USER-DEFINED name must therefore render a
+    /// phrase that needs no article — see <see cref="Describe"/>.
+    /// </para>
+    /// </summary>
+    public static string? ArticleFor(string name) =>
+        Articles.TryGetValue(name, out var article) ? article : null;
+
+    /// <summary>
+    /// A name in prose: <c>an `Integer`</c> for a name this rule can
+    /// pronounce, and <c>a value of type `User`</c> for one it cannot. The
+    /// second form takes its article from "value", so nothing has to be
+    /// guessed about a name whose sound is unknown, and it reads in every
+    /// position the first one does.
+    /// </summary>
+    public static string Describe(string name) =>
+        ArticleFor(name) is { } article ? $"{article} `{name}`" : $"a value of type `{name}`";
+
+    /// <summary>
+    /// <see cref="Describe"/> at the start of a sentence.
+    /// </summary>
+    public static string DescribeCapitalised(string name) => Capitalised(Describe(name));
+
+    /// <summary>
+    /// <paramref name="text"/> with its first letter upper-cased, for a
+    /// fragment spliced at the start of a sentence. Here so no caller keeps
+    /// its own copy.
+    /// </summary>
+    public static string Capitalised(string text) =>
+        text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text.Substring(1);
+
+    /// <summary>
+    /// The article each name in the built-in vocabulary takes. Written down
+    /// rather than computed: the rule is English, not spelling. <c>Uuid</c> is
+    /// read letter by letter — "you-you-eye-dee" — so it takes <c>a</c>.
+    /// </summary>
+    private static readonly Dictionary<string, string> Articles =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Boolean"] = "a",
+            ["Bytes"] = "a",
+            ["CalendarDuration"] = "a",
+            ["Date"] = "a",
+            ["DateTime"] = "a",
+            ["DayOfWeek"] = "a",
+            ["Decimal"] = "a",
+            ["Duration"] = "a",
+            ["Instant"] = "an",
+            ["Int32"] = "an",
+            ["Int64"] = "an",
+            ["Integer"] = "an",
+            ["String"] = "a",
+            ["Time"] = "a",
+            ["Uuid"] = "a",
+            ["Zone"] = "a",
+        };
 
     /// <summary>
     /// Every accepted pair over the governed names, for a gate that needs the
@@ -141,4 +229,15 @@ public static class ScalarSlotFit
         from slot in Governed
         where Accepts(value, slot)
         select (value, slot);
+
+    /// <summary>
+    /// Every pair <see cref="EqualityAccepts"/> admits, the equality-site
+    /// counterpart of <see cref="AcceptedPairs"/>. Derived from the rule, so a
+    /// rule change moves this with it.
+    /// </summary>
+    public static IEnumerable<(string Left, string Right)> EqualityAcceptedPairs() =>
+        from left in Governed
+        from right in Governed
+        where EqualityAccepts(left, right)
+        select (left, right);
 }

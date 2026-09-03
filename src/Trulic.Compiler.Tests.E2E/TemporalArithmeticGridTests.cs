@@ -20,9 +20,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </para>
 /// <para>
 /// The type axis is DERIVED from the scalar ABI. A scalar that gains an ABI row
-/// crosses every operator here automatically. The EXPECTED side is written down
-/// below, in this file, so the two sides come from different places. Reading the
-/// same policy on both would assert a tautology.
+/// crosses every operator here automatically. The EXPECTED side is written
+/// down in the TEST layer — <see cref="Documented"/> and <see cref="Sample"/>
+/// here, the guardable divisors in
+/// <see cref="OperandTypeGrid.GuardableDivisorsByTheLanguage"/> so the sibling
+/// grid reads the same one name — so the two sides come from different places.
+/// Reading the production policy on both would assert a tautology.
 /// </para>
 /// <para>
 /// The expected side is a RULE rather than an enumeration, so the cells a new
@@ -50,7 +53,7 @@ public class TemporalArithmeticGridTests
     /// nothing about arithmetic.
     /// </para>
     /// </summary>
-    private static readonly string[] Types =
+    internal static readonly string[] Types =
         CommonEmitter.HostMappedScalarNames.OrderBy(n => n, StringComparer.Ordinal).ToArray();
 
     /// <summary>
@@ -163,7 +166,7 @@ public class TemporalArithmeticGridTests
     /// the theory and by <see cref="TheGrid_HasExactlyTheseFamilyCounts"/>, so
     /// the counted population and the asserted one cannot differ.
     /// </summary>
-    private static IEnumerable<(string Left, string Op, string Right, string LeftFeed,
+    internal static IEnumerable<(string Left, string Op, string Right, string LeftFeed,
         string RightFeed)> EveryCell()
     {
         foreach (var left in Types)
@@ -289,17 +292,18 @@ public class TemporalArithmeticGridTests
     /// divisor. It declines a parameter whose declared type is a governed
     /// non-numeric scalar; a numeric constant written in place is handled
     /// above. Value-fed constructors (e.g. <c>Duration("…")</c>) stay asked.
+    /// <para>
+    /// The numeric set is <see cref="OperandTypeGrid.GuardableDivisorsByTheLanguage"/>
+    /// — WRITTEN DOWN in the test layer rather than read back from
+    /// <c>ScalarSlotFit.IsNumeric</c>, so a mutation of the production
+    /// predicate moves the pipeline's answer and not this prediction.
+    /// <c>ScalarSlotFitTests.TheWrittenGuardableDivisors_AreExactlyTheNumericScalars</c>
+    /// is the one crossing.
+    /// </para>
     /// </summary>
-    private static bool DivisionGuardStillAsks(string rightType, string rightFeed)
-    {
-        if (rightFeed == "parameter"
-            && ScalarSlotFit.Governs(rightType, rightType)
-            && !ScalarSlotFit.IsNumeric(rightType))
-        {
-            return false;
-        }
-        return true;
-    }
+    private static bool DivisionGuardStillAsks(string rightType, string rightFeed) =>
+        rightFeed != "parameter"
+        || OperandTypeGrid.GuardableDivisorsByTheLanguage.Contains(rightType);
 
     /// <summary>The operators a string literal target-types at.</summary>
     private static readonly string[] Comparisons = ["<", "<=", ">", ">=", "==", "!="];

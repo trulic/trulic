@@ -1,0 +1,35 @@
+module Probe
+
+// A GAP, committed so it cannot go quiet: `compile check` accepts this module
+// and the host then refuses it — "The name 'Idle' does not exist in the
+// current context" (CS0103).
+//
+// A bare variant pattern is qualified by reading the subject's type out of the
+// name-keyed scope. An `Option` payload has no type there — `TypeRef.Name` for
+// `Option<T>` is `Option`, so the argument never reaches it — so the inner
+// match cannot name the union that owns `Ready` and `Idle`, and `Idle` emits
+// unqualified. Tracked as #881.
+//
+// The discriminator is the SUBJECT being an Option arm binder: the same inner
+// match over a parameter, or over a `let`-bound value, is clean.
+union Sig {
+  Ready(On: Boolean)
+  Idle
+}
+
+pure Pick(o: Option<Sig>): Boolean
+  verify "some" {
+    (Some(Sig.Ready(true))) == true
+  }
+  verify "none" {
+    (None) == false
+  }
+{
+  return match o {
+    Some(x) => match x {
+      Ready(v) => v
+      Idle => false
+    }
+    None => false
+  };
+}

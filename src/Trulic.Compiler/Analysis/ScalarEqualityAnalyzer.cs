@@ -54,8 +54,7 @@ public static class ScalarEqualityAnalyzer
         var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
         foreach (var root in roots)
         {
-            foreach (var site in BoundSites.Collect(
-                root.Node, root.Scope, analysis, [], IsCandidate))
+            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
             {
                 if (site.Node is BinaryExpr binary)
                     CheckBinary(binary, site.Scope, analysis, diagnostics);
@@ -156,7 +155,7 @@ public static class ScalarEqualityAnalyzer
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.MismatchedScalarEquality,
             $"`{left} {op} {right}` is not an equality this language defines. "
-            + ScalarSlotFit.Remedy(left!, right!) + ".",
+            + ScalarSlotFit.Capitalised(ScalarSlotFit.EqualityRemedy(left!, right!)) + ".",
             DiagnosticSeverity.Error,
             location));
     }

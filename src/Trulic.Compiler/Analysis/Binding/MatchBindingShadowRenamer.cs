@@ -659,6 +659,11 @@ internal static class MatchBindingShadowRenamer
     {
         switch (pattern)
         {
+            case SomeExpr some:
+            {
+                var value = RenameBinderPosition(some.Value, byOccurrence, ref cursor);
+                return ReferenceEquals(value, some.Value) ? some : some with { Value = value };
+            }
             case CallExpr call:
             {
                 var args = new List<AstNode>(call.Arguments.Count);

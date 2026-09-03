@@ -873,9 +873,23 @@ widen into one typed slot or annotated `let` first, then compare. `Duration ==
 Integer` and `Integer == String` are refused the same way; they used to reach
 the author as CS0411 from `TrulicEquality.AreEqual<T>`.
 
+A bare literal is not one of the two operands the rule reads. It TARGET-TYPES
+against the other side, exactly as it does at a declared slot, so `price == 0`
+over a `Decimal` states one amount against another and `n != 0` guards an
+`Int32` divisor. A whole number spells any numeric base and a fractional one
+spells only `Decimal`, so `count == 1.5` over an `Integer` is still refused. A
+text spells whatever a literal spelling names, which is why
+`d == "180.00:00:00"` over a `Duration` compares two windows.
+
 The rule answers only where both sides ARE a governed built-in scalar. An
 untyped operand, a shape, a union, a generic envelope, or a name with no ABI
-row declines — over-fire is expensive for an error nothing can suppress.
+row declines — over-fire is expensive for an error nothing can suppress. Two
+sibling aliases keep `TRULIC2093`, which already says the sharper thing about
+them.
+
+A `verify`, `proof` or `conjecture` row states its expectation with the same
+`==`, against the function's success type, and the rule reads it there too — a
+row is the one equality site that is not written as an expression.
 
 **A literal names a value of the type it is written for.** A text that names no
 such value is refused wherever it is written — as a spelling, as a bare literal
@@ -1263,6 +1277,21 @@ and never wraps. `Duration + Duration` and `Duration - Duration` raise
 `ArgumentOutOfRangeException` outside the representable instant range. The two
 differ because the host's do; both are pinned by
 `DurationEmitRuleTests.TemporalOverflow_ThrowsAndNeverWraps`.
+
+**Every other scalar operator is a closed table.** The numeric scalars —
+`Int32`, `Int64`, `Integer` and `Decimal` — carry `+`, `-`, `*`, `/` and
+ordering, in every width pairing; the sum, difference and product take the
+wider operand's name, and `/` is real division (§4.8). A `String` carries `+`
+with another `String` and ordinal ordering (§3.1.2), and nothing else — there
+is no `String - String`. Every other governed name — `Boolean`, `Bytes`,
+`DayOfWeek`, `Uuid` and `Zone` — carries `==` and `!=` alone. Any other
+operator over two of these names is `TRULIC2117`: a `Uuid` is an identifier
+and has no order, whatever the host defines over a `Guid`, and `Decimal / Uuid`
+names no operation. A temporal operand is `TRULIC2107`'s question, `String + T`
+is `TRULIC2106`'s and a mismatched equality is `TRULIC2116`'s, so one fault
+keeps one cause. `ScalarArithmeticGridTests` crosses every non-temporal
+governed pair against every operator; `TemporalArithmeticGridTests` holds the
+rest, and the two grids partition the vocabulary.
 
 There is no `float` / `double`. `Decimal` is the only fractional type, because
 IEEE 754 cannot be soundly encoded against the narrow SMT tier — admitting it

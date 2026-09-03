@@ -1,0 +1,26 @@
+module Probe
+
+// A GAP, committed so it cannot go quiet. The payload typing reads the
+// subject's type argument only when the subject is spelled `Option<T>`. An
+// ALIAS over it resolves to the alias's own name, so the argument is never
+// found and the binder goes untyped.
+//
+// The other negative side of the same discriminator. Tracked as #881.
+type MaybeFlag: Option<Boolean>
+
+pure Pick(v: Boolean, o: MaybeFlag): Integer
+  verify "some" {
+    (false, Some(true)) == 1
+  }
+  verify "none" {
+    (true, None) == 2
+  }
+{
+  return match match o {
+    Some(v) => v
+    None => false
+  } {
+    true => 1
+    false => 2
+  };
+}

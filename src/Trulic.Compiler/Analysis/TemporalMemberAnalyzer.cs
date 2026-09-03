@@ -37,8 +37,7 @@ public static class TemporalMemberAnalyzer
 
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
-            foreach (var site in BoundSites.Collect(
-                root.Node, root.Scope, analysis, [], IsTemporalMemberCall))
+            foreach (var site in BoundSites.Collect(root, analysis, IsTemporalMemberCall))
             {
                 var call = (CallExpr)site.Node;
                 Check(call, (MemberAccessExpr)call.Target, site.Scope, analysis, diagnostics);
@@ -79,7 +78,8 @@ public static class TemporalMemberAnalyzer
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.TemporalMemberReceiver,
-                $"`.{name}` is defined on {Carriers(name)}, and `{subject}` is a `{receiver}`. "
+                $"`.{name}` is defined on {Carriers(name)}, and `{subject}` is "
+                + $"{ScalarSlotFit.Describe(receiver)}. "
                 + Remedy(name),
                 DiagnosticSeverity.Error,
                 call.Location));
@@ -92,9 +92,9 @@ public static class TemporalMemberAnalyzer
 
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TemporalMemberArgument,
-            $"`.{name}` takes {Article(member.Argument)} `{member.Argument}`, and "
+            $"`.{name}` takes {ScalarSlotFit.Describe(member.Argument)}, and "
             + $"`{ExpressionTypes.DescribeInput(call.Arguments[0])}` is "
-            + $"{Article(given)} `{given}`.",
+            + $"{ScalarSlotFit.Describe(given)}.",
             DiagnosticSeverity.Error,
             call.Location));
     }
@@ -109,7 +109,7 @@ public static class TemporalMemberAnalyzer
     private static string Carriers(string name)
     {
         var receivers = TemporalMembers.ReceiversCarrying(name)
-            .Select(r => $"{Article(r)} `{r}`")
+            .Select(ScalarSlotFit.Describe)
             .ToList();
         return receivers.Count == 1
             ? receivers[0]
@@ -131,8 +131,6 @@ public static class TemporalMemberAnalyzer
         _ => string.Empty,
     };
 
-    private static string Article(string typeName) =>
-        typeName.Length > 0 && "AEIOU".IndexOf(typeName[0]) >= 0 ? "an" : "a";
 
     private static bool IsTemporalMemberCall(AstNode node) =>
         node is CallExpr { Target: MemberAccessExpr member }

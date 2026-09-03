@@ -107,8 +107,7 @@ public static class BuiltInConstructorAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        var sites = BoundSites.Collect(
-            root.Node, root.Scope, analysis, [], node => IsSite(owner.Name, node));
+        var sites = BoundSites.Collect(root, analysis, node => IsSite(owner.Name, node));
         // No site means no path rooted on the name. It also means no `match`
         // whose arm pattern could carry one. So there is nothing to judge.
         if (sites.Count == 0) return;

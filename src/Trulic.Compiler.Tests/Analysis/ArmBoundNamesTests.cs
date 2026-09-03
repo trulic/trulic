@@ -52,6 +52,36 @@ public class ArmBoundNamesTests
         Assert.Equal(["r", "r"], BoundNames("Both { Left: r, Right: r }"));
     }
 
+    /// <summary>
+    /// `Some(x)` parses to its own `SomeExpr` node rather than a call over
+    /// `Some`, and a reader switching on call shapes alone saw no binder at
+    /// all (#725, #874 review). Every `CallExpr` row above has a twin here.
+    /// </summary>
+    [Fact]
+    public void OptionPayloadBinder_IsRead()
+    {
+        Assert.Equal(["v"], BoundNames("Some(v)"));
+    }
+
+    [Fact]
+    public void DiscardInAnOptionPayload_BindsNothing()
+    {
+        Assert.Equal([], BoundNames("Some(_)"));
+    }
+
+    [Fact]
+    public void NestedBinderInsideAnOptionPayload_IsRead()
+    {
+        Assert.Equal(["r"], BoundNames("Some(One(r))"));
+        Assert.Equal(["r"], BoundNames("Some(Box { X: r })"));
+    }
+
+    [Fact]
+    public void AnOptionPayloadNestedInACall_IsRead()
+    {
+        Assert.Equal(["r"], BoundNames("Holds(Some(r))"));
+    }
+
     [Fact]
     public void NestedPositionalBinder_IsRead()
     {

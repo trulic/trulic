@@ -2112,12 +2112,19 @@ internal static class UfcsRewriter
         TypeRef? subjectType,
         IReadOnlyDictionary<string, TypeRef> scope)
     {
+        // `Some(x)` names no variant, and its payload type is the SUBJECT'S
+        // TYPE ARGUMENT — which this reader holds, because its scope is typed
+        // by `TypeRef` rather than by name. Reading it is what keeps the
+        // enclosing join annotated. Without it the join declines, a nested
+        // match emits a fallback arm for a case that cannot occur, and the
+        // host refuses it (CS8510) —
+        // `probes/874-an-option-payload-feeds-a-nested-match`.
         var variant = MatchArmSubsumption.VariantName(pattern);
-        if (variant is null)
-            return scope;
 
         var owner = ExpressionTypes.PatternUnionOwner(pattern) ?? subjectType?.Name;
-        var payload = owner is null ? null : LookupVariantFields(owner, variant);
+        var payload = owner is null || variant is null
+            ? null
+            : LookupVariantFields(owner, variant);
 
         Dictionary<string, TypeRef>? armScope = null;
         foreach (var position in ExpressionTypes.ArmBindingPositions(pattern))
@@ -2143,10 +2150,74 @@ internal static class UfcsRewriter
 
             if (field is not null)
                 armScope[position.Name] = field.Type;
+            else if (BinderType(pattern, subjectType, position.Name) is { } nestedType)
+                armScope[position.Name] = nestedType;
             else
                 armScope.Remove(position.Name);
         }
         return armScope ?? scope;
+    }
+
+    /// <summary>
+    /// The declared type a NAME takes inside an arm pattern, resolved by
+    /// walking the pattern and the subject's type down together: a variant's
+    /// argument takes that variant's field type, and a <c>Some(…)</c> argument
+    /// takes the option's type argument, at whatever depth the two are nested.
+    /// So <c>Some(Some(x))</c> over an <c>Option&lt;Option&lt;T&gt;&gt;</c>
+    /// answers <c>T</c>, and <c>Holds(Some(x))</c> over a union answers
+    /// <c>Holds</c>'s payload peeled once.
+    /// <para>
+    /// Null is the DECLINE, and the caller then drops the name rather than
+    /// leaving it carrying an enclosing declaration's type. It is reached where
+    /// the two sides run out of step: a subject spelled as an ALIAS over
+    /// <c>Option&lt;T&gt;</c> hides the argument from this walk, and a subject
+    /// whose type is unknown resolves nothing. Both are #881, each with a probe.
+    /// </para>
+    /// </summary>
+    private static TypeRef? BinderType(AstNode pattern, TypeRef? type, string name)
+    {
+        switch (pattern)
+        {
+            case IdentifierExpr id:
+                return string.Equals(id.Name, name, StringComparison.Ordinal) ? type : null;
+
+            case SomeExpr some when type is { Name: "Option", TypeArgs.Count: 1 }:
+                return BinderType(some.Value, type.TypeArgs[0], name);
+
+            case CallExpr call when VariantFieldsFor(pattern, type) is { } positional:
+                for (var i = 0; i < call.Arguments.Count && i < positional.Count; i++)
+                    if (BinderType(call.Arguments[i], positional[i].Type, name) is { } found)
+                        return found;
+                return null;
+
+            case ConstructExpr ctor when VariantFieldsFor(pattern, type) is { } named:
+                foreach (var assignment in ctor.Assignments)
+                {
+                    if (assignment is not FieldAssignment { Path.Count: 1 } fa)
+                        continue;
+                    var field = named.FirstOrDefault(
+                        f => string.Equals(f.Name, fa.Path[0], StringComparison.Ordinal));
+                    if (field is not null && BinderType(fa.Value, field.Type, name) is { } found)
+                        return found;
+                }
+                return null;
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// The payload fields of the variant a pattern names, taken from this
+    /// pass's own owner. The union is read off the pattern where it is written
+    /// there (<c>Sig.Ready(v)</c>) and off the subject's type where it is not
+    /// (<c>Ready(v)</c>).
+    /// </summary>
+    private static IReadOnlyList<FieldDecl>? VariantFieldsFor(AstNode pattern, TypeRef? type)
+    {
+        var variant = MatchArmSubsumption.VariantName(pattern);
+        var owner = ExpressionTypes.PatternUnionOwner(pattern) ?? type?.Name;
+        return owner is null || variant is null ? null : LookupVariantFields(owner, variant);
     }
 
     /// <summary>
@@ -2501,14 +2572,17 @@ internal static class UfcsRewriter
             armScope[name] = type ?? UnresolvedArmBindingType;
         }
 
-        // A nested binder (`Holds(Box(r))`) rebinds its name like a top-level
-        // one, but typing it needs the INNER variant's payload, which this
-        // reader does not resolve — bind the sentinel (the honest-refuse
-        // residual: nothing resolves through it, but the name stays a value).
-        void BindNested(AstNode subPattern)
+        // A nested binder (`Holds(Box(r))`, `Holds(Some(x))`) rebinds its name
+        // like a top-level one. Typing it needs the type at the position it
+        // sits in, which is the enclosing field's — so the sub-pattern is
+        // walked down against that field's type. The sentinel is the residual
+        // for what the walk cannot follow: nothing resolves through it, but
+        // the name stays a value, so an absent name never resolves in the
+        // ENCLOSING scope instead.
+        void BindNested(AstNode subPattern, TypeRef? fieldType)
         {
             foreach (var nested in Binding.ExpressionTypes.ArmBoundNames(subPattern))
-                Bind(nested, null);
+                Bind(nested, BinderType(subPattern, fieldType, nested));
         }
 
         switch (pattern)
@@ -2516,10 +2590,11 @@ internal static class UfcsRewriter
             case CallExpr call:
                 for (var i = 0; i < call.Arguments.Count; i++)
                 {
+                    var fieldType = payload is not null && i < payload.Count ? payload[i].Type : null;
                     if (call.Arguments[i] is IdentifierExpr id)
-                        Bind(id.Name, payload is not null && i < payload.Count ? payload[i].Type : null);
+                        Bind(id.Name, fieldType);
                     else
-                        BindNested(call.Arguments[i]);
+                        BindNested(call.Arguments[i], fieldType);
                 }
                 break;
             case ConstructExpr ctor:
@@ -2528,8 +2603,24 @@ internal static class UfcsRewriter
                     if (assignment is FieldAssignment { Path.Count: 1 } fa && fa.Value is IdentifierExpr id)
                         Bind(id.Name, payload?.FirstOrDefault(f => f.Name == fa.Path[0])?.Type);
                     else if (assignment is FieldAssignment nested)
-                        BindNested(nested.Value);
+                        BindNested(nested.Value, nested.Path.Count == 1
+                            ? payload?.FirstOrDefault(f => f.Name == nested.Path[0])?.Type
+                            : null);
                 }
+                break;
+            // `Some(x)` is its own node, not a call over `Some`, and this is the
+            // third switch over what an arm binds. Its payload type is the
+            // subject's type argument, which `MatchArmSubsumption.VariantName`
+            // does not answer for the kind, so the binding takes the sentinel.
+            // The top-level binder is spelled out rather than left to
+            // `BindNested`: that routes through `ArmBoundNames`, which reads a
+            // bare `IdentifierExpr` as a pattern that binds nothing, so
+            // `Some(x)` would bind NOTHING — and an absent name resolves in the
+            // enclosing scope, which is the silent under-typing this reader
+            // exists to avoid.
+            case SomeExpr some:
+                if (some.Value is IdentifierExpr bound) Bind(bound.Name, null);
+                else BindNested(some.Value, null);
                 break;
         }
         return armScope;

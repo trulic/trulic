@@ -13,10 +13,6 @@ namespace Trulic.Compiler.CodeGen;
 public static class CSharpEmitter
 {
     /// <summary>
-    /// Generates C# source files from a parsed Trulic module.
-    /// Returns (HintName, SourceText) pairs suitable for source generation or file output.
-    /// </summary>
-    /// <summary>
     /// Build a reusable module-name lookup that orchestrators can pass to
     /// <see cref="Emit"/> via <c>moduleLookup</c>. Computing this once and
     /// reusing it across per-module Emit calls avoids the O(N²) cost of
@@ -34,6 +30,10 @@ public static class CSharpEmitter
     public static HashSet<string> BuildEventUnionNames(IReadOnlyList<ModuleDecl> modules)
         => IntentInferrer.InferEventUnionNames(modules);
 
+    /// <summary>
+    /// Generates C# source files from a parsed Trulic module.
+    /// Returns (HintName, SourceText) pairs suitable for source generation or file output.
+    /// </summary>
     public static IEnumerable<(string HintName, string SourceText)> Emit(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules = null,

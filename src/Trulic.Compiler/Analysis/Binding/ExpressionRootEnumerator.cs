@@ -8,7 +8,8 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// value scope visible at its top.</summary>
 internal readonly record struct ExpressionRoot(
     AstNode Node,
-    IReadOnlyDictionary<string, string> Scope);
+    IReadOnlyDictionary<string, string> Scope,
+    IReadOnlyDictionary<string, TypeRef>? Types = null);
 
 /// <summary>Which tier discharges a claim. A <c>proof</c> is encoded for the
 /// SMT solver; a <c>conjecture</c> is EVALUATED over sampled inputs by
@@ -78,7 +79,7 @@ internal static class ExpressionRootEnumerator
     public static IEnumerable<ExpressionRoot> Enumerate(ModuleDecl module)
     {
         foreach (var root in CodeRootEnumerator.Enumerate(module))
-            yield return new ExpressionRoot(root.Node, root.Scope);
+            yield return new ExpressionRoot(root.Node, root.Scope, root.Types);
 
         foreach (var root in NonExecutableRoots(module, valueReferencesOnly: false))
             yield return root;
@@ -363,28 +364,35 @@ internal static class ExpressionRootEnumerator
         FunctionDecl owner, ClaimKind kind, bool valueReferencesOnly)
     {
         var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+        var types = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         if (kind == ClaimKind.Proof)
+        {
             foreach (var param in owner.Params)
+            {
                 scope[param.Name] = param.Type.Name;
+                types[param.Name] = param.Type;
+            }
+        }
         foreach (var binding in bindings)
         {
-            var declared = binding.Type?.Name;
-            if (string.IsNullOrEmpty(declared))
-                declared = ParameterType(owner, binding.Name);
+            var declaredType = binding.Type ?? ParameterTypeRef(owner, binding.Name);
+            var declared = declaredType?.Name;
             scope[binding.Name] = declared ?? "";
+            if (declaredType is not null) types[binding.Name] = declaredType;
+            else types.Remove(binding.Name);
         }
 
         if (where is not null)
-            yield return new ExpressionRoot(where, scope);
-        foreach (var root in AssertionRoots(assertions, scope, valueReferencesOnly))
+            yield return new ExpressionRoot(where, scope, types);
+        foreach (var root in AssertionRoots(assertions, scope, valueReferencesOnly, types))
             yield return root;
     }
 
-    private static string? ParameterType(FunctionDecl owner, string name)
+    private static TypeRef? ParameterTypeRef(FunctionDecl owner, string name)
     {
         foreach (var param in owner.Params)
             if (string.Equals(param.Name, name, StringComparison.Ordinal))
-                return param.Type.Name;
+                return param.Type;
         return null;
     }
 
@@ -408,29 +416,29 @@ internal static class ExpressionRootEnumerator
     /// </summary>
     private static IEnumerable<ExpressionRoot> AssertionRoots(
         IReadOnlyList<VerifyAssertion> assertions, IReadOnlyDictionary<string, string> scope,
-        bool valueReferencesOnly)
+        bool valueReferencesOnly, IReadOnlyDictionary<string, TypeRef>? types = null)
     {
         foreach (var assertion in assertions)
         {
             foreach (var input in assertion.Inputs)
-                yield return new ExpressionRoot(input, scope);
+                yield return new ExpressionRoot(input, scope, types);
 
             var expected = assertion.Expected;
             if (expected.EqualityValue is not null)
-                yield return new ExpressionRoot(expected.EqualityValue, scope);
+                yield return new ExpressionRoot(expected.EqualityValue, scope, types);
             if (expected.RejectsValue is not null && !valueReferencesOnly)
-                yield return new ExpressionRoot(expected.RejectsValue, scope);
+                yield return new ExpressionRoot(expected.RejectsValue, scope, types);
             if (expected.EmitsValues is not null)
                 foreach (var emitted in expected.EmitsValues)
-                    yield return new ExpressionRoot(emitted, scope);
+                    yield return new ExpressionRoot(emitted, scope, types);
             if (expected.PatternItems is not null)
             {
                 foreach (var item in expected.PatternItems)
                 {
                     if (item.Field is not null)
-                        yield return new ExpressionRoot(item.Field, scope);
+                        yield return new ExpressionRoot(item.Field, scope, types);
                     if (item.Predicate is not null)
-                        yield return new ExpressionRoot(item.Predicate, scope);
+                        yield return new ExpressionRoot(item.Predicate, scope, types);
                 }
             }
             // `is value tagged [@Tag(Field: expr)]`. No emitter lowers a tag

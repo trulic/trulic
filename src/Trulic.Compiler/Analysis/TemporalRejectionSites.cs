@@ -58,8 +58,7 @@ internal static class TemporalRejectionSites
 
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
-            foreach (var site in BoundSites.Collect(
-                root.Node, root.Scope, analysis, [], IsMemberCall))
+            foreach (var site in BoundSites.Collect(root, analysis, IsMemberCall))
             {
                 var call = (CallExpr)site.Node;
                 var target = (MemberAccessExpr)call.Target;

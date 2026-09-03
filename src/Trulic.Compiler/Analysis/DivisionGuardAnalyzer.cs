@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
@@ -27,17 +27,36 @@ namespace Trulic.Compiler.Analysis;
 /// then-branch (its negation in the else-branch), and a diverging guard
 /// (<c>if C { return/reject }</c>) makes <c>!C</c> hold for the statements that
 /// follow it. Anything the analyzer cannot prove is reported, so the diagnostic
-/// is conservative — it may ask for a guard the author can see is redundant, but
-/// it never lets an unguarded divisor through.
+/// is conservative — it may ask for a guard the author can see is redundant.
+/// </para>
+///
+/// <para>
+/// WHAT IT REACHES: function BODIES, and nothing else. A division written in a
+/// function <c>check</c> clause, an alias <c>check</c>, or a verify row's
+/// expectation is not seen, and those DO throw at run time on a program
+/// <c>compile check</c> passed (#883, #887). Every sibling rule takes its
+/// roots from <c>CodeRootEnumerator</c>; this one does not. So "never lets an
+/// unguarded divisor through" is a property of the BODY walk, not of the rule.
 /// </para>
 /// </summary>
 public static class DivisionGuardAnalyzer
 {
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
+    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module) =>
+        Analyze(module, new[] { module });
+
+    public static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
+        if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
 
         var diagnostics = new List<Diagnostic>();
+        // The FULL tier. The decline reads each site's TYPED scope, and typing
+        // a `let` over a call needs the call-return index — without it the
+        // binding drops out, reads as unknown, and the rule demands a guard
+        // that is itself TRULIC2116. The reduced tier cannot answer that, and
+        // the difference is silent.
+        var analysis = ModuleAnalysis.Build(module, allModules);
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
             if (func.Body is not { } body)
@@ -49,7 +68,7 @@ public static class DivisionGuardAnalyzer
                 .SelectMany(c => FactsOf(c.Condition))
                 .ToList();
 
-            WalkBlock(body, entryFacts, diagnostics, func);
+            WalkBlock(body, entryFacts, diagnostics, DivisorTypes.Of(func, body, analysis));
         }
         return diagnostics;
     }
@@ -59,97 +78,175 @@ public static class DivisionGuardAnalyzer
     // -------------------------------------------------------------------------
 
     private static void WalkBlock(
-        Block block, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, FunctionDecl func)
+        Block block, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, DivisorTypes divisors)
     {
-        // `facts` accumulates as diverging guards narrowing the remaining statements.
+        // `facts` accumulates as diverging guards narrow the remaining statements.
         var current = new List<AstNode>(facts);
         foreach (var stmt in block.Statements)
         {
-            WalkStatement(stmt, current, diagnostics, func);
+            // A form the statement walk does not know still has its divisions
+            // checked — it loses the narrowing, never a division. Discarding
+            // this answer is what made the claim false: a statement kind
+            // dropped from the switch took its divisions with it.
+            if (!WalkStatement(stmt, current, diagnostics, divisors))
+                foreach (var child in AstWalk.EvaluatedChildren(stmt))
+                    WalkExpr(child, current, diagnostics, divisors);
 
             // An early-return guard establishes its negation for everything after
             // it: once `if d == 0 { reject }` has run, the rest of the block only
             // executes when `d != 0`.
             if (stmt is IfStatement { ElseBlock: null } guard && Diverges(guard.ThenBlock))
                 current.AddRange(FactsOfNegated(guard.Condition));
+
+            // A `let` that rebinds a name drops every fact naming it: the
+            // fact's `b` and a later `b` are different bindings.
+            if (stmt is LetStatement let)
+                current = new List<AstNode>(DropShadowed(current, new[] { let.Name }));
         }
 
         if (block.TrailingExpr is not null)
-            WalkExpr(block.TrailingExpr, current, diagnostics, func);
+            WalkExpr(block.TrailingExpr, current, diagnostics, divisors);
     }
 
-    private static void WalkStatement(
-        AstNode stmt, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, FunctionDecl func)
+    /// <summary>
+    /// Walk one statement, and report whether this is a form that carries
+    /// facts. FALSE rather than a silent skip: a statement kind added to the
+    /// language reaches the generic child descent instead of vanishing, which
+    /// costs the narrowing but never a division.
+    /// </summary>
+    private static bool WalkStatement(
+        AstNode stmt, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, DivisorTypes divisors)
     {
         switch (stmt)
         {
             case LetStatement let:
-                WalkExpr(let.Value, facts, diagnostics, func);
+                WalkExpr(let.Value, facts, diagnostics, divisors);
                 break;
             case ReturnStatement ret:
-                WalkExpr(ret.Value, facts, diagnostics, func);
+                WalkExpr(ret.Value, facts, diagnostics, divisors);
                 break;
             case RejectStatement rej:
-                WalkExpr(rej.Error, facts, diagnostics, func);
+                WalkExpr(rej.Error, facts, diagnostics, divisors);
                 break;
             case EmitStatement emit:
-                WalkExpr(emit.Event, facts, diagnostics, func);
+                WalkExpr(emit.Event, facts, diagnostics, divisors);
                 break;
             case ExprStatement es:
-                WalkExpr(es.Expression, facts, diagnostics, func);
+                WalkExpr(es.Expression, facts, diagnostics, divisors);
                 break;
             case IfStatement ifs:
-                WalkExpr(ifs.Condition, facts, diagnostics, func);
-                WalkBlock(ifs.ThenBlock, Concat(facts, FactsOf(ifs.Condition)), diagnostics, func);
+                WalkExpr(ifs.Condition, facts, diagnostics, divisors);
+                WalkBlock(ifs.ThenBlock, Concat(facts, FactsOf(ifs.Condition)), diagnostics, divisors);
                 if (ifs.ElseBlock is { } elseBlock)
-                    WalkBlock(elseBlock, Concat(facts, FactsOfNegated(ifs.Condition)), diagnostics, func);
+                    WalkBlock(elseBlock, Concat(facts, FactsOfNegated(ifs.Condition)), diagnostics, divisors);
                 break;
-            // The statement set is closed; every form is handled above. A future
-            // statement kind carrying an expression must be added here so its
-            // divisions are checked.
+            default:
+                return false;
         }
+        return true;
     }
 
     private static void WalkExpr(
-        AstNode node, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, FunctionDecl func)
+        AstNode node, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, DivisorTypes divisors)
     {
         switch (node)
         {
             case BinaryExpr { Operator: "/" } div:
-                WalkExpr(div.Left, facts, diagnostics, func);
-                WalkExpr(div.Right, facts, diagnostics, func);
-                CheckDivisor(div.Right, facts, diagnostics, func);
+                WalkExpr(div.Left, facts, diagnostics, divisors);
+                WalkExpr(div.Right, facts, diagnostics, divisors);
+                CheckDivisor(div, div.Right, facts, diagnostics, divisors);
                 break;
             case RoundedDivisionExpr rd:
-                WalkExpr(rd.Left, facts, diagnostics, func);
-                WalkExpr(rd.Right, facts, diagnostics, func);
-                if (rd.Increment is { } inc) WalkExpr(inc, facts, diagnostics, func);
-                CheckDivisor(rd.Right, facts, diagnostics, func);
+                WalkExpr(rd.Left, facts, diagnostics, divisors);
+                WalkExpr(rd.Right, facts, diagnostics, divisors);
+                if (rd.Increment is { } inc) WalkExpr(inc, facts, diagnostics, divisors);
+                CheckDivisor(rd, rd.Right, facts, diagnostics, divisors);
                 break;
             case IfExpr ife:
-                WalkExpr(ife.Condition, facts, diagnostics, func);
-                WalkExpr(ife.ThenBranch, Concat(facts, FactsOf(ife.Condition)), diagnostics, func);
-                WalkExpr(ife.ElseBranch, Concat(facts, FactsOfNegated(ife.Condition)), diagnostics, func);
+                WalkExpr(ife.Condition, facts, diagnostics, divisors);
+                WalkExpr(ife.ThenBranch, Concat(facts, FactsOf(ife.Condition)), diagnostics, divisors);
+                WalkExpr(ife.ElseBranch, Concat(facts, FactsOfNegated(ife.Condition)), diagnostics, divisors);
+                break;
+            // A match arm's body and a table row's result are STATEMENTS, and
+            // they reach this walk as evaluated children. Route them back to
+            // the statement walk: the facts a guard establishes — an early
+            // return, an if/else branch — live there and nowhere else, so
+            // descending them as plain expressions loses every guard written
+            // inside an arm and demands one the author has already written.
+            case Block block:
+                WalkBlock(block, facts, diagnostics, divisors);
                 break;
             default:
-                foreach (var child in ChildNodes(node))
-                    WalkExpr(child, facts, diagnostics, func);
+                if (WalkStatement(node, facts, diagnostics, divisors))
+                    break;
+                foreach (var child in AstWalk.EvaluatedChildren(node))
+                    WalkExpr(child, FactsEntering(node, child, facts), diagnostics, divisors);
+                foreach (var pattern in AstWalk.PatternChildren(node))
+                    WalkPattern(pattern, facts, diagnostics, divisors);
                 break;
         }
     }
 
+    /// <summary>
+    /// A division written inside a match-arm or table-row PATTERN. The rule is
+    /// the same one evaluated positions get — a divisor must be provably
+    /// non-zero — but the divisor's TYPE is resolved differently, because the
+    /// binder walk does not enter a pattern and so has no site to answer from.
+    /// Here the name is read against the parameter list, which is the whole
+    /// resolution a pattern position has.
+    /// <para>
+    /// Refining it further would be answering a question the host has already
+    /// closed: C# requires a CONSTANT pattern, so no pattern division with a
+    /// non-constant operand can emit whatever this rule says.
+    /// <c>probes/874-a-pattern-division-needs-a-constant</c> records that gap,
+    /// which is wider than division and not this change's to close.
+    /// </para>
+    /// </summary>
+    private static void WalkPattern(
+        AstNode pattern, IReadOnlyList<AstNode> facts,
+        List<Diagnostic> diagnostics, DivisorTypes divisors)
+    {
+        foreach (var node in PatternDescend(pattern))
+        {
+            var divisor = node switch
+            {
+                BinaryExpr { Operator: "/" } div => div.Right,
+                RoundedDivisionExpr rounded => rounded.Right,
+                _ => null,
+            };
+            if (divisor is null) continue;
+            if (divisors.ParameterIsKnownNonNumeric(divisor)) continue;
+            if (ProvesNonZero(divisor, facts)) continue;
+            Report(divisor, diagnostics);
+        }
+    }
+
+    private static IEnumerable<AstNode> PatternDescend(AstNode node)
+    {
+        yield return node;
+        foreach (var child in AstWalk.Children(node))
+            foreach (var deeper in PatternDescend(child))
+                yield return deeper;
+    }
+
     private static void CheckDivisor(
-        AstNode divisor, IReadOnlyList<AstNode> facts, List<Diagnostic> diagnostics, FunctionDecl func)
+        AstNode division, AstNode divisor, IReadOnlyList<AstNode> facts,
+        List<Diagnostic> diagnostics, DivisorTypes divisors)
     {
         // The zero rule is for NUMERIC division. A governed non-numeric divisor
         // cannot be "zero" in that sense — temporal / scalar-equality rules own
         // those sites, and requiring `b != 0` would stack a second cause (#789).
-        if (DivisorIsKnownNonNumeric(divisor, func))
+        if (divisors.IsKnownNonNumeric(division, divisor))
             return;
 
         if (ProvesNonZero(divisor, facts))
             return;
 
+        Report(divisor, diagnostics);
+    }
+
+    private static void Report(AstNode divisor, List<Diagnostic> diagnostics)
+    {
         var rendered = Formatter.FormatExpression(divisor);
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.DivisionByZeroNotGuarded,
@@ -163,19 +260,152 @@ public static class DivisionGuardAnalyzer
         });
     }
 
+    /// <summary>The binder's answer at one division: which names it rebinds
+    /// there, and the type it gives them.</summary>
+    private readonly record struct SiteBinders(
+        ISet<string> Rebound, IReadOnlyDictionary<string, string> Types);
+
     /// <summary>
-    /// A parameter whose declared type is a governed non-numeric scalar — the
-    /// civil / temporal grid's `b: DateTime` and friends. Aliases and untyped
-    /// expressions decline (keep requiring a guard).
+    /// What the binder knows AT each division, so a bare divisor name is read
+    /// where it is written. The decline below asserts a positive claim — this
+    /// divisor needs no guard — and neither direction of a wrong answer is
+    /// safe: a missed shadow drops the guard on a divisor that can be zero,
+    /// and a shadow read where there is none demands a guard the author cannot
+    /// write, since `b != 0` over a governed non-numeric is TRULIC2116. So the
+    /// question is asked per SITE and never once per function.
+    /// <para>
+    /// Two answers per site, and BOTH are needed.
+    /// <see cref="BoundSite.Binders"/> is SYNTACTIC: it says whether the name
+    /// is bound here at all, and so whether the parameter list may be consulted
+    /// for it. <see cref="BoundSite.Scope"/> is TYPED: it says what a bound
+    /// name holds. Reading `Scope` alone would fall back to the parameter for
+    /// a lambda parameter, which `Scope` deliberately leaves untyped — the
+    /// shadow would go unseen and the guard would be dropped.
+    /// </para>
+    /// <para>
+    /// So a rebound name takes the binder's OWN type, and a binding `Scope`
+    /// could not resolve reads as unknown, which requires the guard. That is
+    /// the direction to be wrong in: a demanded guard costs a second code on a
+    /// program the operand-type rules already refuse, where a dropped guard
+    /// costs a `DivideByZeroException` at runtime. A name NOT bound here is
+    /// the parameter it names — including a declared `self`, which the walk
+    /// seeds into the base scope for `SelfFieldNormalizer`'s contract and
+    /// which therefore carries its own declared type into every `Scope`.
+    /// `DivisionGuardAnalyzerTests` crosses the binder kinds and
+    /// `probes/789-divisor-shadowed-by-an-arm-binder` pins the reachable one.
+    /// </para>
     /// </summary>
-    private static bool DivisorIsKnownNonNumeric(AstNode divisor, FunctionDecl func)
+    private readonly record struct DivisorTypes(
+        IReadOnlyDictionary<string, string> Parameters,
+        IReadOnlyDictionary<AstNode, SiteBinders> At)
     {
-        if (divisor is not IdentifierExpr id) return false;
-        var param = func.Params.FirstOrDefault(p =>
-            string.Equals(p.Name, id.Name, System.StringComparison.Ordinal));
-        if (param is null) return false;
-        var name = param.Type.Name;
-        return ScalarSlotFit.Governs(name, name) && !ScalarSlotFit.IsNumeric(name);
+        public static DivisorTypes Of(FunctionDecl func, Block body, ModuleAnalysis analysis)
+        {
+            var parameters = new Dictionary<string, string>(System.StringComparer.Ordinal);
+            foreach (var param in func.Params)
+                parameters[param.Name] = param.Type.Name;
+
+            // Keyed by the NODE, and by reference. A `SourceLocation` cannot
+            // key this: a chained `a / b / c` starts both its divisions at the
+            // same token, so the two carry the same line and column.
+            var at = new Dictionary<AstNode, SiteBinders>(ByIdentity.Instance);
+            foreach (var site in BoundSites.Collect(body, WalkScopeFor(func), analysis, [], IsDivision, null, WalkTypesFor(func)))
+                at[site.Node] = new SiteBinders(site.Binders, site.Scope);
+
+            return new DivisorTypes(parameters, at);
+        }
+
+        /// <summary>Reference identity. netstandard2.0 has no
+        /// <c>ReferenceEqualityComparer</c>.</summary>
+        private sealed class ByIdentity : IEqualityComparer<AstNode>
+        {
+            public static readonly ByIdentity Instance = new();
+            public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+            public int GetHashCode(AstNode obj) =>
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+        }
+
+        private static bool IsDivision(AstNode node) =>
+            node is BinaryExpr { Operator: "/" } or RoundedDivisionExpr;
+
+        /// <summary>
+        /// A divisor whose declared type at THIS division is a governed
+        /// non-numeric scalar — the civil / temporal grid's `b: DateTime` and
+        /// friends. Aliases and untyped expressions decline (keep requiring a
+        /// guard), and so does a name the binder rebinds here to a type it
+        /// could not resolve.
+        /// </summary>
+        public bool IsKnownNonNumeric(AstNode division, AstNode divisor)
+        {
+            if (divisor is not IdentifierExpr id) return false;
+
+            // Every division that reaches here is in an EVALUATED position,
+            // and `BoundSites.Collect` returns all of those — which
+            // `EveryDivision_TheReflectionWalkReaches_IsCollectedByTheBinderWalk`
+            // holds over the corpus. A miss would be that gate broken, so it
+            // declines rather than guessing.
+            if (!At.TryGetValue(division, out var site)) return false;
+
+            return IsGovernedNonNumeric(
+                site.Rebound.Contains(id.Name)
+                    ? Lookup(site.Types, id.Name)
+                    : Lookup(Parameters, id.Name));
+        }
+
+        /// <summary>
+        /// The same question with no binder in play — a divisor written in a
+        /// PATTERN, where <see cref="BoundSites"/> collects no site at all.
+        /// </summary>
+        public bool ParameterIsKnownNonNumeric(AstNode divisor) =>
+            divisor is IdentifierExpr id && IsGovernedNonNumeric(Lookup(Parameters, id.Name));
+
+        private static string? Lookup(IReadOnlyDictionary<string, string> types, string name) =>
+            types.TryGetValue(name, out var declared) ? declared : null;
+
+        private static bool IsGovernedNonNumeric(string? name) =>
+            name is not null
+            && ScalarSlotFit.Governs(name, name)
+            && !ScalarSlotFit.IsNumeric(name);
+    }
+
+    /// <summary>
+    /// The base scope the divisor walk runs under: EVERY parameter, with its
+    /// declared type. Anything less cannot type a `let` — not even a trivial
+    /// alias of a parameter — so the binding drops out of the typed scope and
+    /// the rule demands a guard that is itself TRULIC2116.
+    /// <para>
+    /// <c>Collect</c> normalizes <c>self.&lt;field&gt;</c> whenever the base scope
+    /// lacks the key, and <c>SelfFieldNormalizer</c> requires its callers to
+    /// gate on <c>self</c> not being a real binding — a genuine
+    /// <c>self: Order</c> parameter keeps its accesses. Violating that hands
+    /// every consumer on this path a rewritten tree.
+    /// </para>
+    /// <para>
+    /// Internal because the convergence gate crosses the walks under THIS
+    /// scope. A gate holding its own copy of the rule cannot fail when the
+    /// rule here changes.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string> WalkScopeFor(FunctionDecl func)
+    {
+        var scope = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        if (func is null) return scope;
+        foreach (var param in func.Params)
+            scope[param.Name] = param.Type.Name;
+        return scope;
+    }
+
+    /// <summary>The declared <see cref="TypeRef"/> of each parameter — the
+    /// same names as <see cref="WalkScopeFor"/>, carried whole so the walk can
+    /// type a generic's argument (<c>Option&lt;T&gt;</c>) that the name-keyed
+    /// scope records as <c>Option</c> alone.</summary>
+    internal static IReadOnlyDictionary<string, TypeRef> WalkTypesFor(FunctionDecl func)
+    {
+        var types = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
+        if (func is null) return types;
+        foreach (var param in func.Params)
+            types[param.Name] = param.Type;
+        return types;
     }
 
     // -------------------------------------------------------------------------
@@ -343,6 +573,83 @@ public static class DivisionGuardAnalyzer
         return true;
     }
 
+    /// <summary>
+    /// What holds INSIDE one evaluated child. A binder rebinds its name for
+    /// its body, so a fact about the OUTER name is not a fact about this one —
+    /// the same rule <c>BoundSites.DropShadowed</c> applies to a path guard. A
+    /// fact written inside the body is established after the rebind and
+    /// survives. An arm's <c>when</c> clause holds in that arm's body, which is
+    /// the only place it can be read.
+    /// <para>
+    /// REACHING the children stays <see cref="AstWalk.EvaluatedChildren"/>'s
+    /// job; this says only what is true once you are there. That split is the
+    /// point: a new evaluated edge is descended whether or not this knows how
+    /// to narrow it, where a hand-written child set here would drop it. Every
+    /// round of this rule's history is one place a private copy of a walk was
+    /// weaker than the walk it copied.
+    /// </para>
+    /// </summary>
+    private static IReadOnlyList<AstNode> FactsEntering(
+        AstNode parent, AstNode child, IReadOnlyList<AstNode> facts)
+    {
+        switch (parent)
+        {
+            case MatchExpr match:
+            {
+                foreach (var arm in match.Arms)
+                {
+                    var isGuard = ReferenceEquals(child, arm.Guard);
+                    if (!isGuard && !ReferenceEquals(child, arm.Body)) continue;
+
+                    var inside = DropShadowed(facts, ExpressionTypes.ArmBoundNames(arm.Pattern));
+                    return isGuard || arm.Guard is null
+                        ? inside
+                        : Concat(inside, FactsOf(arm.Guard));
+                }
+                return facts; // the subject, evaluated outside every arm
+            }
+            case TableExpr table:
+            {
+                foreach (var row in table.Rows)
+                {
+                    if (!ReferenceEquals(child, row.Result)) continue;
+                    var bound = new List<string>();
+                    foreach (var pattern in row.Patterns)
+                        bound.AddRange(ExpressionTypes.ArmBoundNames(pattern));
+                    return DropShadowed(facts, bound);
+                }
+                return facts; // an input column
+            }
+            case LambdaExpr lambda when ReferenceEquals(child, lambda.Body):
+                return DropShadowed(facts, new[] { lambda.Parameter });
+            default:
+                return facts;
+        }
+    }
+
+    /// <summary>
+    /// The facts that survive rebinding <paramref name="bound"/>. A fact whose
+    /// text names a rebound identifier is about the OLD binding and proves
+    /// nothing about the new one — matching facts to divisors by name without
+    /// this lets a `check b != 0` on a parameter satisfy the guard for a
+    /// shadowing arm binder, and the division throws at runtime.
+    /// </summary>
+    private static IReadOnlyList<AstNode> DropShadowed(
+        IReadOnlyList<AstNode> facts, IEnumerable<string> bound)
+    {
+        var names = new List<string>(bound);
+        if (names.Count == 0 || facts.Count == 0) return facts;
+        var kept = new List<AstNode>(facts.Count);
+        foreach (var fact in facts)
+        {
+            var shadowed = false;
+            foreach (var name in names)
+                if (FreeIdentifiers.ReferencesName(fact, name)) { shadowed = true; break; }
+            if (!shadowed) kept.Add(fact);
+        }
+        return kept;
+    }
+
     private static IReadOnlyList<AstNode> Concat(IReadOnlyList<AstNode> a, IReadOnlyList<AstNode> b)
     {
         if (b.Count == 0) return a;
@@ -351,36 +658,5 @@ public static class DivisionGuardAnalyzer
         return list;
     }
 
-    private static readonly Dictionary<System.Type, PropertyInfo[]> ChildProps = new();
 
-    private static IEnumerable<AstNode> ChildNodes(AstNode node)
-    {
-        PropertyInfo[] props;
-        lock (ChildProps)
-        {
-            if (!ChildProps.TryGetValue(node.GetType(), out props!))
-            {
-                props = node.GetType()
-                    .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                    .Where(p => typeof(AstNode).IsAssignableFrom(p.PropertyType) ||
-                                typeof(IEnumerable<AstNode>).IsAssignableFrom(p.PropertyType))
-                    .ToArray();
-                ChildProps[node.GetType()] = props;
-            }
-        }
-
-        foreach (var p in props)
-        {
-            var value = p.GetValue(node);
-            if (value is AstNode child)
-            {
-                yield return child;
-            }
-            else if (value is IEnumerable<AstNode> children)
-            {
-                foreach (var c in children)
-                    yield return c;
-            }
-        }
-    }
 }

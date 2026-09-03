@@ -341,23 +341,6 @@ internal static class VariantDomains
     internal const string BuiltInModule = "builtin";
 
     /// <summary>
-    /// TERMINATION IS CYCLE DETECTION, not a depth cap. Every iteration either
-    /// returns or adds a new <c>(name, scope)</c> pair to <c>visited</c>, and
-    /// both components are drawn from the finite set of declarations in the
-    /// analysis set — so the walk halts on every input, including a chain that
-    /// is pathologically long but acyclic.
-    /// <para>
-    /// A hop cap is a defect rather than belt-and-braces: past it an ACYCLIC
-    /// chain silently truncates — measured, a 33-hop chain passes `compile
-    /// check` and emits C# that fails with CS0103, because the union stops
-    /// resolving and the arms go unqualified while the subject is still
-    /// unwrapped. That is the exact invariant this rule exists to protect, so
-    /// there is no cap — a depth limit is defensible, silently miscompiling
-    /// past it is not.
-    /// </para>
-    /// </summary>
-
-    /// <summary>
     /// The variant domain a TYPE NAME denotes, following alias chains: a
     /// refined alias RENAMES its base, so <c>type StatusAlias: Status</c>
     /// denotes exactly <c>Status</c>'s variant domain, and a chain of aliases
@@ -368,6 +351,18 @@ internal static class VariantDomains
     /// SCOPE CONTINUATION — each hop after the first resolves in the module that
     /// DECLARED the alias just followed, which the walk enforces by CHOOSING THE
     /// LOOKUP rather than by handing the scope to one lambda and hoping.
+    /// </para>
+    /// <para>
+    /// TERMINATION IS CYCLE DETECTION, not a depth cap. Every iteration either
+    /// returns or adds a new <c>(name, scope)</c> pair to <c>visited</c>, and
+    /// both components are drawn from the finite set of declarations in the
+    /// analysis set — so the walk halts on every input, including a chain that
+    /// is pathologically long but acyclic. A hop cap is a defect rather than
+    /// belt-and-braces: past it an ACYCLIC chain silently truncates — measured,
+    /// a 33-hop chain passes `compile check` and emits C# that fails with
+    /// CS0103, because the union stops resolving and the arms go unqualified
+    /// while the subject is still unwrapped. A depth limit is defensible;
+    /// silently miscompiling past it is not.
     /// </para>
     /// <para>
     /// THE SCOPE IS NOT A PARAMETER A CONSUMER MAY DISCARD. With one

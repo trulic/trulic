@@ -584,6 +584,16 @@ internal static class GateProvenanceAudit
             ["DocExampleCompilationTests"] = new(
                 NoClaim, "",
                 "two named onboarding documents, one InlineData row each"),
+            ["DocCommentOwnershipTests"] = new(
+                Derived, "EveryDocumentedMember_HasExactlyOneSummary",
+                "the population is every project src/Trulic.sln declares, and each project's "
+                + "documented members are read from the XML the compiler generated for it. "
+                + "Neither half is a list the class keeps: a project added to the solution is "
+                + "swept, and a member is judged by what its documentation ended up saying "
+                + "rather than by how its comment was written. The class asserts a built "
+                + "project with no doc file rather than skipping it, so the one accepted limit "
+                + "— a project not built at all — cannot pass as coverage",
+                Owner.Filling("src/Trulic.sln")),
             ["DocSnippetGateTests"] = new(
                 Closed, "EveryRowKindAFunctionCarries_HasASpelledRow",
                 "the row spellings are hand-written and their keys are compared against "
@@ -837,6 +847,15 @@ internal static class GateProvenanceAudit
                 "the spellings are hand-kept, and the class names the sub-cube it covers and the "
                 + "combination it does not — depth three or more behind an explicit alias, which "
                 + "cannot be written"),
+            ["ReceiverParenthesisationTests"] = new(
+                Derived, "EveryExpressionKind_IsClassifiedAsAReceiver",
+                "the axis is every non-abstract AstNode subtype the compiler assembly declares "
+                + "whose name ends Expr, read by reflection, and the class's representative "
+                + "table is crossed against it — so a kind added to the language fails here "
+                + "rather than defaulting to whichever branch the emitter happens to take. The "
+                + "sibling claim then reads the emitted C# back with the host parser, which is "
+                + "a second source rather than the emitter's own answer",
+                Owner.Resolving("Trulic.Compiler.CodeGen.ExpressionEmitter", "ReceiverStaysBare")),
             ["ReaderSurfaceTests"] = new(
                 Closed, "TheUnpinnedReaders_AreExactlyTheseAndNoMore",
                 "the unpinned readers are a table the class keeps, and this test crosses it in "
@@ -869,13 +888,21 @@ internal static class GateProvenanceAudit
             ["StackedDocCommentTests"] = new(
                 Derived, "NoNewStackedDocComment_IsIntroducedAnywhereUnderSrc",
                 "the population is every .cs file a directory scan of src/ finds, minus bin and "
-                + "obj. The seven sites present when the gate was written are pre-existing and "
-                + "outside its change, so the count is asserted rather than the population "
-                + "repaired: a new one anywhere moves the number and the failure names every site",
+                + "obj. The pin is zero: every site present when the gate was written has been "
+                + "repaired, so the first stacked summary anywhere under src/ moves the number "
+                + "and the failure names every site",
                 Owner.Filling("src/")),
             ["SameNamedUnionIdentityE2ETests"] = new(
                 NoClaim, "",
                 "one module shape in which two same-named unions are reachable"),
+            ["ScalarArithmeticGridTests"] = new(
+                Unowned, "Cell_IsEitherDocumentedAndClean_OrRefusedInTrulicVocabulary",
+                "the type axis is derived from the scalar ABI minus the temporal owner, and the "
+                + "seam is crossed against the sibling grid so the two partition the vocabulary, "
+                + "but the OPERATOR axis is a table the class holds. The operators the language "
+                + "has belong to the lexer, which nothing here asks, so an operator it misses is "
+                + "a scalar combination the grid never refuses — the same judgement as "
+                + "TemporalArithmeticGridTests, whose axis this one copies"),
             ["ScalarEqualityAnalyzerTests"] = new(
                 Derived, "EqualityAccepts_IsIdentityOfBaseNamesOnly",
                 "the pair axis is every pair of ScalarSlotFit.GovernedNames, crossed against the "

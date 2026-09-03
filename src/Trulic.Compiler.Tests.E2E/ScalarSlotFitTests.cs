@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
@@ -708,6 +709,413 @@ public class ScalarSlotFitTests
         Assert.DoesNotContain("Instant|DateTime", written);
         Assert.DoesNotContain("Integer|Int32", written);
         Assert.DoesNotContain("Decimal|Integer", written);
+    }
+
+    /// <summary>
+    /// The written equality table and the production owner agree. Crossed in
+    /// one test, so a divergence fails loudly here rather than silently across
+    /// the row-operator cells — every one of which reads
+    /// <see cref="OperandTypeGrid.EqualityAcceptsByTheLanguage"/> for its
+    /// expected side.
+    /// <para>
+    /// Sixteen governed names give sixteen identity pairs and nothing else:
+    /// §3.1's numeric widenings are a SLOT rule, so the seven rows that
+    /// separate this table from <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/>
+    /// are exactly the pairs equality refuses.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheWrittenEqualityTable_IsExactlyWhatTheFitOwnerAccepts()
+    {
+        var owner = ScalarSlotFit.EqualityAcceptedPairs()
+            .Select(p => $"{p.Left}|{p.Right}")
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
+        var written = OperandTypeGrid.EqualityAcceptsByTheLanguage
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(16, written.Count);
+        Assert.Equal(written, owner);
+        Assert.DoesNotContain("Integer|Int64", written);
+        Assert.DoesNotContain("Integer|Decimal", written);
+        Assert.DoesNotContain("Int32|Integer", written);
+        Assert.Equal(
+            7,
+            OperandTypeGrid.SlotAcceptsByTheLanguage.Count
+                - OperandTypeGrid.EqualityAcceptsByTheLanguage.Count);
+    }
+
+    /// <summary>
+    /// Every name the grid crosses at an equality site is one the rule GOVERNS,
+    /// which is what lets <c>OperandTypeGridTests.RowOperator</c> read a pair
+    /// the written table omits as a refusal rather than a decline. A name that
+    /// reached the axis without an ABI row would make that reading wrong.
+    /// <para>
+    /// The expected side is WRITTEN DOWN. <c>ScalarSlotFit.GovernedNames</c>
+    /// and <c>OperandTypeGrid.Names</c> are both
+    /// <c>CommonEmitter.HostMappedScalarNames</c>, so asserting one against the
+    /// other compares a set with itself and cannot fail on the drift this test
+    /// names.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheEqualityAxis_IsExactlyTheGovernedVocabulary()
+    {
+        string[] governed =
+        [
+            "Boolean", "Bytes", "CalendarDuration", "Date", "DateTime", "DayOfWeek",
+            "Decimal", "Duration", "Instant", "Int32", "Int64", "Integer",
+            "String", "Time", "Uuid", "Zone",
+        ];
+
+        Assert.Equal(
+            governed,
+            ScalarSlotFit.GovernedNames.OrderBy(n => n, StringComparer.Ordinal).ToArray());
+        Assert.Equal(
+            governed,
+            OperandTypeGrid.Names.OrderBy(n => n, StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>
+    /// The article a governed name takes, written down. The rule under test is
+    /// what computes these, so a test that recomputed it would agree with any
+    /// rule at all — including the constant "a" that leaves the rest of this
+    /// suite green. <c>Uuid</c> is the row that earns the table: vowel-initial
+    /// in spelling, read letter by letter, so "a Uuid".
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> ArticleByName =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Boolean"] = "a",
+            ["Bytes"] = "a",
+            ["CalendarDuration"] = "a",
+            ["Date"] = "a",
+            ["DateTime"] = "a",
+            ["DayOfWeek"] = "a",
+            ["Decimal"] = "a",
+            ["Duration"] = "a",
+            ["Instant"] = "an",
+            ["Int32"] = "an",
+            ["Int64"] = "an",
+            ["Integer"] = "an",
+            ["String"] = "a",
+            ["Time"] = "a",
+            ["Uuid"] = "a",
+            ["Zone"] = "a",
+        };
+
+    /// <summary>
+    /// The written table covers exactly the governed names, so a name added to
+    /// the vocabulary has to be given an article rather than defaulting to one.
+    /// </summary>
+    [Fact]
+    public void TheWrittenArticles_CoverExactlyTheGovernedNames()
+    {
+        Assert.Equal(
+            OperandTypeGrid.Names.OrderBy(n => n, StringComparer.Ordinal).ToList(),
+            ArticleByName.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList());
+    }
+
+    /// <summary>
+    /// EVERY article the remedy prints before a type name, over every pair it
+    /// answers for, agrees with the table — and every name in the table is
+    /// reached, so a branch that stops printing one fails here rather than
+    /// going quiet.
+    /// </summary>
+    [Fact]
+    public void EveryArticleTheRemedyPrints_MatchesTheOneItsNameTakes()
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var value in OperandTypeGrid.Names)
+        foreach (var slot in OperandTypeGrid.Names)
+        {
+            AssertArticles(ScalarSlotFit.Remedy(value, slot), $"`{value}`/`{slot}`", seen);
+        }
+
+        Assert.Equal(
+            ArticleByName.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList(),
+            seen.OrderBy(n => n, StringComparer.Ordinal).ToList());
+    }
+
+    /// <summary>
+    /// <see cref="RegexOptions.IgnoreCase"/> because a remedy spliced at the
+    /// START of a sentence is capitalised, and a case-sensitive pattern reads
+    /// "An `Int32`" as no article at all. Every
+    /// <see cref="ScalarSlotFit.DescribeCapitalised"/> call site was invisible
+    /// to this gate until it was.
+    /// </summary>
+    private static readonly Regex ArticleIntroducingAName =
+        new Regex(@"\b(an?) `([A-Za-z0-9]+)`", RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Every article <paramref name="text"/> puts before a governed type name
+    /// agrees with <see cref="ArticleByName"/>. A backticked word that is not
+    /// a governed name passes through — the prose also spells language
+    /// keywords that way ("a `let` takes an annotation").
+    /// </summary>
+    private static void AssertArticles(string text, string where, HashSet<string> seen)
+    {
+        foreach (Match match in ArticleIntroducingAName.Matches(text))
+        {
+            var (article, name) = (match.Groups[1].Value, match.Groups[2].Value);
+            if (!ArticleByName.TryGetValue(name, out var want)) continue;
+
+            // The NAME is matched exactly — type names are case-sensitive — but
+            // the article is compared loosely, because the same article is
+            // correct capitalised or not depending on where the prose splices it.
+            Assert.True(
+                string.Equals(article, want, StringComparison.OrdinalIgnoreCase),
+                $"{where}: `{name}` takes \"{want}\", printed \"{article}\".\n{text}");
+            seen.Add(name);
+        }
+    }
+
+    /// <summary>
+    /// The same rule over WHOLE RENDERED DIAGNOSTICS rather than the remedy
+    /// fragment, across every rule that names a governed type in prose.
+    /// <c>TRULIC2115</c> builds one sentence from a lead-in and
+    /// <see cref="ScalarSlotFit.Remedy"/>, and a gate reading only the second
+    /// cannot see the first disagree with it inside the same sentence.
+    /// <para>
+    /// The temporal rules are swept too: they render the same names through
+    /// their own prose, so a gate over one rule leaves the rest free to print
+    /// a different article for the same name.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void EveryArticleADiagnosticRenders_MatchesTheOneItsNameTakes()
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var left in OperandTypeGrid.Names)
+        foreach (var right in OperandTypeGrid.Names)
+        {
+            foreach (var body in new[]
+                     {
+                         $"pure Slot(v: {left}): {right} {{ return v; }}",
+                         $"pure Add(l: {left}, r: {right}): {left} {{ return l + r; }}",
+                         $"pure Eq(l: {left}, r: {right}): Boolean {{ return l == r; }}",
+                         $"pure Shift(l: {left}, r: {right}): {left} {{ return l.plus(r); }}",
+                     })
+            {
+                foreach (var d in Diagnostics($"module Test.Art\n{body}\n"))
+                    AssertArticles(d.Message, $"`{left}`/`{right}`: {d.Code}", seen);
+            }
+        }
+
+        // Not vacuous: a change that stops these rules rendering would
+        // otherwise leave an empty loop passing.
+        Assert.Equal(
+            ArticleByName.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList(),
+            seen.OrderBy(n => n, StringComparer.Ordinal).ToList());
+    }
+
+    /// <summary>
+    /// The rule DECLINES for a name outside the built-in vocabulary, and the
+    /// prose then takes its article from "value" rather than guessing one.
+    /// The article follows the first SOUND, and spelling does not determine
+    /// sound: <c>Uuid</c> begins "you" and <c>Umbrella</c> does not, while
+    /// <c>User</c> and <c>Euro</c> disagree with their own first letters. The
+    /// user-defined name set is open, so no rule over letters is right for all
+    /// of it and the answer is declined rather than guessed.
+    /// </summary>
+    [Theory]
+    [InlineData("User")]
+    [InlineData("Umbrella")]
+    [InlineData("URL")]
+    [InlineData("Euro")]
+    [InlineData("Order")]
+    [InlineData("T")]
+    public void AnUngovernedName_TakesNoGuessedArticle(string name)
+    {
+        Assert.Null(ScalarSlotFit.ArticleFor(name));
+        Assert.Equal($"a value of type `{name}`", ScalarSlotFit.Describe(name));
+    }
+
+    /// <summary>
+    /// Every governed name IS described with its article, so the decline above
+    /// cannot be reached by the vocabulary going quiet.
+    /// </summary>
+    [Fact]
+    public void EveryGovernedName_IsDescribedWithItsArticle()
+    {
+        foreach (var name in OperandTypeGrid.Names)
+        {
+            var article = ScalarSlotFit.ArticleFor(name);
+            Assert.True(article is not null, $"`{name}` is governed and has no article.");
+            Assert.Equal($"{article} `{name}`", ScalarSlotFit.Describe(name));
+            Assert.Equal(ArticleByName[name], article);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="ScalarSlotFit.ArticleFor"/> says it is the single owner of
+    /// the article a governed name takes. This is what makes that structural
+    /// rather than asserted: no other method in the compiler may PRODUCE both
+    /// articles.
+    /// <para>
+    /// It keys on PRODUCING both words, because that is what an article rule
+    /// is, whatever it is called and however it decides — a vowel string, a
+    /// <c>char[]</c>, a <c>switch</c>, a lookup. Anything narrower (the
+    /// method's name, a set of vowel-string spellings) is a denylist, and one
+    /// is walked past by the next spelling someone reaches for.
+    /// </para>
+    /// <para>
+    /// BEST EFFORT, and the limits are real: a copy that BUILDS <c>"an"</c>
+    /// rather than loading it (<c>"a" + "n"</c> compiles to a concat over
+    /// three literals and is invisible here), and any assembly but the
+    /// compiler's. It also fires on a method that merely mentions both words —
+    /// loud and easy to read, which is the safe direction for a best-effort
+    /// check. What actually holds the line is
+    /// <see cref="EveryArticleADiagnosticRenders_MatchesTheOneItsNameTakes"/>,
+    /// which reads the rendered diagnostics and does not care how a wrong
+    /// article was arrived at.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheArticleRule_HasNoPrivateCopies()
+    {
+        var copies = new List<string>();
+
+        foreach (var type in typeof(ScalarSlotFit).Assembly.GetTypes())
+        {
+            foreach (var method in type.GetMethods(
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static
+                | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            {
+                var body = method.GetMethodBody();
+                if (body is null) continue;
+                var il = body.GetILAsByteArray();
+                if (il is null) continue;
+
+                // The owner itself is the one exemption, and it is exempted by
+                // NAME rather than by containing type: a second copy added
+                // beside it, on the very type that claims to own the answer,
+                // is the copy this is most likely to be walked past by.
+                if (type == typeof(ScalarSlotFit) && method.Name == nameof(ScalarSlotFit.ArticleFor))
+                    continue;
+
+                var literals = new HashSet<string>(
+                    StringLiteralsIn(il, method.Module), StringComparer.Ordinal);
+                if (literals.Contains("a") && literals.Contains("an"))
+                    copies.Add($"{type.Name}.{method.Name}");
+            }
+        }
+
+        Assert.True(copies.Count == 0,
+            "The article a governed name takes has one owner, `ScalarSlotFit.ArticleFor`. "
+            + "These choose between `a` and `an` themselves: " + string.Join(", ", copies)
+            + ".");
+    }
+
+    /// <summary>
+    /// The string literals a method loads, read out of its IL. `ldstr` is a
+    /// one-byte opcode followed by a metadata token; anything that does not
+    /// resolve is skipped rather than guessed at.
+    /// </summary>
+    private static IEnumerable<string> StringLiteralsIn(byte[] il, Module module)
+    {
+        const byte Ldstr = 0x72;
+        for (var i = 0; i + 4 < il.Length; i++)
+        {
+            if (il[i] != Ldstr) continue;
+            var token = BitConverter.ToInt32(il, i + 1);
+            string? value = null;
+            try { value = module.ResolveString(token); }
+            catch (ArgumentException) { }
+            if (value is not null) yield return value;
+        }
+    }
+
+    /// <summary>
+    /// No refusal at an EQUALITY names a slot, and none claims a containment
+    /// the rule's own widths contradict. Both were true of the slot remedy
+    /// spliced here: `Int32 == Int64` read "an `Int32` holds values an
+    /// `Int64` cannot", which is backwards, and offered "or widen the slot"
+    /// at a site that has no slot. The code is not overridable, so a remedy
+    /// false of the program it refuses is worse than none.
+    /// <para>
+    /// Read off the RENDERED diagnostic over every refused pair, not off the
+    /// helper: the defect was the analyzer splicing the wrong helper, which a
+    /// gate that calls the right one directly cannot see. Every pair rather
+    /// than a sample, because the false sentences were exactly the pairs a
+    /// slot ACCEPTS — the ones nothing in the slot suite ever asks about.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void NoEqualityRefusal_NamesASlot_OrReversesAWidening()
+    {
+        var seen = 0;
+
+        foreach (var left in OperandTypeGrid.Names)
+        foreach (var right in OperandTypeGrid.Names)
+        {
+            if (ScalarSlotFit.EqualityAccepts(left, right)) continue;
+
+            foreach (var d in Diagnostics($$"""
+                module Test.Eq
+                pure F(a: {{left}}, b: {{right}}): Boolean { return a == b; }
+                """))
+            {
+                if (d.Code != DiagnosticCodes.MismatchedScalarEquality) continue;
+                seen++;
+
+                Assert.True(
+                    d.Message.IndexOf("slot", StringComparison.OrdinalIgnoreCase) < 0
+                    || d.Message.Contains("not at an equality", StringComparison.Ordinal),
+                    $"`{left} == {right}`: an equality site has no slot to name.\n{d.Message}");
+
+                // "X holds values Y cannot" is a claim about width. It is false
+                // whenever X in fact fits a Y slot, which every widening does.
+                Assert.True(
+                    !d.Message.Contains("holds values", StringComparison.Ordinal)
+                    || !ScalarSlotFit.Accepts(left, right),
+                    $"`{left} == {right}`: `{left}` fits a `{right}` slot, so it does not "
+                    + $"hold values a `{right}` cannot.\n{d.Message}");
+            }
+        }
+
+        // Not vacuous: a rule change that stops the refusal rendering would
+        // otherwise leave an empty loop passing.
+        Assert.True(seen > 100, $"Only {seen} refusals rendered; the sweep found nothing to read.");
+    }
+
+    /// <summary>
+    /// The refusal is one sentence after another, so the remedy starts with a
+    /// capital. Nothing else pins any part of a rendered `TRULIC2116`.
+    /// </summary>
+    [Fact]
+    public void TheEqualityRefusal_StartsItsRemedyWithACapital()
+    {
+        var message = Assert.Single(
+            Diagnostics("""
+                module Test.Eq
+                pure F(a: Date, b: Instant): Boolean { return a == b; }
+                """),
+            d => d.Code == DiagnosticCodes.MismatchedScalarEquality)
+            .Message;
+
+        var remedy = message[(message.IndexOf("defines. ", StringComparison.Ordinal) + 9)..];
+        Assert.True(char.IsUpper(remedy[0]),
+            $"The remedy follows a full stop, so it begins a sentence.\n{message}");
+    }
+
+    /// <summary>
+    /// The written guardable-divisor set and the numeric owner agree. Both grids
+    /// read the written set — <c>OperandTypeGridTests.GuardableDivisors</c> for
+    /// which cells carry a guard, the temporal grid for which ones still draw
+    /// TRULIC2053 — so this is the one place the two can be seen to diverge.
+    /// </summary>
+    [Fact]
+    public void TheWrittenGuardableDivisors_AreExactlyTheNumericScalars()
+    {
+        Assert.Equal(
+            OperandTypeGrid.GuardableDivisorsByTheLanguage
+                .OrderBy(n => n, StringComparer.Ordinal).ToList(),
+            OperandTypeGrid.Names.Where(ScalarSlotFit.IsNumeric)
+                .OrderBy(n => n, StringComparer.Ordinal).ToList());
     }
 
     /// <summary>

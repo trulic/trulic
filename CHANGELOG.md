@@ -271,7 +271,123 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   count, the whole-module claims the gate deliberately leaves out, and the
   count of documented rows outside `emit` altogether are each pinned.
 
+### Fixed
+
+- **An `Option` arm's payload binding resolves** (#725). `Some(x)` parses to its
+  own AST node rather than a call over `Some`, and the readers that answer "what
+  does this arm bind" dispatched over call shapes only — so the binder was
+  invisible to all of them. A block-bodied `Some(x) => { … x … }` arm reported
+  `TRULIC2002` for a name the pattern plainly binds; a `Some(x)` shadowing a
+  parameter emitted C# that could not compile (CS0136), the defect the shadow
+  renamer exists to prevent. Five readers now carry the spelling;
+  `BindingWalkConvergenceTests` crosses every arm-pattern form against the two
+  in `ExpressionTypes` and against the shadow renamer, and the two in
+  `UfcsRewriter` are pinned by
+  `probes/874-an-option-payload-feeds-a-nested-match`.
+
+- **An `Option` payload binder is typed from the subject's declared type**
+  (#881, partial). The binder walk's scope records a declared type by NAME,
+  and `TypeRef.Name` for `Option<T>` is `Option`, so a `Some(x)` payload had
+  no derivable type there: the binder was dropped and the arm body analysed
+  with `x` unbound, which every operand and slot rule read as "not governed".
+  `Some(v) => v + 1` over an `Option<DateTime>` and `Some(v) => v` into an
+  `Int32` slot from an `Option<Int64>` passed `compile check` and reached the
+  author as CS0019 and CS0029; `Some(b) => a / b` over an `Option<Uuid>` did
+  the same (#882). The walk now carries each root's declared `TypeRef`s beside
+  the name-keyed scope (`BoundSite.Types`), peels one `Option` layer per
+  `Some`, and every expression-level analyzer reads its sites through the
+  `ExpressionRoot` overload that threads them. The three are refused as
+  `TRULIC2107`, `TRULIC2115` and `TRULIC2117`. An alias over `Option<T>` and
+  the variant re-rooting of an inner match over the payload remain open
+  under #881, each still pinned by its probe.
+
+- **A divisor's type is read where it is bound** (`TRULIC2053`). The zero rule
+  declines a governed non-numeric divisor, because `check b != 0` over one is
+  itself `TRULIC2116` and the program would have no legal repair. It read that
+  type from the function's PARAMETER LIST, so a binder that rebound the name to
+  a numeric payload was invisible: `Some(b) => a / b` over a `b: Uuid` parameter
+  analysed cleanly, emitted, verified GREEN, and threw `DivideByZeroException`
+  at run time. The type is now the one in force at the division, and a fact is
+  no longer credited across a binder shadow — `check b != 0` on a parameter
+  stopped satisfying the guard for an arm binder of the same name.
+
+- **A guard written inside a match arm is read** (`TRULIC2053`). Flow facts are
+  carried by the statement walk, and an arm body reached the analyzer as an
+  evaluated child — so no guard written in an arm had ever been seen, and the
+  rule demanded a remedy its own help text names while ignoring the one the
+  author had written. An arm's `when` clause is now a fact for its body too.
+
+### Changed
+
+- **Diagnostic prose takes the article its type name wants.** ``an `Integer` ``
+  rather than ``a `Integer` ``, across `TRULIC2107`, `TRULIC2111`, `TRULIC2115`
+  and `TRULIC2116`. One owner answers it, enforced by a gate that refuses any
+  other method in the compiler that chooses between "a" and "an".
+- **`TRULIC2116` no longer offers a slot remedy.** An equality admits none of
+  the numeric widenings a slot admits, so the shared remedy stated the
+  containment backwards for the pairs a slot accepts and offered to widen a
+  slot that is not there. The equality now has its own.
+
 ### Changed (breaking)
+
+- **Arithmetic and ordering over a non-temporal governed scalar is a closed
+  table** (#882, `TRULIC2117`). `Decimal / Uuid` passed `compile check` and
+  reached the author as CS0019 naming `Guid`; `Boolean / Decimal` as CS0030;
+  and `Uuid < Uuid` COMPILED, into an ordering the host defines over a `Guid`
+  and the language never did. `ExpressionTypes.ClassifyScalarArithmetic` now
+  owns the rest of the table beside the temporal one: the numeric scalars
+  carry `+`, `-`, `*`, `/` and ordering across widths, a `String` carries `+`
+  with a `String` and ordinal ordering, and every other governed name carries
+  equality alone. Anything else is refused in Trulic vocabulary, and the
+  binder no longer types a refused pair. A temporal operand, `String + T` and
+  equality keep their own codes, so one fault keeps one cause.
+  `ScalarArithmeticGridTests` crosses every non-temporal governed pair against
+  every operator, and with `TemporalArithmeticGridTests` partitions the
+  vocabulary.
+- **Two `String` values order, and the emitted C# compiles.** §3.1.2 has
+  defined ordinal ordering since #729; the emitter lowered `a < b` to the bare
+  operator, which C# does not define over `string`, so a documented program
+  failed to compile (#907). `StringOrdering` names the site and the emitter
+  lowers it through `string.CompareOrdinal` — the comparator a constrained
+  alias over `String` already orders by, so the two spellings agree. That
+  comparator orders by UTF-16 code unit, and §3.1.2 promises code points; the
+  two differ only outside the Basic Multilingual Plane, and #896 has decided
+  for code points. When that lands, this site and the alias `CompareTo` move
+  together; until it does, a raw `String` orders exactly as an alias does.
+
+- **`==` / `!=` take identical declared bases** (#789, `TRULIC2116`). The
+  emitter lowers every equality through `TrulicEquality.AreEqual<T>`, and two
+  operand types left `T` with no inference — so a mismatched pair analysed
+  cleanly and reached the author as CS0411, naming a C# helper nothing in the
+  source spells. Equality now admits identical declared bases only, after alias
+  peel. §3.1's numeric widenings are a SLOT rule and do not apply here, so
+  `Integer == Int64`, `Integer == Decimal` and `Int32 == Integer` are refused:
+  widen into one typed slot or an annotated `let`, then compare.
+
+  **A bare literal is not one of the two operands the rule reads.** It
+  target-types against the other side exactly as it does at a slot, so
+  `price == 0` over a `Decimal` and the `check n != 0` guard over an `Int32`
+  divisor stay legal. A whole number spells any numeric base and a fractional
+  one spells only `Decimal`.
+
+  **What the break costs.** Cells leave `accepted` for
+  `mismatched-scalar-equality` in three groups: verify-row equalities that used
+  to analyse cleanly AND emit-compile, cells that used to reach the host as
+  CS1503 / CS0030 / CS0411 and are now refused in Trulic vocabulary, and a bare
+  `Decimal` literal against an `Int32`, `Int64` or `Integer` result, which
+  leaves `literal-target-typed` because a fractional literal spells only
+  `Decimal`. Every family's size is asserted, not described, by
+  `OperandTypeGridTests.TheGrid_HasExactlyThesePerFamilyCounts`. Sibling
+  aliases keep `TRULIC2093`, which says the sharper thing about them.
+
+  **The zero rule moved with it.** A `check b != 0` guard over a governed
+  non-numeric divisor is itself a mismatched equality, so `TRULIC2053` now
+  declines such a divisor rather than demanding a guard no author can write;
+  those cells move from `undefined-temporal-unguarded-division` to
+  `undefined-temporal`, both sized by
+  `TemporalArithmeticGridTests.TheGrid_HasExactlyTheseFamilyCounts`. Every one
+  of those divisions is refused by the operand-pair rule anyway, so the change
+  removes a second code rather than a check.
 
 - **Contract Rejection Obligations fail the build** (#859, closes #797's
   acceptance criterion). `TRULIC3002` — a rejection kind a rule can produce with

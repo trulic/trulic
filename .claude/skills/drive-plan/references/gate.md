@@ -97,6 +97,17 @@ builder unless marked coordinator.
     threads and don't build it. Park it in your report with the fork and
     your recommendation; the coordinator grills the owner and resumes
     you with the answer. The rest of the round proceeds.
+- **Read each bot on the channel it actually posts to.** The channels are
+  not interchangeable and a bot is not clean because the channel you
+  looked at is empty. `@codex` posts its findings as REVIEW THREADS; its
+  review BODY is boilerplate ("If Codex has suggestions, it will
+  comment…"), so a body-only read reports clean every round no matter
+  what it found, and a long run of "clean" rounds is what that looks
+  like from the outside. Copilot posts threads AND a
+  separate collapsed block, and its headline count ("generated 1
+  comment") counts only the threads. So each round, per bot: enumerate
+  the threads, then the suppressed block, then read the body — and treat
+  a bot as clean only when all three are.
 - **Sweep the suppressed bot comments every round.** Copilot reviews
   carry collapsed low-confidence comments that never become threads, so a
   threads-only loop never sees them; across six audited PRs, 61 went

@@ -20,9 +20,11 @@ pure UserBlock(w: Wrapper): Decimal
   };
 }
 
-/// Under test: the same shape over `Option` refuses with TRULIC2002 on `v`.
-/// The single-expression arm spelling passes analysis and fails Roslyn instead
-/// (probes/637-option-subject-match).
+/// Under test: the same shape over `Option`. It refused with TRULIC2002 on
+/// `v` until `Some(x)`'s payload binder became visible to the readers of an
+/// arm's binders (#874) — `Some(x)` parses to its own node, and they switched
+/// on call shapes alone. The single-expression arm spelling resolves `v` by
+/// another route, which is why only this one ever refused.
 pure OptionBlock(x: Option<Decimal>): Decimal
   verify "option, block arm" {
     (Some(3.0)) == 3.0

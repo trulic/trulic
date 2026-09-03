@@ -265,8 +265,7 @@ public static class TemporalMembers
         var shapes = new Dictionary<Site, Member>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
-            foreach (var site in BoundSites.Collect(
-                root.Node, root.Scope, analysis, [], IsCandidate))
+            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
             {
                 Record(site.Node, site.Scope, analysis, shapes);
             }

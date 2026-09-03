@@ -61,8 +61,7 @@ public static class ImplicitRenderingAnalyzer
         var analysis = ModuleAnalysis.Build(module, allModules);
         foreach (var root in roots)
         {
-            foreach (var site in BoundSites.Collect(
-                root.Node, root.Scope, analysis, [], static n => n is BinaryExpr { Operator: "+" }))
+            foreach (var site in BoundSites.Collect(root, analysis, static n => n is BinaryExpr { Operator: "+" }))
             {
                 if (site.Node is BinaryExpr concat)
                     Check(concat, site.Scope, analysis, diagnostics);

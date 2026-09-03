@@ -450,7 +450,8 @@ public sealed class SemanticAnalyzer
         // and the rejection carries their chosen error. Runs on the rewritten
         // AST that codegen sees, so guard conditions match the emitted divisions.
         foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, DivisionGuardAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name,
+                DivisionGuardAnalyzer.Analyze(module, rewrittenModules));
 
         // Phase 16: integer-literal range in check clauses (#372). The
         // verification tiers reason over unbounded ℤ, but codegen lowers to
@@ -564,6 +565,17 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 ScalarEqualityAnalyzer.Analyze(module, rewrittenModules));
+
+        // Phase 27: the rest of the scalar arithmetic table (#882,
+        // TRULIC2117). `ExpressionTypes.ClassifyScalarArithmetic` owns which
+        // operators the non-temporal governed names define. The rest reached
+        // the host as CS0019 or CS0030 naming a C# type, or — `Uuid < Uuid` —
+        // compiled into an ordering the language never defined. Runs after
+        // phases 23, 25 and 26, and its table declines each of their pairs, so
+        // one fault keeps one cause.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                ScalarArithmeticAnalyzer.Analyze(module, rewrittenModules));
 
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like

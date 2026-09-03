@@ -21,12 +21,12 @@ namespace Trulic.Compiler.Tests.E2E;
 public class StackedDocCommentTests
 {
     /// <summary>
-    /// The sites present when this gate was written. They are pre-existing and
-    /// outside the change that added it, so the count is asserted rather than
-    /// the population repaired: a new one anywhere under <c>src/</c> moves the
-    /// number and fails here, listing every site so the new one is obvious.
+    /// The sites present under <c>src/</c>. None: every one this gate was
+    /// written over has been repaired, so a stacked summary anywhere under
+    /// <c>src/</c> moves the number and fails here, listing every site so the
+    /// new one is obvious.
     /// </summary>
-    private const int KnownStackedSites = 7;
+    private const int KnownStackedSites = 0;
 
     // Declared open-before-close for the same reason the condition is one
     // line: the reverse order would make these two lines a match.

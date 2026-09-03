@@ -95,13 +95,13 @@ public class BuiltInNameSetTests
     /// TABLE and the answers from the METHOD — two different sources, so they
     /// can disagree.
     /// </para>
-    /// </summary>
-    /// <summary>
+    /// <para>
     /// WHAT THIS STILL CANNOT SEE, stated rather than implied. A hardcoded
     /// branch for a name NO SET HOLDS — <c>name == "Seq" ? 1 : …</c> — passes
     /// every test here, and that is not an oversight: a sweep whose axis is the
     /// sets cannot probe a name outside them, and enumerating candidate stale
     /// names would be the hand-maintained list these tests exist to avoid.
+    /// </para>
     /// <para>
     /// Verified by mutation, twice. It is narrowed instead: the arity lives with
     /// its table as a two-line lookup, and <c>TypeChecker</c> holds only the call

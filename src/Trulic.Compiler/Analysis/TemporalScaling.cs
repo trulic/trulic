@@ -40,8 +40,7 @@ public static class TemporalScaling
         var shapes = new Dictionary<TemporalMembers.Site, string>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
-            foreach (var site in BoundSites.Collect(
-                root.Node, root.Scope, analysis, [], IsCandidate))
+            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
             {
                 var binary = (BinaryExpr)site.Node;
                 var (left, right) = ExpressionTypes.OperandBaseTypes(
