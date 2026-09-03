@@ -4,45 +4,61 @@ using Trulic.Runtime;
 namespace Trulic.Benchmarks;
 
 /// <summary>
-/// The surrogate path of the code-point order (#896, ADR-0032): U+1F600
-/// against U+FFFF, the pair the two units answer differently and the only
-/// shape that reaches the back-up-and-decode branch.
+/// The two surrogate paths of the code-point order (#896, ADR-0032), which
+/// <see cref="TextOrderingBenchmarks"/>' pairs never reach because they carry
+/// no surrogate at all.
 ///
-/// <para>Separate from <see cref="TextOrderingBenchmarks"/> because the pair
-/// has one length, so a <c>Length</c> parameter would report the same
-/// measurement three times.</para>
+/// <para><c>AstralAgainstTheBmpTail</c> is U+1F600 against U+FFFF, the pair the
+/// two units answer differently. It exercises the DECODE: the strings differ at
+/// unit 0, so the scan reads a code point from each and stops.</para>
 ///
-/// <para>The inputs are FIELDS assigned in <c>[GlobalSetup]</c>, not
-/// constants: two <c>const string</c> operands let the JIT fold the comparison
-/// away entirely.</para>
+/// <para><c>SharedLeadAgainstALoneLead</c> is U+1F600 against a lone
+/// <c>D83D</c> followed by U+FFFF. The two share their lead unit and differ at
+/// the trail, which is the shape that reaches the BACK-UP — the step that walks
+/// the index back to the start of the code point the difference falls inside. A
+/// pair differing at unit 0 cannot reach it, so the decode row above does not
+/// price this branch and this row exists to.</para>
 ///
-/// <para>Neither row is a baseline, because the host's answer on this pair is
-/// below the measurement floor — the two strings differ at their first unit,
-/// so <c>string.CompareOrdinal</c> returns on a length-and-first-unit check
-/// and measures under one clock cycle. A ratio against that is noise. What
-/// this class reports is the ABSOLUTE cost of the surrogate path, which is a
-/// few nanoseconds; the price of the unit change is
+/// <para>Neither pair is a baseline. Both differ within their first two units,
+/// so <c>string.CompareOrdinal</c> returns on a length-and-first-unit check and
+/// measures under one clock cycle — a floor, not a measurement, and a ratio
+/// against it is noise. What this class reports is the ABSOLUTE cost of each
+/// path; the price of the unit change against the host is
 /// <see cref="TextOrderingBenchmarks"/>, where both sides do real work.</para>
+///
+/// <para>The inputs are FIELDS assigned in <c>[GlobalSetup]</c>, not constants:
+/// two <c>const string</c> operands let the JIT fold the comparison away
+/// entirely.</para>
 /// </summary>
 [MemoryDiagnoser]
 [ShortRunJob]
 public class AstralTextOrderingBenchmarks
 {
-    private string _astralLeft = null!;
-    private string _bmpTailRight = null!;
+    private string _astral = null!;
+    private string _bmpTail = null!;
+    private string _loneLeadThenBmpTail = null!;
 
     [GlobalSetup]
     public void Setup()
     {
-        _astralLeft = char.ConvertFromUtf32(0x1F600);
-        _bmpTailRight = "￿";
+        _astral = char.ConvertFromUtf32(0x1F600);
+        _bmpTail = "\uFFFF";
+        _loneLeadThenBmpTail = "\uD83D\uFFFF";
     }
 
     [Benchmark]
     public int CompareOrdinal_AstralAgainstTheBmpTail() =>
-        string.CompareOrdinal(_astralLeft, _bmpTailRight);
+        string.CompareOrdinal(_astral, _bmpTail);
 
     [Benchmark]
     public int CodePointOrder_AstralAgainstTheBmpTail() =>
-        TrulicOrdering.Compare(_astralLeft, _bmpTailRight);
+        TrulicOrdering.Compare(_astral, _bmpTail);
+
+    [Benchmark]
+    public int CompareOrdinal_SharedLeadAgainstALoneLead() =>
+        string.CompareOrdinal(_astral, _loneLeadThenBmpTail);
+
+    [Benchmark]
+    public int CodePointOrder_SharedLeadAgainstALoneLead() =>
+        TrulicOrdering.Compare(_astral, _loneLeadThenBmpTail);
 }

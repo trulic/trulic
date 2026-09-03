@@ -98,12 +98,9 @@ public class TextCodePointOrderTests
         // limits are worth naming rather than claiming away — a difference
         // falling after a shared surrogate PAIR plus a following pair is
         // outside the cross, as is any combining sequence (NFC is a boundary
-        // concern, not this function's). Those cases run the shared-prefix
-        // scan and reach the same decode, and the review of #948 crossed
-        // 21.9M pairs of length <= 4 over an eight-unit alphabet — adding
-        // DBFF and DFFF, the two surrogate-block ends — with no mismatch. So
-        // three units is where the population stops paying for itself, not
-        // where the argument stops.
+        // concern, not this function's). Those cases run the same shared-prefix
+        // scan and reach the same decode, so three units is where the
+        // population stops paying for itself, not where the argument stops.
         var sequences = UnitSequences(maxLength: 3);
         var wrong = new List<string>();
         foreach (var left in sequences)
