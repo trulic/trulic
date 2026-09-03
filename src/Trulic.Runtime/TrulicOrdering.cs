@@ -23,8 +23,7 @@ namespace Trulic.Runtime;
 ///
 /// <para>The seam answers <c>String</c> ordering. <c>Bytes</c> has no order
 /// and stays refused (TRULIC2055, ADR-0020); a <c>Bytes</c> value reaching
-/// <see cref="Compare{T}"/> takes the host default, which throws, exactly as
-/// it did before the seam.</para>
+/// <see cref="Compare{T}"/> takes the host default, which throws.</para>
 /// </summary>
 public static class TrulicOrdering
 {
@@ -41,41 +40,39 @@ public static class TrulicOrdering
         // A null on one side of a text comparison: `is string` cannot see the
         // pair, so the type argument answers instead.
         if (typeof(T) == typeof(string))
-            return Text.Compare(left as string, right as string);
+            return CompareTextOrNull(left as string, right as string);
         return Comparer<T?>.Default.Compare(left, right);
     }
 
     /// <summary>
     /// The order above, as a comparer — for a host API that takes one
-    /// (a sorted map, an <c>OrderBy</c>).
+    /// (a sorted map, an <c>OrderBy</c>). It calls
+    /// <see cref="Compare{T}"/>, so a comparer and a direct comparison
+    /// cannot answer one pair differently.
     /// </summary>
-    public static IComparer<T> ComparerOf<T>() => KeyComparer<T>.Instance;
-
-    private static readonly TextComparer Text = new TextComparer();
+    public static IComparer<T> ComparerOf<T>() => OrderingComparer<T>.Instance;
 
     /// <summary>
-    /// The unit two <c>String</c> values order by: the UTF-16 code unit.
-    /// §3.1.2 of <c>docs/language-reference.md</c> states the unit; this
-    /// function is where it lives.
+    /// How two <c>String</c> values order: by the UTF-16 code unit.
+    /// §3.1.2 of <c>docs/language-reference.md</c> states raw code points, and
+    /// the two answers differ only outside the Basic Multilingual Plane. #896
+    /// decides which unit this function keeps, and it is the only function
+    /// that unit lives in.
     /// </summary>
     private static int CompareText(string left, string right) =>
         string.CompareOrdinal(left, right);
 
-    private sealed class TextComparer : IComparer<string>
-    {
-        // A null sorts below every string, the rule a sorted host collection
-        // needs and the one `StringComparer.Ordinal` follows.
-        public int Compare(string? x, string? y) =>
-            x is null ? (y is null ? 0 : -1)
-            : y is null ? 1
-            : CompareText(x, y);
-    }
+    /// <summary>The order above with a null on either side: a null sorts below
+    /// every string, the rule a sorted host collection needs.</summary>
+    private static int CompareTextOrNull(string? left, string? right) =>
+        left is null ? (right is null ? 0 : -1)
+        : right is null ? 1
+        : CompareText(left, right);
 
-    private static class KeyComparer<T>
+    private sealed class OrderingComparer<T> : IComparer<T>
     {
-        internal static readonly IComparer<T> Instance =
-            typeof(T) == typeof(string)
-                ? (IComparer<T>)(object)Text
-                : Comparer<T>.Default;
+        internal static readonly OrderingComparer<T> Instance = new OrderingComparer<T>();
+
+        public int Compare(T? x, T? y) => TrulicOrdering.Compare(x, y);
     }
 }

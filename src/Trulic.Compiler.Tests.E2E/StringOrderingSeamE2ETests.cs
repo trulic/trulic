@@ -30,8 +30,10 @@ public sealed class StringOrderingSeamE2ETests
     /// </summary>
     public static TheoryData<string> Cultures() => new() { "en-US", "sv-SE", "" };
 
-    [Fact]
-    public void VerifyRow_OrderingTwoStrings_ReportsTheOrdinalVerdict_UnderEveryCulture()
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void VerifyRow_OrderingTwoStrings_ReportsTheOrdinalVerdict_UnderEveryCulture(
+        string culture)
     {
         // Both rows state the ordinal order. A culture-sensitive comparer
         // reverses both, so the row that carries the evidence changes verdict
@@ -52,8 +54,7 @@ public sealed class StringOrderingSeamE2ETests
             """);
 
         Assert.Equal(2, entries.Count);
-        foreach (var culture in new[] { "en-US", "sv-SE", "" })
-            UnderCulture(culture, () => AssertAllPass(entries));
+        UnderCulture(culture, () => AssertAllPass(entries));
     }
 
     [Theory]
@@ -177,6 +178,72 @@ public sealed class StringOrderingSeamE2ETests
         });
     }
 
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void AliasChainAgainstLiteral_EveryOperator_CompilesAndRunsOrdinally(string culture)
+    {
+        // An alias over an alias over String. The rewriter unwraps the operand
+        // once per hop, so the emitted operand is `code.Value.Value`, and the
+        // site must still lower to the seam.
+        var assembly = LoadAssembly("""
+            module Test.ChainOrdering
+
+            type Mid: String
+              check value.length > 0 rejects InvalidMid("must be non-empty")
+
+            type Sku: Mid
+              check value.length < 8 rejects InvalidSku("at most 7 code points")
+
+            pure Below(code: Sku): Boolean
+              verify "B is below M" { ("B") == true }
+            {
+              return code < "M";
+            }
+
+            pure BelowOrSame(code: Sku): Boolean
+              verify "M is not above M" { ("M") == true }
+            {
+              return code <= "M";
+            }
+
+            pure Above(code: Sku): Boolean
+              verify "a is above M" { ("a") == true }
+            {
+              return code > "M";
+            }
+
+            pure AboveOrSame(code: Sku): Boolean
+              verify "M is not below M" { ("M") == true }
+            {
+              return code >= "M";
+            }
+            """);
+
+        var functions = assembly.GetType("Test.ChainOrdering.ChainOrderingFunctions")!;
+        var skuType = assembly.GetType("Test.ChainOrdering.Sku")!;
+        var fromString = skuType
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "op_Implicit"
+                && m.ReturnType == skuType
+                && m.GetParameters() is [{ ParameterType: var p }] && p == typeof(string));
+        object Sku(string text) => fromString.Invoke(null, new object[] { text })!;
+
+        UnderCulture(culture, () =>
+        {
+            Assert.True(Invoke(functions, "Below", Sku("B")));
+            Assert.False(Invoke(functions, "Below", Sku("a")));
+
+            Assert.True(Invoke(functions, "BelowOrSame", Sku("M")));
+            Assert.False(Invoke(functions, "BelowOrSame", Sku("a")));
+
+            Assert.True(Invoke(functions, "Above", Sku("a")));
+            Assert.False(Invoke(functions, "Above", Sku("B")));
+
+            Assert.True(Invoke(functions, "AboveOrSame", Sku("M")));
+            Assert.False(Invoke(functions, "AboveOrSame", Sku("B")));
+        });
+    }
+
     [Fact]
     public void BytesOrdering_InAVerifyRow_StaysRefused()
     {
@@ -203,6 +270,7 @@ public sealed class StringOrderingSeamE2ETests
         Assert.Contains("Bytes", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("<", refusal.Message, StringComparison.Ordinal);
         Assert.Equal(5, refusal.Location.Line);
+        Assert.Equal(5, refusal.Location.Column);
     }
 
     [Fact]
@@ -231,6 +299,7 @@ public sealed class StringOrderingSeamE2ETests
             + "quantity. A `Bytes` compares with `==` and `!=` and nothing else.",
             refusal.Message);
         Assert.Equal(6, refusal.Location.Line);
+        Assert.Equal(10, refusal.Location.Column);
     }
 
     // -----------------------------------------------------------------------

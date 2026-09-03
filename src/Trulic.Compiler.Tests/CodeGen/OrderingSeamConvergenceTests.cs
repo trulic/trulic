@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Trulic.Compiler.CodeGen;
@@ -11,14 +12,27 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// independently and the fourth drifted to a culture-sensitive comparer; this
 /// gate exists so a fifth cannot arrive unread.
 ///
-/// <para>The axis is DERIVED from the subject on both sides. C# orders two
-/// values in two ways: an operator, or a member named <c>Compare</c> /
-/// <c>CompareTo</c> / a <c>Comparer</c>. No operator orders two
-/// <c>string</c>s — that is CS0019, and #907 is what it cost — so an ordering
-/// over text must name one of those members. Reading the emitters' own
-/// <c>ldstr</c> operands therefore sees every ordering they can WRITE, and
-/// reading the runtime's call edges sees every ordering it can MAKE, without
-/// either side predicting a spelling.</para>
+/// <para>The axis is DERIVED from the subject on both sides: the emitters'
+/// own <c>ldstr</c> operands for every ordering they WRITE, and the runtime's
+/// call edges for every ordering it MAKES. A C# ordering reaches the reader as
+/// a member whose name starts with <c>Compare</c>, as a <c>Comparer</c>, or as
+/// a host API that orders through a comparer it is not given
+/// (<see cref="ImplicitOrderingApis"/>). No operator orders two
+/// <c>string</c>s — that is CS0019, and #907 is what it cost.</para>
+///
+/// <para><b>What this gate does not see</b>, named rather than claimed away:
+/// <list type="number">
+/// <item>A spelling assembled from pieces (<c>"Compar" + "e("</c>): the scan
+/// reads one literal per constant run of an interpolated string.</item>
+/// <item>A host ordering API outside <see cref="ImplicitOrderingApis"/>. The
+/// list is a list, and a new name is not on it until someone adds it.</item>
+/// <item>The ROLE of a comparer. <c>StringComparer.Ordinal</c> serves equality
+/// as often as order, so the runtime half reads every use and each equality
+/// use costs an exception line.</item>
+/// <item>Whether an ordering the emitters write is CORRECT. This gate reads
+/// which implementation a site names; <c>StringOrderingSeamE2ETests</c> runs
+/// the emitted code under three cultures.</item>
+/// </list></para>
 ///
 /// <para>Each gate below carries an exception list, and every entry states
 /// why the site is not a second ordering. A dead entry fails too: an
@@ -27,13 +41,30 @@ namespace Trulic.Compiler.Tests.CodeGen;
 public class OrderingSeamConvergenceTests
 {
     /// <summary>
-    /// The comparison members a C# ordering can name. <c>IComparable&lt;T&gt;</c>
-    /// and the word "compare" in a sentence do not match: the stem must be
-    /// followed by a call or a type argument.
+    /// The comparison members a C# ordering can name, plus the host ordering
+    /// APIs that take a comparer they are not given.
+    /// <c>IComparable&lt;T&gt;</c> and the word "compare" in a sentence do not
+    /// match: the stem must be followed by a call or a type argument.
     /// </summary>
     private static readonly Regex ComparisonSpelling =
-        new(@"Compare(To)?[<(]|Comparer<|Comparer\.|ComparerOf<|StringComparer\.",
+        new(@"Compare(To|Ordinal)?[<(]|Comparer<|Comparer\.|ComparerOf<|StringComparer\."
+            + @"|\b(OrderBy|OrderByDescending|ThenBy|ThenByDescending|Sort|BinarySearch"
+            + @"|Max|Min|MaxBy|MinBy)[<(]",
             RegexOptions.Compiled);
+
+    /// <summary>
+    /// The host APIs that ORDER, and that fall back to
+    /// <c>Comparer&lt;T&gt;.Default</c> when no comparer reaches them. A call
+    /// to one is a comparison the runtime half must claim, unless the overload
+    /// takes an <c>IComparer</c> — then the comparer's own origin is what the
+    /// rest of this gate reads.
+    /// </summary>
+    private static readonly HashSet<string> ImplicitOrderingApis =
+        new(StringComparer.Ordinal)
+        {
+            "OrderBy", "OrderByDescending", "ThenBy", "ThenByDescending",
+            "Sort", "BinarySearch", "Max", "Min", "MaxBy", "MinBy",
+        };
 
     /// <summary>
     /// The emitted comparisons that are not the seam's call, each with the
@@ -47,6 +78,9 @@ public class OrderingSeamConvergenceTests
             "declares the alias wrapper's comparison member; its body is the seam call"),
         ("left.CompareTo(right)",
             "the alias wrapper's four ordering operators, which delegate to the member above"),
+        ("System.Linq.Enumerable.OrderBy(",
+            "the parsed map's key order, which is given CommonEmitter.OrderingComparer two "
+            + "fragments later — one statement, and an interpolation splits it"),
     ];
 
     /// <summary>
@@ -129,6 +163,8 @@ public class OrderingSeamConvergenceTests
                 var site = $"{owner.Name}.{method.Name}";
                 foreach (var callee in MethodIl.Callees(method))
                 {
+                    // A call INTO the seam is the state this gate wants.
+                    if (callee.DeclaringType == typeof(TrulicOrdering)) continue;
                     if (!IsComparison(callee)) continue;
                     var exception = Array.Find(RuntimeExceptions,
                         e => string.Equals(site, e.Method, StringComparison.Ordinal));
@@ -174,12 +210,59 @@ public class OrderingSeamConvergenceTests
         Assert.True(TrulicOrdering.ComparerOf<int>().Compare(2, 10) < 0);
     }
 
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("sv-SE")]
+    [InlineData("")]
+    public void TheComparer_AnswersAsTheComparison_ForABoxedPairToo(string culture)
+    {
+        // One dispatch rule. The comparison reads the VALUES, and the comparer
+        // must not read the static type argument instead: a map or a sort over
+        // `object` keys carries boxed text, and a second rule orders it by the
+        // machine's locale.
+        var previous = Thread.CurrentThread.CurrentCulture;
+        try
+        {
+            Thread.CurrentThread.CurrentCulture = culture.Length == 0
+                ? CultureInfo.InvariantCulture
+                : CultureInfo.GetCultureInfo(culture);
+
+            foreach (var (left, right) in new[] { ("B", "a"), ("a", "B"), ("a", "a") })
+            {
+                Assert.Equal(
+                    Math.Sign(TrulicOrdering.Compare<object>(left, right)),
+                    Math.Sign(TrulicOrdering.ComparerOf<object>().Compare(left, right)));
+            }
+            Assert.True(TrulicOrdering.ComparerOf<object>().Compare("B", "a") < 0);
+        }
+        finally
+        {
+            Thread.CurrentThread.CurrentCulture = previous;
+        }
+    }
+
     private static bool IsComparison(MethodBase callee)
     {
         var declaring = callee.DeclaringType?.Name ?? "";
-        if (callee.Name is "Compare" or "CompareTo") return true;
+        // Every comparison member, by stem: Compare, CompareTo, CompareOrdinal.
+        if (callee.Name.StartsWith("Compare", StringComparison.Ordinal)) return true;
         if (declaring.StartsWith("StringComparer", StringComparison.Ordinal)) return true;
-        return declaring.StartsWith("Comparer`", StringComparison.Ordinal)
-            && callee.Name == "get_Default";
+        if (declaring.StartsWith("Comparer`", StringComparison.Ordinal)
+            && callee.Name == "get_Default")
+        {
+            return true;
+        }
+        // An ordering API given no comparer takes Comparer<T>.Default, which
+        // for text reads the culture. Given one, the comparer's own origin is
+        // what the rest of this gate reads. `System.Math` shares two of the
+        // names and reaches no comparer: it takes numbers and returns the
+        // arithmetic one.
+        return ImplicitOrderingApis.Contains(callee.Name)
+            && declaring is not ("Math" or "MathF")
+            && !TakesAComparer(callee);
     }
+
+    private static bool TakesAComparer(MethodBase callee) =>
+        Array.Exists(callee.GetParameters(), p =>
+            p.ParameterType.Name.StartsWith("IComparer", StringComparison.Ordinal));
 }

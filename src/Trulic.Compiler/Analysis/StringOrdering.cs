@@ -64,17 +64,32 @@ public static class StringOrdering
     /// <c>String</c> (#907). The unwrap is READ off the tree, never predicted:
     /// an alias the rewriter left whole keeps its own comparison operators,
     /// and this collector must not claim that site.
+    /// <para>
+    /// The rewriter writes ONE <c>.Value</c> per alias hop, so the hops are
+    /// counted and the chain is resolved by that many. A count short of the
+    /// chain names an intermediate WRAPPER rather than text
+    /// (<c>Sku.Value</c> is a <c>Mid</c> when <c>Sku</c> is an alias over
+    /// <c>Mid</c>), and claiming it would emit a comparison of a wrapper
+    /// against a string.
+    /// </para>
     /// </summary>
     private static bool LowersToText(
         AstNode operand, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         if (operand is LiteralExpr { Kind: LiteralKind.String }) return true;
         if (ExpressionTypes.ResolveDeclaredType(operand, scope, analysis) == "String") return true;
-        if (operand is not MemberAccessExpr { MemberName: "Value" }) return false;
-        var unwrapped = ExpressionTypes.PeelValueAccess(operand, scope, analysis);
-        if (ReferenceEquals(unwrapped, operand)) return false;
-        return ExpressionTypes.ResolveDeclaredType(unwrapped, scope, analysis) is { } aliasName
-            && analysis.ResolveBaseTypeName(aliasName) == "String";
+
+        var hops = 0;
+        var node = operand;
+        while (node is MemberAccessExpr { MemberName: "Value" } unwrap)
+        {
+            node = unwrap.Object;
+            hops++;
+        }
+        if (hops == 0) return false;
+        return ExpressionTypes.ResolveDeclaredType(node, scope, analysis) is { } declared
+            && analysis.IsAliasName(declared)
+            && analysis.ResolveBaseTypeName(declared, hops) == "String";
     }
 
     private static bool IsCandidate(AstNode node) =>

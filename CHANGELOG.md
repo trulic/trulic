@@ -291,9 +291,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A constrained alias over `String` compares against a bare literal** (#907).
   `code < "M"` for `code: Sku` emitted `(code.Value < "M")`, which the host
   compiler rejects (CS0019), because the collector that lowers text ordering
-  read a declared alias type and declined. It now reads the `.Value` unwrap the
-  code-gen rewriter has already made, so the pair the rewriter turns into text
-  lowers as text. All four operators run in
+  read a declared alias type and declined. It now reads the `.Value` unwraps
+  the code-gen rewriter has already made — one per alias hop, so an alias over
+  an alias over `String` lowers as text too — and the pair the rewriter turns
+  into text lowers as text. All four operators, at one hop and at two, run in
   `StringOrderingSeamE2ETests`. An alias against the same alias is untouched:
   that pair keeps the wrapper's own operators.
 

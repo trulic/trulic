@@ -1339,10 +1339,11 @@ sorts in the same ordinal order. Collation — locale-aware ordering for
 display — is a presentation concern for the host boundary, not part of the
 domain contract.
 
-Every ordering has one implementation, `TrulicOrdering` in the runtime. A raw
-`String` comparison, a constrained alias's comparison operators, a `verify`
-row's ordering operators (§6.1.1), a map's key order and a `.sort` key all
-call it, so no two spellings can drift apart.
+Every ordering of two `String` values runs one implementation, `TrulicOrdering`
+in the runtime. A raw `String` comparison, a constrained alias's comparison
+operators, a `verify` row's ordering operators (§6.1.1), a map's key order and
+a `.sort` key all call it, so no two spellings of a text comparison can drift
+apart.
 
 **NFC at the boundary.** String values are canonically NFC, established at the
 two sanctioned ingest seams:
@@ -4068,7 +4069,7 @@ pure Transfer(
 
 ### 6.1.1 Comparison Expectations
 
-Verify rows accept the ordering operators `!=`, `<`, `<=`, `>`, `>=` in addition to `==`. A row orders its two values through the one implementation §3.1.2 names, so a row like `(2) <= 5` passes when the actual value is `≤ 5`, a row over text gives the same verdict on every machine, and the failure message includes the operator so a mismatch is unambiguous.
+Verify rows accept `!=` and the four ordering operators `<`, `<=`, `>`, `>=` in addition to `==`. A row orders its two values through one implementation — for two `String` values, the one §3.1.2 names — so a row like `(2) <= 5` passes when the actual value is `≤ 5`, a row over text gives the same verdict on every machine, and the failure message includes the operator so a mismatch is unambiguous.
 
 ```trulic
 pure Double(n: Integer): Integer
