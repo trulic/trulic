@@ -58,16 +58,16 @@ a `check` is owed the answer.
 
 **The rule has to be explicable, and a stakeholder reads it.** "Sorts by code
 point" can be stated to a domain expert. "😀 sorts below ￿ because surrogates
-were retrofitted under the BMP tail" cannot. This argument was demoted in
-review on the ground that no rendered page carried the unit; that ground is
-gone. `docs/generated/examples/Examples.GroupAndRank.md` and its `docs.json`
-now say `keys` is "ascending by code point", because the rule that decides a
-tie between two media belongs in the rule's own documentation.
+were retrofitted under the BMP tail" cannot. The rendered surface carries it:
+`docs/generated/examples/Examples.GroupAndRank.md` and its `docs.json` say
+`keys` is "ascending by code point", because the rule that decides a tie
+between two media belongs in the rule's own documentation.
 
 **The prover will read code points, and it is the second implementation.**
 `String` is an uninterpreted sort today (ADR-0028), so no proof depends on the
-order yet. The obvious widening is Z3's string sort, whose `str.len` counts code points and whose `str.<=` is
-code-point lexicographic — measured on Z3 5.1.0, the version #890 brought in.
+order yet. The obvious widening is Z3's string sort, whose `str.len` counts
+code points and whose `str.<=` is code-point lexicographic — measured on
+Z3 5.1.0, the version #890 brought in.
 Choosing the runtime's unit now costs nothing; choosing it after that widening
 would mean a proof discharged against one unit and a runtime answering in the
 other, which is the #831 shape.
@@ -122,6 +122,13 @@ rather than the unit. And the number is per COMPARISON: `.sort` over n items
 and a `Map` build both spend O(n log n) of them, so the multiplier compounds.
 The 512-character worst case is the figure an adopter should plan against.
 
+The two surrogate paths cost a few nanoseconds each
+(`AstralTextOrderingBenchmarks`): 3.6 ns to decode a code point from each side
+where the strings differ at their first unit, and 4.7 ns where they share a
+lead surrogate and the scan must walk back to the start of the code point the
+difference falls inside. Neither has a useful baseline — the host answers both
+pairs in under two nanoseconds, at or near the measurement floor.
+
 Decoding at every step instead of only at the difference measured 17× at 512
 characters, which is why the scan is over units.
 
@@ -140,15 +147,36 @@ characters, which is why the scan is over units.
   affected ADRs, the CHANGELOG, the tests that state the rule as prose, and a
   rendered example page.
 
-  That is a CLASS, not a roster, and deliberately so. #948 shipped a
-  hand-listed roster here and it was incomplete the same day: it omitted
-  `ExpressionTypes`, which is the table TRULIC2117's own text names as its
-  single owner, and three companions. A list of the surfaces that restate a
-  rule is the shape this decision exists to close, so the sweep is by CLAIM —
-  grep `ordinal`, `code unit`, `UTF-16` and `CompareOrdinal` and disposition
-  each hit as an equality claim, a compiler-internal ordering, or an order
-  claim about a Trulic `String`. `CitationIntegrityTests.EveryRuleIsStatedVerbatimInOnePlaceOnly`
-  is the gate that would find them, and it is skipped pending #829.
+  That is a CLASS, not a roster, and deliberately so: a list of the surfaces
+  that restate a rule goes stale the way the rule itself did, and it cannot be
+  checked without redoing the search that would have found the members anyway.
+- **Changing the unit again means a sweep by CLAIM, and here is what one
+  costs.** Grep `ordinal`, `code unit`, `UTF-16` and `CompareOrdinal` across
+  `docs/`, `src/`, `CHANGELOG.md`, `README.md` and `vscode-extension/`, then
+  put every hit in one of five buckets. Only the last moves; the fourth is
+  where the judgment is, and it is why this cannot be done by pattern:
+
+  1. A C# identifier — `StringComparison.Ordinal` and its kin. Thousands of
+     them, and none is prose.
+  2. An EQUALITY or matching claim — declared equality, map key identity,
+     duplicate literal patterns, `contains`, `split`. Unaffected, because the
+     two units agree on equality.
+  3. A COMPILER-INTERNAL ordering — module names, file paths, reflection
+     output, a hasher's fold order. Not a Trulic `String`.
+  4. A machine-versus-linguistic CONTRAST, where "ordinal" names the opposite
+     of a locale rather than the unit under test, and every discriminator is
+     ASCII so both units answer alike. These are correct as written and must
+     be left alone. This is where the judgment goes, and a sweeper who has no
+     bucket for them will change text that is not wrong.
+  5. An ORDER claim about a Trulic `String`. Only these move.
+
+  `CitationIntegrityTests.EveryRuleIsStatedVerbatimInOnePlaceOnly` finds
+  bucket 5 only where a surface repeats the sentence VERBATIM, and it is
+  skipped pending #829. A paraphrase — "carries concatenation and ordinal
+  ordering", "all comparison operations are ordinal", "the UTF-16 code unit,
+  as before" — is invisible to it and to every pattern that can be written
+  (#813). That is the whole reason this recipe is recorded rather than left
+  to a gate.
 - The order stays consistent with equality, which `TrulicMap` key identity
   depends on: the scan returns zero only after reading equal units to the end
   of both strings, so code-point equality and code-unit equality are one
