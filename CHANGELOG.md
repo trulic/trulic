@@ -79,6 +79,72 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`compile docs` writes a `README.md` indexing the modules it rendered**
+  (#787). A Markdown run wrote one page per module and nothing naming the entry
+  point, so a reader who opened the output directory got a flat list of file
+  names and had to open every page to find the one they wanted. On a directory
+  view the situation was worse than flat: `README.md` is the file such a view
+  renders, and no run wrote one, so the directory rendered nothing at all.
+  **The page is one sorted table**, `Module | Summary | Status`. The summary is
+  the module rationale's first sentence, flattened to a line and neither capped
+  nor elided: a cap invents a width, and an ellipsis hides prose the reader
+  cannot reach from that page, so a long opening sentence renders long and the
+  cost lands on whoever wrote it. A module with no rationale reads
+  `_no rationale_` rather than an empty cell or a declaration count — a count
+  answers a question nobody asked and lets an undocumented module skim past as
+  though it were documented. A module that declares a `rationale` block and
+  leaves it empty reads `_empty rationale_`, because the page renders a
+  Rationale section for it and "no rationale" would contradict that. The status column carries the worst outcome across
+  the module's claims, by the same `failed > unverified > refused > verified`
+  precedence a verify block uses across its assertions, and a module nobody
+  made a claim about reads `_no claims_`, which is a different statement from
+  all four. A module that declares a claim and got no outcome for it — a run
+  whose verification could not produce rows, such as one that fails to emit —
+  reads `_no result_`. Verification not answering is not the same fact as
+  nothing being claimed, and reporting the first as the second states
+  something false about the source. The fold is total over the claims a
+  module declares, so a badge never says more than the run established: a
+  module that carries an answered claim beside an unanswered one folds the
+  missing outcome in as `unverified` — the only state in the four-state model
+  that does not overstate an unanswered claim — so it cannot read `verified`,
+  while a `failed` still outranks it and stays visible.
+  A claim counts wherever it hangs: a `transitions` verify block on a
+  shape or an entity, and a projection's verify block, file their rows under the
+  declaration rather than under a function, so a module whose transitions fail
+  reads `failed` and not `verified`.
+  **Those two claim tiers now carry their own outcome** on the module page and
+  in `docs.json` (#504, doc-artifact schema 0.14). #504 deferred this for want
+  of an artifact anchor to attach a status to, and #519 shipped the anchor
+  without the status, so a module could read `failed` in the index while the
+  page listed the offending claim unmarked and the artifact carried no status
+  for it at all — a verdict discoverable in one surface and contradicted by
+  the other two. ADR-0024 sets the rule the fix follows: widen the per-claim
+  surface, never silence the summary.
+  Under `--no-verification-status` the column is **omitted entirely**
+  rather than blanked: a blank cell under a status header reads as "verified",
+  which is the rendering #407 exists to prevent, one altitude up. Links to
+  `REQUIREMENTS.md` and `GOVERNANCE.md` appear only when the run writes them.
+  The manifest records the page, so a stale index is deleted like any other
+  artifact the tool stops producing, and an existing `README.md` in the output
+  directory is overwritten like every other file the tool generates there —
+  `--output` and `docs/getting-started.md` both now say so.
+  The per-module fold lives beside `DocClaimStatusMap` in `Trulic.Verification`,
+  the only assembly that reaches both the emitters' key scheme and the
+  dogfooded `WorstOf`/`DocBadge` precedence; folding on the emitter's side
+  would have meant a second copy of that precedence written in C#.
+  Rendering is pinned by stated properties plus one 14-line golden, per the
+  "state the property, keep a golden only where the property cannot be stated"
+  rule — including that a `|` inside a rationale is escaped rather than
+  silently splitting the row into extra columns. Every pipe is escaped, and
+  only the pipe: the prose the emitter renders is Markdown the author wrote,
+  so touching any other metacharacter shows a backslash nobody typed. One
+  limit follows and is pinned rather than described — a backslash the author
+  wrote immediately before a pipe is dropped from the rendered cell, and
+  normalizing it away is not implementable, because a backslash run is
+  decidable only by parity and the same loss then lands on `\\|` instead. A repo-wide index
+  across `docs/generated/` is out of reach for any single run and is filed
+  as #922.
+
 - **BREAKING: `CalendarDuration`, and the two answers to "31 January plus one
   month"** (#798, ADR-0029). The last tier of the time model. A `Duration` is an
   exact count of ticks, so "90 minutes" means the same thing wherever it is

@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.13; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.14; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.13",
-      "description": "Artifact schema version. Pinned to `0.13` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.14",
+      "description": "Artifact schema version. Pinned to `0.14` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "generatedAt": {
       "type": "string",
@@ -308,11 +308,12 @@
             "additionalProperties": false,
             "properties": {
               "name": { "type": "string" },
+              "status": { "$ref": "#/$defs/verificationStatus" },
               "assertions": { "type": "array", "items": { "$ref": "#/$defs/verifyAssertion" } },
               "fulfills": { "type": "array", "items": { "type": "string" } }
             }
           },
-          "description": "Transition-level `verify` blocks declared inside the transitions block. Same shape as function verifications (minus per-claim status, which transition claims don't carry yet). Omitted when the block declares none."
+          "description": "Transition-level `verify` blocks declared inside the transitions block. Same shape as function verifications, `status` included: the verification driver files these rows under the declaring shape or entity, so a transition claim carries its own outcome. Omitted when the block declares none."
         },
         "transitions": {
           "type": "array",
@@ -535,6 +536,7 @@
             "additionalProperties": false,
             "properties": {
               "name": { "type": "string", "description": "Verify block name as written in the source." },
+              "status": { "$ref": "#/$defs/verificationStatus" },
               "assertions": {
                 "type": "array",
                 "items": { "$ref": "#/$defs/verifyAssertion" },

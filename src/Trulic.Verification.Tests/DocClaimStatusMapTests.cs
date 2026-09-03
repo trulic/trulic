@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
@@ -17,12 +21,53 @@ public class DocClaimStatusMapTests
     private static FunctionDecl Fn(ModuleDecl m) =>
         m.Declarations.OfType<FunctionDecl>().Single();
 
+    /// <summary>
+    /// A verified row for the happy-path <c>verify</c> block a legal function
+    /// must carry. Analysis refuses a function that declares only a proof, so
+    /// every fixture here has one; leaving it unanswered would make each test
+    /// measure the mixed answered/unanswered case instead of the fold it
+    /// names.
+    /// </summary>
+    private static VerificationResult HappyRow(FunctionDecl fn, string module)
+    {
+        var assertion = fn.VerifyBlocks.Single().Assertions[0];
+        return new VerificationResult(
+            fn.Name + "_happy", "T.trulic",
+            assertion.Location.Line, assertion.Location.Column,
+            VerificationState.Verified, TargetFunction: module + "." + fn.Name);
+    }
+
+    /// <summary>
+    /// Parse a fixture and assert semantic analysis accepts it. Production
+    /// aborts before any verify phase runs when analysis reports an error
+    /// (<c>VerifyRunner</c>), so a parse-only fixture can be a program the
+    /// pipeline would never reach — and a rollup measured on one certifies
+    /// behaviour on an unreachable module.
+    /// </summary>
+    private static ModuleDecl ParseAnalyzed(string source)
+    {
+        var analysis = SemanticAnalyzer.Analyze(new[] { TrulicParser.Parse(source) });
+        var errors = analysis.Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Analysis rejected a fixture that must stay legal:\n"
+            + string.Join(Environment.NewLine, errors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        // The analysed module, not the parsed one: CompileDocsCommand feeds
+        // `result.Modules` to this map, so folder mode's name rewrite
+        // (ADR-0014) reaches production and would not reach a fixture that
+        // kept the parser's output.
+        return analysis.Modules[0];
+    }
+
     [Fact]
     public void Proof_KeysAtBlockLocation_WithItsStatus()
     {
-        var module = TrulicParser.Parse("""
+        var module = ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
+              verify "happy" { (1) == 1 }
               proof "identity" forall (n) { (n) == n }
             { return n; }
             """);
@@ -41,9 +86,10 @@ public class DocClaimStatusMapTests
     [Fact]
     public void ModuleVcRow_IsExcluded()
     {
-        var module = TrulicParser.Parse("""
+        var module = ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
+              verify "happy" { (1) == 1 }
               proof "identity" forall (n) { (n) == n }
             { return n; }
             """);
@@ -62,7 +108,7 @@ public class DocClaimStatusMapTests
     [Fact]
     public void Verify_FoldsPerAssertionRows_ToWorstOutcome()
     {
-        var module = TrulicParser.Parse("""
+        var module = ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
               verify "cases" {
@@ -89,5 +135,389 @@ public class DocClaimStatusMapTests
         var key = DocVerificationStatus.KeyFor("T.F", DocVerificationStatus.Verify,
             block.Location.Line, block.Location.Column);
         Assert.Equal("failed", map[key]);
+    }
+
+    // =========================================================================
+    // #787 — BuildModuleRollup: the same rows folded to one badge per module
+    // =========================================================================
+
+    [Theory]
+    [InlineData(VerificationState.Refused, VerificationState.Verified)]
+    [InlineData(VerificationState.Verified, VerificationState.Refused)]
+    public void Rollup_FoldsAModulesClaimsToItsWorstOutcome(
+        VerificationState firstDeclared, VerificationState secondDeclared)
+    {
+        // A module holding one refused proof and one verified proof is not a
+        // verified module. The index shows one badge per module, so the fold
+        // has to dominate the same way a verify block's does across its
+        // assertions — otherwise a refused claim disappears behind a row that
+        // reads "verified", which is the rendering #407 exists to prevent.
+        //
+        // Both declaration orders, because with the worst claim declared first
+        // a fold that keeps whatever it saw first agrees with a fold that
+        // keeps the worst, and the surface never goes red.
+        var module = ParseAnalyzed("""
+            module T
+            pure F(n: Integer): Integer
+              verify "happy" { (1) == 1 }
+              proof "one" forall (n) { (n) == n }
+              proof "two" forall (n) { (n) == n }
+            { return n; }
+            """);
+        var blocks = Fn(module).ProofBlocks.ToList();
+        var rows = new[]
+        {
+            new VerificationResult("proof_F_one", "T.trulic",
+                blocks[0].Location.Line, blocks[0].Location.Column,
+                firstDeclared, TargetFunction: "T.F"),
+            new VerificationResult("proof_F_two", "T.trulic",
+                blocks[1].Location.Line, blocks[1].Location.Column,
+                secondDeclared, TargetFunction: "T.F"),
+            HappyRow(Fn(module), "T"),
+        };
+
+        var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
+
+        Assert.Equal("refused", rollup["T"]);
+    }
+
+    [Theory]
+    [InlineData(VerificationState.Failed, VerificationState.Verified)]
+    [InlineData(VerificationState.Verified, VerificationState.Failed)]
+    public void Rollup_FoldsAcrossFunctions_NotOnlyWithinOne(
+        VerificationState firstDeclared, VerificationState secondDeclared)
+    {
+        // The fold spans the whole module. Keyed per function it would keep
+        // one function's badge and drop the other's, which no within-function
+        // fixture can tell apart from folding correctly.
+        var module = ParseAnalyzed("""
+            module T
+            pure F(n: Integer): Integer
+              verify "happy f" { (1) == 1 }
+              proof "f" forall (n) { (n) == n }
+            { return n; }
+            pure G(n: Integer): Integer
+              verify "happy g" { (1) == 1 }
+              proof "g" forall (n) { (n) == n }
+            { return n; }
+            """);
+        var fns = module.Declarations.OfType<FunctionDecl>().ToList();
+        var f = fns.Single(x => x.Name == "F").ProofBlocks.Single();
+        var g = fns.Single(x => x.Name == "G").ProofBlocks.Single();
+        var rows = new[]
+        {
+            new VerificationResult("proof_F_f", "T.trulic", f.Location.Line, f.Location.Column,
+                firstDeclared, TargetFunction: "T.F"),
+            new VerificationResult("proof_G_g", "T.trulic", g.Location.Line, g.Location.Column,
+                secondDeclared, TargetFunction: "T.G"),
+            HappyRow(fns.Single(x => x.Name == "F"), "T"),
+            HappyRow(fns.Single(x => x.Name == "G"), "T"),
+        };
+
+        var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
+
+        Assert.Equal("failed", rollup["T"]);
+    }
+
+    [Theory]
+    [InlineData("shape")]
+    [InlineData("entity")]
+    public void Rollup_IncludesTransitionClaims_WhoseOwnerIsTheDeclaration(string declKind)
+    {
+        // IncrementalDriver emits a transition verify row under the declaring
+        // shape / entity (TargetFunction = Module.Doc), never under a
+        // function. A walk that reads functions alone drops the row, and the
+        // module then reports the badge of whatever else it holds — here, a
+        // verified proof standing in for a failed transition.
+        var module = ParseAnalyzed($$"""
+            module T
+
+            union DocStatus {
+              Draft
+              Done
+            }
+
+            {{declKind}} Doc {
+              Id: Uuid
+              State: DocStatus
+
+              transitions on State {
+                Finish() {
+                  Draft => Done
+                }
+
+                verify "lifecycle" {
+                  Finish(Doc.Start) is { State: DocStatus.Done }
+                }
+              }
+
+              example Start {
+                Id: "11111111-1111-1111-1111-111111111111"
+                State: DocStatus.Draft
+              }
+            }
+
+            pure Id(n: Integer): Integer
+              verify "happy" { (1) == 1 }
+              proof "identity" forall (n) { (n) == n }
+            { return n; }
+            """);
+        var transition = TransitionVerify(module);
+        var proof = module.Declarations.OfType<FunctionDecl>().Single().ProofBlocks.Single();
+        var rows = new[]
+        {
+            new VerificationResult("verify_Doc_lifecycle", "T.trulic",
+                transition.Assertions[0].Location.Line, transition.Assertions[0].Location.Column,
+                VerificationState.Failed, TargetFunction: "T.Doc"),
+            new VerificationResult("proof_Id_identity", "T.trulic",
+                proof.Location.Line, proof.Location.Column,
+                VerificationState.Verified, TargetFunction: "T.Id"),
+            HappyRow(module.Declarations.OfType<FunctionDecl>().Single(), "T"),
+        };
+
+        var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
+
+        Assert.Equal("failed", rollup["T"]);
+    }
+
+    [Fact]
+    public void Rollup_IncludesProjectionClaims_WhoseOwnerIsTheProjection()
+    {
+        // The third owner the driver emits rows for, same shape as the
+        // transition case: TargetFunction is the projection, not a function.
+        var module = ParseAnalyzed("""
+            module T
+
+            union Ev {
+              Added(Amount: Integer)
+            }
+
+            projection Counter handles Ev {
+              init {
+                Total: 0,
+              }
+
+              when Added(evt) {
+                return state with { Total: state.Total + evt.Amount };
+              }
+
+              verify "counts" {
+                [
+                  Ev.Added { Amount: 1 },
+                ] is { Total: 1 }
+              }
+            }
+            """);
+        var block = module.Declarations.OfType<ProjectionDecl>().Single().VerifyBlocks.Single();
+        var row = new VerificationResult("verify_Counter_counts", "T.trulic",
+            block.Assertions[0].Location.Line, block.Assertions[0].Location.Column,
+            VerificationState.Failed, TargetFunction: "T.Counter");
+
+        var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, new[] { row });
+
+        Assert.Equal("failed", rollup["T"]);
+    }
+
+    [Fact]
+    public void ParseAnalyzed_GoesRedOnAFixtureAnalysisRefuses()
+    {
+        // The gate every fixture above runs through is only worth having if
+        // it can fail. A function carrying only a proof has no happy-path
+        // verification, which is the shape that refused three fixtures on the
+        // day the gate went in. Analysis reads the parsed module, and the
+        // parsed module is what the assertions then use — AGENTS.md notes
+        // that AnalysisResult.Modules hands back the original ASTs anyway, so
+        // the analysis step buys the gate rather than a different AST.
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ParseAnalyzed("""
+            module T
+            pure F(n: Integer): Integer
+              proof "identity" forall (n) { (n) == n }
+            { return n; }
+            """));
+    }
+
+    [Theory]
+    [InlineData(VerificationState.Verified, "unverified")]
+    [InlineData(VerificationState.Failed, "failed")]
+    // Refused separates the total fold from a special case over Verified
+    // alone: that hack reads `refused` here, asserting a deliberate decline
+    // as the module's whole story while a claim went unanswered.
+    [InlineData(VerificationState.Refused, "unverified")]
+    public void Rollup_AnUnansweredClaimBesideAnAnsweredOne_KeepsTheBadgeOffVerified(
+        VerificationState answeredState, string expected)
+    {
+        // The fold is total over declared claims. A claim with no outcome is
+        // an obligation that exists and was not established, so it takes part
+        // rather than being skipped: it keeps the module off `verified`, and
+        // a Failed still outranks it, because an absent answer must not hide
+        // a definite one. Folding only the answered subset and presenting the
+        // result as a statement about the whole module is the defect this
+        // pair exists to catch.
+        var module = ParseAnalyzed("""
+            module T
+            pure F(n: Integer): Integer
+              verify "answered" { (1) == 1 }
+              proof "never answered" forall (n) { (n) == n }
+            { return n; }
+            """);
+        var assertion = Fn(module).VerifyBlocks.Single().Assertions[0];
+        var row = new VerificationResult("F_answered", "T.trulic",
+            assertion.Location.Line, assertion.Location.Column,
+            answeredState, TargetFunction: "T.F");
+
+        var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, new[] { row });
+
+        Assert.Equal(expected, rollup["T"]);
+    }
+
+    [Fact]
+    public void Rollup_ModuleDeclaringAClaimWithNoResultRow_IsPresentWithNoOutcome()
+    {
+        // Verification can produce no rows at all for a legal module — the
+        // emit step fails, say. Absent from the map would tell the index the
+        // module claims nothing, which is false about the source. It is
+        // present with no outcome instead, and the index spells the two
+        // differently.
+        var module = ParseAnalyzed("""
+            module T
+            pure F(n: Integer): Integer
+              verify "happy" { (1) == 1 }
+            { return n; }
+            """);
+
+        var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, []);
+
+        Assert.True(rollup.ContainsKey("T"));
+        Assert.Null(rollup["T"]);
+    }
+
+    [Fact]
+    public void EveryAstNodeCarryingVerifyBlocks_IsAnOwnerThisWalkReads()
+    {
+        // Derived from the AST, not listed against it: a fifth claim owner
+        // added there grows this set and fails here, instead of having its
+        // rows silently dropped and a module read `verified` while one of its
+        // claims failed. The walk covers FunctionDecl, the TransitionsBlock
+        // reached through ShapeDecl / EntityDecl, and ProjectionDecl.
+        var carriers = typeof(ModuleDecl).Assembly.GetTypes()
+            .Where(t => t.GetProperties().Any(pr =>
+                pr.PropertyType == typeof(IReadOnlyList<VerifyBlock>)))
+            .Select(t => t.Name)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(new[] { "FunctionDecl", "ProjectionDecl", "TransitionsBlock" }, carriers);
+    }
+
+    [Fact]
+    public void EveryAstNodeCarryingATransitionsBlock_IsReachedByThisWalk()
+    {
+        var carriers = typeof(ModuleDecl).Assembly.GetTypes()
+            .Where(t => t.GetProperties().Any(pr => pr.PropertyType == typeof(TransitionsBlock)))
+            .Select(t => t.Name)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(new[] { "EntityDecl", "ShapeDecl" }, carriers);
+    }
+
+    [Fact]
+    public void EveryAstNodeCarryingProofOrConjectureBlocks_IsAnOwnerThisWalkReads()
+    {
+        // The third carrier axis. The two gates above derive verify-block and
+        // transitions carriers; a proof-carrying owner added anywhere but
+        // FunctionDecl would be dropped in silence, with no gate firing.
+        var carriers = typeof(ModuleDecl).Assembly.GetTypes()
+            .Where(t => t.GetProperties().Any(pr =>
+                pr.PropertyType == typeof(IReadOnlyList<ProofBlock>)
+                || pr.PropertyType == typeof(IReadOnlyList<ConjectureBlock>)))
+            .Select(t => t.Name)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(new[] { "FunctionDecl" }, carriers);
+    }
+
+    [Theory]
+    [InlineData("pure proof_check(n: Integer): Integer\n  verify \"c\" { (1) == 1 }\n{ return n; }")]
+    [InlineData("shape proof_doc {\n  Value: Integer\n}")]
+    [InlineData("entity proof_thing {\n  Id: Uuid\n}")]
+    [InlineData("projection proof_counter handles Ev {\n  init {\n    Total: 0,\n  }\n}")]
+    public void NoClaimOwnerCanCarryTheProofPrefix_WhichIsWhatMakesKindMatchingSafe(string decl)
+    {
+        // The row-kind test reads a lowercase `proof_` / `conjecture_` prefix
+        // on the entry name, and a verify entry is spelled `{Owner}_{block}`.
+        // That is only safe because no claim owner can be named in lowercase,
+        // so a verify entry can never begin with those prefixes. The guarantor
+        // is the parser, one assembly away, so it is asserted here rather than
+        // assumed: if declaration names ever accept lowercase, this fails
+        // instead of verify rows being silently classified as proofs.
+        var (module, diagnostics) = TrulicParser.TryParse("module T\n" + decl + "\n");
+
+        Assert.True(
+            module is null || diagnostics.Any(d =>
+                d.Severity == DiagnosticSeverity.Error && d.Code == "TRULIC1001"),
+            "A claim owner parsed with a lowercase `proof_` name; DocClaimStatusMap's "
+            + "entry-name kind test can now misread a verify row as a proof.");
+    }
+
+    private static VerifyBlock TransitionVerify(ModuleDecl module) =>
+        module.Declarations
+            .Select(d => d switch
+            {
+                ShapeDecl s => s.Transitions,
+                EntityDecl e => e.Transitions,
+                _ => null,
+            })
+            .Single(t => t is not null)!
+            .VerifyBlocks.Single();
+
+    [Fact]
+    public void Rollup_OmitsAModuleWithNoClaims()
+    {
+        // Absent, not "verified": a module nobody made a claim about is a
+        // different statement from a module whose claims all held, and the
+        // index renders the two differently.
+        var module = ParseAnalyzed("""
+            module T
+            shape S {
+              Value: Integer
+            }
+            """);
+
+        var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, []);
+
+        Assert.Empty(rollup);
+    }
+
+    [Fact]
+    public void Rollup_ExcludesModuleVcRows_LikeTheClaimMap()
+    {
+        // Both maps derive from one walk, so the module-VC exclusion must
+        // hold on this side too — a failed module VC is not a claim outcome
+        // and must not darken the module's badge.
+        var module = ParseAnalyzed("""
+            module T
+            pure F(n: Integer): Integer
+              verify "happy" { (1) == 1 }
+              proof "identity" forall (n) { (n) == n }
+            { return n; }
+            """);
+        var proof = Fn(module).ProofBlocks.Single();
+        var rows = new[]
+        {
+            new VerificationResult("proof_F_identity", "T.trulic",
+                proof.Location.Line, proof.Location.Column,
+                VerificationState.Verified, TargetFunction: "T.F"),
+            new VerificationResult("vc.reject.F.X", "T.trulic",
+                proof.Location.Line, proof.Location.Column,
+                VerificationState.Failed, TargetFunction: "T.F",
+                Claim: ModuleVcClaim.RejectionCompleteness),
+            HappyRow(Fn(module), "T"),
+        };
+
+        var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
+
+        Assert.Equal("verified", rollup["T"]);
     }
 }

@@ -815,4 +815,636 @@ public class DocumentationMarkdownEmitterTests
         Assert.DoesNotContain("<a id=", md);
         Assert.Contains("- `value >= 18` rejects `InvalidAge`", md);
     }
+
+    // =========================================================================
+    // #787 — EmitIndex: the output directory's front page (written as README.md)
+    //
+    // Pinned by stated properties rather than by a golden alone, per the
+    // "state the property, keep a golden only where the property cannot be
+    // stated" rule in AGENTS.md. The golden at the end of this section pins
+    // rendered shape — column padding, blank lines, the exact marker
+    // spellings — and nothing else; every contract that can fail with a
+    // sentence does so above it.
+    // =========================================================================
+
+    private const string IndexAlpha = """
+        module Alpha.First
+        """;
+
+    private const string IndexMid = """
+        module Mid.Second
+
+        rationale {
+          The second module. A sentence that must not reach the index cell.
+        }
+        """;
+
+    private const string IndexZed = """
+        module Zed.Third
+
+        rationale {
+          The third module.
+        }
+        """;
+
+    // `Alpha.First` is a proper prefix of this name.
+    private const string IndexPrefix = """
+        module Alpha.FirstExtra
+        """;
+
+    // Sorts before `Alpha.First` under OrdinalIgnoreCase and after it under
+    // Ordinal, so the two comparers disagree on this set.
+    private const string IndexLowercase = """
+        module Alpha.aardvark
+        """;
+
+    [Fact]
+    public void EmitIndex_ListsEveryModuleExactlyOnce()
+    {
+        // Counted by the whole link token, not by the bare name: `Alpha.First`
+        // occurs inside `Alpha.FirstExtra`, so a name count reads four for the
+        // shorter module and fails on correct output.
+        var modules = ParseModules(IndexAlpha, IndexPrefix, IndexMid, IndexZed);
+        var md = DocumentationMarkdownEmitter.EmitIndex(modules, false, false);
+
+        foreach (var module in modules)
+        {
+            var token = $"| [`{module.Name}`]({module.Name}.md) |";
+            Assert.Equal(1, md.Split(token).Length - 1);
+        }
+    }
+
+    [Fact]
+    public void EmitIndex_SortsRowsByModuleName()
+    {
+        // Fed in reverse so a passing assertion cannot be explained by the
+        // caller having sorted already. `Alpha.aardvark` is what separates
+        // Ordinal from OrdinalIgnoreCase: the two comparers put it on
+        // opposite sides of `Alpha.First`.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules(IndexZed, IndexMid, IndexLowercase, IndexAlpha), false, false);
+
+        var rows = md.Split('\n').Where(l => l.StartsWith("| [`", StringComparison.Ordinal)).ToList();
+        Assert.Equal(4, rows.Count);
+        Assert.Contains("Alpha.First", rows[0], StringComparison.Ordinal);
+        Assert.Contains("Alpha.aardvark", rows[1], StringComparison.Ordinal);
+        Assert.Contains("Mid.Second", rows[2], StringComparison.Ordinal);
+        Assert.Contains("Zed.Third", rows[3], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_LinksTheFileNameThePerModuleEmitWrites()
+    {
+        var modules = ParseModules(IndexAlpha, IndexMid);
+        var md = DocumentationMarkdownEmitter.EmitIndex(modules, false, false);
+
+        foreach (var module in modules)
+            Assert.Contains($"[`{module.Name}`]({module.Name}.md)", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_RendersEveryRowOnExactlyOneLine()
+    {
+        // A Markdown cell cannot hold a newline: a rationale spanning
+        // paragraphs must still occupy one row, or the table ends early and
+        // every module below it disappears from the page.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("""
+                module Multi.Paragraph
+
+                rationale {
+                  First line
+                  continues here.
+
+                  A second paragraph entirely.
+                }
+                """), false, false);
+
+        var rows = md.Split('\n').Where(l => l.StartsWith("| [`", StringComparison.Ordinal)).ToList();
+        var row = Assert.Single(rows);
+        Assert.Equal("| [`Multi.Paragraph`](Multi.Paragraph.md) | First line continues here. |", row);
+    }
+
+    [Fact]
+    public void EmitIndex_ModuleWithoutRationale_RendersTheMissingMarker()
+    {
+        var md = DocumentationMarkdownEmitter.EmitIndex(ParseModules(IndexAlpha), false, false);
+
+        // Not an empty cell and not a declaration count: absence is stated.
+        Assert.Contains("| [`Alpha.First`](Alpha.First.md) | _no rationale_ |", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_TakesOnlyTheFirstSentenceOfTheRationale()
+    {
+        var md = DocumentationMarkdownEmitter.EmitIndex(ParseModules(IndexMid), false, false);
+
+        Assert.Contains("| The second module. |", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("must not reach", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_TerminatorFollowedByALowercaseWord_IsNotASentenceBoundary()
+    {
+        // "e.g." ends with a terminator and a space; the lookahead at the
+        // following lowercase letter is what stops the cell at "The rule, e.g."
+        // This is the half of the abbreviation case the rule gets right —
+        // EmitIndex_TheSentenceRuleCutsUnlessTheFollowerIsLowercase has the other.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("""
+                module Abbrev.Case
+
+                rationale {
+                  The rule, e.g. the parser, holds. Dropped.
+                }
+                """), false, false);
+
+        Assert.Contains("| The rule, e.g. the parser, holds. |", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dropped", md, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    // An abbreviation whose next word is capitalized or numeric ends the cell.
+    [InlineData("The rule follows U.S. GAAP for rounding. The ledger keeps cents.",
+                "The rule follows U.S.")]
+    [InlineData("Implements the rule from Fig. 2 of the spec. Nothing else.",
+                "Implements the rule from Fig.")]
+    // A terminator inside a closing delimiter has no space after it, so it
+    // never cuts and the cell shows both sentences.
+    [InlineData("Rounds half up (see ADR-0014.) The ledger must not lose a cent.",
+                "Rounds half up (see ADR-0014.) The ledger must not lose a cent.")]
+    public void EmitIndex_TheSentenceRuleCutsUnlessTheFollowerIsLowercase(string rationale, string expected)
+    {
+        // The rule's two documented limits, asserted rather than described.
+        // Widening the lookahead into an abbreviation heuristic is a decision
+        // this page does not make: the summary is the first sentence by a
+        // stated rule, and these are the cases that rule does not reach.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules($$"""
+                module Limit.Case
+
+                rationale {
+                  {{rationale}}
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal($"| [`Limit.Case`](Limit.Case.md) | {expected} |", row);
+    }
+
+    [Fact]
+    public void EmitIndex_ACutIsRefusedInsideALink_BecauseItWouldDropTheTarget()
+    {
+        // The one inline construct a cut damages rather than blemishes.
+        // Measured through cmark-gfm: the truncated prefix renders
+        // `Rounding follows [ISO 80000-1.` — the URL is gone, not merely
+        // shown literally.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("""
+                module Link.Cut
+
+                rationale {
+                  Rounding follows [ISO 80000-1. Part 2](https://example.com) here. Dropped.
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal(
+            "| [`Link.Cut`](Link.Cut.md) | Rounding follows [ISO 80000-1. Part 2](https://example.com) here. |",
+            row);
+    }
+
+    [Theory]
+    // Every row holds a link that GFM renders with its href, and every row
+    // fails a different half of the bracket rule. Each wrong answer cuts
+    // inside the link and drops the target.
+    //
+    // The nested `[`: reading the FIRST `]` as the close finds `.` after it.
+    [InlineData("Rounding follows [ISO [80000-1]. Annex B](https://example.com) here. Dropped.",
+                "Rounding follows [ISO [80000-1]. Annex B](https://example.com) here.")]
+    // An unclosed `[` BEFORE the link: abandoning the search on it, instead of
+    // going on to the next `[`, never reaches the link.
+    [InlineData("Note [0, n) and see [the spec. Part B](https://example.com) here. Dropped.",
+                "Note [0, n) and see [the spec. Part B](https://example.com) here.")]
+    // An escaped `\]` in the link text: counting it closes the search early.
+    [InlineData(@"See [the spec \] Annex. Part B](https://example.com) for detail. Dropped.",
+                @"See [the spec \] Annex. Part B](https://example.com) for detail.")]
+    // An escaped `\[` AFTER the boundary: counting it leaves the depth above
+    // zero at the true close, and the boundary precedes the second `[` that
+    // would otherwise find the link.
+    [InlineData(@"See [the spec. Part \[B](https://example.com) for detail. Dropped.",
+                @"See [the spec. Part \[B](https://example.com) for detail.")]
+    public void EmitIndex_ACutInsideALink_IsRefusedHoweverTheBracketsAreWritten(
+        string rationale, string expected)
+    {
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules($$"""
+                module Link.Brackets
+
+                rationale {
+                  {{rationale}}
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal($"| [`Link.Brackets`](Link.Brackets.md) | {expected} |", row);
+    }
+
+    [Theory]
+    // Delimiters that pair only ACROSS the boundary. Suppressing the cut for
+    // these is what put a whole paragraph in the summary cell; two of them
+    // (`*`, `` ` ``) do build a real construct in GFM, and cutting it costs a
+    // stray literal character and no information — measured, see the limit
+    // test below.
+    [InlineData("The cap is max_size for every caller. Then min_size also.",
+                "The cap is max_size for every caller.")]
+    [InlineData("Compute a*b first. Then c*d also.", "Compute a*b first.")]
+    [InlineData("Costs 5` per unit. Then 3` more.", "Costs 5` per unit.")]
+    [InlineData("The range is [0, n) here. Then see [the docs].", "The range is [0, n) here.")]
+    // An escaped `\[` opens nothing, so it must not borrow the `]` of the real
+    // link after the boundary and make the boundary read as inside a link.
+    [InlineData(@"See \[a. Then [b](https://example.com) here.", @"See \[a.")]
+    public void EmitIndex_DelimitersPairingAcrossTheBoundary_DoNotSuppressTheCut(
+        string rationale, string expected)
+    {
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules($$"""
+                module Cross.Sentence
+
+                rationale {
+                  {{rationale}}
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal($"| [`Cross.Sentence`](Cross.Sentence.md) | {expected} |", row);
+    }
+
+    [Theory]
+    // The accepted cost of protecting only the link. A cut inside a code span
+    // or an emphasis run leaves a stray delimiter, which cmark-gfm renders
+    // literally: `The ledger key is `Account.` and `The rule is *mandatory.`
+    // Nothing is lost. Predicting these needs CommonMark's flanking and
+    // run-length rules, and approximating them is what suppressed the cuts
+    // above.
+    [InlineData("The ledger key is `Account. Currency` and never else. Dropped.",
+                "The ledger key is `Account.")]
+    [InlineData("The rule is *mandatory. Always* for every caller. Dropped.",
+                "The rule is *mandatory.")]
+    public void EmitIndex_ACutMayLeaveAStrayDelimiter_AKnownLimit(string rationale, string expected)
+    {
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules($$"""
+                module Stray.Delimiter
+
+                rationale {
+                  {{rationale}}
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal($"| [`Stray.Delimiter`](Stray.Delimiter.md) | {expected} |", row);
+    }
+
+    [Theory]
+    // An UNPAIRED delimiter is ordinary prose, not an open construct. Reading
+    // it as one latches the state and the cell holds the whole rationale, so
+    // the summary silently stops being a summary.
+    [InlineData("The cap is max_size for every caller. Dropped.", "The cap is max_size for every caller.")]
+    [InlineData("Compute a*b first. Dropped.", "Compute a*b first.")]
+    [InlineData("The range is [0, n) here. Dropped.", "The range is [0, n) here.")]
+    [InlineData("Costs 5` per unit. Dropped.", "Costs 5` per unit.")]
+    public void EmitIndex_AnUnpairedDelimiter_DoesNotSwallowTheWholeRationale(
+        string rationale, string expected)
+    {
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules($$"""
+                module Unpaired.Delimiter
+
+                rationale {
+                  {{rationale}}
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal($"| [`Unpaired.Delimiter`](Unpaired.Delimiter.md) | {expected} |", row);
+    }
+
+    [Fact]
+    public void EmitIndex_ATrackerReferenceInTheFirstSentence_IsLinked()
+    {
+        // The reference is substituted and the cut still lands correctly.
+        //
+        // This does NOT discriminate the ORDER of the two. Now that only the
+        // link is protected, an injected `[PREFIX-id](url)` can never span a
+        // boundary — neither half holds a terminator followed by a space — so
+        // substituting first would give the same cell. The emitter still cuts
+        // first, because a boundary is a fact about what the author wrote,
+        // but no fixture can tell; claiming otherwise in a name is what this
+        // rename removes.
+        var config = TrulicProjectConfig.Empty with
+        {
+            Trackers = new Dictionary<string, string> { ["ISSUE"] = "https://example.com/my_project/{id}" },
+        };
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("module Tracker.Underscore\n\nrationale {\n  Closes ISSUE-407 today. Dropped.\n}"),
+            false, false, moduleStatus: null, config: config);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal(
+            "| [`Tracker.Underscore`](Tracker.Underscore.md) | Closes [ISSUE-407](https://example.com/my_project/407) today. |",
+            row);
+    }
+
+    [Fact]
+    public void ATransitionsBlockWithOnlyAVerify_StillRendersTheClaim()
+    {
+        // No arrows and nothing forbidden, so there is no diagram to draw —
+        // but the block still owns a claim the module rollup folds into the
+        // index badge. Skipping the whole section here would badge a claim
+        // with no page to explain it, which is the disagreement one tier up.
+        var md = DocumentationMarkdownEmitter.Emit(ParseModules("""
+            module Transitions.VerifyOnly
+
+            union DocStatus {
+              Draft
+              Done
+            }
+
+            shape Doc {
+              State: DocStatus
+
+              transitions on State {
+                verify "lifecycle" {
+                  Finish(Doc.Start) is { State: DocStatus.Done }
+                }
+              }
+
+              example Start {
+                State: DocStatus.Draft
+              }
+            }
+            """)[0]);
+
+        Assert.Contains("**Verified transitions:**", md, StringComparison.Ordinal);
+        Assert.Contains("- **lifecycle**", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_DeclaredButEmptyRationale_IsNotReportedAsAbsent()
+    {
+        // The same distinction the Status column makes. The page renders a
+        // Rationale section for this module, because the block is there; the
+        // summary saying `_no rationale_` contradicts it and states something
+        // false about the source.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("module Empty.Rationale\n\nrationale {\n}"), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal("| [`Empty.Rationale`](Empty.Rationale.md) | _empty rationale_ |", row);
+    }
+
+    [Fact]
+    public void EmitIndex_AppliesTrackerLinkSubstitution_AsThePageDoes()
+    {
+        // The page substitutes trackers in the rationale body. An index that
+        // does not renders the same text as bare prose, so one artifact links
+        // an issue and its neighbour does not.
+        var config = TrulicProjectConfig.Empty with
+        {
+            Trackers = new Dictionary<string, string> { ["ISSUE"] = "https://example.com/issues/{id}" },
+        };
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("module Tracker.Index\n\nrationale {\n  Closes ISSUE-407 for the index.\n}"),
+            false, false, moduleStatus: null, config: config);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal(
+            "| [`Tracker.Index`](Tracker.Index.md) | Closes [ISSUE-407](https://example.com/issues/407) for the index. |",
+            row);
+    }
+
+    [Fact]
+    public void EmitIndex_LongFirstSentence_RendersWholeWithNoCapAndNoEllipsis()
+    {
+        // The summary is uncapped. A committed module already renders a
+        // 400-character cell, and every property below the row-equality level
+        // survives a cap because no other fixture is long enough to hit one.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("""
+                module Long.Sentence
+
+                rationale {
+                  This module states one long reason that runs well past any
+                  plausible truncation point, so a cap or an ellipsis anywhere
+                  in the summary path renders a shorter cell than this one and
+                  fails the equality below. A second sentence the index must
+                  not carry.
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal(
+            "| [`Long.Sentence`](Long.Sentence.md) | This module states one long reason that "
+            + "runs well past any plausible truncation point, so a cap or an ellipsis anywhere "
+            + "in the summary path renders a shorter cell than this one and fails the equality "
+            + "below. |",
+            row);
+    }
+
+    [Fact]
+    public void EmitIndex_RationaleWithNoSentenceTerminator_ShowsTheWholeText()
+    {
+        // Fails towards showing more: there is no boundary to cut at, and a
+        // length cap would invent one.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("""
+                module No.Terminator
+
+                rationale {
+                  A rationale with no terminating punctuation at all
+                }
+                """), false, false);
+
+        Assert.Contains("| A rationale with no terminating punctuation at all |", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_PipeInRationale_IsEscapedRatherThanSplittingTheCell()
+    {
+        // A union written `A | B` in prose is entirely legal rationale text,
+        // and an unescaped pipe silently splits the row into extra columns —
+        // the one-line and appears-once properties both still pass.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("""
+                module Pipe.Hazard
+
+                rationale {
+                  Folds A | B into one outcome.
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal(@"| [`Pipe.Hazard`](Pipe.Hazard.md) | Folds A \| B into one outcome. |", row);
+    }
+
+    [Fact]
+    public void AuthoredBackslashesReachThePageUnchanged()
+    {
+        // The emitter escapes the pipe and nothing else. Authored prose is
+        // Markdown (#196) and a rationale body reaches the page raw, so
+        // escaping the backslash renders one the author never wrote:
+        // `\*literal\*` is the author's own escaping for two asterisks, and
+        // doubling it shows a backslash instead. Inside a code span the
+        // backslash is literal, so the same doubling changes the Trulic
+        // expression on display.
+        var md = DocumentationMarkdownEmitter.Emit(ParseModules("""
+            module Escape.Authored
+
+            error PathError {
+              Empty
+            }
+
+            pure Path(p: String): String
+              check p != "\\"
+                rejects PathError.Empty
+                because "a bare \\ is not a path, nor is \\*literal\\*"
+              verify "windows path" {
+                ("C:\\dir") == "C:\\dir"
+              }
+            {
+              return p;
+            }
+            """)[0]);
+
+        // Code spans carry the Trulic literal exactly as authored.
+        Assert.Contains(@"`""C:\\dir""`", md, StringComparison.Ordinal);
+        Assert.Contains(@"`p != ""\\""`", md, StringComparison.Ordinal);
+
+        // Prose keeps the author's own escaping rather than doubling it.
+        Assert.Contains(@"— a bare \ is not a path, nor is \*literal\*", md, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"\\*literal", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_ABackslashRunBeforeAPipe_KeepsTheRestOfTheCell()
+    {
+        // TWO backslashes then a pipe — the input that separates the two
+        // candidate rules. A rule that normalizes an already-escaped pipe
+        // first cannot tell an escaped pipe from an escaped BACKSLASH
+        // followed by a live pipe, because a backslash run is decidable only
+        // by parity. It emits `\\|`: a rendered backslash, then a delimiter
+        // that ends the cell and silently drops the rest of the sentence.
+        // Escaping unconditionally emits `\\\|`, which renders `\|`.
+        //
+        // Every other escaping case here uses ONE backslash, where both rules
+        // render identically and neither is under test.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("module Pipe.Run\n\nrationale {\n  A path like C:\\\\| and more.\n}"),
+            false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal(@"| [`Pipe.Run`](Pipe.Run.md) | A path like C:\\\| and more. |", row);
+    }
+
+    [Fact]
+    public void EmitIndex_AnAuthoredEscapedPipe_LosesTheBackslash_AKnownLimit()
+    {
+        // The cost of escaping unconditionally, asserted rather than
+        // described: an authored `\|` becomes `\\|`. GFM unescapes twice, so
+        // the row survives and the author's backslash is dropped from the
+        // rendered cell. This is the behaviour at the base of this change.
+        //
+        // Normalizing the authored escape away does not remove this — it
+        // moves it onto the backslash-run input above, where the same
+        // rendering drops the rest of the sentence. Closing it properly means
+        // escaping the run as well as the pipe, which is a rule change nobody
+        // has asked for; pinned as a limit so the next reader sees it.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules("module Pipe.Escaped\n\nrationale {\n  Folds A \\| B into one outcome.\n}"),
+            false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal(@"| [`Pipe.Escaped`](Pipe.Escaped.md) | Folds A \\| B into one outcome. |", row);
+    }
+
+    [Fact]
+    public void EmitIndex_ModuleWithAClaimAndNoOutcome_IsNotReportedAsClaimingNothing()
+    {
+        // Absent from the map means the module declares no claim. Mapped to
+        // null means it declares one and verification never answered — an
+        // emit failure, say. Rendering the second as `_no claims_` states
+        // something false about the source, which is #407 one altitude up.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules(IndexAlpha, IndexMid), false, false,
+            new Dictionary<string, string?> { ["Mid.Second"] = null });
+
+        Assert.Contains("| The second module. | _no result_ |", md, StringComparison.Ordinal);
+        Assert.Contains("| _no rationale_ | _no claims_ |", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_WithoutStatusMap_OmitsTheStatusColumnEntirely()
+    {
+        // #407 at the index altitude: a blank cell under a "Status" header
+        // reads as "verified". Under --no-verification-status there is no
+        // status to report, so there is no column.
+        var md = DocumentationMarkdownEmitter.EmitIndex(ParseModules(IndexMid), false, false, moduleStatus: null);
+
+        Assert.DoesNotContain("Status", md, StringComparison.Ordinal);
+        Assert.Contains("| Module | Summary |\n", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitIndex_WithStatusMap_RendersTheBadgeAndMarksModulesWithNoClaims()
+    {
+        var status = new Dictionary<string, string?> { ["Mid.Second"] = "refused" };
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules(IndexAlpha, IndexMid), false, false, status);
+
+        Assert.Contains("| Module | Summary | Status |\n", md, StringComparison.Ordinal);
+        Assert.Contains("| The second module. | refused |", md, StringComparison.Ordinal);
+        // Absent from the map means no claims — a statement distinct from all
+        // four outcomes, and never collapsed into "verified".
+        Assert.Contains("| _no rationale_ | _no claims_ |", md, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void EmitIndex_LinksEachDerivedViewExactlyWhenTheRunWritesIt(bool requirements, bool governance)
+    {
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules(IndexMid), requirements, governance);
+
+        Assert.Equal(requirements, md.Contains("REQUIREMENTS.md", StringComparison.Ordinal));
+        Assert.Equal(governance, md.Contains("GOVERNANCE.md", StringComparison.Ordinal));
+        // Neither written means no section at all, matching EmitRequirements
+        // returning null rather than rendering an empty page.
+        Assert.Equal(requirements || governance, md.Contains("## Derived views", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EmitIndex_MatchesGolden()
+    {
+        // What only this golden pins, over the properties above: the column
+        // padding of the header separator row, the blank line between the
+        // banner and the table, and the single trailing newline.
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules(IndexAlpha, IndexMid, IndexZed),
+            hasRequirements: true,
+            hasGovernance: true,
+            moduleStatus: new Dictionary<string, string?>
+            {
+                ["Mid.Second"] = "verified",
+                ["Zed.Third"] = "refused",
+            });
+
+        GoldenFile.AssertMatches(
+            Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "CodeGen", "Snapshots", "docs-index.md"),
+            md,
+            "Index page rendering drift — a column, marker, banner line, or row format changed.");
+    }
 }
