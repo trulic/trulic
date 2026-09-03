@@ -582,12 +582,29 @@ internal sealed class SmtExprEncoder
 
         if (SmtTypeMapping.IsTimelineName(a) || SmtTypeMapping.IsTimelineName(b))
         {
-            throw new EncoderRefusalException(
+            throw Decline(
+                op,
                 $"`{op}` compares a `{a}` with a `{b}`, and one of the two is on the "
                 + "timeline, so the names must be equal");
         }
         return a;
     }
+
+    /// <summary>The operators that ask for an ORDERING rather than a value.</summary>
+    internal static bool IsOrdering(string op) => op is "<" or "<=" or ">" or ">=";
+
+    /// <summary>
+    /// The refusal for a comparison this tier declines, typed by what the
+    /// operator ASKED for. An ordering carries its own exception so the outcome
+    /// reports <c>RefusedOperator</c>, and every exit of the ordering path uses
+    /// this — the guard, the mismatched pair, and the timeline disagreement
+    /// above — because a reason a consumer routes on cannot hold on one exit and
+    /// not the others (#908).
+    /// </summary>
+    internal static EncoderRefusalException Decline(string op, string message) =>
+        IsOrdering(op)
+            ? new EncoderOrderingRefusalException(message)
+            : new EncoderRefusalException(message);
 
     /// <summary>
     /// Trulic <c>==</c> between two encoded values, expanded to the §3.7.5
@@ -747,7 +764,7 @@ internal sealed class SmtExprEncoder
         }
         if (!SortsMeet(left, right) && (IsTierDecline(left) || IsTierDecline(right)))
         {
-            throw MismatchedSorts("an equality compares", left, right);
+            throw MismatchedSorts("==", "an equality compares", left, right);
         }
 
         return _ctx.MkEq(left, right);
@@ -819,7 +836,7 @@ internal sealed class SmtExprEncoder
         //
         if (!SortsMeet(thenBranch, elseBranch))
         {
-            throw MismatchedSorts("an `if` yields", thenBranch, elseBranch);
+            throw MismatchedSorts("==", "an `if` yields", thenBranch, elseBranch);
         }
 
         var result = _ctx.MkITE(cond, thenBranch, elseBranch);
@@ -900,9 +917,13 @@ internal sealed class SmtExprEncoder
     /// </para>
     /// <para>
     /// This says what the TIER can state, never which types the LANGUAGE
-    /// orders. `ScalarArithmeticAnalyzer` owns that rule for the governed
-    /// scalars it answers for, and TRULIC2117 refuses `Boolean`, `Uuid` and
-    /// `Bytes` orderings as errors before any obligation is built.
+    /// orders. That rule has its own owners, one per way an author writes the
+    /// operator: `ScalarArithmeticAnalyzer` reads an expression and raises
+    /// TRULIC2117, `ComparisonOperatorAnalyzer` reads a row and raises
+    /// TRULIC2055, and both ask
+    /// <see cref="Trulic.Compiler.Analysis.Binding.ExpressionTypes.ClassifyScalarArithmetic"/>.
+    /// A `Boolean`, `Uuid` or `Bytes` ordering is an error before any obligation
+    /// is built, so this guard never sees one.
     /// </para>
     /// </summary>
     internal (ArithExpr Left, ArithExpr Right) OrderableOperands(string op, Expr left, Expr right)
@@ -914,7 +935,7 @@ internal sealed class SmtExprEncoder
 
         if (!SortsMeet(left, right))
         {
-            throw MismatchedSorts($"`{op}` compares", left, right);
+            throw MismatchedSorts(op, $"`{op}` compares", left, right);
         }
 
         // `left` is the unorderable side. A pair with exactly one arithmetic
@@ -930,9 +951,16 @@ internal sealed class SmtExprEncoder
     /// author's types. Every site that would otherwise hand Z3 two incompatible
     /// sorts raises this instead, so the tier gives ONE answer rather than a
     /// solver error on one route and a refusal on another (#831).
+    /// <para>
+    /// <paramref name="op"/> types the refusal: an ordering reports
+    /// <c>RefusedOperator</c> and an equality the equality reason, so the reason
+    /// follows what the operator asked for rather than which exit answered.
+    /// </para>
     /// </summary>
-    internal EncoderRefusalException MismatchedSorts(string what, Expr a, Expr b) =>
-        new($"{what} `{DescribeSort(a)}` on one side and `{DescribeSort(b)}` on the "
+    internal EncoderRefusalException MismatchedSorts(string op, string what, Expr a, Expr b) =>
+        Decline(
+            op,
+            $"{what} `{DescribeSort(a)}` on one side and `{DescribeSort(b)}` on the "
             + "other, and this tier encodes no common sort for the two");
 
     private Expr EncodeQualifiedProjection(

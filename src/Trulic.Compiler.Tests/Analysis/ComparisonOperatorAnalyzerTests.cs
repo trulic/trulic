@@ -208,7 +208,10 @@ public class ComparisonOperatorAnalyzerTests
         var hit = Assert.Single(d);
         Assert.Equal(DiagnosticCodes.UnsupportedComparisonOperator, hit.Code);
         Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
-        Assert.Contains(type, hit.Message, System.StringComparison.Ordinal);
+        Assert.Equal(
+            $"operator `>=` is not defined on type `{type}` — it has no ordering, "
+            + "so only `==` and `!=` are allowed in a verify, proof or conjecture row",
+            hit.Message);
         Assert.True(hit.Location.Line > 0);
     }
 

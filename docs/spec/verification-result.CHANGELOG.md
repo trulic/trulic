@@ -33,12 +33,19 @@ no enum member changes, so `schemaVersion` does not move. What moves is which
 member such a row carries, and a consumer that routes on the reason reads it.
 
 - **`verificationFailureReason`** answers `RefusedOperator`, not
-  `EqualityInexpressible`, for `<`, `<=`, `>` and `>=` over a `String`, a
-  `DateTime`, a shape, an entity, a list or a map. The claim reaches no equality
-  position, and the `EqualityInexpressible` definition above is an `==` position
-  and nothing else, so the ordering case was never inside it. `RefusedOperator`
-  is the widenable "can't-yet" this is: the tier is narrow, and the claim may
-  hold.
+  `EqualityInexpressible`, for every `<`, `<=`, `>` and `>=` the tier declines:
+  over a sort it cannot order (a `String`, a `DateTime`, a shape, an entity, a
+  list or a map), over a pair with no common sort, and over two timeline names
+  that disagree. The claim reaches no equality position, and the
+  `EqualityInexpressible` definition above is written for one, so the ordering
+  case was never inside it. `RefusedOperator` is the widenable "can't-yet" this
+  is: the tier is narrow, and the claim may hold.
+
+  The rule keys on what the OPERATOR asked for, so it does not run the other
+  way. `EqualityInexpressible` still answers for a decline that is neither an
+  ordering nor an `==` — `DateTime` arithmetic is the one a consumer meets
+  first. Narrowing that member to the equality position alone is a separate
+  change and this entry does not make it.
 
 ### 2026-07 — Entity identity projection in the SMT tier (#367)
 

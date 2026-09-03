@@ -307,10 +307,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   entity, a list and a map. Such a proof reported `Unverified` and took the
   build down; it now reports `Refused` and warns. That is a severity the author
   can configure and a reason that is true, in place of an error whose message
-  named no type. The reason is `RefusedOperator` — the widenable "can't-yet" —
-  and never `EqualityInexpressible`, whose contract in
-  `docs/spec/verification-result.CHANGELOG.md` is an `==` position and nothing
-  else. `DateTime` ordering moves to that reason with them; its verdict, its
+  named no type.
+
+  **The reason is `RefusedOperator` on every exit of the ordering path** — the
+  sort the tier cannot order, the pair with no common sort, and the two timeline
+  names that disagree. `EqualityInexpressible` is written for an equality
+  position, and an ordering reaches none. The rule keys on what the OPERATOR
+  asked for, so it does not run the other way: a decline that is neither an
+  ordering nor an `==`, such as `DateTime` arithmetic, keeps the reason it had.
+  `DateTime` ORDERING moves to `RefusedOperator` with the rest; its verdict, its
   severity and its message are unchanged.
 
 - **An `Option` arm's payload binding resolves** (#725). `Some(x)` parses to its

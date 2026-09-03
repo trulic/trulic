@@ -167,11 +167,17 @@ public class UnorderableSortRefusalTests : IDisposable
 
         if (row.Answer == Answer.RejectedByAnalysis)
         {
+            // The code is keyed on the ROUTE, which is what §6.9.2 tells a
+            // reader: TRULIC2117 answers an ordering written as an expression
+            // and TRULIC2055 one written as a row. Accepting either code on
+            // either route would leave that sentence with nothing to fail it.
+            var expected = route == Route.RowExpectation
+                ? DiagnosticCodes.UnsupportedComparisonOperator
+                : DiagnosticCodes.UndefinedScalarArithmetic;
+
             Assert.Contains(
                 run.Diagnostics,
-                d => d.Severity == DiagnosticSeverity.Error
-                    && (d.Code == DiagnosticCodes.UndefinedScalarArithmetic
-                        || d.Code == DiagnosticCodes.UnsupportedComparisonOperator));
+                d => d.Severity == DiagnosticSeverity.Error && d.Code == expected);
             Assert.Empty(run.Results);
             return;
         }
@@ -255,6 +261,83 @@ public class UnorderableSortRefusalTests : IDisposable
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Contains("`String`", result.Message!, StringComparison.Ordinal);
         Assert.Contains("`Integer`", result.Message!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// EVERY exit the ordering path can refuse through carries the reason an
+    /// ordering means. The <c>RefusedOperator</c> contract says an ordering
+    /// never answers with the equality reason, and an absolute is only worth
+    /// writing down if every exit holds it.
+    /// <para>
+    /// The path has three, and one of them was moved while two kept the equality
+    /// reason: the sort this tier cannot order, the pair whose sorts do not meet
+    /// (<c>MismatchedSorts</c>), and the pair whose timeline names disagree
+    /// (<c>SharedBaseType</c>, which every row operator runs before the guard).
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("an unorderable sort", "(v) >= v")]
+    [InlineData("sorts that do not meet", "(v) >= 5")]
+    public void EveryOrderingRefusal_CarriesTheOrderingReason(string exit, string row)
+    {
+        Assert.NotEmpty(exit);
+        var run = Run($$"""
+            module Test.Ordering
+
+            pure Keep(v: String): String
+              verify "keeps its input" {
+                ("a") == "a"
+              }
+              proof "ordering" forall (v: String) {
+                {{row}}
+              }
+            {
+              return v;
+            }
+            """);
+
+        AssertAnalysisClean(run);
+
+        var result = Single(run, "ordering");
+        Assert.Equal(VerificationState.Refused, result.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
+    }
+
+    /// <summary>
+    /// The third exit: two timeline names that disagree. `SharedBaseType` runs
+    /// on every row operator BEFORE the ordering guard, so this refusal never
+    /// reaches <c>OrderableOperands</c> and kept the equality reason while the
+    /// guard's own exit moved.
+    /// <para>
+    /// The disagreement needs two BINDINGS. A literal cannot express it: a text
+    /// that is not an `Instant` is TRULIC2105 at analysis, so the claim would
+    /// never reach the tier — the fixture states the case only with a real
+    /// operand on each side.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AnOrderingWhoseTimelineNamesDisagree_CarriesTheOrderingReason()
+    {
+        var run = Run("""
+            module Test.RowTimeline
+
+            pure Echo(n: Integer, q: Instant): Integer
+              verify "echo" {
+                (5, "2026-01-01T00:00:00Z") == 5
+              }
+              proof "ordering" forall (n: Integer, q: Instant) where n >= 3155378975999999999 {
+                (n, q) >= q
+              }
+            {
+              return n;
+            }
+            """);
+
+        AssertAnalysisClean(run);
+
+        var result = Single(run, "ordering");
+        Assert.Equal(VerificationState.Refused, result.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
     }
 
     /// <summary>

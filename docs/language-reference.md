@@ -4571,7 +4571,7 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 
 The refusal says what the TIER can state, not which types the language orders. A `String` ordering is a legal program (§3.1.2) this tier cannot express. A `Boolean`, a `Uuid` and a `Bytes` carry no ordering in the language at all, and the language rejects such a program before any obligation exists. The rejection reads the same table on either route: TRULIC2117 for an ordering written as an expression, and TRULIC2055 for one written as a `verify`, `proof` or `conjecture` row. So the shape you write a claim in never changes whether the language accepts it.
 
-The two rules divide by who owns the answer. Where the language settles the ordering, it answers, and the answer is an error. Where the language settles nothing — a shape, an entity, a list, a map — no rule fires, and the tier's refusal is the only report the author gets.
+The two rules divide by who owns the answer, in three cases and not two. Where the language REFUSES the ordering — a `Boolean`, a `Uuid`, a `Bytes` — it answers, and the answer is an error. Where the language GRANTS the ordering and the tier cannot state it — a `String`, an alias over one, a `DateTime` — the program is legal and the refusal is the tier's alone. Where the language settles nothing — a shape, an entity, a list, a map — no rule fires, and the tier's refusal is again the only report the author gets. Only the first case fails the build.
 
 ### 6.9.3 Four-state outcome
 

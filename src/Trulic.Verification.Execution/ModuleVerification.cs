@@ -97,11 +97,16 @@ public enum VerificationFailureReason
     /// operands it was given, so the outcome is <c>Refused</c> carrying this
     /// reason. A widenable "can't-yet": the claim may be true and the encoder is
     /// what is narrow. Covers a non-exact <c>Decimal</c> operation, a construct
-    /// the translator has no case for, and an ORDERING over a sort this tier
-    /// cannot order — a <c>String</c>, a <c>DateTime</c>, a shape, an entity, a
-    /// list or a map (#908). An ordering carries THIS reason and never
-    /// <see cref="EqualityInexpressible"/>, which names an <c>==</c> position
-    /// and nothing else.
+    /// the translator has no case for, and an ORDERING the tier cannot state —
+    /// over a sort it cannot order (a <c>String</c>, a <c>DateTime</c>, a shape,
+    /// an entity, a list or a map), over a pair with no common sort, or over two
+    /// timeline names that disagree (#908).
+    /// <para>
+    /// EVERY ordering carries this reason, on every exit of that path. The rule
+    /// is about what the OPERATOR asked for, so the converse does not follow:
+    /// <see cref="EqualityInexpressible"/> still answers for a decline that is
+    /// neither an ordering nor an <c>==</c>, such as <c>DateTime</c> arithmetic.
+    /// </para>
     /// </summary>
     RefusedOperator,
     CallDepthExceeded,

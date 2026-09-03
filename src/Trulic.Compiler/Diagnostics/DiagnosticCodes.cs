@@ -428,15 +428,26 @@ public static class DiagnosticCodes
     public const string IntegerCheckOutOfRange = "TRULIC2054";
 
     /// <summary>
-    /// A <c>verify</c> / <c>conjecture</c> row uses an ordering operator
-    /// (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>, <c>&gt;=</c>) to compare against
-    /// the result of a function whose success type has no defined ordering —
-    /// today <c>Bytes</c> (and aliases over it), an opaque byte blob whose only
-    /// meaningful comparisons are structural <c>==</c>/<c>!=</c> (#404). The
-    /// manifest emitter cannot lower such a row, so it is rejected here with the
-    /// type, operator, and source location rather than crashing codegen with an
-    /// <c>InvalidOperationException</c>. This makes the emitter's defensive
-    /// <c>throw</c> unreachable.
+    /// A <c>verify</c>, <c>proof</c> or <c>conjecture</c> row uses an ordering
+    /// operator (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>, <c>&gt;=</c>) to
+    /// compare against the result of a function whose success type carries no
+    /// ordering (#404, #908) — a <c>Bytes</c>, a <c>Boolean</c>, a <c>Uuid</c>,
+    /// and every other governed scalar the table in
+    /// <c>ExpressionTypes.ClassifyScalarArithmetic</c> refuses the operator
+    /// over, aliases included. The rule reads that table rather than a list of
+    /// its own, so this code and TRULIC2117 cannot disagree about a type: they
+    /// answer the same question for the two ways an author writes the operator,
+    /// a row here and an expression there.
+    /// <para>
+    /// A <c>verify</c> row reaches the manifest emitter, which cannot lower an
+    /// ordering over such a type; rejecting here replaces an
+    /// <c>InvalidOperationException</c> in codegen with the type, the operator
+    /// and a location, and makes the emitter's defensive <c>throw</c>
+    /// unreachable. A <c>proof</c> row is never emitted and reaches no emitter,
+    /// so for that block kind this rule is the whole answer: without it the
+    /// claim reaches the SMT tier, which refuses it as a warning for a reason
+    /// about the TIER rather than about the language (§6.9.2).
+    /// </para>
     /// </summary>
     public const string UnsupportedComparisonOperator = "TRULIC2055";
 
