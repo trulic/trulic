@@ -290,6 +290,10 @@ public class ComparisonOperatorAnalyzerTests
     // and it was the shape no cell had: every `Bytes` cell wrote
     // `Bytes.FromHex("…")`, which types because it is a call (#404, #908).
     [InlineData("Bytes", "Bytes.FromHex(\"00ff\")", "Bytes.Empty")]
+    // A `Uuid` value spelling. `Uuid.Empty` typed to nothing and the pair went
+    // unread, so this ordering COMPILED into the host's `Guid` order — an order
+    // the language never defined — and the tier reported it `Verified`.
+    [InlineData("Uuid", "Uuid.Empty", "Uuid.Empty")]
     public void ARowAndItsWhereTwin_ReportTheSameDiagnostics(
         string type, string literal, string expected)
     {
@@ -313,6 +317,7 @@ public class ComparisonOperatorAnalyzerTests
     [InlineData("Integer", "1", "5", null)]
     [InlineData("Integer", "1", "n", null)]
     [InlineData("Bytes", "Bytes.FromHex(\"00ff\")", "Bytes.Empty", "TRULIC2117")]
+    [InlineData("Uuid", "Uuid.Empty", "Uuid.Empty", "TRULIC2117")]
     public void ARowReportsTheCodeItsOwnerRaises(
         string type, string literal, string expected, string? code)
     {
@@ -362,6 +367,54 @@ public class ComparisonOperatorAnalyzerTests
         Assert.Equal(
             where.Select(d => (d.Code, d.Message, d.Severity)).ToList(),
             row.Select(d => (d.Code, d.Message, d.Severity)).ToList());
+    }
+
+    /// <summary>
+    /// A comparand the binder cannot type at all. The pair rule needs both
+    /// operands, and that is right for a question about a pair — but an
+    /// ORDERING over a name that carries none is refused against every partner,
+    /// so an untyped one withholds nothing (#908).
+    /// <para>
+    /// A <c>rejects</c>-bearing callee is the case that got through: its call is
+    /// Result-shaped at a handling <c>match</c>, so the binder declines to type
+    /// it, and the row reached the emitter's own refusal — the throw whose
+    /// comment calls itself unreachable. An <c>extern</c> callee declines for
+    /// the same reason, and it is what #404 was filed for.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("Bytes", "Bytes.Empty", "TRULIC2117")]
+    [InlineData("Uuid", "Uuid.Empty", "TRULIC2117")]
+    [InlineData("CalendarDuration", "CalendarDuration.Months(1)", "TRULIC2107")]
+    public void AnOrderingOverAnUnorderableName_IsRefusedWhateverTheOtherSideIs(
+        string type, string literal, string code)
+    {
+        // `Undecodable` rejects, so its call is Result-shaped at a handling
+        // `match` and the binder declines it. The left operand still types.
+        var row = Diagnose($$"""
+            module T
+
+            error DecodeError { Bad }
+
+            pure Undecodable(hex: String): {{type}}
+              rejects DecodeError
+              verify "decodes" {
+                ("00ff") == {{literal}}
+              }
+            {
+              return {{literal}};
+            }
+
+            pure Keep(v: {{type}}): {{type}}
+              verify "ordering" {
+                ({{literal}}) >= Undecodable("00ff")
+              }
+            {
+              return v;
+            }
+            """);
+
+        Assert.Contains(row, d => d.Code == code && d.Severity == DiagnosticSeverity.Error);
     }
 
     private static string Row(string type, string expected) =>

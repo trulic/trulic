@@ -307,12 +307,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   comparand is a parameter the `forall` does not quantify reads as its `where`
   twin reads: a `proof` sees its function's parameters.
 
-  **The binder types `Bytes.Empty`.** It is a total compile-time constructor
-  written as a VALUE, so it parses as a bare qualified name and the
-  intrinsic-call table never saw it. Nothing typed it, so every rule that reads
-  an operand PAIR declined a comparison against it, on either spelling, and the
-  emitter's own refusal — the throw whose comment calls itself unreachable — was
-  the only answer left. A row and its `where` twin therefore report the
+  **The binder types a total compile-time constructor written as a VALUE.**
+  `Bytes.Empty` and `Uuid.Empty` parse as bare qualified names, so the
+  intrinsic-CALL table never saw them, and nothing typed them. Every rule that
+  reads an operand PAIR then declined a comparison against one, on either
+  spelling: a `Bytes` ordering reached the emitter's own refusal — the throw
+  whose comment calls itself unreachable — and a `Uuid` ordering reached the
+  host and COMPILED, into `Guid`'s order, which this language never defined, and
+  the proof tier reported it `Verified`. The emitter publishes the value table
+  beside the call table it already published for the binder, so the type read
+  and the value built come from one list.
+
+  **An ordering over a name that carries none is refused whatever the other side
+  is.** The pair rule needs both operands determined, which is right for a
+  question about a PAIR. This one is not: a name the tables refuse every
+  ordering over refuses it against every partner, so a partner the binder
+  declines to type — a `rejects`-bearing or `extern` callee, whose call is
+  Result-shaped at a handling `match` — withholds nothing. Waiting for it let
+  `(Bytes.Empty) >= Decode("00ff")` past `compile check` and into that same
+  emitter throw. A row and its `where` twin therefore report the
   same code and the same message: **TRULIC2117** over a governed scalar pair,
   **TRULIC2107** over a temporal one. `CalendarDuration >= CalendarDuration` is
   an error on both, and so is `s >= 5` over a `String`, whichever way it is
@@ -353,8 +366,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reads the operator, and `>=` and `==` report such a row identically. The rule keys on what the OPERATOR
   asked for, so it does not run the other way: a decline that is neither an
   ordering nor an `==`, such as `DateTime` arithmetic, keeps the reason it had.
-  `DateTime` ORDERING moves to `RefusedOperator` with the rest; its verdict, its
-  severity and its message are unchanged.
+  `DateTime` ORDERING moves to `RefusedOperator` with the rest; its verdict and
+  its severity are unchanged. Its message moves with every other type's: the
+  tier said a type "carries no ordering", which reads as a claim about the
+  LANGUAGE over a `String`, whose ordering §3.1.2 grants. It says what the TIER
+  cannot state.
 
 - **Text ordering has one implementation, and no machine's locale changes it**
   (#906, #907). A `verify` row's `<`, `<=`, `>` and `>=` lowered to

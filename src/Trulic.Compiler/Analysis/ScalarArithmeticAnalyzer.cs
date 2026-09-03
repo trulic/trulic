@@ -102,7 +102,49 @@ public static class ScalarArithmeticAnalyzer
         // Strings, not a mixup of two types the author never wrote.
         var (left, right) = ExpressionTypes.OperandBaseTypes(node, scope, analysis);
         Check(node.Operator, left, right, node.Location, diagnostics);
+        CheckUnorderableSide(node.Operator, left, right, node.Location, diagnostics);
     }
+
+    /// <summary>
+    /// An ORDERING over a name that carries none is refused whatever the other
+    /// side is — including a side nothing types.
+    /// <para>
+    /// The pair rule needs both operands determined, and that is right for a
+    /// question about a PAIR: whether two names combine depends on both. This
+    /// one does not. A name the table refuses every ordering over refuses it
+    /// against every partner, so an untyped partner withholds nothing. Waiting
+    /// for it let `(Bytes.Empty) &gt;= Decode("00ff")` past a
+    /// <c>rejects</c>-bearing callee the binder declines to type, and the
+    /// emitter's own refusal — the throw its comment calls unreachable — was
+    /// the only answer left (#404, #908).
+    /// </para>
+    /// <para>
+    /// Read off the table rather than listed: a name is unorderable exactly
+    /// when the table refuses the operator over it and itself. Orderings only
+    /// ever hold between one name and itself or between two numbers, so a name
+    /// that fails against itself fails against everything.
+    /// </para>
+    /// </summary>
+    private static void CheckUnorderableSide(
+        string op, string? left, string? right, SourceLocation location,
+        List<Diagnostic> diagnostics)
+    {
+        if (!Orderings.Contains(op)) return;
+        if (left is not null && right is not null) return;
+
+        var known = left ?? right;
+        if (known is null) return;
+        if (ExpressionTypes.ClassifyScalarArithmetic(op, known, known)
+            is not { Governed: true, Result: null })
+        {
+            return;
+        }
+
+        diagnostics.Add(Refuse($"`{op}` over a `{known}`", Remedy(op, known, known), location));
+    }
+
+    private static readonly HashSet<string> Orderings =
+        new(System.StringComparer.Ordinal) { "<", "<=", ">", ">=" };
 
     private static void CheckRoundedDivision(
         RoundedDivisionExpr node,

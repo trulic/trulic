@@ -118,10 +118,37 @@ public static class TemporalArithmeticAnalyzer
         var (left, right) = ExpressionTypes.OperandBaseTypes(node, scope, analysis);
         var fit = ExpressionTypes.ClassifyTemporalArithmetic(node.Operator, left, right);
         if (!fit.IsTemporal || fit.Result is not null)
+        {
+            CheckUnorderableSide(node.Operator, left, right, node.Location, diagnostics);
             return;
+        }
 
         diagnostics.Add(Refuse(
             $"`{left} {node.Operator} {right}`", Remedy(node.Operator, left!, right!), node.Location));
+    }
+
+    /// <summary>
+    /// The temporal half of <c>ScalarArithmeticAnalyzer.CheckUnorderableSide</c>:
+    /// an ORDERING over a temporal name that carries none — a
+    /// <c>CalendarDuration</c>, whose months are no count of ticks — is refused
+    /// whatever the other side is, including a side nothing types (#908).
+    /// </summary>
+    private static void CheckUnorderableSide(
+        string op, string? left, string? right, SourceLocation location,
+        List<Diagnostic> diagnostics)
+    {
+        if (op is not ("<" or "<=" or ">" or ">=")) return;
+        if (left is not null && right is not null) return;
+
+        var known = left ?? right;
+        if (known is null) return;
+        if (ExpressionTypes.ClassifyTemporalArithmetic(op, known, known)
+            is not { IsTemporal: true, Result: null })
+        {
+            return;
+        }
+
+        diagnostics.Add(Refuse($"`{op}` over a `{known}`", Remedy(op, known, known), location));
     }
 
     private static void CheckNegation(
