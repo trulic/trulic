@@ -13,9 +13,16 @@ namespace Trulic.Benchmarks;
 /// measurement three times.</para>
 ///
 /// <para>The inputs are FIELDS assigned in <c>[GlobalSetup]</c>, not
-/// constants. Two <c>const string</c> operands let the JIT fold the comparison
-/// away, which reports as a time near zero rather than as the cost of the
-/// call.</para>
+/// constants: two <c>const string</c> operands let the JIT fold the comparison
+/// away entirely.</para>
+///
+/// <para>Neither row is a baseline, because the host's answer on this pair is
+/// below the measurement floor — the two strings differ at their first unit,
+/// so <c>string.CompareOrdinal</c> returns on a length-and-first-unit check
+/// and measures under one clock cycle. A ratio against that is noise. What
+/// this class reports is the ABSOLUTE cost of the surrogate path, which is a
+/// few nanoseconds; the price of the unit change is
+/// <see cref="TextOrderingBenchmarks"/>, where both sides do real work.</para>
 /// </summary>
 [MemoryDiagnoser]
 [ShortRunJob]
@@ -31,7 +38,7 @@ public class AstralTextOrderingBenchmarks
         _bmpTailRight = "￿";
     }
 
-    [Benchmark(Baseline = true)]
+    [Benchmark]
     public int CompareOrdinal_AstralAgainstTheBmpTail() =>
         string.CompareOrdinal(_astralLeft, _bmpTailRight);
 
