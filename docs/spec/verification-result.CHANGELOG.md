@@ -33,13 +33,21 @@ no enum member changes, so `schemaVersion` does not move. What moves is which
 member such a row carries, and a consumer that routes on the reason reads it.
 
 - **`verificationFailureReason`** answers `RefusedOperator`, not
-  `EqualityInexpressible`, for every `<`, `<=`, `>` and `>=` the tier declines:
-  over a sort it cannot order (a `String`, a `DateTime`, a shape, an entity, a
-  list or a map), over a pair with no common sort, and over two timeline names
-  that disagree. The claim reaches no equality position, and the
-  `EqualityInexpressible` definition above is written for one, so the ordering
-  case was never inside it. `RefusedOperator` is the widenable "can't-yet" this
-  is: the tier is narrow, and the claim may hold.
+  `EqualityInexpressible`, where the tier declines the COMPARISON `<`, `<=`, `>`
+  or `>=`: over a sort it cannot order (a `String`, a `DateTime`, a shape, an
+  entity, a list or a map), over a pair with no common sort, and over two
+  timeline names that disagree. Those are the three exits of the ordering path.
+  The claim reaches no equality position, and the `EqualityInexpressible`
+  definition above is written for one, so the ordering case was never inside it.
+  `RefusedOperator` is the widenable "can't-yet" this is: the tier is narrow,
+  and the claim may hold.
+
+  **A refused OPERAND is a different answer, and a consumer routing on the
+  reason has to expect it.** The encoder encodes both operands before it reads
+  the operator, so an operand it cannot state — a string literal naming no
+  whole number is the common one — refuses first and keeps
+  `EqualityInexpressible`. `>=` and `==` report such a row identically, which is
+  the test of whose fault it is.
 
   The rule keys on what the OPERATOR asked for, so it does not run the other
   way. `EqualityInexpressible` still answers for a decline that is neither an

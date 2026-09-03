@@ -304,6 +304,52 @@ public class UnorderableSortRefusalTests : IDisposable
     }
 
     /// <summary>
+    /// The boundary of the rule above, stated so it cannot be mistaken for a
+    /// fourth exit. An OPERAND this encoder cannot state refuses while the
+    /// operand is being encoded, before any operator is looked at, and it keeps
+    /// its own reason.
+    /// <para>
+    /// The property is that the two operators AGREE. `>=` and `==` over the same
+    /// refused literal report the same verdict, the same reason and the same
+    /// message, because the fault is the literal and neither operator is
+    /// mentioned in it. That is what makes it an operand refusal rather than an
+    /// ordering one, and it is why typing this by the enclosing operator would
+    /// be wrong: it would give one fault two reasons.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AnOperandRefusal_IsNotAnOrderingRefusal_AndBothOperatorsAgree()
+    {
+        static string Module(string op) => $$"""
+            module Test.Operand
+
+            pure Keep(v: String): String
+              verify "keeps its input" {
+                ("a") == "a"
+              }
+              proof "ordering" forall (v: String) {
+                (v) {{op}} "b"
+              }
+            {
+              return v;
+            }
+            """;
+
+        var ordering = Single(Run(Module(">=")), "ordering");
+        var equality = Single(Run(Module("==")), "ordering");
+
+        Assert.Equal(VerificationState.Refused, ordering.State);
+        Assert.Equal(equality.State, ordering.State);
+        Assert.Equal(equality.Reason, ordering.Reason);
+        Assert.Equal(equality.Message, ordering.Message);
+
+        // Named, so the boundary is stated and not merely equal on both sides:
+        // the literal's own refusal reason, never the ordering one.
+        Assert.Equal(VerificationFailureReason.EqualityInexpressible, ordering.Reason);
+        Assert.DoesNotContain("ordering", ordering.Message!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The third exit: two timeline names that disagree. `SharedBaseType` runs
     /// on every row operator BEFORE the ordering guard, so this refusal never
     /// reaches <c>OrderableOperands</c> and kept the equality reason while the

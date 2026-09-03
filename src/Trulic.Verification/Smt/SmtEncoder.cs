@@ -181,9 +181,9 @@ internal sealed class SmtEncoder : IDisposable
         }
         catch (EncoderOrderingRefusalException ex)
         {
-            // An ordering over a sort this tier cannot order (#908). A widenable
-            // can't-yet, so it carries `RefusedOperator`; the claim reaches no
-            // `==`, which is the only position `EqualityInexpressible` names.
+            // A comparison this tier declines (#908). A widenable can't-yet, so
+            // it carries `RefusedOperator`; the claim reaches no equality
+            // position, which is what `EqualityInexpressible` is written for.
             return new DischargeResult(DischargeStatus.Refused, ex.Message,
                 VerificationFailureReason.RefusedOperator);
         }
@@ -1449,10 +1449,11 @@ internal class EncoderRefusalException : EncoderUnknownException
 /// <summary>
 /// An ORDERING this tier cannot state (#908). Separate from its base so the
 /// refusal carries <c>RefusedOperator</c> — a widenable can't-yet — rather than
-/// <c>EqualityInexpressible</c>, whose contract in
-/// <c>docs/spec/verification-result.CHANGELOG.md</c> is an <c>==</c> position
-/// and nothing else. Discriminating by exception TYPE leaves every sibling
-/// refusal, <c>DateTime</c> arithmetic included, on the reason it already had.
+/// <c>EqualityInexpressible</c>, which
+/// <c>docs/spec/verification-result.CHANGELOG.md</c> writes for an equality
+/// position. Discriminating by exception TYPE leaves every sibling refusal on
+/// the reason it already had: <c>DateTime</c> arithmetic, and every OPERAND the
+/// encoder cannot state, which refuses before any operator is read.
 /// </summary>
 internal sealed class EncoderOrderingRefusalException : EncoderRefusalException
 {

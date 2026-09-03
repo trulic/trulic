@@ -764,7 +764,7 @@ internal sealed class SmtExprEncoder
         }
         if (!SortsMeet(left, right) && (IsTierDecline(left) || IsTierDecline(right)))
         {
-            throw MismatchedSorts("==", "an equality compares", left, right);
+            throw MismatchedSorts("an equality compares", left, right);
         }
 
         return _ctx.MkEq(left, right);
@@ -836,7 +836,7 @@ internal sealed class SmtExprEncoder
         //
         if (!SortsMeet(thenBranch, elseBranch))
         {
-            throw MismatchedSorts("==", "an `if` yields", thenBranch, elseBranch);
+            throw MismatchedSorts("an `if` yields", thenBranch, elseBranch);
         }
 
         var result = _ctx.MkITE(cond, thenBranch, elseBranch);
@@ -935,12 +935,12 @@ internal sealed class SmtExprEncoder
 
         if (!SortsMeet(left, right))
         {
-            throw MismatchedSorts(op, $"`{op}` compares", left, right);
+            throw MismatchedOrderingSorts(op, left, right);
         }
 
-        // `left` is the unorderable side. A pair with exactly one arithmetic
-        // side fails `SortsMeet` and left above, so neither side is arithmetic
-        // here.
+        // Both sides are unorderable, and `left` names them. A pair with exactly
+        // one arithmetic side fails `SortsMeet` and left as a mismatch above, so
+        // reaching here means the two share one sort that carries no ordering.
         throw new EncoderOrderingRefusalException(
             $"`{DescribeSort(left)}` carries no ordering in this "
             + $"tier, so `{op}` over it cannot be stated");
@@ -952,16 +952,25 @@ internal sealed class SmtExprEncoder
     /// sorts raises this instead, so the tier gives ONE answer rather than a
     /// solver error on one route and a refusal on another (#831).
     /// <para>
-    /// <paramref name="op"/> types the refusal: an ordering reports
-    /// <c>RefusedOperator</c> and an equality the equality reason, so the reason
-    /// follows what the operator asked for rather than which exit answered.
+    /// This overload is for a site with NO operator to speak of — an <c>if</c>
+    /// whose branches disagree, and the equality expansion — so it reports the
+    /// base reason. <see cref="MismatchedOrderingSorts"/> is the ordering site's
+    /// own entry, rather than a sentinel operator passed to this one.
     /// </para>
     /// </summary>
-    internal EncoderRefusalException MismatchedSorts(string op, string what, Expr a, Expr b) =>
-        Decline(
-            op,
-            $"{what} `{DescribeSort(a)}` on one side and `{DescribeSort(b)}` on the "
-            + "other, and this tier encodes no common sort for the two");
+    internal EncoderRefusalException MismatchedSorts(string what, Expr a, Expr b) =>
+        new(MismatchedSortsMessage(what, a, b));
+
+    /// <summary>
+    /// <see cref="MismatchedSorts"/> for an ORDERING, so the refusal carries
+    /// <c>RefusedOperator</c> like the ordering path's other two exits (#908).
+    /// </summary>
+    internal EncoderOrderingRefusalException MismatchedOrderingSorts(string op, Expr a, Expr b) =>
+        new(MismatchedSortsMessage($"`{op}` compares", a, b));
+
+    private string MismatchedSortsMessage(string what, Expr a, Expr b) =>
+        $"{what} `{DescribeSort(a)}` on one side and `{DescribeSort(b)}` on the "
+        + "other, and this tier encodes no common sort for the two";
 
     private Expr EncodeQualifiedProjection(
         QualifiedIdentifierExpr qualified, IReadOnlyDictionary<string, Expr> env)

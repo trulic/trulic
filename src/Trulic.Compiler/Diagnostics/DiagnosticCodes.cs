@@ -432,12 +432,13 @@ public static class DiagnosticCodes
     /// operator (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>, <c>&gt;=</c>) to
     /// compare against the result of a function whose success type carries no
     /// ordering (#404, #908) — a <c>Bytes</c>, a <c>Boolean</c>, a <c>Uuid</c>,
-    /// and every other governed scalar the table in
-    /// <c>ExpressionTypes.ClassifyScalarArithmetic</c> refuses the operator
-    /// over, aliases included. The rule reads that table rather than a list of
-    /// its own, so this code and TRULIC2117 cannot disagree about a type: they
-    /// answer the same question for the two ways an author writes the operator,
-    /// a row here and an expression there.
+    /// and every other governed scalar the tables in
+    /// <see cref="Analysis.Binding.ExpressionTypes.ClassifyScalarArithmetic"/>
+    /// and <see cref="Analysis.Binding.ExpressionTypes.ClassifyTemporalArithmetic"/>
+    /// refuse the operator over, aliases included. The rule reads those tables
+    /// rather than a list of its own, so this code, TRULIC2117 and TRULIC2107
+    /// cannot disagree about a type: they answer one question for the two ways
+    /// an author writes the operator, a row here and an expression there.
     /// <para>
     /// A <c>verify</c> row reaches the manifest emitter, which cannot lower an
     /// ordering over such a type; rejecting here replaces an

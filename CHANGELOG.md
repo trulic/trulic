@@ -312,7 +312,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **The reason is `RefusedOperator` on every exit of the ordering path** — the
   sort the tier cannot order, the pair with no common sort, and the two timeline
   names that disagree. `EqualityInexpressible` is written for an equality
-  position, and an ordering reaches none. The rule keys on what the OPERATOR
+  position, and an ordering reaches none. A refused OPERAND is a different
+  answer and keeps its own reason: the encoder encodes both operands before it
+  reads the operator, and `>=` and `==` report such a row identically. The rule keys on what the OPERATOR
   asked for, so it does not run the other way: a decline that is neither an
   ordering nor an `==`, such as `DateTime` arithmetic, keeps the reason it had.
   `DateTime` ORDERING moves to `RefusedOperator` with the rest; its verdict, its

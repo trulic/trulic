@@ -199,10 +199,10 @@ public static class ModuleVcGenerator
 
     /// <summary>
     /// Why a claim-family discharge refused, from the exception that stopped
-    /// it. An <see cref="EncoderRefusalException"/> is a deliberate decline at
-    /// an equality position whose declared semantics the encoder cannot express
-    /// (#367); everything else the encoder could not translate keeps the
-    /// widenable operator refusal. Both are <c>Refused</c> — this only decides
+    /// it. An <see cref="EncoderRefusalException"/> is a deliberate decline the
+    /// encoder cannot express — an equality position's declared semantics
+    /// (#367), an operand it cannot state, a tier boundary; everything else the
+    /// encoder could not translate keeps the widenable operator refusal. Both are <c>Refused</c> — this only decides
     /// which reason the row carries, so the outcome names its own cause.
     /// <para>
     /// An ordering the tier cannot state is the widenable case, not the equality

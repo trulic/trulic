@@ -102,10 +102,19 @@ public enum VerificationFailureReason
     /// an entity, a list or a map), over a pair with no common sort, or over two
     /// timeline names that disagree (#908).
     /// <para>
-    /// EVERY ordering carries this reason, on every exit of that path. The rule
-    /// is about what the OPERATOR asked for, so the converse does not follow:
-    /// <see cref="EqualityInexpressible"/> still answers for a decline that is
-    /// neither an ordering nor an <c>==</c>, such as <c>DateTime</c> arithmetic.
+    /// Every decline OF THE COMPARISON carries this reason — all three exits of
+    /// the ordering path. It is not a claim about every proof whose operator is
+    /// an ordering: an OPERAND this encoder cannot state refuses while that
+    /// operand is encoded, before any operator is read, and keeps its own
+    /// reason. A refused string literal is the one a reader meets first, and
+    /// <c>&gt;=</c> and <c>==</c> report it identically, which is what makes it
+    /// the operand's fault rather than the operator's.
+    /// </para>
+    /// <para>
+    /// The rule is about what the OPERATOR asked for, so the converse does not
+    /// follow either: <see cref="EqualityInexpressible"/> still answers for a
+    /// decline that is neither an ordering nor an <c>==</c>, such as
+    /// <c>DateTime</c> arithmetic.
     /// </para>
     /// </summary>
     RefusedOperator,

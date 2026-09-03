@@ -239,6 +239,41 @@ public class ComparisonOperatorAnalyzerTests
     }
 
     /// <summary>
+    /// The language answers an ordering from TWO tables, and a row must ask
+    /// both. `ClassifyScalarArithmetic` declines every temporal name so that one
+    /// fault keeps one cause, so a rule that asks it alone is silent on a
+    /// `CalendarDuration` — which carries no operator at all, a month being no
+    /// count of ticks (#798).
+    /// <para>
+    /// `TemporalArithmeticAnalyzer` owns this for an expression and cannot read
+    /// a row, so before this the same claim was an error written as a `where`
+    /// clause and a tier warning written as a row.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("CalendarDuration")]
+    [InlineData("Zone")]
+    public void Flags_OrderingOperator_OnATemporalNameThatCarriesNoOrdering(string type)
+    {
+        var d = Analyze($$"""
+            module T
+
+            pure Keep(v: {{type}}): {{type}}
+              proof "ordering" forall (v: {{type}}) {
+                (v) >= v
+              }
+            {
+              return v;
+            }
+            """);
+
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.UnsupportedComparisonOperator, hit.Code);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Contains(type, hit.Message, System.StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Silence corpus. Each of these orders in this language or belongs to
     /// another rule, so this one must stay quiet on all of them.
     /// <para>
@@ -255,6 +290,9 @@ public class ComparisonOperatorAnalyzerTests
     [InlineData("Decimal", "1.5", "")]
     [InlineData("DateTime", "\"2026-01-01T09:30\"", "")]
     [InlineData("Instant", "\"2026-01-01T00:00:00Z\"", "")]
+    [InlineData("Date", "\"2026-01-01\"", "")]
+    [InlineData("Time", "\"09:30\"", "")]
+    [InlineData("Duration", "\"PT1H\"", "")]
     [InlineData("Box", "Box { N: 1 }", "shape Box { N: Integer }")]
     public void Allows_OrderingOperator_WhereThisRuleIsNotTheOwner(
         string type, string literal, string extra)

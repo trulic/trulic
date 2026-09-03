@@ -68,17 +68,29 @@ public static class ComparisonOperatorAnalyzer
     /// <summary>
     /// Whether the language leaves <paramref name="typeName"/> unordered.
     /// <para>
-    /// The question goes to the table that owns it. A hard-coded orderless set
-    /// held one name, <c>Bytes</c>, so a <c>Boolean</c> and a <c>Uuid</c> row
-    /// went unread — the same defect the proof tier's ordering guard carried
-    /// (#908). The table DECLINES a name it does not govern (a shape, a list, a
-    /// type parameter) and every temporal name, so one fault keeps one cause and
-    /// this rule stays silent where another owns the answer.
+    /// The question goes to the tables that own it, and there are TWO. A
+    /// hard-coded orderless set held one name, <c>Bytes</c>, so a
+    /// <c>Boolean</c> and a <c>Uuid</c> row went unread — the same defect the
+    /// proof tier's ordering guard carried (#908). Asking only the scalar table
+    /// left the sibling half of it: that table DECLINES every temporal name so
+    /// one fault keeps one cause, and a <c>CalendarDuration</c> carries no
+    /// operator at all, a month being no count of ticks (#798).
+    /// </para>
+    /// <para>
+    /// The temporal table answers first, because it is the one that claims a
+    /// temporal name. Where neither table governs the name — a shape, a list, a
+    /// type parameter — both decline and this rule stays silent, so the proof
+    /// tier's refusal is the only report, which is what §6.9.2 says.
     /// </para>
     /// </summary>
-    private static bool CarriesNoOrdering(string op, string typeName) =>
-        Binding.ExpressionTypes.ClassifyScalarArithmetic(op, typeName, typeName)
-            is { Governed: true, Result: null };
+    private static bool CarriesNoOrdering(string op, string typeName)
+    {
+        var temporal = Binding.ExpressionTypes.ClassifyTemporalArithmetic(op, typeName, typeName);
+        return temporal.IsTemporal
+            ? temporal.Result is null
+            : Binding.ExpressionTypes.ClassifyScalarArithmetic(op, typeName, typeName)
+                is { Governed: true, Result: null };
+    }
 
     private static void CheckAssertions(
         IReadOnlyList<VerifyAssertion> assertions, string typeName, List<Diagnostic> diagnostics)
