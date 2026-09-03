@@ -506,8 +506,10 @@ public class ProseSeverityClaimTests
     [Fact]
     public void WhatThisGateDoesNotRead_IsRecordedAsANumber()
     {
+        // TRULIC2117 states its severity at a raise site this reader cannot
+        // attribute, so prose naming the code buys no severity check (#908).
         Assert.Equal(
-            ["TRULIC2091", "TRULIC3006", "TRULIC3007", "TRULIC3008",
+            ["TRULIC2091", "TRULIC2117", "TRULIC3006", "TRULIC3007", "TRULIC3008",
              "TRULIC3016", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
             HarvestProse(Breakers, DeclaredSeverities()).CodesWithNoDeclaredSeverity);
 
