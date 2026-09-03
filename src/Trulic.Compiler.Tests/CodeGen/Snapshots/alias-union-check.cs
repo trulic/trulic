@@ -67,7 +67,7 @@ public readonly record struct Accepted(
     public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
 
     public int CompareTo(Accepted other) => 
-        Comparer<Grade>.Default.Compare(Value, other.Value);
+        global::Trulic.Runtime.TrulicOrdering.Compare<Grade>(Value, other.Value);
 
     public static bool operator >(Accepted left, Accepted right) => left.CompareTo(right) > 0;
     public static bool operator <(Accepted left, Accepted right) => left.CompareTo(right) < 0;

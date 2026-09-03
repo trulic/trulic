@@ -273,6 +273,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Text ordering has one implementation, and no machine's locale changes it**
+  (#906, #907). A `verify` row's `<`, `<=`, `>` and `>=` lowered to
+  `Comparer<T>.Default`, which for a string is `string.CompareTo` under the
+  ambient culture: `("a") > "B"` passed on an ordinal machine and failed under
+  `en-US`, so the tier that carries the evidence answered by the locale. The
+  four ordering operators of a `verify` row, a constrained alias's `CompareTo`,
+  a raw `String` comparison, a map's key order, a `.sort` key and a parsed
+  map's key order now call `TrulicOrdering` in the runtime, the one place that
+  knows how text orders. The order is unchanged: the UTF-16 code unit, as
+  before. `OrderingSeamConvergenceTests` reads the emitters' own literals and
+  the runtime's call edges, so a sixth site cannot order text on its own.
+  `TrulicString`'s summary no longer promises a comparison it does not hold; it
+  names the one that does. `Bytes` still has no order and stays refused
+  (TRULIC2055).
+
+- **A constrained alias over `String` compares against a bare literal** (#907).
+  `code < "M"` for `code: Sku` emitted `(code.Value < "M")`, which the host
+  compiler rejects (CS0019), because the collector that lowers text ordering
+  read a declared alias type and declined. It now reads the `.Value` unwraps
+  the code-gen rewriter has already made — one per alias hop, so an alias over
+  an alias over `String` lowers as text too — and the pair the rewriter turns
+  into text lowers as text. All four operators, at one hop and at two, run in
+  `StringOrderingSeamE2ETests`. An alias against the same alias is untouched:
+  that pair keeps the wrapper's own operators.
+
 - **An `Option` arm's payload binding resolves** (#725). `Some(x)` parses to its
   own AST node rather than a call over `Some`, and the readers that answer "what
   does this arm bind" dispatched over call shapes only — so the binder was

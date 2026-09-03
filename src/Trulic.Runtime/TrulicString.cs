@@ -5,11 +5,14 @@ namespace Trulic.Runtime;
 
 /// <summary>
 /// Canonical string semantics used by generated code (#375): <c>.length</c>
-/// counts Unicode code points, comparison is ordinal, and NFC
-/// normalization happens at the ingest boundary. Centralizing the semantics
-/// here keeps every emitted call site on one verified implementation instead
-/// of inheriting host defaults (UTF-16 <c>string.Length</c>, culture-sensitive
-/// <c>string.CompareTo</c>).
+/// counts Unicode code points, and NFC normalization happens at the ingest
+/// boundary. Centralizing the semantics here keeps every emitted call site on
+/// one verified implementation instead of inheriting the host default, UTF-16
+/// <c>string.Length</c>.
+/// <para>Ordering is the same rule under a second name, and it lives in
+/// <see cref="TrulicOrdering"/> — the seam a <c>verify</c> row and a
+/// <c>Comparer&lt;T&gt;</c> both reach, which a <c>string</c> helper cannot
+/// serve.</para>
 /// </summary>
 public static class TrulicString
 {

@@ -409,7 +409,7 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}{{");
         sb.AppendLine($"{ind}    var __pairs{t} = new List<KeyValuePair<{keyCs}, {valCs}>>();");
         sb.AppendLine($"{ind}    bool __mapOk{t} = true;");
-        sb.AppendLine($"{ind}    foreach (var __k{t} in System.Linq.Enumerable.OrderBy(__srcMap{t}.Keys, __kk{t} => __kk{t}, StringComparer.Ordinal))");
+        sb.AppendLine($"{ind}    foreach (var __k{t} in System.Linq.Enumerable.OrderBy(__srcMap{t}.Keys, __kk{t} => __kk{t}, {CommonEmitter.OrderingComparer("string")}))");
         sb.AppendLine($"{ind}    {{");
         sb.AppendLine($"{ind}        var __entryPath{t} = {EmittedTypeNames.ParseSupportClass}.Key({pathExpr}, __k{t});");
         sb.AppendLine($"{ind}        {keyCs} __key{t} = default!;");

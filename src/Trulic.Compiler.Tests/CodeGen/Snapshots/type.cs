@@ -33,7 +33,7 @@ public readonly record struct Currency(
     public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
 
     public int CompareTo(Currency other) => 
-        string.CompareOrdinal(Value, other.Value);
+        global::Trulic.Runtime.TrulicOrdering.Compare<string>(Value, other.Value);
 
     public static bool operator >(Currency left, Currency right) => left.CompareTo(right) > 0;
     public static bool operator <(Currency left, Currency right) => left.CompareTo(right) < 0;
@@ -104,7 +104,7 @@ public readonly record struct Money(
     public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
 
     public int CompareTo(Money other) => 
-        Comparer<decimal>.Default.Compare(Value, other.Value);
+        global::Trulic.Runtime.TrulicOrdering.Compare<decimal>(Value, other.Value);
 
     public static bool operator >(Money left, Money right) => left.CompareTo(right) > 0;
     public static bool operator <(Money left, Money right) => left.CompareTo(right) < 0;

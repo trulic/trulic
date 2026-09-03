@@ -48,7 +48,7 @@ public readonly record struct Code(
     public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
 
     public int CompareTo(Code other) => 
-        string.CompareOrdinal(Value, other.Value);
+        global::Trulic.Runtime.TrulicOrdering.Compare<string>(Value, other.Value);
 
     public static bool operator >(Code left, Code right) => left.CompareTo(right) > 0;
     public static bool operator <(Code left, Code right) => left.CompareTo(right) < 0;
@@ -387,7 +387,7 @@ public sealed record Basket(
             {
                 var __pairs_1 = new List<KeyValuePair<string, string>>();
                 bool __mapOk_1 = true;
-                foreach (var __k_1 in System.Linq.Enumerable.OrderBy(__srcMap_1.Keys, __kk_1 => __kk_1, StringComparer.Ordinal))
+                foreach (var __k_1 in System.Linq.Enumerable.OrderBy(__srcMap_1.Keys, __kk_1 => __kk_1, global::Trulic.Runtime.TrulicOrdering.ComparerOf<string>()))
                 {
                     var __entryPath_1 = __TrulicParseSupport.Key(__TrulicParseSupport.Combine(path, "Labels"), __k_1);
                     string __key_1 = default!;

@@ -132,6 +132,9 @@ static Trulic.Runtime.TrulicSort.TrulicSortBy<TSource, TKey>(this System.Collect
 Trulic.Runtime.TrulicEquality
 static Trulic.Runtime.TrulicEquality.AreEqual<T>(T? left, T? right) -> bool
 static Trulic.Runtime.TrulicEquality.HashOf<T>(T? value) -> int
+Trulic.Runtime.TrulicOrdering
+static Trulic.Runtime.TrulicOrdering.Compare<T>(T? left, T? right) -> int
+static Trulic.Runtime.TrulicOrdering.ComparerOf<T>() -> System.Collections.Generic.IComparer<T>!
 Trulic.Runtime.TrulicRender
 static Trulic.Runtime.TrulicRender.Describe(object? value) -> string?
 Trulic.Runtime.Verification.CanonicalCapabilityDefaults

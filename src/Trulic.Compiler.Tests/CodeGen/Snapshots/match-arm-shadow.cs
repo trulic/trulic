@@ -62,7 +62,7 @@ public readonly record struct Rating(
     public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
 
     public int CompareTo(Rating other) => 
-        Comparer<Shape>.Default.Compare(Value, other.Value);
+        global::Trulic.Runtime.TrulicOrdering.Compare<Shape>(Value, other.Value);
 
     public static bool operator >(Rating left, Rating right) => left.CompareTo(right) > 0;
     public static bool operator <(Rating left, Rating right) => left.CompareTo(right) < 0;
