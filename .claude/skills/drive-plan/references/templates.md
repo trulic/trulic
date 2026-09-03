@@ -169,8 +169,8 @@ change.
 # <plan name>, driving to merged
 RUN STARTED: <ISO timestamp>. Base: main@<SHA>.
 User-set: <N> builders in parallel; review agents per PR = <picks>;
-models: coordinator <session model, confirmed at intake>, subagents opus
-(RCA and a grill-briefing persona panel: fable).
+models: coordinator <session model, confirmed at intake>; subagents per
+the tier rule in SKILL.md's Environment mapping.
 Umbrella issue: #<N> | none (owner-created only; the run never files one).
   done means: <the umbrella's "Done means" verbatim; checked at completion>
 READ AT INTAKE: <#<N> (<C> comments), …: every issue in the plan and every

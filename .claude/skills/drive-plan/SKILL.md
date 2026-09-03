@@ -127,9 +127,9 @@ whole story.
     bots (Copilot, `@codex`) run regardless of the picks. Unspecified:
     default to Standards & spec alone and say so. Picks go verbatim into
     every builder brief.
-  - **Session model.** Judgment runs on Fable and volume on Opus: the
-    coordinator (grills, preflights, flake calls) on Fable, every
-    subagent on Opus per the Environment mapping below. This skill's
+  - **Session model.** The coordinator (grills, preflights, flake calls)
+    runs on Fable; each subagent takes the tier the Environment mapping
+    below assigns its failure mode. This skill's
     frontmatter pins Fable for the intake turn only; every wakeup runs on
     the session model, so ask the owner to confirm `/model fable` now and
     record the answer in the tracker.
@@ -334,11 +334,17 @@ residual is an owner question; file, drop, or queue is their call.
 ## Environment mapping
 
 - Subagents (builders, reviewers, readers, RCA) → `Agent` (background;
-  `isolation: "worktree"` for anything that edits; `model: "opus"` on
-  every spawn, except the RCA agent and a persona panel that briefs a
-  grill, which run on `"fable"` because their output is an argument the
-  owner will decide on); resume with `SendMessage`. Never
-  `create_session`, cloud agents, or cron routines.
+  `isolation: "worktree"` for anything that edits); resume with
+  `SendMessage`. Never `create_session`, cloud agents, or cron routines.
+  **The `model` on every spawn follows what a wrong answer costs and who
+  catches it.** `"fable"` where nothing checks the output but the owner:
+  the RCA agent, a persona panel that briefs a grill. `"opus"` where the
+  gate checks it: builders, the standards, spec and guarantees reviewers,
+  the intake reader (a missed open question skips a grill), a measurement
+  that needs judgment about what to count. `"sonnet"` where the output is
+  a bounded extraction the next step re-verifies: the CI-log reader, a
+  measurement that is one command and its number. A role not named here
+  takes the tier its failure mode names.
 - Intake reads → `gh` per `docs/agents/issue-tracker.md`: issue JSON with
   comments, the type, sub-issues, the parent.
 - Gate & preflight → `gh`: `pr create --draft`, a Copilot review request
