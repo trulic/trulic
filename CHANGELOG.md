@@ -281,9 +281,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   four ordering operators of a `verify` row, a constrained alias's `CompareTo`,
   a raw `String` comparison, a map's key order, a `.sort` key and a parsed
   map's key order now call `TrulicOrdering` in the runtime, the one place that
-  knows how text orders. The order is unchanged: the UTF-16 code unit, as
-  before. `OrderingSeamConvergenceTests` reads the emitters' own literals and
-  the runtime's call edges, so a sixth site cannot order text on its own.
+  knows how text orders. That seam is what let the unit move in one place; the
+  entry below moves it to the code point. `OrderingSeamConvergenceTests` reads
+  the emitters' own literals and the runtime's call edges, so a sixth site
+  cannot order text on its own.
   `TrulicString`'s summary no longer promises a comparison it does not hold; it
   names the one that does. `Bytes` still has no order and stays refused
   (TRULIC2055).
@@ -392,15 +393,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every operator, and with `TemporalArithmeticGridTests` partitions the
   vocabulary.
 - **Two `String` values order, and the emitted C# compiles.** §3.1.2 has
-  defined ordinal ordering since #729; the emitter lowered `a < b` to the bare
-  operator, which C# does not define over `string`, so a documented program
-  failed to compile (#907). `StringOrdering` names the site and the emitter
-  lowers it through `string.CompareOrdinal` — the comparator a constrained
-  alias over `String` already orders by, so the two spellings agree. That
-  comparator orders by UTF-16 code unit, and §3.1.2 promises code points; the
-  two differ only outside the Basic Multilingual Plane, and #896 has decided
-  for code points. When that lands, this site and the alias `CompareTo` move
-  together; until it does, a raw `String` orders exactly as an alias does.
+  promised an order over the text itself since #729; the emitter lowered
+  `a < b` to the bare operator, which C# does not define over `string`, so a
+  documented program failed to compile (#907). `StringOrdering` names the site,
+  and the emitter lowers it through the ordering seam — the same comparator a
+  constrained alias over `String` orders by, so the two spellings agree by
+  construction rather than by coincidence. The unit that seam keeps is the code
+  point, decided in #896 and recorded in the entry above.
 
 - **`==` / `!=` take identical declared bases** (#789, `TRULIC2116`). The
   emitter lowers every equality through `TrulicEquality.AreEqual<T>`, and two

@@ -649,8 +649,9 @@ internal static class ExpressionTypes
     /// product take the wider operand's name, <c>Decimal</c> winning.
     /// </para>
     /// <para>
-    /// A <c>String</c> carries <c>+</c> with another <c>String</c> and ordinal
-    /// ordering (§3.1.2), and nothing else: there is no <c>String - String</c>.
+    /// A <c>String</c> carries <c>+</c> with another <c>String</c> and
+    /// code-point ordering (§3.1.2, ADR-0032), and nothing else: there is no
+    /// <c>String - String</c>.
     /// </para>
     /// <para>
     /// Every other governed name carries equality alone, which is
