@@ -236,6 +236,14 @@ public class UnorderableSortRefusalTests : IDisposable
     /// An ordering across two sorts that do not meet names BOTH types rather
     /// than picking one side and calling it unorderable. Handing Z3 the pair
     /// would show the author a solver error instead of a reason.
+    /// <para>
+    /// The subject is a SHAPE against an integer, not a `String` against one.
+    /// The language governs neither side of `Box >= 5`, so no rule answers and
+    /// the tier is the only tier that can — which is the case this exit exists
+    /// for. `String >= 5` is a pair the language REFUSES, and it is now
+    /// TRULIC2055 before any obligation is built, so it can no longer reach
+    /// here (`ComparisonOperatorAnalyzerTests`).
+    /// </para>
     /// </summary>
     [Fact]
     public void AnOrderingAcrossTwoSortsThatDoNotMeet_NamesBothTypes()
@@ -243,11 +251,13 @@ public class UnorderableSortRefusalTests : IDisposable
         var run = Run("""
             module Test.Ordering
 
-            pure Keep(v: String): String
+            shape Box { N: Integer }
+
+            pure Keep(v: Box): Box
               verify "keeps its input" {
-                ("a") == "a"
+                (Box { N: 1 }) == Box { N: 1 }
               }
-              proof "ordering" forall (v: String) {
+              proof "ordering" forall (v: Box) {
                 (v) >= 5
               }
             {
@@ -259,7 +269,8 @@ public class UnorderableSortRefusalTests : IDisposable
 
         var result = Single(run, "ordering");
         Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Contains("`String`", result.Message!, StringComparison.Ordinal);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
+        Assert.Contains("`Box`", result.Message!, StringComparison.Ordinal);
         Assert.Contains("`Integer`", result.Message!, StringComparison.Ordinal);
     }
 
@@ -276,19 +287,22 @@ public class UnorderableSortRefusalTests : IDisposable
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("an unorderable sort", "(v) >= v")]
-    [InlineData("sorts that do not meet", "(v) >= 5")]
-    public void EveryOrderingRefusal_CarriesTheOrderingReason(string exit, string row)
+    [InlineData("an unorderable sort", "String", "\"a\"", "", "(v) >= v")]
+    [InlineData("sorts that do not meet", "Box", "Box { N: 1 }", "shape Box { N: Integer }", "(v) >= 5")]
+    public void EveryOrderingRefusal_CarriesTheOrderingReason(
+        string exit, string type, string literal, string extra, string row)
     {
         Assert.NotEmpty(exit);
         var run = Run($$"""
             module Test.Ordering
 
-            pure Keep(v: String): String
+            {{extra}}
+
+            pure Keep(v: {{type}}): {{type}}
               verify "keeps its input" {
-                ("a") == "a"
+                ({{literal}}) == {{literal}}
               }
-              proof "ordering" forall (v: String) {
+              proof "ordering" forall (v: {{type}}) {
                 {{row}}
               }
             {

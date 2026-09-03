@@ -298,10 +298,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   carried. So `Uuid >= Uuid` was TRULIC2117 in a `where` clause and silent in a
   row. Both rules now ask one table,
   `ExpressionTypes.ClassifyScalarArithmetic`, and `ComparisonOperatorAnalyzer`
-  reads `proof` blocks beside `verify` and `conjecture` ones. A `Boolean`,
-  `Uuid` or `Bytes` ordering is an error on either route, in any of the three
-  block kinds. The shape you write a claim in no longer changes whether the
-  language accepts it.
+  reads `proof` blocks beside `verify` and `conjecture` ones. It asks the
+  TEMPORAL table too, so a `CalendarDuration` — which carries no operator at
+  all, a month being no count of ticks — is refused on both routes. And it asks
+  about the row's own operand PAIR rather than the verified result alone, so
+  `s >= 5` over a `String` is the mismatch it is. The shape you write a claim in
+  no longer changes whether the language accepts it.
+
+  **The row's operand pair comes from the binder**, through a new
+  `ExpressionTypes.RowOperandBaseTypes`. A row has no `BinaryExpr` — its
+  operator lives in the expectation — so the existing entry point cannot answer
+  for it, and reading the expected value directly would lose the target-typing
+  rule (#794) and refuse `d >= "180.00:00:00"` over a `Duration`, a correct
+  program, with a non-overridable error. The rule is stated once, in the owner.
+  A literal comparand is all it types: the rest of a compound row rides in the
+  same slot, so anything else declines and the result's own base answers for
+  both sides, which is the question the rule asked before.
 
   **What the refusal does move is the types no rule answers for**: a shape, an
   entity, a list and a map. Such a proof reported `Unverified` and took the

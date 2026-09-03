@@ -43,30 +43,33 @@ public static class ComparisonOperatorAnalyzer
     /// resolves the same imported aliases, so a row that would crash the emitter
     /// is the same row this pass flags.
     /// </summary>
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable table)
+    public static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, SymbolTable table, IReadOnlyList<ModuleDecl> allModules)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         if (table is null) throw new System.ArgumentNullException(nameof(table));
+        if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
 
         var diagnostics = new List<Diagnostic>();
+        var analysis = ModuleAnalysis.Build(module, allModules);
 
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
         {
             var successBase = ResolveBase(ExternContracts.GetSuccessType(fn).Name, table);
 
             foreach (var block in fn.VerifyBlocks)
-                CheckAssertions(block.Assertions, successBase, diagnostics);
+                CheckAssertions(block.Assertions, successBase, analysis, diagnostics);
             foreach (var block in fn.ProofBlocks)
-                CheckAssertions(block.Assertions, successBase, diagnostics);
+                CheckAssertions(block.Assertions, successBase, analysis, diagnostics);
             foreach (var block in fn.ConjectureBlocks)
-                CheckAssertions(block.Assertions, successBase, diagnostics);
+                CheckAssertions(block.Assertions, successBase, analysis, diagnostics);
         }
 
         return diagnostics;
     }
 
     /// <summary>
-    /// Whether the language leaves <paramref name="typeName"/> unordered.
+    /// Whether the language leaves this operand pair unordered.
     /// <para>
     /// The question goes to the tables that own it, and there are TWO. A
     /// hard-coded orderless set held one name, <c>Bytes</c>, so a
@@ -83,22 +86,35 @@ public static class ComparisonOperatorAnalyzer
     /// tier's refusal is the only report, which is what §6.9.2 says.
     /// </para>
     /// </summary>
-    private static bool CarriesNoOrdering(string op, string typeName)
+    private static bool CarriesNoOrdering(string op, string left, string right)
     {
-        var temporal = Binding.ExpressionTypes.ClassifyTemporalArithmetic(op, typeName, typeName);
+        var temporal = Binding.ExpressionTypes.ClassifyTemporalArithmetic(op, left, right);
         return temporal.IsTemporal
             ? temporal.Result is null
-            : Binding.ExpressionTypes.ClassifyScalarArithmetic(op, typeName, typeName)
+            : Binding.ExpressionTypes.ClassifyScalarArithmetic(op, left, right)
                 is { Governed: true, Result: null };
     }
 
     private static void CheckAssertions(
-        IReadOnlyList<VerifyAssertion> assertions, string typeName, List<Diagnostic> diagnostics)
+        IReadOnlyList<VerifyAssertion> assertions, string typeName,
+        ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         foreach (var assertion in assertions)
         {
             var op = assertion.Expected.ComparisonOp;
-            if (!OrderingOperators.Contains(op) || !CarriesNoOrdering(op, typeName))
+            if (!OrderingOperators.Contains(op))
+                continue;
+
+            // The row's OWN operand pair, from the binder's target-typing owner
+            // (#794, #908). Keying on the result alone asked the tables about
+            // `(String, String)` for a row that compares a `String` with an
+            // `Integer`, so a pair the language refuses went unread. The right
+            // side declines where nothing types the expected value, and the
+            // result's base answers for both sides then — the question this rule
+            // asked before, which is the conservative one.
+            var (left, right) = Binding.ExpressionTypes.RowOperandBaseTypes(
+                typeName, assertion.Expected.EqualityValue!);
+            if (!CarriesNoOrdering(op, left ?? typeName, right ?? left ?? typeName))
                 continue;
 
             diagnostics.Add(new Diagnostic(
@@ -109,6 +125,7 @@ public static class ComparisonOperatorAnalyzer
                 assertion.Location));
         }
     }
+
 
     /// <summary>
     /// Resolve a (possibly module-qualified) type name to its base type by

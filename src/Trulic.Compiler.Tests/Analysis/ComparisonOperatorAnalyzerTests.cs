@@ -20,7 +20,7 @@ public class ComparisonOperatorAnalyzerTests
     private static System.Collections.Generic.IReadOnlyList<Diagnostic> Analyze(string src)
     {
         var module = TrulicParser.Parse(src);
-        return ComparisonOperatorAnalyzer.Analyze(module, BuildTable(module, module));
+        return ComparisonOperatorAnalyzer.Analyze(module, BuildTable(module, module), [module]);
     }
 
     /// <summary>Build the symbol table for <paramref name="target"/> exactly as
@@ -147,12 +147,12 @@ public class ComparisonOperatorAnalyzerTests
             """);
 
         // The Bytes-aliased module is flagged for the ordering row.
-        var bytesDiags = ComparisonOperatorAnalyzer.Analyze(bytesMod, BuildTable(bytesMod, bytesMod, intMod));
+        var bytesDiags = ComparisonOperatorAnalyzer.Analyze(bytesMod, BuildTable(bytesMod, bytesMod, intMod), [bytesMod, intMod]);
         Assert.Single(bytesDiags, d => d.Code == DiagnosticCodes.UnsupportedComparisonOperator);
 
         // The Integer-aliased module is orderable — the foreign Bytes alias
         // must not bleed in and produce a false positive.
-        var intDiags = ComparisonOperatorAnalyzer.Analyze(intMod, BuildTable(intMod, bytesMod, intMod));
+        var intDiags = ComparisonOperatorAnalyzer.Analyze(intMod, BuildTable(intMod, bytesMod, intMod), [bytesMod, intMod]);
         Assert.Empty(intDiags);
     }
 
@@ -177,7 +177,7 @@ public class ComparisonOperatorAnalyzerTests
             { return data; }
             """);
 
-        var diags = ComparisonOperatorAnalyzer.Analyze(app, BuildTable(app, lib, app));
+        var diags = ComparisonOperatorAnalyzer.Analyze(app, BuildTable(app, lib, app), [lib, app]);
         Assert.Single(diags, d => d.Code == DiagnosticCodes.UnsupportedComparisonOperator);
     }
 
@@ -274,6 +274,77 @@ public class ComparisonOperatorAnalyzerTests
     }
 
     /// <summary>
+    /// A row and its `where` twin state ONE claim, so the language answers them
+    /// the same way. The rule keyed on the verified function's result alone, so
+    /// a row asked the tables about `(String, String)` while the claim compared
+    /// a `String` with an `Integer` (#908).
+    /// <para>
+    /// The two routes raise different codes — TRULIC2055 reads a row and
+    /// TRULIC2117 reads an expression, from one table (§6.9.2) — so the property
+    /// is that each route errors, not that they print the same code.
+    /// </para>
+    /// <para>
+    /// The legal pair is the one that makes this dangerous. A row's literal
+    /// TARGET-TYPES against the result (#794): `"180.00:00:00"` IS a `Duration`
+    /// in a `Duration` row, and reading it as a `String` would refuse a correct
+    /// program with a non-overridable error. The row rule asks the binder's
+    /// target-typing owner rather than re-deriving the rule, so both cells below
+    /// answer identically on both routes.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("String", "\"a\"", "5", true)]
+    [InlineData("Duration", "\"PT1H\"", "\"180.00:00:00\"", false)]
+    [InlineData("Integer", "1", "5", false)]
+    [InlineData("Decimal", "1.5", "5", false)]
+    public void ARowAndItsWhereTwin_AgreeOnWhetherTheLanguageRefusesTheOrdering(
+        string type, string literal, string expected, bool refused)
+    {
+        var row = Diagnose($$"""
+            module T
+
+            pure Keep(v: {{type}}): {{type}}
+              verify "keeps its input" {
+                ({{literal}}) == {{literal}}
+              }
+              proof "ordering" forall (v: {{type}}) {
+                (v) >= {{expected}}
+              }
+            {
+              return v;
+            }
+            """);
+
+        var where = Diagnose($$"""
+            module T
+
+            pure Keep(v: {{type}}): {{type}}
+              verify "keeps its input" {
+                ({{literal}}) == {{literal}}
+              }
+              proof "ordering" forall (v: {{type}}) where ((v) >= {{expected}}) {
+                (v) == v
+              }
+            {
+              return v;
+            }
+            """);
+
+        Assert.Equal(refused, row.Any(d => d.Code == DiagnosticCodes.UnsupportedComparisonOperator));
+        Assert.Equal(refused, where.Any(d => d.Code == DiagnosticCodes.UndefinedScalarArithmetic));
+
+        // Neither route invents a SECOND fault, and neither stays silent on the
+        // refused pair: one error each, on both sides, or none on both.
+        Assert.Equal(refused, row.Any(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Equal(refused, where.Any(d => d.Severity == DiagnosticSeverity.Error));
+    }
+
+    /// <summary>Every analysis diagnostic, so the two routes are compared
+    /// through the same pipeline a build runs.</summary>
+    private static System.Collections.Generic.IReadOnlyList<Diagnostic> Diagnose(string src) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(src)]).Diagnostics;
+
+    /// <summary>
     /// Silence corpus. Each of these orders in this language or belongs to
     /// another rule, so this one must stay quiet on all of them.
     /// <para>
@@ -336,7 +407,7 @@ public class ComparisonOperatorAnalyzerTests
             { return data; }
             """);
 
-        var diags = ComparisonOperatorAnalyzer.Analyze(app, BuildTable(app, lib, app));
+        var diags = ComparisonOperatorAnalyzer.Analyze(app, BuildTable(app, lib, app), [lib, app]);
         Assert.Single(diags, d => d.Code == DiagnosticCodes.UnsupportedComparisonOperator);
     }
 }

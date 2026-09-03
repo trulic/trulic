@@ -472,7 +472,8 @@ public sealed class SemanticAnalyzer
         // import-aliased Bytes aliases resolve exactly as the emitter resolves
         // them (canonical name resolution, not a bespoke module-segment map).
         foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, ComparisonOperatorAnalyzer.Analyze(module, tables[module.Name]));
+            AddModuleDiagnostics(module.Name,
+                ComparisonOperatorAnalyzer.Analyze(module, tables[module.Name], rewrittenModules));
 
         // Phase 18: refuse a Decimal division result flowing into an integer
         // position (#531). `/` always yields Decimal and never truncates, so
