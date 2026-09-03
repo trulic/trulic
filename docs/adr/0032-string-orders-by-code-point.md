@@ -56,12 +56,13 @@ value with no code point is exactly where the language's model of text runs
 out. It is stated rather than hidden, because a reader who meets `"\uD800"` in
 a `check` is owed the answer.
 
-**The rule has to be explicable.** "Sorts by code point" can be stated to a
-domain expert. "😀 sorts below ￿ because surrogates were retrofitted under the
-BMP tail" cannot. This is the weakest of the three arguments and it is worth
-being precise about its reach: nothing under `docs/generated/` states the
-ordering unit today, so this is about the language reference and about the
-answer an author gets, not about a rendered surface that exists.
+**The rule has to be explicable, and a stakeholder reads it.** "Sorts by code
+point" can be stated to a domain expert. "😀 sorts below ￿ because surrogates
+were retrofitted under the BMP tail" cannot. This argument was demoted in
+review on the ground that no rendered page carried the unit; that ground is
+gone. `docs/generated/examples/Examples.GroupAndRank.md` and its `docs.json`
+now say `keys` is "ascending by code point", because the rule that decides a
+tie between two media belongs in the rule's own documentation.
 
 **The prover will read code points, and it is the second implementation.**
 `String` is an uninterpreted sort today (ADR-0028), so no proof depends on the
@@ -132,10 +133,22 @@ characters, which is why the scan is over units.
   domain modeller reads does not carry the host's storage model.
 - The §3.12 rows for `.sort` and `keys` say "by code point" rather than
   "ordinal", because "ordinal" is the word that let the two readings coexist.
-- `TrulicOrdering.CompareText` is the only place the unit lives. The prose
-  that restates it — §3.1.2, the §3.1 and §3.7 tables, TRULIC2117's text,
-  the `.sort` lowering comment, `TrulicMapProjections` and ADR-0027 — cites
-  this decision rather than naming a unit of its own.
+- `TrulicOrdering.CompareText` is the only place the unit lives. Every other
+  surface that states how text orders cites this decision instead of naming a
+  unit of its own — the language reference, the binder's scalar table and the
+  diagnostic that reports it, the `.sort` lowering, the map projections, the
+  affected ADRs, the CHANGELOG, the tests that state the rule as prose, and a
+  rendered example page.
+
+  That is a CLASS, not a roster, and deliberately so. #948 shipped a
+  hand-listed roster here and it was incomplete the same day: it omitted
+  `ExpressionTypes`, which is the table TRULIC2117's own text names as its
+  single owner, and three companions. A list of the surfaces that restate a
+  rule is the shape this decision exists to close, so the sweep is by CLAIM —
+  grep `ordinal`, `code unit`, `UTF-16` and `CompareOrdinal` and disposition
+  each hit as an equality claim, a compiler-internal ordering, or an order
+  claim about a Trulic `String`. `CitationIntegrityTests.EveryRuleIsStatedVerbatimInOnePlaceOnly`
+  is the gate that would find them, and it is skipped pending #829.
 - The order stays consistent with equality, which `TrulicMap` key identity
   depends on: the scan returns zero only after reading equal units to the end
   of both strings, so code-point equality and code-unit equality are one

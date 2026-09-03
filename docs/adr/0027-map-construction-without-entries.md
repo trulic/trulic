@@ -6,6 +6,13 @@ amended: 2026-09-03
 
 # Maps get in-source construction; `entries` waits for a tuple type
 
+> **Amendment 2026-09-03.** "Why the key order is promised" said the store used
+> "an ordinal key comparer", which was true on 2026-08-14 and is not now: #944
+> routed every ordering through the runtime seam, and ADR-0032 moved that
+> seam's unit to the Unicode code point. The promise itself is unchanged —
+> ascending key order, not hash order — and #431 still owns the choice of a
+> sorted store. Only the comparer's name and unit moved.
+
 `Map<K, V>` was boundary-supplied and read-only — `get`, `contains`,
 `containsKey`. §A.2 deferred literals, constructors and `keys`/`values`/
 `entries` to one coherent map story.
@@ -70,12 +77,12 @@ point: a group is a key beside its members.
 
 ## Why the key order is promised
 
-`TrulicMap` stores an `ImmutableSortedDictionary` keyed by the ordering seam
-`TrulicOrdering`, which orders a string by code point (ADR-0032), chosen under
-#431 so iteration is not hash-ordered. Ascending key order is already true.
-Promising it in §3.12 pins the representation, and determinism is the
-language's central claim. An author will depend on the order whether or not
-it is written down.
+`TrulicMap` stores an `ImmutableSortedDictionary`, chosen under #431 so
+iteration is not hash-ordered, keyed by the ordering seam `TrulicOrdering`,
+which orders a string by code point (ADR-0032). Ascending key order is already
+true. Promising it in §3.12 pins the representation, and determinism is the
+language's central claim. An author will depend on the order whether or not it
+is written down.
 
 ## Consequences
 
