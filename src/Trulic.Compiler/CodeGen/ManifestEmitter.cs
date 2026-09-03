@@ -1061,12 +1061,12 @@ public static class ManifestEmitter
     /// <summary>
     /// Emits the conditional + pass/fail dispatch for a verify expectation.
     /// <paramref name="comparisonOp"/> selects the comparator:
-    /// <c>==</c>/<c>!=</c> go through <see cref="System.Collections.Generic.EqualityComparer{T}"/>,
-    /// the four ordering operators go through <see cref="System.Collections.Generic.Comparer{T}"/>.
+    /// <c>==</c>/<c>!=</c> go through <see cref="Runtime.TrulicEquality"/>,
+    /// the four ordering operators through <see cref="Runtime.TrulicOrdering"/>.
     /// <paramref name="castType"/> is the primitive both sides cast to, or
-    /// <c>null</c> when only boxed equality is sound; ordering operators
-    /// require a cast type (the verify-row's literal will always supply one
-    /// for the numeric / temporal types Trulic exposes today).
+    /// <c>null</c> when the row states no literal to take one from. Both sides
+    /// then box, and the comparison names <c>object?</c>: the runtime seams
+    /// read the VALUES, so equality and ordering still answer.
     /// </summary>
     private static void EmitComparisonOrEqualityCheck(
         StringBuilder sb, string comparisonOp, string? castType, string actualVar, string expectedVar,
@@ -1085,10 +1085,10 @@ public static class ManifestEmitter
         {
             "==" => $"{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast})",
             "!=" => $"!{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast})",
-            "<"  => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) < 0",
-            "<=" => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) <= 0",
-            ">"  => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) > 0",
-            ">=" => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) >= 0",
+            "<"  => $"{CommonEmitter.OrderingCall(cmpType, actualCast, expectedCast)} < 0",
+            "<=" => $"{CommonEmitter.OrderingCall(cmpType, actualCast, expectedCast)} <= 0",
+            ">"  => $"{CommonEmitter.OrderingCall(cmpType, actualCast, expectedCast)} > 0",
+            ">=" => $"{CommonEmitter.OrderingCall(cmpType, actualCast, expectedCast)} >= 0",
             _    => throw new InvalidOperationException($"unsupported comparison operator `{comparisonOp}`"),
         };
         // The operator-prefixed form puts the rendering inside an INTERPOLATION

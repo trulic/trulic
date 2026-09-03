@@ -43,6 +43,57 @@ internal static class MethodIl
     }
 
     /// <summary>
+    /// The string literals <paramref name="method"/> writes — its <c>ldstr</c>
+    /// operands, resolved against its own module. A gate over EMITTED TEXT
+    /// reads these: an emitter writes C# as literals in its own body, and an
+    /// interpolation splits into one literal per constant run.
+    /// </summary>
+    public static IEnumerable<string> Strings(MethodBase method)
+    {
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { yield break; }
+        if (il.Length == 0) yield break;
+
+        foreach (var (opcode, operand) in Walk(il))
+        {
+            if (opcode != OpCodes.Ldstr) continue;
+            string? text;
+            try { text = method.Module.ResolveString(operand); }
+            catch (ArgumentException) { continue; }
+            if (text is not null) yield return text;
+        }
+    }
+
+    /// <summary>
+    /// The fields <paramref name="method"/> reads, in IL order. A value a
+    /// method takes from a static field is not a call, so a gate that reads
+    /// only the call edges cannot see it — <c>ImmutableSortedDictionary.Empty</c>
+    /// is a field, and it carries the host's default comparer.
+    /// </summary>
+    public static IEnumerable<FieldInfo> FieldsRead(MethodBase method)
+    {
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { yield break; }
+        if (il.Length == 0) yield break;
+
+        var module = method.Module;
+        var typeArgs = method.DeclaringType?.IsGenericType == true
+            ? method.DeclaringType.GetGenericArguments() : null;
+        var methodArgs = method.IsGenericMethodDefinition ? method.GetGenericArguments() : null;
+
+        foreach (var (opcode, operand) in Walk(il))
+        {
+            if (opcode != OpCodes.Ldsfld && opcode != OpCodes.Ldfld) continue;
+            FieldInfo? field;
+            try { field = module.ResolveField(operand, typeArgs, methodArgs); }
+            catch (ArgumentException) { continue; }
+            if (field is not null) yield return field;
+        }
+    }
+
+    /// <summary>
     /// Every method a type declares, including the compiler-generated nested
     /// types that hold iterator state machines and lambda display classes — the
     /// body of a <c>Select(a =&gt; …)</c> lives there, not in the stub.

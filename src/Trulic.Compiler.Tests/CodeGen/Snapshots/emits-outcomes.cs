@@ -48,7 +48,7 @@ public readonly record struct Quantity(
     public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
 
     public int CompareTo(Quantity other) => 
-        Comparer<long>.Default.Compare(Value, other.Value);
+        global::Trulic.Runtime.TrulicOrdering.Compare<long>(Value, other.Value);
 
     public static bool operator >(Quantity left, Quantity right) => left.CompareTo(right) > 0;
     public static bool operator <(Quantity left, Quantity right) => left.CompareTo(right) < 0;
