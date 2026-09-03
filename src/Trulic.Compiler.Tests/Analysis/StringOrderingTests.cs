@@ -149,8 +149,94 @@ public class StringOrderingTests
                 """));
     }
 
-    /// <summary>The one <c>return</c> the module's function emits, trimmed.</summary>
-    private static string OrderingLine(string source)
+    [Fact]
+    public void AnAliasTypedFieldOverAChain_UnwrapsEveryHopUnderTheField()
+    {
+        // The two discriminators crossed: a field named `Value` AND a chain
+        // under it. The walk stops at the field, and then counts two hops.
+        Assert.Equal(
+            "return (global::Trulic.Runtime.TrulicOrdering.Compare(holder.Value.Value.Value, \"M\") < 0);",
+            OrderingLine("""
+                module Test.FieldOverChain
+
+                type Mid: String
+                  check value.length > 0 rejects InvalidMid("must be non-empty")
+
+                type Outer: Mid
+                  check value.length < 8 rejects InvalidOuter("at most 7 code points")
+
+                shape Holder {
+                  Value: Outer
+                }
+
+                pure Below(holder: Holder): Boolean
+                  verify "B is below M" { (Holder { Value: "B" }) == true }
+                {
+                  return holder.Value < "M";
+                }
+                """));
+    }
+
+    [Fact]
+    public void AnAliasTypedFieldOverANumber_PeelsAHopAndStillDeclines()
+    {
+        // The other half of that crossing: a hop to count, and a base that is
+        // not text. The site keeps the host's own `<` over two numbers.
+        Assert.Equal(
+            "return (listing.Value.Value < 4);",
+            OrderingLine("""
+                module Test.FieldOverNumber
+
+                type Count: Integer
+                  check value > 0 rejects InvalidCount("must be positive")
+
+                shape Listing {
+                  Value: Count
+                }
+
+                pure Below(listing: Listing): Boolean
+                  verify "3 is below 4" { (Listing { Value: 3 }) == true }
+                {
+                  return listing.Value < 4;
+                }
+                """));
+    }
+
+    [Fact]
+    public void ACallResultUnderTheUnwrap_LowersThroughTheSeam()
+    {
+        // The head of the walk is a call, not a name. The head carries the
+        // positive determination, so an operand whose head the binder cannot
+        // type declines instead of being claimed.
+        Assert.Equal(
+            "return (global::Trulic.Runtime.TrulicOrdering.Compare(Normalize(code).Value, \"M\") < 0);",
+            OrderingLine("""
+                module Test.CallHead
+
+                type Sku: String
+                  check value.length > 0 rejects InvalidSku("must be non-empty")
+
+                pure Normalize(code: Sku): Sku
+                  verify "identity" { ("B") == "B" }
+                {
+                  return code;
+                }
+
+                pure Below(code: Sku): Boolean
+                  verify "B is below M" { ("B") == true }
+                {
+                  return Normalize(code) < "M";
+                }
+                """,
+                naming: "Normalize(code)"));
+    }
+
+    /// <summary>
+    /// The <c>return</c> the module's ordering function emits, trimmed.
+    /// <paramref name="naming"/> picks it out where the module carries a
+    /// second function, so the assertion still reads one whole line.
+    /// </summary>
+    private static string OrderingLine(string source, string naming = "")
     {
         var module = TrulicParser.Parse(source);
         var emitted = CSharpEmitter.Emit(module)
@@ -158,6 +244,7 @@ public class StringOrderingTests
             .SourceText;
         return emitted.Split('\n')
             .Select(line => line.Trim())
-            .Single(line => line.StartsWith("return ", StringComparison.Ordinal));
+            .Single(line => line.StartsWith("return ", StringComparison.Ordinal)
+                && line.Contains(naming, StringComparison.Ordinal));
     }
 }

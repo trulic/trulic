@@ -71,7 +71,7 @@ internal static class MethodIl
     /// only the call edges cannot see it — <c>ImmutableSortedDictionary.Empty</c>
     /// is a field, and it carries the host's default comparer.
     /// </summary>
-    public static IEnumerable<(FieldInfo Field, int Order)> FieldsRead(MethodBase method)
+    public static IEnumerable<FieldInfo> FieldsRead(MethodBase method)
     {
         byte[] il;
         try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
@@ -83,19 +83,13 @@ internal static class MethodIl
             ? method.DeclaringType.GetGenericArguments() : null;
         var methodArgs = method.IsGenericMethodDefinition ? method.GetGenericArguments() : null;
 
-        var order = 0;
         foreach (var (opcode, operand) in Walk(il))
         {
-            if (opcode != OpCodes.Ldsfld && opcode != OpCodes.Ldfld)
-            {
-                if (opcode == OpCodes.Call || opcode == OpCodes.Callvirt || opcode == OpCodes.Newobj)
-                    order++;
-                continue;
-            }
+            if (opcode != OpCodes.Ldsfld && opcode != OpCodes.Ldfld) continue;
             FieldInfo? field;
             try { field = module.ResolveField(operand, typeArgs, methodArgs); }
             catch (ArgumentException) { continue; }
-            if (field is not null) yield return (field, order);
+            if (field is not null) yield return field;
         }
     }
 

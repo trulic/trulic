@@ -79,6 +79,13 @@ public static class StringOrdering
     /// <c>listing.Value.Value</c> is one authored field and one unwrap. The
     /// walk stops at the field, because the type that answers is the field's.
     /// </para>
+    /// <para>
+    /// An object the binder cannot type keeps the walk going, and claims
+    /// nothing: the HEAD carries the positive determination, and it must
+    /// resolve to an alias whose chain reaches <c>String</c> in exactly the
+    /// hops counted. An operand whose head does not resolve — a call this
+    /// tier cannot type, a poisoned name — declines.
+    /// </para>
     /// </summary>
     private static bool LowersToText(
         AstNode operand, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)

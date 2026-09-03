@@ -32,10 +32,13 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// <item>Whether an ordering the emitters write is CORRECT. This gate reads
 /// which implementation a site names; <c>StringOrderingSeamE2ETests</c> runs
 /// the emitted code under three cultures.</item>
-/// <item>Where a comparer GOES. A sorted collection built with no comparer is
-/// claimed by the next comparer-taking call on such a collection in the same
-/// method, which is the <c>Empty.WithComparers(…)</c> shape; a comparer built
-/// for one collection and handed to another would satisfy it.</item>
+/// <item>Where a comparer GOES, on the RUNTIME half. A sorted collection built
+/// with no comparer is claimed by any comparer-taking call on such a
+/// collection in the same method, which is the <c>Empty.WithComparers(…)</c>
+/// shape; neither the order of the two nor which collection receives the
+/// comparer is read. The emitter half reads the SPELLING of a sorted
+/// collection and stops there: nothing emits one today, and a first one would
+/// have to say which comparer it carries.</item>
 /// </list>
 /// Two host names share a spelling with an ordering and reach no comparer, so
 /// the axis carves them out by name: <c>EqualityComparer&lt;T&gt;</c>, which
@@ -56,8 +59,9 @@ public class OrderingSeamConvergenceTests
     /// </summary>
     private static readonly Regex ComparisonSpelling =
         new(@"Compare(To|Ordinal)?[<(]|(?<!Equality)Comparer[<.]|ComparerOf<|StringComparer\."
-            + @"|(?<!Math\.)\b(OrderBy|OrderByDescending|ThenBy|ThenByDescending|Sort"
-            + @"|BinarySearch|Max|Min|MaxBy|MinBy)[<(]",
+            + @"|(?<!MathF?\.)\b(OrderBy|OrderByDescending|ThenBy|ThenByDescending|Sort"
+            + @"|BinarySearch|Max|Min|MaxBy|MinBy)[<(]"
+            + @"|(Immutable)?Sorted(Dictionary|Set|List)<",
             RegexOptions.Compiled);
 
     /// <summary>
@@ -166,6 +170,7 @@ public class OrderingSeamConvergenceTests
     {
         var unclaimed = new List<string>();
         var usedExceptions = new HashSet<string>(StringComparer.Ordinal);
+        var sortedBuilt = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var type in typeof(TrulicOrdering).Assembly.GetTypes())
         {
@@ -176,18 +181,20 @@ public class OrderingSeamConvergenceTests
                 var site = $"{owner.Name}.{method.Name}";
                 // A sorted collection built with no comparer takes the host's
                 // default order. One built that way must be handed a comparer
-                // before anything else builds one, which is the
-                // `Empty.WithComparers(…)` shape; where that comparer comes
-                // from is what the rest of this gate reads.
+                // by some comparer-taking call on such a collection in the
+                // same method, which is the `Empty.WithComparers(…)` shape;
+                // where that comparer comes from is what the rest of this gate
+                // reads.
                 var awaitingAComparer = new List<string>();
                 // `ImmutableSortedDictionary.Empty` is a FIELD, so the call
                 // edges alone do not see the collection it hands over.
-                foreach (var (field, _) in MethodIl.FieldsRead(method))
+                foreach (var field in MethodIl.FieldsRead(method))
                 {
                     if (IsSortedCollectionType(field.DeclaringType?.Name)
                         && string.Equals(field.Name, "Empty", StringComparison.Ordinal))
                     {
                         awaitingAComparer.Add($"{field.DeclaringType?.Name}.Empty");
+                        sortedBuilt.Add($"{site} -> {field.DeclaringType?.Name}.Empty");
                     }
                 }
                 foreach (var callee in MethodIl.Callees(method))
@@ -197,6 +204,11 @@ public class OrderingSeamConvergenceTests
                     var edge = $"{callee.DeclaringType?.Name}.{callee.Name}";
                     if (!IsComparison(callee))
                     {
+                        if (IsSortedCollectionMember(callee)
+                            && SortedCollectionFactories.Contains(callee.Name))
+                        {
+                            sortedBuilt.Add($"{site} -> {edge}");
+                        }
                         if (BuildsASortedCollection(callee)) awaitingAComparer.Add(edge);
                         else if (IsSortedCollectionMember(callee) && TakesAComparer(callee)
                             && awaitingAComparer.Count > 0)
@@ -227,6 +239,12 @@ public class OrderingSeamConvergenceTests
             RuntimeExceptions.Select(e => $"{e.Method} -> {e.Callee}")
                 .OrderBy(m => m, StringComparer.Ordinal),
             usedExceptions.OrderBy(m => m, StringComparer.Ordinal));
+        // The sorted-collection axis must still be reading the collections the
+        // runtime builds. Without this the axis can stop matching and the
+        // check above passes on an empty population.
+        Assert.Equal(
+            SortedCollectionsBuilt.OrderBy(m => m, StringComparer.Ordinal),
+            sortedBuilt.OrderBy(m => m, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -287,8 +305,18 @@ public class OrderingSeamConvergenceTests
     private static bool IsComparison(MethodBase callee)
     {
         var declaring = callee.DeclaringType?.Name ?? "";
-        // Every comparison member, by stem: Compare, CompareTo, CompareOrdinal.
-        if (callee.Name.StartsWith("Compare", StringComparison.Ordinal)) return true;
+        // A member HANDED a comparer supplies the order rather than choosing
+        // one, and where that comparer comes from is read separately.
+        if (TakesAComparer(callee)) return false;
+        // Every comparison member carrying the stem: Compare, CompareTo,
+        // CompareOrdinal, SequenceCompareTo. CompareExchange is an atomic
+        // write rather than an order, and it is the one member of that shape
+        // in the framework.
+        if (callee.Name.Contains("Compare", StringComparison.Ordinal)
+            && !callee.Name.Contains("CompareExchange", StringComparison.Ordinal))
+        {
+            return true;
+        }
         if (declaring.StartsWith("StringComparer", StringComparison.Ordinal)) return true;
         if (declaring.StartsWith("Comparer`", StringComparison.Ordinal)
             && callee.Name == "get_Default")
@@ -296,13 +324,11 @@ public class OrderingSeamConvergenceTests
             return true;
         }
         // An ordering API given no comparer takes Comparer<T>.Default, which
-        // for text reads the culture. Given one, the comparer's own origin is
-        // what the rest of this gate reads. `System.Math` shares two of the
-        // names and reaches no comparer: it takes numbers and returns the
+        // for text reads the culture. `System.Math` shares two of the names
+        // and reaches no comparer: it takes numbers and returns the
         // arithmetic one.
         return ImplicitOrderingApis.Contains(callee.Name)
-            && declaring is not ("Math" or "MathF")
-            && !TakesAComparer(callee);
+            && declaring is not ("Math" or "MathF");
     }
 
     /// <summary>
@@ -325,6 +351,20 @@ public class OrderingSeamConvergenceTests
         name is not null
         && (name.StartsWith("Sorted", StringComparison.Ordinal)
             || name.StartsWith("ImmutableSorted", StringComparison.Ordinal));
+
+    /// <summary>
+    /// The sorted collections the runtime builds, each named where it is
+    /// built. The axis that reads them has one live instance, so a rename, a
+    /// factory this gate does not list, or a static member other than
+    /// <c>Empty</c> would leave it reading nothing and passing on an empty
+    /// population — the same way a dead exception entry would.
+    /// </summary>
+    private static readonly string[] SortedCollectionsBuilt =
+    [
+        "TrulicMap`2..cctor -> ImmutableSortedDictionary`2.Empty",
+        "TrulicMap`2..cctor -> ImmutableSortedDictionary`2.WithComparers",
+        "TrulicMap`2.CreateFrom -> ImmutableSortedDictionary.CreateBuilder",
+    ];
 
     /// <summary>The members that make a new sorted collection, and so decide
     /// which comparer it keeps.</summary>
