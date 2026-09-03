@@ -1353,8 +1353,8 @@ rejecting it, and it sorts inside the surrogate block — the mechanics are in
 
 **The proof tier states no order for text.** `String` encodes as an
 uninterpreted sort (§6.9.2, [ADR-0028](adr/0028-list-sequence-sort-and-its-refusal-boundary.md)),
-so a `proof` or `conjecture` that orders two `String` values is REFUSED rather
-than discharged, and no proof depends on this order. The program stays legal:
+so a `proof` that orders two `String` values is REFUSED rather than
+discharged, and no proof depends on this order. The program stays legal:
 the refusal is the tier's, not the language's (§6.9.2).
 
 Every ordering of two `String` values runs one implementation, `TrulicOrdering`

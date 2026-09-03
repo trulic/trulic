@@ -54,32 +54,13 @@ public static class TrulicOrdering
     public static IComparer<T> ComparerOf<T>() => OrderingComparer<T>.Instance;
 
     /// <summary>
-    /// How two <c>String</c> values order: by the Unicode code point, which is
-    /// the unit §3.1.2 of <c>docs/language-reference.md</c> states and the unit
-    /// <c>.length</c> counts (ADR-0032). The result is the lexicographic order
-    /// of the two code-point sequences.
-    ///
-    /// <para>The host offers no such comparison on netstandard2.0:
-    /// <c>string.CompareOrdinal</c> reads the UTF-16 code unit, so it puts
-    /// every supplementary character below <c>U+E000</c>–<c>U+FFFF</c> — a
-    /// lead surrogate is <c>D800</c>–<c>DBFF</c>. The two answers agree on all
-    /// other text. <c>Rune</c> and <c>CommonPrefixLength</c> are net-core
-    /// members this target does not have, so the scan below is by hand: it
-    /// runs over code UNITS, which costs one comparison per character, and
-    /// decodes only where the two strings differ.
-    /// <c>TextOrderingBenchmarks</c> measures it against the host's own
-    /// comparison, and ADR-0032 carries the numbers.</para>
-    ///
-    /// <para>Ill-formed UTF-16 has no code point, and a lone surrogate orders
-    /// by its own code unit — inside <c>D800</c>–<c>DFFF</c>, so below the BMP
-    /// tail and below every supplementary character. That keeps the order
-    /// total over every <c>string</c> the host can hold. The boundary parsers
-    /// reject ill-formed input rather than order it, but a source literal and
-    /// a host-side constructor both still reach here (ADR-0032).</para>
+    /// How two <c>String</c> values order: the lexicographic order of their
+    /// Unicode code-point sequences (§3.1.2, ADR-0032, which also gives the
+    /// rule for ill-formed UTF-16 and why the scan walks code units).
     ///
     /// <para>Zero means the two strings are ordinally equal, which
     /// <see cref="TrulicMap{TKey,TValue}"/> key identity depends on: the scan
-    /// returns zero only after it has read equal units to the end of both, so
+    /// returns zero only after reading equal units to the end of both, so
     /// code-point equality and code-unit equality are one answer.
     /// <c>TextCodePointOrderTests</c> states that property and the rest.</para>
     /// </summary>
@@ -114,8 +95,8 @@ public static class TrulicOrdering
     }
 
     /// <summary>
-    /// The code point <paramref name="index"/> begins, or the code unit itself
-    /// where that unit starts no well-formed pair.
+    /// The code point that starts at <paramref name="index"/>, or that unit's
+    /// own value when it starts no well-formed surrogate pair.
     /// </summary>
     private static int CodePointAt(string text, int index)
     {
