@@ -119,7 +119,7 @@ own model of text over the host's storage of it, and it is stated as one.
 `sort(p => p.Name)` is not name order under either answer (#909), and this
 decision does not improve that.
 
-**Not `Bytes`.** A `Bytes` has no order and stays refused (TRULIC2055,
+**Not `Bytes`.** A `Bytes` has no order and stays refused (TRULIC2117,
 ADR-0020). The seam answers `String` ordering only.
 
 ## Cost
