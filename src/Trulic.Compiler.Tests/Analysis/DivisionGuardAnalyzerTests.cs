@@ -505,23 +505,6 @@ public class DivisionGuardAnalyzerTests
     }
 
     /// <summary>
-    /// WHERE a guard can be written for a divisor a binder rebinds. Requiring
-    /// a guard only helps if the author can then satisfy it, and the decline
-    /// this rule replaced covered every one of these positions — so each is
-    /// crossed against the guard spellings it admits, rather than trusted.
-    /// <para>
-    /// Clean is the DEFAULT, and each unsatisfiable position is listed against
-    /// the issue that explains it. A position that stops admitting a guard
-    /// therefore fails here instead of being absorbed.
-    /// </para>
-    /// <para>
-    /// The fact walk reaches these at all only because a match arm's body is
-    /// routed back to it. Reached as a plain expression, every guard written
-    /// inside an arm was invisible and the rule demanded one the author had
-    /// already written.
-    /// </para>
-    /// </summary>
-    /// <summary>
     /// The positions, and for each the ISSUE that explains why a guard written
     /// there is not honoured — as data, so the null is the claim "this one
     /// works" and a position with neither an issue nor a passing row cannot
@@ -574,6 +557,23 @@ public class DivisionGuardAnalyzerTests
         Assert.Equal(5, GuardSpellings.Count(x => x.Issue is null));
     }
 
+    /// <summary>
+    /// WHERE a guard can be written for a divisor a binder rebinds. Requiring
+    /// a guard only helps if the author can then satisfy it, and the decline
+    /// this rule replaced covered every one of these positions — so each is
+    /// crossed against the guard spellings it admits, rather than trusted.
+    /// <para>
+    /// Clean is the DEFAULT, and each unsatisfiable position is listed against
+    /// the issue that explains it. A position that stops admitting a guard
+    /// therefore fails here instead of being absorbed.
+    /// </para>
+    /// <para>
+    /// The fact walk reaches these at all only because a match arm's body is
+    /// routed back to it. Reached as a plain expression, every guard written
+    /// inside an arm was invisible and the rule demanded one the author had
+    /// already written.
+    /// </para>
+    /// </summary>
     [Theory]
     [MemberData(nameof(GuardPositions))]
     public void AReboundDivisor_TakesAGuardWhereOneCanBeWritten(

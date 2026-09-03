@@ -368,6 +368,24 @@ public class ProjectWideWorkPlacementTests
     }
 
     /// <summary>
+    /// Edges where handing over the module set is DELIBERATELY declined, each
+    /// with the reason. A narrowing is a design decision the gate cannot read,
+    /// so it is written here rather than silently tolerated — and per AGENTS.md
+    /// every reason expires when the callee's contract moves.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> DeliberateNarrowings =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RewriteModuleCore -> VariantDomains.BuildIndex"] =
+                "the ANALYSIS path (symbols is not null) deliberately builds the module's own "
+                + "variant domains only. SemanticAnalyzer began passing the module set for the "
+                + "ALIAS scope's sake (#602 review round 6), and the narrowing that used to fall "
+                + "out of an absent allModules is made explicit at that call rather than riding in "
+                + "on an unrelated parameter becoming populated; widening it is a separate change "
+                + "with its own measurement burden. The code-gen branch beside it DOES pass the set",
+        };
+
+    /// <summary>
     /// The COST rule above cannot see the worse failure of the same shape: a
     /// caller that HOLDS an import closure and passes <c>null</c> for the module
     /// set entirely. Its guard — "a null module set is proof no rebuild happens"
@@ -393,24 +411,6 @@ public class ProjectWideWorkPlacementTests
     /// point (snapshot tests, the convenience overloads).
     /// </para>
     /// </summary>
-    /// <summary>
-    /// Edges where handing over the module set is DELIBERATELY declined, each
-    /// with the reason. A narrowing is a design decision the gate cannot read,
-    /// so it is written here rather than silently tolerated — and per AGENTS.md
-    /// every reason expires when the callee's contract moves.
-    /// </summary>
-    private static readonly IReadOnlyDictionary<string, string> DeliberateNarrowings =
-        new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["RewriteModuleCore -> VariantDomains.BuildIndex"] =
-                "the ANALYSIS path (symbols is not null) deliberately builds the module's own "
-                + "variant domains only. SemanticAnalyzer began passing the module set for the "
-                + "ALIAS scope's sake (#602 review round 6), and the narrowing that used to fall "
-                + "out of an absent allModules is made explicit at that call rather than riding in "
-                + "on an unrelated parameter becoming populated; widening it is a separate change "
-                + "with its own measurement burden. The code-gen branch beside it DOES pass the set",
-        };
-
     [Fact]
     public void DeliberateNarrowings_AreStillReachable()
     {
