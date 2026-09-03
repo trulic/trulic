@@ -264,6 +264,16 @@ internal static class ExpressionTypes
     /// <see cref="BuiltInConstructorAnalyzer"/> refuses, and typing one would
     /// answer for a value the language never builds.
     /// </summary>
+
+    private static string? BuiltInConstructed(
+        QualifiedIdentifierExpr path, ModuleAnalysis analysis)
+    {
+        if (path.Parts.Count != 2) return null;
+        if (BuiltInConstructors.Named(path.Parts[0], path.Parts[1]) is not { IsValue: true })
+            return null;
+        return NoCompetingCallee(path, path.Parts[0], analysis);
+    }
+
     /// <summary>
     /// The built-in scalar a VALUE spelling denotes — <c>Bytes.Empty</c>,
     /// <c>Uuid.Empty</c> — read off the emitter's own table so the binder and
@@ -278,15 +288,6 @@ internal static class ExpressionTypes
             is { } denoted
             ? NoCompetingCallee(path, denoted, analysis)
             : null;
-    }
-
-    private static string? BuiltInConstructed(
-        QualifiedIdentifierExpr path, ModuleAnalysis analysis)
-    {
-        if (path.Parts.Count != 2) return null;
-        if (BuiltInConstructors.Named(path.Parts[0], path.Parts[1]) is not { IsValue: true })
-            return null;
-        return NoCompetingCallee(path, path.Parts[0], analysis);
     }
 
     /// <summary>
