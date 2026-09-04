@@ -87,8 +87,8 @@ public class ScalarArithmeticGridTests
     /// The operations §3.1 documents over these names, as a RULE written down
     /// rather than read back from the policy: the numeric scalars carry
     /// arithmetic and ordering across every width pairing, a <c>String</c>
-    /// carries concatenation and ordinal ordering, and every name carries
-    /// same-base equality. Everything else is refused.
+    /// carries concatenation and code-point ordering (§3.1.2), and every name
+    /// carries same-base equality. Everything else is refused.
     /// </summary>
     private static bool Documented(string left, string op, string right)
     {

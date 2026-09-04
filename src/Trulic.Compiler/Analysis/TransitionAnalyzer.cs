@@ -3087,7 +3087,7 @@ public static class TransitionAnalyzer
             {
                 var kind = lit.IsString ? "String" : "Decimal";
                 var rule = lit.IsString
-                    ? "String comparison is ordinal"
+                    ? "String equality is ordinal"
                     : "Decimal equality is value-based and scale-insignificant";
                 // Guard-aware advice, mirroring TRULIC2086: a guarded duplicate
                 // is rescued by moving it above the unguarded arm (its guard

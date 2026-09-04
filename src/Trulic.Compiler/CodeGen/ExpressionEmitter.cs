@@ -1856,7 +1856,8 @@ public static class ExpressionEmitter
     /// materialized as TrulicList, the one list type the emitted surface uses
     /// (#728). `.sort` lowers to the runtime's TrulicSortBy extension rather
     /// than raw OrderBy: the default comparer for a string key is
-    /// CurrentCulture, and Trulic string ordering is ordinal (#375).</summary>
+    /// CurrentCulture, and Trulic orders a string by code point (§3.1.2,
+    /// ADR-0032).</summary>
     private static readonly Dictionary<string, string> CollectionLinqMap = new()
     {
         { ".map", ".Select" },

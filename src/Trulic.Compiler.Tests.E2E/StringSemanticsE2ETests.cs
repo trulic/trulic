@@ -11,9 +11,10 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// Round-trip pins for the canonical string model (#375): <c>.length</c> counts
-/// Unicode code points, all comparison and search operations are
-/// ordinal, and NFC normalization happens at the two sanctioned ingest seams —
-/// the generated boundary parsers and source string literals at lex time.
+/// Unicode code points, ordering is by code point (§3.1.2, ADR-0032) and
+/// search is ordinal, and NFC normalization happens at the two sanctioned
+/// ingest seams — the generated boundary parsers and source string literals at
+/// lex time.
 /// Each test emits real C#, compiles it with Roslyn, and executes it, so the
 /// semantics are pinned end-to-end rather than by emitted-text substrings.
 /// </summary>

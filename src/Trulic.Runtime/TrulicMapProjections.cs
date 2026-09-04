@@ -8,10 +8,11 @@ namespace Trulic.Runtime;
 /// (#729).
 /// <para>
 /// Both enumerate in ascending key order, which is the order
-/// <see cref="TrulicMap{TKey, TValue}"/> stores in — a sorted dictionary with
-/// an ordinal comparer for string keys, chosen under #431 so iteration is not
-/// hash-ordered. §3.12 promises that order, so the store cannot become
-/// hash-ordered without breaking a documented one.
+/// <see cref="TrulicMap{TKey, TValue}"/> stores in — a sorted dictionary
+/// keyed by <see cref="TrulicOrdering"/>, which orders a string by code point
+/// (ADR-0032), chosen under #431 so iteration is not hash-ordered. §3.12
+/// promises that order, so the store cannot become hash-ordered without
+/// breaking a documented one.
 /// </para>
 /// <para>
 /// `entries` has no counterpart here. An entry is a key beside a value, and

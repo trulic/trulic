@@ -2925,8 +2925,9 @@ public class TransitionAnalyzerTests
     [Fact]
     public void Match_ExactDuplicateStringLiterals_ProducesTRULIC2087()
     {
-        // #375 (ratified): String comparison is ordinal, so two identical
-        // literals are the same pattern — stated in the message.
+        // #375 (ratified): String equality is ordinal, so two identical
+        // literals are the same pattern — stated in the message. Ordering moved
+        // to code point (ADR-0032); equality is the same answer under both.
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
             pure Classify(s: String): String {
