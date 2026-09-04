@@ -256,22 +256,22 @@ public class CitationIntegrityTests
     /// only the working directory holds reddens neither citation gate (#927).
     /// </summary>
     /// <remarks>
-    /// The plant is a real file, written where this tooling puts its agent
-    /// worktrees and where <c>.gitignore</c> already sends them. Both gates then
-    /// run over the whole tree rather than over a stub, so the property holds
-    /// for the reader the suite runs and not for a copy of it.
+    /// The test writes a real file where this tooling puts its agent worktrees
+    /// and where <c>.gitignore</c> already sends them. Both gates then run over
+    /// the whole tree rather than over a stub, so the property holds for the
+    /// reader the suite runs and not for a copy of it.
     /// <para>
-    /// <b>The plant is proved to be rot before it is planted.</b> A file whose
-    /// citations resolve leaves both gates green while they read it, and this
-    /// test would then pass for the wrong reason. So the type name and the
-    /// section are asserted absent first, and those two assertions fail the day
-    /// somebody declares either one.
+    /// <b>This test proves the plant is rot before it plants it.</b> A file
+    /// whose citations resolve leaves both gates green while they read it, and
+    /// this test then passes for the wrong reason. So it asks first whether any
+    /// type declares the name and whether any document declares the section, and
+    /// each question fails loudly the day somebody answers yes.
     /// </para>
     /// <para>
-    /// <b>The plant cannot reach the tests beside it.</b> Every reader that
-    /// resolves a citation takes its file set from git, and git does not hold
-    /// this file. <see cref="AllMarkdown"/> does find it, and the two gates over
-    /// that walk are safe by their own shapes:
+    /// <b>The plant cannot reach the tests beside it.</b> Every reader of the
+    /// citation SITES takes its file set from git, and git does not hold this
+    /// file. <see cref="AllMarkdown"/> does find it, and the two gates over that
+    /// walk are safe by their own shapes:
     /// <see cref="EveryMarkdownScope_HasFilesInIt"/> asks each kind for one
     /// file, which a further file cannot deny it, and
     /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
@@ -280,12 +280,16 @@ public class CitationIntegrityTests
     /// reason <see cref="TreeMutatingCollection"/> states.
     /// </para>
     /// <para>
-    /// <b>The trade this gate takes.</b> <see cref="TrackedMarkdown"/> asks git
-    /// for the index, so the citations in a NEW Markdown file are read once it
-    /// is committed or staged, and not before. #870 priced that trade for the
-    /// census and this gate takes the same one: a population the working
-    /// directory decides is a population local state decides, which is the
-    /// defect rather than the price of the fix.
+    /// <b>What this does not pin.</b> The TARGETS stay outside git:
+    /// <see cref="CitableTypeNames"/> reads <see cref="CompiledFiles"/>, which
+    /// walks, so an untracked <c>.cs</c> under <c>src/</c> that declares the
+    /// planted name reddens the first assertion here, and a stray copy answers a
+    /// citation the repository cannot.
+    /// </para>
+    /// <para>
+    /// <b>The trade this gate takes.</b> <see cref="TrackedMarkdown"/> reads
+    /// git's index, and <see cref="TrackedCodeMentions"/> states that trade and
+    /// its cost for the sibling question. This gate takes the same one.
     /// </para>
     /// </remarks>
     [Fact]
@@ -331,7 +335,16 @@ public class CitationIntegrityTests
 
             if (!worktreesStood && !Directory.EnumerateFileSystemEntries(worktrees).Any())
             {
-                Directory.Delete(worktrees);
+                try
+                {
+                    Directory.Delete(worktrees);
+                }
+                catch (IOException)
+                {
+                    // A real worktree arrived between the read and the delete.
+                    // The directory is somebody else's now, so leaving it is the
+                    // answer; a throw here would be a red this test caused.
+                }
             }
         }
     }
