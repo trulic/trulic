@@ -2,16 +2,12 @@
 //
 // A structural rule is a stack of begin/end rules, and each one has its own
 // unfinished state: a header stopped after `forall`, a binding list stopped
-// after a comma, a body stopped inside a row. Three review rounds each found
-// one of those by hand, and each fix made the next one reachable, because only
-// the states somebody happened to type had a case.
-//
-// This derives the axis instead of listing it. Every prefix of every header the
-// contract claims — cut at every character, which is a superset of every token
-// boundary — is tokenized with a declaration after it. The declaration must
-// scope exactly as it does at the top of a file, and nothing in it may carry a
-// proof or conjecture context. So a rule that runs past its own construct fails
-// here whether or not anyone thought to write that prefix down.
+// after a comma, a body stopped inside a row. This derives that axis instead of
+// listing it: every prefix of every header the contract claims — cut at every
+// character, which is a superset of every token boundary — is tokenized with a
+// declaration after it. The declaration must scope exactly as it does at the top
+// of a file, and nothing in it may carry a proof or conjecture context, so a
+// rule that runs past its own construct fails here unwritten.
 import { beforeAll, describe, expect, it } from "vitest";
 import * as textmate from "vscode-textmate";
 import { Token, loadTrulicGrammar, paintedScope, tokenizeWith } from "./tokenizer";
