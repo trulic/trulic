@@ -49,8 +49,12 @@ public static class TrulicString
     public static int Length<TKey, TValue>(TrulicMap<TKey, TValue> map)
         where TKey : notnull => map.Length;
 
+    /// <summary>The Trulic <c>.length</c> of a byte string: its byte
+    /// count.</summary>
+    public static int Length(TrulicBytes bytes) => bytes.Length;
+
     /// <summary>The Trulic <c>.length</c> of an array (e.g. a <c>.split</c>
-    /// result or <c>Bytes</c>): its element count.</summary>
+    /// result): its element count.</summary>
     public static int Length<T>(T[] array)
     {
         if (array is null) throw new ArgumentNullException(nameof(array));

@@ -535,6 +535,19 @@ public static class ExpressionEmitter
     /// no-op for a non-alias or a one-hop alias, which convert in one step
     /// (#645).
     /// </summary>
+    /// <summary>
+    /// The cast that lifts an emitted value INTO a one-hop alias. The alias
+    /// carries an implicit conversion from its base, which a target-typed
+    /// position takes on its own; an INFERRED position (a manifest's
+    /// <c>var __expected = …</c>) has no target to trigger it, so the value
+    /// stays at the base type and never equals an alias-typed actual. A longer
+    /// chain already spells every hop in <see cref="EmitCoerced"/>.
+    /// </summary>
+    public static string EmitAliasLift(string expr, TypeRef? declaredType) =>
+        declaredType is not null && AliasChain(declaredType) is { Count: 2 }
+            ? $"({CommonEmitter.ResolveType(declaredType)})({expr})"
+            : expr;
+
     public static string EmitAliasHopsDown(string expr, TypeRef? declaredType)
     {
         if (declaredType is null) return expr;
@@ -1155,8 +1168,11 @@ public static class ExpressionEmitter
         {
             return $"Option.Some<{CommonEmitter.ResolveType(scalarElement)}>({EmitCoerced(someValue.Value, scalarElement)})";
         }
+        // The one spelling of a `Bytes` literal: a list of byte values in a
+        // Bytes slot (language reference §10.1). The array the construction
+        // reads never escapes `TrulicBytes.From`.
         if (targetType is { Name: "Bytes" } && value is ListExpr list)
-            return $"new byte[] {{ {string.Join(", ", list.Elements.Select(Emit))} }}";
+            return $"TrulicBytes.From(new byte[] {{ {string.Join(", ", list.Elements.Select(Emit))} }})";
         if (targetType is { Name: "List", TypeArgs.Count: 1 } && value is ListExpr typedList)
         {
             var elementType = targetType.TypeArgs[0];
@@ -1668,15 +1684,15 @@ public static class ExpressionEmitter
     {
         if (qid.Parts.Count == 0)
             return "";
-        // `Bytes` maps to `byte[]`, so the bare member access would otherwise
-        // emit the invalid `byte[].Empty`. `Uuid.Empty` needs no branch — the
-        // head maps to `Guid` and `Guid.Empty` is the value — but both are in
-        // `IntrinsicValues`, so the membership test and the type the binder
-        // reads come from one list.
+        // `Bytes` maps to `TrulicBytes`, whose empty value the head does not
+        // spell. `Uuid.Empty` needs no branch — the head maps to `Guid` and
+        // `Guid.Empty` is the value — but both are in `IntrinsicValues`, so
+        // the membership test and the type the binder reads come from one
+        // list.
         if (qid.Parts.Count == 2
             && IntrinsicValueDenotes(qid.Parts[0], qid.Parts[1]) == "Bytes")
         {
-            return "System.Array.Empty<byte>()";
+            return "TrulicBytes.Empty";
         }
         var parts = StripImportQualifier(qid.Parts);
         // The head names a type/value; trailing segments are member accesses, so
@@ -1743,9 +1759,9 @@ public static class ExpressionEmitter
         var left = EmitOperand(bin.Left);
         var right = EmitOperand(bin.Right);
         var op = CommonEmitter.MapOperator(bin.Operator);
-        // C# has no `==` for an unconstrained type parameter (#738), and a
-        // reference one for `byte[]` (#723). The helper applies declared
-        // equality, and C# infers the operand type from the operands.
+        // C# has no `==` for an unconstrained type parameter (#738). The
+        // helper applies declared equality, and C# infers the operand type
+        // from the operands.
         if (bin.Operator is "==" or "!=")
         {
             var same = $"{CommonEmitter.RuntimeEquality}.AreEqual({left}, {right})";
@@ -1922,9 +1938,9 @@ public static class ExpressionEmitter
     {
         [("List", "Repeat")] = new(2, args => $"TrulicList.Repeat({args[0]}, {args[1]})"),
         [("Bytes", "FromHex")] = new(
-            null, args => $"System.Convert.FromHexString({SoleArgument(args)})", "Bytes"),
+            null, args => $"TrulicBytes.FromHex({SoleArgument(args)})", "Bytes"),
         [("Bytes", "FromString")] = new(
-            null, args => $"System.Text.Encoding.UTF8.GetBytes({SoleArgument(args)})", "Bytes"),
+            null, args => $"TrulicBytes.FromUtf8({SoleArgument(args)})", "Bytes"),
         // The zone constructors (#795, ADR-0029). `FixedOffset` is total and
         // machine-independent. `Of` names a zone of the bundled release, and
         // `BuiltInConstructorAnalyzer` has already checked that the release

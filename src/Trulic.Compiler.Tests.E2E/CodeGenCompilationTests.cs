@@ -1621,7 +1621,7 @@ public class CodeGenCompilationTests
             namespace Lib.Ext;
             public static partial class ExtFunctions
             {
-                private static partial Result<byte[], SharedError> Decode__Impl(string text) =>
+                private static partial Result<TrulicBytes, SharedError> Decode__Impl(string text) =>
                     throw new FormatException("not implemented");
             }
             """, path: "Ext.impl.cs"));

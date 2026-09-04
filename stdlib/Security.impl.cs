@@ -18,15 +18,17 @@ namespace Standard.Security;
 
 public static partial class SecurityFunctions
 {
-    private static partial byte[] Sha256__Impl(byte[] data) => SHA256.HashData(data);
+    private static partial TrulicBytes Sha256__Impl(TrulicBytes data) =>
+        TrulicBytes.From(SHA256.HashData(data.AsSpan()));
 
-    private static partial byte[] Sha512__Impl(byte[] data) => SHA512.HashData(data);
+    private static partial TrulicBytes Sha512__Impl(TrulicBytes data) =>
+        TrulicBytes.From(SHA512.HashData(data.AsSpan()));
 
-    private static partial byte[] HmacSha256__Impl(byte[] key, byte[] data) =>
-        HMACSHA256.HashData(key, data);
+    private static partial TrulicBytes HmacSha256__Impl(TrulicBytes key, TrulicBytes data) =>
+        TrulicBytes.From(HMACSHA256.HashData(key.AsSpan(), data.AsSpan()));
 
-    private static partial byte[] HmacSha512__Impl(byte[] key, byte[] data) =>
-        HMACSHA512.HashData(key, data);
+    private static partial TrulicBytes HmacSha512__Impl(TrulicBytes key, TrulicBytes data) =>
+        TrulicBytes.From(HMACSHA512.HashData(key.AsSpan(), data.AsSpan()));
 
     // The parameter floors (salt length, iteration minimum) are enforced by
     // the generated wrapper's check guards before these bodies run; the
@@ -34,41 +36,43 @@ public static partial class SecurityFunctions
     // One residue is not covered by the floors: an iteration count above
     // int.MaxValue overflows the checked narrowing in DeriveKey and faults
     // into the wrapper's SecurityError.Unexpected channel.
-    private static partial Result<string, SecurityError> Pbkdf2__Impl(string password, byte[] salt, long iterations, HashAlgorithm hashAlgorithm) =>
+    private static partial Result<string, SecurityError> Pbkdf2__Impl(string password, TrulicBytes salt, long iterations, HashAlgorithm hashAlgorithm) =>
         Result.Ok<string, SecurityError>(Convert.ToBase64String(DeriveKey(password, salt, iterations, hashAlgorithm)));
 
-    private static partial Result<byte[], SecurityError> Pbkdf2Bytes__Impl(string password, byte[] salt, long iterations, HashAlgorithm hashAlgorithm) =>
-        Result.Ok<byte[], SecurityError>(DeriveKey(password, salt, iterations, hashAlgorithm));
+    private static partial Result<TrulicBytes, SecurityError> Pbkdf2Bytes__Impl(string password, TrulicBytes salt, long iterations, HashAlgorithm hashAlgorithm) =>
+        Result.Ok<TrulicBytes, SecurityError>(TrulicBytes.From(DeriveKey(password, salt, iterations, hashAlgorithm)));
 
     // `iterations` is Trulic Integer (64-bit); the BCL PBKDF2 takes int. The
     // checked narrowing turns an absurd (> int.MaxValue) count into an
     // OverflowException, surfaced by the generated wrapper as
     // SecurityError.Unexpected rather than a silently-wrapped iteration count.
-    private static byte[] DeriveKey(string password, byte[] salt, long iterations, HashAlgorithm hashAlgorithm) =>
-        Rfc2898DeriveBytes.Pbkdf2(password, salt, checked((int)iterations), HashName(hashAlgorithm), KeyLength(hashAlgorithm));
+    private static byte[] DeriveKey(string password, TrulicBytes salt, long iterations, HashAlgorithm hashAlgorithm) =>
+        Rfc2898DeriveBytes.Pbkdf2(password.AsSpan(), salt.AsSpan(), checked((int)iterations), HashName(hashAlgorithm), KeyLength(hashAlgorithm));
 
-    private static partial bool VerifyPbkdf2Bytes__Impl(byte[] storedHash, string password, byte[] salt, long iterations, HashAlgorithm hashAlgorithm)
+    private static partial bool VerifyPbkdf2Bytes__Impl(TrulicBytes storedHash, string password, TrulicBytes salt, long iterations, HashAlgorithm hashAlgorithm)
     {
         // Derive the canonical key length, never `storedHash.Length`: an empty
         // or truncated stored hash would otherwise make FixedTimeEquals compare
         // only that many bytes (an empty stored hash matches any password).
-        var expected = Rfc2898DeriveBytes.Pbkdf2(password, salt, checked((int)iterations), HashName(hashAlgorithm), KeyLength(hashAlgorithm));
-        return CryptographicOperations.FixedTimeEquals(storedHash, expected);
+        var expected = DeriveKey(password, salt, iterations, hashAlgorithm);
+        return CryptographicOperations.FixedTimeEquals(storedHash.AsSpan(), expected);
     }
 
-    private static partial long Crc32__Impl(byte[] data)
+    private static partial long Crc32__Impl(TrulicBytes data)
     {
         uint crc = 0xFFFFFFFFu;
-        foreach (var b in data)
+        foreach (var b in data.AsSpan())
             crc = (crc >> 8) ^ Crc32Table[(crc ^ b) & 0xFF];
         // Trulic Integer return: the canonical unsigned CRC-32 value widened
         // to long, not reinterpreted as a negative int (#475).
         return crc ^ 0xFFFFFFFFu;
     }
 
-    private static partial byte[] Md5__Impl(byte[] data) => MD5.HashData(data);
+    private static partial TrulicBytes Md5__Impl(TrulicBytes data) =>
+        TrulicBytes.From(MD5.HashData(data.AsSpan()));
 
-    private static partial byte[] Sha1__Impl(byte[] data) => SHA1.HashData(data);
+    private static partial TrulicBytes Sha1__Impl(TrulicBytes data) =>
+        TrulicBytes.From(SHA1.HashData(data.AsSpan()));
 
     private static HashAlgorithmName HashName(HashAlgorithm algorithm) => algorithm switch
     {

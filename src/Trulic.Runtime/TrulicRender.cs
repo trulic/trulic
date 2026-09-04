@@ -6,12 +6,12 @@ namespace Trulic.Runtime;
 /// Renders a Trulic value for a diagnostic — a failing verify row's actual and
 /// expected, and each member an emitted record prints.
 ///
-/// <para>A record's synthesized <c>ToString</c> renders each member with its own
-/// <c>ToString</c>, and <c>Bytes</c> lowers to <c>byte[]</c>, whose <c>ToString</c>
-/// is the type name. Two different byte strings therefore render identically, so
-/// a row that fails on its payload reports an actual and an expected that read
-/// the same. Rendering routes here so a <c>Bytes</c> shows its content as hex at
-/// whatever depth it sits.</para>
+/// <para>A record's synthesized <c>ToString</c> renders each member with its
+/// own <c>ToString</c>, and the host default for a composite is neither
+/// invariant nor complete. Rendering routes here so every value reads the same
+/// on every machine at whatever depth it sits — a <c>Bytes</c> as the hex
+/// <see cref="TrulicBytes.ToString()"/> gives, a built-in variant as its
+/// name.</para>
 /// </summary>
 public static class TrulicRender
 {

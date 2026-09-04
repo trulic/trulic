@@ -84,7 +84,8 @@ public class StdlibEncodingErrorPayloadTests
     private static byte[] OkValue(object result)
     {
         Assert.False(IsError(result), "Expected Ok, got Error: " + ErrorOrNull(result));
-        return (byte[])result.GetType().GetProperty("Value")!.GetValue(result)!;
+        return ((Trulic.Runtime.TrulicBytes)result.GetType()
+            .GetProperty("Value")!.GetValue(result)!).ToArray();
     }
 
     private static object ErrorValue(object result)

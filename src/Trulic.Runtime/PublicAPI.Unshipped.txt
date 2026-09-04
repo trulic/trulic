@@ -298,3 +298,4 @@ static Trulic.Runtime.TrulicBytes.operator ==(Trulic.Runtime.TrulicBytes left, T
 static Trulic.Runtime.TrulicBytes.operator !=(Trulic.Runtime.TrulicBytes left, Trulic.Runtime.TrulicBytes right) -> bool
 override Trulic.Runtime.TrulicBytes.ToString() -> string!
 Trulic.Runtime.TrulicBytes.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+static Trulic.Runtime.TrulicString.Length(Trulic.Runtime.TrulicBytes bytes) -> int

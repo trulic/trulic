@@ -245,6 +245,7 @@ internal static class VerificationPipeline
                 Path.Combine(runtimeDir, "System.Linq.dll"),
                 Path.Combine(runtimeDir, "System.Collections.dll"),
                 Path.Combine(runtimeDir, "System.Collections.Immutable.dll"),
+                Path.Combine(runtimeDir, "System.Memory.dll"),
                 Path.Combine(runtimeDir, "System.Console.dll"),
                 // Extern impls (e.g. stdlib Security/Encoding) lean on these;
                 // keep the fallback set in step with the normal TPA path so

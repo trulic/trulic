@@ -24,7 +24,7 @@ internal static class __TrulicVerificationManifest
             Line: 24,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -54,7 +54,7 @@ internal static class __TrulicVerificationManifest
             Line: 25,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -84,7 +84,7 @@ internal static class __TrulicVerificationManifest
             Line: 26,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -114,7 +114,7 @@ internal static class __TrulicVerificationManifest
             Line: 27,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -144,7 +144,7 @@ internal static class __TrulicVerificationManifest
             Line: 28,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -174,7 +174,7 @@ internal static class __TrulicVerificationManifest
             Line: 29,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -204,7 +204,7 @@ internal static class __TrulicVerificationManifest
             Line: 30,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -234,7 +234,7 @@ internal static class __TrulicVerificationManifest
             Line: 31,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -264,7 +264,7 @@ internal static class __TrulicVerificationManifest
             Line: 32,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -294,7 +294,7 @@ internal static class __TrulicVerificationManifest
             Line: 33,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -324,7 +324,7 @@ internal static class __TrulicVerificationManifest
             Line: 34,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -354,7 +354,7 @@ internal static class __TrulicVerificationManifest
             Line: 35,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -384,7 +384,7 @@ internal static class __TrulicVerificationManifest
             Line: 36,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -414,7 +414,7 @@ internal static class __TrulicVerificationManifest
             Line: 37,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -444,7 +444,7 @@ internal static class __TrulicVerificationManifest
             Line: 38,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -474,7 +474,7 @@ internal static class __TrulicVerificationManifest
             Line: 39,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -504,7 +504,7 @@ internal static class __TrulicVerificationManifest
             Line: 40,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -512,7 +512,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = TypeMappingPolicyFunctions.CsType("Bytes");
                     var __actual = __result;
-                    var __expected = "byte[]";
+                    var __expected = "TrulicBytes";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -534,7 +534,7 @@ internal static class __TrulicVerificationManifest
             Line: 41,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 12588798651486277061UL,
+            LogicHash: 14454600811122453544UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
