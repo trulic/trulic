@@ -23,8 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `fulfills(...)`. A header outside that shape reaches `#keywords`, which still
   scopes the keyword. `ParseQuantifiedBlock` skips newlines after the bindings
   and after the `where` clause, so a header may break at those two points, and
-  `#quantifiedHeaderTail` scopes it there. A `where` clause that holds a `{`
-  ends the header early, and a case states that limit.
+  the rule scopes it there. A `where` clause that holds a `{` ends the header
+  early, and a case states that limit. An incomplete header costs its own lines
+  alone: the rule ends at a blank line, or at a line that opens a declaration,
+  so the file a person is still typing keeps its scopes below.
   `vscode-extension/test/grammarScopes.test.ts` pins each scope. The corpus
   snapshots for `Orders.trulic` and `PropertyVerification.trulic` record the
   change to real source.

@@ -638,6 +638,47 @@ describe("P13 — proof and conjecture headers and bodies", () => {
     });
   });
 
+  // A header under the keys of someone who types it is incomplete on almost
+  // every keystroke. The rule commits at the bindings' `)`, so it must give the
+  // rest of the file back when the `{` never arrives.
+  describe("an incomplete header costs at most its own lines", () => {
+    const INCOMPLETE = [
+      'proof "incomplete" forall (a)',
+      "",
+      "pure Other(x: Integer): Integer",
+      "{ return x; }",
+    ].join("\n");
+
+    it("hands the next declaration back to the root", () => {
+      const all = tokens(INCOMPLETE);
+      expect(scopeOf(all, "pure")).toBe("storage.type.function.trulic");
+      expect(scopeOf(all, "Other")).toBe("entity.name.function.trulic");
+      expect(scopesOf(all, "x")[0]).toBe("variable.parameter.trulic");
+      expect(scopesOf(all, "Integer")).toEqual([
+        "support.type.primitive.trulic",
+        "support.type.primitive.trulic",
+      ]);
+    });
+
+    it("puts no proof context on the next declaration", () => {
+      const proofScoped = tokens(INCOMPLETE)
+        .filter((t) => t.scopes.includes("meta.proof.trulic"))
+        .map((t) => t.text);
+      expect(proofScoped.join("")).not.toContain("Other");
+      expect(proofScoped.join("")).not.toContain("return");
+    });
+
+    it("stops at a declaration keyword with no blank line between", () => {
+      const all = tokens(
+        ['proof "incomplete" forall (a)', "pure Other(x: Integer): Integer", "{ return x; }"].join(
+          "\n",
+        ),
+      );
+      expect(scopeOf(all, "Other")).toBe("entity.name.function.trulic");
+      expect(scopesOf(all, "x")[0]).toBe("variable.parameter.trulic");
+    });
+  });
+
   it("keeps a `{` inside a `where` string out of the block", () => {
     // A string is a legal operand, and it may hold a brace. The brace inside it
     // does not open the body.
