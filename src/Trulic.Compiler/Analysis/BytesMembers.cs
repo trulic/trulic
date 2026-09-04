@@ -213,12 +213,18 @@ public static class BytesMembers
     /// <c>check</c> clause writes: <c>Data.fold(…)</c>.
     /// </para>
     /// <para>
-    /// The head must be a VALUE in scope. That is the binder's own rule for
-    /// what a dotted name means, and it is what keeps <c>Bytes.FromHex("…")</c>
-    /// out: its head names a type, so the spelling is a constructor rather
-    /// than a member of anything. The path is ONE member deep, because that is
-    /// what the emitter can key a lowering on — a longer dotted name's prefix
-    /// is no node and has no span
+    /// The head must be a VALUE, and the oracle is the site's typed scope
+    /// (<c>BoundSite.Scope</c>), not the binder. Only the ACCEPT direction is
+    /// read: a name that scope carries is bound, which is what keeps
+    /// <c>Bytes.FromHex("…")</c> out — its head names a type, so the spelling
+    /// is a constructor rather than a member of anything. The heads that scope
+    /// DROPS are a lambda's parameter and an arm binding whose payload type
+    /// does not resolve, and both are declined roots already baselined against
+    /// #810, so reading it claims no site and loses none.
+    /// </para>
+    /// <para>
+    /// The path is ONE member deep, because that is what the emitter can key a
+    /// lowering on — a longer dotted name's prefix is no node and has no span
     /// (<c>probes/961-parenless-hop-in-a-check-chain</c>).
     /// </para>
     /// </summary>
