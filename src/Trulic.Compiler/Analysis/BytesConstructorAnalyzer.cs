@@ -255,7 +255,14 @@ public static class BytesConstructorAnalyzer
                 yield return e.Base;
                 foreach (var a in e.Assignments) yield return a;
                 break;
-            case FieldAssignment e: yield return e.Value; break;
+            case FieldAssignment e:
+                // A map entry's KEY is an expression too. The grammar admits no
+                // constructor call there today, so nothing reaches this arm
+                // and no fixture can make it red — it is here because the walk
+                // must cover the node, not because a defect is open.
+                if (e.Key is not null) yield return e.Key;
+                yield return e.Value;
+                break;
             case IndexedFieldAssignment e:
                 foreach (var seg in e.Segments) if (seg.Index is not null) yield return seg.Index;
                 yield return e.Value;

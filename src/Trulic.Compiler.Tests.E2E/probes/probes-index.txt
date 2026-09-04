@@ -245,6 +245,9 @@
 961-receiver-from-a-lambda-parameter
 961-receiver-from-a-let-over-an-index
 961-receiver-from-a-match-arm-binding
+961-receiver-from-a-match-result
+961-receiver-from-a-qualified-name
+961-receiver-from-a-table-result
 961-receiver-from-a-with-result
 961-receiver-from-an-if-result
 961-receiver-from-an-index

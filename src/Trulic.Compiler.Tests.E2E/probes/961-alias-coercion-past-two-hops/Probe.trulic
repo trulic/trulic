@@ -9,6 +9,13 @@ module Probe.DeepCoercion
 // It is recorded here because it bounds what the receiver grid can cross: a
 // call result at forty alias hops has no cell, because no row at that depth
 // builds.
+//
+// It carries no issue of its own. #810 is the emitter's receiver-blind member
+// FALLTHROUGH, which the sibling `961-receiver-*` entries pin and which this
+// defect is not: there is no member access here to lower. Closing #810 would
+// leave this cast list exactly as it is. Per `probes/README.md`, an unfiled
+// defect a review found cites the pull request that recorded it, so the
+// manifest names #961 and the owner list carries the filing.
 
 type A0: Bytes
 

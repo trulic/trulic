@@ -1,0 +1,15 @@
+module Probe.TableResultReceiver
+
+// The receiver is a decision-table RESULT, declined exactly as a `match`
+// result is. A row's own binding is typed and carries the members; the table's
+// value is not. #810 owns the fallthrough.
+
+pure Prefix(d: Bytes, n: Integer): Bytes
+  verify "the first byte whatever the row" {
+    (Bytes.FromHex("0102"), 1) == Bytes.FromHex("01")
+  }
+{
+  return (table (n) {
+    (_) => d
+  }).take(1);
+}

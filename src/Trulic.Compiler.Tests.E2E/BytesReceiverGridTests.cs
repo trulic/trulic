@@ -436,7 +436,14 @@ public sealed class BytesReceiverGridTests
     /// never carry one, and <c>not-spellable</c> when the grammar admits no
     /// receiver of that kind at all.
     /// </summary>
-    private sealed record ReceiverKind(string Classification, string Reason, string Fixture);
+    /// <param name="StopsAt">
+    /// For a <c>not-spellable</c> cell only: the token the parser stops on. The
+    /// arm asserts the refusal lands THERE, at the receiver's own line — "the
+    /// fixture does not parse" is satisfied by any typo, and three cells passed
+    /// on one.
+    /// </param>
+    private sealed record ReceiverKind(
+        string Classification, string Reason, string Fixture, string StopsAt = "");
 
     /// <summary>
     /// Every expression kind the emitter lowers, classified as a receiver of a
@@ -655,28 +662,34 @@ public sealed class BytesReceiverGridTests
                   return "ab".take(1);
                 }
                 """),
-            ["RoundedDivisionExpr"] = new("not-spellable",
-                "the grammar admits `/.` only between numeric operands, and the parser refuses "
-                + "the receiver spelling outright.",
+            ["RoundedDivisionExpr"] = new("not-a-byte-string",
+                "a rounded division answers a `Decimal`, so the receiver is a number. Spelled "
+                + "`a / b rounded HalfUp to n`, as `ExpressionKindTypingConvergenceTests.Kinds` "
+                + "carries it.",
                 """
                 module Probe.KindRounded
 
-                pure F(d: Bytes): Bytes
-                  verify "v" { (Bytes.Empty) == Bytes.Empty }
+                pure F(a: Decimal): Bytes
+                  verify "v" { (2.0) == Bytes.Empty }
                 {
-                  return (d /. 2).take(1);
+                  return (a / 2.0 rounded HalfUp to 2).take(1);
                 }
                 """),
-            ["MatchExpr"] = new("not-spellable",
-                "a `match` is not an operand the grammar admits in a receiver position; its "
-                + "ARM BINDING is, and that is a root on the axis below.",
+            ["MatchExpr"] = new("untyped",
+                "a `match` result. Every arm agrees on `Bytes` and the binder still declines "
+                + "(probes/961-receiver-from-a-match-result); its ARM BINDING is a separate "
+                + "root on the axis below. Arms are newline-separated, which is the spelling "
+                + "`ExpressionKindTypingConvergenceTests.Kinds` carries.",
                 """
                 module Probe.KindMatch
 
                 pure F(o: Option<Bytes>): Bytes
-                  verify "v" { (Some(Bytes.Empty)) == Bytes.Empty }
+                  verify "v" { (Some(Bytes.FromHex("0102"))) == Bytes.FromHex("01") }
                 {
-                  return (match o { Some(b) => b None => Bytes.Empty }).take(1);
+                  return (match o {
+                    Some(b) => b
+                    None => Bytes.Empty
+                  }).take(1);
                 }
                 """),
             ["LambdaExpr"] = new("not-spellable",
@@ -690,17 +703,20 @@ public sealed class BytesReceiverGridTests
                 {
                   return (b => b).take(1);
                 }
-                """),
-            ["TableExpr"] = new("not-spellable",
-                "a decision table is a function body form, not an operand; its ROW BINDING is "
-                + "typed and carries the members.",
+                """, StopsAt: "=>"),
+            ["TableExpr"] = new("untyped",
+                "a decision-table result, declined the same way a `match` result is "
+                + "(probes/961-receiver-from-a-table-result). A row is `(pattern) => result`, "
+                + "the spelling `ExpressionKindTypingConvergenceTests.Kinds` carries.",
                 """
                 module Probe.KindTable
 
-                pure F(d: Bytes): Bytes
-                  verify "v" { (Bytes.Empty) == Bytes.Empty }
+                pure F(d: Bytes, n: Integer): Bytes
+                  verify "v" { (Bytes.FromHex("0102"), 1) == Bytes.FromHex("01") }
                 {
-                  return (table (d) { | e | => e }).take(1);
+                  return (table (n) {
+                    (_) => d
+                  }).take(1);
                 }
                 """),
             ["ExprStatement"] = new("not-spellable",
@@ -714,7 +730,7 @@ public sealed class BytesReceiverGridTests
                 {
                   return (d;).take(1);
                 }
-                """),
+                """, StopsAt: ";"),
             ["FieldAssignment"] = new("not-spellable",
                 "an assignment inside a construction or a `with`, never an operand of its "
                 + "own.",
@@ -732,7 +748,7 @@ public sealed class BytesReceiverGridTests
                 {
                   return (Data: h.Data).take(1);
                 }
-                """),
+                """, StopsAt: ":"),
         };
 
     /// <summary>
@@ -792,12 +808,29 @@ public sealed class BytesReceiverGridTests
 
         if (cell.Classification == "not-spellable")
         {
-            Assert.True(
-                Record.Exception(() => TrulicParser.Parse(cell.Fixture)) is not null,
-                $"'{kind}' is classified not-spellable, but its receiver fixture parsed. The "
-                + "grammar now admits it, so it needs a real classification.");
+            // WHERE the parser stops, not merely THAT it stops. "The fixture
+            // does not parse" is satisfied by any typo, and a mis-spelled
+            // construct then reads as a grammar refusal it never earned.
+            var (parsed, parseDiagnostics) = TrulicParser.TryParse(cell.Fixture);
+            Assert.Null(parsed);
+
+            var receiverLine = 1 + Array.FindIndex(
+                cell.Fixture.Split('\n'),
+                l => l.Contains(".take(1)", StringComparison.Ordinal));
+            // The FIRST refusal on that line: a parser recovers and reports a
+            // cascade, and it is where it first stopped that says the grammar
+            // refused this construct rather than something after it.
+            var refusal = parseDiagnostics.FirstOrDefault(d => d.Location.Line == receiverLine);
+            Assert.True(refusal is not null,
+                $"'{kind}' reports no parse error on the receiver's own line {receiverLine}, so "
+                + "the fixture is malformed somewhere else and the cell proves nothing. "
+                + "Reported: " + string.Join("; ", parseDiagnostics.Select(d => d.Message)));
+            Assert.Equal(DiagnosticCodes.UnexpectedToken, refusal!.Code);
+            Assert.Contains($"`{cell.StopsAt}`", refusal.Message, StringComparison.Ordinal);
             return;
         }
+
+        Assert.Equal("", cell.StopsAt);
 
         var module = TrulicParser.Parse(cell.Fixture);
         var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;

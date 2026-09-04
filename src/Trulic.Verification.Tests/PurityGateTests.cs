@@ -93,6 +93,10 @@ public class PurityGateTests : IDisposable
             "Bytes",
             "return System.Security.Cryptography.SHA256.HashData(data);");
 
+        // A purity count of zero over a run that never reached the gate reads
+        // exactly like a pass, so the cell states which errors it expects
+        // before it reads the count (`StdlibExternModule_PassesPurityGate`).
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(0, CountPurity(run));
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC0001");
     }
@@ -108,15 +112,21 @@ public class PurityGateTests : IDisposable
             public extern Run(data: Bytes): Integer
             """);
         Write("M.impl.cs", """
+            using Trulic.Runtime;
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
                 private static readonly int[] Table = { 1, 2, 3 };
-                private static partial int Run__Impl(TrulicBytes data) => Table[data.Length % 3];
+                private static partial long Run__Impl(TrulicBytes data) => Table[data.Length % 3];
             }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
+
+        // A purity count of zero over a run that never reached the gate reads
+        // exactly like a pass, so the cell states which errors it expects
+        // before it reads the count (`StdlibExternModule_PassesPurityGate`).
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(0, CountPurity(run));
     }
 
@@ -157,6 +167,13 @@ public class PurityGateTests : IDisposable
             "No defining declaration found for implementing declaration of partial method "
             + "'ExtFunctions.Run__Impl(byte[])'",
             StringComparison.Ordinal));
+
+        // Same shape as the clean cells: every error must be one this cell
+        // named, or the purity count below is read off a run that stopped for
+        // an unrelated reason.
+        Assert.All(
+            run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error),
+            d => Assert.Equal("TRULIC0001", d.Code));
         Assert.Equal(0, CountPurity(run));
     }
 
@@ -197,6 +214,13 @@ public class PurityGateTests : IDisposable
 
         var failure = Assert.Single(run.Diagnostics, d => d.Code == "TRULIC0001");
         Assert.EndsWith(expectedError, failure.Message, StringComparison.Ordinal);
+
+        // Same shape as the clean cells: every error must be one this cell
+        // named, or the purity count below is read off a run that stopped for
+        // an unrelated reason.
+        Assert.All(
+            run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error),
+            d => Assert.Equal("TRULIC0001", d.Code));
         Assert.Equal(0, CountPurity(run));
     }
 
@@ -277,6 +301,10 @@ public class PurityGateTests : IDisposable
             "return System.Security.Cryptography.SHA256.HashData(data);",
             usings: "using System.Net.Http;");
 
+        // A purity count of zero over a run that never reached the gate reads
+        // exactly like a pass, so the cell states which errors it expects
+        // before it reads the count (`StdlibExternModule_PassesPurityGate`).
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(0, CountPurity(run));
     }
 
@@ -376,16 +404,22 @@ public class PurityGateTests : IDisposable
             public extern Run(data: Bytes): Integer
             """);
         Write("M.impl.cs", """
+            using Trulic.Runtime;
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
                 private static int Expr => 7;
                 private static int GetOnly { get; } = 9;
-                private static partial int Run__Impl(TrulicBytes data) => Expr + GetOnly + data.Length;
+                private static partial long Run__Impl(TrulicBytes data) => Expr + GetOnly + data.Length;
             }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
+
+        // A purity count of zero over a run that never reached the gate reads
+        // exactly like a pass, so the cell states which errors it expects
+        // before it reads the count (`StdlibExternModule_PassesPurityGate`).
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(0, CountPurity(run));
     }
 
