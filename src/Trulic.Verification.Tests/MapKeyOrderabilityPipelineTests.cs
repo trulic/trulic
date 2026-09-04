@@ -24,8 +24,7 @@ namespace Trulic.Verification.Tests;
 /// <para>
 /// The <c>String</c> control below is the side that works. It holds the fold, the
 /// harness and this file green, so whoever implements #791 has a working sibling
-/// to write the union and shape rows against. Those two rows live on #791 rather
-/// than here: a test that cannot run is a test nothing re-checks (#928).
+/// to write the union and shape rows against. #791 carries those two rows.
 /// </para>
 /// </summary>
 public class MapKeyOrderabilityPipelineTests : IDisposable

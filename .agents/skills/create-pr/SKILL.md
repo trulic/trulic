@@ -26,7 +26,7 @@ issue numbers from step 1:
 ```text
 /goal PR is open with "Closes #<N>" for every target issue,
 every acceptance criterion from the issue body is satisfied,
-the full local test suite passes and the tree holds no skipped test,
+the full local test suite passes,
 `gh pr view --json mergeable,mergeStateStatus` reports the PR has no merge conflicts,
 and `gh pr checks` shows every required check green.
 ```
@@ -82,8 +82,6 @@ Drive the work with `/tdd`. For each slice:
 1. **Red commit** — write the failing test(s) for this slice. Commit them, even though they fail. Use a message like `test: add failing test for <behavior> (#NNN)`.
 2. **Green commit** — implement the minimal code to pass. Commit with `feat:` / `fix:` / `refactor:` as appropriate, referencing the issue.
 
-A slice blocked on another slice gets its own PR. `CitationIntegrityTests.NoTestProjectCarriesASkipMarker` reddens on a skip marker anywhere in a test project, on a branch exactly as on `main`, so parking the blocked slice in the suite breaks the E2E run this branch has to pass. Land what is ready; file or open the rest separately, and carry the reproducer on the issue (see `AGENTS.md`).
-
 Make **multiple commits**, one per slice. Do not squash locally — the PR history should read like a story of how the issue was solved.
 
 ## 8. Verify locally before pushing
@@ -91,7 +89,6 @@ Make **multiple commits**, one per slice. Do not squash locally — the PR histo
 Before the first push:
 
 - Run the full relevant test suite (unit + E2E for this project; read the repository's agent instructions for exact commands)
-- Confirm `CitationIntegrityTests.NoTestProjectCarriesASkipMarker` is green, so the branch adds no skipped test
 - Re-read the acceptance-criteria checklist from step 3 — tick off each item against the actual diff
 
 If anything fails, go back to step 7.

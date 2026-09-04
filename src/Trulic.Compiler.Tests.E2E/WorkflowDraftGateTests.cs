@@ -61,9 +61,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>RunConfiguration.TreatNoTestsAsError</c>, which this reader requires on
 /// any filtering command — and between them they leave one gap: a suite whose
 /// every member carries <c>Skip</c>. That is a deliberate edit to every test
-/// method in the classes this job selects, and nothing here would notice. What
-/// notices is <see cref="CitationIntegrityTests.NoTestProjectCarriesASkipMarker"/>,
-/// which refuses a skip marker anywhere in a test project (#928).</item>
+/// method in the classes this job selects, and nothing here would notice.</item>
 /// </list>
 /// </para>
 /// </summary>

@@ -1,0 +1,28 @@
+module Cl.App2
+
+/// A failure.
+error E {
+  Bad(Why: String)
+}
+
+/// Doubles a number. TOTAL, and local to this module.
+pure Risky(n: Integer): Integer
+  verify "doubles a number" {
+    (2) == 4
+  }
+{
+  return n * 2;
+}
+
+/// Adds one to a doubled number. The call to `Risky` stays bare through the
+/// rewriter, so the emitter reads the project-wide rejection map and takes the
+/// foreign namesake's `rejects`. It wraps a `long` in the rejection dance.
+pure Bump(n: Integer): Integer
+  rejects E
+  verify "bumps a non-negative number" {
+    (2) == 5
+  }
+{
+  let safe = Risky(n);
+  return safe + 1;
+}

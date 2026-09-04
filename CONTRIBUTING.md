@@ -317,8 +317,6 @@ Every feature or change needs both happy-path and error-path tests.
 - `CodeGenCompilationTests` — feeds emitted C# into Roslyn and asserts it compiles without diagnostics
 - Add E2E tests when introducing a new language feature end-to-end, modifying an example `.trulic` file, or changing codegen
 
-Every test in the tree runs. `CitationIntegrityTests.NoTestProjectCarriesASkipMarker` holds that line and names each skip marker it finds by file and line. Where the reproducer for blocked work goes instead is the evidence rule in [`AGENTS.md`](AGENTS.md).
-
 ## Diagnostic Codes
 
 Diagnostic codes (`TRULICnnnn`) are grouped into category ranges — `1xxx` syntax, `2xxx` semantic, `3xxx` contract, `4xxx` config. See [`docs/diagnostics.md`](docs/diagnostics.md) for the full range contract.

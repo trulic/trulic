@@ -452,7 +452,7 @@ public class QualifiedRejectingCallE2ETests
     // PROJECT, so it answers for the foreign declaration. A qualified target now
     // asks the visible-scope registry instead, which is the scope the call
     // actually resolves in. The bare spelling still reads the project-wide map;
-    // that half is #704, which carries its own reproducer.
+    // that half is #704, reproduced by probes/704-bare-call-foreign-rejecting-namesake.
     // -----------------------------------------------------------------
 
     private const string ForeignRejectingNamesake = """

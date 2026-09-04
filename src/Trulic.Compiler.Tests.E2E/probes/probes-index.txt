@@ -10,6 +10,7 @@
 593-example-block-arm-binder
 593-example-block-instance-member
 593-verify-block-arm-binder
+594-expression-shaped-arm-body
 595-bare-variant-projection-handler
 595-ufcs-lowering-emit-target
 596-arm-binding-shadows-let
@@ -105,6 +106,7 @@
 680-payload-alias-out-of-scope
 688-total-member-pattern-over-scalar
 698-trait-argument-conformance
+704-bare-call-foreign-rejecting-namesake
 712-unresolved-example-value
 712-unresolved-verify-expectation
 714-aliased-import-spellings

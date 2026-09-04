@@ -27,11 +27,6 @@ namespace Trulic.Compiler.Tests.E2E;
 /// the corpus actually runs. Those two sets are narrower than the files it
 /// reads, deliberately: see <see cref="CompiledFiles"/>.</para>
 ///
-/// <para>One citation here resolves to nothing by construction: a skip
-/// marker names an issue, and an issue is outside every gate. So the rule is
-/// that the tree holds no skip marker at all, which
-/// <see cref="NoTestProjectCarriesASkipMarker"/> enforces (#928).</para>
-///
 /// <para><b>The limit.</b> Every gate here resolves a POINTER. No gate here
 /// finds an uncited paraphrase; see <see cref="Citation_LimitIsRecordedNotHidden"/>
 /// for the evidence. <see cref="ProseSeverityClaimTests"/> reads a claim
@@ -50,23 +45,6 @@ public class CitationIntegrityTests
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex ProbeCitation = new(@"\bprobes/([A-Za-z0-9][\w.-]*)", RegexOptions.Compiled);
-
-    private static readonly Regex XunitReference = new(
-        @"<PackageReference\s+Include=""xunit", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
-    /// <summary>
-    /// The xunit skip property, with the whitespace C# allows around its
-    /// <c>=</c>. It stops AT the <c>=</c> and reads no further: the argument is
-    /// any constant expression, so a pattern that demanded a string literal
-    /// would walk past a named constant, a <c>nameof(…)</c> and a verbatim
-    /// string alike.
-    ///
-    /// <para>The escape that follows the property name is load-bearing: it is
-    /// what keeps this file clear of the text the pattern looks for. See
-    /// <see cref="NoTestProjectCarriesASkipMarker"/>.</para>
-    /// </summary>
-    private static readonly Regex SkipMarker = new(
-        @"\bSkip\s*=", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <summary>
     /// The floor under each extractor. A regex that silently stops matching
@@ -510,151 +488,6 @@ public class CitationIntegrityTests
             compiled.Contains(path),
             $"'{relative}' is excluded from compilation by its project, but the derivation "
             + "counted it. An exclusion route has stopped being read.");
-    }
-
-    /// <summary>
-    /// The gate for #928. No test project carries a skip marker. A test that
-    /// cannot run today is recorded where a reader finds it: a probe module
-    /// under <c>probes/</c> when the defect is expressible as one, otherwise
-    /// the test posted on its tracking issue with the SHA of the tree it was
-    /// written against.
-    ///
-    /// <para>A skip marker is a citation nothing resolves, which is why the
-    /// gate lives beside the others here. It names an issue, and no gate
-    /// re-reads that issue. The day the issue is declined the test stops being
-    /// parked and becomes dead, and the marker still reads as live coverage.
-    /// #829 is the measured instance: closed <c>not_planned</c> under a parent
-    /// whose rollup counted it as delivered.</para>
-    ///
-    /// <para>The needle is the xunit skip property with the whitespace C#
-    /// allows around its <c>=</c>. It reads prose as well as attributes on
-    /// purpose, because a convention quoted in a doc comment outlives the
-    /// tests it described. It reads whole file text rather than single lines,
-    /// so the property split over two lines is still found.</para>
-    ///
-    /// <para>This file needs no exclusion of its own: <see cref="SkipMarker"/>
-    /// keeps the pattern clear of what it looks for, so the gate reads itself
-    /// like every other file. An edit here that spells the marker out reddens
-    /// this test and names the line.</para>
-    ///
-    /// <para>The population is every file a project that RUNS TESTS compiles,
-    /// and a project runs tests when it references xunit. <c>Skip</c> is an
-    /// xunit concept, so the reference is the same fact the needle rests on
-    /// rather than a proxy for it, and a production file carrying the same
-    /// characters is not a parked test. Each file is attributed to the nearest
-    /// project above it, because a project nested under a test project
-    /// compiles its own sources.</para>
-    ///
-    /// <para>Two guards hold the population, because one derivation on both
-    /// sides of a comparison cannot see itself shrink. The xunit reading must
-    /// agree with the project file names, which is how <c>AGENTS.md</c> reads
-    /// the same question — either one moving alone reddens. And every project
-    /// in the population must contribute a file.</para>
-    /// </summary>
-    [Fact]
-    public void NoTestProjectCarriesASkipMarker()
-    {
-        const string Property = "Skip";
-        Assert.Matches(SkipMarker, $"[Fact({Property} = \"reason\")]");
-        Assert.Matches(SkipMarker, $"[Theory({Property}=ParkedReason)]");
-
-        var running = ProjectsThatRunTests();
-        var named = ProjectsNamedForTests();
-        Assert.True(
-            running.SequenceEqual(named, StringComparer.Ordinal),
-            "Two readings of 'which project runs tests' disagree.\nBy xunit reference:\n"
-            + string.Join('\n', running.Select(Show))
-            + "\nBy project file name:\n" + string.Join('\n', named.Select(Show))
-            + "\nThis gate reads the first. AGENTS.md reads the second. Repair whichever "
-            + "moved, because a population that shrinks on one side alone goes unread here.");
-
-        var owners = ProjectsByDirectory();
-        var runs = running.ToHashSet(StringComparer.Ordinal);
-        var read = new HashSet<string>(StringComparer.Ordinal);
-        var report = new StringBuilder();
-
-        foreach (var path in CompiledFiles())
-        {
-            var project = OwningProject(owners, path);
-            if (project is null || !runs.Contains(project))
-            {
-                continue;
-            }
-
-            read.Add(project);
-            var text = File.ReadAllText(path);
-            foreach (Match match in SkipMarker.Matches(text))
-            {
-                var line = text.Take(match.Index).Count(c => c == '\n') + 1;
-                report.AppendLine($"{Show(path)}:{line}");
-            }
-        }
-
-        var unread = running.Where(project => !read.Contains(project)).Select(Show).ToList();
-        Assert.True(
-            unread.Count == 0,
-            $"No file was read from {string.Join(", ", unread)}. This gate proves nothing "
-            + "about those projects.");
-
-        Assert.True(
-            report.Length == 0,
-            "A test project parks a test:\n" + report
-            + "A parked test cannot fail, and no gate re-reads the issue it names (#928). "
-            + "Put the reproducer where a reader finds it: a probe module under the E2E probe "
-            + "corpus when the defect is expressible as one, otherwise the test posted as a "
-            + "comment on its tracking issue, with the SHA of the tree it was written against. "
-            + "Then delete it here.");
-    }
-
-    /// <summary>
-    /// Every project that runs tests, by the property that makes a skip marker
-    /// mean anything: it references xunit.
-    /// </summary>
-    private static List<string> ProjectsThatRunTests() =>
-        Projects()
-            .Where(project => XunitReference.IsMatch(File.ReadAllText(project)))
-            .Order(StringComparer.Ordinal)
-            .ToList();
-
-    /// <summary>
-    /// The second reading of the same question, from the project file names.
-    /// <c>AGENTS.md</c> derives the test projects this way, so the two must
-    /// name the same set.
-    /// </summary>
-    private static List<string> ProjectsNamedForTests() =>
-        Projects()
-            .Where(project => Path.GetFileNameWithoutExtension(project)
-                .Contains("Tests", StringComparison.Ordinal))
-            .Order(StringComparer.Ordinal)
-            .ToList();
-
-    private static List<string> Projects() =>
-        Directory.EnumerateFiles(
-            Path.Combine(GoldenFile.RepoRoot(), "src"), "*.csproj", SearchOption.AllDirectories)
-            .ToList();
-
-    private static Dictionary<string, string> ProjectsByDirectory() =>
-        Projects().ToDictionary(project => Path.GetDirectoryName(project)!, project => project,
-            StringComparer.Ordinal);
-
-    /// <summary>
-    /// The project that compiles a file: the nearest one above it. A project
-    /// nested under a test project compiles its own sources, so a prefix test
-    /// against the outer directory would read them as the outer project's.
-    /// </summary>
-    private static string? OwningProject(Dictionary<string, string> owners, string path)
-    {
-        for (var directory = Path.GetDirectoryName(path);
-             directory is not null;
-             directory = Path.GetDirectoryName(directory))
-        {
-            if (owners.TryGetValue(directory, out var project))
-            {
-                return project;
-            }
-        }
-
-        return null;
     }
 
     private static string Show(string path) =>

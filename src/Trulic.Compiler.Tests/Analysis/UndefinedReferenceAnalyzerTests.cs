@@ -195,8 +195,9 @@ public class UndefinedReferenceAnalyzerTests
         // half always was: a two-field variant CANNOT be destructured
         // positionally (TRULIC2067), so the named form is the only way to guard
         // over its payload. The BODY half was NOT — an expression-shaped arm
-        // body is never walked (#594), so a binding used there would have
-        // produced no diagnostic either way and the assertion passed
+        // body is never walked (#594, reproduced by
+        // probes/594-expression-shaped-arm-body), so a binding used there would
+        // have produced no diagnostic either way and the assertion passed
         // vacuously. The bodies below are therefore BLOCKS, which do route
         // through WalkStatement and would report an unbound `w` / `h` / `r`.
         var diags = Analyze("""
