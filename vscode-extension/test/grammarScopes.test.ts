@@ -426,15 +426,9 @@ describe("P12 — a declaration keyword outside its structural rule", () => {
   });
 });
 
-// THE CONTRACT, which the `proofBlock` rule comment and the pull request state
-// in the same words: the rule scopes the header the formatter writes
-// (`DocBuilder.BuildQuantified`), plus three shapes — a break after the
-// bindings' `)` or after the `where` expression, a binding list that breaks
-// after a comma, and an incomplete header while typing. Every other layout
-// falls to `#keywords` and the LSP's semantic tokens.
-//
-// The groups below are that contract, one group per clause, and the declined
-// layouts are pinned too, so a decline cannot go stale in silence.
+// The `proofBlock` rule comment in `syntaxes/trulic.tmLanguage.json` owns the
+// header contract. One group below per clause of it, plus one group pinning the
+// layouts it declines, so a decline cannot go stale in silence.
 describe("P13 — the proof and conjecture header contract", () => {
   const PROOF = [
     'proof "addition commutes" forall (a, b) {',
@@ -639,13 +633,8 @@ describe("P13 — the proof and conjecture header contract", () => {
     });
 
     it("stops the PatternEdge body at the `match` brace, and recovers after it", () => {
-      // THE LIMIT, stated as an assertion. The tail ends at the first `{` it
-      // reads, and a `where` expression may hold one: here `match s {` opens a
-      // block, so the rows below the header take no `meta.proof` scope. A rule
-      // that closed on the right brace would need to count braces, which a
-      // TextMate pattern cannot do. Nothing runs past the declaration, and the
-      // rows keep their operator scopes, so the cost is the `meta` context
-      // alone. This case goes red when a future rule counts the braces.
+      // The body opens on the first `{` after the bindings, and a `where`
+      // expression may hold one, which no TextMate pattern can count past.
       const all = tokens(PATTERN_EDGE);
       const row = find(all, "(s)").at(-1);
       expect(row?.scopes ?? []).not.toContain("meta.proof.trulic");
@@ -682,6 +671,19 @@ describe("P13 — the proof and conjecture header contract", () => {
         .map((t) => t.text);
       expect(proofScoped.join("")).not.toContain("Other");
       expect(proofScoped.join("")).not.toContain("return");
+    });
+
+    // A binding list is unfinished on every keystroke between `(` and `)`, so
+    // it needs the same exits the header has.
+    it.each([
+      ["an open binding list", 'proof "p" forall ('],
+      ["a trailing comma", 'proof "p" forall (a,'],
+    ])("hands the next declaration back from %s", (_name, header) => {
+      const all = tokens([header, "", "pure Other(x: Integer): Integer", "{ return x; }"].join("\n"));
+      expect(scopeOf(all, "pure")).toBe("storage.type.function.trulic");
+      expect(scopeOf(all, "Other")).toBe("entity.name.function.trulic");
+      const claimed = all.filter((t) => t.scopes.includes("meta.proof.trulic")).map((t) => t.text);
+      expect(claimed.join("")).not.toContain("Other");
     });
 
     it("stops at a declaration keyword with no blank line between", () => {
@@ -851,9 +853,20 @@ describe("P13 — the proof and conjecture header contract", () => {
   it("keeps every word of the recovery boundary a lexer keyword", () => {
     // The boundary list is hand-written in the grammar. `Token.Keywords` is the
     // other side of the comparison, so a word that leaves the lexer fails here.
+    // Three rules carry the boundary; a scan finds them, so a fourth cannot be
+    // added without one, and all of them must carry the same list.
     const keywords = lexerKeywords();
-    const rule = grammarJson().repository.proofBlock.end as string;
-    const words = /\(\?:([a-z|]+)\)/.exec(rule)?.[1].split("|") ?? [];
+    const ends = Object.entries(grammarJson().repository)
+      .map(([name, rule]) => [name, String(rule.end ?? "")] as const)
+      .filter(([, end]) => end.includes("(?=^[ \\t]*@)"));
+    expect(ends.map(([name]) => name).sort()).toEqual([
+      "conjectureBlock",
+      "forallBindingList",
+      "proofBlock",
+    ]);
+    const lists = ends.map(([, end]) => /\(\?:([a-z|]+)\)/.exec(end)?.[1] ?? "");
+    expect(new Set(lists).size).toBe(1);
+    const words = lists[0].split("|");
     expect(words.length).toBeGreaterThan(15);
     expect(words.filter((w) => !keywords.has(w))).toEqual([]);
   });

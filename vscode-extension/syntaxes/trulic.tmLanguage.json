@@ -638,9 +638,9 @@
       ]
     },
     "forallBindingList": {
-      "comment": "The `forall (...)` list, up to its `)`. `\\G` with the lookbehind enters this rule only at the `(` the begin match just read, and never again after the `)`.",
+      "comment": "The `forall (...)` list, up to its `)`. `\\G` with the lookbehind enters this rule only at the `(` the begin match just read, and never again after the `)`. It takes the enclosing rule's recovery exits, so an unfinished list costs its own lines alone.",
       "begin": "(?<=\\()\\G",
-      "end": "\\)",
+      "end": "\\)|(?=^[ \\t]*$)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "patterns": [
         {
           "include": "#forallBindings"

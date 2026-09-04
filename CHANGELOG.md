@@ -10,22 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **The VS Code grammar gives a `proof` block and a `conjecture` block a
-  structural rule.** The keyword scoped through the `#keywords` fallback alone.
-  The label read as an ordinary string. The `forall` bindings, the `where`
-  condition and the braces took no scope. The rows sat in no `meta` context.
-  Two rules now scope the keyword, and the label as a title. They scope
-  `fulfills(...)` through the shared `#fulfillsCall` rule. They scope each
-  binding as a parameter, and a typed binding's type as a type. They scope both
-  braces as block punctuation. The body takes the rules the `verify` body
-  takes. The `where` condition keeps its operator, number and identifier
-  scopes, and a comparison there opens no generic type. The `proofBlock` rule
-  comment states which header layouts the rule scopes and which fall to
-  `#keywords` and the LSP's semantic tokens; the `P13` groups in
-  `vscode-extension/test/grammarScopes.test.ts` are that contract, one group per
-  clause, and they pin the declined layouts too.
-  `vscode-extension/test/grammarScopes.test.ts` pins each scope. The corpus
-  snapshots for `Orders.trulic` and `PropertyVerification.trulic` record the
-  change to real source.
+  structural rule.** The keyword scoped through the `#keywords` fallback alone,
+  so the label read as an ordinary string, the `forall` bindings and the braces
+  took no scope, and the rows sat in no `meta` context. Two rules now scope the
+  header and the body. The `proofBlock` comment states which header layouts they
+  take and which fall to `#keywords` and the LSP's semantic tokens; `P13` in
+  `vscode-extension/test/grammarScopes.test.ts` holds one group per clause of
+  that contract, and pins the declined layouts too. The corpus snapshots for
+  `Orders.trulic` and `PropertyVerification.trulic` record the change to real
+  source.
 
 - **A field of refined-alias type carries its `check` into the solver
   (#946).** `order.Total` over `Total: Money` with `type Money: Decimal
