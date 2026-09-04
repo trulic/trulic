@@ -26,11 +26,8 @@ namespace Trulic.Verification.Tests;
 /// reaches the throw.
 /// </para>
 /// <para>
-/// The two controls below are the side that works. They hold the fold, the
-/// harness and this file green, so whoever implements #791 has a working sibling
-/// to write the union and shape rows against — the alias one is the closer
-/// sibling, because it fills the same key position with a user-declared type
-/// name. #791 carries those two rows.
+/// The two controls below are the side that works, and they hold the fold and
+/// this harness green. #791 carries the union and shape rows.
 /// </para>
 /// </summary>
 public class MapKeyOrderabilityPipelineTests : IDisposable
