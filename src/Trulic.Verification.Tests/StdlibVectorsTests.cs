@@ -18,14 +18,13 @@ public class StdlibVectorsTests
     private static readonly string StdlibDir = Path.Combine(AppContext.BaseDirectory, "stdlib");
 
     /// <summary>
-    /// Runs the WHOLE stdlib and keeps the named module's vectors in view. The
-    /// stdlib is one library: `Standard.Security` returns the fixed-length
-    /// aliases `Standard.Digests` declares, and an extern module may declare
-    /// no alias of its own (ADR-0001).
+    /// Runs the WHOLE stdlib. The stdlib is one library: `Standard.Security`
+    /// returns the fixed-length aliases `Standard.Digests` declares, and an
+    /// extern module may declare no alias of its own (ADR-0001). The named
+    /// module selects which results a cell reads — see <see cref="Of"/>.
     /// </summary>
-    private static VerifyRun RunModule(string trulicName)
+    private static VerifyRun RunModule()
     {
-        _ = trulicName;
         var paths = Directory.GetFiles(StdlibDir, "*.trulic")
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToArray();
@@ -44,12 +43,22 @@ public class StdlibVectorsTests
         }
     }
 
+    /// <summary>
+    /// The module each cell judges. A cell reads only its own module's results
+    /// and diagnostics, so the axis still separates the two: a vector that
+    /// fails in `Standard.Security` cannot be hidden by `Standard.Encoding`
+    /// passing, and the run that carries both stays one compilation.
+    /// </summary>
+    private static string Of(string trulicName) =>
+        "Standard." + Path.GetFileNameWithoutExtension(trulicName);
+
     [Theory]
     [InlineData("Security.trulic")]
     [InlineData("Encoding.trulic")]
     public void StdlibModule_VectorsExecuteAndPass_AndIsTRULIC3014Clean(string trulicName)
     {
-        var run = RunModule(trulicName);
+        var run = RunModule();
+        var module = Of(trulicName);
 
         var errors = run.Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
@@ -60,9 +69,13 @@ public class StdlibVectorsTests
         // Every public extern carries vectors → no missing-vectors warning.
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ExternMissingTestVectors);
 
-        // Vectors actually executed, and none failed or went unverified.
-        Assert.NotEmpty(run.Results);
-        var bad = run.Results
+        // Vectors actually executed for THIS module, and none failed or went
+        // unverified.
+        var results = run.Results
+            .Where(r => r.TargetFunction.StartsWith(module + ".", StringComparison.Ordinal))
+            .ToList();
+        Assert.NotEmpty(results);
+        var bad = results
             .Where(r => r.State is VerificationState.Failed or VerificationState.Unverified)
             .Select(r => $"{r.EntryName} [{r.State}]: {r.Message}")
             .ToList();
@@ -77,7 +90,7 @@ public class StdlibVectorsTests
         // "parameter floors reject" block with one WeakSalt and one
         // WeakIterations row. Entry names follow VerifyEntryNaming:
         // {fn}_{sanitized block name}_Case{n}.
-        var run = RunModule("Security.trulic");
+        var run = RunModule();
 
         foreach (var fn in new[] { "Pbkdf2", "Pbkdf2Bytes" })
         {

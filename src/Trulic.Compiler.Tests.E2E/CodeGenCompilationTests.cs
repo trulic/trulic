@@ -890,8 +890,8 @@ public class CodeGenCompilationTests
     /// compilation, because one module imports another: a hash returns the
     /// fixed-length alias <c>Standard.Digests</c> declares, and an extern
     /// module may declare no alias of its own. The emitted partials are
-    /// unimplemented declarations; without the impls this would fail to
-    /// compile — which is exactly the binding the C# compiler enforces.
+    /// unimplemented declarations, so without the impls this does not compile —
+    /// which is exactly the binding the C# compiler enforces.
     /// </summary>
     [Fact]
     public void Stdlib_GeneratedCodeWithImpls_Compiles()

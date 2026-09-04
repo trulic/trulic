@@ -122,17 +122,13 @@ public static class ScalarLiteralOperands
         // obligations cannot disagree about one program (#797).
         var rejections = TemporalRejectionSites.Collect(module, analysis).ByLocation;
         // The members a `Bytes` receiver carries whose lowering the emitter
-        // cannot read off the spelling. Only the entries with a shape reach
-        // the emitter; the refusals are BytesReceiverAnalyzer's half of the
-        // same table.
+        // cannot read off the spelling. Only the sites that resolved to a
+        // shape reach the emitter; the refusals are BytesReceiverAnalyzer's
+        // half of the same table.
         var bytesMembers = new Dictionary<BytesMembers.Site, string>();
         foreach (var entry in BytesMembers.Collect(module, analysis))
         {
-            if (entry.Value.Member is { Shape: { } shape } member
-                && member.Arity == entry.Value.Arguments)
-            {
-                bytesMembers[entry.Key] = shape;
-            }
+            if (entry.Value.Shape is { } shape) bytesMembers[entry.Key] = shape;
         }
         return (spellings, operands, temporal, rejections, bytesMembers);
     }

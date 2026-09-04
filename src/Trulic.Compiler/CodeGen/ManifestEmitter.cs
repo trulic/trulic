@@ -191,7 +191,20 @@ public static class ManifestEmitter
         // outermost NAME is read here; the chain stays local, because a chain
         // resolved over the consumer's names re-binds an imported alias's
         // internal link (probes/602-alias-chain-intermediate-collision).
-        var visibleAliases = ExpressionEmitter.BuildAliasBases([module, .. importedModules]);
+        // The module and what it IMPORTS, never the whole project set the
+        // caller passes: an unimported module declaring an alias of the same
+        // name re-binds the link below a visible one, and the lift then
+        // silently drops — a correct vector reports Failed against its own
+        // value. The import list is the consumer's own scope.
+        var aliasScope = new List<ModuleDecl> { module };
+        foreach (var import in module.Imports)
+            foreach (var imported in importedModules)
+                if (string.Equals(imported.Name, import.ModulePath, StringComparison.Ordinal)
+                    && !ReferenceEquals(imported, module))
+                {
+                    aliasScope.Add(imported);
+                }
+        var visibleAliases = ExpressionEmitter.BuildAliasBases(aliasScope);
         ExpressionEmitter.SetLiftableAliases(
             new HashSet<string>(
                 visibleAliases

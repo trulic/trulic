@@ -68,6 +68,17 @@ internal static class ExpressionTypes
             // replacement TRULIC2106 points at.
             case MemberAccessExpr { MemberName: "text" }:
                 return Synthesised("String", analysis);
+            // A zero-argument member of a byte string — `d.reverse`,
+            // `d.length`. Ordered before the member reading below, which
+            // answers from the declaration index and knows nothing of the
+            // scalar's own members. Without it a chained `d.reverse.take(1)`
+            // cannot type its receiver, so the outer member takes the
+            // collection lowering and hands back a list (CS0029).
+            case MemberAccessExpr bytesMember
+                when BytesMembers.Of(bytesMember.MemberName) is { Arity: 0 }
+                     && BytesMembers.ScalarResultOf(bytesMember.MemberName) is { } zeroResult
+                     && BaseTypeOf(bytesMember.Object, scope, analysis) == "Bytes":
+                return Synthesised(zeroResult, analysis);
             case MemberAccessExpr m:
             {
                 var objType = ResolveDeclaredType(m.Object, scope, analysis);
@@ -189,6 +200,16 @@ internal static class ExpressionTypes
                          projection.MemberName) is { } member
                      && member.Arity == call.Arguments.Count:
                 return Synthesised(member.Result, analysis);
+            // A member of a byte string written as a call — `d.take(2)`. Same
+            // reason the projection above is ordered here: the callee lookup
+            // answers null for a member target, so a chained `d.take(2).reverse()`
+            // would lose its receiver's type and take the collection lowering.
+            case CallExpr { Target: MemberAccessExpr bytesCall } bytesMemberCall
+                when BytesMembers.Of(bytesCall.MemberName) is { } bytesMember
+                     && bytesMember.Arity == bytesMemberCall.Arguments.Count
+                     && BytesMembers.ScalarResultOf(bytesCall.MemberName) is { } bytesResult
+                     && BaseTypeOf(bytesCall.Object, scope, analysis) == "Bytes":
+                return Synthesised(bytesResult, analysis);
             case CallExpr call:
                 // The callee's DECLARED return type. Null for anything that is
                 // not a resolvable, non-generic, unambiguous function spelling —

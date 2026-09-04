@@ -39,17 +39,31 @@ public static class BytesReceiverAnalyzer
         var analysis = ModuleAnalysis.Build(module, allModules);
         foreach (var entry in BytesMembers.Collect(module, analysis))
         {
-            if (entry.Value.Member is not null) continue;
+            if (!entry.Value.Refused) continue;
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.BytesMemberReceiver,
-                $"'{entry.Value.Name}' is not a member of 'Bytes'. A byte string is a binary "
-                + "value, not a sequence to work through; it carries "
-                + $"{Members()}.",
+                Message(entry.Value),
                 DiagnosticSeverity.Error,
                 entry.Key.Location));
         }
         return diagnostics;
     }
+
+    /// <summary>
+    /// Why the site is refused. A name a byte string does not carry and a name
+    /// it carries at another arity are two mistakes, and the message says which
+    /// one the author made: naming the members is useless advice to someone who
+    /// already named one.
+    /// </summary>
+    private static string Message(BytesMembers.Found site) =>
+        site.Member is { } member
+            ? $"'{member.Name}' on a 'Bytes' takes {Arguments(member.Arity)}; "
+                + $"this call passes {Arguments(site.Arguments)}."
+            : $"'{site.Name}' is not a member of 'Bytes'. A byte string is a binary value, "
+                + $"not a sequence to work through; it carries {Members()}.";
+
+    private static string Arguments(int count) =>
+        count == 1 ? "1 argument" : $"{count} arguments";
 
     private static string Members() =>
         string.Join(", ", BytesMembers.Names.OrderBy(n => n, System.StringComparer.Ordinal));

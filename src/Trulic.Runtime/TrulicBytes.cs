@@ -88,7 +88,7 @@ public readonly struct TrulicBytes : IEquatable<TrulicBytes>, IFormattable
     public static TrulicBytes FromUtf8(string text)
     {
         if (text is null) throw new ArgumentNullException(nameof(text));
-        return Adopt(Encoding.UTF8.GetBytes(text));
+        return From(Encoding.UTF8.GetBytes(text));
     }
 
     /// <summary>The number of bytes the value holds.</summary>
@@ -218,16 +218,6 @@ public readonly struct TrulicBytes : IEquatable<TrulicBytes>, IFormattable
 
     private static char Digit(int nibble) =>
         (char)(nibble < 10 ? '0' + nibble : 'a' + (nibble - 10));
-
-    // The one path that wraps an array without copying it. It is private, and
-    // every caller allocates the array immediately above the call, so no
-    // caller outside this type can hold a writable view of a value.
-    private static TrulicBytes Adopt(byte[] owned)
-    {
-        var builder = ImmutableArray.CreateBuilder<byte>(owned.Length);
-        builder.AddRange(owned);
-        return new(builder.MoveToImmutable());
-    }
 
     private int CheckIndex(long index)
     {

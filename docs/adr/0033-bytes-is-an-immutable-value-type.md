@@ -39,10 +39,22 @@ source compiles.
 **The type closes aliasing in both directions.** Every host array that crosses
 in is copied — `From(byte[])` and `From(ReadOnlySpan<byte>)` — so no caller
 keeps a handle on a value. Every read hands back a read-only view or a fresh
-copy, so no consumer receives a writable one. The type declares no conversion
-to or from `byte[]`: a conversion out would defeat the second half, and one in
-would make an aliasing construction implicit. The one no-copy path is private,
-and its callers (`FromHex`, `FromUtf8`) allocate the array they wrap.
+copy. The type declares no conversion to or from `byte[]`: a conversion out
+would defeat the second half, and one in would make an aliasing construction
+implicit.
+
+**A read-only view is read-only against the type system.** `MemoryMarshal`
+reaches the backing array through `AsSpan()` or `Memory`, and `Unsafe` reaches
+it through either. Both are already on `Purity/BannedSymbols.txt` — `Unsafe` by
+type, `MemoryMarshal` under the whole `System.Runtime.InteropServices`
+namespace — so an `extern` implementation, the one host code a Trulic build
+compiles and checks, cannot take that route. A host outside the gate defeats it
+deliberately, exactly as it defeats the generated nullable annotations. The
+guarantee is what a Trulic build enforces, not a claim about arbitrary C#.
+
+netstandard2.0 has no `ImmutableCollectionsMarshal`, so there is no true
+no-copy adoption to keep private: every construction copies once, and
+`FromHex` and `FromUtf8` build straight into the immutable builder.
 
 **An extern implementation takes and returns the value type.** Never a
 `byte[]`, and never a span. The copy happens inside `TrulicBytes.From` when an
@@ -67,9 +79,19 @@ reports `InvalidLength` only where such a check exists.
 **The value carries the members a value has.** `length`, `get`, `contains`,
 `take`, `drop` and `reverse` lower through the type, and the three truncations
 give a `Bytes` back. Every other intrinsic on a `Bytes` receiver is refused as
-TRULIC2118. `Analysis.BytesMembers` owns that table and the refusal is derived
-from it, so a name added to the intrinsic vocabulary is refused on a byte
-string with no edit.
+TRULIC2118, and so is a carried member spelled at an arity it does not take.
+`Analysis.BytesMembers` owns that table and the refusal is derived from it, so
+a name added to the intrinsic vocabulary is refused on a byte string with no
+edit. The call-spelled time members are subtracted: `TemporalMemberAnalyzer`
+already refuses them and says where each one lives, and one mistake earns one
+report.
+
+**The receiver decides, and the binder types it.** An alias over `Bytes`
+carries the same members, so the lowering peels the alias wrapper — C# applies
+no user-defined conversion to an invocation's receiver, and a chain exceeds the
+one conversion a static helper's argument gets. `ExpressionTypes` types each
+member's result, so a member applied to another member's result knows its own
+receiver is still a byte string.
 
 ## Consequences
 
@@ -104,12 +126,18 @@ returning function from a host array, mutates that array afterwards, and
 asserts the value, its `Equals` and its `GetHashCode` are unchanged.
 `TrulicBytesTests` pins the same property on the type, plus the absence of any
 array conversion and of any ordering, by reading the type's own members.
+`PurityGateTests.AnImplReachingThroughAReadOnlyView_FiresTrulic3011` pins the
+half a type cannot carry: the ban that keeps an implementation off the backing
+array.
 
 `PurityGateTests.AnImplTakingAWritableArray_DoesNotCompile` and
 `AMutatingImplBody_DoesNotCompile` pin the exact host error each of the three
 mutating bodies now produces, so the closure is a red test rather than a claim.
 
 `BytesReceiverGridTests` crosses the WHOLE intrinsic vocabulary against a
-`Bytes` receiver, deriving its axis from `IntrinsicMemberCalls.All`. A name
+`Bytes` receiver, deriving its axis from `IntrinsicMemberCalls.All`, and
+crosses the carried half against the RECEIVER axis — raw, an alias, an alias
+chain — because the peel is the discriminator the lowering turns on. A name
 added to the vocabulary joins the grid with no edit: it either carries a
-lowering or is refused.
+lowering, is refused here, or belongs to the time members' own analyzer, and
+one assertion holds the four buckets to the whole vocabulary.

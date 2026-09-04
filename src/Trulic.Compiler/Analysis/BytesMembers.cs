@@ -27,20 +27,22 @@ public static class BytesMembers
 {
     /// <summary>
     /// One member: its name, the Trulic type it gives back, how many arguments
-    /// it takes, and the C# shape it lowers to — <c>{0}</c> the receiver and
-    /// <c>{1}</c> the one argument.
+    /// it takes, and the C# CALL it lowers to — <c>{1}</c> the one argument.
+    /// The receiver is not part of it; <see cref="Collect"/> composes the
+    /// receiver in front, because how the receiver is spelled depends on how
+    /// many alias hops the site's declared type stands on.
     /// <para>
-    /// A <see langword="null"/> shape means the general lowering already
-    /// answers for a byte string, through an overload C# resolves from the
-    /// receiver: <c>length</c> reaches <c>TrulicString.Length</c>, and
-    /// <c>get</c> and <c>contains</c> reach the value's own methods. A shape is
-    /// written only where the general path would produce something else — the
-    /// three truncations, which the collection lowering wraps in
-    /// <c>TrulicList.From</c> and so hands back a list.
+    /// <see cref="Static"/> says how many alias hops the GENERAL lowering
+    /// survives. <c>length</c> lowers to <c>TrulicString.Length</c>, a static
+    /// call, and C# applies ONE user-defined conversion to an argument — so it
+    /// needs no shape over a raw byte string or a one-hop alias, and does need
+    /// one over a chain, which no single conversion reaches. Every other member
+    /// is an INSTANCE call, and C# applies no conversion at all to an
+    /// invocation's receiver, so each needs its shape from the first hop.
     /// </para>
     /// </summary>
     public readonly record struct Member(
-        string Name, string Result, int Arity, string? Shape);
+        string Name, string Result, int Arity, string Call, bool Static = false);
 
     /// <summary>Where a member is spelled: the node's span. The emitter reads
     /// no names, so it asks by position.</summary>
@@ -48,17 +50,26 @@ public static class BytesMembers
 
     private static readonly Member[] Table =
     [
-        new("length", "Integer", 0, null),
-        new("get", "Option<Byte>", 1, null),
-        new("contains", "Boolean", 1, null),
+        new("length", "Integer", 0, ".Length", Static: true),
+        new("get", "Option<Byte>", 1, ".Get({1})"),
+        new("contains", "Boolean", 1, ".Contains({1})"),
         // The bounded truncations. Each gives a `Bytes` back, so none may take
         // the collection lowering, which materialises a `TrulicList<byte>`
         // that no `Bytes` slot accepts (CS0029 on a program `compile check`
         // passed).
-        new("take", "Bytes", 1, "({0}).Take({1})"),
-        new("drop", "Bytes", 1, "({0}).Drop({1})"),
-        new("reverse", "Bytes", 0, "({0}).Reverse()"),
+        new("take", "Bytes", 1, ".Take({1})"),
+        new("drop", "Bytes", 1, ".Drop({1})"),
+        new("reverse", "Bytes", 0, ".Reverse()"),
     ];
+
+    /// <summary>
+    /// The scalar a member gives back, or null where no ONE built-in name
+    /// answers. <c>get</c> gives an <c>Option&lt;Byte&gt;</c>, which is a
+    /// composition rather than a name, so it declines: a consumer that cannot
+    /// be told the truth is told nothing.
+    /// </summary>
+    public static string? ScalarResultOf(string name) =>
+        Of(name) is { } member && member.Result.IndexOf('<') < 0 ? member.Result : null;
 
     private static readonly Dictionary<string, Member> ByName =
         Table.ToDictionary(m => m.Name, StringComparer.Ordinal);
@@ -76,15 +87,29 @@ public static class BytesMembers
     /// <summary>
     /// The reserved intrinsic names a byte string does NOT carry, derived from
     /// the vocabulary rather than listed: everything reserved, minus this
-    /// table, minus the projections the language gives every value.
+    /// table, minus the projections the language gives every value, minus the
+    /// call-spelled time members.
+    /// <para>
+    /// The time members have an owner already. <c>TemporalMemberAnalyzer</c>
+    /// refuses every one of them on a receiver its table has no row for, and it
+    /// says where the member DOES live, which this rule cannot. Two rules over
+    /// one mistake report one fault twice, so this one subtracts them.
+    /// </para>
     /// </summary>
     public static IReadOnlyCollection<string> RefusedNames { get; } =
     [
         .. IntrinsicMemberCalls.All
             .Where(name => !ByName.ContainsKey(name))
             .Where(name => !IntrinsicMemberCalls.UniversalProjection(name))
+            .Where(name => !TemporalMembers.CallNames.Contains(name))
             .OrderBy(name => name, StringComparer.Ordinal),
     ];
+
+    /// <summary>The call-spelled time members, which this table subtracts from
+    /// its refusals: <c>TemporalMemberAnalyzer</c> owns them. Published so the
+    /// grid can account for the whole vocabulary in one sum.</summary>
+    public static IReadOnlyCollection<string> DeferredToTimeMembers { get; } =
+        [.. TemporalMembers.CallNames.Where(name => !ByName.ContainsKey(name))];
 
     /// <summary>
     /// Every member call and parenless member access in
@@ -98,10 +123,10 @@ public static class BytesMembers
     /// members as the raw value.
     /// </para>
     /// </summary>
-    internal static IReadOnlyDictionary<Site, (string Name, Member? Member, int Arguments)> Collect(
+    internal static IReadOnlyDictionary<Site, Found> Collect(
         ModuleDecl module, ModuleAnalysis analysis)
     {
-        var sites = new Dictionary<Site, (string, Member?, int)>();
+        var sites = new Dictionary<Site, Found>();
         // A call's own target is visited too. `d.head()` would otherwise be
         // two sites at one position — the call, and the parenless spelling
         // inside it — and each consumer would answer twice.
@@ -119,6 +144,27 @@ public static class BytesMembers
         return sites;
     }
 
+    /// <summary>
+    /// One site: the member it names, the entry the table has for that name (or
+    /// null when a byte string carries no such member), how many arguments the
+    /// site passes, and the C# it lowers to.
+    /// <para>
+    /// <see cref="Shape"/> is null on two different sites, and the two
+    /// consumers read them apart. A site the table does not carry, or carries
+    /// at a different arity, is <see cref="Refused"/>. A site the table carries
+    /// at the right arity whose member needs no shape is lowered by the general
+    /// path.
+    /// </para>
+    /// </summary>
+    internal readonly record struct Found(
+        string Name, Member? Member, int Arguments, string? Shape)
+    {
+        /// <summary>Whether the language gives this receiver no such
+        /// operation — an unknown member, or a known one at an arity it does
+        /// not take.</summary>
+        public bool Refused => Member is not { } member || member.Arity != Arguments;
+    }
+
     private static bool IsCandidate(AstNode node) =>
         node is MemberAccessExpr or CallExpr { Target: MemberAccessExpr };
 
@@ -126,7 +172,7 @@ public static class BytesMembers
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
-        Dictionary<Site, (string, Member?, int)> sites)
+        Dictionary<Site, Found> sites)
     {
         switch (node)
         {
@@ -149,18 +195,63 @@ public static class BytesMembers
         int arguments,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
-        Dictionary<Site, (string, Member?, int)> sites)
+        Dictionary<Site, Found> sites)
     {
         if (!IntrinsicMemberCalls.IsReserved(access.MemberName)) return;
         if (IntrinsicMemberCalls.UniversalProjection(access.MemberName)) return;
-        if (!string.Equals(
-                ExpressionTypes.BaseTypeOf(access.Object, scope, analysis),
-                "Bytes",
-                StringComparison.Ordinal))
+        if (TemporalMembers.CallNames.Contains(access.MemberName)) return;
+        var declared = ExpressionTypes.ResolveDeclaredType(access.Object, scope, analysis);
+        if (declared is null) return;
+        var hops = AliasHops(declared, analysis);
+        if (hops < 0) return;
+        var member = Of(access.MemberName);
+        sites[new Site(site.Location, site.End)] = new Found(
+            access.MemberName,
+            member,
+            arguments,
+            member is { } carried && carried.Arity == arguments && NeedsShape(carried, hops)
+                ? Receiver(hops) + carried.Call
+                : null);
+    }
+
+    /// <summary>
+    /// Whether the site needs a shape of its own, or the general lowering
+    /// already reaches the right member. A static call spends its one
+    /// user-defined conversion on the argument, so it carries a raw receiver
+    /// and a one-hop alias without help; an instance call spends none.
+    /// </summary>
+    private static bool NeedsShape(Member member, int hops) =>
+        member.Static ? hops > 1 : true;
+
+    /// <summary>
+    /// The alias hops between <paramref name="declared"/> and <c>Bytes</c>, or
+    /// -1 when the type is not a byte string at all. Zero for the raw scalar.
+    /// <para>
+    /// The count is what the receiver spelling needs: an alias emits a record
+    /// struct wrapping its base in <c>Value</c>, and C# applies no user-defined
+    /// conversion to an invocation's receiver, so each hop is peeled by hand.
+    /// </para>
+    /// </summary>
+    private static int AliasHops(string declared, ModuleAnalysis analysis)
+    {
+        var current = declared;
+        for (var hops = 0; hops < 32; hops++)
         {
-            return;
+            if (string.Equals(current, "Bytes", StringComparison.Ordinal)) return hops;
+            var next = analysis.ResolveBaseTypeName(current, maxDepth: 1);
+            if (string.Equals(next, current, StringComparison.Ordinal)) return -1;
+            current = next;
         }
-        sites[new Site(site.Location, site.End)] =
-            (access.MemberName, Of(access.MemberName), arguments);
+        return -1;
+    }
+
+    /// <summary>The receiver slot, peeled through <paramref name="hops"/> alias
+    /// wrappers. Each hop parenthesises what it peels, so a receiver that is
+    /// itself an expression keeps its precedence.</summary>
+    private static string Receiver(int hops)
+    {
+        var receiver = "({0})";
+        for (var i = 0; i < hops; i++) receiver = $"({receiver}.Value)";
+        return receiver;
     }
 }

@@ -34,12 +34,19 @@ public sealed class BytesReceiverGridTests
         return data;
     }
 
+    /// <summary>
+    /// Every reserved name lands in exactly one bucket: carried, refused here,
+    /// a projection every value has, or a time member whose own analyzer
+    /// refuses it. A name added to the vocabulary joins one of the four, and
+    /// this sum is what says it joined none.
+    /// </summary>
     [Fact]
     public void TheGrid_CoversTheWholeVocabulary() =>
         Assert.Equal(
             IntrinsicMemberCalls.All.Count,
             BytesMembers.Names.Count
                 + BytesMembers.RefusedNames.Count
+                + BytesMembers.DeferredToTimeMembers.Count
                 + IntrinsicMemberCalls.UniversalProjectionNames.Count);
 
     [Theory]
@@ -55,16 +62,18 @@ public sealed class BytesReceiverGridTests
             }
             """);
 
-        var refusals = diagnostics
-            .Where(d => d.Code == DiagnosticCodes.BytesMemberReceiver)
+        // Every diagnostic AT THE SITE, not only this rule's. One mistake earns
+        // one report: a second rule firing on the same line and column is two
+        // errors for one fault, and the narrower observable cannot see it.
+        var atSite = diagnostics
+            .Where(d => d.Location.Line == 4 && d.Severity == DiagnosticSeverity.Error)
             .ToList();
 
-        Assert.Single(refusals);
-        Assert.Equal(DiagnosticSeverity.Error, refusals[0].Severity);
-        Assert.Contains($"'{member}'", refusals[0].Message, StringComparison.Ordinal);
-        Assert.Contains("'Bytes'", refusals[0].Message, StringComparison.Ordinal);
-        Assert.Equal(4, refusals[0].Location.Line);
-        Assert.True(refusals[0].Location.Column > 0);
+        var refusal = Assert.Single(atSite);
+        Assert.Equal(DiagnosticCodes.BytesMemberReceiver, refusal.Code);
+        Assert.Contains($"'{member}'", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("'Bytes'", refusal.Message, StringComparison.Ordinal);
+        Assert.True(refusal.Location.Column > 0);
     }
 
     /// <summary>
@@ -87,15 +96,32 @@ public sealed class BytesReceiverGridTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.BytesMemberReceiver);
     }
 
+    /// <summary>How the receiver is DECLARED. A receiver whose type is an
+    /// alias over <c>Bytes</c> carries the same members, and the emitted
+    /// receiver is a record-struct wrapper C# applies no conversion to — so
+    /// the alias is an axis of the carried half, not only of the refused
+    /// one.</summary>
+    public static readonly string[] Receivers = ["Bytes", "alias", "alias-chain"];
+
+    public static TheoryData<string, string> CarriedByReceiver()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var name in BytesMembers.Names)
+            foreach (var receiver in Receivers)
+                data.Add(name, receiver);
+        return data;
+    }
+
     [Theory]
-    [MemberData(nameof(Carried))]
-    public void AMemberAByteStringCarries_IsSilentAndCompiles(string member)
+    [MemberData(nameof(CarriedByReceiver))]
+    public void AMemberAByteStringCarries_IsSilentAndCompiles(string member, string receiver)
     {
         var (result, apply, expected) = Spelling(member);
+        var (declared, aliases) = Receiver(receiver);
         var source = $$"""
             module Probe.BytesSilence
-
-            pure F(d: Bytes): {{result}}
+            {{aliases}}
+            pure F(d: {{declared}}): {{result}}
               verify "the member answers" {
                 (Bytes.FromHex("00ff")) == {{expected}}
               }
@@ -119,7 +145,7 @@ public sealed class BytesReceiverGridTests
                 Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted,
-            $"A `Bytes` receiver's `{member}` emitted C# that does not compile");
+            $"A `{receiver}` receiver's `{member}` emitted C# that does not compile");
     }
 
     /// <summary>An alias over <c>Bytes</c> resolves to <c>Bytes</c>, so the
@@ -155,6 +181,124 @@ public sealed class BytesReceiverGridTests
             """);
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.BytesMemberReceiver);
+    }
+
+    /// <summary>The declared receiver type and the alias declarations it
+    /// needs. Every hop wraps the value in one more record struct.</summary>
+    private static (string Declared, string Aliases) Receiver(string receiver) => receiver switch
+    {
+        "Bytes" => ("Bytes", ""),
+        "alias" => ("Digest", "\ntype Digest: Bytes\n"),
+        "alias-chain" => ("Fingerprint", "\ntype Digest: Bytes\ntype Fingerprint: Digest\n"),
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(receiver), receiver, "unknown receiver axis value"),
+    };
+
+    /// <summary>
+    /// A member applied to the RESULT of another. The inner member's type comes
+    /// from the binder, and without it the outer member cannot know its
+    /// receiver is a byte string: it took the collection lowering and handed
+    /// back a list no `Bytes` slot accepts.
+    /// </summary>
+    [Fact]
+    public void AMemberAppliedToAnotherMembersResult_IsSilentAndCompiles()
+    {
+        var module = TrulicParser.Parse("""
+            module Probe.BytesChain
+
+            pure Chain(d: Bytes): Bytes
+              verify "the prefix, reversed" {
+                (Bytes.FromHex("00ff7f")) == Bytes.FromHex("ff00")
+              }
+            {
+              return d.take(2).reverse();
+            }
+
+            pure ParenlessChain(d: Bytes): Integer
+              verify "the reversal has the same length" {
+                (Bytes.FromHex("00ff7f")) == 3
+              }
+            {
+              return d.reverse.length;
+            }
+            """);
+
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        CompileOrFail(module, "A chained `Bytes` member emitted C# that does not compile");
+    }
+
+    /// <summary>
+    /// A member the table CARRIES, spelled with an arity it does not take. The
+    /// name alone is not the question: a wrong-arity call drew no refusal and
+    /// no lowering, so it fell through to the collection path this rule exists
+    /// to keep a byte string off.
+    /// </summary>
+    [Theory]
+    [InlineData("d.take(1, 2)", "take", 1, 2)]
+    [InlineData("d.drop()", "drop", 1, 0)]
+    [InlineData("d.reverse(1)", "reverse", 0, 1)]
+    [InlineData("d.get(0, 1)", "get", 1, 2)]
+    [InlineData("d.contains()", "contains", 1, 0)]
+    public void ACarriedMemberAtTheWrongArity_IsRefused(
+        string apply, string member, int takes, int passes)
+    {
+        var diagnostics = Analyze($$"""
+            module Probe.BytesArity
+
+            pure F(d: Bytes): Bytes {
+              let x = {{apply}};
+              return d;
+            }
+            """);
+
+        var refusal = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.BytesMemberReceiver);
+        Assert.Equal(DiagnosticSeverity.Error, refusal.Severity);
+        Assert.Equal(
+            $"'{member}' on a 'Bytes' takes {Count(takes)}; this call passes {Count(passes)}.",
+            refusal.Message);
+        Assert.Equal(4, refusal.Location.Line);
+    }
+
+    private static string Count(int n) => n == 1 ? "1 argument" : $"{n} arguments";
+
+    /// <summary>
+    /// A call-spelled time member on a byte string. `TemporalMemberAnalyzer`
+    /// owns those names and says where the member DOES live, so this rule
+    /// subtracts them: one mistake, one report.
+    /// </summary>
+    [Fact]
+    public void ATimeMemberOnAByteString_IsRefusedOnceByItsOwner()
+    {
+        var diagnostics = Analyze("""
+            module Probe.BytesTemporal
+
+            pure F(d: Bytes): Integer {
+              let x = d.plus(1);
+              return 0;
+            }
+            """);
+
+        var atSite = diagnostics
+            .Where(d => d.Location.Line == 4 && d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        var refusal = Assert.Single(atSite);
+        Assert.Equal(DiagnosticCodes.TemporalMemberReceiver, refusal.Code);
+    }
+
+    private static void CompileOrFail(Trulic.Compiler.Ast.ModuleDecl module, string because)
+    {
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var compilation = CSharpCompilation.Create(
+            "BytesGrid_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(
+                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using var peStream = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, because);
     }
 
     private static (string Result, string Apply, string Expected) Spelling(string member) => member switch

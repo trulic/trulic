@@ -96,8 +96,8 @@ text a host may pass in is a text an author may write down.
 
 ## `Bytes` at the boundary
 
-A `Bytes` takes a host `byte[]` or a Base64 string. Anything else is
-`InvalidFormat`.
+A `Bytes` takes a host `byte[]`, a `TrulicBytes` a host already holds, or a
+Base64 string. Anything else is `InvalidFormat`.
 
 **The array is COPIED.** A host that keeps its array and writes to it after the
 parse does not change the value it built. `Bytes` is an immutable value type

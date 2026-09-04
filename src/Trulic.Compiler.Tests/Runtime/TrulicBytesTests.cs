@@ -197,6 +197,20 @@ public class TrulicBytesTests
         Assert.False(value.Contains(9));
     }
 
+    /// <summary>
+    /// The parameter is a Trulic <c>Integer</c>, so a number outside a byte
+    /// reaches it — <c>d.contains(300)</c> compiles. It is in no byte string,
+    /// so the answer is false rather than the value <c>300</c> narrows to.
+    /// </summary>
+    [Theory]
+    [InlineData(-1L)]
+    [InlineData(256L)]
+    [InlineData(300L)]
+    [InlineData(long.MaxValue)]
+    [InlineData(long.MinValue)]
+    public void Contains_ANumberOutsideAByte_IsFalse(long value) =>
+        Assert.False(TrulicBytes.From(new byte[] { 0x2C, 0x00, 0xFF }).Contains(value));
+
     [Fact]
     public void ToString_WithAFormat_IsTheSameHex() =>
         Assert.Equal(

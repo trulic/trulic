@@ -123,11 +123,10 @@ public class PurityGateTests : IDisposable
     // =========================================================================
 
     /// <summary>
-    /// The purity gate bans ambient reads, <c>unsafe</c> and mutable statics.
-    /// It never checked ARGUMENT MUTATION, so an impl that wrote through its
-    /// parameter passed with zero diagnostics. The TYPE closes that half: a
+    /// The purity gate bans ambient reads, <c>unsafe</c> and mutable statics,
+    /// and it does not check argument mutation. The TYPE closes that half: a
     /// <c>Bytes</c> parameter is a <c>TrulicBytes</c>, so an impl written
-    /// against a <c>byte[]</c> no longer binds to the declaration at all.
+    /// against a <c>byte[]</c> does not bind to the declaration at all.
     /// </summary>
     [Fact]
     public void AnImplTakingAWritableArray_DoesNotCompile()
@@ -160,9 +159,8 @@ public class PurityGateTests : IDisposable
     }
 
     /// <summary>
-    /// The three mutating bodies an audit wrote against the old boundary, each
-    /// of which passed the gate with zero diagnostics. None of them is
-    /// representable now: the value grants no write.
+    /// Three mutating bodies, none of them representable against the value:
+    /// it grants no write.
     /// </summary>
     [Theory]
     [InlineData(
@@ -198,6 +196,29 @@ public class PurityGateTests : IDisposable
         var failure = Assert.Single(run.Diagnostics, d => d.Code == "TRULIC0001");
         Assert.EndsWith(expectedError, failure.Message, StringComparison.Ordinal);
         Assert.Equal(0, CountPurity(run));
+    }
+
+    /// <summary>
+    /// A read-only view is read-only against the TYPE SYSTEM.
+    /// <c>MemoryMarshal</c> reaches the array behind <c>AsSpan()</c> and
+    /// <c>Memory</c>, so the immutability claim rests on the gate refusing it —
+    /// which it does under the whole <c>System.Runtime.InteropServices</c>
+    /// namespace. Without this the claim in ADR-0033 has no red counterpart.
+    /// </summary>
+    [Fact]
+    public void AnImplReachingThroughAReadOnlyView_FiresTrulic3011()
+    {
+        var run = RunWithImpl(
+            "Integer",
+            "if (System.Runtime.InteropServices.MemoryMarshal.TryGetArray("
+            + "new System.ReadOnlyMemory<byte>(data), out var segment)) "
+            + "{ segment.Array![0] = 0; } return data.Length;");
+
+        var diag = Assert.Single(
+            run.Diagnostics, d => d.Code == DiagnosticCodes.ImpureExternImplementation);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains(
+            "System.Runtime.InteropServices", diag.Message, StringComparison.Ordinal);
     }
 
     // =========================================================================

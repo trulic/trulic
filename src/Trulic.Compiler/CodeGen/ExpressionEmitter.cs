@@ -1292,6 +1292,14 @@ public static class ExpressionEmitter
         // enumeration.
         MemberAccessExpr component when TemporalShapeOf(component, 0) is { } shape
             => FormatTemporal(shape, Emit(component.Object)),
+        // A member on a `Bytes` receiver whose lowering the general path would
+        // get wrong: `.reverse` gives a byte string back where the collection
+        // path gives a list, and an alias-typed receiver needs its wrapper
+        // peeled, which no static helper's argument conversion reaches past
+        // one hop. Ordered before `length` and the zero-argument route for
+        // those two reasons.
+        MemberAccessExpr bytesMember when BytesShapeOf(bytesMember) is { } bytesShape
+            => FormatTemporal(bytesShape, Emit(bytesMember.Object)),
         MemberAccessExpr { MemberName: "length" } ma => $"TrulicString.Length({Emit(ma.Object)})",
         // `.text` is the EXPLICIT invariant rendering (#724); `String + T`
         // emits no implicit `ToString()`. Like
@@ -1308,12 +1316,6 @@ public static class ExpressionEmitter
         // and emitted a C# member that does not exist — CS1061 on a program
         // analysis accepted (#729). An intrinsic that TAKES an argument is not
         // routed: parenless, it names no complete operation.
-        // A member on a `Bytes` receiver whose lowering the collection path
-        // would get wrong: `.reverse` gives a byte string back, and
-        // `TrulicList.From(…)` gives a list. Ordered before the general
-        // zero-argument route for that reason.
-        MemberAccessExpr bytesMember when BytesShapeOf(bytesMember) is { } bytesShape
-            => FormatTemporal(bytesShape, Emit(bytesMember.Object)),
         MemberAccessExpr ma when Analysis.IntrinsicMemberCalls.ZeroArgument(ma.MemberName)
             => EmitZeroArgumentIntrinsic(ma),
         MemberAccessExpr ma => $"{EmitReceiver(ma.Object)}.{ma.MemberName}",

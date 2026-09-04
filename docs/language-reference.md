@@ -5201,7 +5201,7 @@ view or a fresh copy, so no consumer gets a writable view of a value. An
 `extern` implementation therefore takes and returns the value type and never a
 `byte[]` (§4.1), which closes argument mutation — a hole the purity gate does
 not check.
-[ADR-0031](adr/0033-bytes-is-an-immutable-value-type.md) records the decision.
+[ADR-0033](adr/0033-bytes-is-an-immutable-value-type.md) records the decision.
 
 **Equality is by content**, at every depth and in every position (§3.7.5).
 There is no ordering: `<` and friends over two `Bytes` are refused as
@@ -5229,10 +5229,16 @@ own is an `Integer` (§3.1.1).
 gives an `Option<Byte>`; `.contains(b)` answers membership; `.take(n)`,
 `.drop(n)` and `.reverse()` each give a `Bytes` back and are total — a count at
 or below zero and a count past the length both give an answer rather than a
-defect. Every other intrinsic (`map`, `filter`, `sort`, `fold`, `reduce`,
-`any`, `all`, `add`, `set`, `head`, `firstOrNone`, `keys`, `values`, the string
-and time members) is refused on a `Bytes` receiver as **TRULIC2118**: a byte
-string is a value, not a sequence to work through.
+defect. Each takes the result of another, so `d.take(2).reverse()` is a
+`Bytes`. An alias over `Bytes` carries the same members, at any chain depth.
+
+**TRULIC2118 refuses the rest.** The rule refuses every other collection or
+string intrinsic on a `Bytes` receiver — `map`, `filter`, `sort`, `fold`,
+`reduce`, `any`, `all`, `add`, `set`, `head`, `firstOrNone`, `keys`, `values`,
+`split`, `toLower`, `toUpper` — because a byte string is a value, not a
+sequence to work through. It also refuses a member the byte string DOES carry,
+spelled with an arity that member does not take. A time member on a byte string
+is **TRULIC2111**, which names the types the member does live on.
 
 ```trulic ignore
 pure Prefix(digest: Bytes): Bytes {
@@ -5244,7 +5250,9 @@ pure Prefix(digest: Bytes): Bytes {
 `Memory` (`ReadOnlyMemory<byte>`) for an asynchronous API, and `ToArray()` for
 a caller that needs its own array. It declares no conversion to or from
 `byte[]`: a conversion out would hand back a writable view, and one in would
-make an aliasing construction implicit.
+make an aliasing construction implicit. A read-only view is read-only against
+the type system; `MemoryMarshal` and `Unsafe` reach past it, and the purity
+gate bans both, so an `extern` implementation cannot.
 
 ## 10.2 Standard.Security Module
 
