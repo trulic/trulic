@@ -133,9 +133,10 @@ the directory forms one import closure with a single program root,
 
 ### Known gaps
 
-A module that is never imported but does carry code is counted as a root. The
-gate refuses that directory. And `agreement-pin:` is the wrong words for it,
-because such a directory pins inertness. Raise it when a probe needs it.
+A module that is never imported but does carry code is counted as a root, so
+two of them in one directory make two programs and the gate refuses it. And
+`agreement-pin:` is the wrong words for it, because such a directory pins
+inertness. Raise it when a probe needs it.
 
 **The corpus cannot hold a repro for TRULIC2060, the duplicate-module
 diagnostic.** That repro needs two files declaring one module name, because a
@@ -147,8 +148,8 @@ cannot say how many programs the directory holds.
 Closing the gap needs no new exception. Count a duplicated name as **one**
 program, because the two files are one indistinguishable node. That is the rule
 already applied to an orphan component. Duplicates beside an independent root
-would then still be two programs, and still refused. No probe needs this today
-either. Raise it when one does.
+would then still be two programs, and still refused. No probe needs this today.
+Raise it when one does.
 
 ## Capture rule
 

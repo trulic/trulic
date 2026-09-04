@@ -10,8 +10,8 @@ error E {
   Bad(Why: String)
 }
 
-/// Refuses negatives. Nothing in this directory imports this module; only the
-/// bare spelling `Risky` is shared with the consumer beside it.
+/// Refuses negatives, and shares its bare spelling with the total function the
+/// consumer beside it declares.
 pure Risky(n: Integer): Integer
   rejects E
   verify "doubles a non-negative number" {
