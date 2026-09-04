@@ -107,10 +107,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file through the shipped grammar and holds one snapshot per example, as one
   line of source and one line of `"token"→scope`. A grammar edit that changes
   how a real file looks now shows a diff a reviewer reads; `npx vitest run -u`
-  regenerates the snapshots after that read. `npm run preview` renders the same
-  corpus to one self-contained page at `vscode-extension/out/preview.html`, with
-  one colour per scope family, a legend, and a tooltip that names the exact
-  scope of a token. The page is generated on demand and is never committed.
+  regenerates the snapshots after that read. `vscode-extension/test/sweep.test.ts`
+  states four invariants over every tracked `.trulic` file, not only the eleven
+  the snapshot holds: no lexer keyword loses its colour, no word outside
+  `Token.Keywords` gains a keyword colour, no generic type runs over a value,
+  and no built-in type reads as a union variant. Git supplies the population,
+  and the lexer and the symbol table supply the two name sets, so no list here
+  is a copy. `npm run preview` renders the same corpus to one self-contained
+  page at `vscode-extension/out/preview.html`, with one colour per scope family,
+  a legend, and a tooltip that names the exact scope of a token. The page is
+  generated on demand and is never committed.
 
 - **`compile docs` writes a `README.md` indexing the modules it rendered**
   (#787). A Markdown run wrote one page per module and nothing naming the entry

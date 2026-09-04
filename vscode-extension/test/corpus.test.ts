@@ -29,6 +29,7 @@ beforeAll(async () => {
  * paints, so a reader compares colours rather than scope arrays.
  */
 function report(source: string): string {
+  const sourceLines = source.split("\n");
   const lines = tokenizeWith(grammar, source);
   const width = String(lines.length).length;
   const out: string[] = [];
@@ -38,17 +39,23 @@ function report(source: string): string {
       .map((t) => `${JSON.stringify(t.text)}→${paintedScope(t)}`);
     if (painted.length === 0) return;
     const number = String(index + 1).padStart(width, " ");
-    out.push(`${number} | ${source.split("\n")[index]}`);
+    out.push(`${number} | ${sourceLines[index]}`);
     out.push(`${" ".repeat(width)} | ${painted.join("  ")}`);
   });
   return out.join("\n") + "\n";
 }
 
 describe("example corpus highlighting", () => {
-  it("covers every example module", () => {
-    // The snapshot set is derived from the directory, so a new example cannot
-    // join the corpus without a snapshot. This pins that the sweep found any.
+  it("holds one snapshot for every example, and no snapshot without one", () => {
+    // The two sides come from two directories: the cases from `examples/`, the
+    // snapshot set from disk. A gate that read one directory for both could
+    // not see an example leave the corpus — the case count would drop, the
+    // orphaned snapshot would stay, and the suite would stay green.
+    const snapshots = readdirSync(SNAPSHOT_DIR)
+      .filter((name) => name.endsWith(".txt"))
+      .sort();
     expect(exampleFiles.length).toBeGreaterThan(0);
+    expect(snapshots).toEqual(exampleFiles.map((name) => `${name}.txt`));
   });
 
   it.each(exampleFiles)("tokenizes %s the same way", async (name) => {

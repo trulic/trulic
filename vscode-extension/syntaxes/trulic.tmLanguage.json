@@ -166,7 +166,7 @@
       },
       "patterns": [
         {
-          "comment": "The lexer accepts exactly these escapes. Every other `\\` sequence is a TRULIC diagnostic, so it colours as invalid instead of valid.",
+          "comment": "The lexer accepts exactly these escapes. Every other `\\` sequence is a TRULIC diagnostic, so it colours as invalid.",
           "name": "constant.character.escape.trulic",
           "match": "\\\\(?:[ntr0\\\\\"]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})"
         },
@@ -179,7 +179,7 @@
     "numbers": {
       "patterns": [
         {
-          "comment": "The lexer accepts `_` as a digit separator inside the digit run and diagnoses a bad group itself, so the grammar covers the whole token span rather than stopping at the first separator.",
+          "comment": "The lexer accepts `_` as a digit separator inside the digit run and diagnoses a bad group itself, so the pattern covers the whole token span.",
           "name": "constant.numeric.hex.trulic",
           "match": "(?<![\\w.])0[xX][0-9a-fA-F_]+"
         },
@@ -1450,7 +1450,7 @@
     "identTypes": {
       "patterns": [
         {
-          "comment": "A generic argument list, and NOT a comparison. `Total < 50.00` opened one and swallowed the rest of the file, so the `<` now needs BOTH a type-looking first argument (an upper-case letter) and a closing `>` later on the SAME line. The end pattern also closes at the line end, so a comparison this heuristic still admits (`Total < Limit and Count > 3`) can never colour past one line.",
+          "comment": "A generic argument list, and NOT a comparison. The `<` needs BOTH a type-looking first argument (an upper-case letter) and a closing `>` later on the SAME line. The end pattern also closes at the line end, so a comparison this heuristic admits (`Total < Limit and Count > 3`) colours at most one line.",
           "name": "meta.type.generic.trulic",
           "begin": "\\b(Option|Result|List|Map|[\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*<(?=\\s*[\\p{Lu}][^\\n]*>)",
           "beginCaptures": {
