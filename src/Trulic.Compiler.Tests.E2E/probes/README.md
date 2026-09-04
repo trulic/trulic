@@ -138,12 +138,20 @@ under test. The consumer still imports nothing, so the condition the probe pins
 is untouched; the spelling under test stays out of the foreign module's scope,
 so no collision diagnostic appears; and the directory forms one import closure.
 
-The import records a dependency that already exists. The foreign module changes
-what the consumer EMITS, and this rule reads imports.
+The coupling already exists, and this import spells it BACKWARDS on purpose.
+The real direction runs from the consumer to the foreign module, whose
+declarations the consumer's emitted code takes through a project-wide index.
+That direction has no import spelling available: the consumer importing the
+foreign module raises a collision diagnostic and removes the condition the
+probe pins. So the corpus writes the only edge it can, and this rule reads
+imports.
 
-`probes/704-bare-call-foreign-rejecting-namesake` is the instance. Say in the
-module why the import is there, because the issue a reader compares it against
-describes the two modules as unrelated.
+`probes/704-bare-call-foreign-rejecting-namesake` is the instance. Cite this
+section from the module, and add only what belongs to the defect: which
+declarations the import names, and which spelling is under test. A reader
+comparing the probe against its issue needs that much, because the issue
+describes the two modules as unrelated. Leave the rule itself here, so a
+change to it does not stand contradicted in every module that met it.
 
 ### Known gaps
 
