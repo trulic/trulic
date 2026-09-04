@@ -5208,7 +5208,11 @@ There is no ordering: `<` and friends over two `Bytes` are refused as
 **TRULIC2117**.
 
 **There is no length cap.** A domain that needs one states it as an alias, and
-the check runs at the boundary:
+the check runs at the boundary — the parser, and every conversion from the base
+type, which is how a Trulic program builds one. A host that names the generated
+positional constructor directly (`new Sha256Digest(…)`) steps around it, as it
+does for every constrained alias; that is the C# boundary the purity gate does
+not reach, not a property of these aliases.
 
 ```trulic ignore
 type Sha256Digest: Bytes
@@ -5282,8 +5286,11 @@ pure Prefix(digest: Bytes): Bytes {
 a caller that needs its own array. It declares no conversion to or from
 `byte[]`: a conversion out would hand back a writable view, and one in would
 make an aliasing construction implicit. A read-only view is read-only against
-the type system; `MemoryMarshal` and `Unsafe` reach past it, and the purity
-gate bans both, so an `extern` implementation cannot.
+the TYPE SYSTEM, and no runtime type can be more than that: `MemoryMarshal`
+and `Unsafe` reach the array behind either view. What stops them is the purity
+gate, which bans both in the one host code a Trulic build compiles and checks —
+an `extern` implementation. Host code outside that gate defeats the guarantee
+deliberately, exactly as it defeats the generated nullable annotations.
 
 ## 10.2 Standard.Security Module
 

@@ -237,6 +237,7 @@
 961-alias-coercion-past-two-hops
 961-alias-intermediate-rebound-receiver
 961-alias-name-collision-lift
+961-bytes-member-in-a-shape-check
 961-bytes-member-on-an-alias
 961-bytes-sequence-member
 961-bytes-truncation-members
@@ -251,3 +252,4 @@
 961-receiver-from-a-with-result
 961-receiver-from-an-if-result
 961-receiver-from-an-index
+961-refused-bytes-member-in-a-shape-check

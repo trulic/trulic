@@ -752,6 +752,21 @@ public sealed class BytesReceiverGridTests
         };
 
     /// <summary>
+    /// The token sequence each kind's fixture must contain, read off the
+    /// spelling `ExpressionKindTypingConvergenceTests.Kinds` carries for the
+    /// same kind. Only the kinds whose spelling a reviewer can get wrong —
+    /// a bare `/.`, one-line `match` arms and a `| e |` table row each read as
+    /// a grammar refusal while refusing nothing.
+    /// </summary>
+    private static readonly (string Kind, string Spelling)[] SiblingReceiverSpellings =
+    [
+        ("RoundedDivisionExpr", "rounded HalfUp to"),
+        ("MatchExpr", "=> b None =>"),
+        ("TableExpr", "(_) => d"),
+        ("LambdaExpr", "b => b"),
+    ];
+
+    /// <summary>
     /// The gate. The population is read out of the emitter, so an expression
     /// kind the language gains arrives here as a failure rather than as a
     /// silence — the hazard this axis was hand-listed into for two rounds,
@@ -786,6 +801,23 @@ public sealed class BytesReceiverGridTests
         {
             Assert.True(cell.Reason.Length >= 40, $"'{kind}' carries no reason.");
             Assert.NotEmpty(cell.Fixture);
+        }
+
+        // The spelling itself, asserted rather than described. Each reason says
+        // the fixture uses the spelling the sibling table carries; without this
+        // that is a claim with no executable counterpart, and a fixture that
+        // MISSPELLS its construct then reads as a grammar refusal it never
+        // earned — which is what three cells did for a round.
+        foreach (var (kind, spelling) in SiblingReceiverSpellings)
+        {
+            var flattened = System.Text.RegularExpressions.Regex.Replace(
+                ReceiverKinds[kind].Fixture, @"\s+", " ");
+            Assert.True(
+                flattened.Contains(spelling, StringComparison.Ordinal),
+                $"'{kind}' does not spell its construct the way "
+                + "`ExpressionKindTypingConvergenceTests.Kinds` does. A misspelled fixture is "
+                + "refused for a reason that has nothing to do with a receiver position, and "
+                + $"the cell then proves nothing. Expected to contain: {spelling}");
         }
     }
 
@@ -826,7 +858,12 @@ public sealed class BytesReceiverGridTests
                 + "the fixture is malformed somewhere else and the cell proves nothing. "
                 + "Reported: " + string.Join("; ", parseDiagnostics.Select(d => d.Message)));
             Assert.Equal(DiagnosticCodes.UnexpectedToken, refusal!.Code);
-            Assert.Contains($"`{cell.StopsAt}`", refusal.Message, StringComparison.Ordinal);
+            // The `found` clause, not the whole message: every refusal here opens
+            // with "expected `)` to close the parenthesized expression", so a
+            // bare `Contains` is satisfied by `)` — a token no fixture stops on
+            // and the likeliest one to arrive by copy-paste.
+            Assert.Contains(
+                $"found `{cell.StopsAt}`", refusal.Message, StringComparison.Ordinal);
             return;
         }
 
@@ -854,11 +891,32 @@ public sealed class BytesReceiverGridTests
         }
 
         Assert.Empty(errors);
-        Assert.False(
-            Compiles(module),
-            $"'{kind}' is classified {cell.Classification} and now compiles. If the emitter "
-            + $"learned to lower it, issue #{EmitterFallthroughIssue} is closed for this kind "
-            + "and it belongs in the typed half.");
+
+        // The two remaining classifications differ in WHAT the host refuses,
+        // and that difference is their whole content: `untyped` says a byte
+        // string is present and the rule did not see it, `not-a-byte-string`
+        // says none is there. Asserting only "does not compile" makes them one
+        // cell, and this delta moves kinds across exactly that seam.
+        var failures = HostFailures(module);
+        Assert.NotEmpty(failures);
+
+        var onAByteString = failures.Any(
+            m => m.Contains("'TrulicBytes'", StringComparison.Ordinal));
+        if (cell.Classification == "untyped")
+        {
+            Assert.True(onAByteString,
+                $"'{kind}' is classified untyped, so the receiver reaching the host must be a "
+                + $"byte string. Issue #{EmitterFallthroughIssue} owns the lowering; if the "
+                + "receiver is some other type the kind is `not-a-byte-string`. Host said: "
+                + string.Join("; ", failures));
+            return;
+        }
+
+        Assert.False(onAByteString,
+            $"'{kind}' is classified not-a-byte-string, but the host refuses a member on a "
+            + "`TrulicBytes` — the receiver IS a byte string, so the kind is `untyped` and "
+            + $"belongs on the #{EmitterFallthroughIssue} baseline. Host said: "
+            + string.Join("; ", failures));
     }
 
     /// <summary>
@@ -882,7 +940,7 @@ public sealed class BytesReceiverGridTests
     /// </para>
     /// </summary>
     public static readonly string[] TypedProvenances =
-        ["parameter", "let", "field", "call-result", "alias-chain"];
+        ["parameter", "let", "field", "call-result", "alias-chain", "check-clause"];
 
     /// <summary>The provenance roots the binder does not type. Baselined, not
     /// accepted: each cell asserts the emitted C# does NOT compile, so closing
@@ -892,6 +950,7 @@ public sealed class BytesReceiverGridTests
     [
         "lambda-parameter", "index", "arm-binding",
         "with-result", "if-result", "qualified-name",
+        "match-result", "table-result",
         "let-over-untyped", "field-over-untyped",
     ];
 
@@ -926,8 +985,8 @@ public sealed class BytesReceiverGridTests
         var all = TypedProvenances.Concat(UntypedProvenances).ToList();
 
         Assert.Equal(all.Count, all.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(5, TypedProvenances.Length);
-        Assert.Equal(8, UntypedProvenances.Length);
+        Assert.Equal(6, TypedProvenances.Length);
+        Assert.Equal(10, UntypedProvenances.Length);
         foreach (var provenance in all) Assert.NotNull(ProvenanceFixture(provenance));
     }
 
@@ -1106,6 +1165,48 @@ public sealed class BytesReceiverGridTests
               return 0;
             }
             """,
+        // A shape's own `check` reads its field by BARE NAME, which parses as a
+        // two-segment qualified name rather than a member access. Reading only
+        // the member-access spelling left every VC root unjudged while the same
+        // member on the same field was refused in a body.
+        "check-clause" => """
+            module Probe.ProvCheck
+
+            error BadBlob {
+              Empty
+            }
+
+            shape Blob {
+              Data: Bytes
+
+              check Data.reverse().length() > 0 rejects BadBlob.Empty
+
+              example E { Data: Bytes.FromHex("0102") }
+            }
+            """,
+        "match-result" => """
+            module Probe.ProvMatchResult
+
+            pure F(o: Option<Bytes>): Bytes
+              verify "v" { (Some(Bytes.FromHex("0102"))) == Bytes.FromHex("01") }
+            {
+              return (match o {
+                Some(b) => b
+                None => Bytes.Empty
+              }).take(1);
+            }
+            """,
+        "table-result" => """
+            module Probe.ProvTableResult
+
+            pure F(d: Bytes, n: Integer): Bytes
+              verify "v" { (Bytes.FromHex("0102"), 1) == Bytes.FromHex("01") }
+            {
+              return (table (n) {
+                (_) => d
+              }).take(1);
+            }
+            """,
         "field-over-untyped" => """
             module Probe.ProvFieldOverUntyped
 
@@ -1233,6 +1334,25 @@ public sealed class BytesReceiverGridTests
 
         var refusal = Assert.Single(atSite);
         Assert.Equal(DiagnosticCodes.TemporalMemberReceiver, refusal.Code);
+    }
+
+    /// <summary>The host's refusals of the module's emitted C#, empty when it
+    /// builds. The receiver TYPE each message names is what separates an
+    /// untyped byte string from a receiver that never was one.</summary>
+    private static List<string> HostFailures(Trulic.Compiler.Ast.ModuleDecl module)
+    {
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var compilation = CSharpCompilation.Create(
+            "BytesGrid_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(
+                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using var peStream = new MemoryStream();
+        return compilation.Emit(peStream).Diagnostics
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .Select(d => d.GetMessage())
+            .ToList();
     }
 
     /// <summary>Whether the module's emitted C# builds. The baselined half of

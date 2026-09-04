@@ -93,9 +93,14 @@ public class PurityGateTests : IDisposable
             "Bytes",
             "return System.Security.Cryptography.SHA256.HashData(data);");
 
-        // A purity count of zero over a run that never reached the gate reads
-        // exactly like a pass, so the cell states which errors it expects
-        // before it reads the count (`StdlibExternModule_PassesPurityGate`).
+        // A purity count of zero is only worth reading over the program the
+        // cell means to test. Two ways it is not: a run that never reached the
+        // gate (an unresolved import, `StdlibExternModule_PassesPurityGate`),
+        // and a run that reached it over a program that never compiled — the
+        // gate reads a semantic model of a compilation WITH errors, so it
+        // still answers, about a shape the extern boundary had already
+        // rejected. Both read exactly like a pass, so the cell states which
+        // errors it expects before it reads the count.
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(0, CountPurity(run));
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC0001");
@@ -123,9 +128,14 @@ public class PurityGateTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        // A purity count of zero over a run that never reached the gate reads
-        // exactly like a pass, so the cell states which errors it expects
-        // before it reads the count (`StdlibExternModule_PassesPurityGate`).
+        // A purity count of zero is only worth reading over the program the
+        // cell means to test. Two ways it is not: a run that never reached the
+        // gate (an unresolved import, `StdlibExternModule_PassesPurityGate`),
+        // and a run that reached it over a program that never compiled — the
+        // gate reads a semantic model of a compilation WITH errors, so it
+        // still answers, about a shape the extern boundary had already
+        // rejected. Both read exactly like a pass, so the cell states which
+        // errors it expects before it reads the count.
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(0, CountPurity(run));
     }
@@ -301,9 +311,14 @@ public class PurityGateTests : IDisposable
             "return System.Security.Cryptography.SHA256.HashData(data);",
             usings: "using System.Net.Http;");
 
-        // A purity count of zero over a run that never reached the gate reads
-        // exactly like a pass, so the cell states which errors it expects
-        // before it reads the count (`StdlibExternModule_PassesPurityGate`).
+        // A purity count of zero is only worth reading over the program the
+        // cell means to test. Two ways it is not: a run that never reached the
+        // gate (an unresolved import, `StdlibExternModule_PassesPurityGate`),
+        // and a run that reached it over a program that never compiled — the
+        // gate reads a semantic model of a compilation WITH errors, so it
+        // still answers, about a shape the extern boundary had already
+        // rejected. Both read exactly like a pass, so the cell states which
+        // errors it expects before it reads the count.
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(0, CountPurity(run));
     }
@@ -416,9 +431,14 @@ public class PurityGateTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        // A purity count of zero over a run that never reached the gate reads
-        // exactly like a pass, so the cell states which errors it expects
-        // before it reads the count (`StdlibExternModule_PassesPurityGate`).
+        // A purity count of zero is only worth reading over the program the
+        // cell means to test. Two ways it is not: a run that never reached the
+        // gate (an unresolved import, `StdlibExternModule_PassesPurityGate`),
+        // and a run that reached it over a program that never compiled — the
+        // gate reads a semantic model of a compilation WITH errors, so it
+        // still answers, about a shape the extern boundary had already
+        // rejected. Both read exactly like a pass, so the cell states which
+        // errors it expects before it reads the count.
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(0, CountPurity(run));
     }

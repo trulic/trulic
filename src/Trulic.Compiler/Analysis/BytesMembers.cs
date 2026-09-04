@@ -143,8 +143,8 @@ public static class BytesMembers
         {
             foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
             {
-                if (site.Node is CallExpr { Target: MemberAccessExpr target })
-                    callTargets.Add(new Site(target.Location, target.End));
+                if (site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr } call)
+                    callTargets.Add(new Site(call.Target.Location, call.Target.End));
                 Record(site.Node, site.Scope, analysis, sites);
             }
         }
@@ -188,7 +188,37 @@ public static class BytesMembers
     }
 
     private static bool IsCandidate(AstNode node) =>
-        node is MemberAccessExpr or CallExpr { Target: MemberAccessExpr };
+        node is MemberAccessExpr
+            or CallExpr { Target: MemberAccessExpr }
+            or QualifiedIdentifierExpr { Parts.Count: 2 }
+            or CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } };
+
+    /// <summary>
+    /// A two-segment dotted name read as a member path, or null when the head
+    /// names something other than a value.
+    /// <para>
+    /// One spelling reaches this rule two ways. A receiver rooted in a
+    /// parameter parses as a member access — <c>b.Data.fold(…)</c> — but a
+    /// receiver that IS a bare name parses as a qualified name, which is what
+    /// a shape's own <c>check</c> clause writes: <c>Data.fold(…)</c>. Reading
+    /// only the first shape left every VC root unjudged while the same member
+    /// on the same field was refused in a body.
+    /// </para>
+    /// <para>
+    /// The head must be a VALUE in scope. That is the binder's own rule for
+    /// what a dotted name means, and it is what keeps <c>Bytes.FromHex("…")</c>
+    /// out: its head names a type, so the spelling is a constructor rather
+    /// than a member of anything.
+    /// </para>
+    /// </summary>
+    private static MemberAccessExpr? MemberPath(
+        QualifiedIdentifierExpr qualified, IReadOnlyDictionary<string, string> scope) =>
+        scope.ContainsKey(qualified.Parts[0])
+            ? new MemberAccessExpr(
+                new IdentifierExpr(qualified.Parts[0], qualified.Location),
+                qualified.Parts[1],
+                qualified.Location)
+            : null;
 
     private static void Record(
         AstNode node,
@@ -200,6 +230,13 @@ public static class BytesMembers
         {
             case CallExpr { Target: MemberAccessExpr target } call:
                 Add(call, target, call.Arguments.Count, scope, analysis, sites);
+                return;
+            case CallExpr { Target: QualifiedIdentifierExpr qualifiedTarget } qualifiedCall
+                when MemberPath(qualifiedTarget, scope) is { } callPath:
+                Add(qualifiedCall, callPath, qualifiedCall.Arguments.Count, scope, analysis, sites);
+                return;
+            case QualifiedIdentifierExpr qualified when MemberPath(qualified, scope) is { } path:
+                Add(qualified, path, 0, scope, analysis, sites);
                 return;
             case MemberAccessExpr access:
                 // Every parenless spelling is a site at zero arguments, and the

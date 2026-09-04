@@ -412,6 +412,25 @@ public static class ExpressionEmitter
             ? shape
             : null;
 
+    /// <summary>
+    /// The receiver a byte string's member hangs off, for either spelling the
+    /// site map records. A receiver rooted in a value is a member access; a
+    /// receiver that IS a bare name — a field inside its own shape's
+    /// <c>check</c> — parses as a two-segment qualified name.
+    /// <para>
+    /// This resolves no name. The site map answers only where the analysis
+    /// tier decided the head is a value in scope, so reading the head here
+    /// reads a decision already made rather than making one.
+    /// </para>
+    /// </summary>
+    private static AstNode? BytesReceiverOf(AstNode target) => target switch
+    {
+        MemberAccessExpr member => member.Object,
+        QualifiedIdentifierExpr { Parts.Count: 2 } qualified =>
+            new IdentifierExpr(qualified.Parts[0], qualified.Location),
+        _ => null,
+    };
+
     /// <summary>The error union this node's conversion rejects with, or null
     /// when it names no rejecting member.</summary>
     private static string? TemporalRejectsOf(AstNode node) =>
@@ -1275,6 +1294,13 @@ public static class ExpressionEmitter
     {
         LiteralExpr lit => EmitLiteral(lit),
         IdentifierExpr id => EmitIdentifier(id),
+        // A parenless member on a byte string spelled as a bare dotted name —
+        // a field inside its own shape's `check`. Same table, same reason as
+        // the member-access form below; only the spelling differs.
+        QualifiedIdentifierExpr bytesQualified
+            when BytesShapeOf(bytesQualified) is { } qualifiedShape
+                 && BytesReceiverOf(bytesQualified) is { } qualifiedReceiver
+            => FormatTemporal(qualifiedShape, Emit(qualifiedReceiver)),
         QualifiedIdentifierExpr qid => EmitQualifiedIdentifier(qid),
         BinaryExpr bin => EmitBinary(bin),
         UnaryExpr un => EmitUnary(un),
@@ -2190,12 +2216,12 @@ public static class ExpressionEmitter
         // A member on a `Bytes` receiver, from the table Analysis owns. Before
         // the intrinsic dispatch below, which reads the emitted target's
         // suffix and so cannot tell a byte string from a list.
-        if (call.Target is MemberAccessExpr bytesTarget
-            && BytesShapeOf(call) is { } bytesShape)
+        if (BytesShapeOf(call) is { } bytesShape
+            && BytesReceiverOf(call.Target) is { } bytesReceiver)
         {
             return FormatTemporal(
                 bytesShape,
-                Emit(bytesTarget.Object),
+                Emit(bytesReceiver),
                 call.Arguments.Count == 1 ? Emit(call.Arguments[0]) : null);
         }
 
