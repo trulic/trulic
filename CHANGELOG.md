@@ -466,8 +466,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Multilingual Plane**, and `keys` order is documented output: `"😀"` (U+1F600)
   now sorts above `"￿"` (U+FFFF) and sorted below it before. A comparison of
   BMP-only text is unchanged, so nothing in `examples/`, `stdlib/` or
-  `patterns/` moves. Ill-formed UTF-16 has no code point, and a lone surrogate
-  orders by its own code unit — below every supplementary character.
+  `patterns/` moves. An unpaired surrogate is not a Unicode scalar value but is
+  still a code point, so it orders by that — inside `D800`–`DFFF`, below every
+  supplementary character — under the same rule, not an exception to it.
   `TextCodePointOrderTests` states the order as properties over a derived
   corpus of every short UTF-16 unit sequence, and
   `StringOrderingSeamE2ETests` runs one astral pair through `.sort`, a map's

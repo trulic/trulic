@@ -6,14 +6,15 @@ namespace Trulic.Compiler.Tests.CodeGen;
 
 /// <summary>
 /// The unit two <c>String</c> values order in (#896). §3.1.2 of
-/// <c>docs/language-reference.md</c> states the Unicode scalar value — the
-/// code point — and this is where that claim can go red.
+/// <c>docs/language-reference.md</c> states the Unicode code point, and this
+/// is where that claim can go red.
 ///
 /// <para>The properties below are the contract, not the loop. Each one is
 /// stated over a corpus built from the axes that separate the two candidate
 /// units: text inside the Basic Multilingual Plane, text above it, the BMP
 /// tail <c>U+E000</c>–<c>U+FFFF</c> that a surrogate sorts under by code unit,
-/// and ill-formed UTF-16, which has no code point of its own.</para>
+/// and ill-formed UTF-16, whose unpaired surrogates are code points but not
+/// scalar values.</para>
 ///
 /// <para>The reference side of every comparison is decoded independently of
 /// the runtime's loop, and
@@ -260,10 +261,10 @@ public class TextCodePointOrderTests
     [Fact]
     public void ALoneSurrogate_OrdersByItsOwnCodeUnit()
     {
-        // Ill-formed UTF-16 has no code point, so the order gives it the value
-        // of the unit itself. That puts every lone surrogate inside
-        // D800-DFFF: below the BMP tail, and below every supplementary
-        // character. TrulicOrdering.CompareText states that choice.
+        // An unpaired surrogate is not a Unicode scalar value, but D800-DFFF
+        // ARE code points, so the order reads it like any other: below the BMP
+        // tail, and below every supplementary character. The value coincides
+        // with the code unit, which is why the name below says so.
         Assert.True(TrulicOrdering.Compare("\uD83D", BmpTail) < 0);
         Assert.True(TrulicOrdering.Compare("\uDE00", BmpTail) < 0);
         Assert.True(TrulicOrdering.Compare("\uD83D", Astral) < 0);

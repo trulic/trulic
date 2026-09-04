@@ -1347,9 +1347,11 @@ because it reads the UTF-16 storage unit and a lead surrogate is `D800`–`DBFF`
 — below the BMP tail. Trulic states the character, not the host's storage of it
 ([ADR-0032](adr/0032-string-orders-by-code-point.md)).
 
-Ill-formed UTF-16 has no code point, so `<` orders such a value rather than
-rejecting it, and it sorts inside the surrogate block — the mechanics are in
-[ADR-0032](adr/0032-string-orders-by-code-point.md).
+An unpaired surrogate is not a Unicode scalar value, but it is still a code
+point, in `D800`–`DFFF`. So `<` orders it by that code point rather than
+rejecting it, and it sorts inside the surrogate block — below the BMP tail and
+below every supplementary character. The rule above needs no exception for it;
+the mechanics are in [ADR-0032](adr/0032-string-orders-by-code-point.md).
 
 **The proof tier states no order for text.** `String` encodes as an
 uninterpreted sort (§6.9.2, [ADR-0028](adr/0028-list-sequence-sort-and-its-refusal-boundary.md)),

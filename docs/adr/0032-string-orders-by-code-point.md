@@ -26,9 +26,11 @@ which unit that one function keeps.
 point.** The result is the lexicographic order of the two code-point
 sequences, which is the unit `.length` already counts.
 
-Ill-formed UTF-16 has no code point. A lone surrogate orders by its own code
-unit, which places it inside `D800`–`DFFF`: below the BMP tail and below every
-supplementary character. That keeps the order total over every `string` the
+Ill-formed UTF-16 is not a sequence of Unicode scalar values, but every unit
+in it still names a code point: an unpaired surrogate is a SURROGATE code
+point, in `D800`–`DFFF`. So it orders by that code point like anything else —
+below the BMP tail and below every supplementary character — and the rule needs
+no exception for it. That keeps the order total over every `string` the
 host can hold, which is what `Map` key identity needs — a comparison that
 throws or that calls two distinct values equal would lose a key. §3.1.2 states
 the rule in one sentence and defers the mechanics here.
@@ -78,12 +80,13 @@ code unit is unobservable everywhere in the language **except in the answer of
 lets a map choose its internal store freely — but `keys` surfaces this one, so
 that defence is not available.
 
-That claim has one exception, and it is the Decision's own second paragraph:
-where text is ill-formed there is no code point to name, so the order falls
-back to the code unit. The exception does not weaken the argument, because a
-value with no code point is exactly where the language's model of text runs
-out. It is stated rather than hidden, because a reader who meets `"\uD800"` in
-a `check` is owed the answer.
+Ill-formed text looks like an exception and is not one. An unpaired surrogate
+is not a scalar value, so it is tempting to say the order falls back to the
+code unit there — but `D800`–`DFFF` are code points, and what the comparison
+reads is the surrogate code point, which merely happens to equal the unit
+numerically. The unit stays unobservable, and the order stays one rule rather
+than a rule with a carve-out. A reader who meets `"\uD800"` in a `check` is
+owed that answer, which is why the Decision states it.
 
 **The rule has to be explicable, and a stakeholder reads it.** "Sorts by code
 point" can be stated to a domain expert. "😀 sorts below ￿ because surrogates
