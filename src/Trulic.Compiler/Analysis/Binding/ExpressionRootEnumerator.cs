@@ -363,6 +363,31 @@ internal static class ExpressionRootEnumerator
         IReadOnlyList<ForallBinding> bindings, AstNode? where, IReadOnlyList<VerifyAssertion> assertions,
         FunctionDecl owner, ClaimKind kind, bool valueReferencesOnly)
     {
+        var (scope, types) = ClaimScope(bindings, owner, kind);
+
+        if (where is not null)
+            yield return new ExpressionRoot(where, scope, types);
+        foreach (var root in AssertionRoots(assertions, scope, valueReferencesOnly, types))
+            yield return root;
+    }
+
+    /// <summary>
+    /// The names a claim block binds, and their declared types. The ONE answer
+    /// to "what is in scope inside this claim", so a consumer that reasons over
+    /// a row cannot see a different set from the one the walk itself uses.
+    /// <para>
+    /// A <c>proof</c> sees the function's parameters whether or not its
+    /// <c>forall</c> quantifies them; a <c>conjecture</c> is EVALUATED over
+    /// sampled inputs, so it sees only what it quantifies. A binding with no
+    /// written type takes the type of the parameter it names, and one that
+    /// names none is BOUND but not typed — an empty string, which
+    /// <see cref="ExpressionTypes.ResolveDeclaredType"/> reads as "not a type
+    /// name" rather than as a type.
+    /// </para>
+    /// </summary>
+    internal static (Dictionary<string, string> Scope, Dictionary<string, TypeRef> Types) ClaimScope(
+        IReadOnlyList<ForallBinding> bindings, FunctionDecl owner, ClaimKind kind)
+    {
         var scope = new Dictionary<string, string>(StringComparer.Ordinal);
         var types = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         if (kind == ClaimKind.Proof)
@@ -381,11 +406,7 @@ internal static class ExpressionRootEnumerator
             if (declaredType is not null) types[binding.Name] = declaredType;
             else types.Remove(binding.Name);
         }
-
-        if (where is not null)
-            yield return new ExpressionRoot(where, scope, types);
-        foreach (var root in AssertionRoots(assertions, scope, valueReferencesOnly, types))
-            yield return root;
+        return (scope, types);
     }
 
     private static TypeRef? ParameterTypeRef(FunctionDecl owner, string name)

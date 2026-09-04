@@ -80,7 +80,6 @@
 | TRULIC2052 | BoundaryParserUnsupportedType |
 | TRULIC2053 | DivisionByZeroNotGuarded |
 | TRULIC2054 | IntegerCheckOutOfRange |
-| TRULIC2055 | UnsupportedComparisonOperator |
 | TRULIC2056 | MixedTransitionRejectionUnions |
 | TRULIC2057 | ReservedInvalidStateVariant |
 | TRULIC2058 | ReservedVariantsHolderName |

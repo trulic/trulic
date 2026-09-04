@@ -10,35 +10,14 @@ module Probe.TableCellLiteralTyping
 // `table` resolves its columns through DecisionTableGenerator.ResolveColumn,
 // which is a different owner, and widening a non-overridable error across
 // constructs needs its own silence corpus.
+//
+// One sub-case per probe, so each keeps its own gate: an analysis error in one
+// cannot mask what the others still let through (#908).
 
-// Wrong scalar class in an input cell.
-pure Classify(n: Integer): Integer
-  verify "rows" {
-    (1) == 0
-    (2) == 0
-  }
-{
-  return table (n) {
-    (true) => 1
-    (_) => 0
-  };
-}
-
-// The same defect one question over: the classes agree and the column's host
-// type cannot hold the value.
-pure Narrow(b: Byte): Integer
-  verify "rows" {
-    (1) == 0
-    (2) == 0
-  }
-{
-  return table (b) {
-    (256) => 1
-    (_) => 0
-  };
-}
-
-// And in a comparison cell, whose operand is compared against the column.
+// A comparison cell, whose operand is compared against the column. Closed from
+// the other side (#908): an ordering over a name that carries none is refused
+// whatever the other side is, so `>= true` is TRULIC2117 without the column
+// ever being resolved. The two sub-cases beside it are still open.
 pure Compare(n: Integer): Integer
   verify "rows" {
     (1) == 0

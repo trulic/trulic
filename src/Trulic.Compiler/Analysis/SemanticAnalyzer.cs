@@ -463,16 +463,19 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, IntegerRangeAnalyzer.Analyze(module, rewrittenModules));
 
-        // Phase 17: reject ordering operators in verify / conjecture rows whose
-        // verified function's success type has no defined ordering — today
-        // `Bytes` and aliases over it (#404). The manifest emitter throws on
-        // such a row; this surfaces it as a located TRULIC2055 instead, leaving
-        // the emitter throw as unreachable defense-in-depth. Resolves the success
-        // type through the module's own symbol table, so imported and
-        // import-aliased Bytes aliases resolve exactly as the emitter resolves
-        // them (canonical name resolution, not a bespoke module-segment map).
+        // Phase 17: an ordering operator written as a verify / proof /
+        // conjecture ROW (#404, #908). A row states a comparison without
+        // writing one — its operator lives in the expectation — so the two
+        // rules that own the operator tables never see it. This phase lowers
+        // each row to the comparison it states and hands that to them, so a row
+        // and its `where` twin report one diagnostic. It raises none of its own.
+        //
+        // It builds a second `ModuleAnalysis` for the module, which phase 20
+        // builds again. That is the cost of the lowering having to resolve
+        // names, and it is one build per module, not per row.
         foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, ComparisonOperatorAnalyzer.Analyze(module, tables[module.Name]));
+            AddModuleDiagnostics(module.Name,
+                ComparisonOperatorAnalyzer.Analyze(module, rewrittenModules));
 
         // Phase 18: refuse a Decimal division result flowing into an integer
         // position (#531). `/` always yields Decimal and never truncates, so

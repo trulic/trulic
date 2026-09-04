@@ -133,7 +133,7 @@ public sealed record Product(
             {
                 var __pairs_1 = new List<KeyValuePair<string, string>>();
                 bool __mapOk_1 = true;
-                foreach (var __k_1 in System.Linq.Enumerable.OrderBy(__srcMap_1.Keys, __kk_1 => __kk_1, StringComparer.Ordinal))
+                foreach (var __k_1 in System.Linq.Enumerable.OrderBy(__srcMap_1.Keys, __kk_1 => __kk_1, global::Trulic.Runtime.TrulicOrdering.ComparerOf<string>()))
                 {
                     var __entryPath_1 = __TrulicParseSupport.Key(__TrulicParseSupport.Combine(path, "Attributes"), __k_1);
                     string __key_1 = default!;

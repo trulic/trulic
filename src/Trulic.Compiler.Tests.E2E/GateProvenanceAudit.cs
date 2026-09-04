@@ -923,6 +923,9 @@ internal static class GateProvenanceAudit
             ["StdlibEncodingErrorPayloadTests"] = new(
                 NoClaim, "",
                 "one payload per failure branch, plus a sweep over that function's own inputs"),
+            ["StringOrderingSeamE2ETests"] = new(
+                NoClaim, "",
+                "round-trip pins for text ordering, one spelling of the operators per test"),
             ["StringSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins for the string model, one operation per test"),

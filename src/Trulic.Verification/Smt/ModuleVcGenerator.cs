@@ -199,14 +199,26 @@ public static class ModuleVcGenerator
 
     /// <summary>
     /// Why a claim-family discharge refused, from the exception that stopped
-    /// it. An <see cref="EncoderRefusalException"/> is a deliberate decline at
-    /// an equality position whose declared semantics the encoder cannot express
-    /// (#367); everything else the encoder could not translate keeps the
-    /// widenable operator refusal. Both are <c>Refused</c> — this only decides
+    /// it. An <see cref="EncoderRefusalException"/> is a deliberate decline the
+    /// encoder cannot express — an equality position's declared semantics
+    /// (#367), an operand it cannot state, a tier boundary; everything else the
+    /// encoder could not translate keeps the widenable operator refusal. Both are <c>Refused</c> — this only decides
     /// which reason the row carries, so the outcome names its own cause.
+    /// <para>
+    /// An ordering the tier cannot state is the widenable case, not the equality
+    /// one, and it is tested FIRST because it derives from the equality refusal
+    /// (#908). A <c>check</c> clause ordering two <c>String</c> fields threw an
+    /// untranslatable-construct exception before that refusal existed, so it
+    /// already reported <c>RefusedOperator</c> here; routing it through the
+    /// equality reason would move a claim-family row that never asked about
+    /// equality.
+    /// </para>
     /// </summary>
     internal static VerificationFailureReason RefusalReasonFor(EncoderUnknownException ex)
-        => ex is EncoderRefusalException
-            ? VerificationFailureReason.EqualityInexpressible
-            : VerificationFailureReason.RefusedOperator;
+        => ex switch
+        {
+            EncoderOrderingRefusalException => VerificationFailureReason.RefusedOperator,
+            EncoderRefusalException => VerificationFailureReason.EqualityInexpressible,
+            _ => VerificationFailureReason.RefusedOperator,
+        };
 }

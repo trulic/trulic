@@ -100,7 +100,13 @@ public static class TemporalArithmeticAnalyzer
         || node is UnaryExpr { Operator: "-" }
         || node is RoundedDivisionExpr;
 
-    private static void CheckBinary(
+    /// <summary>
+    /// One binary comparison, from this rule's table. Reachable so a row can be
+    /// LOWERED to the <see cref="BinaryExpr"/> its `where` twin is and checked
+    /// here, rather than a second copy of the question living beside a row
+    /// (#908). <c>ComparisonOperatorAnalyzer</c> is the caller.
+    /// </summary>
+    internal static void CheckBinary(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
@@ -112,10 +118,37 @@ public static class TemporalArithmeticAnalyzer
         var (left, right) = ExpressionTypes.OperandBaseTypes(node, scope, analysis);
         var fit = ExpressionTypes.ClassifyTemporalArithmetic(node.Operator, left, right);
         if (!fit.IsTemporal || fit.Result is not null)
+        {
+            CheckUnorderableSide(node.Operator, left, right, node.Location, diagnostics);
             return;
+        }
 
         diagnostics.Add(Refuse(
             $"`{left} {node.Operator} {right}`", Remedy(node.Operator, left!, right!), node.Location));
+    }
+
+    /// <summary>
+    /// The temporal half of <c>ScalarArithmeticAnalyzer.CheckUnorderableSide</c>:
+    /// an ORDERING over a temporal name that carries none — a
+    /// <c>CalendarDuration</c>, whose months are no count of ticks — is refused
+    /// whatever the other side is, including a side nothing types (#908).
+    /// </summary>
+    private static void CheckUnorderableSide(
+        string op, string? left, string? right, SourceLocation location,
+        List<Diagnostic> diagnostics)
+    {
+        if (!ExpressionTypes.IsOrderingOperator(op)) return;
+        if (left is not null && right is not null) return;
+
+        var known = left ?? right;
+        if (known is null) return;
+        if (ExpressionTypes.ClassifyTemporalArithmetic(op, known, known)
+            is not { IsTemporal: true, Result: null })
+        {
+            return;
+        }
+
+        diagnostics.Add(Refuse($"`{op}` over a `{known}`", Remedy(op, known, known), location));
     }
 
     private static void CheckNegation(

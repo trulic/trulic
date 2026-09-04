@@ -169,8 +169,9 @@ public class ManifestEmitterTests
             }
             """);
 
-        Assert.Contains("Comparer<decimal>.Default.Compare", code);
-        Assert.Contains("<= 0", code);
+        Assert.Contains(
+            "global::Trulic.Runtime.TrulicOrdering.Compare<decimal>((decimal)(__actual), (decimal)(__expected)) <= 0",
+            code);
         // The ordering operator must not fall back to the equality path.
         Assert.DoesNotContain(
             "EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected))",
@@ -807,6 +808,31 @@ public class ManifestEmitterTests
         Assert.Contains("TrulicEquality.AreEqual", code);
         Assert.Contains("ctx.Pass()", code);
         Assert.Contains("ctx.Fail(", code);
+    }
+
+    [Fact]
+    public void OrderingRow_WithNoLiteralToCastTo_OrdersTheBoxedPair()
+    {
+        // The expected side is an expression, so the row has no primitive both
+        // sides cast to and each one boxes. The comparison names `object?`,
+        // and the seam reads the values behind the boxes.
+        var code = EmitManifest("""
+            module Test.V
+
+            pure Pick(x: String): String
+              verify "a is above AB" {
+                ("a") > "A" + "B"
+              }
+            {
+              return x;
+            }
+            """);
+
+        Assert.Contains(
+            "global::Trulic.Runtime.TrulicOrdering.Compare<object?>"
+            + "((object?)__actual, (object?)__expected) > 0",
+            code,
+            StringComparison.Ordinal);
     }
 
     [Fact]

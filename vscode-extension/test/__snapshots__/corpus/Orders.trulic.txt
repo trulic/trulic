@@ -100,29 +100,35 @@
    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "0.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "20.00"→constant.numeric.decimal.trulic
 62 |   }
    | "}"→punctuation.section.block.end.trulic
-63 | {
+63 |   proof "no discount leaves the total unchanged" forall (order) {
+   | "proof"→keyword.declaration.trulic  "\""→punctuation.definition.string.begin.trulic  "no discount leaves the total unchanged"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "forall"→keyword.control.trulic  " (order) {"→-
+64 |     (order, 0.0) == order.Total
+   | "    (order, "→-  "0.0"→constant.numeric.decimal.trulic  ") "→-  "=="→keyword.operator.comparison.trulic  " order"→-  "."→punctuation.accessor.trulic  "Total"→variable.other.member.trulic
+65 |   }
+   | "  }"→-
+66 | {
    | "{"→-
-64 |   return order.Total * (1.0 - discount);
+67 |   return order.Total * (1.0 - discount);
    | "return"→keyword.control.trulic  " order"→-  "."→punctuation.accessor.trulic  "Total"→variable.other.member.trulic  "*"→keyword.operator.arithmetic.trulic  " ("→-  "1.0"→constant.numeric.decimal.trulic  "-"→keyword.operator.arithmetic.trulic  " discount)"→-  ";"→punctuation.terminator.statement.trulic
-65 | }
+68 | }
    | "}"→-
-67 | contextual IsOverdue(order: Order): Boolean
+70 | contextual IsOverdue(order: Order): Boolean
    | "contextual"→storage.type.function.trulic  "IsOverdue"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "order"→variable.parameter.trulic  ": "→meta.function.contextual.trulic  "Order"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Boolean"→support.type.primitive.trulic
-68 |   using [Moment]
+71 |   using [Moment]
    | "using"→keyword.other.trulic  " ["→-  "Moment"→variable.language.capability.trulic  "]"→-
-69 |   verify "overdue is judged against the supplied clock" {
+72 |   verify "overdue is judged against the supplied clock" {
    | "verify"→keyword.declaration.verify.trulic  "\"overdue is judged against the supplied clock\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
-70 |     (Order.Draft, moment: "2026-03-02T00:00:00Z") == true
+73 |     (Order.Draft, moment: "2026-03-02T00:00:00Z") == true
    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-02T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "true"→constant.language.boolean.trulic
-71 |     (Order.Draft, moment: "2026-02-01T00:00:00Z") == false
+74 |     (Order.Draft, moment: "2026-02-01T00:00:00Z") == false
    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-02-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
-72 |     (Order.Draft with { Status: OrderStatus.Paid }, moment: "2026-03-02T00:00:00Z") == false
+75 |     (Order.Draft with { Status: OrderStatus.Paid }, moment: "2026-03-02T00:00:00Z") == false
    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic  "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Paid"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-02T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
-73 |   }
+76 |   }
    | "}"→punctuation.section.block.end.trulic
-74 | {
+77 | {
    | "{"→-
-75 |   return order.Status == OrderStatus.Draft && Moment > order.DueAt;
+78 |   return order.Status == OrderStatus.Draft && Moment > order.DueAt;
    | "return"→keyword.control.trulic  " order"→-  "."→punctuation.accessor.trulic  "Status"→variable.other.member.trulic  "=="→keyword.operator.comparison.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "&&"→keyword.operator.logical.trulic  "Moment"→variable.language.capability.trulic  ">"→keyword.operator.comparison.trulic  " order"→-  "."→punctuation.accessor.trulic  "DueAt"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
-76 | }
+79 | }
    | "}"→-

@@ -110,14 +110,11 @@ public static class TypeEmitter
         sb.AppendLine("    public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);");
         sb.AppendLine();
 
-        // IComparable. String-backed aliases compare ordinally (#375):
-        // Comparer<string>.Default is string.CompareTo = CurrentCulture, which
-        // sorts differently per machine locale and disagrees with the ordinal
-        // `==` — collation is a presentation concern, not a domain one.
+        // IComparable. One route for every base type: the runtime seam orders
+        // text without a culture, and hands every other type to the host's
+        // default order (#906).
         sb.AppendLine($"    public int CompareTo({name} other) => ");
-        sb.AppendLine(baseType == "string"
-            ? "        string.CompareOrdinal(Value, other.Value);"
-            : $"        Comparer<{baseType}>.Default.Compare(Value, other.Value);");
+        sb.AppendLine($"        {CommonEmitter.OrderingCall(baseType, "Value", "other.Value")};");
         sb.AppendLine();
 
         // Comparison operators

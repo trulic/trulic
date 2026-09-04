@@ -1339,6 +1339,12 @@ sorts in the same ordinal order. Collation — locale-aware ordering for
 display — is a presentation concern for the host boundary, not part of the
 domain contract.
 
+Every ordering of two `String` values runs one implementation, `TrulicOrdering`
+in the runtime. A raw `String` comparison, a constrained alias's comparison
+operators, a `verify` row's ordering operators (§6.1.1), a map's key order and
+a `.sort` key all call it, so no two spellings of a text comparison can drift
+apart.
+
 **NFC at the boundary.** String values are canonically NFC, established at the
 two sanctioned ingest seams:
 
@@ -4063,7 +4069,7 @@ pure Transfer(
 
 ### 6.1.1 Comparison Expectations
 
-Verify rows accept the ordering operators `!=`, `<`, `<=`, `>`, `>=` in addition to `==`. The runtime dispatches through `Comparer<T>` (numeric, temporal, string-comparable types) so a row like `(2) <= 5` passes when the actual value is `≤ 5`, and the failure message includes the operator so a mismatch is unambiguous.
+Verify rows accept `!=` and the four ordering operators `<`, `<=`, `>`, `>=` in addition to `==`. A row orders its two values through one implementation — for two `String` values, the one §3.1.2 names — so a row like `(2) <= 5` passes when the actual value is `≤ 5`, a row over text gives the same verdict on every machine, and the failure message includes the operator so a mismatch is unambiguous.
 
 ```trulic
 pure Double(n: Integer): Integer
@@ -4504,6 +4510,8 @@ shape Order {
 
 `verify` rows are example-based. A `proof` block asserts a **universal** claim — the law must hold for every input in the bindings' domain — and the compiler is obligated to discharge it. An undischargeable `proof` is an error (`TRULIC3007`); a `proof` the SMT tier deliberately declines to attempt is a refusal (`TRULIC3006`).
 
+Which tier a claim belongs in, and what neither upper tier can state yet, is in the usage guide under [When to use which](usage-guide.md#when-to-use-which).
+
 ```trulic
 pure ApplyDiscount(item: Decimal, rate: Decimal): Decimal
   verify "concrete" {
@@ -4560,12 +4568,19 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 - **On the input side**, the range restricts the quantified domain. A difference of two dates then cannot overflow, and a claim true of every `Date` does not fail on a day number the type excludes. The range is a fact about the host type's REPRESENTATION: no `DateOnly`, `TimeOnly`, `System.DateTime` or `DateTimeOffset` value lies outside it, and that fact alone carries the bound. Every emitted member also normalises an `Instant` parameter with `ToUniversalTime()` on entry (ADR-0022), so the encoded ticks are UTC ticks. ADR-0008 still keeps `Integer` over ℤ, and that is a different question: an out-of-width `Integer` throws, so it is a reachable defect, while an out-of-range `Date` is a value the host cannot represent. The range is asserted on the quantified inputs only — a parameter and a `forall` binding — never on a derived arithmetic term. A `forall` binding usually NAMES a parameter, and then the range comes from that parameter's declared type. A binding may also name none, and it carries a written type instead. Either way the range must agree with the SLOT the row fills. The test there is the timeline NAME rather than the range, because two timeline names may share a range and still differ in the arithmetic table: a row filling a timeline slot with a different timeline name is refused, as is one the encoder cannot type. A comparison and an `if` whose branches disagree take the same test, with no exception. An `if` whose branches have NO common sort refuses as well, naming both types rather than letting the solver report incompatible sorts — but two arithmetic branches always have one, so an `Integer` beside a `Decimal` still discharges: Z3 coerces the `Int` to a `Real` exactly, and the emitted C# widens the `long` to a `decimal` exactly.
 - **On the obligation side**, the range is what a timeline result is checked against. `Instant + Duration` is checked against the `Instant` range, not against `Int64`: an `Instant` holds far less than an `Int64`, and `checked` does not catch a shift past the end of it. The obligation reads the **result** type, so `Instant - Instant` keeps the whole `Int64` tick range — a `Duration` really does span it. The timeline travels with the encoded term, so an instant that reaches the operator through an `if` — or through a callee whose body is an `if`, which inlines to the same conditional — is checked against the same range as a direct one.
 - **A timeline FIELD carries the range too.** A field read is an uninterpreted projection rather than a quantified input, so its bound is asserted as a domain axiom beside the one that makes `.length` non-negative.
+- **A field of refined-alias type carries its `check` clauses the same way.** Every clause along the alias chain of the field's declared type is asserted against the projection, so a claim over `order.Total` with `Total: Money` and `type Money: Decimal check value >= 0.0` is not answered with a negative total. A `forall` binding of an alias type carries them already; the projection is the other place a value of the type enters a proof.
 
 `at.in(zone)` refuses: a `Zone` carries a table of transition dates, and no term over an instant's ticks gives the civil label.
 
 `a.plus(span)`, `a.plusClamping(span)` and `a.calendarDurationUntil(b)` refuse for the sibling reason: a `CalendarDuration` carries months, and a month is not a fixed number of days, so no linear term over the day count a label encodes as gives the shifted label. That refusal is the whole reason the model carries two duration types — the `Duration` row above reaches `Int` and discharges, and this one does not. `CalendarDuration` still compares by value: the name carries an uninterpreted sort, and `=` over two elements of one such sort says exactly what the emitted comparison does.
 
 `==` encodes as the operand type's declared equality (§3.7.5): a shape field-wise, an entity by its identity projection `eq(a, b) ⇔ id(a) = id(b)`. A position with no expandable declared equality — a collection, envelope, union, trait, bare type parameter, a type this module cannot see, or a name two visible modules declare differently — is refused rather than compared as an opaque sort element.
+
+`<`, `<=`, `>` and `>=` encode as the solver's ordering, which this tier states over the whole-number and `Real` sorts alone. An operand of any other sort — a `String`, a `DateTime`, a shape, an entity, a list or a map — carries no ordering here. The claim is then **refused**, and the reason names that type. Two operands whose sorts do not meet are refused as a mismatch naming both types.
+
+The refusal says what the TIER can state, not which types the language orders. A `String` ordering is a legal program (§3.1.2) this tier cannot express. A `Boolean`, a `Uuid` and a `Bytes` carry no ordering in the language at all, and neither does a `CalendarDuration`: the language rejects such a program before any obligation exists. A `verify`, `proof` or `conjecture` ROW states a comparison without writing one, so it is lowered to the comparison it states and answered by the same rule its `where` form is: **TRULIC2117** over a governed scalar pair, **TRULIC2107** over a temporal one. The two spellings of one claim therefore get one answer, with one exception: a row's subject takes the type the DECLARATION gives it, while a `where` clause calls the function and reads the callee's return type, which is not the success type for an `extern` or a `rejects`-bearing function. Over one of those, a row is answered and its `where` twin is not.
+
+The rules divide by who owns the answer, in three cases and not two. Where the language REFUSES the ordering — a `Boolean`, a `Uuid` and a `Bytes` among them, every other governed scalar the scalar table leaves unordered, and a `CalendarDuration`, which the temporal table leaves unordered because a month is no count of ticks — it answers, and the answer is an error. Where the language GRANTS the ordering and the tier cannot state it — a `String`, an alias over one, a `DateTime` — the program is legal and the refusal is the tier's alone. Where the language settles nothing — a shape, an entity, a list, a map — no rule fires, and the tier's refusal is again the only report the author gets. Only the first case fails the build.
 
 ### 6.9.3 Four-state outcome
 
@@ -4574,7 +4589,7 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 | `verified` | Solver discharged the negated goal as unsatisfiable **and no defect is reachable** over the domain | — |
 | `failed` | Solver produced a counter-example | error |
 | `unverified` | Solver returned `unknown` or timed out | error |
-| `refused` | The engine declined: the refusal predicate (Decimal `/`, a refused `rounded`, a zone conversion, an opaque callee), an unexpandable equality position (§3.7.5), or an undischarged defect-freedom side-condition | warning |
+| `refused` | The engine declined: the refusal predicate (Decimal `/`, a refused `rounded`, a zone conversion, an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), or an undischarged defect-freedom side-condition | warning |
 
 Severities are overridable via `trulic.json` per the #194 policy.
 
@@ -4591,7 +4606,7 @@ the term left, so a timeline term reads `Instant`, not `Int64`.
 
 ### 6.9.4 Relationship to obligations
 
-A `proof` of a rejection law discharges the matching declared-rejection obligation (it is stronger evidence than a `verify` example). Neither `proof` nor `conjecture` discharges happy-path obligations: a universal claim is vacuously satisfiable by a function that rejects every input, so at least one concrete `verify` row must demonstrate a reachable success.
+Neither `proof` nor `conjecture` discharges a contract obligation (§6.6.1); the obligation checker reads `verify` blocks alone. A happy-path obligation is judged on execution traces, which a proof never produces, and a universal claim is vacuously satisfiable by a function that rejects every input, so at least one concrete `verify` row must demonstrate a reachable success. A rejection obligation is not discharged by a `proof` either: the SMT tier does not encode a `rejects` expectation, so a proof row written with one is reported undischarged (`TRULIC3007`), and every declared rejection kind still owes a `verify` row (`TRULIC3002`).
 
 ## 6.10 The `conjecture` Block (Sampled Claims)
 

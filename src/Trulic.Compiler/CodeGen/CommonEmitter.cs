@@ -385,6 +385,31 @@ public static class CommonEmitter
     /// <inheritdoc cref="RuntimeEquality"/>
     internal const string RuntimeRender = "global::Trulic.Runtime.TrulicRender";
 
+    /// <inheritdoc cref="RuntimeEquality"/>
+    internal const string RuntimeOrdering = "global::Trulic.Runtime.TrulicOrdering";
+
+    /// <summary>
+    /// The ordering of two emitted values: <c>TrulicOrdering.Compare(a, b)</c>,
+    /// which a caller reads against zero. <paramref name="type"/> gives the
+    /// comparison an explicit type argument; null lets C# infer it from the
+    /// operands.
+    /// <para>Every emitter writes an ordering through this method, so the
+    /// emitted call has one spelling and one runtime target (#906).
+    /// <c>OrderingSeamConvergenceTests</c> reads the emitters' own literals to
+    /// hold that.</para>
+    /// </summary>
+    internal static string OrderingCall(string? type, string left, string right) =>
+        type is null
+            ? $"{RuntimeOrdering}.Compare({left}, {right})"
+            : $"{RuntimeOrdering}.Compare<{type}>({left}, {right})";
+
+    /// <summary>
+    /// The ordering above as a comparer, for an emitted host API that takes
+    /// one (<c>OrderBy</c>, a sorted map).
+    /// </summary>
+    internal static string OrderingComparer(string type) =>
+        $"{RuntimeOrdering}.ComparerOf<{type}>()";
+
     /// <summary>
     /// Emits <c>Equals</c> and <c>GetHashCode</c> comparing <paramref name="members"/>
     /// by VALUE, for a record type named <paramref name="fullName"/>.

@@ -26,6 +26,35 @@ When the shape changes:
 
 ## 0.3 — 2026-07 (current)
 
+### 2026-09 — An unstatable ordering carries `RefusedOperator` (#908)
+
+The proof tier refuses an ordering over a sort it cannot order. No property and
+no enum member changes, so `schemaVersion` does not move. What moves is which
+member such a row carries, and a consumer that routes on the reason reads it.
+
+- **`verificationFailureReason`** answers `RefusedOperator`, not
+  `EqualityInexpressible`, where the tier declines the COMPARISON `<`, `<=`, `>`
+  or `>=`: over a sort it cannot order (a `String`, a `DateTime`, a shape, an
+  entity, a list or a map), over a pair with no common sort, and over two
+  timeline names that disagree. Those are the three exits of the ordering path.
+  The claim reaches no equality position, and the `EqualityInexpressible`
+  definition above is written for one, so the ordering case was never inside it.
+  `RefusedOperator` is the widenable "can't-yet" this is: the tier is narrow,
+  and the claim may hold.
+
+  **A refused OPERAND is a different answer, and a consumer routing on the
+  reason has to expect it.** The encoder encodes both operands before it reads
+  the operator, so an operand it cannot state — a string literal naming no
+  whole number is the common one — refuses first and keeps
+  `EqualityInexpressible`. `>=` and `==` report such a row identically, which is
+  the test of whose fault it is.
+
+  The rule keys on what the OPERATOR asked for, so it does not run the other
+  way. `EqualityInexpressible` still answers for a decline that is neither an
+  ordering nor an `==` — `DateTime` arithmetic is the one a consumer meets
+  first. Narrowing that member to the equality position alone is a separate
+  change and this entry does not make it.
+
 ### 2026-07 — Entity identity projection in the SMT tier (#367)
 
 The proof tier now expands `==` to the §3.7.5 declared equality of the operand

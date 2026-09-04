@@ -34,7 +34,7 @@ public readonly record struct Mid(
     public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
 
     public int CompareTo(Mid other) => 
-        Comparer<TrulicList<Foo>>.Default.Compare(Value, other.Value);
+        global::Trulic.Runtime.TrulicOrdering.Compare<TrulicList<Foo>>(Value, other.Value);
 
     public static bool operator >(Mid left, Mid right) => left.CompareTo(right) > 0;
     public static bool operator <(Mid left, Mid right) => left.CompareTo(right) < 0;
@@ -817,7 +817,7 @@ public readonly record struct Public(
     public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
 
     public int CompareTo(Public other) => 
-        Comparer<Mid>.Default.Compare(Value, other.Value);
+        global::Trulic.Runtime.TrulicOrdering.Compare<Mid>(Value, other.Value);
 
     public static bool operator >(Public left, Public right) => left.CompareTo(right) > 0;
     public static bool operator <(Public left, Public right) => left.CompareTo(right) < 0;
