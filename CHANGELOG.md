@@ -121,6 +121,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The citation gate's prose half is pinned against a document the
+  repository does not track (#927).**
+  `CitationIntegrityTests.AnUntrackedDocumentInTheCheckout_ReddensNeitherCitationGate`
+  plants an untracked Markdown file under `.claude/worktrees/`, where this
+  tooling puts its agent worktrees, and requires the prose population to
+  exclude it and both citation gates to stay green. #889 made the population
+  git's; nothing held it there.
+
 - **A corpus snapshot and an HTML preview for the VS Code grammar.**
   `vscode-extension/test/corpus.test.ts` tokenizes every `examples/*.trulic`
   file through the shipped grammar and holds one snapshot per example, as one
