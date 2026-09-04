@@ -26,9 +26,11 @@ namespace Trulic.Verification.Tests;
 /// reaches the throw.
 /// </para>
 /// <para>
-/// The <c>String</c> control below is the side that works. It holds the fold, the
+/// The two controls below are the side that works. They hold the fold, the
 /// harness and this file green, so whoever implements #791 has a working sibling
-/// to write the union and shape rows against. #791 carries those two rows.
+/// to write the union and shape rows against — the alias one is the closer
+/// sibling, because it fills the same key position with a user-declared type
+/// name. #791 carries those two rows.
 /// </para>
 /// </summary>
 public class MapKeyOrderabilityPipelineTests : IDisposable
@@ -79,12 +81,13 @@ public class MapKeyOrderabilityPipelineTests : IDisposable
 
     /// <summary>
     /// A refined alias over a built-in scalar orders as its base type does.
-    /// #791's boundary table records this row and nothing asserted it, so the
-    /// claim above could go stale in silence.
+    /// #791's boundary table records the row — a constrained alias over
+    /// <c>Decimal</c>, verified — and this test is what keeps the summary's
+    /// claim from going stale in silence.
     ///
     /// <para>Two obligations, not one: the fold row, and the alias's own
-    /// check-satisfiability obligation. Both must verify — a run that dropped
-    /// the second would still show the first green.</para>
+    /// check-satisfiability obligation. Each is named as well as counted,
+    /// because a count alone passes a substitution that keeps it at two.</para>
     /// </summary>
     [Fact]
     public void AnAliasKeyedMap_FoldsAndCounts()
@@ -115,5 +118,8 @@ public class MapKeyOrderabilityPipelineTests : IDisposable
         Assert.All(run.Results, result =>
             Assert.Equal(VerificationState.Verified, result.State));
         Assert.Contains(run.Results, result => result.TargetFunction == "Test.AliasKey.Distinct");
+        Assert.Contains(run.Results, result =>
+            result.EntryName == "vc.check.Money"
+            && result.Claim == ModuleVcClaim.CheckSatisfiability);
     }
 }

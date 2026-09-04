@@ -135,8 +135,13 @@ nothing imports it, so it is a root, and the directory then holds two programs.
 Point a **selective import the other way** — from the module that must stay
 foreign, into the consumer — naming only declarations that are not the spelling
 under test. The consumer still imports nothing, so the condition the probe pins
-is untouched; the spelling under test stays out of the foreign module's scope,
-so no collision diagnostic appears; and the directory forms one import closure.
+is untouched; the CONSUMER's declaration of that spelling stays out of the
+foreign module's scope, so the two declarations never share one scope and no
+collision diagnostic appears; and the directory forms one import closure.
+
+Name the declaration you keep out, not the spelling. The foreign module keeps
+its OWN declaration of that spelling — that namesake is the defect — so a rule
+written about the spelling reads as an instruction to delete it.
 
 The coupling already exists, and this import spells it BACKWARDS on purpose.
 The real direction runs from the consumer to the foreign module, whose
