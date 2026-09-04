@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -544,14 +546,43 @@ public class PurityGateTests : IDisposable
     public void StdlibExternModule_PassesPurityGate(string trulicName, string implName)
     {
         var stdlibDir = FindStdlibDir();
-        File.Copy(Path.Combine(stdlibDir, trulicName), Path.Combine(_tempDir, trulicName));
+        CopyWithImports(stdlibDir, trulicName);
         File.Copy(Path.Combine(stdlibDir, implName), Path.Combine(_tempDir, implName));
 
         var run = VerifyRunner.Run(_tempDir);
 
+        // ANY analysis error, not only the two named below. A missing import
+        // stops the run before the purity gate, so a purity count of zero over
+        // a program that never reached the gate reads exactly like a pass —
+        // which is what an unresolved `Standard.Digests` did here.
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(0, CountPurity(run));
         Assert.DoesNotContain(run.Diagnostics, d =>
             d.Code == DiagnosticCodes.ExternImplFileNotFound || d.Code == "TRULIC0001");
+    }
+
+    /// <summary>
+    /// The module and every stdlib module it imports, transitively. Reading the
+    /// import list rather than naming the dependency keeps the fixture honest
+    /// when a stdlib module gains one.
+    /// </summary>
+    private void CopyWithImports(string stdlibDir, string trulicName)
+    {
+        var pending = new Queue<string>([trulicName]);
+        var copied = new HashSet<string>(StringComparer.Ordinal);
+        while (pending.Count > 0)
+        {
+            var name = pending.Dequeue();
+            if (!copied.Add(name)) continue;
+            var source = Path.Combine(stdlibDir, name);
+            if (!File.Exists(source)) continue;
+            File.Copy(source, Path.Combine(_tempDir, name), overwrite: true);
+            foreach (var import in TrulicParser.Parse(File.ReadAllText(source)).Imports)
+            {
+                var last = import.ModulePath.Split('.')[^1];
+                pending.Enqueue(last + ".trulic");
+            }
+        }
     }
 
     private static string FindStdlibDir()

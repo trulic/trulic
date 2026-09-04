@@ -25,7 +25,15 @@ namespace Trulic.Compiler.Analysis;
 /// resolve to <c>Bytes</c> yields no site and no diagnostic, because over-fire
 /// is the expensive failure for a hard error. An alias over <c>Bytes</c>
 /// resolves to <c>Bytes</c>, so a domain digest answers the same as the raw
-/// value.</para>
+/// value, and typedness is INHERITED — a <c>let</c> or a field hop over a
+/// receiver the binder does not type is not typed either.</para>
+///
+/// <para>The decline is this rule's half. What answers a site no rule claims is
+/// <c>ExpressionEmitter</c>'s member fallthrough, which writes the Trulic name
+/// into C# as a positive claim; that mechanism is issue 810.
+/// <c>BytesReceiverGridTests</c> derives the receiver kinds from the emitter
+/// and baselines each declined one against it, so closing 810 fails the
+/// baseline rather than passing quietly.</para>
 /// </summary>
 public static class BytesReceiverAnalyzer
 {

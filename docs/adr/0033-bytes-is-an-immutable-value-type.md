@@ -85,9 +85,11 @@ reports `InvalidLength` only where such a check exists.
 **The value carries the members a value has.** `length`, `get`, `contains`,
 `take`, `drop` and `reverse` lower through the type, and the three truncations
 give a `Bytes` back. Every other intrinsic on a `Bytes` receiver is refused as
-TRULIC2118, and so is a carried member spelled at an arity it does not take or
-given an argument that is not an `Integer`. Both spellings are refused, the
-call and the parenless one.
+TRULIC2118, and so is a carried member spelled at an arity it does not take, in
+both spellings — the call and the parenless one. An argument of the wrong TYPE
+is a different rule: the member table states the `Integer` slot and the
+narrowing rule reports it, as TRULIC2076 for a division result and TRULIC2115
+for a wider scalar.
 `Analysis.BytesMembers` owns that table and the refusal is derived from it, so
 a name added to the intrinsic vocabulary is refused on a byte string with no
 edit. The call-spelled time members are subtracted: `TemporalMemberAnalyzer`
@@ -101,20 +103,29 @@ one conversion a static helper's argument gets. `ExpressionTypes` types each
 member's result, so a member applied to another member's result knows its own
 receiver is still a byte string.
 
-**The rule reaches the receivers the binder types, and declines the rest.** A
-parameter, a `let`, a field, a call result and an alias chain of any depth are
-typed, and a member on one of them is judged. A lambda's parameter, an indexed
-element and a match arm's payload binding over an untyped subject are not, so
-no site is recorded and no diagnostic is written. Declining is the rule
+**The rule reaches the receivers the binder types, and declines the rest.
+Typedness is INHERITED.** A parameter and an alias chain of any depth are typed
+at the root. A `let` and a field hop are typed where the value beneath them is,
+and untyped where it is not — `let e = xs[0]; e.sort()` and `hs[0].Data.sort()`
+both draw nothing. A call result is the one inheriting form that survives an
+untyped subject, because the callee's declared return type answers whatever the
+argument was. The roots the binder does not type are an indexed element, a
+lambda's parameter, a match arm's payload binding over an untyped subject, a
+`with` result, an `if` result and a qualified name; on one of those no site is
+recorded and no diagnostic is written. Declining is the rule
 (`AGENTS.md`: determine positively, or decline) — the fault is not the silence
 but what fills it. A site no rule claims is answered by the emitter's member
 fallthrough, which writes the Trulic name into C# as a positive claim rather
 than a decline. That mechanism is issue **#810**; `byte[]` hid it, because the
 collection lowering it fell into happened to bind, and `TrulicBytes` exposes
 it. Closing #810 is what extends this rule to every provenance, and this
-change does not do it. The three forms are recorded as `probes/961-receiver-*`
-and baselined on the provenance axis of `BytesReceiverGridTests`, so closing
-#810 turns those cells red and moves them.
+change does not do it. Each form is recorded as a `probes/961-receiver-*` entry
+and baselined on the provenance axes of `BytesReceiverGridTests`, so closing
+#810 turns those cells red and moves them. One axis is the receiver's node
+KIND, and its population is derived from the kinds the emitter lowers; the
+other is the provenance ROOT, which a node kind cannot answer because typedness
+is inherited. The classification of each derived kind is enumerated, because it
+is a measurement per kind; the population is not.
 
 ## Consequences
 
@@ -129,7 +140,9 @@ host that holds a generated type.
 - A value built from a host array no longer tracks that array. A host that
   relied on writing through it after construction now sees the value it built.
 - `.take`, `.drop` and `.reverse` on a `Bytes` receiver compile and give a
-  `Bytes`. The other intrinsics stop compiling and start reporting TRULIC2118.
+  `Bytes`. The other intrinsics stop compiling; on a receiver the binder types
+  they report TRULIC2118, and on one it does not they report nothing and reach
+  the host — the decline the paragraph above states.
 - `Standard.Security` returns the fixed-length aliases `Standard.Digests`
   declares, so a caller holding a hash holds a type that states its length.
 

@@ -5240,27 +5240,36 @@ gives an `Option<Byte>`; `.contains(b)` answers membership; `.take(n)`,
 or below zero and a count past the length both give an answer rather than a
 defect. Each of `i`, `b` and `n` is an `Integer`, and a wider number is
 refused where it stands: `d.take(1 / 2)` reports **`TRULIC2076`** and a
-`Decimal`-typed operand reports **`TRULIC2115`**. Each takes the result of another, so `d.take(2).reverse()` is a
-`Bytes`. An alias over `Bytes` carries the same members, at any chain depth.
+`Decimal`-typed operand reports **`TRULIC2115`**. Each takes the result of
+another, so `d.take(2).reverse()` is a `Bytes`. An alias over `Bytes` carries
+the same members, at any chain depth.
 
 **TRULIC2118 refuses the rest.** The rule refuses every other collection or
 string intrinsic on a `Bytes` receiver — `map`, `filter`, `sort`, `fold`,
 `reduce`, `any`, `all`, `add`, `set`, `head`, `firstOrNone`, `keys`, `values`,
 `split`, `toLower`, `toUpper` — because a byte string is a value, not a
 sequence to work through. It also refuses a member the byte string DOES carry,
-spelled with an arity that member does not take, or given an argument that is
-not an `Integer`. Both spellings are refused: `d.map` and `d.map(x => x)` alike.
-A time member on a byte string is **TRULIC2111**, which names the types the
-member does live on.
+spelled with an arity that member does not take. Both spellings are refused:
+`d.map` and `d.map(x => x)` alike. An argument of the wrong TYPE is a different
+rule and a different code — **`TRULIC2076`** or **`TRULIC2115`**, as the
+paragraph above states. A time member on a byte string is **TRULIC2111**, which
+names the types the member does live on.
 
-**The rule reads a receiver the binder TYPES.** A parameter, a `let`, a field,
-a call result and an alias chain of any depth are all typed, so a member on one
-of them is judged. A lambda's parameter, an indexed element and a match arm's
-payload binding over an untyped subject are not, so no site is recorded and the
-rule says nothing — it determines positively or declines. What answers such a
-site instead is the emitter, which writes the member name into C# unchanged;
-that fallthrough is the mechanism issue **#810** owns, and closing it is what
-extends this rule to every provenance.
+**The rule reads a receiver the binder TYPES, and typedness is INHERITED.** A
+parameter and an alias chain of any depth are typed at the root. A `let` and a
+field hop are typed where the value beneath them is, and untyped where it is
+not: `let e = xs[0]; e.sort()` and `hs[0].Data.sort()` both draw nothing. A
+call result is the one inheriting form that survives an untyped subject,
+because the callee's declared return type answers whatever the argument was —
+`H(xs[0]).sort()` is refused.
+
+The roots the binder does not type are an indexed element, a lambda's
+parameter, a match arm's payload binding over an untyped subject, a `with`
+result, an `if` result and a qualified name such as `Bytes.Empty`. On one of
+those, no site is recorded and the rule says nothing — it determines positively
+or declines. What answers such a site instead is the emitter, which writes the
+member name into C# unchanged; that fallthrough is the mechanism issue **#810**
+owns, and closing it is what extends this rule to every provenance.
 
 ```trulic ignore
 pure Prefix(digest: Bytes): Bytes {

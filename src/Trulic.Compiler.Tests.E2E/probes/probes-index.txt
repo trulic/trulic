@@ -234,12 +234,17 @@
 881-an-option-payload-loses-qualified-variant-rooting
 882-an-option-payload-divisor-is-refused
 887-division-in-a-check-clause
+961-alias-coercion-past-two-hops
 961-alias-intermediate-rebound-receiver
 961-alias-name-collision-lift
 961-bytes-member-on-an-alias
 961-bytes-sequence-member
 961-bytes-truncation-members
 961-parenless-time-member-on-a-byte-string
+961-receiver-from-a-field-over-an-index
 961-receiver-from-a-lambda-parameter
+961-receiver-from-a-let-over-an-index
 961-receiver-from-a-match-arm-binding
+961-receiver-from-a-with-result
+961-receiver-from-an-if-result
 961-receiver-from-an-index

@@ -1,0 +1,16 @@
+module Probe.LetOverIndex
+
+// Typedness is INHERITED. A `let` is typed where its value is, so a `let` over
+// an indexed element is untyped and the refusal does not reach the member
+// spelled on it — `sort` is a name a byte string does not carry. #810 owns the
+// lowering that answers the site instead.
+
+pure Count(xs: List<Bytes>): Integer
+  verify "a byte string is not a sequence" {
+    ([Bytes.FromHex("0102")]) == 0
+  }
+{
+  let e = xs[0];
+  let y = e.sort();
+  return 0;
+}

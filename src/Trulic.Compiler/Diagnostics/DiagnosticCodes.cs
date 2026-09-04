@@ -1511,6 +1511,12 @@ public static class DiagnosticCodes
     /// mistake earns one report.
     /// </para>
     /// <para>
+    /// An argument of the wrong TYPE is not this code's either: the member
+    /// table states an <c>Integer</c> slot and the numeric narrowing rule
+    /// reports what fills it. Which receivers this code reaches, and which it
+    /// declines to, is stated by <see cref="Analysis.BytesReceiverAnalyzer"/>.
+    /// </para>
+    /// <para>
     /// Hard error, band-2 non-overridable. A knob would leave the author a
     /// host error naming a C# type the source never spells — CS1929 for
     /// <c>.map</c>, and CS0029 for a <c>.take</c> that compiled into a list.

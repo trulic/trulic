@@ -428,6 +428,407 @@ public sealed class BytesReceiverGridTests
     }
 
     /// <summary>
+    /// One receiver node KIND, and what the rule does with it. A kind is
+    /// <c>typed</c> when the binder resolves a byte string through it,
+    /// <c>untyped</c> when it does not (baselined against #810),
+    /// <c>refused</c> when the language rejects the spelling before the
+    /// receiver question arises, <c>not-a-byte-string</c> when the kind can
+    /// never carry one, and <c>not-spellable</c> when the grammar admits no
+    /// receiver of that kind at all.
+    /// </summary>
+    private sealed record ReceiverKind(string Classification, string Reason, string Fixture);
+
+    /// <summary>
+    /// Every expression kind the emitter lowers, classified as a receiver of a
+    /// byte string's member. The POPULATION is derived, not written here —
+    /// <see cref="EveryReceiverKindTheEmitterLowers_IsClassifiedWithAReason"/>
+    /// reads it out of <c>ExpressionEmitter.Emit</c>'s IL, the same read
+    /// <see cref="ExpressionKindTypingConvergenceTests"/> uses for the sibling
+    /// resolver, so a kind added to the language arrives here unclassified
+    /// rather than unnoticed. What is enumerated is the CLASSIFICATION of each
+    /// derived kind, which is a measurement per kind and cannot be derived.
+    /// </summary>
+    private static readonly Dictionary<string, ReceiverKind> ReceiverKinds =
+        new(StringComparer.Ordinal)
+        {
+            ["IdentifierExpr"] = new("typed",
+                "a bound name — a parameter or a `let`. Typed where the value beneath it is: "
+                + "the same kind over an indexed element is untyped, which is why the ROOT axis "
+                + "below exists beside this one.",
+                """
+                module Probe.KindIdentifier
+
+                pure F(d: Bytes): Bytes
+                  verify "v" { (Bytes.FromHex("0102")) == Bytes.FromHex("01") }
+                {
+                  return d.take(1);
+                }
+                """),
+            ["MemberAccessExpr"] = new("typed",
+                "a field hop. The field's declared type answers, where the subject it stands on "
+                + "is itself typed.",
+                """
+                module Probe.KindMember
+
+                shape Holder {
+                  Data: Bytes
+
+                  example E { Data: Bytes.FromHex("0102") }
+                }
+
+                pure F(h: Holder): Bytes
+                  verify "v" { (Holder.E) == Bytes.FromHex("01") }
+                {
+                  return h.Data.take(1);
+                }
+                """),
+            ["CallExpr"] = new("typed",
+                "a call result. The callee's DECLARED return type answers, so this is the one "
+                + "inheriting form that survives an untyped argument.",
+                """
+                module Probe.KindCall
+
+                pure H(d: Bytes): Bytes
+                  verify "v" { (Bytes.FromHex("01")) == Bytes.FromHex("01") }
+                {
+                  return d;
+                }
+
+                pure F(d: Bytes): Bytes
+                  verify "v" { (Bytes.FromHex("0102")) == Bytes.FromHex("01") }
+                {
+                  return H(d).take(1);
+                }
+                """),
+            ["IndexExpr"] = new("untyped",
+                "an indexed element. The binder does not type the element, so no site is "
+                + "recorded (probes/961-receiver-from-an-index).",
+                """
+                module Probe.KindIndex
+
+                pure F(xs: List<Bytes>): Bytes
+                  verify "v" { ([Bytes.FromHex("0102")]) == Bytes.FromHex("01") }
+                {
+                  return xs[0].take(1);
+                }
+                """),
+            ["WithExpr"] = new("untyped",
+                "a `with` result (probes/961-receiver-from-a-with-result). A field hop off one "
+                + "is untyped too, which is the inheritance this axis cannot see alone.",
+                """
+                module Probe.KindWith
+
+                shape Holder {
+                  Data: Bytes
+
+                  example E { Data: Bytes.FromHex("0102") }
+                }
+
+                pure F(h: Holder): Bytes
+                  verify "v" { (Holder.E) == Bytes.FromHex("01") }
+                {
+                  return (h with { Data: h.Data }).Data.take(1);
+                }
+                """),
+            ["IfExpr"] = new("untyped",
+                "an `if` result (probes/961-receiver-from-an-if-result). Both branches carry the "
+                + "same type and the binder still declines.",
+                """
+                module Probe.KindIf
+
+                pure F(d: Bytes, n: Integer): Bytes
+                  verify "v" { (Bytes.FromHex("0102"), 1) == Bytes.FromHex("01") }
+                {
+                  let e = if (n > 0) { d } else { d };
+                  return e.take(1);
+                }
+                """),
+            ["QualifiedIdentifierExpr"] = new("untyped",
+                "a qualified name, including the built-in constructor `Bytes.Empty` — a value "
+                + "whose type the rule states elsewhere and this binder does not resolve here.",
+                """
+                module Probe.KindQualified
+
+                pure F(): Bytes
+                  verify "v" { () == Bytes.Empty }
+                {
+                  return Bytes.Empty.take(1);
+                }
+                """),
+            ["BinaryExpr"] = new("refused",
+                "the language declares no operator over a byte string, so TRULIC2117 refuses the "
+                + "spelling before a receiver exists to judge.",
+                """
+                module Probe.KindBinary
+
+                pure F(d: Bytes): Bytes
+                  verify "v" { (Bytes.Empty) == Bytes.Empty }
+                {
+                  return (d + d).take(1);
+                }
+                """),
+            ["UnaryExpr"] = new("refused",
+                "no unary operator over a byte string either; TRULIC2117 for the same reason.",
+                """
+                module Probe.KindUnary
+
+                pure F(d: Bytes): Bytes
+                  verify "v" { (Bytes.Empty) == Bytes.Empty }
+                {
+                  return (-d).take(1);
+                }
+                """),
+            ["ItExpr"] = new("refused",
+                "`it` names the subject of a check clause and TRULIC2069 refuses it in a "
+                + "function body, so it reaches no receiver position here.",
+                """
+                module Probe.KindIt
+
+                pure F(d: Bytes): Bytes
+                  verify "v" { (Bytes.Empty) == Bytes.Empty }
+                {
+                  return it.take(1);
+                }
+                """),
+            ["ListExpr"] = new("not-a-byte-string",
+                "a list literal is target-typed into a `Bytes` SLOT, and a receiver position "
+                + "gives it no target, so the receiver is a list.",
+                """
+                module Probe.KindList
+
+                pure F(): Bytes
+                  verify "v" { () == Bytes.Empty }
+                {
+                  return [0x00, 0xff].take(1);
+                }
+                """),
+            ["SomeExpr"] = new("not-a-byte-string",
+                "an `Option` around a byte string is an `Option`, and the members it carries "
+                + "are the option's; the payload reaches this rule through an arm binding.",
+                """
+                module Probe.KindSome
+
+                pure F(d: Bytes): Bytes
+                  verify "v" { (Bytes.Empty) == Bytes.Empty }
+                {
+                  return Some(d).take(1);
+                }
+                """),
+            ["NoneExpr"] = new("not-a-byte-string",
+                "an empty `Option`, whatever the slot around it declares; the same reason its "
+                + "`Some` sibling carries none of a byte string's members.",
+                """
+                module Probe.KindNone
+
+                pure F(): Bytes
+                  verify "v" { () == Bytes.Empty }
+                {
+                  return None.take(1);
+                }
+                """),
+            ["ConstructExpr"] = new("not-a-byte-string",
+                "a construction builds a shape or an entity, never a scalar.",
+                """
+                module Probe.KindConstruct
+
+                shape Holder {
+                  Data: Bytes
+
+                  example E { Data: Bytes.Empty }
+                }
+
+                pure F(d: Bytes): Bytes
+                  verify "v" { (Bytes.Empty) == Bytes.Empty }
+                {
+                  return (Holder { Data: d }).take(1);
+                }
+                """),
+            ["LiteralExpr"] = new("not-a-byte-string",
+                "a byte string has no literal spelling (§10.1), so a literal receiver is some "
+                + "other scalar.",
+                """
+                module Probe.KindLiteral
+
+                pure F(): Bytes
+                  verify "v" { () == Bytes.Empty }
+                {
+                  return "ab".take(1);
+                }
+                """),
+            ["RoundedDivisionExpr"] = new("not-spellable",
+                "the grammar admits `/.` only between numeric operands, and the parser refuses "
+                + "the receiver spelling outright.",
+                """
+                module Probe.KindRounded
+
+                pure F(d: Bytes): Bytes
+                  verify "v" { (Bytes.Empty) == Bytes.Empty }
+                {
+                  return (d /. 2).take(1);
+                }
+                """),
+            ["MatchExpr"] = new("not-spellable",
+                "a `match` is not an operand the grammar admits in a receiver position; its "
+                + "ARM BINDING is, and that is a root on the axis below.",
+                """
+                module Probe.KindMatch
+
+                pure F(o: Option<Bytes>): Bytes
+                  verify "v" { (Some(Bytes.Empty)) == Bytes.Empty }
+                {
+                  return (match o { Some(b) => b None => Bytes.Empty }).take(1);
+                }
+                """),
+            ["LambdaExpr"] = new("not-spellable",
+                "a lambda is an argument, not an operand a member hangs off; its PARAMETER is "
+                + "a root on the axis below.",
+                """
+                module Probe.KindLambda
+
+                pure F(d: Bytes): Bytes
+                  verify "v" { (Bytes.Empty) == Bytes.Empty }
+                {
+                  return (b => b).take(1);
+                }
+                """),
+            ["TableExpr"] = new("not-spellable",
+                "a decision table is a function body form, not an operand; its ROW BINDING is "
+                + "typed and carries the members.",
+                """
+                module Probe.KindTable
+
+                pure F(d: Bytes): Bytes
+                  verify "v" { (Bytes.Empty) == Bytes.Empty }
+                {
+                  return (table (d) { | e | => e }).take(1);
+                }
+                """),
+            ["ExprStatement"] = new("not-spellable",
+                "statement scaffolding; the grammar admits no statement in an operand "
+                + "position.",
+                """
+                module Probe.KindExprStatement
+
+                pure F(d: Bytes): Bytes
+                  verify "v" { (Bytes.Empty) == Bytes.Empty }
+                {
+                  return (d;).take(1);
+                }
+                """),
+            ["FieldAssignment"] = new("not-spellable",
+                "an assignment inside a construction or a `with`, never an operand of its "
+                + "own.",
+                """
+                module Probe.KindFieldAssignment
+
+                shape Holder {
+                  Data: Bytes
+
+                  example E { Data: Bytes.Empty }
+                }
+
+                pure F(h: Holder): Bytes
+                  verify "v" { (Holder.E) == Bytes.Empty }
+                {
+                  return (Data: h.Data).take(1);
+                }
+                """),
+        };
+
+    /// <summary>
+    /// The gate. The population is read out of the emitter, so an expression
+    /// kind the language gains arrives here as a failure rather than as a
+    /// silence — the hazard this axis was hand-listed into for two rounds,
+    /// where a `with` result and an `if` result declined exactly as the
+    /// baselined forms did and no cell noticed.
+    /// </summary>
+    [Fact]
+    public void EveryReceiverKindTheEmitterLowers_IsClassifiedWithAReason()
+    {
+        var lowered = ExpressionKindTypingConvergenceTests.EmitterExpressionKinds();
+
+        // Non-vacuity: an IL read that stops seeing the switch would otherwise
+        // pass this over an empty population.
+        Assert.Contains("IndexExpr", lowered);
+        Assert.Contains("WithExpr", lowered);
+        Assert.True(lowered.Count >= 20, $"Derived only {lowered.Count} expression kinds.");
+
+        var unclassified = lowered.Where(k => !ReceiverKinds.ContainsKey(k))
+            .OrderBy(k => k, StringComparer.Ordinal).ToList();
+        Assert.True(unclassified.Count == 0,
+            "Expression kind(s) the emitter lowers have no receiver classification. Each must be "
+            + "typed, untyped (baselined against #" + EmitterFallthroughIssue + "), refused, "
+            + "not-a-byte-string or not-spellable, with a reason and a fixture: "
+            + string.Join(", ", unclassified));
+
+        var stale = ReceiverKinds.Keys.Where(k => !lowered.Contains(k))
+            .OrderBy(k => k, StringComparer.Ordinal).ToList();
+        Assert.True(stale.Count == 0,
+            "A receiver classification outlived the kind it excuses: " + string.Join(", ", stale));
+
+        foreach (var (kind, cell) in ReceiverKinds)
+        {
+            Assert.True(cell.Reason.Length >= 40, $"'{kind}' carries no reason.");
+            Assert.NotEmpty(cell.Fixture);
+        }
+    }
+
+    public static TheoryData<string> ReceiverKindCells()
+    {
+        var data = new TheoryData<string>();
+        foreach (var kind in ExpressionKindTypingConvergenceTests.EmitterExpressionKinds()
+                     .OrderBy(k => k, StringComparer.Ordinal))
+        {
+            data.Add(kind);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ReceiverKindCells))]
+    public void AReceiverKind_BehavesAsItIsClassified(string kind)
+    {
+        var cell = ReceiverKinds[kind];
+
+        if (cell.Classification == "not-spellable")
+        {
+            Assert.True(
+                Record.Exception(() => TrulicParser.Parse(cell.Fixture)) is not null,
+                $"'{kind}' is classified not-spellable, but its receiver fixture parsed. The "
+                + "grammar now admits it, so it needs a real classification.");
+            return;
+        }
+
+        var module = TrulicParser.Parse(cell.Fixture);
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+
+        if (cell.Classification == "refused")
+        {
+            Assert.NotEmpty(errors);
+            return;
+        }
+
+        // Every remaining classification says the RULE does not fire: typed
+        // spellings are legal programs, and the other two carry no byte string.
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.BytesMemberReceiver);
+
+        if (cell.Classification == "typed")
+        {
+            Assert.Empty(errors);
+            CompileOrFail(module, $"A `{kind}` receiver's member does not compile");
+            return;
+        }
+
+        Assert.Empty(errors);
+        Assert.False(
+            Compiles(module),
+            $"'{kind}' is classified {cell.Classification} and now compiles. If the emitter "
+            + $"learned to lower it, issue #{EmitterFallthroughIssue} is closed for this kind "
+            + "and it belongs in the typed half.");
+    }
+
+    /// <summary>
     /// Where the receiver COMES FROM. The rule reads a receiver
     /// <c>ExpressionTypes</c> types, and that binder types some spellings and
     /// not others — so what bounds the site set is the receiver's provenance,
@@ -436,16 +837,30 @@ public sealed class BytesReceiverGridTests
     /// determines positively or says nothing. What answers such a site instead
     /// is the emitter's own positive lowering, which writes the Trulic name
     /// into C#; that mechanism is issue #810 and it is not this change's.
+    /// <para>
+    /// Two axes, because two different things decide. <see cref="ReceiverKinds"/>
+    /// is the receiver's node KIND, and its population is DERIVED from the
+    /// kinds <c>ExpressionEmitter.Emit</c> lowers, so a kind added to the
+    /// language arrives here unclassified rather than unnoticed. The lists
+    /// below are the ROOT of a receiver's provenance, which the kind cannot
+    /// answer: typedness is INHERITED, so a `let` or a field hop is typed only
+    /// where the value beneath it is, and the same `IdentifierExpr` is typed
+    /// over a parameter and untyped over an indexed element.
+    /// </para>
     /// </summary>
     public static readonly string[] TypedProvenances =
         ["parameter", "let", "field", "call-result", "alias-chain"];
 
-    /// <summary>The provenance forms the binder does not type. Baselined, not
+    /// <summary>The provenance roots the binder does not type. Baselined, not
     /// accepted: each cell asserts the emitted C# does NOT compile, so closing
     /// #810 for a form turns its cell red and moves it to the list above.
     /// </summary>
     public static readonly string[] UntypedProvenances =
-        ["lambda-parameter", "index", "arm-binding"];
+    [
+        "lambda-parameter", "index", "arm-binding",
+        "with-result", "if-result", "qualified-name",
+        "let-over-untyped", "field-over-untyped",
+    ];
 
     /// <summary>The issue that owns the lowering a declined site falls to.
     /// Data rather than prose, so the baseline names what would close it.
@@ -479,7 +894,7 @@ public sealed class BytesReceiverGridTests
 
         Assert.Equal(all.Count, all.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(5, TypedProvenances.Length);
-        Assert.Equal(3, UntypedProvenances.Length);
+        Assert.Equal(8, UntypedProvenances.Length);
         foreach (var provenance in all) Assert.NotNull(ProvenanceFixture(provenance));
     }
 
@@ -611,6 +1026,67 @@ public sealed class BytesReceiverGridTests
                 Some(b) => b.reverse
                 None => Bytes.Empty
               };
+            }
+            """,
+        "with-result" => """
+            module Probe.ProvWith
+
+            shape Holder {
+              Data: Bytes
+
+              example E { Data: Bytes.FromHex("0102") }
+            }
+
+            pure F(h: Holder): Bytes
+              verify "v" { (Holder.E) == Bytes.FromHex("01") }
+            {
+              return (h with { Data: h.Data }).Data.take(1);
+            }
+            """,
+        "if-result" => """
+            module Probe.ProvIf
+
+            pure F(d: Bytes, n: Integer): Bytes
+              verify "v" { (Bytes.FromHex("0102"), 1) == Bytes.FromHex("01") }
+            {
+              let e = if (n > 0) { d } else { d };
+              return e.take(1);
+            }
+            """,
+        "qualified-name" => """
+            module Probe.ProvQualified
+
+            pure F(): Bytes
+              verify "v" { () == Bytes.Empty }
+            {
+              return Bytes.Empty.take(1);
+            }
+            """,
+        "let-over-untyped" => """
+            module Probe.ProvLetOverUntyped
+
+            pure F(xs: List<Bytes>): Integer
+              verify "v" { ([Bytes.FromHex("0102")]) == 0 }
+            {
+              let e = xs[0];
+              let y = e.sort();
+              return 0;
+            }
+            """,
+        "field-over-untyped" => """
+            module Probe.ProvFieldOverUntyped
+
+            shape Holder {
+              Data: Bytes
+
+              example E { Data: Bytes.FromHex("0102") }
+            }
+
+            pure F(hs: List<Holder>): Integer
+              verify "v" { ([Holder.E]) == 0 }
+            {
+              let y = hs[0].Data.sort();
+              return 0;
             }
             """,
         _ => throw new ArgumentOutOfRangeException(
