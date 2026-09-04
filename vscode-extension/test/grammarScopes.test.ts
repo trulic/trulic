@@ -415,3 +415,122 @@ describe("P12 — a declaration keyword outside its structural rule", () => {
     expect(scopeOf(all, "Order")).toBe("entity.name.struct.trulic");
   });
 });
+
+describe("P13 — proof and conjecture headers and bodies", () => {
+  const PROOF = [
+    'proof "addition commutes" forall (a, b) {',
+    "  it(a, b) == it(b, a)",
+    "}",
+  ].join("\n");
+
+  it("scopes the `proof` keyword as its own declaration keyword", () => {
+    expect(scopeOf(tokens(PROOF), "proof")).toBe("keyword.declaration.proof.trulic");
+  });
+
+  it("scopes the label as a title", () => {
+    expect(scopeOf(tokens(PROOF), '"addition commutes"')).toBe(
+      "string.quoted.double.title.trulic",
+    );
+  });
+
+  it("scopes `forall` as a control keyword", () => {
+    expect(scopeOf(tokens(PROOF), "forall")).toBe("keyword.control.trulic");
+  });
+
+  it("scopes each binding as a parameter", () => {
+    const all = tokens(PROOF);
+    expect(scopeOf(all, "a")).toBe("variable.parameter.trulic");
+    expect(scopeOf(all, "b")).toBe("variable.parameter.trulic");
+  });
+
+  it("scopes both braces as block punctuation", () => {
+    const all = tokens(PROOF);
+    expect(scopeOf(all, "{")).toBe("punctuation.section.block.begin.trulic");
+    expect(scopeOf(all, "}")).toBe("punctuation.section.block.end.trulic");
+  });
+
+  it("puts the block in a proof context", () => {
+    expect(allScopesOn(tokens(PROOF), "==")).toContain("meta.proof.trulic");
+  });
+
+  it("keeps a row's subject and comparison", () => {
+    const all = tokens(PROOF);
+    expect(scopesOf(all, "it")).toEqual([
+      "variable.language.subject.trulic",
+      "variable.language.subject.trulic",
+    ]);
+    expect(scopeOf(all, "==")).toBe("keyword.operator.comparison.trulic");
+  });
+
+  it("scopes a typed binding and its type", () => {
+    const all = tokens('proof "p" forall (n: Integer) {\n  (n) == n\n}');
+    expect(scopesOf(all, "n")[0]).toBe("variable.parameter.trulic");
+    expect(scopeOf(all, "Integer")).toBe("support.type.primitive.trulic");
+  });
+
+  it("scopes a custom binding type", () => {
+    const all = tokens('proof "p" forall (o: Order) {\n  (o) == o\n}');
+    expect(scopeOf(all, "Order")).toBe("entity.name.type.custom.trulic");
+  });
+
+  it("scopes a `where` clause and keeps its operands", () => {
+    const all = tokens('proof "p" forall (n: Integer) where n >= 0 {\n  (n) == n\n}');
+    expect(scopeOf(all, "where")).toBe("keyword.control.trulic");
+    expect(scopeOf(all, ">=")).toBe("keyword.operator.comparison.trulic");
+    expect(scopeOf(all, "0")).toBe("constant.numeric.decimal.trulic");
+  });
+
+  it("hands `fulfills` the requirement scopes", () => {
+    const all = tokens('proof "p" fulfills("REQ-1", "REQ-2") forall (a) {\n  (a) == a\n}');
+    expect(scopeOf(all, "fulfills")).toBe("keyword.other.trulic");
+    expect(scopesOf(all, '"REQ-1"')).toEqual(["string.quoted.double.requirement.trulic"]);
+    expect(scopesOf(all, '"REQ-2"')).toEqual(["string.quoted.double.requirement.trulic"]);
+  });
+
+  it("opens no generic for a comparison in a `where` clause", () => {
+    const all = tokens('proof "p" forall (o) where o.Total < Limit {\n  (o) == o\n}');
+    const generic = all.filter((t) => t.scopes.some((s) => s.startsWith("meta.type.generic")));
+    expect(generic.map((t) => t.text)).toEqual([]);
+    expect(scopeOf(all, "<")).toBe("keyword.operator.comparison.trulic");
+  });
+
+  it("scopes a `conjecture` header the same way", () => {
+    const all = tokens(
+      'conjecture "c" forall (rate: Decimal) where rate >= 0.0 {\n  (rate) == rate\n}',
+    );
+    expect(scopeOf(all, "conjecture")).toBe("keyword.declaration.conjecture.trulic");
+    expect(scopeOf(all, '"c"')).toBe("string.quoted.double.title.trulic");
+    expect(scopeOf(all, "forall")).toBe("keyword.control.trulic");
+    expect(scopeOf(all, "where")).toBe("keyword.control.trulic");
+    expect(scopeOf(all, "Decimal")).toBe("support.type.primitive.trulic");
+    expect(scopesOf(all, "rate")[0]).toBe("variable.parameter.trulic");
+  });
+
+  it("puts a conjecture block in a conjecture context", () => {
+    const all = tokens('conjecture "c" forall (a) {\n  (a) == a\n}');
+    expect(allScopesOn(all, "==")).toContain("meta.conjecture.trulic");
+  });
+
+  it.each([
+    ["proof", "keyword.declaration.proof.trulic"],
+    ["conjecture", "keyword.declaration.conjecture.trulic"],
+  ])("scopes an attached %s between the signature and the body", (keyword, scope) => {
+    const all = tokens(
+      [
+        "pure Add(a: Decimal, b: Decimal): Decimal",
+        '  verify "example" {',
+        "    (1.50, 2.50) == 4.00",
+        "  }",
+        `  ${keyword} "commutes" forall (x, y) {`,
+        "    (x, y) == it(y, x)",
+        "  }",
+        "{",
+        "  return a + b;",
+        "}",
+      ].join("\n"),
+    );
+    expect(scopeOf(all, keyword)).toBe(scope);
+    expect(scopeOf(all, "x")).toBe("variable.parameter.trulic");
+    expect(scopeOf(all, "verify")).toBe("keyword.declaration.verify.trulic");
+  });
+});
