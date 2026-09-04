@@ -149,12 +149,10 @@ public sealed class BytesReceiverGridTests
     }
 
     /// <summary>
-    /// A chain far deeper than anyone writes. The walk that counts the alias
-    /// hops has no depth cap, because a cap needs a second answer for "I
-    /// stopped counting" — and a caller reading one answer for two facts loses
-    /// the byte string silently past it: no refusal, no shape, and the host
-    /// meets the author. Forty hops is well past the 32 the capped walk
-    /// admitted.
+    /// A chain far deeper than anyone writes. <see cref="BytesMembers"/> states
+    /// why its hop walk takes no depth cap; this cell holds the depth, and it
+    /// asks both halves of the table — the refusal and the lowering — because a
+    /// walk that gives up loses both at once.
     /// </summary>
     [Fact]
     public void AByteStringAtTheBottomOfADeepChain_IsStillAByteString()
