@@ -75,6 +75,7 @@ remediation guidance below is where it is named.
 | `ModuleVcEnumerationConsistencyTests` | 6 | none | medium | Enumeration-count invariants asserted on ungated fixtures; a count proven on a program analysis refuses pins nothing reachable |
 | `EntityIdentityProjectionTests` | 6 | none | medium | Identity projection over raw entity decls |
 | `FunctionCheckAssumptionTests` | 4 | none | medium | Check clauses are code roots the analyzer touches |
+| `FieldAliasCheckAssumptionTests` | 1 | none | medium | Alias checks reached through a field projection (#946) are the same code roots, over fixtures no gate admits |
 | `CrossModuleAliasDischargeTests` | 1 | none | medium | Cross-module resolution is analysis work |
 | `ExternTaintDischargeTests` | 1 | none | medium | Same, over extern taint |
 | `MutationRunnerTests` | 1 | none | medium | Asserts distinguishability outcomes and the analysis-rejection gate's counter over baselines built from an ungated fixture |

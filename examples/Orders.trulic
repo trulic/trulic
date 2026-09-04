@@ -60,6 +60,9 @@ pure AmountDue(order: Order, discount: Decimal): Money
     (Order.Draft, 0.10) == 18.00
     (Order.Draft, 0.00) == 20.00
   }
+  proof "no discount leaves the total unchanged" forall (order) {
+    (order, 0.0) == order.Total
+  }
 {
   return order.Total * (1.0 - discount);
 }
