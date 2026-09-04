@@ -157,6 +157,7 @@
       ]
     },
     "strings": {
+      "comment": "The `$` in the end follows the lexer, which ends an unterminated string at the newline. It costs one line of the corpus, a quotation over a line break inside a `rationale` body, where the lexer reads one raw token and neither pairing is a literal.",
       "name": "string.quoted.double.trulic",
       "begin": "\"",
       "beginCaptures": {
