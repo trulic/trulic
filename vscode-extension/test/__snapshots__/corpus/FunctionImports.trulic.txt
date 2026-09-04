@@ -1,0 +1,60 @@
+ 1 | module Examples.FunctionImports
+   | "module"→keyword.declaration.module.trulic  "Examples.FunctionImports"→entity.name.namespace.trulic
+ 3 | import Examples.Shared as Shared { Clamp }
+   | "import"→keyword.control.import.trulic  "Examples.Shared"→entity.name.namespace.trulic  " as Shared"→meta.import.trulic  " { "→-  "Clamp"→entity.name.type.custom.trulic  " }"→-
+ 5 | rationale {
+   | "rationale"→keyword.declaration.rationale.trulic  " {"→meta.rationale.trulic
+ 6 |   Demonstrates cross-module function imports and the two call forms
+   | "  Demonstrates cross-module function imports and the two call forms"→string.unquoted.rationale.trulic
+ 7 |   available after importing: direct call and UFCS (Uniform Function Call
+   | "  available after importing: direct call and UFCS (Uniform Function Call"→string.unquoted.rationale.trulic
+ 8 |   Syntax), which allows calling a function as if it were a method on its
+   | "  Syntax), which allows calling a function as if it were a method on its"→string.unquoted.rationale.trulic
+ 9 |   first argument.
+   | "  first argument."→string.unquoted.rationale.trulic
+10 | }
+   | "}"→punctuation.section.block.end.trulic
+12 | /// Restricts a raw integer to a valid range using UFCS syntax.
+   | "/// Restricts a raw integer to a valid range using UFCS syntax."→comment.line.documentation.trulic
+13 | pure BoundedValue(raw: Integer, lo: Integer, hi: Integer): Integer
+   | "pure"→storage.type.function.trulic  "BoundedValue"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "raw"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "lo"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "hi"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
+14 |   verify "below range is clamped up" {
+   | "verify"→keyword.declaration.verify.trulic  "\"below range is clamped up\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+15 |     (0, 10, 100) == 10
+   | "    ("→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic
+16 |   }
+   | "}"→punctuation.section.block.end.trulic
+17 |   verify "above range is clamped down" {
+   | "verify"→keyword.declaration.verify.trulic  "\"above range is clamped down\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+18 |     (200, 0, 100) == 100
+   | "    ("→meta.verify.attached.trulic  "200"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic
+19 |   }
+   | "}"→punctuation.section.block.end.trulic
+20 |   verify "value in range is unchanged" {
+   | "verify"→keyword.declaration.verify.trulic  "\"value in range is unchanged\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+21 |     (50, 0, 100) == 50
+   | "    ("→meta.verify.attached.trulic  "50"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "50"→constant.numeric.decimal.trulic
+22 |   }
+   | "}"→punctuation.section.block.end.trulic
+23 | {
+   | "{"→-
+24 |   return raw.Clamp(lo, hi);
+   | "return"→keyword.control.trulic  " raw"→-  "."→punctuation.accessor.trulic  "Clamp"→variable.other.member.trulic  "(lo, hi)"→-  ";"→punctuation.terminator.statement.trulic
+25 | }
+   | "}"→-
+27 | /// Same semantics using the qualified call form (module alias prefix).
+   | "/// Same semantics using the qualified call form (module alias prefix)."→comment.line.documentation.trulic
+28 | pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer
+   | "pure"→storage.type.function.trulic  "BoundedValueQualified"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "raw"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "lo"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "hi"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
+29 |   verify "qualified call below range" {
+   | "verify"→keyword.declaration.verify.trulic  "\"qualified call below range\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+30 |     (0, 10, 100) == 10
+   | "    ("→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic
+31 |   }
+   | "}"→punctuation.section.block.end.trulic
+32 | {
+   | "{"→-
+33 |   return Shared.Clamp(raw, lo, hi);
+   | "return"→keyword.control.trulic  "Shared"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Clamp"→variable.other.member.trulic  "(raw, lo, hi)"→-  ";"→punctuation.terminator.statement.trulic
+34 | }
+   | "}"→-
