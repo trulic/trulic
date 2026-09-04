@@ -502,8 +502,8 @@ describe("P13 — the proof and conjecture header contract", () => {
   it("hands `fulfills` the requirement scopes", () => {
     const all = tokens('proof "p" fulfills("REQ-1", "REQ-2") forall (a) {\n  (a) == a\n}');
     expect(scopeOf(all, "fulfills")).toBe("keyword.other.trulic");
-    expect(scopesOf(all, '"REQ-1"')).toEqual(["string.quoted.double.requirement.trulic"]);
-    expect(scopesOf(all, '"REQ-2"')).toEqual(["string.quoted.double.requirement.trulic"]);
+    expect(scopeOf(all, "REQ-1")).toBe("string.quoted.double.requirement.trulic");
+    expect(scopeOf(all, "REQ-2")).toBe("string.quoted.double.requirement.trulic");
   });
 
   it("opens no generic for a comparison in a `where` clause", () => {
@@ -553,9 +553,8 @@ describe("P13 — the proof and conjecture header contract", () => {
     expect(scopeOf(all, "verify")).toBe("keyword.declaration.verify.trulic");
   });
 
-  // The rule takes only a header the parser takes. A header it declines reaches
-  // `#keywords`, which still colours the keyword. Every source below is a
-  // program the parser rejects, so the structural scopes must stay away.
+  // The contract's last clause. Every layout below sits outside it, so the
+  // keyword reaches `#keywords` and no structural scope appears.
   describe("contract: every other layout falls to #keywords", () => {
     function declines(source: string): void {
       const all = tokens(source);
@@ -571,8 +570,7 @@ describe("P13 — the proof and conjecture header contract", () => {
     });
 
     it("declines a `fulfills` argument that is not a string", () => {
-      // `ParseFulfillsClause` expects a `StringLiteral`, then a comma-separated
-      // list of them. A bare name is a parse error.
+      // The formatter writes a list of strings, and nothing else.
       declines('proof "p" fulfills(Policy.Monotone) forall (a) {\n  (a) == a\n}');
     });
 
@@ -712,7 +710,12 @@ describe("P13 — the proof and conjecture header contract", () => {
       // The lexer accepts `\"` inside a string, so a label may hold one.
       const all = tokens('proof "the \\"strict\\" bound" forall (a) {\n  (a) == a\n}');
       expect(scopeOf(all, "proof")).toBe("keyword.declaration.proof.trulic");
-      expect(scopeOf(all, '"the \\"strict\\" bound"')).toBe("string.quoted.double.title.trulic");
+      expect(scopeOf(all, "strict")).toBe("string.quoted.double.title.trulic");
+      // The title reports a bad escape exactly as an ordinary string does.
+      expect(scopesOf(all, '\\"')).toEqual([
+        "constant.character.escape.trulic",
+        "constant.character.escape.trulic",
+      ]);
     });
 
     it("scopes an escaped quote in a `fulfills` reference", () => {
@@ -803,7 +806,46 @@ describe("P13 — the proof and conjecture header contract", () => {
   it("keeps an escaped quote inside one requirement string", () => {
     const all = tokens('proof "p" fulfills("REQ-\\"1\\"") forall (a) {\n  (a) == a\n}');
     expect(scopeOf(all, 'fulfills')).toBe("keyword.other.trulic");
-    expect(scopesOf(all, '"REQ-\\"1\\""')).toEqual(["string.quoted.double.requirement.trulic"]);
+    expect(scopeOf(all, "REQ-")).toBe("string.quoted.double.requirement.trulic");
+    expect(scopesOf(all, '\\"')).toEqual([
+      "constant.character.escape.trulic",
+      "constant.character.escape.trulic",
+    ]);
+  });
+
+  it("reports a bad escape inside a title", () => {
+    // Before the structural rule the title reached `#strings` and kept this
+    // feedback. It keeps it now.
+    const all = tokens('proof "bad \\q here" forall (a) {\n  (a) == a\n}');
+    expect(scopeOf(all, "\\q")).toBe("invalid.illegal.escape.trulic");
+    expect(scopeOf(all, '"bad')).toBe("string.quoted.double.title.trulic");
+  });
+
+  it("scopes an annotation in a `where` clause", () => {
+    // A `where` clause is an expression, and the body already scopes one.
+    const all = tokens('proof "p" forall (a) where a tagged @Audited {\n  (a) == a\n}');
+    expect(scopeOf(all, "Audited")).toBe("entity.name.tag.trulic");
+    expect(scopeOf(all, "{")).toBe("punctuation.section.block.begin.trulic");
+  });
+
+  it("keeps a `}` in a header comment from closing the block", () => {
+    const all = tokens(
+      ['proof "p" forall (x) // }', "{", "  (x) == x", "}", "pure After(): Integer", "{ return 1; }"].join("\n"),
+    );
+    expect(scopeOf(all, "// }")).toBe("comment.line.double-slash.trulic");
+    expect(scopesOf(all, "{")[0]).toBe("punctuation.section.block.begin.trulic");
+    expect(allScopesOn(all, "==")).toContain("meta.proof.trulic");
+    expect(scopeOf(all, "After")).toBe("entity.name.function.trulic");
+  });
+
+  it.each([
+    ["a signature clause", "check x > 0"],
+    ["an annotated declaration", "@Audited shape After {"],
+  ])("ends an incomplete header at %s", (_name, line) => {
+    const all = tokens(['proof "p" forall (a)', line, "  Total: Money", "}"].join("\n"));
+    const claimed = all.filter((t) => t.scopes.includes("meta.proof.trulic")).map((t) => t.text);
+    expect(claimed.join("")).not.toContain("After");
+    expect(claimed.join("")).not.toContain("check");
   });
 
   it("keeps every word of the recovery boundary a lexer keyword", () => {

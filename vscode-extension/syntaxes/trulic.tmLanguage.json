@@ -172,6 +172,13 @@
       },
       "patterns": [
         {
+          "include": "#stringEscapes"
+        }
+      ]
+    },
+    "stringEscapes": {
+      "patterns": [
+        {
           "comment": "The lexer accepts exactly these escapes. Every other `\\` sequence is a TRULIC diagnostic, so it colours as invalid.",
           "name": "constant.character.escape.trulic",
           "match": "\\\\(?:[ntr0\\\\\"]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})"
@@ -534,7 +541,12 @@
           "name": "keyword.declaration.proof.trulic"
         },
         "2": {
-          "name": "string.quoted.double.title.trulic"
+          "name": "string.quoted.double.title.trulic",
+          "patterns": [
+            {
+              "include": "#stringEscapes"
+            }
+          ]
         },
         "3": {
           "patterns": [
@@ -547,7 +559,7 @@
           "name": "keyword.control.trulic"
         }
       },
-      "end": "(?<=\\})|(?=^[ \\t]*$)|(?=^[ \\t]*(?:public|pure|contextual|extern|shape|entity|union|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)",
+      "end": "\\}|(?=^[ \\t]*$)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "patterns": [
         {
           "include": "#forallBindingList"
@@ -558,7 +570,12 @@
         {
           "include": "#quantifiedBlockBody"
         }
-      ]
+      ],
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
+      }
     },
     "conjectureBlock": {
       "comment": "The `proof` header shape and contract. See `#proofBlock`.",
@@ -569,7 +586,12 @@
           "name": "keyword.declaration.conjecture.trulic"
         },
         "2": {
-          "name": "string.quoted.double.title.trulic"
+          "name": "string.quoted.double.title.trulic",
+          "patterns": [
+            {
+              "include": "#stringEscapes"
+            }
+          ]
         },
         "3": {
           "patterns": [
@@ -582,7 +604,7 @@
           "name": "keyword.control.trulic"
         }
       },
-      "end": "(?<=\\})|(?=^[ \\t]*$)|(?=^[ \\t]*(?:public|pure|contextual|extern|shape|entity|union|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)",
+      "end": "\\}|(?=^[ \\t]*$)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "patterns": [
         {
           "include": "#forallBindingList"
@@ -593,22 +615,22 @@
         {
           "include": "#quantifiedBlockBody"
         }
-      ]
+      ],
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
+      }
     },
     "quantifiedBlockBody": {
-      "comment": "The braces of a proof or a conjecture body, and the rows between them. The rule opens on the first `{` after the bindings, so the enclosing rule scopes the `where` clause before it.",
+      "comment": "The braces of a proof or a conjecture body, and the rows between them. The rule leaves its closing `}` for the enclosing rule to consume, so a `}` the header scanned earlier cannot close the block.",
       "begin": "\\{",
       "beginCaptures": {
         "0": {
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}",
-      "endCaptures": {
-        "0": {
-          "name": "punctuation.section.block.end.trulic"
-        }
-      },
+      "end": "(?=\\})",
       "patterns": [
         {
           "include": "#quantifiedBody"
@@ -678,6 +700,9 @@
         },
         {
           "include": "#constants"
+        },
+        {
+          "include": "#annotations"
         },
         {
           "include": "#operators"
@@ -1602,7 +1627,13 @@
       "patterns": [
         {
           "name": "string.quoted.double.requirement.trulic",
-          "match": "\"(?:[^\"\\\\]|\\\\.)*\""
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "include": "#stringEscapes"
+            }
+          ]
         },
         {
           "name": "punctuation.separator.comma.trulic",

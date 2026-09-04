@@ -18,16 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   binding as a parameter, and a typed binding's type as a type. They scope both
   braces as block punctuation. The body takes the rules the `verify` body
   takes. The `where` condition keeps its operator, number and identifier
-  scopes, and a comparison there opens no generic type. Each rule states one
-  contract, in its own comment and in the tests: the rule scopes the header the
-  formatter writes (`DocBuilder.BuildQuantified`), plus three shapes — a break
-  after the bindings' `)` or after the `where` expression, a binding list that
-  breaks after a comma, and an incomplete header while typing. Every other
-  layout falls to `#keywords` and the LSP's semantic tokens, which colour the
-  keywords, types, identifiers and strings on any layout. An incomplete header
-  costs its own lines alone, because the rule ends at a blank line or at a line
-  that opens a declaration. A `where` clause that holds a `{` ends the header
-  early, and a case states that limit.
+  scopes, and a comparison there opens no generic type. The `proofBlock` rule
+  comment states which header layouts the rule scopes and which fall to
+  `#keywords` and the LSP's semantic tokens; the `P13` groups in
+  `vscode-extension/test/grammarScopes.test.ts` are that contract, one group per
+  clause, and they pin the declined layouts too.
   `vscode-extension/test/grammarScopes.test.ts` pins each scope. The corpus
   snapshots for `Orders.trulic` and `PropertyVerification.trulic` record the
   change to real source.
