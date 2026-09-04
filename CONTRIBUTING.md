@@ -57,55 +57,51 @@ dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj
 dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
 ```
 
-Three notes go with that: one about what a run costs, two about whether you can
-believe its answer.
+Three notes go with that: what a solution-wide run costs, what holds the
+verification suite's memory, and why you cannot believe the summary line.
 
 ### Running the whole solution at once is heavy
 
-`dotnet test src/Trulic.sln` works. It is also the expensive way to do this, and
-two things stack up underneath it:
+`dotnet test src/Trulic.sln` works. It is also the expensive way to do this:
+`dotnet test` on a solution runs the sibling test hosts **in parallel**, and in
+a container they all share one memory cgroup. Per-project runs hand the memory
+back between projects.
 
-- `dotnet test` on a solution runs the sibling test hosts **in parallel**, and
-  in a container they all share one memory cgroup. Per-project runs hand the
-  memory back between projects.
-- Most of what fills that cgroup is **native** solver memory, which accumulates
-  across the verification suite and is never released — memory no GC setting
-  reclaims.
-
-Together those mean a long solution-wide run can be killed partway through, and
-it does not fail where the problem is: the host dies and the summary still reads
-like a pass (see below). A run that appears to stall is usually the same thing
-seen from outside — a process pinned at the memory ceiling, not a slow SMT
-query.
+That means a long solution-wide run can be killed partway through, and it does
+not fail where the problem is: the host dies and the summary still reads like a
+pass (see below). A run that appears to stall is usually the same thing seen
+from outside — a process pinned at the memory ceiling, not a slow SMT query.
 
 So use it sparingly. Run the per-project commands above while you work, and
 reach for the solution when you genuinely want everything in one go and can
 afford to re-run it.
 
-Nothing on this page fixes that growth; these are all ways of running beside it.
-Verification-shard reliability is tracked under
-[#695](https://github.com/trulic/trulic/issues/695), and the native growth
-itself had no issue of its own when this was written.
+### The verification suite carries its own memory settings
 
-### Cap the managed heap
+`Trulic.Verification.Tests` holds its peak memory in **glibc malloc arenas** —
+not in the managed heap, and not in the solver, which disposes each context it
+opens. glibc gives a thread its own arena, and a non-main arena returns memory
+to the system only by trimming its topmost heap, so fragmentation holds each
+arena at its high-water mark for the rest of the run. A busier machine gives
+the host more threads, more threads give it more arenas, and the same tests
+then peak higher. That is why one commit passed on an idle box and was killed
+on a busy one ([#926](https://github.com/trulic/trulic/issues/926)).
 
-**Measure on your machine before trusting a value.** A cap is a property of one
-container, not of this repository. It bounds the managed heap only, so the
-native growth above continues underneath it, and a cap set too low squeezes the
-GC toward a crashed test host instead of preventing a memory kill. Set it per
-command, never repo-wide, and only when a run is actually being killed for
-memory.
+[`Trulic.Verification.Tests.runsettings`](src/Trulic.Verification.Tests/Trulic.Verification.Tests.runsettings)
+bounds the arenas, and the project applies that file to every `dotnet test` on
+it, on your machine and in CI. You set nothing yourself.
+`AllocatorSettingsTests` turns red when the settings stop reaching the test
+host.
 
-```bash
-DOTNET_GCHeapHardLimit=0x200000000 \
-  dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
-```
+Those are glibc settings: Linux applies them, and macOS and Windows ignore
+them. The suite runs on all three, and only Linux gets the smaller peak.
 
-`0x200000000` is 8 GiB, expressed in bytes as hex — the variable takes no other
-format. Treat it as a starting point for your own measurement rather than a
-recommendation: whether a cap helps at all, and at what value, is a property of
-the container you are on, and a value that runs clean on one machine has aborted
-a run on another.
+A cap on the managed heap is not the remedy for this growth.
+`DOTNET_GCHeapHardLimit` bounds the managed heap, the arenas sit outside it,
+and a cap therefore moves the point at which a run dies without moving the
+peak. Set one only when you have measured that your own machine needs it, per
+command, and never repo-wide: a cap is a property of one container, and one set
+too low turns a clean run into a crashed test host.
 
 ### Gate on the exit code, never on the "Passed!" line
 
