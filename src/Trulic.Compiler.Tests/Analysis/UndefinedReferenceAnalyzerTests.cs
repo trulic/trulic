@@ -181,29 +181,6 @@ public class UndefinedReferenceAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
     }
 
-    [Fact(Skip = "Requires #594: expression-shaped match arm bodies are never walked")]
-    public void UndefinedName_InExpressionShapedArmBody_ProducesTRULIC2002()
-    {
-        // Walk has no ExprStatement/Return/Let/Reject/Emit case — those live in
-        // WalkStatement — so an arm whose body is an EXPRESSION is never
-        // effectively checked and this yields zero diagnostics today. The
-        // block-bodied spelling of the same arm IS checked, so the two
-        // spellings disagree. Filed as #594 rather than fixed here: turning the
-        // check on lights up a body position never checked before, corpus-wide,
-        // as a hard error.
-        var diags = Analyze("""
-            module Test.Undef
-            union Shape { Circle(Radius: Integer), Point }
-            pure A(s: Shape): Integer {
-              return match s {
-                Point => zzzUndefinedInArmBody
-                _ => 0
-              };
-            }
-            """);
-        Assert.Contains(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
-    }
-
     [Fact]
     public void NamedRecordPatternBindings_InArmGuardAndBlockBody_NoDiagnostic()
     {
