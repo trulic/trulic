@@ -21,96 +21,102 @@ public class SmtExprEncoderTests
     private static LiteralExpr Bool(bool b) => new(LiteralKind.Boolean, b ? "true" : "false", Loc);
     private static IdentifierExpr Id(string n) => new(n, Loc);
 
-    private static (Context ctx, SmtExprEncoder enc, Solver solver) New()
-    {
-        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
-        return (ctx, new SmtExprEncoder(ctx), ctx.MkSolver());
-    }
+    /// <summary>
+    /// Each test disposes its own context with a <c>using</c> declaration. A
+    /// trailing <c>Dispose()</c> call kept the context alive whenever an
+    /// assertion threw first.
+    /// </summary>
+    private static Context NewContext() =>
+        new(new Dictionary<string, string> { ["model"] = "true" });
 
-    private static void AssertSat(BoolExpr e, Context ctx, Solver s)
+    private static void AssertSat(BoolExpr e, Solver s)
     {
         s.Reset();
         s.Assert(e);
         Assert.Equal(Status.SATISFIABLE, s.Check());
-        ctx.Dispose();
     }
 
-    private static void AssertUnsat(BoolExpr e, Context ctx, Solver s)
+    private static void AssertUnsat(BoolExpr e, Solver s)
     {
         s.Reset();
         s.Assert(e);
         Assert.Equal(Status.UNSATISFIABLE, s.Check());
-        ctx.Dispose();
     }
 
     [Fact]
     public void Literal_Integer_Decimal_Boolean()
     {
-        var (ctx, enc, s) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
+        using var s = ctx.MkSolver();
         // 1 + 2 == 3
         var lhs = new BinaryExpr(Int(1), "+", Int(2), Loc);
         var rhs = Int(3);
         var eq = new BinaryExpr(lhs, "==", rhs, Loc);
-        AssertSat(enc.EncodeBool(eq, new Dictionary<string, Expr>()), ctx, s);
+        AssertSat(enc.EncodeBool(eq, new Dictionary<string, Expr>()), s);
     }
 
     [Fact]
     public void Boolean_Literal_True_And_False()
     {
-        var (ctx, enc, s) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var t = enc.Encode(Bool(true), new Dictionary<string, Expr>());
         var f = enc.Encode(Bool(false), new Dictionary<string, Expr>());
         Assert.IsAssignableFrom<BoolExpr>(t);
         Assert.IsAssignableFrom<BoolExpr>(f);
-        ctx.Dispose();
     }
 
     [Fact]
     public void Binary_Subtraction_Multiplication()
     {
-        var (ctx, enc, s) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
+        using var s = ctx.MkSolver();
         // 5 - 2 == 3
         var sub = new BinaryExpr(Int(5), "-", Int(2), Loc);
         var mul = new BinaryExpr(Int(3), "*", Int(1), Loc);
         var eq = new BinaryExpr(sub, "==", mul, Loc);
-        AssertSat(enc.EncodeBool(eq, new Dictionary<string, Expr>()), ctx, s);
+        AssertSat(enc.EncodeBool(eq, new Dictionary<string, Expr>()), s);
     }
 
     [Fact]
     public void Binary_DivisionByOne_IntegerLiftedToReal()
     {
-        var (ctx, enc, s) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var lhs = new BinaryExpr(Int(7), "/", Int(1), Loc);
         var encoded = enc.Encode(lhs, new Dictionary<string, Expr>());
         // The day-1 short-circuit lifts Int → Real on `/ 1`.
         Assert.IsAssignableFrom<RealExpr>(encoded);
-        ctx.Dispose();
     }
 
     [Fact]
     public void Binary_DivisionByDecimalOne_StaysReal()
     {
-        var (ctx, enc, s) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var lhs = new BinaryExpr(Dec("3.0"), "/", Dec("1.0"), Loc);
         var encoded = enc.Encode(lhs, new Dictionary<string, Expr>());
         Assert.IsAssignableFrom<RealExpr>(encoded);
-        ctx.Dispose();
     }
 
     [Fact]
     public void Binary_DivisionByNonOne_ThrowsEncoderUnknown()
     {
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var expr = new BinaryExpr(Int(10), "/", Int(2), Loc);
         Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(expr, new Dictionary<string, Expr>()));
-        ctx.Dispose();
     }
 
     [Fact]
     public void Binary_NotEqual_LessThan_LessEqual_GreaterThan_GreaterEqual()
     {
-        var (ctx, enc, s) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
+        using var s = ctx.MkSolver();
         var ne = new BinaryExpr(Int(1), "!=", Int(2), Loc);
         var lt = new BinaryExpr(Int(1), "<", Int(2), Loc);
         var le = new BinaryExpr(Int(2), "<=", Int(2), Loc);
@@ -120,25 +126,29 @@ public class SmtExprEncoderTests
             new BinaryExpr(ne, "&&", lt, Loc), "&&",
             new BinaryExpr(le, "&&", new BinaryExpr(gt, "&&", ge, Loc), Loc),
             Loc);
-        AssertSat(enc.EncodeBool(all, new Dictionary<string, Expr>()), ctx, s);
+        AssertSat(enc.EncodeBool(all, new Dictionary<string, Expr>()), s);
     }
 
     [Fact]
     public void Binary_OrAlternation_AndKeywordForm()
     {
-        var (ctx, enc, s) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
+        using var s = ctx.MkSolver();
         // (true || false) and (true and true)
         var or = new BinaryExpr(Bool(true), "||", Bool(false), Loc);
         var andKw = new BinaryExpr(Bool(true), "and", Bool(true), Loc);
         var orKw = new BinaryExpr(Bool(false), "or", Bool(true), Loc);
         var combined = new BinaryExpr(or, "&&", new BinaryExpr(andKw, "&&", orKw, Loc), Loc);
-        AssertSat(enc.EncodeBool(combined, new Dictionary<string, Expr>()), ctx, s);
+        AssertSat(enc.EncodeBool(combined, new Dictionary<string, Expr>()), s);
     }
 
     [Fact]
     public void Unary_Negation_Not_NotKeyword()
     {
-        var (ctx, enc, s) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
+        using var s = ctx.MkSolver();
         // -3 < 0 && !(false) && not (false)
         var neg = new BinaryExpr(
             new UnaryExpr("-", Int(3), Loc), "<", Int(0), Loc);
@@ -146,82 +156,84 @@ public class SmtExprEncoderTests
         var notKw = new UnaryExpr("not", Bool(false), Loc);
         var combined = new BinaryExpr(neg, "&&",
             new BinaryExpr(notExpr, "&&", notKw, Loc), Loc);
-        AssertSat(enc.EncodeBool(combined, new Dictionary<string, Expr>()), ctx, s);
+        AssertSat(enc.EncodeBool(combined, new Dictionary<string, Expr>()), s);
     }
 
     [Fact]
     public void Unary_Unknown_ThrowsEncoderUnknown()
     {
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var expr = new UnaryExpr("?", Int(1), Loc);
         Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(expr, new Dictionary<string, Expr>()));
-        ctx.Dispose();
     }
 
     [Fact]
     public void Binary_UnknownOperator_ThrowsEncoderUnknown()
     {
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var expr = new BinaryExpr(Int(1), "&", Int(2), Loc);
         Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(expr, new Dictionary<string, Expr>()));
-        ctx.Dispose();
     }
 
     [Fact]
     public void Identifier_Unbound_ThrowsEncoderUnknown()
     {
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(Id("ghost"), new Dictionary<string, Expr>()));
-        ctx.Dispose();
     }
 
     [Fact]
     public void IfExpr_TrueBranch_Selected()
     {
-        var (ctx, enc, s) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
+        using var s = ctx.MkSolver();
         // if (1 < 2) then 10 else 20  ==  10
         var ife = new IfExpr(
             new BinaryExpr(Int(1), "<", Int(2), Loc),
             Int(10), Int(20), Loc);
         var eq = new BinaryExpr(ife, "==", Int(10), Loc);
-        AssertSat(enc.EncodeBool(eq, new Dictionary<string, Expr>()), ctx, s);
+        AssertSat(enc.EncodeBool(eq, new Dictionary<string, Expr>()), s);
     }
 
     [Fact]
     public void IfExpr_NonBooleanCondition_ThrowsEncoderUnknown()
     {
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var ife = new IfExpr(Int(0), Int(1), Int(2), Loc);
         Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(ife, new Dictionary<string, Expr>()));
-        ctx.Dispose();
     }
 
     [Fact]
     public void MemberAccess_ValueProjection_RealSort()
     {
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Money"));
         var env = new Dictionary<string, Expr> { ["m"] = obj };
         var expr = new MemberAccessExpr(Id("m"), "Value", Loc);
         var encoded = enc.Encode(expr, env);
         Assert.IsAssignableFrom<RealExpr>(encoded);
-        ctx.Dispose();
     }
 
     [Fact]
     public void MemberAccess_LengthProjection_IntSort()
     {
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var obj = ctx.MkConst("s", ctx.MkUninterpretedSort("String"));
         var env = new Dictionary<string, Expr> { ["s"] = obj };
         var expr = new MemberAccessExpr(Id("s"), "length", Loc);
         var encoded = enc.Encode(expr, env);
         Assert.IsAssignableFrom<IntExpr>(encoded);
-        ctx.Dispose();
     }
 
     [Fact]
@@ -231,14 +243,13 @@ public class SmtExprEncoderTests
         // allow-list (Total/Amount/Value) was encoded as Int, which can
         // discharge a proof false over the reals. With a member-type resolver
         // the range sort follows the declared type — Real.
-        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx, fallback: null,
             memberType: (type, member) => type == "Order" && member == "Rate" ? "Decimal" : null);
         var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Order"));
         var env = new Dictionary<string, Expr> { ["o"] = obj };
         var encoded = enc.Encode(new MemberAccessExpr(Id("o"), "Rate", Loc), env);
         Assert.IsAssignableFrom<RealExpr>(encoded);
-        ctx.Dispose();
     }
 
     [Fact]
@@ -246,14 +257,13 @@ public class SmtExprEncoderTests
     {
         // A field declared Integer encodes as Int even if its name would
         // otherwise hit the Real allow-list — the declared type wins.
-        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx, fallback: null,
             memberType: (type, member) => type == "Order" && member == "Value" ? "Integer" : null);
         var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Order"));
         var env = new Dictionary<string, Expr> { ["o"] = obj };
         var encoded = enc.Encode(new MemberAccessExpr(Id("o"), "Value", Loc), env);
         Assert.IsAssignableFrom<IntExpr>(encoded);
-        ctx.Dispose();
     }
 
     [Fact]
@@ -261,20 +271,20 @@ public class SmtExprEncoderTests
     {
         // When the resolver can't classify the member (e.g. a built-in
         // projection), the name heuristic still applies: Value → Real.
-        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx, fallback: null, memberType: (_, _) => null);
         var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Money"));
         var env = new Dictionary<string, Expr> { ["o"] = obj };
         var encoded = enc.Encode(new MemberAccessExpr(Id("o"), "Value", Loc), env);
         Assert.IsAssignableFrom<RealExpr>(encoded);
-        ctx.Dispose();
     }
 
     [Fact]
     public void MemberAccess_OtherMember_CachedAcrossCalls()
     {
         // Hit the cache path: same (sort, member) reuses the FuncDecl.
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Foo"));
         var env = new Dictionary<string, Expr> { ["o"] = obj };
         var expr1 = new MemberAccessExpr(Id("o"), "Custom", Loc);
@@ -282,20 +292,19 @@ public class SmtExprEncoderTests
         var e1 = enc.Encode(expr1, env);
         var e2 = enc.Encode(expr2, env);
         Assert.Equal(e1.FuncDecl.Name.ToString(), e2.FuncDecl.Name.ToString());
-        ctx.Dispose();
     }
 
     [Fact]
     public void QualifiedName_UnboundHead_ThrowsEncoderUnknown()
     {
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         // A dotted name whose head is not a bound value is a qualified *name*
         // reference (enum variant / module-qualified constant), not a value
         // projection — the SMT tier refuses it rather than inventing a value.
         var node = new QualifiedIdentifierExpr(new[] { "X", "Y" }, Loc);
         Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(node, new Dictionary<string, Expr>()));
-        ctx.Dispose();
     }
 
     [Fact]
@@ -305,14 +314,13 @@ public class SmtExprEncoderTests
         // QualifiedIdentifierExpr by the atom parser) projects each segment,
         // taking the range sort from the declared field type just as the
         // MemberAccessExpr path does.
-        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx, fallback: null,
             memberType: (type, member) => type == "Order" && member == "Rate" ? "Decimal" : null);
         var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Order"));
         var env = new Dictionary<string, Expr> { ["o"] = obj };
         var encoded = enc.Encode(new QualifiedIdentifierExpr(new[] { "o", "Rate" }, Loc), env);
         Assert.IsAssignableFrom<RealExpr>(encoded);
-        ctx.Dispose();
     }
 
     [Fact]
@@ -322,7 +330,7 @@ public class SmtExprEncoderTests
         // the result. The resolver types the final projection as Real. Each hop
         // must resolve — an intermediate the resolver cannot type carries no
         // declaring type for the next hop to ask about.
-        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx, fallback: null,
             memberType: (type, member) => (type, member) switch
             {
@@ -334,7 +342,6 @@ public class SmtExprEncoderTests
         var env = new Dictionary<string, Expr> { ["outer"] = obj };
         var encoded = enc.Encode(new QualifiedIdentifierExpr(new[] { "outer", "Inner", "Rate" }, Loc), env);
         Assert.IsAssignableFrom<RealExpr>(encoded);
-        ctx.Dispose();
     }
 
     [Fact]
@@ -346,56 +353,55 @@ public class SmtExprEncoderTests
         // Int-sorted term whose sort name says nothing. Reading `Int` off it
         // would build an uninterpreted function with an unconstrained range
         // over a receiver the encoder never typed (#836).
-        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx, fallback: null,
             memberType: (type, member) => member == "Rate" ? "Decimal" : null);
         var obj = ctx.MkConst("outer", ctx.MkUninterpretedSort("Outer"));
         var env = new Dictionary<string, Expr> { ["outer"] = obj };
         Assert.Throws<EncoderRefusalException>(
             () => enc.Encode(new QualifiedIdentifierExpr(new[] { "outer", "Inner", "Rate" }, Loc), env));
-        ctx.Dispose();
     }
 
     [Fact]
     public void EncodeBool_OnNonBooleanResult_ThrowsEncoderUnknown()
     {
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         Assert.Throws<EncoderUnknownException>(
             () => enc.EncodeBool(Int(1), new Dictionary<string, Expr>()));
-        ctx.Dispose();
     }
 
     [Fact]
     public void Arith_NonArithmeticOperand_ThrowsEncoderUnknown()
     {
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         // true + 1 — left operand is Bool, ToArith should reject.
         var expr = new BinaryExpr(Bool(true), "+", Int(1), Loc);
         Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(expr, new Dictionary<string, Expr>()));
-        ctx.Dispose();
     }
 
     [Fact]
     public void Bool_NonBooleanOperand_ThrowsEncoderUnknown()
     {
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         // 1 && true — left operand is Int, ToBool should reject.
         var expr = new BinaryExpr(Int(1), "&&", Bool(true), Loc);
         Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(expr, new Dictionary<string, Expr>()));
-        ctx.Dispose();
     }
 
     [Fact]
     public void DivisionByOne_ZeroPaddedDecimal_Accepted()
     {
         // Mirrors SmtEncoder.IsLiteralOne's `1.00`, `1.000` ... acceptance.
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var expr = new BinaryExpr(Int(5), "/", Dec("1.000"), Loc);
         var encoded = enc.Encode(expr, new Dictionary<string, Expr>());
         Assert.IsAssignableFrom<RealExpr>(encoded);
-        ctx.Dispose();
     }
 
     [Fact]
@@ -404,11 +410,11 @@ public class SmtExprEncoderTests
         // A `String` is an uninterpreted sort with no term naming one element,
         // and that is an encoder gap, so it refuses rather than throwing the
         // UNKNOWN exception, which reports undischarged and fails the build.
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var strLit = new LiteralExpr(LiteralKind.String, "hi", Loc);
         Assert.Throws<EncoderRefusalException>(
             () => enc.Encode(strLit, new Dictionary<string, Expr>()));
-        ctx.Dispose();
     }
 
     [Theory]
@@ -418,11 +424,11 @@ public class SmtExprEncoderTests
     {
         // The kinds that still reach the default arm. Held apart from the
         // `String` row above so the two answers cannot merge unnoticed.
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var lit = new LiteralExpr(kind, "0x41", Loc);
         Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(lit, new Dictionary<string, Expr>()));
-        ctx.Dispose();
     }
 
     [Fact]
@@ -434,14 +440,14 @@ public class SmtExprEncoderTests
         // (ADR-0029). The count is pinned by a domain axiom rather than being
         // the numeral itself, because a numeral is hash-consed and can carry no
         // tag of its own.
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var lit = new LiteralExpr(LiteralKind.String, "PT1H30M", Loc);
         var encoded = enc.Encode(lit, new Dictionary<string, Expr>(), "Duration");
 
         Assert.Equal("Duration", enc.BaseTypeOf(encoded));
         var pinned = ctx.MkEq(encoded, ctx.MkInt(54_000_000_000L)).ToString();
         Assert.Contains(enc.DomainAxioms, a => a.ToString() == pinned);
-        ctx.Dispose();
     }
 
     [Fact]
@@ -451,7 +457,8 @@ public class SmtExprEncoderTests
         // count. `01:30:00` as a `Time` and `PT1H30M` as a `Duration` are the
         // same number of ticks, and one term carrying both names is exactly the
         // merge `NarrowerDomain` refuses.
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var duration = enc.Encode(
             new LiteralExpr(LiteralKind.String, "PT1H30M", Loc),
             new Dictionary<string, Expr>(), "Duration");
@@ -462,7 +469,6 @@ public class SmtExprEncoderTests
         Assert.NotEqual(duration.ToString(), time.ToString());
         Assert.Equal("Duration", enc.BaseTypeOf(duration));
         Assert.Equal("Time", enc.BaseTypeOf(time));
-        ctx.Dispose();
     }
 
     [Fact]
@@ -473,12 +479,11 @@ public class SmtExprEncoderTests
         // Reading `Int` off it and asking the temporal table about that name
         // answers null, and the member then landed on exactly the unconstrained
         // `Field_Year` #827 removed. A receiver the encoder cannot type refuses.
-        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx, fallback: null, memberType: (_, _) => null);
         var env = new Dictionary<string, Expr> { ["d"] = ctx.MkIntConst("d") };
         Assert.Throws<EncoderRefusalException>(
             () => enc.Encode(new MemberAccessExpr(Id("d"), "Year", Loc), env));
-        ctx.Dispose();
     }
 
     [Fact]
@@ -487,7 +492,7 @@ public class SmtExprEncoderTests
         // The twin. The refusal above must key on the MISSING tag, not on the
         // sort: a `Date` receiver is Int-sorted too, and it still reaches the
         // civil-conversion refusal that names its type rather than a sort.
-        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx, fallback: null, memberType: (_, _) => null);
         var receiver = ctx.MkIntConst("d");
         enc.SeedBaseType(receiver, "Date");
@@ -495,7 +500,6 @@ public class SmtExprEncoderTests
         var refusal = Assert.Throws<EncoderRefusalException>(
             () => enc.Encode(new MemberAccessExpr(Id("d"), "Year", Loc), env));
         Assert.Contains("`Date`", refusal.Message, System.StringComparison.Ordinal);
-        ctx.Dispose();
     }
 
     /// <summary>
@@ -520,7 +524,7 @@ public class SmtExprEncoderTests
     [InlineData(">=")]
     public void Ordering_AcrossTheTimelineBoundary_Refuses(string op)
     {
-        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx, fallback: null, memberType: (_, _) => null);
         var at = ctx.MkIntConst("at");
         enc.SeedBaseType(at, "Instant");
@@ -540,7 +544,6 @@ public class SmtExprEncoderTests
         Assert.Equal(
             VerificationFailureReason.RefusedOperator,
             ModuleVcGenerator.RefusalReasonFor(refusal));
-        ctx.Dispose();
     }
 
     /// <summary>
@@ -550,7 +553,7 @@ public class SmtExprEncoderTests
     [Fact]
     public void Ordering_BetweenTwoNamesOffTheTimeline_StillEncodes()
     {
-        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx, fallback: null, memberType: (_, _) => null);
         var a = ctx.MkIntConst("a");
         enc.SeedBaseType(a, "Integer");
@@ -560,7 +563,6 @@ public class SmtExprEncoderTests
 
         Assert.IsAssignableFrom<BoolExpr>(
             enc.Encode(new BinaryExpr(Id("a"), "<", Id("b"), Loc), env));
-        ctx.Dispose();
     }
 
     [Fact]
@@ -568,10 +570,10 @@ public class SmtExprEncoderTests
     {
         // `1.5` is not literally 1 — the `/` short-circuit should not fire,
         // and the operator should still throw EncoderUnknownException.
-        var (ctx, enc, _) = New();
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
         var expr = new BinaryExpr(Int(5), "/", Dec("1.5"), Loc);
         Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(expr, new Dictionary<string, Expr>()));
-        ctx.Dispose();
     }
 }
