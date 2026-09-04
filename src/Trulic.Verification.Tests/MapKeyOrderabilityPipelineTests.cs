@@ -7,7 +7,9 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// A <c>Map</c> key must be orderable, and only a built-in scalar is (#791).
+/// A <c>Map</c> key must be orderable. A built-in scalar key works, and so does
+/// an alias over one. A user-declared <c>shape</c> or <c>union</c> key does not:
+/// it throws when the row runs (#791).
 /// <para>
 /// <c>TrulicMap</c> is a sorted store (<c>keys</c> is documented as ascending key
 /// order), so its key type must implement <c>IComparable</c>. A generated

@@ -124,12 +124,34 @@ a directory holding an orphan component is refused, the marker cannot rescue it,
 and you must split it. An unpinned directory is judged by the program count
 above.
 
+### A module the consumer must not import
+
+Some defects need a module the consumer must NOT import. A foreign namesake
+the emitter reads through a project-wide index is the shape: the bug exists
+only because the two modules never meet in one scope. Such a module carries
+code and nothing imports it, so it is a root, and the directory then holds two
+programs.
+
+Point a **selective import the other way** — from the module that must stay
+foreign, into the consumer — naming only declarations that are not the spelling
+under test. The consumer still imports nothing, so the condition the probe pins
+is untouched; the spelling under test stays out of the foreign module's scope,
+so no collision diagnostic appears; and the directory forms one import closure.
+
+The import records a dependency that already exists. The foreign module changes
+what the consumer EMITS, and this rule reads imports.
+
+`probes/704-bare-call-foreign-rejecting-namesake` is the instance. Say in the
+module why the import is there, because the issue a reader compares it against
+describes the two modules as unrelated.
+
 ### Known gaps
 
-A module that is never imported but does carry code is counted as a root. The
-gate refuses that directory. And `agreement-pin:` is the wrong words for it,
-because such a directory pins inertness. No probe needs this today. Raise it
-when one does.
+A module that is never imported but does carry code is counted as a root, and
+the gate refuses that directory. `agreement-pin:` is the wrong words for it,
+because such a directory pins inertness rather than agreement. The section "A
+module the consumer must not import" above resolves it instead, without a
+marker and without a change to the gate.
 
 **The corpus cannot hold a repro for TRULIC2060, the duplicate-module
 diagnostic.** That repro needs two files declaring one module name, because a

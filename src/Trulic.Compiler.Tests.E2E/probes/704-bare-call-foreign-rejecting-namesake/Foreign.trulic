@@ -1,12 +1,11 @@
 module Cl.Foreign
 
 // The consumer beside this module never imports it, which is the whole
-// condition of #704. This import points the other way and carries `Bump`
-// only, so the spelling under test, `Risky`, stays out of this scope and the
-// TRULIC2003 collision the issue rules out cannot arise. It records a
-// dependency that already exists: this module changes what the module beside
-// it EMITS, through the project-wide rejection map rather than through an
-// import, and the one-program rule reads imports.
+// condition of #704 and is why the issue calls the two modules unrelated.
+// This import points the other way and carries `Bump` only, so the spelling
+// under test, `Risky`, stays out of this scope and the TRULIC2003 collision
+// the issue rules out cannot arise. See probes/README.md, "A module the
+// consumer must not import", for why the corpus wants it.
 import Cl.App2 { Bump }
 
 /// A failure.
