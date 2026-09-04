@@ -61,6 +61,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The verification suite's memory follows the code, not the machine's load
+  (#926).** `Trulic.Verification.Tests` held its peak in glibc malloc arenas.
+  A non-main arena returns memory only by trimming its topmost heap, so each
+  arena stayed at its high-water mark, and a busier machine gave the test host
+  more threads, more arenas and a higher peak for the same tests — the suite
+  passed on an idle box and was killed on a busy one.
+  `Trulic.Verification.Tests.runsettings` now sets four `MALLOC_*` variables,
+  `RunSettingsFilePath` applies that file to every `dotnet test` on the
+  project, and `AllocatorSettingsTests` fails when the settings stop reaching
+  the test host. `CONTRIBUTING.md` states the arena mechanism in place of
+  accumulated native solver memory, and says that a managed-heap cap bounds a
+  heap the growth was never in; `AGENTS.md`, the workflow comment and the run
+  settings point at that section. The README names the exit code, not the crash
+  dump, as what stops an aborted host from reading as a pass: a host the kernel
+  kills for memory writes no dump.
+  `VerificationPipeline.BuildReferences` reads the platform metadata once for
+  the process instead of once per verification run, and the SMT encoder tests
+  dispose their Z3 context on the failing path as well as on the passing one.
+
 - **A field of refined-alias type carries its `check` into the solver
   (#946).** `order.Total` over `Total: Money` with `type Money: Decimal
   check value >= 0.0` ranged over the whole base sort, so a true claim over
@@ -153,6 +172,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Trulic.Verification.Execution`, which carries no solver.
 
 ### Added
+
+- **The citation gate's prose half is pinned against a document the
+  repository does not track (#927).**
+  `CitationIntegrityTests.AnUntrackedDocumentInTheCheckout_ReddensNeitherCitationGate`
+  plants an untracked Markdown file under `.claude/worktrees/`, where this
+  tooling puts its agent worktrees, and requires the prose population to
+  exclude it and both citation gates to stay green. #889 made the population
+  git's; nothing held it there.
 
 - **A corpus snapshot and an HTML preview for the VS Code grammar.**
   `vscode-extension/test/corpus.test.ts` tokenizes every `examples/*.trulic`

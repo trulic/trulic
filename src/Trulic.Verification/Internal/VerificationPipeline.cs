@@ -217,12 +217,28 @@ internal static class VerificationPipeline
     }
 
     /// <summary>
-    /// Build the metadata reference set Roslyn needs to compile the emitted
-    /// code. Falls back to a deterministic minimal set if the
-    /// <c>TRUSTED_PLATFORM_ASSEMBLIES</c> hint is absent (some single-file /
-    /// native-AOT publishing modes).
+    /// The platform metadata, read once for the process. The trusted platform
+    /// assembly list is fixed for the life of the process and a
+    /// <see cref="MetadataReference"/> is immutable, so one read serves every
+    /// verification run.
     /// </summary>
-    public static MetadataReference[] BuildReferences()
+    private static readonly Lazy<MetadataReference[]> CachedReferences =
+        new(ReadReferences, LazyThreadSafetyMode.ExecutionAndPublication);
+
+    /// <summary>
+    /// Build the metadata reference set Roslyn needs to compile the emitted
+    /// code. Each caller gets its own array over the shared metadata, so a
+    /// caller that writes to the array it holds cannot reach another caller.
+    /// </summary>
+    public static MetadataReference[] BuildReferences() =>
+        (MetadataReference[])CachedReferences.Value.Clone();
+
+    /// <summary>
+    /// Read every trusted platform assembly. Falls back to a deterministic
+    /// minimal set if the <c>TRUSTED_PLATFORM_ASSEMBLIES</c> hint is absent
+    /// (some single-file / native-AOT publishing modes).
+    /// </summary>
+    private static MetadataReference[] ReadReferences()
     {
         var list = new List<MetadataReference>();
         var trusted = (string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES");

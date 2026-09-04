@@ -76,6 +76,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// would otherwise misread, so the set cannot grow on speculation — which is the
 /// hand-kept-list failure #846 names.</para>
 /// </summary>
+[Collection(CitationIntegrityTests.TreeMutatingCollection)]
 public class ProseSeverityClaimTests
 {
     private static readonly Regex CodeMention = new(@"TRULIC[0-9]{4}", RegexOptions.Compiled);
