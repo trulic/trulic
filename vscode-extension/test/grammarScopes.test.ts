@@ -679,6 +679,62 @@ describe("P13 — proof and conjecture headers and bodies", () => {
     });
   });
 
+  describe("header shapes the parser accepts beside the common one", () => {
+    it("scopes a binding list that breaks after a comma", () => {
+      // `ParseCommaSep` documents that "commas may have newlines around them",
+      // and `TryConsumeListComma` calls `SkipNewlines()` after the comma.
+      const all = tokens(['proof "p" forall (a,', "  b: Integer) {", "  (a, b) == a", "}"].join("\n"));
+      expect(scopeOf(all, "proof")).toBe("keyword.declaration.proof.trulic");
+      expect(scopesOf(all, "a")[0]).toBe("variable.parameter.trulic");
+      expect(scopeOf(all, "b")).toBe("variable.parameter.trulic");
+      expect(scopeOf(all, "Integer")).toBe("support.type.primitive.trulic");
+      expect(scopeOf(all, "{")).toBe("punctuation.section.block.begin.trulic");
+    });
+
+    it("scopes an escaped quote in the label", () => {
+      // The lexer accepts `\"` inside a string, so a label may hold one.
+      const all = tokens('proof "the \\"strict\\" bound" forall (a) {\n  (a) == a\n}');
+      expect(scopeOf(all, "proof")).toBe("keyword.declaration.proof.trulic");
+      expect(scopeOf(all, '"the \\"strict\\" bound"')).toBe("string.quoted.double.title.trulic");
+    });
+
+    it("scopes an escaped quote in a `fulfills` reference", () => {
+      const all = tokens('proof "p" fulfills("REQ-\\"1\\"") forall (a) {\n  (a) == a\n}');
+      expect(scopeOf(all, "proof")).toBe("keyword.declaration.proof.trulic");
+      expect(scopeOf(all, "fulfills")).toBe("keyword.other.trulic");
+    });
+
+    it("keeps a `{` inside a header comment out of the block", () => {
+      // The parser discards the comment, so the body opens on the later brace.
+      const all = tokens(
+        ['proof "p" forall (x) // {', "{", "  (x) == x", "}", "pure After(): Integer", "{ return 1; }"].join("\n"),
+      );
+      expect(scopeOf(all, "// {")).toBe("comment.line.double-slash.trulic");
+      expect(scopesOf(all, "{")[0]).toBe("punctuation.section.block.begin.trulic");
+      expect(scopeOf(all, "After")).toBe("entity.name.function.trulic");
+    });
+
+    it("scopes an upper-case binding name as a parameter", () => {
+      // `ParseForallBinding` takes any name through `IsAnyName`, so a binding
+      // may be upper case. It is still a binding, not a type.
+      const all = tokens('proof "p" forall (X: Integer, Y) {\n  (X, Y) == X\n}');
+      expect(scopesOf(all, "X")[0]).toBe("variable.parameter.trulic");
+      expect(scopesOf(all, "Y")[0]).toBe("variable.parameter.trulic");
+      expect(scopeOf(all, "Integer")).toBe("support.type.primitive.trulic");
+    });
+
+    it("declines an inline header, exactly as the `verify` rule does", () => {
+      // `SkipNewlines()` after the return type may consume nothing, so the
+      // parser takes a clause on the signature's own line. Both structural
+      // rules anchor to the line start, so both decline. This case pins the
+      // parity: it goes red if the `verify` rule ever learns the shape.
+      const proofAll = tokens('pure F(x: Integer): Integer proof "p" forall (x) { (x) == x }\n{ return x; }');
+      const verifyAll = tokens('pure F(x: Integer): Integer verify "v" { (1) == 1 }\n{ return x; }');
+      expect(scopeOf(proofAll, "proof")).toBe("keyword.declaration.trulic");
+      expect(scopeOf(verifyAll, "verify")).toBe("keyword.declaration.trulic");
+    });
+  });
+
   it("keeps a `{` inside a `where` string out of the block", () => {
     // A string is a legal operand, and it may hold a brace. The brace inside it
     // does not open the body.
