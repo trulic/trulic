@@ -166,20 +166,31 @@
       },
       "patterns": [
         {
+          "comment": "The lexer accepts exactly these escapes. Every other `\\` sequence is a TRULIC diagnostic, so it colours as invalid.",
           "name": "constant.character.escape.trulic",
-          "match": "\\\\.|\\\"|\\n|\\r|\\t"
+          "match": "\\\\(?:[ntr0\\\\\"]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})"
+        },
+        {
+          "name": "invalid.illegal.escape.trulic",
+          "match": "\\\\."
         }
       ]
     },
     "numbers": {
       "patterns": [
         {
+          "comment": "The lexer accepts `_` as a digit separator inside the digit run and diagnoses a bad group itself, so the pattern covers the whole token span.",
           "name": "constant.numeric.hex.trulic",
-          "match": "(?<![\\w.])0[xX][0-9a-fA-F]+"
+          "match": "(?<![\\w.])0[xX][0-9a-fA-F_]+"
         },
         {
           "name": "constant.numeric.decimal.trulic",
-          "match": "(?<![\\w.])(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?"
+          "match": "(?<![\\w.])[0-9][0-9_]*(?:\\.[0-9][0-9_]*)?"
+        },
+        {
+          "comment": "A leading-dot decimal (`.5`). The lexer keeps the `.` a member accessor after an identifier, a closer or a literal, so the same characters cannot precede it here.",
+          "name": "constant.numeric.decimal.trulic",
+          "match": "(?<![\\w.)\\]}\"])\\.[0-9][0-9_]*"
         }
       ]
     },
@@ -210,13 +221,19 @@
     },
     "import": {
       "name": "meta.import.trulic",
-      "match": "^\\s*(import)\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_\\.]*)(?:\\s+as\\s+[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)?",
+      "match": "^\\s*(import)\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_\\.]*)(?:\\s+(as)\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*))?",
       "captures": {
         "1": {
           "name": "keyword.control.import.trulic"
         },
         "2": {
           "name": "entity.name.namespace.trulic"
+        },
+        "3": {
+          "name": "keyword.other.as.trulic"
+        },
+        "4": {
+          "name": "entity.name.namespace.alias.trulic"
         }
       }
     },
@@ -300,6 +317,9 @@
         },
         {
           "include": "#constants"
+        },
+        {
+          "include": "#operators"
         },
         {
           "include": "#identTypes"
@@ -431,6 +451,9 @@
           "include": "#annotations"
         },
         {
+          "include": "#operators"
+        },
+        {
           "include": "#identTypes"
         }
       ]
@@ -489,6 +512,9 @@
           "include": "#annotations"
         },
         {
+          "include": "#operators"
+        },
+        {
           "include": "#identTypes"
         }
       ]
@@ -534,6 +560,9 @@
         },
         {
           "include": "#constants"
+        },
+        {
+          "include": "#operators"
         },
         {
           "include": "#identTypes"
@@ -806,6 +835,9 @@
           "match": "\\b([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*:\\s*"
         },
         {
+          "include": "#identTypes"
+        },
+        {
           "name": "punctuation.section.block.begin.trulic",
           "match": "\\{"
         }
@@ -888,6 +920,9 @@
           "match": "\\b([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*:\\s*"
         },
         {
+          "include": "#identTypes"
+        },
+        {
           "name": "punctuation.section.block.begin.trulic",
           "match": "\\{"
         }
@@ -939,8 +974,20 @@
           "include": "#constants"
         },
         {
-          "name": "variable.other.variant.trulic",
-          "match": "\\b[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*\\b"
+          "comment": "A variant NAME opens an entry: it starts the line, and either a payload list or the line end follows it. A payload FIELD name takes the field rule below, and a payload TYPE takes #identTypes.",
+          "match": "^\\s*([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?=\\s*(?:\\(|//|$))",
+          "captures": {
+            "1": {
+              "name": "variable.other.variant.trulic"
+            }
+          }
+        },
+        {
+          "name": "variable.other.field.trulic",
+          "match": "\\b[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?=\\s*:)"
+        },
+        {
+          "include": "#identTypes"
         },
         {
           "name": "punctuation.section.block.begin.trulic",
@@ -991,8 +1038,20 @@
           "include": "#constants"
         },
         {
-          "name": "variable.other.variant.trulic",
-          "match": "\\b[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*\\b"
+          "comment": "A variant NAME opens an entry: it starts the line, and either a payload list or the line end follows it. A payload FIELD name takes the field rule below, and a payload TYPE takes #identTypes.",
+          "match": "^\\s*([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?=\\s*(?:\\(|//|$))",
+          "captures": {
+            "1": {
+              "name": "variable.other.variant.trulic"
+            }
+          }
+        },
+        {
+          "name": "variable.other.field.trulic",
+          "match": "\\b[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?=\\s*:)"
+        },
+        {
+          "include": "#identTypes"
         },
         {
           "name": "punctuation.section.block.begin.trulic",
@@ -1056,6 +1115,9 @@
         },
         {
           "include": "#constants"
+        },
+        {
+          "include": "#operators"
         },
         {
           "name": "punctuation.section.block.begin.trulic",
@@ -1243,6 +1305,19 @@
           }
         },
         {
+          "comment": "A declaration keyword the structural rule did not claim — a header broken over lines, or a malformed declaration such as `samples/bad/union-missing-braces.trulic`. The structural rules run first, so their captures still win wherever they match.",
+          "name": "storage.type.declaration.trulic",
+          "match": "\\b(type|shape|union|trait|error)\\b"
+        },
+        {
+          "name": "keyword.declaration.module.trulic",
+          "match": "\\b(module)\\b"
+        },
+        {
+          "name": "keyword.control.import.trulic",
+          "match": "\\b(import)\\b"
+        },
+        {
           "name": "keyword.control.trulic",
           "match": "\\b(if|else|match|table|return|reject|rejects|check|because|forall|exists|foreach|in|with|emit|emits|where)\\b"
         },
@@ -1263,12 +1338,21 @@
           }
         },
         {
+          "comment": "A rounding clause broken over lines: `rounded HalfUp` on one line and `to 2` on the next. Both fall through to here, so each half still colours. The one-line rule above matches first and keeps its captures.",
+          "name": "keyword.operator.rounding.trulic",
+          "match": "\\b(rounded)\\b"
+        },
+        {
+          "name": "support.constant.rounding-mode.trulic",
+          "match": "\\b(HalfUp|HalfEven|HalfDown|Truncate|Floor|Ceiling|Away)\\b"
+        },
+        {
           "name": "keyword.declaration.trulic",
           "match": "\\b(verify|proof|conjecture|example|rationale|transitions|init|when|handles|implement|forbidden)\\b"
         },
         {
           "name": "keyword.other.trulic",
-          "match": "\\b(let|using|from|to|by|as|is|propagates|blocks|tagged|not|on)\\b"
+          "match": "\\b(let|using|to|by|as|is|propagates|blocks|tagged|not|on)\\b"
         },
         {
           "name": "variable.language.subject.trulic",
@@ -1295,20 +1379,8 @@
           "match": "\\b(Some|None)\\b"
         },
         {
-          "name": "variable.language.context.trulic",
-          "match": "\\bcontext\\b"
-        },
-        {
           "name": "variable.language.capability.trulic",
-          "match": "\\b(Moment|CauseId|Logging)\\b"
-        },
-        {
-          "name": "keyword.other.trace.trulic",
-          "match": "\\btraceId\\b"
-        },
-        {
-          "name": "keyword.other.time.trulic",
-          "match": "\\bmoment\\b"
+          "match": "\\b(Moment|CauseId)\\b"
         },
         {
           "include": "#fulfillsCall"
@@ -1354,6 +1426,14 @@
           "match": "==|!=|<=|>=|<|>"
         },
         {
+          "name": "keyword.operator.logical.trulic",
+          "match": "!"
+        },
+        {
+          "name": "keyword.operator.assignment.trulic",
+          "match": "="
+        },
+        {
           "name": "keyword.operator.arithmetic.trulic",
           "match": "\\+|-|\\*|/"
         },
@@ -1370,14 +1450,15 @@
     "identTypes": {
       "patterns": [
         {
+          "comment": "A generic argument list, and NOT a comparison. The `<` needs BOTH a type-looking first argument (an upper-case letter) and a closing `>` later on the SAME line. The end pattern also closes at the line end, so a comparison this heuristic admits (`Total < Limit and Count > 3`) colours at most one line.",
           "name": "meta.type.generic.trulic",
-          "begin": "\\b(Option|Result|List|Map|[\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*<",
+          "begin": "\\b(Option|Result|List|Map|[\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*<(?=\\s*[\\p{Lu}][^\\n]*>)",
           "beginCaptures": {
             "1": {
               "name": "support.type.generic.trulic"
             }
           },
-          "end": ">",
+          "end": ">|$",
           "patterns": [
             {
               "include": "#identTypes"
@@ -1403,6 +1484,11 @@
         {
           "name": "support.type.primitive.trulic",
           "match": "\\b(Integer|Int64|Int32|Decimal|Bytes|Byte|Date|Time|Instant|DateTime|Uuid|Duration|CalendarDuration|Boolean|String|Weight|Length|Volume|Money|Quantity|Sku|Email|Locale|Zone|DayOfWeek)\\b"
+        },
+        {
+          "comment": "SymbolTable.BuiltInErrorNames — built in, so not a custom type.",
+          "name": "support.type.error.trulic",
+          "match": "\\b(ExternFault|DaylightSavingFault|CalendarShiftFault)\\b"
         },
         {
           "name": "support.type.generic.trulic",

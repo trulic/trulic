@@ -1,0 +1,417 @@
+// Scope tests for constructs INSIDE a declaration body. The cases in
+// `grammar.test.ts` tokenize at the top level, where a shape field, a union
+// variant or a verify row never appears, so a body rule that forgets an
+// include stays green there. Each case below pins the scope a theme paints on
+// one token, or pins that a token carries no such scope.
+import { beforeAll, describe, expect, it } from "vitest";
+import * as textmate from "vscode-textmate";
+import { Token, loadTrulicGrammar, paintedScope, tokenizeWith } from "./tokenizer";
+
+let grammar: textmate.IGrammar;
+
+beforeAll(async () => {
+  grammar = await loadTrulicGrammar();
+});
+
+function tokens(source: string): Token[] {
+  return tokenizeWith(grammar, source).flat();
+}
+
+/** Every token whose trimmed text equals `text`. */
+function find(all: Token[], text: string): Token[] {
+  const hits = all.filter((t) => t.text.trim() === text);
+  if (hits.length === 0) throw new Error(`no token with the text ${JSON.stringify(text)}`);
+  return hits;
+}
+
+/** The painted scope of the single token with this text. */
+function scopeOf(all: Token[], text: string): string {
+  const hits = find(all, text);
+  if (hits.length !== 1) {
+    throw new Error(`expected one ${JSON.stringify(text)} token, found ${hits.length}`);
+  }
+  return paintedScope(hits[0]);
+}
+
+/** The painted scope of every token with this text, in source order. */
+function scopesOf(all: Token[], text: string): string[] {
+  return find(all, text).map(paintedScope);
+}
+
+/** Every scope on every token with this text. */
+function allScopesOn(all: Token[], text: string): string[] {
+  return find(all, text).flatMap((t) => t.scopes);
+}
+
+describe("P1 — field types in shape and entity bodies", () => {
+  const SHAPE = [
+    "shape Order {",
+    "  Total: Money",
+    "  Items: List<Item>",
+    "  Due: Option<Instant>",
+    "}",
+  ].join("\n");
+
+  it("scopes a primitive field type", () => {
+    expect(scopeOf(tokens(SHAPE), "Money")).toBe("support.type.primitive.trulic");
+  });
+
+  it("scopes a generic field type and its argument", () => {
+    const all = tokens(SHAPE);
+    expect(scopeOf(all, "List")).toBe("support.type.generic.trulic");
+    expect(scopeOf(all, "Item")).toBe("entity.name.type.custom.trulic");
+    expect(scopeOf(all, "Option")).toBe("support.type.generic.trulic");
+    expect(scopeOf(all, "Instant")).toBe("support.type.primitive.trulic");
+  });
+
+  it("scopes a field type in an entity body", () => {
+    const all = tokens(
+      ["entity Account(Id) {", "  Id: Uuid", "  Balance: Money", "  Tags: List<Label>", "}"].join(
+        "\n",
+      ),
+    );
+    expect(scopeOf(all, "Uuid")).toBe("support.type.primitive.trulic");
+    expect(scopeOf(all, "Money")).toBe("support.type.primitive.trulic");
+    expect(scopeOf(all, "List")).toBe("support.type.generic.trulic");
+    expect(scopeOf(all, "Label")).toBe("entity.name.type.custom.trulic");
+  });
+
+  it("keeps the field name a field, not a type", () => {
+    const all = tokens(SHAPE);
+    expect(allScopesOn(all, "Total:")).toContain("variable.other.field.trulic");
+  });
+});
+
+describe("P2 — variant names, field names and types in union and error bodies", () => {
+  const UNION = [
+    "union AuditEvent {",
+    "  Draft",
+    "  Cancelled(Reason: String)",
+    "  UserSeen(OrderId: String, @PII Email: String)",
+    "}",
+  ].join("\n");
+
+  it("scopes a bare variant as a variant", () => {
+    expect(scopeOf(tokens(UNION), "Draft")).toBe("variable.other.variant.trulic");
+  });
+
+  it("scopes a variant with a payload as a variant", () => {
+    const all = tokens(UNION);
+    expect(scopeOf(all, "Cancelled")).toBe("variable.other.variant.trulic");
+    expect(scopeOf(all, "UserSeen")).toBe("variable.other.variant.trulic");
+  });
+
+  it("scopes a payload field name as a field", () => {
+    const all = tokens(UNION);
+    expect(scopeOf(all, "Reason")).toBe("variable.other.field.trulic");
+    expect(scopeOf(all, "OrderId")).toBe("variable.other.field.trulic");
+    expect(scopeOf(all, "Email")).toBe("variable.other.field.trulic");
+  });
+
+  it("scopes a payload field type as a type", () => {
+    expect(scopesOf(tokens(UNION), "String")).toEqual([
+      "support.type.primitive.trulic",
+      "support.type.primitive.trulic",
+      "support.type.primitive.trulic",
+    ]);
+  });
+
+  it("applies the same split in an error body", () => {
+    const all = tokens(
+      [
+        "error OrderError {",
+        "  InvalidMoney",
+        "  InvalidPayment(Expected: Money, Received: List<Money>)",
+        "}",
+      ].join("\n"),
+    );
+    expect(scopeOf(all, "InvalidMoney")).toBe("variable.other.variant.trulic");
+    expect(scopeOf(all, "InvalidPayment")).toBe("variable.other.variant.trulic");
+    expect(scopeOf(all, "Expected")).toBe("variable.other.field.trulic");
+    expect(scopeOf(all, "Received")).toBe("variable.other.field.trulic");
+    expect(scopesOf(all, "Money")).toEqual([
+      "support.type.primitive.trulic",
+      "support.type.primitive.trulic",
+    ]);
+    expect(scopeOf(all, "List")).toBe("support.type.generic.trulic");
+  });
+});
+
+describe("P3 — a comparison never opens a generic type", () => {
+  // The repro is `src/Trulic.Compiler.Tests/Formatting/Snapshots/
+  // precedence-parens/comparison-inverse.input.trulic`: the predicate row eats
+  // the next verify header, because the generic rule ran from `Total <` to the
+  // next `>` in the file.
+  const REPRO = [
+    'pure F(o: Order): Order',
+    '  verify "a predicate row" {',
+    "    (o) is { Total < 50.00 }",
+    "  }",
+    '  verify "the next header" {',
+    "    (o) is { Total > 10.00 }",
+    "  }",
+    "{ return o; }",
+  ].join("\n");
+
+  it("opens no generic anywhere in the repro", () => {
+    const generic = tokens(REPRO).filter((t) =>
+      t.scopes.some((s) => s.startsWith("meta.type.generic")),
+    );
+    expect(generic.map((t) => t.text)).toEqual([]);
+  });
+
+  it("scopes the comparison operator as a comparison", () => {
+    expect(scopeOf(tokens(REPRO), "<")).toBe("keyword.operator.comparison.trulic");
+  });
+
+  it("keeps the following verify header a declaration keyword", () => {
+    expect(scopesOf(tokens(REPRO), "verify")).toEqual([
+      "keyword.declaration.verify.trulic",
+      "keyword.declaration.verify.trulic",
+    ]);
+  });
+
+  it("still opens a generic for a real type argument list", () => {
+    const all = tokens(
+      "pure F(a: List<Item>, b: Map<Sku, Integer>, c: Result<Integer, E>, d: Option<Option<T>>): Integer",
+    );
+    for (const container of ["List", "Map", "Result"]) {
+      expect(scopeOf(all, container)).toBe("support.type.generic.trulic");
+    }
+    expect(scopesOf(all, "Option")).toEqual([
+      "support.type.generic.trulic",
+      "support.type.generic.trulic",
+    ]);
+    expect(scopeOf(all, "Item")).toBe("entity.name.type.custom.trulic");
+    expect(scopeOf(all, "Sku")).toBe("support.type.primitive.trulic");
+    expect(scopesOf(all, "Integer")).toEqual([
+      "support.type.primitive.trulic",
+      "support.type.primitive.trulic",
+      "support.type.primitive.trulic",
+    ]);
+  });
+});
+
+describe("P4 — operators inside every body that holds an expression", () => {
+  it.each([
+    ["a top-level verify block", ['verify "row" {', "  (1) == 1", "}"]],
+    [
+      "an attached verify block",
+      ["pure F(): Integer", '  verify "row" {', "    (1) == 1", "  }", "{ return 1; }"],
+    ],
+    ["an example body", ["shape S {", "  example Draft {", "    Total: 1 == 1", "  }", "}"]],
+  ])("scopes `==` in %s", (_name, lines) => {
+    const all = tokens(lines.join("\n"));
+    expect(scopeOf(all, "==")).toBe("keyword.operator.comparison.trulic");
+  });
+
+  // The corpus holds no operator directly at a transitions or projection body
+  // level, because every row sits inside a nested block. A line-broken header
+  // puts one there, and the body rule must colour it like every sibling body.
+  it("scopes `=>` at a transitions body level", () => {
+    // A `transitions` block only exists inside a shape or an entity body, so
+    // the case must nest to reach the rule at all.
+    const all = tokens(
+      [
+        "entity Order(Id) {",
+        "  transitions on Status {",
+        "    Draft => Paid",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    expect(scopeOf(all, "=>")).toBe("keyword.operator.arrow.trulic");
+  });
+
+  it("scopes `:` at a projection body level", () => {
+    const all = tokens(
+      ["projection Dash handles OrderEvent {", "  CustomerId: 0", "}"].join("\n"),
+    );
+    expect(scopeOf(all, ":")).toBe("punctuation.separator.keyvalue.trulic");
+  });
+});
+
+describe("P5 — number literals the lexer accepts", () => {
+  it.each([
+    ["1_000", "constant.numeric.decimal.trulic"],
+    ["3.141_592", "constant.numeric.decimal.trulic"],
+    ["0xDEAD_BEEF", "constant.numeric.hex.trulic"],
+    ["007", "constant.numeric.decimal.trulic"],
+    [".5", "constant.numeric.decimal.trulic"],
+    ["50.00", "constant.numeric.decimal.trulic"],
+  ])("scopes %s as one numeric token", (literal, scope) => {
+    const all = tokens(`  return ${literal};`);
+    // One token, whole literal: a pattern that stops at the first `_` splits
+    // the literal in two and fails here.
+    expect(scopeOf(all, literal)).toBe(scope);
+  });
+
+  it("does not read a member path segment as a leading-dot decimal", () => {
+    // The lexer keeps `.` a Dot after an identifier, so `X.5` is a path, not
+    // the decimal `.5`.
+    const all = tokens("  return state with { X.5: 1 };");
+    const numeric = all.filter((t) => t.scopes.some((s) => s.startsWith("constant.numeric")));
+    expect(numeric.map((t) => t.text.trim())).toEqual(["1"]);
+  });
+});
+
+describe("P6 — words the language does not have", () => {
+  it.each(["from", "context", "traceId", "moment"])(
+    "gives the ordinary name %s no language scope",
+    (word) => {
+      const all = tokens(`pure F(${word}: String): String\n{ return ${word}; }`);
+      const painted = allScopesOn(all, word);
+      expect(painted.filter((s) => s.startsWith("keyword."))).toEqual([]);
+      expect(painted.filter((s) => s.startsWith("variable.language"))).toEqual([]);
+    },
+  );
+
+  it("gives the ordinary tag name Logging no capability scope", () => {
+    const all = tokens("  return Logging;");
+    expect(allScopesOn(all, "Logging")).not.toContain("variable.language.capability.trulic");
+  });
+
+  it.each(["Moment", "CauseId"])("keeps %s a capability", (name) => {
+    const all = tokens(`  using [${name}]`);
+    expect(allScopesOn(all, name)).toContain("variable.language.capability.trulic");
+  });
+
+  it("treats the verify row labels moment and causeId alike", () => {
+    // Both labels stay unscoped. `moment` used to carry a time-keyword scope
+    // that its sibling `causeId` never had, and neither is a lexer keyword.
+    const all = tokens(
+      ['verify "row" {', '  (moment: "2024-01-01T00:00:00Z", causeId: "abc") == 1', "}"].join(
+        "\n",
+      ),
+    );
+    const label = (name: string) => {
+      const token = all.find((t) => t.text.includes(name));
+      if (!token) throw new Error(`no token holds ${name}`);
+      return paintedScope(token);
+    };
+    expect(label("moment")).toBe("meta.verify.trulic");
+    expect(label("causeId")).toBe(label("moment"));
+  });
+});
+
+describe("P7 — the unary bang and the assignment equals", () => {
+  it("scopes a unary `!`", () => {
+    expect(scopeOf(tokens("  check !it;"), "!")).toBe("keyword.operator.logical.trulic");
+  });
+
+  it("scopes the `=` of a let binding", () => {
+    expect(scopeOf(tokens("  let x = 1;"), "=")).toBe("keyword.operator.assignment.trulic");
+  });
+
+  it("keeps `!=` one comparison operator", () => {
+    const all = tokens("  check a != b;");
+    expect(scopeOf(all, "!=")).toBe("keyword.operator.comparison.trulic");
+  });
+
+  it("keeps `==` and `=>` unchanged", () => {
+    expect(scopeOf(tokens("  check a == b;"), "==")).toBe("keyword.operator.comparison.trulic");
+    expect(scopeOf(tokens("  return xs.map(x => x);"), "=>")).toBe(
+      "keyword.operator.arrow.trulic",
+    );
+  });
+});
+
+describe("P8 — string escapes the lexer accepts", () => {
+  const VALID = String.raw`\n \t \r \0 \\ \x41 \u00E9`.split(" ");
+
+  it.each(VALID)("scopes %s as a valid escape", (escape) => {
+    const all = tokens(`  let s = "${escape}";`);
+    expect(scopeOf(all, escape)).toBe("constant.character.escape.trulic");
+  });
+
+  it("scopes an escaped quote as a valid escape", () => {
+    const all = tokens(String.raw`  let s = "a\"b";`);
+    expect(scopeOf(all, String.raw`\"`)).toBe("constant.character.escape.trulic");
+  });
+
+  it.each([String.raw`\q`, String.raw`\z`, String.raw`\1`])(
+    "scopes %s as an illegal escape",
+    (escape) => {
+      const all = tokens(`  let s = "${escape}";`);
+      expect(scopeOf(all, escape)).toBe("invalid.illegal.escape.trulic");
+    },
+  );
+
+  it("scopes a short hex escape as illegal, and its digits as string text", () => {
+    // `\x4` has one hex digit; the lexer needs two, so the escape is illegal.
+    const all = tokens(String.raw`  let s = "\x4";`);
+    expect(scopeOf(all, String.raw`\x`)).toBe("invalid.illegal.escape.trulic");
+  });
+});
+
+describe("P9 — an import alias", () => {
+  const all = () => tokens("import Finance.Common.Rates as R");
+
+  it("scopes the namespace path", () => {
+    expect(scopeOf(all(), "Finance.Common.Rates")).toBe("entity.name.namespace.trulic");
+  });
+
+  it("scopes `as` as a keyword", () => {
+    expect(allScopesOn(all(), "as").some((s) => s.startsWith("keyword."))).toBe(true);
+  });
+
+  it("scopes the alias as a namespace alias", () => {
+    expect(scopeOf(all(), "R")).toBe("entity.name.namespace.alias.trulic");
+  });
+});
+
+describe("P10 — a rounding clause broken across lines", () => {
+  it("scopes `rounded` and the mode when `to` is on the next line", () => {
+    const all = tokens(["  return a / b rounded HalfUp", "    to 2;"].join("\n"));
+    expect(scopeOf(all, "rounded")).toBe("keyword.operator.rounding.trulic");
+    expect(scopeOf(all, "HalfUp")).toBe("support.constant.rounding-mode.trulic");
+  });
+
+  it.each(["HalfUp", "HalfEven", "HalfDown", "Truncate", "Floor", "Ceiling", "Away"])(
+    "scopes the mode %s standing alone",
+    (mode) => {
+      const all = tokens(`    ${mode}`);
+      expect(scopeOf(all, mode)).toBe("support.constant.rounding-mode.trulic");
+    },
+  );
+});
+
+describe("P11 — built-in error names", () => {
+  it.each(["ExternFault", "DaylightSavingFault", "CalendarShiftFault"])(
+    "scopes %s as a built-in error type",
+    (name) => {
+      const all = tokens(`pure F(): Result<Integer, ${name}>`);
+      expect(scopeOf(all, name)).toBe("support.type.error.trulic");
+    },
+  );
+
+  it("leaves a user error name a custom type", () => {
+    const all = tokens("pure F(): Result<Integer, OrderError>");
+    expect(scopeOf(all, "OrderError")).toBe("entity.name.type.custom.trulic");
+  });
+});
+
+describe("P12 — a declaration keyword outside its structural rule", () => {
+  it.each([
+    ["shape", "shape Foo<T>"],
+    ["union", "union Status Draft, Submitted"],
+    ["trait", "trait Billable"],
+    ["error", "error OrderError"],
+    ["type", "type Money"],
+  ])("scopes `%s` when the declaration has no brace", (keyword, source) => {
+    const all = tokens(source);
+    expect(allScopesOn(all, keyword).some((s) => s.startsWith("storage.type"))).toBe(true);
+  });
+
+  it("scopes `module` and `import` when they are indented", () => {
+    const all = tokens(["  module Acme.Billing", "  import Acme.Rates"].join("\n"));
+    expect(allScopesOn(all, "module").some((s) => s.startsWith("keyword."))).toBe(true);
+    expect(allScopesOn(all, "import").some((s) => s.startsWith("keyword."))).toBe(true);
+  });
+
+  it("keeps the structural capture when the declaration is well formed", () => {
+    const all = tokens("shape Order {\n}");
+    expect(scopeOf(all, "shape")).toBe("storage.type.shape.trulic");
+    expect(scopeOf(all, "Order")).toBe("entity.name.struct.trulic");
+  });
+});

@@ -80,8 +80,22 @@ When the server DLL changes on disk, the extension detects it and automatically 
 |---|---|
 | Extension TypeScript | Save → esbuild rebuilds → `Ctrl+R` in dev window |
 | TextMate grammar | `Ctrl+R` in dev window (no build needed) |
+| TextMate grammar, to review the effect | `npm test`, read the corpus snapshot diff, then `npx vitest run -u` |
 | LSP server (.NET) | Save → `dotnet watch` rebuilds → auto-restart (with `dev.autoRestart`) |
 | Both sides | Save both → watchers rebuild → `Ctrl+R` in dev window |
+
+`npm run preview` writes one self-contained page to `out/preview.html`. It
+holds every `examples/*.trulic` module in colour, one colour per scope family,
+with a legend and a per-token tooltip that names the exact scope. Open it to
+judge how the grammar looks; the snapshots tell you what changed, and the page
+tells you whether the change reads well. The page is never committed — `out/`
+is git-ignored.
+
+The corpus snapshots live in `test/__snapshots__/corpus/`, one file per
+`examples/*.trulic` module. Each holds one line of source and one line of
+`"token"→scope`, so a grammar change shows as a readable diff. Read that diff
+before you regenerate: the diff is the record of what the change did to real
+source.
 
 ### Debugging the LSP server
 
@@ -102,6 +116,9 @@ Use the **Extension + LSP Debug** compound launch configuration to debug both th
 | `npm run compile` | Build with esbuild (single run) |
 | `npm run watch` | Build with esbuild in watch mode |
 | `npm run lint` | Type-check with tsc (no emit) |
+| `npm test` | Run the vitest suite, including the grammar corpus snapshot |
+| `npx vitest run -u` | Regenerate the corpus snapshots after a grammar change |
+| `npm run preview` | Render every `examples/*.trulic` module to `out/preview.html` |
 | `npm run package` | Minified build + `vsce package` for distribution |
 
 ### Packaging
