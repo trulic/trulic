@@ -3,9 +3,19 @@
 // variant or a verify row never appears, so a body rule that forgets an
 // include stays green there. Each case below pins the scope a theme paints on
 // one token, or pins that a token carries no such scope.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as textmate from "vscode-textmate";
+import { lexerKeywords } from "./compilerFacts";
 import { Token, loadTrulicGrammar, paintedScope, tokenizeWith } from "./tokenizer";
+
+/** The committed grammar, read as data rather than tokenized. */
+function grammarJson(): { repository: Record<string, Record<string, unknown>> } {
+  return JSON.parse(
+    readFileSync(join(process.cwd(), "syntaxes", "trulic.tmLanguage.json"), "utf-8"),
+  );
+}
 
 let grammar: textmate.IGrammar;
 
@@ -416,7 +426,16 @@ describe("P12 — a declaration keyword outside its structural rule", () => {
   });
 });
 
-describe("P13 — proof and conjecture headers and bodies", () => {
+// THE CONTRACT, which the `proofBlock` rule comment and the pull request state
+// in the same words: the rule scopes the header the formatter writes
+// (`DocBuilder.BuildQuantified`), plus three shapes — a break after the
+// bindings' `)` or after the `where` expression, a binding list that breaks
+// after a comma, and an incomplete header while typing. Every other layout
+// falls to `#keywords` and the LSP's semantic tokens.
+//
+// The groups below are that contract, one group per clause, and the declined
+// layouts are pinned too, so a decline cannot go stale in silence.
+describe("P13 — the proof and conjecture header contract", () => {
   const PROOF = [
     'proof "addition commutes" forall (a, b) {',
     "  it(a, b) == it(b, a)",
@@ -537,7 +556,7 @@ describe("P13 — proof and conjecture headers and bodies", () => {
   // The rule takes only a header the parser takes. A header it declines reaches
   // `#keywords`, which still colours the keyword. Every source below is a
   // program the parser rejects, so the structural scopes must stay away.
-  describe("a header the parser rejects takes no structural rule", () => {
+  describe("contract: every other layout falls to #keywords", () => {
     function declines(source: string): void {
       const all = tokens(source);
       expect(scopeOf(all, "proof")).toBe("keyword.declaration.trulic");
@@ -545,8 +564,9 @@ describe("P13 — proof and conjecture headers and bodies", () => {
     }
 
     it("declines a header with no label", () => {
-      // `samples/bad/proof-missing-label.trulic`: `ParseQuantifiedBlock` calls
-      // `Expect(TokenKind.StringLiteral)` right after the keyword.
+      // The formatter always writes a label, and
+      // `samples/bad/proof-missing-label.trulic` carries the diagnostic for a
+      // header without one.
       declines("pure Identity(n: Integer): Integer\n  proof forall (n) {\n    (n) == n\n  }\n{ return n; }");
     });
 
@@ -557,17 +577,15 @@ describe("P13 — proof and conjecture headers and bodies", () => {
     });
 
     it("declines a break between the keyword and the label", () => {
-      // This boundary is the strict one. `Expect` does not skip newlines, so a
-      // newline here is a parse error. The parser skips newlines at three other
-      // points inside the header, and the cases below cover those.
+      // The contract names three breaks, and this is not one of them. The
+      // formatter never writes it either.
       declines('proof\n  "label" forall (a) {\n  (a) == a\n}');
     });
   });
 
-  // `ParseQuantifiedBlock` calls `SkipNewlines()` after the bindings' `)`, after
-  // the `where` expression, and after the `{`. So a header may break at those
-  // three points, and every shape below is a program the parser accepts.
-  describe("a header the parser accepts over more than one line", () => {
+  // The first two of the contract's three extra shapes: a break after the
+  // bindings' `)`, and a break after the `where` expression.
+  describe("contract: a break after the bindings or after the `where`", () => {
     // The header scopes, the body opens on the right brace, and the block ends
     // on the right one. The declaration after it recovers, which is what a rule
     // that ran past the end would break.
@@ -641,7 +659,7 @@ describe("P13 — proof and conjecture headers and bodies", () => {
   // A header under the keys of someone who types it is incomplete on almost
   // every keystroke. The rule commits at the bindings' `)`, so it must give the
   // rest of the file back when the `{` never arrives.
-  describe("an incomplete header costs at most its own lines", () => {
+  describe("contract: an incomplete header while typing", () => {
     const INCOMPLETE = [
       'proof "incomplete" forall (a)',
       "",
@@ -679,10 +697,9 @@ describe("P13 — proof and conjecture headers and bodies", () => {
     });
   });
 
-  describe("header shapes the parser accepts beside the common one", () => {
+  describe("contract: the binding list, and what the header may hold", () => {
     it("scopes a binding list that breaks after a comma", () => {
-      // `ParseCommaSep` documents that "commas may have newlines around them",
-      // and `TryConsumeListComma` calls `SkipNewlines()` after the comma.
+      // The third extra shape the contract names.
       const all = tokens(['proof "p" forall (a,', "  b: Integer) {", "  (a, b) == a", "}"].join("\n"));
       expect(scopeOf(all, "proof")).toBe("keyword.declaration.proof.trulic");
       expect(scopesOf(all, "a")[0]).toBe("variable.parameter.trulic");
@@ -715,8 +732,7 @@ describe("P13 — proof and conjecture headers and bodies", () => {
     });
 
     it("scopes an upper-case binding name as a parameter", () => {
-      // `ParseForallBinding` takes any name through `IsAnyName`, so a binding
-      // may be upper case. It is still a binding, not a type.
+      // A binding may be upper case. It is still a binding, not a type.
       const all = tokens('proof "p" forall (X: Integer, Y) {\n  (X, Y) == X\n}');
       expect(scopesOf(all, "X")[0]).toBe("variable.parameter.trulic");
       expect(scopesOf(all, "Y")[0]).toBe("variable.parameter.trulic");
@@ -724,15 +740,80 @@ describe("P13 — proof and conjecture headers and bodies", () => {
     });
 
     it("declines an inline header, exactly as the `verify` rule does", () => {
-      // `SkipNewlines()` after the return type may consume nothing, so the
-      // parser takes a clause on the signature's own line. Both structural
-      // rules anchor to the line start, so both decline. This case pins the
-      // parity: it goes red if the `verify` rule ever learns the shape.
+      // The formatter writes a clause on its own line, so the contract does
+      // not claim this layout. Both structural rules anchor to the line start,
+      // so both decline. The case pins the parity with `verify`.
       const proofAll = tokens('pure F(x: Integer): Integer proof "p" forall (x) { (x) == x }\n{ return x; }');
       const verifyAll = tokens('pure F(x: Integer): Integer verify "v" { (1) == 1 }\n{ return x; }');
       expect(scopeOf(proofAll, "proof")).toBe("keyword.declaration.trulic");
       expect(scopeOf(verifyAll, "verify")).toBe("keyword.declaration.trulic");
     });
+  });
+
+  // Layouts outside the contract. Each case asserts what the rule does there,
+  // not a rosier version, so a later widening turns the case red and gets read.
+  describe("contract: a layout outside it, pinned", () => {
+    it("ends the header at a blank line before the `{`", () => {
+      const all = tokens(
+        ['proof "p" forall (x)', "", "{", "  (x) == x", "}", "pure After(): Integer", "{ return 1; }"].join("\n"),
+      );
+      // The header scopes. The body does not open, and nothing below is claimed.
+      expect(scopeOf(all, "proof")).toBe("keyword.declaration.proof.trulic");
+      expect(scopesOf(all, "{")[0]).not.toBe("punctuation.section.block.begin.trulic");
+      expect(scopeOf(all, "After")).toBe("entity.name.function.trulic");
+    });
+
+    it("ends the header at a blank line before the `where`", () => {
+      const all = tokens(
+        ['proof "p" forall (x)', "", "  where x >= 0 {", "  (x) == x", "}", "pure After(): Integer", "{ return 1; }"].join("\n"),
+      );
+      expect(scopeOf(all, "proof")).toBe("keyword.declaration.proof.trulic");
+      expect(scopesOf(all, "{")[0]).not.toBe("punctuation.section.block.begin.trulic");
+      expect(scopeOf(all, "After")).toBe("entity.name.function.trulic");
+    });
+
+    it("declines a block comment before the binding list", () => {
+      const all = tokens('proof "p" /* note */ forall (a) {\n  (a) == a\n}');
+      expect(scopeOf(all, "proof")).toBe("keyword.declaration.trulic");
+      expect(all.flatMap((t) => t.scopes).filter((s) => s.startsWith("meta.proof"))).toEqual([]);
+    });
+
+    it("gives a binding type that breaks over lines no type scope", () => {
+      // The colon owns the type up to the line end, so a generic argument on
+      // the next line reads as another binding.
+      const all = tokens('proof "p" forall (m: Map<String,\n  Integer>) {\n  (m) == m\n}');
+      expect(scopeOf(all, "Map")).toBe("support.type.generic.trulic");
+      expect(scopeOf(all, "Integer")).toBe("variable.parameter.trulic");
+    });
+  });
+
+  it("keeps a `{` inside a header comment or a binding list comment out of the scopes", () => {
+    const all = tokens('proof "p" forall (a, // use this\n  b: Integer) {\n  (a, b) == a\n}');
+    expect(scopeOf(all, "// use this")).toBe("comment.line.double-slash.trulic");
+    expect(scopeOf(all, "b")).toBe("variable.parameter.trulic");
+    expect(scopeOf(all, "Integer")).toBe("support.type.primitive.trulic");
+  });
+
+  it("keeps a `public extern` declaration out of an incomplete header", () => {
+    const all = tokens('proof "p" forall (a)\npublic extern After(x: Integer): Integer');
+    expect(scopeOf(all, "After")).toBe("entity.name.function.trulic");
+    expect(scopeOf(all, "public")).toBe("storage.modifier.trulic");
+  });
+
+  it("keeps an escaped quote inside one requirement string", () => {
+    const all = tokens('proof "p" fulfills("REQ-\\"1\\"") forall (a) {\n  (a) == a\n}');
+    expect(scopeOf(all, 'fulfills')).toBe("keyword.other.trulic");
+    expect(scopesOf(all, '"REQ-\\"1\\""')).toEqual(["string.quoted.double.requirement.trulic"]);
+  });
+
+  it("keeps every word of the recovery boundary a lexer keyword", () => {
+    // The boundary list is hand-written in the grammar. `Token.Keywords` is the
+    // other side of the comparison, so a word that leaves the lexer fails here.
+    const keywords = lexerKeywords();
+    const rule = grammarJson().repository.proofBlock.end as string;
+    const words = /\(\?:([a-z|]+)\)/.exec(rule)?.[1].split("|") ?? [];
+    expect(words.length).toBeGreaterThan(15);
+    expect(words.filter((w) => !keywords.has(w))).toEqual([]);
   });
 
   it("keeps a `{` inside a `where` string out of the block", () => {

@@ -526,7 +526,7 @@
       ]
     },
     "proofBlock": {
-      "comment": "`proof \"<label>\" [fulfills(\"<req>\", ...)] forall (<bindings>) [where <condition>] { <rows> }`. The label and the `forall` list are required, and `fulfills` takes a comma-separated list of strings, because `ParseQuantifiedBlock` and `ParseFulfillsClause` require exactly that. The begin match runs to the `(` of the binding list, which `ParseQuantifiedBlock` reads with no newline in it. Three sub-rules take the rest, because the parser skips newlines inside all three: `#forallBindingList` to the `)`, `#quantifiedCondition` over the `where` clause, and `#quantifiedBlockBody` from the `{`. The end gives the rest of the file back: it fires after the body's `}`, at a blank line, or at a line that opens a declaration. So an incomplete header under someone's keys costs its own lines alone. The rule anchors to the line start, so a clause on the signature's own line falls through to `#keywords`, exactly as the `verify` rule does.",
+      "comment": "The rule scopes the header the formatter writes (`DocBuilder.BuildQuantified`), plus three shapes: a break after the bindings' `)` or after the `where` expression, a binding list that breaks after a comma, and an incomplete header while typing. Every other layout falls to `#keywords` and the LSP's semantic tokens.",
       "name": "meta.proof.trulic",
       "begin": "(?m)^\\s*(proof)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?\\s+(forall)\\b\\s*\\(",
       "beginCaptures": {
@@ -547,21 +547,21 @@
           "name": "keyword.control.trulic"
         }
       },
-      "end": "(?<=\\})|(?=^[ \\t]*$)|(?=^[ \\t]*(?:pure|contextual|extern|shape|entity|union|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)",
+      "end": "(?<=\\})|(?=^[ \\t]*$)|(?=^[ \\t]*(?:public|pure|contextual|extern|shape|entity|union|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)",
       "patterns": [
         {
           "include": "#forallBindingList"
         },
         {
-          "include": "#quantifiedBlockBody"
+          "include": "#quantifiedCondition"
         },
         {
-          "include": "#quantifiedCondition"
+          "include": "#quantifiedBlockBody"
         }
       ]
     },
     "conjectureBlock": {
-      "comment": "The `proof` header shape, with the same parser sources. See `#proofBlock`.",
+      "comment": "The `proof` header shape and contract. See `#proofBlock`.",
       "name": "meta.conjecture.trulic",
       "begin": "(?m)^\\s*(conjecture)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?\\s+(forall)\\b\\s*\\(",
       "beginCaptures": {
@@ -582,21 +582,21 @@
           "name": "keyword.control.trulic"
         }
       },
-      "end": "(?<=\\})|(?=^[ \\t]*$)|(?=^[ \\t]*(?:pure|contextual|extern|shape|entity|union|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)",
+      "end": "(?<=\\})|(?=^[ \\t]*$)|(?=^[ \\t]*(?:public|pure|contextual|extern|shape|entity|union|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)",
       "patterns": [
         {
           "include": "#forallBindingList"
         },
         {
-          "include": "#quantifiedBlockBody"
+          "include": "#quantifiedCondition"
         },
         {
-          "include": "#quantifiedCondition"
+          "include": "#quantifiedBlockBody"
         }
       ]
     },
     "quantifiedBlockBody": {
-      "comment": "The braces of a proof or a conjecture body, and the rows between them. The rule opens on the first `{` after the bindings, so the enclosing rule scopes the header's `where` clause before it.",
+      "comment": "The braces of a proof or a conjecture body, and the rows between them. The rule opens on the first `{` after the bindings, so the enclosing rule scopes the `where` clause before it.",
       "begin": "\\{",
       "beginCaptures": {
         "0": {
@@ -616,7 +616,7 @@
       ]
     },
     "forallBindingList": {
-      "comment": "The `forall (...)` list, up to its `)`. `TryConsumeListComma` skips newlines around a comma, so the list may break over lines. `\\G` with the lookbehind enters this rule only at the `(` the begin match just read, and never again after the `)`.",
+      "comment": "The `forall (...)` list, up to its `)`. `\\G` with the lookbehind enters this rule only at the `(` the begin match just read, and never again after the `)`.",
       "begin": "(?<=\\()\\G",
       "end": "\\)",
       "patterns": [
@@ -626,8 +626,14 @@
       ]
     },
     "forallBindings": {
-      "comment": "A binding is a name, and a typed binding adds `: Type`. A type appears only after the colon, so the colon opens a rule that holds `#identTypes`. Every other name is a binding, upper case included: `ParseForallBinding` takes any name.",
+      "comment": "A binding is a name, and a typed binding adds `: Type`. A type appears only after the colon, so the colon opens the rule that holds `#identTypes`, and every other name is a binding.",
       "patterns": [
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
         {
           "begin": ":",
           "beginCaptures": {
@@ -653,7 +659,7 @@
       ]
     },
     "quantifiedCondition": {
-      "comment": "The `where` condition is an expression, so it takes the expression rules. A comment may also sit here, and the parser discards it, so `#comments` runs first and keeps a `{` inside one out of the body. `#identTypes` keeps `where Total < Limit` a comparison, because its generic rule needs a `>` later on the line. One `>` defeats it: in `where Total < Limit and Count > 3` the generic opens over `and`. `#quantifiedBlockBody` bounds the damage at the body's `{`; `grammarScopes.test.ts` pins that bound.",
+      "comment": "The `where` condition is an expression, so it takes the expression rules. `#identTypes` keeps `where Total < Limit` a comparison, but one `>` later on the line defeats that guard, and `grammarScopes.test.ts` pins the bound that keeps the damage on the header line.",
       "patterns": [
         {
           "include": "#docComments"
@@ -1596,7 +1602,7 @@
       "patterns": [
         {
           "name": "string.quoted.double.requirement.trulic",
-          "match": "\"[^\"]*\""
+          "match": "\"(?:[^\"\\\\]|\\\\.)*\""
         },
         {
           "name": "punctuation.separator.comma.trulic",
