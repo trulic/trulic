@@ -251,8 +251,8 @@ references, and a `TRULICNNNN` code beside a severity word. No claim stated in
 prose here is read at all, so a sentence that was never true is exactly as
 invisible as one that went stale — which is why the paragraphs above cite the
 badge and the derived blocks instead of restating them.
-`CitationIntegrityTests.EveryRuleIsStatedVerbatimInOnePlaceOnly` is skipped
-pending #829 and is the record of what would hold the rest.
+No gate holds the rest: #829 asked for a verbatim-duplication detector and was
+declined, because a threshold and a list of exclusions would both be arbitrary.
 
 ## Doc-Emitter Golden Tests
 

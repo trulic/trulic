@@ -204,12 +204,10 @@ characters, which is why the scan is over units.
      bucket for them will change text that is not wrong.
   5. An ORDER claim about a Trulic `String`. Only these move.
 
-  `CitationIntegrityTests.EveryRuleIsStatedVerbatimInOnePlaceOnly` finds
-  bucket 5 only where a surface repeats the sentence VERBATIM, and it is
-  skipped pending #829. A paraphrase — "carries concatenation and ordinal
-  ordering", "all comparison and search operations are ordinal", "the UTF-16
-  code unit, as before" — is invisible to it and to every pattern that can be
-  written (#813). That is the whole reason this recipe is recorded rather than
+  No gate finds bucket 5. #829 asked for a verbatim-duplication detector and
+  was declined. A paraphrase — "carries concatenation and ordinal ordering",
+  "all comparison and search operations are ordinal", "the UTF-16 code unit,
+  as before" — is invisible to every pattern that can be written (#813). That is the whole reason this recipe is recorded rather than
   left to a gate.
 - The order stays consistent with equality, which `TrulicMap` key identity
   depends on: the scan returns zero only after reading equal units to the end
