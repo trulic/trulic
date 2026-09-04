@@ -115,8 +115,14 @@ public readonly struct TrulicBytes : IEquatable<TrulicBytes>, IFormattable
             ? Option.Some(Content[(int)index])
             : Option.None<byte>();
 
-    /// <summary>Whether the value holds <paramref name="value"/>.</summary>
-    public bool Contains(byte value) => Content.IndexOf(value) >= 0;
+    /// <summary>
+    /// Whether the value holds <paramref name="value"/>. The parameter is a
+    /// Trulic <c>Integer</c> so a byte and a wider count both bind at the one
+    /// call the emitter writes; a number outside <c>[0, 255]</c> is in no byte
+    /// string, so the answer is false rather than a defect.
+    /// </summary>
+    public bool Contains(long value) =>
+        value >= 0 && value <= byte.MaxValue && Content.IndexOf((byte)value) >= 0;
 
     /// <summary>
     /// The first <paramref name="count"/> bytes. Total like the list

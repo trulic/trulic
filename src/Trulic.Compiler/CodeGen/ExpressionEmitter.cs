@@ -388,6 +388,30 @@ public static class ExpressionEmitter
         IReadOnlyDictionary<Analysis.TemporalMembers.Site, string>? unionsBySite) =>
         _temporalRejects = unionsBySite;
 
+    /// <summary>
+    /// The C# a member on a <c>Bytes</c> receiver lowers to, at the sites
+    /// <c>Analysis.BytesMembers</c> found them. A byte string's truncations
+    /// give a byte string back, and the collection lowering gives a list — so
+    /// the receiver's TYPE decides, and this emitter resolves no names. The
+    /// analysis tier answers, exactly as it does for a time member.
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<Analysis.BytesMembers.Site, string>? _bytesMembers;
+
+    /// <summary>Registers the map above. Null clears it.</summary>
+    public static void SetBytesMemberShapes(
+        IReadOnlyDictionary<Analysis.BytesMembers.Site, string>? shapesBySite) =>
+        _bytesMembers = shapesBySite;
+
+    /// <summary>The C# shape this node lowers to as a member on a byte string,
+    /// or null when it names none.</summary>
+    private static string? BytesShapeOf(AstNode node) =>
+        _bytesMembers is { } shapes
+        && shapes.TryGetValue(
+            new Analysis.BytesMembers.Site(node.Location, node.End), out var shape)
+            ? shape
+            : null;
+
     /// <summary>The error union this node's conversion rejects with, or null
     /// when it names no rejecting member.</summary>
     private static string? TemporalRejectsOf(AstNode node) =>
@@ -578,6 +602,7 @@ public static class ExpressionEmitter
         _emittingDomains = null;
         _calleeParamsFromBuild = null;
         _aliasBases = null;
+        _bytesMembers = null;
     }
 
     /// <summary>Test hook: true when both AST-holding registries are cleared.</summary>
@@ -1262,6 +1287,12 @@ public static class ExpressionEmitter
         // and emitted a C# member that does not exist — CS1061 on a program
         // analysis accepted (#729). An intrinsic that TAKES an argument is not
         // routed: parenless, it names no complete operation.
+        // A member on a `Bytes` receiver whose lowering the collection path
+        // would get wrong: `.reverse` gives a byte string back, and
+        // `TrulicList.From(…)` gives a list. Ordered before the general
+        // zero-argument route for that reason.
+        MemberAccessExpr bytesMember when BytesShapeOf(bytesMember) is { } bytesShape
+            => FormatTemporal(bytesShape, Emit(bytesMember.Object)),
         MemberAccessExpr ma when Analysis.IntrinsicMemberCalls.ZeroArgument(ma.MemberName)
             => EmitZeroArgumentIntrinsic(ma),
         MemberAccessExpr ma => $"{EmitReceiver(ma.Object)}.{ma.MemberName}",
@@ -2130,6 +2161,18 @@ public static class ExpressionEmitter
                 spelling.TypeName, EmitLiteral(spelling.Literal)) is { } literalValue)
         {
             return literalValue;
+        }
+
+        // A member on a `Bytes` receiver, from the table Analysis owns. Before
+        // the intrinsic dispatch below, which reads the emitted target's
+        // suffix and so cannot tell a byte string from a list.
+        if (call.Target is MemberAccessExpr bytesTarget
+            && BytesShapeOf(call) is { } bytesShape)
+        {
+            return FormatTemporal(
+                bytesShape,
+                Emit(bytesTarget.Object),
+                call.Arguments.Count == 1 ? Emit(call.Arguments[0]) : null);
         }
 
         // `at.in(zone)` — the one projection that takes a zone (#795,

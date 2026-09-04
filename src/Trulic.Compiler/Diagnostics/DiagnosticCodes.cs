@@ -1491,6 +1491,26 @@ public static class DiagnosticCodes
     /// </summary>
     public const string UndefinedScalarArithmetic = "TRULIC2117";
 
+    /// <summary>
+    /// An intrinsic member written on a <c>Bytes</c> receiver that a byte
+    /// string does not carry.
+    /// <para>
+    /// <see cref="Analysis.BytesMembers"/> owns the table, and the refusal is
+    /// derived from it: the reserved vocabulary minus the members a byte
+    /// string carries minus the projections the language gives every value. A
+    /// byte string is a binary VALUE, so it answers <c>length</c>,
+    /// <c>get</c>, <c>contains</c>, <c>take</c>, <c>drop</c> and
+    /// <c>reverse</c>, and nothing that treats it as a sequence to work
+    /// through.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable. A knob would leave the author a
+    /// host error naming a C# type the source never spells — CS1929 for
+    /// <c>.map</c>, and CS0029 for a <c>.take</c> that compiled into a list.
+    /// </para>
+    /// </summary>
+    public const string BytesMemberReceiver = "TRULIC2118";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

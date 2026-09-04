@@ -133,7 +133,7 @@ public class StdlibEncodingErrorPayloadTests
         var bytes = System.Text.Encoding.ASCII.GetBytes(text);
         // The public facade of a non-Result extern wraps the value in
         // Result<string, ExternFault>; unwrap it before comparing.
-        var encodeResult = toBase64.Invoke(null, [bytes])!;
+        var encodeResult = toBase64.Invoke(null, [Trulic.Runtime.TrulicBytes.From(bytes)])!;
         Assert.False(IsError(encodeResult));
         Assert.Equal(encoded,
             (string)encodeResult.GetType().GetProperty("Value")!.GetValue(encodeResult)!);

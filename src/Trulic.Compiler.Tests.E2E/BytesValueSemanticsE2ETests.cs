@@ -184,7 +184,7 @@ public sealed class BytesValueSemanticsE2ETests
         Assert.Equal(TrulicBytes.FromHex("ff7f"), Call(functions, "Tail", value));
         Assert.Equal(TrulicBytes.FromHex("7fff00"), Call(functions, "Flip", value));
         Assert.Equal(TrulicBytes.FromHex("7fff00"), Call(functions, "FlipParenless", value));
-        Assert.Equal(3, Call(functions, "Size", value));
+        Assert.Equal(3L, Call(functions, "Size", value));
         Assert.Equal(true, Call(functions, "Holds", value, (byte)0xFF));
         Assert.Equal(Option.Some<byte>(0xFF), Call(functions, "At", value, 1L));
     }
@@ -264,6 +264,50 @@ public sealed class BytesValueSemanticsE2ETests
         Assert.Equal(
             "0000000000000000000000000000000000000000000000000000000000000000",
             twin.Expected);
+    }
+
+    /// <summary>
+    /// The differential twin of the row above: an expectation whose LENGTH the
+    /// alias check refuses. The lift into the alias throws while the row builds
+    /// its expected value, so the row reports Unverified — it never compares.
+    /// Unverified is honest here (the row states no digest, so there is nothing
+    /// to compare), and it is a weaker report than Failed: a vector typed with
+    /// the wrong number of bytes reads as "could not run" rather than "wrong".
+    /// </summary>
+    [Fact]
+    public void AVerifyRowWhoseVectorIsNotADigest_ReportsUnverified()
+    {
+        var entries = CompileManifest([
+            ("""
+            module App.ShortDigests
+
+            type Sha256Digest: Bytes
+              check value.length == 32
+                rejects InvalidSha256Digest("a SHA-256 digest is 32 bytes")
+            """, false),
+            ("""
+            extern module Lib.ShortHashing impl "Hashing.impl.cs"
+
+            import App.ShortDigests
+
+            public extern Hash(data: Bytes): Sha256Digest
+              verify "a four-byte vector is not a digest" {
+                (Bytes.Empty) == Bytes.FromHex("deadbeef")
+              }
+            """, true),
+        ], """
+            using System.Security.Cryptography;
+            using Trulic.Runtime;
+            namespace Lib.ShortHashing;
+            public static partial class ShortHashingFunctions
+            {
+                private static partial App.ShortDigests.Sha256Digest Hash__Impl(TrulicBytes data) =>
+                    TrulicBytes.From(SHA256.HashData(data.AsSpan()));
+            }
+            """);
+
+        var row = Run(Assert.Single(entries));
+        Assert.Equal(VerifyOutcome.Unverified, row.Outcome);
     }
 
     /// <summary>

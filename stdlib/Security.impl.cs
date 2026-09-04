@@ -12,22 +12,23 @@
 
 using System;
 using System.Security.Cryptography;
+using Standard.Digests;
 using Trulic.Runtime;
 
 namespace Standard.Security;
 
 public static partial class SecurityFunctions
 {
-    private static partial TrulicBytes Sha256__Impl(TrulicBytes data) =>
+    private static partial Sha256Digest Sha256__Impl(TrulicBytes data) =>
         TrulicBytes.From(SHA256.HashData(data.AsSpan()));
 
-    private static partial TrulicBytes Sha512__Impl(TrulicBytes data) =>
+    private static partial Sha512Digest Sha512__Impl(TrulicBytes data) =>
         TrulicBytes.From(SHA512.HashData(data.AsSpan()));
 
-    private static partial TrulicBytes HmacSha256__Impl(TrulicBytes key, TrulicBytes data) =>
+    private static partial HmacSha256Tag HmacSha256__Impl(TrulicBytes key, TrulicBytes data) =>
         TrulicBytes.From(HMACSHA256.HashData(key.AsSpan(), data.AsSpan()));
 
-    private static partial TrulicBytes HmacSha512__Impl(TrulicBytes key, TrulicBytes data) =>
+    private static partial HmacSha512Tag HmacSha512__Impl(TrulicBytes key, TrulicBytes data) =>
         TrulicBytes.From(HMACSHA512.HashData(key.AsSpan(), data.AsSpan()));
 
     // The parameter floors (salt length, iteration minimum) are enforced by
@@ -68,10 +69,10 @@ public static partial class SecurityFunctions
         return crc ^ 0xFFFFFFFFu;
     }
 
-    private static partial TrulicBytes Md5__Impl(TrulicBytes data) =>
+    private static partial Md5Digest Md5__Impl(TrulicBytes data) =>
         TrulicBytes.From(MD5.HashData(data.AsSpan()));
 
-    private static partial TrulicBytes Sha1__Impl(TrulicBytes data) =>
+    private static partial Sha1Digest Sha1__Impl(TrulicBytes data) =>
         TrulicBytes.From(SHA1.HashData(data.AsSpan()));
 
     private static HashAlgorithmName HashName(HashAlgorithm algorithm) => algorithm switch

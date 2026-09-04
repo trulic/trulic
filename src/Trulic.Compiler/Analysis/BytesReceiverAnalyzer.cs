@@ -1,0 +1,56 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// Refuses an intrinsic member a <c>Bytes</c> receiver does not carry
+/// (<c>TRULIC2118</c>).
+///
+/// <para>A byte string is a small binary VALUE — a digest, a key, a salt, a
+/// signature. It is not a sequence a rule maps, folds, sorts or extends, so
+/// <c>map</c>, <c>fold</c>, <c>add</c>, <c>head</c> and the rest name no
+/// operation on one. <see cref="BytesMembers"/> owns the members it DOES
+/// carry, and this rule reads the refusal off that table.</para>
+///
+/// <para>Without the rule the member reaches the host, and what arrives there
+/// is not one answer: <c>.map</c> is CS1929, <c>.take</c> COMPILED into a
+/// <c>TrulicList&lt;byte&gt;</c> that no <c>Bytes</c> slot accepts (CS0029),
+/// and each one names a C# type the source never spells — on a program
+/// <c>compile check</c> accepted.</para>
+///
+/// <para>Positive determination on the RECEIVER. A receiver the binder cannot
+/// resolve to <c>Bytes</c> yields no site and no diagnostic, because over-fire
+/// is the expensive failure for a hard error. An alias over <c>Bytes</c>
+/// resolves to <c>Bytes</c>, so a domain digest answers the same as the raw
+/// value.</para>
+/// </summary>
+public static class BytesReceiverAnalyzer
+{
+    public static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+    {
+        if (module is null) throw new System.ArgumentNullException(nameof(module));
+        if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
+
+        var diagnostics = new List<Diagnostic>();
+        var analysis = ModuleAnalysis.Build(module, allModules);
+        foreach (var entry in BytesMembers.Collect(module, analysis))
+        {
+            if (entry.Value.Member is not null) continue;
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.BytesMemberReceiver,
+                $"'{entry.Value.Name}' is not a member of 'Bytes'. A byte string is a binary "
+                + "value, not a sequence to work through; it carries "
+                + $"{Members()}.",
+                DiagnosticSeverity.Error,
+                entry.Key.Location));
+        }
+        return diagnostics;
+    }
+
+    private static string Members() =>
+        string.Join(", ", BytesMembers.Names.OrderBy(n => n, System.StringComparer.Ordinal));
+}
