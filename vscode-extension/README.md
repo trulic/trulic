@@ -97,6 +97,13 @@ The corpus snapshots live in `test/__snapshots__/corpus/`, one file per
 before you regenerate: the diff is the record of what the change did to real
 source.
 
+A structural rule scopes the shape the formatter writes, and names any further
+layout it takes in its own comment. A TextMate rule matches inside one line, so
+it cannot follow the parser through every newline and comment the parser skips.
+The LSP's semantic tokens colour the keywords, types, identifiers and strings on
+any layout, so a rule that declines a layout costs the title, requirement,
+parameter and `meta` scopes alone.
+
 ### Debugging the LSP server
 
 Use the **Extension + LSP Debug** compound launch configuration to debug both the TypeScript client and the .NET server simultaneously. The "Attach to LSP Server" config attaches to the running `trulic` process via CoreCLR.
