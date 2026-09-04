@@ -8,8 +8,6 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// End-to-end tests exercising the full compiler pipeline:
 /// source -> Lexer.Tokenize -> TrulicParser.Parse -> SemanticAnalyzer.Analyze -> CSharpEmitter.Emit
-///
-/// Tests marked Skip require parser support for advanced syntax landing in later milestones.
 /// </summary>
 public class EndToEndTests
 {
