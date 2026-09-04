@@ -2432,7 +2432,7 @@
         },
         {
           "name": "TopMedia",
-          "docs": "The top `n` media keys by impressions, best first.\n\n`sort` is ascending and its key here is a String, which cannot be negated\ninto a descending order — which is why `reverse` exists rather than a\ndescending flag. `take` is total, so a request for more than there are\nyields everything rather than a defect.",
+          "docs": "The top `n` media keys by impressions, best first.\n\n`sort` is ascending, and `reverse` exists because there is no descending\nflag — a negated key would only work for a numeric one. The key here is\n`TotalFor`, an Integer. Text order enters through `keys` alone, which is\nascending by code point (§3.1.2) and is what makes a tie between two media\ndeterministic rather than arbitrary. `take` is total, so a request for more\nthan there are yields everything rather than a defect.",
           "kind": "pure",
           "returns": "List<String>",
           "params": [

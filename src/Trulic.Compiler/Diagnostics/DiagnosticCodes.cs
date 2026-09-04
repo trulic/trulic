@@ -761,7 +761,8 @@ public static class DiagnosticCodes
     /// duplicate that can never match (#377). The equality rules are decided
     /// and value-based: Decimal equality is scale-insignificant (#373 —
     /// <c>1.0</c> and <c>1.00</c> are the <em>same</em> pattern) and String
-    /// comparison is ordinal (#375). The emitted constant patterns would also
+    /// equality is ordinal (#375) — the same answer code-point order gives,
+    /// since the two units agree on equality (ADR-0032). The emitted constant patterns would also
     /// collide in the host compiler (Roslyn rejects the second as unreachable,
     /// CS8510), so the duplicate is refused at analysis with a located error
     /// (the #404 fail-closed pattern) rather than shipped as uncompilable C#.
@@ -1466,7 +1467,7 @@ public static class DiagnosticCodes
     /// <see cref="Trulic.Compiler.Analysis.Binding.ExpressionTypes.ClassifyScalarArithmetic"/>
     /// owns the table. The numeric scalars carry <c>+</c>, <c>-</c>, <c>*</c>,
     /// <c>/</c> and ordering, across widths. A <c>String</c> carries <c>+</c>
-    /// with another <c>String</c> and ordinal ordering (§3.1.2), and nothing
+    /// with another <c>String</c> and code-point ordering (§3.1.2), and nothing
     /// else. Every other governed name — <c>Boolean</c>, <c>Bytes</c>,
     /// <c>DayOfWeek</c>, <c>Uuid</c>, <c>Zone</c> — carries equality alone,
     /// which <see cref="MismatchedScalarEquality"/> governs. The rest is refused

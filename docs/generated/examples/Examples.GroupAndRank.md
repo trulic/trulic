@@ -119,10 +119,12 @@ sharing one key order.
 
 The top `n` media keys by impressions, best first.
 
-`sort` is ascending and its key here is a String, which cannot be negated
-into a descending order — which is why `reverse` exists rather than a
-descending flag. `take` is total, so a request for more than there are
-yields everything rather than a defect.
+`sort` is ascending, and `reverse` exists because there is no descending
+flag — a negated key would only work for a numeric one. The key here is
+`TotalFor`, an Integer. Text order enters through `keys` alone, which is
+ascending by code point (§3.1.2) and is what makes a tie between two media
+deterministic rather than arbitrary. `take` is total, so a request for more
+than there are yields everything rather than a defect.
 
 **Verified behaviors:**
 
