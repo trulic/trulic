@@ -17,14 +17,23 @@ public class StdlibVectorsTests
 {
     private static readonly string StdlibDir = Path.Combine(AppContext.BaseDirectory, "stdlib");
 
+    /// <summary>
+    /// Runs the WHOLE stdlib and keeps the named module's vectors in view. The
+    /// stdlib is one library: `Standard.Security` returns the fixed-length
+    /// aliases `Standard.Digests` declares, and an extern module may declare
+    /// no alias of its own (ADR-0001).
+    /// </summary>
     private static VerifyRun RunModule(string trulicName)
     {
-        var path = Path.Combine(StdlibDir, trulicName);
+        _ = trulicName;
+        var paths = Directory.GetFiles(StdlibDir, "*.trulic")
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToArray();
         // Use a per-module cacheRoot in temp to avoid writing into the output dir.
         var cacheRoot = Path.Combine(Path.GetTempPath(), "trulic-stdvec-" + Guid.NewGuid().ToString("N"));
         try
         {
-            return VerifyRunner.RunFiles(new[] { path }, cacheRoot: cacheRoot);
+            return VerifyRunner.RunFiles(paths, cacheRoot: cacheRoot);
         }
         finally
         {

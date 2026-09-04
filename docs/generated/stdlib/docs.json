@@ -2,6 +2,94 @@
   "version": "0.14",
   "modules": [
     {
+      "name": "Standard.Digests",
+      "isExtern": false,
+      "rationale": "A digest, a tag and a key are byte strings of a FIXED length, and the\nlength is what a caller checks by hand today. Each alias states it once,\nso a hash function's return type carries the guarantee and the check\nruns at the boundary rather than in every rule downstream.\n\nRETURN types only. A parameter stays Bytes: an input is whatever the\ncaller has, and Standard.Security already rejects a weak salt through\nSecurityError rather than through a type. The module is not extern,\nbecause an extern module may hold only extern declarations, error types\nand unions (ADR-0001); Standard.Security imports these.",
+      "imports": [],
+      "tags": [],
+      "types": [
+        {
+          "name": "Sha256Digest",
+          "docs": "A SHA-256 hash: 32 bytes.",
+          "baseType": "Bytes",
+          "checks": [
+            {
+              "anchor": "#/types/Sha256Digest/check/0",
+              "condition": "value.length == 32",
+              "rejects": "InvalidSha256Digest(\"A SHA-256 digest is 32 bytes\")"
+            }
+          ]
+        },
+        {
+          "name": "Sha512Digest",
+          "docs": "A SHA-512 hash: 64 bytes.",
+          "baseType": "Bytes",
+          "checks": [
+            {
+              "anchor": "#/types/Sha512Digest/check/0",
+              "condition": "value.length == 64",
+              "rejects": "InvalidSha512Digest(\"A SHA-512 digest is 64 bytes\")"
+            }
+          ]
+        },
+        {
+          "name": "HmacSha256Tag",
+          "docs": "An HMAC-SHA256 authentication tag: 32 bytes.",
+          "baseType": "Bytes",
+          "checks": [
+            {
+              "anchor": "#/types/HmacSha256Tag/check/0",
+              "condition": "value.length == 32",
+              "rejects": "InvalidHmacSha256Tag(\"An HMAC-SHA256 tag is 32 bytes\")"
+            }
+          ]
+        },
+        {
+          "name": "HmacSha512Tag",
+          "docs": "An HMAC-SHA512 authentication tag: 64 bytes.",
+          "baseType": "Bytes",
+          "checks": [
+            {
+              "anchor": "#/types/HmacSha512Tag/check/0",
+              "condition": "value.length == 64",
+              "rejects": "InvalidHmacSha512Tag(\"An HMAC-SHA512 tag is 64 bytes\")"
+            }
+          ]
+        },
+        {
+          "name": "Md5Digest",
+          "docs": "An MD5 hash: 16 bytes. MD5 is broken; the alias exists for legacy\ninteroperability, exactly as Standard.Security.Md5 does.",
+          "baseType": "Bytes",
+          "checks": [
+            {
+              "anchor": "#/types/Md5Digest/check/0",
+              "condition": "value.length == 16",
+              "rejects": "InvalidMd5Digest(\"An MD5 digest is 16 bytes\")"
+            }
+          ]
+        },
+        {
+          "name": "Sha1Digest",
+          "docs": "A SHA-1 hash: 20 bytes. SHA-1 is broken; the alias exists for legacy\ninteroperability, exactly as Standard.Security.Sha1 does.",
+          "baseType": "Bytes",
+          "checks": [
+            {
+              "anchor": "#/types/Sha1Digest/check/0",
+              "condition": "value.length == 20",
+              "rejects": "InvalidSha1Digest(\"A SHA-1 digest is 20 bytes\")"
+            }
+          ]
+        }
+      ],
+      "traits": [],
+      "unions": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [],
+      "projections": []
+    },
+    {
       "name": "Standard.Encoding",
       "isExtern": true,
       "implPaths": [
@@ -399,8 +487,12 @@
       "implPaths": [
         "Security.impl.cs"
       ],
-      "rationale": "Security operations require deterministic, pure implementations for\ndata integrity, password handling, and legacy system interoperability.\nAll randomness (salts, nonces) must be provided by the caller to\nmaintain purity and testability. Each extern is bound to a pure-BCL\nimplementation in Security.impl.cs and purity-checked at verify time\n(ADR-0005). Every public extern carries known-answer `verify` vectors\n(NIST/FIPS/RFC) that execute against the bundled implementation.",
-      "imports": [],
+      "rationale": "Security operations require deterministic, pure implementations for\ndata integrity, password handling, and legacy system interoperability.\nAll randomness (salts, nonces) must be provided by the caller to\nmaintain purity and testability. Each extern is bound to a pure-BCL\nimplementation in Security.impl.cs and purity-checked at verify time\n(ADR-0005). Every public extern carries known-answer `verify` vectors\n(NIST/FIPS/RFC) that execute against the bundled implementation.\nA hash and a tag have a FIXED length, so each one returns the alias\nStandard.Digests states it in; inputs stay Bytes.",
+      "imports": [
+        {
+          "module": "Standard.Digests"
+        }
+      ],
       "tags": [],
       "types": [],
       "traits": [],
@@ -478,7 +570,7 @@
           "docs": "Computes SHA-256 hash of the input data.\nUsed for data integrity, checksums, and PII masking.",
           "kind": "extern",
           "visibility": "public",
-          "returns": "Bytes",
+          "returns": "Sha256Digest",
           "params": [
             {
               "name": "data",
@@ -518,7 +610,7 @@
           "docs": "Computes SHA-512 hash of the input data.\nUsed for enhanced security requirements.",
           "kind": "extern",
           "visibility": "public",
-          "returns": "Bytes",
+          "returns": "Sha512Digest",
           "params": [
             {
               "name": "data",
@@ -558,7 +650,7 @@
           "docs": "Computes HMAC-SHA256 using the provided key and data.\nUsed for message authentication and API key generation.",
           "kind": "extern",
           "visibility": "public",
-          "returns": "Bytes",
+          "returns": "HmacSha256Tag",
           "params": [
             {
               "name": "key",
@@ -594,7 +686,7 @@
           "docs": "Computes HMAC-SHA512 using the provided key and data.\nUsed for enhanced message authentication.",
           "kind": "extern",
           "visibility": "public",
-          "returns": "Bytes",
+          "returns": "HmacSha512Tag",
           "params": [
             {
               "name": "key",
@@ -925,7 +1017,7 @@
           "docs": "Computes MD5 hash (INSECURE - legacy systems only).\nDO NOT use for new systems. Retained only for legacy integration.",
           "kind": "extern",
           "visibility": "public",
-          "returns": "Bytes",
+          "returns": "Md5Digest",
           "params": [
             {
               "name": "data",
@@ -965,7 +1057,7 @@
           "docs": "Computes SHA-1 hash (INSECURE - legacy systems only).\nDO NOT use for new systems. Retained only for legacy integration.",
           "kind": "extern",
           "visibility": "public",
-          "returns": "Bytes",
+          "returns": "Sha1Digest",
           "params": [
             {
               "name": "data",
@@ -1004,7 +1096,50 @@
       "projections": []
     }
   ],
-  "referenceIndex": [],
+  "referenceIndex": [
+    {
+      "module": "Standard.Digests",
+      "name": "HmacSha256Tag",
+      "referencedBy": [
+        "Standard.Security"
+      ]
+    },
+    {
+      "module": "Standard.Digests",
+      "name": "HmacSha512Tag",
+      "referencedBy": [
+        "Standard.Security"
+      ]
+    },
+    {
+      "module": "Standard.Digests",
+      "name": "Md5Digest",
+      "referencedBy": [
+        "Standard.Security"
+      ]
+    },
+    {
+      "module": "Standard.Digests",
+      "name": "Sha1Digest",
+      "referencedBy": [
+        "Standard.Security"
+      ]
+    },
+    {
+      "module": "Standard.Digests",
+      "name": "Sha256Digest",
+      "referencedBy": [
+        "Standard.Security"
+      ]
+    },
+    {
+      "module": "Standard.Digests",
+      "name": "Sha512Digest",
+      "referencedBy": [
+        "Standard.Security"
+      ]
+    }
+  ],
   "requirements": [],
   "tagGovernance": []
 }

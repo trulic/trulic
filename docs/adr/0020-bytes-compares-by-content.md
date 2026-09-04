@@ -5,7 +5,15 @@ date: 2026-08-13
 
 # `Bytes` compares by content, and the emitted type carries the rule
 
-`Bytes` lowers to `byte[]`, whose host equality is REFERENCE identity. Every
+> The representation this decision reasons over is superseded by
+> [ADR-0032](0032-bytes-is-an-immutable-value-type.md): `Bytes` lowers to
+> `Trulic.Runtime.TrulicBytes`, an immutable value type that answers equality,
+> hashing and rendering itself. The decision below stands — value equality
+> lives in the emitted type — and every sentence about `byte[]` describes the
+> representation at the time of writing.
+
+At the time of this decision `Bytes` lowered to `byte[]`, whose host equality
+is REFERENCE identity. Every
 emitted composite compared its members with the host's default comparer, so the
 hole reached a shape field, an entity's identity field, a union variant's
 payload, a constrained alias wrapper, and the runtime `List` / `Map` / `Option`

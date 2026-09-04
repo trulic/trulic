@@ -41,7 +41,8 @@ To distinguish them, give the domain a field that says how.
 - **An emitted record carries the rule.** A Trulic type may lower to a host
   reference type. Its emitted record applies declared equality to the fields
   its own equality selects. An entity selects its identity fields. ADR-0020
-  applies this to `Bytes`, whose host type is `byte[]`. A comparison reaching
+  applies this to `Bytes`, whose host type is `Trulic.Runtime.TrulicBytes`
+  (ADR-0032). A comparison reaching
   no record routes through the same runtime helper, so it answers alike.
 - **Physical instance is a host concern.** A host may key a cache or a registry
   by object identity. It does that in host code, at the boundary. The

@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`Bytes` is an immutable value type ([ADR-0032](docs/adr/0032-bytes-is-an-immutable-value-type.md)).**
+  `Bytes` lowered to a bare `byte[]`, so a host array reached the domain by
+  reference: a write to it after construction changed a shape's `Equals` and
+  `GetHashCode`, a `with` clone shared it, and a function returning its
+  parameter handed the caller its own array back. It now lowers to
+  `Trulic.Runtime.TrulicBytes`, which copies every array that crosses in and
+  hands back only read-only views (`AsSpan()`, `Memory`) or fresh copies
+  (`ToArray()`). There is no conversion to or from `byte[]`, and no runtime
+  length cap — bound one with an alias `check`. **Breaking:** a host
+  constructing a generated type passes `TrulicBytes.From(array)`, and an
+  extern implementation takes and returns `TrulicBytes`.
+- **An extern implementation can no longer mutate its input.** The purity gate
+  bans ambient reads, `unsafe` and mutable statics, and never checked argument
+  mutation: `data[0] = 0`, `Array.Reverse(data)` and `Array.Clear(…)` all
+  passed with zero diagnostics. The value type closes both directions, so each
+  of those bodies is now a compile error.
+- **`Standard.Security` returns fixed-length aliases.** `Sha256`, `Sha512`,
+  `HmacSha256`, `HmacSha512`, `Md5` and `Sha1` return the aliases the new
+  `Standard.Digests` module declares, each with one `check` on the byte count.
+  Parameters stay `Bytes`.
+
+### Added
+
+- **`TRULIC2118` refuses an intrinsic a `Bytes` receiver does not carry.** A
+  byte string answers `length`, `get`, `contains`, `take`, `drop` and
+  `reverse`, and the three truncations give a `Bytes` back. `map`, `fold`,
+  `add`, `head` and the rest are refused; `.reverse` and `.take` previously
+  lowered to `TrulicList.From(…)` and reached Roslyn as CS0029 on a program
+  `compile check` accepted.
+
 ### Fixed
 
 - **A field of refined-alias type carries its `check` into the solver

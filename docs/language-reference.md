@@ -600,7 +600,7 @@ Example C# mapping:
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
 | `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.length` counts code points; all comparison is ordinal (§3.1.2). **Cannot be null.** |
-| `Bytes`     | `byte[]`               | Immutable binary data (the array is never mutated after construction). Equality is by CONTENT at every position, inside a declared type or as a bare operand of `==` (§3.7.5). No literal spelling — `0xDEADBEEF` is a hexadecimal *integer* (§3.1.1). |
+| `Bytes`     | `Trulic.Runtime.TrulicBytes` | A small binary VALUE — a digest, a key, a salt, a signature, a token. Immutable by construction: the host array is copied once at the boundary, and every read gives a read-only view or a fresh copy (§10.1). Equality is by CONTENT at every position, inside a declared type or as a bare operand of `==` (§3.7.5); there is no ordering (TRULIC2117). No length cap — bound one with an alias `check` when the domain needs it. One literal spelling: a list of byte values in a `Bytes` slot, `[0x00, 0xff]`. `0xDEADBEEF` on its own is a hexadecimal *integer* (§3.1.1). |
 | `Date`      | `DateOnly`             | A calendar day. No time, and no zone.              |
 | `Time`      | `TimeOnly`             | A time of day. No date, and no zone.               |
 | `Instant`   | `DateTimeOffset` (UTC) | One point on the universal timeline. A host value must carry its own offset — see the acceptance rule below. |
@@ -1978,7 +1978,8 @@ Convention matching is **case-sensitive and exact**: only `Id` and `{EntityName}
 
 Most types have a **declared equality**. It is structural for shapes, identity
 for entities, value-based for `Decimal` (§3.1.3). It is ordinal for `String`
-(§3.1.2), content-based for `Bytes`, underlying-value for constrained aliases.
+(§3.1.2), content-based for `Bytes` (§10.1), underlying-value for constrained
+aliases.
 A trait declares none, and a trait-typed operand does not compile (TRULIC2079,
 below).
 Composition follows one recursion rule: **a composite compares each field or
@@ -2879,7 +2880,7 @@ The compiler emits the wrapper as a `public static partial class` with a renamed
 
 **Clauses and body.** Extern functions have no Trulic body and cannot carry `rejects`, `using`, or `emits` clauses in source. Instead, every extern has an **implicit rejection**:
 
-- A bare-return extern like `Sha256(data: Bytes): Bytes` has the effective contract `Result<Bytes, ExternFault>`.
+- A bare-return extern like `Sha256(data: Bytes): Sha256Digest` has the effective contract `Result<Sha256Digest, ExternFault>`.
 - A `Result<T, E>` extern keeps `E`, but `E` implicitly gains the variant `Unexpected(Extern: String, ExceptionType: String, Detail: String)`.
 
 `ExternFault` is a built-in error union, available everywhere without an import, with the single variant `Unexpected(Extern: String, ExceptionType: String, Detail: String)`. Callers must handle or propagate that implicit rejection exactly like any other `rejects` flow, and exhaustiveness analysis includes the injected `Unexpected` variant. Externs *may* carry `verify` and `conjecture` blocks (executable test vectors against the bundled implementation), but not `proof`: the SMT encoder cannot see through the host body, so a `proof` clause on an extern is rejected with `TRULIC2043`. `pure` and `contextual` functions always require a body.
@@ -2896,7 +2897,7 @@ The `Result<T,E>` return form is **extern-only**: the host implementation is wha
 A `public extern` with no `verify` vectors warns with **`TRULIC3014`** (escalatable to an error via `trulic.json`); bare, library-internal externs are exempt — the obligation applies to the exported surface. `Bytes` test-vector literals use the total compile-time constructors `Bytes.Empty`, `Bytes.FromHex("…")` (hex validated at compile time, `TRULIC2042` on bad input), and `Bytes.FromString("…")` (UTF-8):
 
 ```trulic ignore
-public extern Sha256(data: Bytes): Bytes
+public extern Sha256(data: Bytes): Sha256Digest
   verify "NIST known-answer vectors" {
     (Bytes.Empty)             == Bytes.FromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
     (Bytes.FromString("abc")) == Bytes.FromHex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
@@ -5167,9 +5168,63 @@ non-configurable policy:
 
 Trulic provides specific modules to handle complex domain logic safely.
 
-## 10.1 Bytes Primitive
+## 10.1 The `Bytes` primitive
 
-Immutable binary type with hex literal syntax (`0xDEADBEEF`). Methods: `.Length`, `.Slice(start, length)`, `.Concat(other)`.
+`Bytes` holds a small binary VALUE: a digest, a key, a salt, a signature, a
+token. It is not a stream and not a file buffer. A rule reads such a value,
+compares it, and passes it on; it does not work through it element by element.
+
+**Immutable by construction.** A host array that builds a `Bytes` is COPIED at
+the boundary, so a caller that keeps the array and writes to it later cannot
+change the value, its equality, or its hash. Every read gives back a read-only
+view or a fresh copy, so no consumer gets a writable view of a value. An
+`extern` implementation therefore takes and returns the value type and never a
+`byte[]` (§4.1), which closes argument mutation — a hole the purity gate does
+not check.
+[ADR-0031](adr/0032-bytes-is-an-immutable-value-type.md) records the decision.
+
+**Equality is by content**, at every depth and in every position (§3.7.5).
+There is no ordering: `<` and friends over two `Bytes` are refused as
+**TRULIC2117**.
+
+**There is no length cap.** A domain that needs one states it as an alias, and
+the check runs at the boundary:
+
+```trulic ignore
+type Sha256Digest: Bytes
+  check value.length == 32
+    rejects InvalidSha256Digest("a SHA-256 digest is 32 bytes")
+```
+
+**Three total constructors**, each taking one literal and validated at compile
+time: `Bytes.Empty`, `Bytes.FromHex("…")` (**TRULIC2042** on a bad literal) and
+`Bytes.FromString("…")` (UTF-8). Runtime or partial decoding is
+`Standard.Encoding.FromHex`, which returns a `Result`.
+
+**One literal spelling.** A list of byte values in a `Bytes` slot builds one:
+`[0x00, 0xff]`. There is no hexadecimal `Bytes` literal — `0xDEADBEEF` on its
+own is an `Integer` (§3.1.1).
+
+**The members a `Bytes` carries.** `.length` gives the byte count; `.get(i)`
+gives an `Option<Byte>`; `.contains(b)` answers membership; `.take(n)`,
+`.drop(n)` and `.reverse()` each give a `Bytes` back and are total — a count at
+or below zero and a count past the length both give an answer rather than a
+defect. Every other intrinsic (`map`, `filter`, `sort`, `fold`, `reduce`,
+`any`, `all`, `add`, `set`, `head`, `firstOrNone`, `keys`, `values`, the string
+and time members) is refused on a `Bytes` receiver as **TRULIC2118**: a byte
+string is a value, not a sequence to work through.
+
+```trulic ignore
+pure Prefix(digest: Bytes): Bytes {
+  return digest.take(4);
+}
+```
+
+**The host boundary.** `TrulicBytes` gives a host `AsSpan()`, a
+`Memory` (`ReadOnlyMemory<byte>`) for an asynchronous API, and `ToArray()` for
+a caller that needs its own array. It declares no conversion to or from
+`byte[]`: a conversion out would hand back a writable view, and one in would
+make an aliasing construction implicit.
 
 ## 10.2 Standard.Security Module
 
@@ -5186,6 +5241,13 @@ Functions are organized conceptually but accessed directly under Security:
 **Legacy functions**: `Security.Md5`, `Security.Sha1` (INSECURE, legacy only)
 
 **Types**: `HashAlgorithm` union (SHA256, SHA512)
+
+**Return types**: a hash and a tag have a fixed length, so each function returns
+the alias `Standard.Digests` states it in — `Sha256Digest`, `Sha512Digest`,
+`HmacSha256Tag`, `HmacSha512Tag`, `Md5Digest`, `Sha1Digest`. Each alias carries
+one `check` on the byte count, so a wrong-length value cannot be built. Inputs
+stay `Bytes`: an input is whatever the caller has, and the derivation functions
+already reject a weak salt through `SecurityError`.
 
 ```trulic ignore
 pure CheckIntegrity(data: Bytes, expected: Bytes): Boolean {

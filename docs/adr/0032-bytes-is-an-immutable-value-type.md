@@ -1,0 +1,115 @@
+---
+status: accepted
+date: 2026-09-04
+supersedes: 0020
+---
+
+# `Bytes` is an immutable value type
+
+[ADR-0020](0020-bytes-compares-by-content.md) made `Bytes` compare by content
+and left the representation alone: `Bytes` lowered to a bare `byte[]`. That
+statement is superseded. Content equality on a mutable array is a half-value —
+the value answers correctly and then changes underneath the answer.
+
+A host array reached the domain by REFERENCE. A shape built from one held the
+caller's array, so a write to that array after construction changed the shape's
+`Equals` and its `GetHashCode`. A `with` clone shared the array with its
+original. `pure Same(d: Bytes): Bytes { return d; }` handed the caller its own
+array back. An alias wrapper, a `TrulicList`, an `Option` and the boundary
+parser each held the same reference.
+
+The purity gate did not close it. TRULIC3011 bans ambient reads, `unsafe` and
+mutable statics; it never asked whether an implementation writes through its
+own parameter. Three extern bodies — `data[0] = 0; return data;`,
+`Array.Reverse(data)` and `Array.Clear(data, 0, data.Length)` — passed the gate
+with zero diagnostics.
+
+The representation also gave `Bytes` the wrong members. `.reverse` and `.take`
+on a `Bytes` receiver passed analysis and lowered to `TrulicList.From(…)`,
+which no `Bytes` slot accepts. The program reached Roslyn as CS0029 with
+`compile check` clean, which breaks the guarantee in `README.md` that accepted
+source compiles.
+
+## Decision
+
+**`Bytes` lowers to `Trulic.Runtime.TrulicBytes`, a readonly struct over an
+`ImmutableArray<byte>`.** `default(TrulicBytes)` is the empty value, the shape
+`TrulicList` already uses for its backing store.
+
+**The type closes aliasing in both directions.** Every host array that crosses
+in is copied — `From(byte[])` and `From(ReadOnlySpan<byte>)` — so no caller
+keeps a handle on a value. Every read hands back a read-only view or a fresh
+copy, so no consumer receives a writable one. The type declares no conversion
+to or from `byte[]`: a conversion out would defeat the second half, and one in
+would make an aliasing construction implicit. The one no-copy path is private,
+and its callers (`FromHex`, `FromUtf8`) allocate the array they wrap.
+
+**An extern implementation takes and returns the value type.** Never a
+`byte[]`, and never a span. The copy happens inside `TrulicBytes.From` when an
+implementation builds its result, and a BCL primitive reads its input through
+`data.AsSpan()`. This is what closes the purity gate's blind spot: an
+implementation has no writable view to write through, and the three bodies
+above no longer compile. `MemoryMarshal` and `Unsafe` are already on
+`Purity/BannedSymbols.txt`, so the reinterpretation route is closed too.
+
+**The host ABI is `AsSpan()` + `Memory` + `ToArray()`.** `AsSpan()` allocates
+nothing and grants no write; `Memory` (`ReadOnlyMemory<byte>`) serves an
+asynchronous host API, which cannot hold a `ReadOnlySpan<byte>`; `ToArray()`
+gives a caller that needs its own array a copy it owns.
+
+**There is NO runtime length cap.** A cap would be a number the language
+invented, wrong for every domain that did not choose it, and it would turn a
+legal value into a defect at a boundary no rule named. A domain that needs a
+bound states it where the rest of its rules live — an alias `check` on
+`value.length`, which rejects into the domain's own error. The boundary parser
+reports `InvalidLength` only where such a check exists.
+
+**The value carries the members a value has.** `length`, `get`, `contains`,
+`take`, `drop` and `reverse` lower through the type, and the three truncations
+give a `Bytes` back. Every other intrinsic on a `Bytes` receiver is refused as
+TRULIC2118. `Analysis.BytesMembers` owns that table and the refusal is derived
+from it, so a name added to the intrinsic vocabulary is refused on a byte
+string with no edit.
+
+## Consequences
+
+This changes the behaviour of programs that compile today, and the ABI of every
+host that holds a generated type.
+
+- A host constructing a generated record passes a `TrulicBytes`, not a
+  `byte[]`. `TrulicBytes.From(array)` is the one step to add.
+- An extern implementation's signature changes. A `byte[]` parameter no longer
+  binds to the generated partial declaration, which is a compile error naming
+  both halves rather than a silent behaviour change.
+- A value built from a host array no longer tracks that array. A host that
+  relied on writing through it after construction now sees the value it built.
+- `.take`, `.drop` and `.reverse` on a `Bytes` receiver compile and give a
+  `Bytes`. The other intrinsics stop compiling and start reporting TRULIC2118.
+- `Standard.Security` returns the fixed-length aliases `Standard.Digests`
+  declares, so a caller holding a hash holds a type that states its length.
+
+`TrulicEquality` and `InvariantFormat` lose their `byte[]` branches: the value
+answers equality, hashing and rendering itself, so the seams hold no per-type
+rule. ADR-0020's decision stands — value equality lives in the emitted type —
+and only its statement about the representation is superseded.
+
+## Enforcement
+
+`DeclaredEqualityGateTests` still asks the emitted program whether two equal
+values compare equal, and it needs no change: the name it reflects is the same.
+
+The immutability claim is a round-trip, because no signature can state it.
+`BytesValueSemanticsE2ETests` builds a shape field, a `with` clone and a
+returning function from a host array, mutates that array afterwards, and
+asserts the value, its `Equals` and its `GetHashCode` are unchanged.
+`TrulicBytesTests` pins the same property on the type, plus the absence of any
+array conversion and of any ordering, by reading the type's own members.
+
+`PurityGateTests.AnImplTakingAWritableArray_DoesNotCompile` and
+`AMutatingImplBody_DoesNotCompile` pin the exact host error each of the three
+mutating bodies now produces, so the closure is a red test rather than a claim.
+
+`BytesReceiverGridTests` crosses the WHOLE intrinsic vocabulary against a
+`Bytes` receiver, deriving its axis from `IntrinsicMemberCalls.All`. A name
+added to the vocabulary joins the grid with no edit: it either carries a
+lowering or is refused.

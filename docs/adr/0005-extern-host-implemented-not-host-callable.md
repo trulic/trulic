@@ -36,9 +36,14 @@ library author writes the matching partial body:
 ```csharp
 public static partial class SecurityFunctions
 {
-    public static partial byte[] Sha256(byte[] data) => SHA256.HashData(data);
+    public static partial TrulicBytes Sha256(TrulicBytes data) =>
+        TrulicBytes.From(SHA256.HashData(data.AsSpan()));
 }
 ```
+
+An implementation takes and returns the VALUE type, never a `byte[]`
+(ADR-0032). That is what closes the argument-mutation gap the purity gate does
+not check: an implementation holds no writable view of its input.
 
 The C# compiler enforces the match — an unimplemented partial is a compile
 error, so a missing body cannot ship silently. The `impl` path is resolved
@@ -109,9 +114,11 @@ There is no in-source suppression. The designed escape for genuine impurity is a
 ## Residual gaps (accepted for v1)
 
 - Mutating the *contents* of a `static readonly` reference (e.g. a
-  `static readonly byte[]`) is not flagged — escape/mutation analysis is
-  disproportionate, and constant lookup tables (crypto S-boxes) are the common
-  legitimate shape the `readonly` allowance exists to permit.
+  `static readonly byte[]` lookup table) is not flagged — escape/mutation
+  analysis is disproportionate, and constant lookup tables (crypto S-boxes) are
+  the common legitimate shape the `readonly` allowance exists to permit.
+  Mutating an ARGUMENT is a separate gap, and it is closed by the type rather
+  than by the gate (ADR-0032): a domain value grants no write.
 - Third-party assembly trust is unreachable rather than verified — closed by the
   reference set today, it becomes a live concern only when the blessed-dependency
   path lands.

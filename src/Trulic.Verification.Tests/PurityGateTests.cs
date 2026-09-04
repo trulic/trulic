@@ -33,7 +33,15 @@ public class PurityGateTests : IDisposable
     private void Write(string fileName, string content) =>
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 
-    /// <summary>Writes a single-extern module bound to a body and runs verify.</summary>
+    /// <summary>
+    /// Writes a single-extern module bound to a body and runs verify.
+    /// <para>
+    /// The body keeps the host's own vocabulary — it takes a <c>byte[]</c> and
+    /// returns one — and a one-line partial lifts it into the value type the
+    /// extern boundary now carries. The gate reads the WHOLE impl file, so a
+    /// body in a helper is checked exactly as one in the partial is.
+    /// </para>
+    /// </summary>
     private VerifyRun RunWithImpl(string returnType, string body, string usings = "")
     {
         Write("M.trulic", """
@@ -42,13 +50,24 @@ public class PurityGateTests : IDisposable
             public extern Run(data: Bytes): RETURN
             """.Replace("RETURN", returnType));
 
+        var (implType, bodyType, lift) = returnType switch
+        {
+            "Bytes" => ("TrulicBytes", "byte[]", "TrulicBytes.From(Body(data.ToArray()))"),
+            "Integer" => ("int", "int", "Body(data.ToArray())"),
+            "String" => ("string", "string", "Body(data.ToArray())"),
+            _ => (returnType, returnType, "Body(data.ToArray())"),
+        };
+
         Write("M.impl.cs", $$"""
+            using Trulic.Runtime;
             {{usings}}
             namespace Test.Ext;
 
             public static partial class ExtFunctions
             {
-                private static partial {{returnType switch { "Bytes" => "byte[]", "Integer" => "int", "String" => "string", _ => returnType }}} Run__Impl(byte[] data)
+                private static partial {{implType}} Run__Impl(TrulicBytes data) => {{lift}};
+
+                private static {{bodyType}} Body(byte[] data)
                 {
                     {{body}}
                 }
@@ -91,11 +110,93 @@ public class PurityGateTests : IDisposable
             public static partial class ExtFunctions
             {
                 private static readonly int[] Table = { 1, 2, 3 };
-                private static partial int Run__Impl(byte[] data) => Table[data.Length % 3];
+                private static partial int Run__Impl(TrulicBytes data) => Table[data.Length % 3];
             }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
+        Assert.Equal(0, CountPurity(run));
+    }
+
+    // =========================================================================
+    // The boundary type — an impl cannot take or hold a writable array
+    // =========================================================================
+
+    /// <summary>
+    /// The purity gate bans ambient reads, <c>unsafe</c> and mutable statics.
+    /// It never checked ARGUMENT MUTATION, so an impl that wrote through its
+    /// parameter passed with zero diagnostics. The TYPE closes that half: a
+    /// <c>Bytes</c> parameter is a <c>TrulicBytes</c>, so an impl written
+    /// against a <c>byte[]</c> no longer binds to the declaration at all.
+    /// </summary>
+    [Fact]
+    public void AnImplTakingAWritableArray_DoesNotCompile()
+    {
+        Write("M.trulic", """
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Run(data: Bytes): Bytes
+            """);
+        Write("M.impl.cs", """
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial byte[] Run__Impl(byte[] data) => data;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var failures = run.Diagnostics.Where(d => d.Code == "TRULIC0001").ToList();
+        Assert.Equal(2, failures.Count);
+        Assert.Contains(failures, d => d.Message.Contains(
+            "Partial method 'ExtFunctions.Run__Impl(TrulicBytes)' must have an implementation part",
+            StringComparison.Ordinal));
+        Assert.Contains(failures, d => d.Message.Contains(
+            "No defining declaration found for implementing declaration of partial method "
+            + "'ExtFunctions.Run__Impl(byte[])'",
+            StringComparison.Ordinal));
+        Assert.Equal(0, CountPurity(run));
+    }
+
+    /// <summary>
+    /// The three mutating bodies an audit wrote against the old boundary, each
+    /// of which passed the gate with zero diagnostics. None of them is
+    /// representable now: the value grants no write.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "data[0] = 0; return data;",
+        "Property or indexer 'TrulicBytes.this[long]' cannot be assigned to -- it is read only")]
+    [InlineData(
+        "System.Array.Reverse(data); return data;",
+        "Argument 1: cannot convert from 'Trulic.Runtime.TrulicBytes' to 'System.Array'")]
+    [InlineData(
+        "System.Array.Clear(data, 0, data.Length); return data;",
+        "Argument 1: cannot convert from 'Trulic.Runtime.TrulicBytes' to 'System.Array'")]
+    public void AMutatingImplBody_DoesNotCompile(string body, string expectedError)
+    {
+        Write("M.trulic", """
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Run(data: Bytes): Bytes
+            """);
+        Write("M.impl.cs", $$"""
+            using Trulic.Runtime;
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial TrulicBytes Run__Impl(TrulicBytes data)
+                {
+                    {{body}}
+                }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var failure = Assert.Single(run.Diagnostics, d => d.Code == "TRULIC0001");
+        Assert.EndsWith(expectedError, failure.Message, StringComparison.Ordinal);
         Assert.Equal(0, CountPurity(run));
     }
 
@@ -171,7 +272,7 @@ public class PurityGateTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial byte[] Run__Impl(byte[] data) => F.ReadAllBytes("x");
+                private static partial TrulicBytes Run__Impl(TrulicBytes data) => TrulicBytes.From(F.ReadAllBytes("x"));
             }
             """);
 
@@ -231,7 +332,7 @@ public class PurityGateTests : IDisposable
             public static partial class ExtFunctions
             {
                 private static int Counter { get; set; }
-                private static partial int Run__Impl(byte[] data) { Counter = data.Length; return Counter; }
+                private static partial int Run__Impl(TrulicBytes data) { Counter = data.Length; return Counter; }
             }
             """);
 
@@ -257,7 +358,7 @@ public class PurityGateTests : IDisposable
             {
                 private static int Expr => 7;
                 private static int GetOnly { get; } = 9;
-                private static partial int Run__Impl(byte[] data) => Expr + GetOnly + data.Length;
+                private static partial int Run__Impl(TrulicBytes data) => Expr + GetOnly + data.Length;
             }
             """);
 
@@ -281,7 +382,7 @@ public class PurityGateTests : IDisposable
             public static partial class ExtFunctions
             {
                 private static event EventHandler Evt { add { } remove { } }
-                private static partial int Run__Impl(byte[] data) { Evt += (_, _) => { }; return data.Length; }
+                private static partial int Run__Impl(TrulicBytes data) { Evt += (_, _) => { }; return data.Length; }
             }
             """);
 
@@ -304,7 +405,7 @@ public class PurityGateTests : IDisposable
             public static partial class ExtFunctions
             {
                 private static event EventHandler? Changed;
-                private static partial int Run__Impl(byte[] data) { Changed?.Invoke(null, EventArgs.Empty); return data.Length; }
+                private static partial int Run__Impl(TrulicBytes data) { Changed?.Invoke(null, EventArgs.Empty); return data.Length; }
             }
             """);
 
@@ -326,7 +427,7 @@ public class PurityGateTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static unsafe partial int Run__Impl(byte[] data) { return data.Length; }
+                private static unsafe partial int Run__Impl(TrulicBytes data) { return data.Length; }
             }
             """);
 
@@ -348,7 +449,7 @@ public class PurityGateTests : IDisposable
             public static partial class ExtFunctions
             {
                 private static int _counter;
-                private static partial int Run__Impl(byte[] data) { _counter++; return _counter; }
+                private static partial int Run__Impl(TrulicBytes data) { _counter++; return _counter; }
             }
             """);
 
@@ -369,7 +470,7 @@ public class PurityGateTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial int Run__Impl(byte[] data)
+                private static partial int Run__Impl(TrulicBytes data)
                 {
                     unsafe { fixed (byte* p = data) { return *p; } }
                 }
@@ -394,7 +495,7 @@ public class PurityGateTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial byte[] Run__Impl(byte[] data)
+                private static partial TrulicBytes Run__Impl(TrulicBytes data)
                 {
                     System.Console.WriteLine("a");
                     var n = System.DateTime.Now;
@@ -509,7 +610,7 @@ public class PurityGateTests : IDisposable
         // An absolute path that *does* point inside the source tree still binds
         // to a machine-local checkout location; it must be rejected too.
         File.WriteAllText(Path.Combine(_tempDir, "Inside.impl.cs"),
-            "namespace Test.Ext; public static partial class ExtFunctions { private static partial byte[] Run__Impl(byte[] data) => data; }");
+            "using Trulic.Runtime; namespace Test.Ext; public static partial class ExtFunctions { private static partial TrulicBytes Run__Impl(TrulicBytes data) => data; }");
         var absInside = Path.Combine(_tempDir, "Inside.impl.cs").Replace("\\", "/");
 
         Write("M.trulic", $"""
@@ -531,7 +632,7 @@ public class PurityGateTests : IDisposable
         // target escapes, and File.ReadAllText would otherwise follow the link.
         var outside = Path.Combine(Path.GetTempPath(), "outside-" + Guid.NewGuid().ToString("N") + ".cs");
         File.WriteAllText(outside,
-            "namespace Test.Ext; public static partial class ExtFunctions { private static partial byte[] Run__Impl(byte[] data) => data; }");
+            "using Trulic.Runtime; namespace Test.Ext; public static partial class ExtFunctions { private static partial TrulicBytes Run__Impl(TrulicBytes data) => data; }");
         var link = Path.Combine(_tempDir, "Linked.impl.cs");
         try
         {
