@@ -82,6 +82,11 @@ stateDiagram-v2
   - `(Order.Draft, 0.10)` == 18.00
   - `(Order.Draft, 0.00)` == 20.00
 
+**Proofs:**
+
+- **no discount leaves the total unchanged** _[verified]_ — `forall (order)`
+  - `(order, 0.0)` == order.Total
+
 ### `contextual IsOverdue(order: Order): Boolean`
 
 **Uses capabilities:** `Moment`

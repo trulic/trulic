@@ -74,6 +74,9 @@ pure AmountDue(order: Order, discount: Decimal): Money
     (Order.Draft, 0.10) == 18.00
     (Order.Draft, 0.00) == 20.00
   }
+  proof "no discount leaves the total unchanged" forall (order) {
+    (order, 0.0) == order.Total
+  }
 {
   return order.Total * (1.0 - discount);
 }
@@ -90,7 +93,7 @@ contextual IsOverdue(order: Order): Boolean
 }
 ```
 
-Every block runs. `trulic compile verify` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `forbidden` path is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. `proof` and `conjecture` blocks add SMT-checked and sampled tiers on top; see the [usage guide](docs/usage-guide.md#7a-beyond-verify-proof-and-conjecture).
+Every block runs. `trulic compile verify` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `forbidden` path is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. The `proof` on `AmountDue` is not run: the SMT solver discharges it for every `Order`, where the two rows above it check two. When to reach for `proof`, or its sampled sibling `conjecture`, is in the [usage guide](docs/usage-guide.md#7a-beyond-verify-proof-and-conjecture).
 
 The module is [`examples/Orders.trulic`](examples/Orders.trulic), quoted here verbatim, and `ReadmeExampleTests` holds the two equal. The documentation Trulic renders from it is [`docs/generated/examples/Commerce.Orders.md`](docs/generated/examples/Commerce.Orders.md), with the state diagram in [`Commerce.Orders.Order.mmd`](docs/generated/examples/Commerce.Orders.Order.mmd). The same test compiles and runs the host program below and compares its output with the lines quoted under it.
 
@@ -212,7 +215,7 @@ dotnet run --project src/Trulic.Cli -c Release --no-build -- compile verify --in
 
 ## How Trulic is built
 
-Trulic is written with AI coding agents, directed and reviewed by one maintainer, with adversarial review rounds run by other agents. Nothing merges on the strength of who wrote it. Every change passes the same gates in CI:
+Trulic is built with AI coding agents under human direction and review, including adversarial review rounds run by other agents. Nothing merges on the strength of who wrote it. Every change passes the same gates in CI:
 
 - Unit, end-to-end, language server, and CLI test suites, with a crash-dump gate so an aborted test host cannot read as a pass.
 - Every example, standard library module, and documentation snippet is parsed, analysed, emitted to C#, and compiled by Roslyn.

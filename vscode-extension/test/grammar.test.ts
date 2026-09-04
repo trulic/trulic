@@ -3,71 +3,21 @@
 // language allows them — shape fields, parameter lists, return types, and
 // union/error variant fields. A grammar context that forgets to include
 // #annotations regresses here instead of shipping silently (#117).
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import * as oniguruma from "vscode-oniguruma";
 import * as textmate from "vscode-textmate";
-
-// Resolved from the package root (vitest's cwd) rather than __dirname so the
-// test works under both CJS and ESM execution models.
-const GRAMMAR_PATH = join(process.cwd(), "syntaxes", "trulic.tmLanguage.json");
-const WASM_PATH = join(
-  process.cwd(),
-  "node_modules",
-  "vscode-oniguruma",
-  "release",
-  "onig.wasm",
-);
+import { Token, loadTrulicGrammar, tokenizeWith } from "./tokenizer";
 
 const TAG_SCOPE = "entity.name.tag.trulic";
-
-interface Token {
-  text: string;
-  scopes: string[];
-}
 
 let grammar: textmate.IGrammar;
 
 beforeAll(async () => {
-  const wasmBin = readFileSync(WASM_PATH);
-  // Slice to the Buffer's exact byte range: a Node Buffer can be a view into a
-  // larger pooled ArrayBuffer, and loadWASM needs only these bytes.
-  const wasmBytes = wasmBin.buffer.slice(
-    wasmBin.byteOffset,
-    wasmBin.byteOffset + wasmBin.byteLength,
-  ) as ArrayBuffer;
-  const onigLib = oniguruma.loadWASM(wasmBytes).then(() => ({
-    createOnigScanner: (patterns: string[]) => new oniguruma.OnigScanner(patterns),
-    createOnigString: (s: string) => new oniguruma.OnigString(s),
-  }));
-
-  const registry = new textmate.Registry({
-    onigLib,
-    loadGrammar: async (scopeName) => {
-      if (scopeName === "source.trulic") {
-        return textmate.parseRawGrammar(readFileSync(GRAMMAR_PATH, "utf-8"), GRAMMAR_PATH);
-      }
-      return null;
-    },
-  });
-
-  const loaded = await registry.loadGrammar("source.trulic");
-  if (!loaded) throw new Error("failed to load the trulic grammar");
-  grammar = loaded;
+  grammar = await loadTrulicGrammar();
 });
 
 /** Tokenize lines, threading the rule stack so multi-line contexts work. */
 function tokenize(source: string): Token[][] {
-  let ruleStack = textmate.INITIAL;
-  return source.split("\n").map((line) => {
-    const result = grammar.tokenizeLine(line, ruleStack);
-    ruleStack = result.ruleStack;
-    return result.tokens.map((t) => ({
-      text: line.substring(t.startIndex, t.endIndex),
-      scopes: t.scopes,
-    }));
-  });
+  return tokenizeWith(grammar, source);
 }
 
 /** The texts of all tokens (across all lines) carrying the tag-name scope. */

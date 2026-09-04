@@ -2862,6 +2862,29 @@
                 }
               ]
             }
+          ],
+          "proofs": [
+            {
+              "name": "no discount leaves the total unchanged",
+              "status": "verified",
+              "bindings": [
+                {
+                  "name": "order"
+                }
+              ],
+              "assertions": [
+                {
+                  "inputs": [
+                    "order",
+                    "0.0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "order.Total"
+                  }
+                }
+              ]
+            }
           ]
         },
         {

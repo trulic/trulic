@@ -7,8 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A field of refined-alias type carries its `check` into the solver
+  (#946).** `order.Total` over `Total: Money` with `type Money: Decimal
+  check value >= 0.0` ranged over the whole base sort, so a true claim over
+  it reported `Failed` with a negative total no `Order` can hold, and the
+  verdict was cached. `SmtExprEncoder` now asserts every clause along the
+  field's alias chain against the projection as a domain axiom, the seam a
+  timeline field's host range already travels through, and the proof tier,
+  match exhaustiveness, check satisfiability and rejection producibility all
+  pass the resolver. `FieldAliasCheckAssumptionTests` pins the fix, an alias
+  chain, and a control over a plain `Decimal` field.
+
 ### Changed
 
+- **The README example carries a `proof`, and the docs say when to write
+  one.** `AmountDue` in `examples/Orders.trulic` states that a zero discount
+  leaves the total unchanged, and the SMT tier discharges it for every
+  `Order`; the README block, `ReadmeExampleTests` and
+  `docs/generated/examples/Commerce.Orders.md` follow the file. The usage
+  guide's §7a gains "When to use which": the order in which to reach for
+  `verify`, `proof` and `conjecture`, and what neither upper tier can state
+  yet. Language reference §6.9.4 no longer claims a `proof` discharges a
+  rejection obligation. The obligation checker reads `verify` blocks alone,
+  and the SMT tier does not encode a `rejects` expectation.
 - **The README example is a gated module, not prose.** `examples/Orders.trulic`
   holds the module the README shows: an entity with a transitions block, a
   pure function, and a contextual function. `ReadmeExampleTests` holds the
@@ -78,6 +101,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Trulic.Verification.Execution`, which carries no solver.
 
 ### Added
+
+- **A corpus snapshot and an HTML preview for the VS Code grammar.**
+  `vscode-extension/test/corpus.test.ts` tokenizes every `examples/*.trulic`
+  file through the shipped grammar and holds one snapshot per example, as one
+  line of source and one line of `"token"→scope`. A grammar edit that changes
+  how a real file looks now shows a diff a reviewer reads; `npx vitest run -u`
+  regenerates the snapshots after that read. `vscode-extension/test/sweep.test.ts`
+  states four invariants over every tracked `.trulic` file, not only the eleven
+  the snapshot holds: no lexer keyword loses its colour, no word outside
+  `Token.Keywords` gains a keyword colour, no generic type runs over a value,
+  and no built-in type reads as a union variant. Git supplies the population,
+  and the lexer and the symbol table supply the two name sets, so no list here
+  is a copy. Each invariant is also a predicate that
+  `test/grammarInvariants.test.ts` hands a violating token, because a sweep over
+  a clean corpus cannot say whether its own check would notice one. `npm run preview` renders the same corpus to one self-contained
+  page at `vscode-extension/out/preview.html`, with one colour per scope family,
+  a legend, and a tooltip that names the exact scope of a token. The page is
+  generated on demand and is never committed.
 
 - **`compile docs` writes a `README.md` indexing the modules it rendered**
   (#787). A Markdown run wrote one page per module and nothing naming the entry
@@ -272,6 +313,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   count of documented rows outside `emit` altogether are each pinned.
 
 ### Fixed
+
+- **The VS Code grammar scopes what the lexer actually accepts.** The grammar
+  covered every keyword and still mis-coloured real source, because a rule that
+  is right at the top level can be absent from a declaration body. A shape or
+  entity body carried no type rule, so `Total: Money` left `Money` plain. A
+  union or error body scoped every identifier as a variant, so `Cancelled(Reason:
+  String)` painted the field name and its type the same colour as the variant.
+  A `verify`, `example`, `transitions` or `projection` body carried no operator
+  rule, so the `==` of a top-level row lost its colour while the same row inside
+  a shape kept it. The generic-type rule opened on any `<` after an upper-case
+  word, so `Total < 50.00` in a predicate row opened a type argument list and
+  swallowed the rest of the file. Numbers stopped at the first digit separator,
+  missed a leading-dot decimal, and split a leading zero in two. The string rule
+  accepted `\q` as an escape and highlighted only the `\x` of `\x41`. `from`,
+  `context`, `traceId`, `Logging` and `moment` coloured as language words that
+  the language does not have, while the real capabilities `Moment` and `CauseId`
+  stay. Unary `!` and the `=` of a `let` had no scope. An import alias
+  (`import Finance.Common.Rates as R`) had no scope. A rounding clause broken
+  over two lines lost both `rounded` and the mode. The built-in errors
+  `ExternFault`, `DaylightSavingFault` and `CalendarShiftFault` read as user
+  types. A declaration keyword outside a well-formed header — `shape Foo<T>`
+  with the brace on the next line, or `samples/bad/union-missing-braces.trulic`
+  — stayed uncoloured. Each defect now has a case in
+  `vscode-extension/test/grammarScopes.test.ts` that pins the scope inside the
+  body where the defect lived.
 
 - **An ordering the proof tier cannot state reports `Refused`, not
   `Unverified`** (#908). The guard that refuses such an ordering was keyed on

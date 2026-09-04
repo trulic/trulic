@@ -30,6 +30,7 @@
     "watch": "npm run compile -- --watch",
     "lint": "tsc --noEmit",
     "test": "vitest run",
+    "preview": "node scripts/preview.mjs",
     "package": "npm run compile -- --minify && vsce package"
   },
   "dependencies": {

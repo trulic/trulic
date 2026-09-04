@@ -1,0 +1,256 @@
+  1 | module Examples.GroupAndRank
+    | "module"→keyword.declaration.module.trulic  "Examples.GroupAndRank"→entity.name.namespace.trulic
+  3 | rationale {
+    | "rationale"→keyword.declaration.rationale.trulic  " {"→meta.rationale.trulic
+  4 |   A group-and-rank rule: sum a measure per key, drop the rows that do not
+    | "  A group-and-rank rule: sum a measure per key, drop the rows that do not"→string.unquoted.rationale.trulic
+  5 |   count, rank the result, and keep the top few.
+    | "  count, rank the result, and keep the top few."→string.unquoted.rationale.trulic
+  7 |   This shape was inexpressible before #729. Grouping needs a map to fold
+    | "  This shape was inexpressible before #729. Grouping needs a map to fold"→string.unquoted.rationale.trulic
+  8 |   into, ranking needs a descending order that a negated key cannot give a
+    | "  into, ranking needs a descending order that a negated key cannot give a"→string.unquoted.rationale.trulic
+  9 |   String, and a top-N cut needs a bounded truncation. Each of the three was
+    | "  String, and a top-N cut needs a bounded truncation. Each of the three was"→string.unquoted.rationale.trulic
+ 10 |   missing, so the whole class of rule was out of reach rather than merely
+    | "  missing, so the whole class of rule was out of reach rather than merely"→string.unquoted.rationale.trulic
+ 11 |   awkward.
+    | "  awkward."→string.unquoted.rationale.trulic
+ 13 |   The rule is ported from a .NET rule set, where the grouping key was folded
+    | "  The rule is ported from a .NET rule set, where the grouping key was folded"→string.unquoted.rationale.trulic
+ 14 |   with a culture-sensitive ToLower. Here the locale is named, so the merge
+    | "  with a culture-sensitive ToLower. Here the locale is named, so the merge"→string.unquoted.rationale.trulic
+ 15 |   means the same thing on every machine.
+    | "  means the same thing on every machine."→string.unquoted.rationale.trulic
+ 16 | }
+    | "}"→punctuation.section.block.end.trulic
+ 18 | /// One media channel's measured traffic.
+    | "/// One media channel's measured traffic."→comment.line.documentation.trulic
+ 19 | shape MediaImpression {
+    | "shape"→storage.type.shape.trulic  "MediaImpression"→entity.name.struct.trulic  "{"→punctuation.section.block.begin.trulic
+ 20 |   Media: String
+    | "Media: "→variable.other.field.trulic  "String"→support.type.primitive.trulic
+ 21 |   Impressions: Integer
+    | "Impressions: "→variable.other.field.trulic  "Integer"→support.type.primitive.trulic
+ 22 |   Clicks: Integer
+    | "Clicks: "→variable.other.field.trulic  "Integer"→support.type.primitive.trulic
+ 23 | }
+    | "}"→punctuation.section.block.end.trulic
+ 25 | /// The placeholder row a reporting feed uses for everything it could not
+    | "/// The placeholder row a reporting feed uses for everything it could not"→comment.line.documentation.trulic
+ 26 | /// attribute. It is not a media channel, so it never ranks.
+    | "/// attribute. It is not a media channel, so it never ranks."→comment.line.documentation.trulic
+ 27 | pure Placeholder(): String
+    | "pure"→storage.type.function.trulic  "Placeholder"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
+ 28 |   verify "the placeholder key" {
+    | "verify"→keyword.declaration.verify.trulic  "\"the placeholder key\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+ 29 |     () == "long tail"
+    | "    () "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "long tail"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+ 30 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 31 | {
+    | "{"→-
+ 32 |   return "long tail";
+    | "return"→keyword.control.trulic  "\""→punctuation.definition.string.begin.trulic  "long tail"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ";"→punctuation.terminator.statement.trulic
+ 33 | }
+    | "}"→-
+ 35 | /// A row, built from the two fields the ranking reads. Keeps the verify rows
+    | "/// A row, built from the two fields the ranking reads. Keeps the verify rows"→comment.line.documentation.trulic
+ 36 | /// below short enough to read as claims rather than as construction.
+    | "/// below short enough to read as claims rather than as construction."→comment.line.documentation.trulic
+ 37 | pure Row(media: String, impressions: Integer): MediaImpression
+    | "pure"→storage.type.function.trulic  "Row"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "media"→variable.parameter.trulic  ": "→meta.function.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "impressions"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "MediaImpression"→entity.name.type.custom.trulic
+ 38 |   verify "carries its media and impressions" {
+    | "verify"→keyword.declaration.verify.trulic  "\"carries its media and impressions\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+ 39 |     ("svd.se", 10) == MediaImpression { Media: "svd.se", Impressions: 10, Clicks: 0 }
+    | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "svd.se"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "MediaImpression"→entity.name.type.custom.trulic  "{"→punctuation.section.block.begin.trulic  "Media"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "svd.se"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.block.trulic  "Impressions"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "Clicks"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
+ 40 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 41 | {
+    | "{"→-
+ 42 |   return MediaImpression { Media: media, Impressions: impressions, Clicks: 0 };
+    | "return"→keyword.control.trulic  "MediaImpression"→entity.name.type.custom.trulic  " { "→-  "Media"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " media, "→-  "Impressions"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " impressions, "→-  "Clicks"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  " }"→-  ";"→punctuation.terminator.statement.trulic
+ 43 | }
+    | "}"→-
+ 45 | /// The grouping key: the media name, case-folded under an explicit locale so
+    | "/// The grouping key: the media name, case-folded under an explicit locale so"→comment.line.documentation.trulic
+ 46 | /// two spellings of one channel merge.
+    | "/// two spellings of one channel merge."→comment.line.documentation.trulic
+ 47 | ///
+    | "///"→comment.line.documentation.trulic
+ 48 | /// The fold is INSIDE the rule because it IS the key. A host cannot pre-fold
+    | "/// The fold is INSIDE the rule because it IS the key. A host cannot pre-fold"→comment.line.documentation.trulic
+ 49 | /// it without already knowing how the rule groups.
+    | "/// it without already knowing how the rule groups."→comment.line.documentation.trulic
+ 50 | pure GroupingKey(row: MediaImpression): String
+    | "pure"→storage.type.function.trulic  "GroupingKey"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "row"→variable.parameter.trulic  ": "→meta.function.trulic  "MediaImpression"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
+ 51 |   verify "two spellings of one channel share a key" {
+    | "verify"→keyword.declaration.verify.trulic  "\"two spellings of one channel share a key\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+ 52 |     (Row("Aftonbladet.se", 1)) == "aftonbladet.se"
+    | "    ("→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Aftonbladet.se"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ")) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "aftonbladet.se"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+ 53 |     (Row("AFTONBLADET.SE", 1)) == "aftonbladet.se"
+    | "    ("→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "AFTONBLADET.SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ")) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "aftonbladet.se"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+ 54 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 55 | {
+    | "{"→-
+ 56 |   return row.Media.toLower(Locale.Invariant);
+    | "return"→keyword.control.trulic  " row"→-  "."→punctuation.accessor.trulic  "Media"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "toLower"→variable.other.member.trulic  "("→-  "Locale"→support.type.primitive.trulic  "."→punctuation.accessor.trulic  "Invariant"→variable.other.member.trulic  ")"→-  ";"→punctuation.terminator.statement.trulic
+ 57 | }
+    | "}"→-
+ 59 | /// Whether a row counts toward the ranking: it must carry impressions, and it
+    | "/// Whether a row counts toward the ranking: it must carry impressions, and it"→comment.line.documentation.trulic
+ 60 | /// must not be the placeholder.
+    | "/// must not be the placeholder."→comment.line.documentation.trulic
+ 61 | pure Counts(row: MediaImpression): Boolean
+    | "pure"→storage.type.function.trulic  "Counts"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "row"→variable.parameter.trulic  ": "→meta.function.trulic  "MediaImpression"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Boolean"→support.type.primitive.trulic
+ 62 |   verify "a zero-impression row does not count" {
+    | "verify"→keyword.declaration.verify.trulic  "\"a zero-impression row does not count\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+ 63 |     (Row("expressen.se", 0)) == false
+    | "    ("→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "expressen.se"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ")) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
+ 64 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 65 |   verify "the placeholder does not count, whatever its case" {
+    | "verify"→keyword.declaration.verify.trulic  "\"the placeholder does not count, whatever its case\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+ 66 |     (Row("Long Tail", 90)) == false
+    | "    ("→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Long Tail"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "90"→constant.numeric.decimal.trulic  ")) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
+ 67 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 68 |   verify "an ordinary row counts" {
+    | "verify"→keyword.declaration.verify.trulic  "\"an ordinary row counts\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+ 69 |     (Row("expressen.se", 90)) == true
+    | "    ("→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "expressen.se"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "90"→constant.numeric.decimal.trulic  ")) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "true"→constant.language.boolean.trulic
+ 70 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 71 | {
+    | "{"→-
+ 72 |   return row.Impressions > 0 && GroupingKey(row) != Placeholder();
+    | "return"→keyword.control.trulic  " row"→-  "."→punctuation.accessor.trulic  "Impressions"→variable.other.member.trulic  ">"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  "GroupingKey"→entity.name.type.custom.trulic  "(row) "→-  "!="→keyword.operator.comparison.trulic  "Placeholder"→entity.name.type.custom.trulic  "()"→-  ";"→punctuation.terminator.statement.trulic
+ 73 | }
+    | "}"→-
+ 75 | /// A key's running total, or zero when the key is not yet present.
+    | "/// A key's running total, or zero when the key is not yet present."→comment.line.documentation.trulic
+ 76 | ///
+    | "///"→comment.line.documentation.trulic
+ 77 | /// `get` returns an `Option`, consumed by `match` (§3.9.6).
+    | "/// `get` returns an `Option`, consumed by `match` (§3.9.6)."→comment.line.documentation.trulic
+ 78 | pure TotalFor(totals: Map<String, Integer>, key: String): Integer
+    | "pure"→storage.type.function.trulic  "TotalFor"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "totals"→variable.parameter.trulic  ": "→meta.function.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  ","→punctuation.separator.parameter.trulic  "key"→variable.parameter.trulic  ": "→meta.function.trulic  "String"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
+ 79 |   verify "an absent key totals zero" {
+    | "verify"→keyword.declaration.verify.trulic  "\"an absent key totals zero\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+ 80 |     (Map<String, Integer> { }, "a") == 0
+    | "    ("→meta.verify.attached.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  "{"→punctuation.section.block.begin.trulic  "}"→punctuation.section.block.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic
+ 81 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 82 |   verify "a present key reads its total" {
+    | "verify"→keyword.declaration.verify.trulic  "\"a present key reads its total\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+ 83 |     (Map<String, Integer> { "a": 7 }, "a") == 7
+    | "    ("→meta.verify.attached.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  "{"→punctuation.section.block.begin.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "7"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "7"→constant.numeric.decimal.trulic
+ 84 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 85 | {
+    | "{"→-
+ 86 |   return match totals.get(key) {
+    | "return"→keyword.control.trulic  "match"→keyword.control.trulic  " totals"→-  "."→punctuation.accessor.trulic  "get"→variable.other.member.trulic  "(key) {"→-
+ 87 |     Some(total) => total
+    | "Some"→constant.language.option.trulic  "(total) "→-  "=>"→keyword.operator.arrow.trulic  " total"→-
+ 88 |     None => 0
+    | "None"→constant.language.option.trulic  "=>"→keyword.operator.arrow.trulic  "0"→constant.numeric.decimal.trulic
+ 89 |   };
+    | "  }"→-  ";"→punctuation.terminator.statement.trulic
+ 90 | }
+    | "}"→-
+ 92 | /// One row folded into the running totals.
+    | "/// One row folded into the running totals."→comment.line.documentation.trulic
+ 93 | pure Accumulate(acc: Map<String, Integer>, row: MediaImpression): Map<String, Integer>
+    | "pure"→storage.type.function.trulic  "Accumulate"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "acc"→variable.parameter.trulic  ": "→meta.function.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  ","→punctuation.separator.parameter.trulic  "row"→variable.parameter.trulic  ": "→meta.function.trulic  "MediaImpression"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic
+ 94 |   verify "adds to the key's running total" {
+    | "verify"→keyword.declaration.verify.trulic  "\"adds to the key's running total\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+ 95 |     (Map<String, Integer> { "a": 1 }, Row("A", 4)) == Map<String, Integer> { "a": 5 }
+    | "    ("→meta.verify.attached.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  "{"→punctuation.section.block.begin.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic  ", "→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "A"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "4"→constant.numeric.decimal.trulic  ")) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  "{"→punctuation.section.block.begin.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "5"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
+ 96 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 97 | {
+    | "{"→-
+ 98 |   return acc.set(GroupingKey(row), TotalFor(acc, GroupingKey(row)) + row.Impressions);
+    | "return"→keyword.control.trulic  " acc"→-  "."→punctuation.accessor.trulic  "set"→variable.other.member.trulic  "("→-  "GroupingKey"→entity.name.type.custom.trulic  "(row), "→-  "TotalFor"→entity.name.type.custom.trulic  "(acc, "→-  "GroupingKey"→entity.name.type.custom.trulic  "(row)) "→-  "+"→keyword.operator.arithmetic.trulic  " row"→-  "."→punctuation.accessor.trulic  "Impressions"→variable.other.member.trulic  ")"→-  ";"→punctuation.terminator.statement.trulic
+ 99 | }
+    | "}"→-
+101 | /// Impressions summed per grouping key.
+    | "/// Impressions summed per grouping key."→comment.line.documentation.trulic
+102 | ///
+    | "///"→comment.line.documentation.trulic
+103 | /// The fold seeds an empty map and reads it back through `keys`. `entries` is
+    | "/// The fold seeds an empty map and reads it back through `keys`. `entries` is"→comment.line.documentation.trulic
+104 | /// absent because an entry is a key beside a value and Trulic has no tuple
+    | "/// absent because an entry is a key beside a value and Trulic has no tuple"→comment.line.documentation.trulic
+105 | /// type, so the two projections are read separately and stay aligned by
+    | "/// type, so the two projections are read separately and stay aligned by"→comment.line.documentation.trulic
+106 | /// sharing one key order.
+    | "/// sharing one key order."→comment.line.documentation.trulic
+107 | pure Totals(rows: List<MediaImpression>): Map<String, Integer>
+    | "pure"→storage.type.function.trulic  "Totals"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "rows"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "MediaImpression"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic
+108 |   verify "sums the two spellings into one entry" {
+    | "verify"→keyword.declaration.verify.trulic  "\"sums the two spellings into one entry\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+109 |     ([Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]) == Map<String, Integer> {
+    | "    (["→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Aftonbladet.se"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "40"→constant.numeric.decimal.trulic  "), "→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "AFTONBLADET.SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "60"→constant.numeric.decimal.trulic  ")]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  "{"→punctuation.section.block.begin.trulic
+110 |       "aftonbladet.se": 100,
+    | "\""→punctuation.definition.string.begin.trulic  "aftonbladet.se"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "100"→constant.numeric.decimal.trulic  ","→meta.block.trulic
+111 |     }
+    | "}"→punctuation.section.block.end.trulic
+112 |   }
+    | "}"→punctuation.section.block.end.trulic
+113 |   verify "drops the rows that do not count" {
+    | "verify"→keyword.declaration.verify.trulic  "\"drops the rows that do not count\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+114 |     ([Row("expressen.se", 0), Row("long tail", 500)]) == Map<String, Integer> { }
+    | "    (["→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "expressen.se"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  "), "→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "long tail"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "500"→constant.numeric.decimal.trulic  ")]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  "{"→punctuation.section.block.begin.trulic  "}"→punctuation.section.block.end.trulic
+115 |   }
+    | "}"→punctuation.section.block.end.trulic
+116 | {
+    | "{"→-
+117 |   let counting = rows.filter(r => Counts(r));
+    | "let"→keyword.other.trulic  " counting "→-  "="→keyword.operator.assignment.trulic  " rows"→-  "."→punctuation.accessor.trulic  "filter"→variable.other.member.trulic  "(r "→-  "=>"→keyword.operator.arrow.trulic  "Counts"→entity.name.type.custom.trulic  "(r))"→-  ";"→punctuation.terminator.statement.trulic
+118 |   return counting.fold(Map<String, Integer> { }, acc => r => Accumulate(acc, r));
+    | "return"→keyword.control.trulic  " counting"→-  "."→punctuation.accessor.trulic  "fold"→variable.other.member.trulic  "("→-  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  " { }, acc "→-  "=>"→keyword.operator.arrow.trulic  " r "→-  "=>"→keyword.operator.arrow.trulic  "Accumulate"→entity.name.type.custom.trulic  "(acc, r))"→-  ";"→punctuation.terminator.statement.trulic
+119 | }
+    | "}"→-
+121 | /// The top `n` media keys by impressions, best first.
+    | "/// The top `n` media keys by impressions, best first."→comment.line.documentation.trulic
+122 | ///
+    | "///"→comment.line.documentation.trulic
+123 | /// `sort` is ascending and its key here is a String, which cannot be negated
+    | "/// `sort` is ascending and its key here is a String, which cannot be negated"→comment.line.documentation.trulic
+124 | /// into a descending order — which is why `reverse` exists rather than a
+    | "/// into a descending order — which is why `reverse` exists rather than a"→comment.line.documentation.trulic
+125 | /// descending flag. `take` is total, so a request for more than there are
+    | "/// descending flag. `take` is total, so a request for more than there are"→comment.line.documentation.trulic
+126 | /// yields everything rather than a defect.
+    | "/// yields everything rather than a defect."→comment.line.documentation.trulic
+127 | pure TopMedia(rows: List<MediaImpression>, n: Integer): List<String>
+    | "pure"→storage.type.function.trulic  "TopMedia"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "rows"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "MediaImpression"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  ","→punctuation.separator.parameter.trulic  "n"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic
+128 |   verify "ranks descending and cuts to the top n" {
+    | "verify"→keyword.declaration.verify.trulic  "\"ranks descending and cuts to the top n\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+129 |     ([Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)], 2) == ["ab", "ex"]
+    | "    (["→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "sv"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  "), "→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Ab"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "40"→constant.numeric.decimal.trulic  "), "→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "AB"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "60"→constant.numeric.decimal.trulic  "), "→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "ex"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "50"→constant.numeric.decimal.trulic  ")], "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  " ["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "ab"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "ex"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]"→meta.verify.attached.trulic
+130 |   }
+    | "}"→punctuation.section.block.end.trulic
+131 |   verify "a cut past the end keeps everything" {
+    | "verify"→keyword.declaration.verify.trulic  "\"a cut past the end keeps everything\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+132 |     ([Row("sv", 10)], 99) == ["sv"]
+    | "    (["→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "sv"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ")], "→meta.verify.attached.trulic  "99"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  " ["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "sv"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]"→meta.verify.attached.trulic
+133 |   }
+    | "}"→punctuation.section.block.end.trulic
+134 |   verify "a cut at zero keeps nothing" {
+    | "verify"→keyword.declaration.verify.trulic  "\"a cut at zero keeps nothing\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+135 |     ([Row("sv", 10)], 0) == []
+    | "    (["→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "sv"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ")], "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  " []"→meta.verify.attached.trulic
+136 |   }
+    | "}"→punctuation.section.block.end.trulic
+137 | {
+    | "{"→-
+138 |   let totals = Totals(rows);
+    | "let"→keyword.other.trulic  " totals "→-  "="→keyword.operator.assignment.trulic  "Totals"→entity.name.type.custom.trulic  "(rows)"→-  ";"→punctuation.terminator.statement.trulic
+139 |   return totals.keys.sort(k => TotalFor(totals, k)).reverse.take(n);
+    | "return"→keyword.control.trulic  " totals"→-  "."→punctuation.accessor.trulic  "keys"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "sort"→variable.other.member.trulic  "(k "→-  "=>"→keyword.operator.arrow.trulic  "TotalFor"→entity.name.type.custom.trulic  "(totals, k))"→-  "."→punctuation.accessor.trulic  "reverse"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "take"→variable.other.member.trulic  "(n)"→-  ";"→punctuation.terminator.statement.trulic
+140 | }
+    | "}"→-
