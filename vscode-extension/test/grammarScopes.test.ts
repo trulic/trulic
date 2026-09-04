@@ -783,6 +783,19 @@ describe("P13 — the proof and conjecture header contract", () => {
       expect(all.flatMap((t) => t.scopes).filter((s) => s.startsWith("meta.proof"))).toEqual([]);
     });
 
+    it("leaves an unfinished brace outside a proof body to the shared `#block`", () => {
+      // The recovery exits stop at a line that opens a declaration, and a
+      // `transitions` body writes `using`, `check` and `rejects` there legally.
+      // So `#block` and every body that holds it keep no exit, and an unfinished
+      // brace under one takes the declaration below. A proof row opens with no
+      // such word, so the same rows under `proof` recover.
+      const rows = ["    (a) is { Total: 1", "", "pure After(): Integer", "{ return 1; }"];
+      const shared = tokens(['  verify "v" {', ...rows].join("\n"));
+      expect(scopeOf(shared, "After")).toBe("entity.name.type.custom.trulic");
+      const quantified = tokens(['  proof "p" forall (a) {', ...rows].join("\n"));
+      expect(scopeOf(quantified, "After")).toBe("entity.name.function.trulic");
+    });
+
     it("gives a binding type that breaks over lines no type scope", () => {
       // The colon owns the type up to the line end, so a generic argument on
       // the next line reads as another binding.

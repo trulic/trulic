@@ -39,9 +39,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cuts every claimed header at every character and asserts the declaration after
   it still scopes, so an unfinished header cannot swallow the file. A string
   literal now also ends at the line, as `Lexer.cs` ends one: an unterminated
-  string used to take every line below it. The corpus snapshots for
-  `Orders.trulic` and `PropertyVerification.trulic` record the change to real
-  source.
+  string used to take every line below it. The recovery stays inside a `proof`
+  and a `conjecture`, because a `transitions` body opens a line with the same
+  boundary words, so an unfinished brace in another body still takes the lines
+  under it. The corpus snapshots for `Orders.trulic` and
+  `PropertyVerification.trulic` record the change to real source.
 
 - **A field of refined-alias type carries its `check` into the solver
   (#946).** `order.Total` over `Total: Money` with `type Money: Decimal
