@@ -5201,7 +5201,7 @@ view or a fresh copy, so no consumer gets a writable view of a value. An
 `extern` implementation therefore takes and returns the value type and never a
 `byte[]` (§4.1), which closes argument mutation — a hole the purity gate does
 not check.
-[ADR-0031](adr/0032-bytes-is-an-immutable-value-type.md) records the decision.
+[ADR-0031](adr/0033-bytes-is-an-immutable-value-type.md) records the decision.
 
 **Equality is by content**, at every depth and in every position (§3.7.5).
 There is no ordering: `<` and friends over two `Bytes` are refused as

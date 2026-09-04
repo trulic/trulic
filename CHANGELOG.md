@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **`Bytes` is an immutable value type ([ADR-0032](docs/adr/0032-bytes-is-an-immutable-value-type.md)).**
+- **`Bytes` is an immutable value type ([ADR-0033](docs/adr/0033-bytes-is-an-immutable-value-type.md)).**
   `Bytes` lowered to a bare `byte[]`, so a host array reached the domain by
   reference: a write to it after construction changed a shape's `Equals` and
   `GetHashCode`, a `with` clone shared it, and a function returning its

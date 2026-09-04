@@ -6,7 +6,7 @@ date: 2026-08-13
 # `Bytes` compares by content, and the emitted type carries the rule
 
 > The representation this decision reasons over is superseded by
-> [ADR-0032](0032-bytes-is-an-immutable-value-type.md): `Bytes` lowers to
+> [ADR-0033](0033-bytes-is-an-immutable-value-type.md): `Bytes` lowers to
 > `Trulic.Runtime.TrulicBytes`, an immutable value type that answers equality,
 > hashing and rendering itself. The decision below stands — value equality
 > lives in the emitted type — and every sentence about `byte[]` describes the

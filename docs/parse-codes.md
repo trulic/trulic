@@ -101,7 +101,7 @@ A `Bytes` takes a host `byte[]` or a Base64 string. Anything else is
 
 **The array is COPIED.** A host that keeps its array and writes to it after the
 parse does not change the value it built. `Bytes` is an immutable value type
-([ADR-0032](adr/0032-bytes-is-an-immutable-value-type.md)), so the boundary is
+([ADR-0033](adr/0033-bytes-is-an-immutable-value-type.md)), so the boundary is
 the one place a host array becomes a value, and it copies there.
 
 `Bytes` has no length cap and gets no dedicated code. A domain that bounds a
