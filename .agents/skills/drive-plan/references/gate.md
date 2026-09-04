@@ -177,7 +177,7 @@ review pass is judged against it.
 ## After the flip: CI only
 
 - **The coordinator polls the checks** (minimal fields; a failing check's
-  log read by a throwaway `model: "sonnet"` subagent that reports the one
+  log read by a throwaway extraction-tier subagent that reports the one
   relevant error) and resumes the builder on red.
 - **Resumed with a red check, fix it**: test-first when it's a genuine
   bug, a plain fix when it's build or config. The push stays scoped to
