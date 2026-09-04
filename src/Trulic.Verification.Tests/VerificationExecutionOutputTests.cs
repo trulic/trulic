@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Text.Json;
 using Xunit;
 
@@ -38,19 +37,8 @@ public class VerificationExecutionOutputTests
         "Microsoft.CodeAnalysis",
     };
 
-    private static string OutputDirectory
-    {
-        get
-        {
-            var recorded = typeof(VerificationExecutionOutputTests).Assembly
-                .GetCustomAttributes<AssemblyMetadataAttribute>()
-                .FirstOrDefault(a => a.Key == "VerificationExecutionOutputDirectory")
-                ?.Value;
-            Assert.False(string.IsNullOrEmpty(recorded),
-                "the test project must record VerificationExecutionOutputDirectory");
-            return Path.GetFullPath(recorded!);
-        }
-    }
+    private static string OutputDirectory =>
+        Path.GetFullPath(RecordedProjectMetadata.Value("VerificationExecutionOutputDirectory"));
 
     [Fact]
     public void Output_Directory_Holds_No_Solver_Or_Roslyn_Assembly()

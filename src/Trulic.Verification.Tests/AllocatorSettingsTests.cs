@@ -8,16 +8,14 @@ namespace Trulic.Verification.Tests;
 
 /// <summary>
 /// The run settings set the glibc allocator variables that bound this suite's
-/// memory, and the project applies the file with <c>RunSettingsFilePath</c>.
+/// memory, and the project applies the file with <c>RunSettingsFilePath</c>;
 /// <c>CONTRIBUTING.md</c> § "The verification suite carries its own memory
-/// settings" states the mechanism; #926 carries the measurement.
+/// settings" states the mechanism and #926 carries the measurement.
 ///
-/// <para>Both halves of the wiring fail silently, which is why they are pinned
-/// here: the settings run on every platform, so this pin does too. It reaches
-/// the wiring and not the effect. glibc makes an arena per thread on demand, so
-/// a host that ran few threads is under any limit whether or not the limit is
-/// set, and an assertion over the arena count stays green with the wiring
-/// deleted.</para>
+/// <para>The run settings set the variables on every platform, so this pin runs
+/// on every platform, and it reaches the wiring and not the effect: an
+/// assertion over the arena count stays green with the wiring deleted, because
+/// glibc makes an arena per thread on demand.</para>
 /// </summary>
 public class AllocatorSettingsTests
 {

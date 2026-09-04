@@ -93,8 +93,10 @@ it, on your machine and in CI. You set nothing yourself.
 `AllocatorSettingsTests` turns red when the settings stop reaching the test
 host.
 
-Those are glibc settings: Linux applies them, and macOS and Windows ignore
-them. The suite runs on all three, and only Linux gets the smaller peak.
+Those are glibc settings. A host on another allocator — macOS, Windows, a musl
+Linux — runs the suite as before and does not get the smaller peak. This is
+about where the settings apply, not about where CI runs: every job in this
+repository runs on `ubuntu-latest`.
 
 A cap on the managed heap is not the remedy for this growth.
 `DOTNET_GCHeapHardLimit` bounds the managed heap, the arenas sit outside it,

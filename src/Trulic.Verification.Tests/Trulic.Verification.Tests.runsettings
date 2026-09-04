@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The glibc allocator settings that bound this suite's memory. They are
-     Linux settings; macOS and Windows ignore them. `CONTRIBUTING.md` §
-     "The verification suite carries its own memory settings" states the
-     mechanism, and `AllocatorSettingsTests` asserts that every setting here
-     reaches the test host. -->
+<!-- The glibc allocator settings that bound this suite's memory. A host on
+     another allocator — macOS, Windows, a musl Linux — ignores them.
+     `CONTRIBUTING.md` § "The verification suite carries its own memory
+     settings" states the mechanism, and `AllocatorSettingsTests` asserts that
+     every setting here reaches the test host. -->
 <RunSettings>
   <RunConfiguration>
     <EnvironmentVariables>

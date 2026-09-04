@@ -18,11 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Trulic.Verification.Tests.runsettings` now sets four `MALLOC_*` variables,
   `RunSettingsFilePath` applies that file to every `dotnet test` on the
   project, and `AllocatorSettingsTests` fails when the settings stop reaching
-  the test host. `CONTRIBUTING.md`, `AGENTS.md` and the workflow describe the
-  arena mechanism in place of accumulated native solver memory, and state that
-  a managed-heap cap bounds a heap the growth was never in. The README names
-  the exit code, not the crash dump, as what stops an aborted host from reading
-  as a pass: a host the kernel kills for memory writes no dump.
+  the test host. `CONTRIBUTING.md` states the arena mechanism in place of
+  accumulated native solver memory, and says that a managed-heap cap bounds a
+  heap the growth was never in; `AGENTS.md`, the workflow comment and the run
+  settings point at that section. The README names the exit code, not the crash
+  dump, as what stops an aborted host from reading as a pass: a host the kernel
+  kills for memory writes no dump.
   `VerificationPipeline.BuildReferences` reads the platform metadata once for
   the process instead of once per verification run, and the SMT encoder tests
   dispose their Z3 context on the failing path as well as on the passing one.
