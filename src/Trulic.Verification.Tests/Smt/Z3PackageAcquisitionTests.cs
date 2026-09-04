@@ -35,7 +35,7 @@ public class Z3PackageAcquisitionTests : IClassFixture<Z3PackageAcquisitionTests
     /// </summary>
     private const string UnreachableSource = "https://z3.invalid/unreachable.nupkg";
 
-    private static string RepositoryRoot => Path.GetFullPath(Recorded("TrulicRepositoryRoot"));
+    private static string RepositoryRoot => RecordedProjectMetadata.RepositoryRoot;
 
     private static string AcquisitionTargets =>
         Path.Combine(RepositoryRoot, "src", "Z3Acquisition.targets");
@@ -451,16 +451,6 @@ public class Z3PackageAcquisitionTests : IClassFixture<Z3PackageAcquisitionTests
         }
 
         return "dotnet";
-    }
-
-    private static string Recorded(string key)
-    {
-        var value = typeof(Z3PackageAcquisitionTests).Assembly
-            .GetCustomAttributes<AssemblyMetadataAttribute>()
-            .FirstOrDefault(a => a.Key == key)
-            ?.Value;
-        Assert.False(string.IsNullOrEmpty(value), $"the test project must record {key}");
-        return value!;
     }
 
     /// <summary>

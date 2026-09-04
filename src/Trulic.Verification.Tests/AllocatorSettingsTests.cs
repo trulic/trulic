@@ -1,41 +1,38 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Xml.Linq;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// The suite's peak memory sits in glibc malloc arenas, so
-/// <c>Trulic.Verification.Tests.runsettings</c> sets four <c>MALLOC_*</c>
-/// variables, and the project wires that file in with
-/// <c>RunSettingsFilePath</c>. Both halves fail silently: a dropped wiring
-/// leaves the suite green on an idle machine and killed on a busy one, which
-/// is the shape #926 reports.
+/// The run settings set the glibc allocator variables that bound this suite's
+/// memory, and the project applies the file with <c>RunSettingsFilePath</c>.
+/// <c>CONTRIBUTING.md</c> § "The verification suite carries its own memory
+/// settings" states the mechanism; #926 carries the measurement.
 ///
-/// <para>The pin is a plumbing check, and it runs on every platform, because
-/// the run settings set the variables on every platform. It does not measure
-/// the arena count. glibc makes an arena per thread on demand, so a host that
-/// ran few threads is under any limit whether or not the limit is set, and an
-/// assertion over that count stays green with the wiring deleted. The arena
-/// figures are in the pull request that adds this file.</para>
+/// <para>Both halves of the wiring fail silently, which is why they are pinned
+/// here: the settings run on every platform, so this pin does too. It reaches
+/// the wiring and not the effect. glibc makes an arena per thread on demand, so
+/// a host that ran few threads is under any limit whether or not the limit is
+/// set, and an assertion over the arena count stays green with the wiring
+/// deleted.</para>
 /// </summary>
 public class AllocatorSettingsTests
 {
     /// <summary>
-    /// The variables the run settings must declare.
+    /// The settings the measurement chose, held apart from the file so an edit
+    /// to a value is red.
     /// <see cref="EveryVariableTheRunSettingsDeclares_ReachesTheTestHost"/>
-    /// takes its axis from the file, so it says nothing when a variable leaves
-    /// the file. This list is what makes that removal red.
+    /// takes its axis from the file, so it agrees with whatever the file says.
     /// </summary>
-    private static readonly string[] GlibcAllocatorVariables =
+    private static readonly (string Name, string Value)[] MeasuredSettings =
     {
-        "MALLOC_ARENA_MAX",
-        "MALLOC_TRIM_THRESHOLD_",
-        "MALLOC_MMAP_THRESHOLD_",
-        "MALLOC_TOP_PAD_",
+        ("MALLOC_ARENA_MAX", "2"),
+        ("MALLOC_TRIM_THRESHOLD_", "131072"),
+        ("MALLOC_MMAP_THRESHOLD_", "131072"),
+        ("MALLOC_TOP_PAD_", "0"),
     };
 
     [Fact]
@@ -55,20 +52,26 @@ public class AllocatorSettingsTests
         Assert.True(
             wrong.Length == 0,
             "the run settings did not reach the test host. Read RunSettingsFilePath in "
-                + "Trulic.Verification.Tests.csproj:\n"
+                + "Trulic.Verification.Tests.csproj, and check whether the command line "
+                + "overrode it with --settings:\n"
                 + string.Join("\n", wrong));
     }
 
     [Fact]
-    public void TheRunSettings_DeclareEveryGlibcAllocatorVariable()
+    public void TheRunSettings_DeclareEveryMeasuredSetting()
     {
-        var declared = DeclaredVariables().Select(v => v.Name).ToArray();
+        var declared = DeclaredVariables();
 
-        var missing = GlibcAllocatorVariables.Except(declared, StringComparer.Ordinal).ToArray();
+        var missing = MeasuredSettings
+            .Where(s => !declared.Contains(s))
+            .Select(s => $"{s.Name}={s.Value}")
+            .ToArray();
 
         Assert.True(
             missing.Length == 0,
-            "these variables left " + RunSettingsPath() + ": " + string.Join(", ", missing));
+            "these settings left " + RunSettingsPath() + ": " + string.Join(", ", missing)
+                + "\nthe file declares: "
+                + string.Join(", ", declared.Select(d => $"{d.Name}={d.Value}")));
     }
 
     private static (string Name, string Value)[] DeclaredVariables() =>
@@ -86,20 +89,10 @@ public class AllocatorSettingsTests
     /// </summary>
     private static string RunSettingsPath() =>
         Path.Combine(
-            RepositoryRoot(),
+            RecordedProjectMetadata.RepositoryRoot,
             "src",
             "Trulic.Verification.Tests",
             "Trulic.Verification.Tests.runsettings");
-
-    private static string RepositoryRoot()
-    {
-        var value = typeof(AllocatorSettingsTests).Assembly
-            .GetCustomAttributes<AssemblyMetadataAttribute>()
-            .FirstOrDefault(a => a.Key == "TrulicRepositoryRoot")
-            ?.Value;
-        Assert.False(string.IsNullOrEmpty(value), "the test project must record TrulicRepositoryRoot");
-        return Path.GetFullPath(value!);
-    }
 
     private static string Show(string? value) => value is null ? "no value" : $"'{value}'";
 }

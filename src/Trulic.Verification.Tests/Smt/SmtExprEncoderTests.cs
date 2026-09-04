@@ -21,11 +21,6 @@ public class SmtExprEncoderTests
     private static LiteralExpr Bool(bool b) => new(LiteralKind.Boolean, b ? "true" : "false", Loc);
     private static IdentifierExpr Id(string n) => new(n, Loc);
 
-    /// <summary>
-    /// Each test disposes its own context with a <c>using</c> declaration. A
-    /// trailing <c>Dispose()</c> call kept the context alive whenever an
-    /// assertion threw first.
-    /// </summary>
     private static Context NewContext() =>
         new(new Dictionary<string, string> { ["model"] = "true" });
 

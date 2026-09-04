@@ -220,8 +220,7 @@ internal static class VerificationPipeline
     /// The platform metadata, read once for the process. The trusted platform
     /// assembly list is fixed for the life of the process and a
     /// <see cref="MetadataReference"/> is immutable, so one read serves every
-    /// verification run: one set stays alive for the process, in place of one
-    /// set per run that is live.
+    /// verification run.
     /// </summary>
     private static readonly Lazy<MetadataReference[]> CachedReferences =
         new(ReadReferences, LazyThreadSafetyMode.ExecutionAndPublication);

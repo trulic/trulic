@@ -27,16 +27,16 @@ public class VerificationPipelineReferenceCacheTests
 
         Assert.True(
             rebuilt.Length == 0,
-            $"{rebuilt.Length} of {first.Length} references were read from disk a second time");
+            $"{rebuilt.Length} of {first.Length} references are a second instance over the same file");
     }
 
+    /// <summary>
+    /// The array is per caller, so a caller that writes into the one it holds
+    /// cannot reach another caller. Asserted without a write: this test is red
+    /// exactly when the copy is gone, and a write in that state would reach
+    /// every later test in the host.
+    /// </summary>
     [Fact]
-    public void BuildReferences_GivesEachCallerItsOwnArray()
-    {
-        var first = VerificationPipeline.BuildReferences();
-
-        first[0] = null!;
-
-        Assert.NotNull(VerificationPipeline.BuildReferences()[0]);
-    }
+    public void BuildReferences_GivesEachCallerItsOwnArray() =>
+        Assert.NotSame(VerificationPipeline.BuildReferences(), VerificationPipeline.BuildReferences());
 }
