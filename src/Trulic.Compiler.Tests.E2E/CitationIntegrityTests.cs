@@ -27,6 +27,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// the corpus actually runs. Those two sets are narrower than the files it
 /// reads, deliberately: see <see cref="CompiledFiles"/>.</para>
 ///
+/// <para>One citation here resolves to nothing by construction: a skip
+/// marker names an issue, and an issue is outside every gate. So the rule is
+/// that the tree holds no skip marker at all, which
+/// <see cref="NoTestProjectCarriesASkipMarker"/> enforces (#928).</para>
+///
 /// <para><b>The limit.</b> Every gate here resolves a POINTER. No gate here
 /// finds an uncited paraphrase; see <see cref="Citation_LimitIsRecordedNotHidden"/>
 /// for the evidence. <see cref="ProseSeverityClaimTests"/> reads a claim
@@ -45,6 +50,15 @@ public class CitationIntegrityTests
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex ProbeCitation = new(@"\bprobes/([A-Za-z0-9][\w.-]*)", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The xunit skip property, with the whitespace C# allows around its
+    /// <c>=</c>. The escape that follows the property name is load-bearing: it
+    /// is what keeps this file clear of the text the pattern looks for. See
+    /// <see cref="NoTestProjectCarriesASkipMarker"/>.
+    /// </summary>
+    private static readonly Regex SkipMarker = new(
+        @"\bSkip\s*=\s*""", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <summary>
     /// The floor under each extractor. A regex that silently stops matching
@@ -489,6 +503,95 @@ public class CitationIntegrityTests
             $"'{relative}' is excluded from compilation by its project, but the derivation "
             + "counted it. An exclusion route has stopped being read.");
     }
+
+    /// <summary>
+    /// The gate for #928. No test project carries a skip marker. A test that
+    /// cannot run today is recorded where a reader finds it: a probe module
+    /// under <c>probes/</c> when the defect is expressible as one, otherwise
+    /// the test posted on its tracking issue with the SHA of the tree it was
+    /// written against.
+    ///
+    /// <para>A skip marker is a citation nothing resolves, which is why the
+    /// gate lives beside the others here. It names an issue, and no gate
+    /// re-reads that issue. The day the issue is declined the test stops being
+    /// parked and becomes dead, and the marker still reads as live coverage.
+    /// #829 is the measured instance: closed <c>not_planned</c> under a parent
+    /// whose rollup counted it as delivered.</para>
+    ///
+    /// <para>The needle is the xunit skip property with the whitespace C#
+    /// allows around its <c>=</c>. It reads prose as well as attributes on
+    /// purpose, because a convention quoted in a doc comment outlives the
+    /// tests it described. It reads whole file text rather than single lines,
+    /// so the property split over two lines is still found.</para>
+    ///
+    /// <para>This file needs no exclusion of its own: the escape after the
+    /// property name in <see cref="SkipMarker"/> keeps the pattern clear of
+    /// what it looks for, so the gate reads itself like every other file. Any
+    /// edit here that spells the marker out reddens this test and names the
+    /// line, which is the behaviour an exclusion would have hidden.</para>
+    ///
+    /// <para>The population is every file the test projects compile.
+    /// <c>Skip</c> is an xunit concept, so a production file carrying the same
+    /// characters is not a parked test. Every test project must contribute a
+    /// file, or the path filter has gone quiet and this gate proves nothing
+    /// about the projects it missed.</para>
+    /// </summary>
+    [Fact]
+    public void NoTestProjectCarriesASkipMarker()
+    {
+        const string Property = "Skip";
+        Assert.Matches(SkipMarker, $"[Fact({Property} = \"reason\")]");
+
+        var projects = TestProjectDirectories();
+        var read = new HashSet<string>(StringComparer.Ordinal);
+        var report = new StringBuilder();
+
+        foreach (var path in CompiledFiles())
+        {
+            var project = projects.FirstOrDefault(directory =>
+                path.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+            if (project is null)
+            {
+                continue;
+            }
+
+            read.Add(project);
+            var text = File.ReadAllText(path);
+            foreach (Match match in SkipMarker.Matches(text))
+            {
+                var line = text.Take(match.Index).Count(c => c == '\n') + 1;
+                report.AppendLine($"{Show(path)}:{line}");
+            }
+        }
+
+        var unread = projects.Where(directory => !read.Contains(directory)).Select(Show).ToList();
+        Assert.True(
+            unread.Count == 0,
+            $"No file was read from {string.Join(", ", unread)}. The path filter stopped "
+            + "matching those projects, so this gate proves nothing about them.");
+
+        Assert.True(
+            report.Length == 0,
+            "A test project parks a test:\n" + report
+            + "A parked test cannot fail, and no gate re-reads the issue it names (#928). "
+            + "Put the reproducer where a reader finds it: a probe module under the E2E probe "
+            + "corpus when the defect is expressible as one, otherwise the test posted as a "
+            + "comment on its tracking issue, with the SHA of the tree it was written against. "
+            + "Then delete it here.");
+    }
+
+    /// <summary>
+    /// Every project that runs tests, read from the project file names rather
+    /// than a list here, so a new test project joins the population on the day
+    /// it is added.
+    /// </summary>
+    private static List<string> TestProjectDirectories() =>
+        Directory.EnumerateFiles(
+                Path.Combine(GoldenFile.RepoRoot(), "src"), "*.csproj", SearchOption.AllDirectories)
+            .Where(project => Path.GetFileNameWithoutExtension(project)
+                .Contains("Tests", StringComparison.Ordinal))
+            .Select(project => Path.GetDirectoryName(project)!)
+            .ToList();
 
     /// <summary>
     /// The second limit, as committed evidence rather than an intention.
